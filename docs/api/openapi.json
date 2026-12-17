@@ -18698,6 +18698,64 @@
           }
         }
       },
+      "RetailNamingRequest" : {
+        "description" : "Issue #1207: a name being typed for a new category or item",
+        "properties" : {
+          "kind" : {
+            "pattern" : "category|item",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "kind", "name" ]
+      },
+      "RetailNamingSuggestion" : {
+        "description" : "One suggestion, offered as a chip the person taps; nothing is changed without the tap",
+        "properties" : {
+          "existing_id" : {
+            "description" : "The existing category, item or unit a tap chooses",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "The words the screen shows, such as Hotplate already exists.",
+            "type" : "string"
+          },
+          "type" : {
+            "description" : "existing (this business has it under another spelling), related (it looks like a kind of an existing one), tidy (capitals or a unit tidied), name (a corrected name), group (a standard group for this kind of business), parent (the name looks like an item: its group), unit (an existing unit), category (an existing category)",
+            "type" : "string"
+          },
+          "value" : {
+            "description" : "The name a tap puts in the field; absent for existing, related, unit and category",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailNamingSuggestions" : {
+        "description" : "Issue #1207: checks are the free checks' suggestions; ai, the AI assistant's, checked by our code and asked for only when the free checks found nothing",
+        "properties" : {
+          "ai" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailNamingSuggestion"
+            },
+            "type" : "array"
+          },
+          "ai_status" : {
+            "description" : "answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, so nothing was sent), off (the AI assistant is off for the business), unavailable (the model failed, gave an answer that did not pass the checks, or a daily cap is used); every one but answered and cached means the free checks are all there is",
+            "type" : "string"
+          },
+          "checks" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailNamingSuggestion"
+            },
+            "type" : "array"
+          }
+        }
+      },
       "RetailOfflineEntry" : {
         "description" : "Sent only by an entry kept on the phone while offline (ADR-067 decision 13): it is dated by when it was made, and a date field sent with it is not used, except an earlier business_date the person chose on an expense or savings (ADR-137, issue #1041), judged by the recent day rules counted back from the day it was made. Made more than 2 minutes before online_as_of is refused (offline_clock_behind); made more than 7 days ago needs retail.entry.backdate at every branch it touches, else it is refused (offline_entry_too_old)",
         "properties" : {
@@ -26998,6 +27056,179 @@
           "price_list_items_skipped" : {
             "description" : "Why no price list price was looked at, absent when they were looked at one by one: price_list_permission (the caller does not hold retail.pricelist.manage; given whether or not the size has list prices and whatever the capability, so nothing about the lists is shown) or price_lists_off (the price lists capability is off)",
             "enum" : [ "price_list_permission", "price_lists_off" ],
+            "type" : "string"
+          }
+        }
+      },
+      "RetailTidyAction" : {
+        "description" : "One ticked row to apply",
+        "properties" : {
+          "action" : {
+            "pattern" : "merge_category|rename_category|rename_item",
+            "type" : "string"
+          },
+          "from_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "from_version" : {
+            "format" : "int32",
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "into_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "new_name" : {
+            "maxLength" : 300,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        },
+        "required" : [ "action", "from_id", "from_version" ]
+      },
+      "RetailTidyApplied" : {
+        "description" : "What happened to one ticked row",
+        "properties" : {
+          "action" : {
+            "type" : "string"
+          },
+          "done" : {
+            "type" : "boolean"
+          },
+          "from_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "problem" : {
+            "description" : "Why it was not applied, in plain words",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailTidyApply" : {
+        "description" : "Issue #1207: Apply the ticked ones",
+        "properties" : {
+          "actions" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailTidyAction"
+            },
+            "maxItems" : 200,
+            "minItems" : 1,
+            "type" : "array"
+          }
+        },
+        "required" : [ "actions" ]
+      },
+      "RetailTidyBatch" : {
+        "description" : "Issue #1207: the rows the AI assistant suggested for one batch",
+        "properties" : {
+          "ai_batches" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ai_status" : {
+            "description" : "answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, so nothing was sent), off (the AI assistant is off for the business), unavailable (the model failed, gave an answer that did not pass the checks, or a daily cap is used); every one but answered and cached means the free checks are all there is",
+            "type" : "string"
+          },
+          "batch" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailTidyRow"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailTidyBatchRequest" : {
+        "description" : "Issue #1207: which AI batch of Tidy my names to check",
+        "properties" : {
+          "batch" : {
+            "format" : "int32",
+            "maximum" : 999,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "batch" ]
+      },
+      "RetailTidyList" : {
+        "description" : "Issue #1207: Tidy my names, the free checks' rows",
+        "properties" : {
+          "ai_batches" : {
+            "description" : "How many batches the AI assistant can check, one call each; 0 when it is off",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ai_on" : {
+            "description" : "Whether the AI assistant is on for the business",
+            "type" : "boolean"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailTidyRow"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailTidyResult" : {
+        "description" : "Each ticked row in its own transaction: one that cannot be applied leaves the others done",
+        "properties" : {
+          "results" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailTidyApplied"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "RetailTidyRow" : {
+        "description" : "One suggested change of Tidy my names: a category merged into another, or a category or item renamed",
+        "properties" : {
+          "action" : {
+            "description" : "merge_category, rename_category or rename_item",
+            "type" : "string"
+          },
+          "from_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "from_name" : {
+            "type" : "string"
+          },
+          "from_version" : {
+            "description" : "Send back as from_version; a change made since refuses the row",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "into_id" : {
+            "description" : "merge_category: the category its items move to",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "into_name" : {
+            "type" : "string"
+          },
+          "items" : {
+            "description" : "merge_category: how many items move",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "new_name" : {
+            "description" : "rename_category and rename_item: the new name",
+            "type" : "string"
+          },
+          "source" : {
+            "description" : "rules (the free checks) or ai",
+            "type" : "string"
+          },
+          "why" : {
+            "description" : "Why, in a few plain words",
             "type" : "string"
           }
         }
@@ -47458,6 +47689,112 @@
         },
         "summary" : "Match a mobile money statement to a shop's sales and payments (issue #1147)",
         "tags" : [ "retail-cashbook" ]
+      }
+    },
+    "/api/v1/retail/naming/suggestions" : {
+      "post" : {
+        "operationId" : "suggestRetailNames",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailNamingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailNamingSuggestions"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Suggestions for a new category or item name: the free checks, then the AI assistant (issue #1207)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/naming/tidy" : {
+      "get" : {
+        "operationId" : "listRetailTidyNames",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailTidyList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Tidy my names: the merges and renames the free checks suggest; the owner's (issue #1207)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/naming/tidy/apply" : {
+      "post" : {
+        "operationId" : "applyRetailTidyNames",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailTidyApply"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailTidyResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Tidy my names: apply the ticked rows, each on its own; nothing is deleted (issue #1207)",
+        "tags" : [ "retail-catalogue" ]
+      }
+    },
+    "/api/v1/retail/naming/tidy/batches" : {
+      "post" : {
+        "operationId" : "checkRetailTidyBatch",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailTidyBatchRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailTidyBatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Tidy my names: one batch of the names left, checked by the AI assistant (issue #1207)",
+        "tags" : [ "retail-catalogue" ]
       }
     },
     "/api/v1/retail/offline-failures" : {

@@ -12,6 +12,7 @@ import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { ScreenToast } from './toast';
 import { Problem, requireVersion } from './ui';
+import { NamingHints } from './naming-hints';
 import { keptWords } from '../../../offline/entries';
 import { useRecordAdd } from '../../../offline/keep-entry';
 import { useKeptRecords } from '../../../offline/offline-context';
@@ -124,6 +125,23 @@ function AddCategory({ id, thing, initial, existing, keeps, onAdded, onKept, onC
         autoFocus
         onChange={(e) => setName(e.target.value)}
       />
+      {/* Issue #1207 (ADR-186): a duplicate, a shouting name or a product used as a group, offered for a tap; never blocks Add. */}
+      {!taken && (
+        <NamingHints
+          id={`${id}-add-name`}
+          kind="category"
+          name={name}
+          canAsk
+          existing={existing}
+          onUseName={setName}
+          onUseExisting={(cid) => {
+            const row = existing.find((c) => c.id === cid);
+            if (!row) return;
+            if (row.active === false) switchOn.mutate(row);
+            else onChoose(row, false);
+          }}
+        />
+      )}
       <p className="hint" data-testid={`${id}-add-code`}>
         {suggested
           ? <>Item codes here will start with <strong>{suggested}</strong>, like {suggested}-0001, made by the app.</>

@@ -1734,7 +1734,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending` collections | Due lists, arrears, actions | CLN | 6.7 | 7.11.17 |
 | Member area | Member self-service | MSS; chapter 11 | none | 7.11.18 |
 | `retail.manifest` | The retail vertical's registration with the core (ADR-020) | 3.28 | 6.11.1 chart | none |
-| `retail.catalogue` | Categories, units, products, append-only price history, items with sizes and colours (ADR-051) | RET-01, RET-02, RET-51 | 6.11 | 7.11.20 |
+| `retail.catalogue` | Categories, units, products, append-only price history, items with sizes and colours (ADR-051); consistent names (ADR-186, issue #1207, migration `V174`): the free naming checks `NamingRules` (the PWA's `naming-rules.ts` the same, one fixture), the AI assistant's suggestions through `core.ai.AiGateway` only where they cannot decide (purpose `naming`, answers kept in `retail_naming_answers`), and the owner's Tidy my names (`/retail/naming`) | RET-01, RET-02, RET-51, RET-130; AIA-12 | 6.11 | 7.11.20 |
 | `retail.stock` | Stock movements and balances, stock-takes, usage and damage, transfers between branches (one step, or dispatch then receive or cancel), branch roles, the stock-by-location and transfers-in-flight reports, reconciliation; retail posting helpers | RET-03, RET-07, RET-08, RET-11, RET-16 | 6.11 | 7.11.20 |
 | `retail.sales` | Sales with snapshots, voids, credit buyers, payments, customer accounts, customer returns and credit notes | RET-04, RET-05, RET-11 | 6.11 | 7.11.20 |
 | `retail.purchasing` | Suppliers, restocks that set prices atomically (paid in cash, mobile money, bank or on credit), supplier payments, the payables report and the supplier statement (ADR-084); with the `purchasing` capability purchase orders, goods received, supplier invoices with the three-way match, landed cost allocation and supplier credit notes (ADR-033) | RET-06, RET-11, RET-39 | 6.11 | 7.11.20 |
@@ -2363,6 +2363,16 @@ Accepted (this list is the ADR index):
   V173): `retail_item_photos`, up to 8 per item in order, the first the main photo kept in `photo_document_id`; a family's photo
   may name a colour, which that colour's sizes show; the full-screen viewer; Sell's Search or Pictures; the WhatsApp share and
   receipts are #1199
+
+- ADR-186 Consistent names: free checks first, the cheapest AI only where they cannot decide, and Tidy my names (Accepted,
+  #1207 slice 1; FR-RET-130, FR-AIA-12, migration V174): the same rules on the phone and the server (one thing twice by case,
+  plural, punctuation and a few letters, never when numbers differ; a kind of an existing name; shouting capitals with codes
+  kept; units in short form), offered under the name field for a tap, never blocking; the model only when they found nothing,
+  800 ms after the typing stops, through the ADR-037 gate and caps (purpose `naming`), fixed instructions first and names last,
+  names and the kind of business only; JSON checked by our code (numbers kept, the business's own units and categories), else
+  dropped silently; answers kept per business by hash for 30 days; Tidy my names is the owner's (`core.settings.manage`),
+  nothing ticked at first, each ticked row on its own; a merge moves the items, switches the category off with
+  `merged_into_id`, keeps codes and history and is audited; the number before it is held by the walkthrough suite (#1204)
 
 Pending (cite only as "pending ADR-NNN"):
 

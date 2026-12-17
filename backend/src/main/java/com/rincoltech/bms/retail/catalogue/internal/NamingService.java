@@ -1,0 +1,675 @@
+package com.rincoltech.bms.retail.catalogue.internal;
+
+import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.ModuleSettings;
+import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.retail.catalogue.CatalogueNames;
+import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Category;
+import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Unit;
+import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.UpdateCategoryRequest;
+import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.UpdateProductRequest;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.Applied;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.ApplyRequest;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.ApplyResult;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.SuggestRequest;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.Suggestion;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.Suggestions;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.TidyAction;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.TidyBatch;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.TidyList;
+import com.rincoltech.bms.retail.catalogue.internal.NamingApi.TidyRow;
+import com.rincoltech.bms.retail.catalogue.internal.NamingRules.Likeness;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Consistent names, slice 1 (issue #1207, ADR-186, FR-RET-130, FR-AIA-12): the suggestions while a new category or item
+ * is named, and Tidy my names over the ones a business has. The free checks ({@link NamingRules}) always run first; the
+ * AI assistant ({@link NamingAi}) is asked only when they found nothing, or, in Tidy my names, only about the names
+ * they left, one batch per call. Every suggestion is a chip or a ticked row: nothing changes until the owner taps.
+ * Reads run in short transactions of their own and the model call runs with no connection held. A merge moves the items
+ * of one category to another and switches the first off with {@code merged_into_id}; nothing is deleted, every change
+ * is audited.
+ */
+@Service
+class NamingService {
+
+    static final String MANAGE = "retail.catalogue.manage";
+    /**
+     * Tidy my names is the owner's: whoever manages the business's settings (the AI assistant's switch is theirs too).
+     */
+    static final String OWNER = "core.settings.manage";
+
+    static final int BATCH = 25;
+    static final int ITEMS_READ = 2000;
+    static final int ITEMS_FOR_KIND = 30;
+    static final int GROUPS_SHOWN = 5;
+    static final int SUGGEST_TOKENS = 300;
+    static final int TIDY_TOKENS = 700;
+    static final int NAME_MAX = 60;
+
+    /** A name the model may give: letters, digits, spaces and the marks a product name uses; no run of six digits. */
+    private static final Pattern SAFE_NAME = Pattern.compile("[\\p{L}\\p{N} &'.,/()+\\-]{1,60}");
+
+    private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.,]\\d+)?");
+
+    private final CatalogueRepository catalogue;
+    private final CatalogueService service;
+    private final NamingRepository repo;
+    private final NamingAi ai;
+    private final ModuleSettings settings;
+    private final AuditLog audit;
+    private final TransactionTemplate reads;
+    private final TransactionTemplate writes;
+
+    NamingService(
+            CatalogueRepository catalogue,
+            CatalogueService service,
+            NamingRepository repo,
+            NamingAi ai,
+            ModuleSettings settings,
+            AuditLog audit,
+            PlatformTransactionManager transactions) {
+        this.catalogue = catalogue;
+        this.service = service;
+        this.repo = repo;
+        this.ai = ai;
+        this.settings = settings;
+        this.audit = audit;
+        this.reads = new TransactionTemplate(transactions);
+        this.reads.setReadOnly(true);
+        this.writes = new TransactionTemplate(transactions);
+    }
+
+    // ---- While a name is typed -----------------------------------------------------------------------------
+
+    private record Shop(List<Category> categories, List<Unit> units, List<NamingRepository.Item> items, String kind) {
+
+        List<Category> activeCategories() {
+            return categories.stream().filter(Category::active).toList();
+        }
+    }
+
+    private Shop shop(int itemsRead) {
+        return reads.execute(s -> new Shop(
+                catalogue.categories(),
+                catalogue.units().stream().filter(Unit::active).toList(),
+                repo.plainItems(itemsRead),
+                settings.group("retail").get("profile") instanceof String k ? k.replace('_', ' ') : null));
+    }
+
+    /** The free checks, then, only when they found nothing, the AI assistant. Never a refusal for a name. */
+    Suggestions suggest(SuggestRequest r) {
+        String typed = r.name().strip();
+        boolean category = "category".equals(r.kind());
+        Shop shop = shop(category ? ITEMS_FOR_KIND : ITEMS_READ);
+        List<Suggestion> checks = category ? categoryChecks(typed, shop) : itemChecks(typed, shop);
+        if (!checks.isEmpty()) {
+            return new Suggestions(checks, List.of(), "skipped");
+        }
+        UUID asker = CurrentPrincipal.require().userId();
+        if (category) {
+            NamingAi.Answer<List<Suggestion>> a = ai.ask(
+                    "category",
+                    NamingAi.CATEGORY,
+                    categoryQuestion(typed, shop),
+                    SUGGEST_TOKENS,
+                    asker,
+                    node -> readCategory(node, typed, shop));
+            return new Suggestions(List.of(), a.value() == null ? List.of() : a.value(), a.status());
+        }
+        NamingAi.Answer<List<Suggestion>> a = ai.ask(
+                "item",
+                NamingAi.ITEM,
+                itemQuestion(typed, shop),
+                SUGGEST_TOKENS,
+                asker,
+                node -> readItem(node, typed, shop));
+        return new Suggestions(List.of(), a.value() == null ? List.of() : a.value(), a.status());
+    }
+
+    static List<Suggestion> categoryChecks(String typed, List<Category> categories) {
+        List<Suggestion> out = new ArrayList<>();
+        Category related = null;
+        for (Category c : categories) {
+            if (!c.active() || CatalogueNames.nameKey(c.name()).equals(CatalogueNames.nameKey(typed))) {
+                continue;
+            }
+            Likeness l = NamingRules.likeness(typed, c.name());
+            if (l == Likeness.SAME) {
+                out.add(new Suggestion("existing", c.name() + " already exists.", null, c.id()));
+                break;
+            }
+            if (l == Likeness.RELATED && related == null) {
+                related = c;
+            }
+        }
+        if (out.isEmpty() && related != null) {
+            out.add(new Suggestion("related", "Looks like " + related.name() + ".", null, related.id()));
+        }
+        String tidy = NamingRules.suggestion(typed);
+        if (tidy != null) {
+            out.add(new Suggestion("tidy", "Use " + tidy + "?", tidy, null));
+        }
+        return out;
+    }
+
+    private static List<Suggestion> categoryChecks(String typed, Shop shop) {
+        return categoryChecks(typed, shop.categories());
+    }
+
+    private static List<Suggestion> itemChecks(String typed, Shop shop) {
+        List<Suggestion> out = new ArrayList<>();
+        for (NamingRepository.Item i : shop.items()) {
+            if (!CatalogueNames.nameKey(i.name()).equals(CatalogueNames.nameKey(typed))
+                    && NamingRules.likeness(typed, i.name()) == Likeness.SAME) {
+                out.add(new Suggestion("existing", i.name() + " already exists.", null, i.id()));
+                break;
+            }
+        }
+        String tidy = NamingRules.suggestion(typed);
+        if (tidy != null) {
+            out.add(new Suggestion("tidy", "Use " + tidy + "?", tidy, null));
+        }
+        return out;
+    }
+
+    private static String kindLine(Shop shop) {
+        return "Kind of business: " + (shop.kind() == null ? "a shop" : shop.kind()) + ".\n";
+    }
+
+    private static String categoryQuestion(String typed, Shop shop) {
+        return kindLine(shop)
+                + "Existing categories: "
+                + names(shop.activeCategories().stream().map(Category::name).toList()) + ".\n"
+                + "Some items: "
+                + names(shop.items().stream().map(NamingRepository.Item::name).toList()) + ".\n"
+                + "New category: " + typed + "\n";
+    }
+
+    private static String itemQuestion(String typed, Shop shop) {
+        return kindLine(shop)
+                + "Categories: "
+                + names(shop.activeCategories().stream().map(Category::name).toList()) + ".\n"
+                + "Units: " + names(shop.units().stream().map(Unit::name).toList()) + ".\n"
+                + "New item: " + typed + "\n";
+    }
+
+    private static String names(List<String> names) {
+        return names.isEmpty() ? "none yet" : String.join("; ", names);
+    }
+
+    /**
+     * A name of the model's that may be shown: safe characters, at most 60, and only the numbers of the name it came
+     * from.
+     */
+    static String checkedName(JsonNode node, String field, String from) {
+        JsonNode v = node.path(field);
+        return v.isString() ? checkedName(v.asString(""), from) : null;
+    }
+
+    static String checkedName(String given, String from) {
+        String s = given.replaceAll("\\s+", " ").strip();
+        if (s.isEmpty() || !SAFE_NAME.matcher(s).matches()) {
+            return null;
+        }
+        if (from != null && !numbers(s).equals(numbers(NamingRules.normaliseUnits(from)))) {
+            return null;
+        }
+        return CatalogueNames.display(s);
+    }
+
+    private static List<String> numbers(String s) {
+        List<String> out = new ArrayList<>();
+        java.util.regex.Matcher m = NUMBER.matcher(s);
+        while (m.find()) {
+            out.add(m.group().replace(',', '.'));
+        }
+        out.sort(Comparator.naturalOrder());
+        return out;
+    }
+
+    private static Optional<Category> category(Shop shop, String name) {
+        if (name == null) {
+            return Optional.empty();
+        }
+        String key = CatalogueNames.nameKey(name);
+        return shop.activeCategories().stream()
+                .filter(c -> CatalogueNames.nameKey(c.name()).equals(key)
+                        || NamingRules.likeness(c.name(), name) == Likeness.SAME)
+                .findFirst();
+    }
+
+    /** The model's category answer, checked; null when it is not the object asked for. */
+    static List<Suggestion> readCategory(JsonNode node, String typed, List<Category> categories) {
+        return readCategory(node, typed, new Shop(categories, List.of(), List.of(), null));
+    }
+
+    private static List<Suggestion> readCategory(JsonNode node, String typed, Shop shop) {
+        if (!node.path("looks_like_product").isBoolean()
+                || !node.path("standard_groups").isArray()) {
+            return null;
+        }
+        List<Suggestion> out = new ArrayList<>();
+        String typedDisplay = CatalogueNames.display(typed);
+        if (node.path("looks_like_product").asBoolean()) {
+            // A group name holds no number at all.
+            String parent = checkedName(node, "parent_group", "");
+            if (parent != null && !parent.equalsIgnoreCase(typedDisplay)) {
+                Optional<Category> existing = category(shop, parent);
+                out.add(existing.map(c -> new Suggestion(
+                                "parent",
+                                typedDisplay + " looks like an item. It belongs in " + c.name() + ".",
+                                null,
+                                c.id()))
+                        .orElse(new Suggestion(
+                                "parent",
+                                typedDisplay + " looks like an item. Use the group " + parent + "?",
+                                parent,
+                                null)));
+            }
+        }
+        String corrected = checkedName(node, "corrected_name", typed);
+        if (corrected != null && !corrected.equals(typedDisplay) && out.isEmpty()) {
+            Optional<Category> existing = category(shop, corrected);
+            out.add(existing.map(c -> new Suggestion("existing", c.name() + " already exists.", null, c.id()))
+                    .orElse(new Suggestion("name", "Use " + corrected + "?", corrected, null)));
+        }
+        Set<String> seen = new HashSet<>();
+        for (JsonNode g : node.path("standard_groups")) {
+            if (seen.size() >= GROUPS_SHOWN) {
+                break;
+            }
+            if (!g.isString()) {
+                continue;
+            }
+            String group = checkedName(g.asString(""), "");
+            if (group == null
+                    || category(shop, group).isPresent()
+                    || NamingRules.likeness(group, typed) == Likeness.SAME
+                    || !seen.add(CatalogueNames.nameKey(group))) {
+                continue;
+            }
+            out.add(new Suggestion("group", group, group, null));
+        }
+        return out;
+    }
+
+    /**
+     * The model's item answer, checked: a name keeping the typed numbers, an existing unit and an existing category.
+     */
+    private static List<Suggestion> readItem(JsonNode node, String typed, Shop shop) {
+        if (!node.has("name") || !node.has("unit") || !node.has("category")) {
+            return null;
+        }
+        List<Suggestion> out = new ArrayList<>();
+        String name = checkedName(node, "name", typed);
+        if (name != null && !name.equals(CatalogueNames.display(typed))) {
+            out.add(new Suggestion("name", "Use " + name + "?", name, null));
+        }
+        String unit = checkedName(node, "unit", null);
+        if (unit != null) {
+            String key = CatalogueNames.unitKey(unit);
+            shop.units().stream()
+                    .filter(u -> CatalogueNames.unitKey(u.name()).equals(key))
+                    .findFirst()
+                    .ifPresent(u -> out.add(new Suggestion("unit", "Counted in " + u.name(), null, u.id())));
+        }
+        category(shop, checkedName(node, "category", null))
+                .ifPresent(c -> out.add(new Suggestion("category", "In " + c.name(), null, c.id())));
+        return out;
+    }
+
+    // ---- Tidy my names ----------------------------------------------------------------------------------------
+
+    private static void requireOwner() {
+        Principal p = CurrentPrincipal.require();
+        if (!p.hasPermission(OWNER)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "tidy_names_owner_only",
+                    "Permission denied",
+                    "Only the owner can tidy the names of the business.");
+        }
+    }
+
+    /** The free checks' rows: duplicate categories merged into the one with most items, and names tidied. */
+    TidyList tidy() {
+        requireOwner();
+        Shop shop = shop(ITEMS_READ);
+        List<TidyRow> rows = ruleRows(shop);
+        return new TidyList(rows, ai.on() ? batches(shop, rows).size() : 0, ai.on());
+    }
+
+    static List<TidyRow> ruleRows(List<Category> categories, List<NamingRepository.Item> items) {
+        return ruleRows(new Shop(categories, List.of(), items, null));
+    }
+
+    private static List<TidyRow> ruleRows(Shop shop) {
+        List<TidyRow> rows = new ArrayList<>();
+        List<Category> active = shop.activeCategories();
+        Set<UUID> grouped = new HashSet<>();
+        for (Category c : active) {
+            if (grouped.contains(c.id())) {
+                continue;
+            }
+            List<Category> group = new ArrayList<>(List.of(c));
+            for (Category o : active) {
+                if (!o.id().equals(c.id())
+                        && !grouped.contains(o.id())
+                        && NamingRules.likeness(c.name(), o.name()) == Likeness.SAME) {
+                    group.add(o);
+                }
+            }
+            if (group.size() < 2) {
+                continue;
+            }
+            group.forEach(g -> grouped.add(g.id()));
+            // The one most items use stays; on a tie the one whose name needs no tidying, then the first by name.
+            Category keep = group.stream()
+                    .min(Comparator.comparingInt((Category g) -> -g.productCount())
+                            .thenComparing(g -> NamingRules.suggestion(g.name()) == null ? 0 : 1)
+                            .thenComparing(g -> g.name().toLowerCase(java.util.Locale.ROOT)))
+                    .orElseThrow();
+            for (Category g : group) {
+                if (!g.id().equals(keep.id())) {
+                    rows.add(new TidyRow(
+                            "merge_category",
+                            "rules",
+                            g.id(),
+                            g.name(),
+                            g.version(),
+                            keep.id(),
+                            keep.name(),
+                            null,
+                            g.productCount(),
+                            "The same as " + keep.name()));
+                }
+            }
+        }
+        Set<UUID> merged = new HashSet<>();
+        rows.forEach(r -> merged.add(r.fromId()));
+        for (Category c : active) {
+            String tidy = NamingRules.suggestion(c.name());
+            if (tidy != null && !merged.contains(c.id()) && taken(active, tidy, c.id()) == null) {
+                rows.add(new TidyRow(
+                        "rename_category",
+                        "rules",
+                        c.id(),
+                        c.name(),
+                        c.version(),
+                        null,
+                        null,
+                        tidy,
+                        null,
+                        why(c.name())));
+            }
+        }
+        for (NamingRepository.Item i : shop.items()) {
+            String tidy = NamingRules.suggestion(i.name());
+            if (tidy != null) {
+                rows.add(new TidyRow(
+                        "rename_item", "rules", i.id(), i.name(), i.version(), null, null, tidy, null, why(i.name())));
+            }
+        }
+        return rows;
+    }
+
+    private static String why(String name) {
+        return NamingRules.normaliseUnits(name).equals(name) ? "Capitals tidied" : "Unit written the short way";
+    }
+
+    private static Category taken(List<Category> active, String name, UUID self) {
+        String key = CatalogueNames.nameKey(name);
+        return active.stream()
+                .filter(c ->
+                        !c.id().equals(self) && CatalogueNames.nameKey(c.name()).equals(key))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private record Batch(String kind, List<String> names) {}
+
+    /** The names the free checks left, in batches: the categories first, then the items, each by name. */
+    private static List<Batch> batches(Shop shop, List<TidyRow> rows) {
+        Set<UUID> covered = new HashSet<>();
+        rows.forEach(r -> covered.add(r.fromId()));
+        List<String> cats = shop.activeCategories().stream()
+                .filter(c -> !covered.contains(c.id()))
+                .map(Category::name)
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+        List<String> items = shop.items().stream()
+                .filter(i -> !covered.contains(i.id()))
+                .map(NamingRepository.Item::name)
+                .toList();
+        List<Batch> out = new ArrayList<>();
+        for (int i = 0; i < cats.size(); i += BATCH) {
+            out.add(new Batch("tidy_categories", cats.subList(i, Math.min(cats.size(), i + BATCH))));
+        }
+        for (int i = 0; i < items.size(); i += BATCH) {
+            out.add(new Batch("tidy_items", items.subList(i, Math.min(items.size(), i + BATCH))));
+        }
+        return out;
+    }
+
+    /** One AI batch of Tidy my names: one call, or the answer kept for exactly that batch. */
+    TidyBatch tidyBatch(int index) {
+        requireOwner();
+        Shop shop = shop(ITEMS_READ);
+        List<TidyRow> rules = ruleRows(shop);
+        if (!ai.on()) {
+            return new TidyBatch(List.of(), index, 0, "off");
+        }
+        List<Batch> batches = batches(shop, rules);
+        if (index >= batches.size()) {
+            return new TidyBatch(List.of(), index, batches.size(), "skipped");
+        }
+        Batch batch = batches.get(index);
+        boolean cats = batch.kind().equals("tidy_categories");
+        String question = kindLine(shop)
+                + "All categories: "
+                + names(shop.activeCategories().stream().map(Category::name).toList()) + ".\n"
+                + "Check:\n" + String.join("\n", batch.names()) + "\n";
+        NamingAi.Answer<List<TidyRow>> a = ai.ask(
+                batch.kind(),
+                cats ? NamingAi.TIDY_CATEGORIES : NamingAi.TIDY_ITEMS,
+                question,
+                TIDY_TOKENS,
+                CurrentPrincipal.require().userId(),
+                node -> cats
+                        ? readTidyCategories(node, batch.names(), shop)
+                        : readTidyItems(node, batch.names(), shop));
+        return new TidyBatch(a.value() == null ? List.of() : a.value(), index, batches.size(), a.status());
+    }
+
+    private static List<TidyRow> readTidyCategories(JsonNode node, List<String> asked, Shop shop) {
+        if (!node.path("categories").isArray()) {
+            return null;
+        }
+        Map<String, Category> byName = new LinkedHashMap<>();
+        shop.activeCategories().forEach(c -> byName.put(c.name(), c));
+        List<TidyRow> out = new ArrayList<>();
+        Set<UUID> seen = new HashSet<>();
+        for (JsonNode row : node.path("categories")) {
+            JsonNode n = row.path("name");
+            Category from = n.isString() && asked.contains(n.asString()) ? byName.get(n.asString()) : null;
+            if (from == null || !seen.add(from.id())) {
+                continue;
+            }
+            String into =
+                    row.path("move_into").isString() ? row.path("move_into").asString() : null;
+            Category target = into == null ? null : byName.get(into);
+            if (target != null && !target.id().equals(from.id())) {
+                out.add(new TidyRow(
+                        "merge_category",
+                        "ai",
+                        from.id(),
+                        from.name(),
+                        from.version(),
+                        target.id(),
+                        target.name(),
+                        null,
+                        from.productCount(),
+                        "Suggested by the AI assistant"));
+                continue;
+            }
+            String rename = checkedName(row, "rename_to", from.name());
+            if (rename != null
+                    && !rename.equals(CatalogueNames.display(from.name()))
+                    && taken(shop.activeCategories(), rename, from.id()) == null) {
+                out.add(new TidyRow(
+                        "rename_category",
+                        "ai",
+                        from.id(),
+                        from.name(),
+                        from.version(),
+                        null,
+                        null,
+                        rename,
+                        null,
+                        "Suggested by the AI assistant"));
+            }
+        }
+        return out;
+    }
+
+    private static List<TidyRow> readTidyItems(JsonNode node, List<String> asked, Shop shop) {
+        if (!node.path("items").isArray()) {
+            return null;
+        }
+        Map<String, NamingRepository.Item> byName = new LinkedHashMap<>();
+        shop.items().forEach(i -> byName.putIfAbsent(i.name(), i));
+        List<TidyRow> out = new ArrayList<>();
+        Set<UUID> seen = new HashSet<>();
+        for (JsonNode row : node.path("items")) {
+            JsonNode n = row.path("name");
+            NamingRepository.Item from = n.isString() && asked.contains(n.asString()) ? byName.get(n.asString()) : null;
+            if (from == null || !seen.add(from.id())) {
+                continue;
+            }
+            String rename = checkedName(row, "rename_to", from.name());
+            if (rename != null && !rename.equals(CatalogueNames.display(from.name()))) {
+                out.add(new TidyRow(
+                        "rename_item",
+                        "ai",
+                        from.id(),
+                        from.name(),
+                        from.version(),
+                        null,
+                        null,
+                        rename,
+                        null,
+                        "Suggested by the AI assistant"));
+            }
+        }
+        return out;
+    }
+
+    /** Applies the ticked rows, each in its own transaction, so one that cannot be applied leaves the others done. */
+    ApplyResult apply(ApplyRequest r) {
+        requireOwner();
+        List<Applied> results = new ArrayList<>();
+        for (TidyAction a : r.actions()) {
+            try {
+                writes.executeWithoutResult(s -> applyOne(a));
+                results.add(new Applied(a.action(), a.fromId(), true, null));
+            } catch (ApiException e) {
+                results.add(new Applied(a.action(), a.fromId(), false, problem(e)));
+            }
+        }
+        return new ApplyResult(results);
+    }
+
+    private static String problem(ApiException e) {
+        return switch (e.status()) {
+            case NOT_FOUND -> "It is no longer there.";
+            case PRECONDITION_FAILED, CONFLICT -> "It was changed since the list was made. Check the list again.";
+            default -> Objects.requireNonNullElse(e.getMessage(), "It could not be changed.");
+        };
+    }
+
+    private void applyOne(TidyAction a) {
+        switch (a.action()) {
+            case "rename_category" ->
+                service.updateCategory(
+                        a.fromId(), String.valueOf(a.fromVersion()), new UpdateCategoryRequest(newName(a), null, null));
+            case "rename_item" -> {
+                if (catalogue.find(a.fromId()).map(p -> p.variant() != null).orElse(false)) {
+                    throw ApiException.rule("tidy_item_has_sizes", "Rename an item with sizes on its own page.");
+                }
+                service.update(
+                        a.fromId(),
+                        String.valueOf(a.fromVersion()),
+                        new UpdateProductRequest(null, newName(a), null, null, null, null, null, null));
+            }
+            case "merge_category" -> merge(a);
+            default -> throw ApiException.rule("unknown_action", "This change is not known.");
+        }
+    }
+
+    private static String newName(TidyAction a) {
+        if (a.newName() == null || a.newName().isBlank()) {
+            throw ApiException.rule("new_name_required", "Give the new name.");
+        }
+        return a.newName().strip();
+    }
+
+    /** Moves every item of one category into another and switches the first off; history and item codes stay. */
+    private void merge(TidyAction a) {
+        if (a.intoId() == null || a.intoId().equals(a.fromId())) {
+            throw ApiException.rule("merge_into_required", "Choose another category to move the items to.");
+        }
+        // Locked in id order, so two merges of the same pair the other way round cannot wait on each other.
+        UUID first = a.fromId().compareTo(a.intoId()) < 0 ? a.fromId() : a.intoId();
+        UUID second = first.equals(a.fromId()) ? a.intoId() : a.fromId();
+        Integer firstVersion = repo.lockCategory(first).orElseThrow(ApiException::notFound);
+        Integer secondVersion = repo.lockCategory(second).orElseThrow(ApiException::notFound);
+        int fromVersion = first.equals(a.fromId()) ? firstVersion : secondVersion;
+        if (fromVersion != a.fromVersion()) {
+            throw new ApiException(HttpStatus.CONFLICT, "stale_category", "Changed", "The category was changed.");
+        }
+        Category from = catalogue.category(a.fromId()).orElseThrow(ApiException::notFound);
+        Category into = catalogue.category(a.intoId()).orElseThrow(ApiException::notFound);
+        if (!from.active() || !into.active()) {
+            throw ApiException.rule("merge_category_off", "Both categories must be in use to move items between them.");
+        }
+        List<UUID> moved = repo.moveItems(from.id(), into.id());
+        if (repo.markMerged(from.id(), into.id(), fromVersion) == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "stale_category", "Changed", "The category was changed.");
+        }
+        for (UUID item : moved) {
+            Map<String, Object> was = new LinkedHashMap<>();
+            was.put("category_id", from.id());
+            Map<String, Object> now = new LinkedHashMap<>();
+            now.put("category_id", into.id());
+            now.put("reason", "category_merged");
+            audit.record(new AuditLog.Entry("retail.product.updated", CatalogueService.PRODUCT, item, null, was, now));
+        }
+        Map<String, Object> was = new LinkedHashMap<>();
+        was.put("name", from.name());
+        was.put("active", true);
+        Map<String, Object> now = new LinkedHashMap<>();
+        now.put("active", false);
+        now.put("merged_into_id", into.id());
+        now.put("merged_into_name", into.name());
+        now.put("items_moved", moved.size());
+        audit.record(new AuditLog.Entry("retail.category.merged", "retail.category", from.id(), null, was, now));
+    }
+}
