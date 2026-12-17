@@ -1,6 +1,7 @@
-// How-to video: record a sale (issue #1098, ADR-162). Next to its article, src/help/articles/record-a-sale.md. Each scene's `say`
-// is the voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
-// The shop, its items and its prices are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
+// How-to video: record a sale (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/record-a-sale.md.
+// Each step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and
+// `run`, which really taps and types in the app while they are said. The shop, its items and its prices are the fabricated Demo
+// Shop seed (src/api/retail-mock-demo-shop.ts).
 
 const picker = (page) => page.getByRole('button', { name: /by name, code or category/ }).first();
 const search = (page) => page.locator('.ip-box input');
@@ -10,15 +11,17 @@ export default {
   article: 'record-a-sale',
   title: 'How to record a sale',
   start: '/staff/retail/stock',
-  scenes: [
+  steps: [
     {
+      caption: 'Tap Sell',
       say: 'This video shows how to record a sale. Tap Sell, at the bottom of the screen.',
       async run(d) {
-        await d.pause(1200);
+        await d.pause(900);
         await d.tap(d.page.locator('nav').getByRole('link', { name: 'Sell', exact: true }).last(), { scroll: false });
       },
     },
     {
+      caption: 'Find the item',
       say: 'Tap Find an item. Type part of the item name, then tap the item.',
       async run(d) {
         await d.tap(picker(d.page));
@@ -27,12 +30,14 @@ export default {
       },
     },
     {
+      caption: 'Two of them: tap plus',
       say: 'The item is on the sale. The customer wants two, so tap the plus button.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /^One more/ }).first());
       },
     },
     {
+      caption: 'Add the next item',
       say: 'Add more items the same way. Here we add a packet of sugar.',
       async run(d) {
         await d.tap(picker(d.page));
@@ -41,14 +46,16 @@ export default {
       },
     },
     {
+      caption: 'Cash: type what you got',
       say: 'Choose how the customer pays. For cash, type the money the customer gave you. The change shows in large figures.',
       async run(d) {
         await d.tap(d.page.getByLabel('Cash', { exact: true }));
         await d.type(d.page.getByLabel('Amount received (UGX)'), '10000');
-        await d.scrollTo(d.page.getByText('Change to give').first());
+        await d.show(d.page.getByText('Change to give').first());
       },
     },
     {
+      caption: 'Tap Record sale',
       say: 'Check the total, then tap Record sale.',
       async run(d) {
         await d.tap(d.page.locator('[data-tour="sale-save"]'), { scroll: false });
@@ -57,14 +64,15 @@ export default {
       },
     },
     {
+      caption: 'Saved: see the receipt',
       say: 'The sale is saved. You see the total and the change to give. Tap View receipt to see it, or Share receipt to send it on WhatsApp.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'View receipt' }));
-        await d.hide();
         await d.pause(800);
       },
     },
     {
+      caption: 'Every item on the receipt',
       say: 'The receipt lists each item the customer bought.',
       async run(d) {
         await d.scrollTo(d.page.getByText('Sugar 1kg packet').last());

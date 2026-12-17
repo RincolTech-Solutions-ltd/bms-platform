@@ -33,10 +33,10 @@ import { MAX_VARIANTS, cleanOption, planVariants, variantDescription, variantKey
 
 const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 const BRANCH_B = '00000000-0000-4000-8000-0000000000a2';
-/** The one fabricated salesperson of every mock sale (issue #341). */
-const MOCK_SELLER = { id: '00000000-0000-4000-8000-0000000005e1', name: 'Test Seller' };
 // Issue #1098: the help video recorder runs the mock on the fabricated Demo Shop seed instead of the test data below.
 const SEED = demoShopSeed(import.meta.env.VITE_RETAIL_MOCK_SEED);
+/** The one fabricated salesperson of every mock sale (issue #341); the seed's seller in a help video. */
+const MOCK_SELLER = { id: '00000000-0000-4000-8000-0000000005e1', name: SEED?.seller ?? 'Test Seller' };
 const MOCK_BRANCHES: { id: string; code: string; name: string; is_head_office: boolean; sells_goods?: boolean }[] = SEED
   ? SEED.branches.map((b, i) => ({ id: i === 0 ? BRANCH_A : BRANCH_B, ...b }))
   : [
@@ -473,7 +473,8 @@ export function createMockRetail(): RetailApi {
   });
   const sales: (Sale & { costTotal: number })[] = [];
   const usageCostByDay = new Map<string, number>();
-  seedSales(sales);
+  // A shop on its first day (the help videos' new-shop seed, issue #1098) has no item, so no sale yet either.
+  if (PRODUCTS.length > 0) seedSales(sales);
   const transfers: Transfer[] = [];
   const replay = new Map<string, { hash: string; value: unknown }>();
   let seq = 100;

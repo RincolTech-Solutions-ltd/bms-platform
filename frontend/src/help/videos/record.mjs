@@ -1,62 +1,79 @@
-// The how-to video recorder (issue #1098, ADR-162). Re-records the help videos from the current app, so a video never shows an old
-// screen:
+// The how-to video recorder (issue #1098, ADR-162, house style of ADR-183). Re-records the help videos from the current app, so a
+// video never shows an old screen, and every video in the one house style the owner approved on 17 Dec 2026:
 //
 //   npm run help:videos [-- article-id ...]      (make help-videos from the repository root)
 //
 // For each `<article>.video.mjs` next to this file it:
-//   1. speaks every sentence of each scene with Piper, a free open-source neural voice that runs offline on Linux (a female en_GB
-//      voice, CC BY-SA 4.0, downloaded once from the Piper release on GitHub and checked by its SHA-256);
-//   2. starts its own Vite dev server on the fabricated Demo Shop seed (VITE_RETAIL_MOCK_SEED=demo-shop, no backend, no tenant),
-//      opens the real app in Chromium at 412 x 860 in the light theme and records it with Playwright video while the scenes run;
-//   3. cuts the recording into its scenes, joins them with 0.5 s crossfades, burns the captions into a band under the screen, lays
-//      the voice under it and encodes MP4 (H.264 High, yuv420p, AAC) under 8 MB, plus a poster and a WebVTT captions file;
+//   1. speaks every sentence of each step with Kokoro, a free open-source neural voice that runs offline (the Kokoro-82M model,
+//      Apache-2.0, through kokoro-onnx; voice af_heart at speed 0.95), by the small Python helper tts.py. The model is downloaded
+//      once from the kokoro-onnx release on GitHub and checked by its SHA-256;
+//   2. starts its own Vite dev server on a fabricated seed (VITE_RETAIL_MOCK_SEED=demo-shop, or the script's `seed`; no backend,
+//      no tenant), opens the real app in headless Chromium at 412 x 900, device scale 2, in the light theme, and records it with
+//      the Chrome DevTools screencast, sharp frames at the device's pixels, while the steps run. The driver (driver.mjs) draws the
+//      caption bar, the finger, the rings and the spotlight in the page, really taps and types letter by letter, and each step lasts
+//      at least as long as its voice;
+//   3. joins the frames at their own times, lays the voice under them and encodes MP4 (H.264 High, yuv420p, AAC) under 8 MB, plus a
+//      poster and a WebVTT captions file;
 //   4. writes public/help-videos/<article>.{mp4,jpg,vtt} and the entry in manifest.json that the help article reads, with each
 //      file's SHA-256. The files are not committed: `npm run help:videos:publish` adds them to the help-videos release, which the
 //      web image fetches them from (scripts/help-videos.mjs, issue #1105).
 //
-// Needs Node 20.19 or later, Python 3 with `pip install piper-tts==1.9.1`, ffmpeg with libx264 and libass, and Chromium for
+// Needs Node 20.19 or later, Python 3 with `pip install kokoro-onnx==0.6.1 soundfile==0.14.0`, ffmpeg with libx264, and Chromium for
 // Playwright. Never run it against a client tenant: it starts and uses only its own local server (docs/runbooks/help-videos.md).
+// This is the only way the how-to videos are made (ADR-183).
 
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { TAP_LAYER, driver } from './driver.mjs';
+import { driver, overlayInit } from './driver.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const FRONTEND = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(FRONTEND, 'public/help-videos');
 const MANIFEST = join(HERE, 'manifest.json');
 
-const W = 412;
-const H = 860;
-/** The output is drawn at twice the phone's size, so the burned-in captions stay sharp on a phone screen. */
-const SCALE = 2;
-/** The caption band under the screen, in output pixels: the captions never cover a button of the app. */
-const BAND = 200;
-const FADE = 0.5;
-/** The voice starts this long after a scene starts, and a scene holds this long after the voice ends. */
-const LEAD = 0.35;
-const TAIL = 0.75;
+/** The phone: 412 x 900 CSS pixels, drawn at device scale 2, so the video is 824 x 1800 and sharp on a phone. */
+export const W = 412;
+export const H = 900;
+export const SCALE = 2;
+/** A step's voice starts this long after the step starts, and the step holds this long after the voice ends. */
+export const LEAD = 0.4;
+export const TAIL = 0.6;
+/** The silence between two sentences of one step. */
 const GAP = 0.3;
 const MAX_BYTES = 8 * 1024 * 1024;
 
 export const VOICE = {
-  name: 'en-gb-southern_english_female-low',
-  url: 'https://github.com/rhasspy/piper/releases/download/v0.0.2/voice-en-gb-southern_english_female-low.tar.gz',
-  sha256: '7c1bbe23e61a57bdb450b137f69a83ff5358159262e1ed7d2308fa14f4924da9',
-  // A little slower than the voice's own pace: calm, and easier for a viewer whose first language is not English.
-  lengthScale: '1.12',
+  engine: 'kokoro',
+  voice: 'af_heart',
+  speed: 0.95,
+  // The Kokoro-82M model (Apache-2.0) and its voices, as kokoro-onnx publishes them.
+  files: [
+    {
+      name: 'kokoro-v1.0.onnx',
+      url: 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx',
+      sha256: '7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5',
+    },
+    {
+      name: 'voices-v1.0.bin',
+      url: 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin',
+      sha256: 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d',
+    },
+  ],
 };
 
+/** Words that never go in a caption or the voice: the viewer is shown a shop, not told it is made up (ADR-183). */
+export const UNSAID = /\b(demo|fabricated|fake|mock)\b/i;
+
 const log = (...parts) => console.log('[help-videos]', ...parts);
-const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['pipe', 'pipe', 'inherit'], ...opts });
+const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024, ...opts });
 const seconds = (file) => Number(run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString().trim());
 
-/** The sentences of a scene's words: one caption and one piece of speech each. */
+/** The sentences of a step's words: one piece of speech and one WebVTT cue each. */
 export function sentences(text) {
   return text.trim().split(/(?<=[.?!])\s+/).filter(Boolean);
 }
@@ -75,51 +92,90 @@ export function vtt(cues) {
   return `WEBVTT\n\n${cues.map((c, i) => `${i + 1}\n${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}\n`).join('\n')}`;
 }
 
-/** Where each scene starts in the joined video: every crossfade overlaps two scenes by FADE seconds. */
-export function sceneStarts(durations, fade = FADE) {
-  const starts = [];
-  let at = 0;
-  for (const d of durations) {
-    starts.push(at);
-    at += d - fade;
+/** How long a step lasts at the least: its voice, with the lead before it and the tail after it. */
+export function stepLength(voiceSeconds) {
+  return LEAD + voiceSeconds + TAIL;
+}
+
+/**
+ * The screencast's frames on the video's timeline. The browser sends a frame only when the screen changes, each with its own wall
+ * time, so each frame holds until the next one. A hidden step between two steps (`after`) is cut out: its frames are dropped and
+ * the frames after it move back by its length. Returns each kept frame with its start and length in seconds, the first from 0.
+ */
+export function timeline(frames, pauses, t0, total) {
+  const cutBefore = (ts) => pauses.reduce((sum, p) => sum + (p.to <= ts ? p.to - p.from : 0), 0);
+  const kept = frames
+    .filter((f) => !pauses.some((p) => f.ts > p.from && f.ts < p.to))
+    .map((f) => ({ ...f, at: f.ts - t0 - cutBefore(f.ts) }))
+    .sort((a, b) => a.at - b.at);
+  // A frame from before the first step (the page settling) is the first picture, shown from 0.
+  const last = kept.findLastIndex((f) => f.at <= 0);
+  const shown = last > 0 ? kept.slice(last) : kept;
+  return shown
+    .map((f, i) => {
+      const start = i === 0 ? 0 : Math.max(0, f.at);
+      const end = i + 1 < shown.length ? Math.max(0, shown[i + 1].at) : total;
+      return { file: f.file, start, seconds: end - start };
+    })
+    .filter((f) => f.seconds > 0);
+}
+
+/** What is wrong with a video script, if anything: every step needs a short caption and the words said, in plain words. */
+export function problemsOf(script) {
+  const problems = [];
+  if (!script.article || !script.title || !script.start) problems.push('article, title and start are needed');
+  if (!Array.isArray(script.steps) || script.steps.length === 0) problems.push('no steps');
+  for (const [i, step] of (script.steps ?? []).entries()) {
+    const n = `step ${i + 1}`;
+    if (!step.caption || !step.say) problems.push(`${n}: caption and say are both needed`);
+    if (typeof step.run !== 'function') problems.push(`${n}: run is needed`);
+    if (step.caption && step.caption.length > 44) problems.push(`${n}: the caption is longer than 44 letters`);
+    if (UNSAID.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: never say demo, fabricated, fake or mock`);
+    if (/[–—]/.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: no long dashes`);
   }
-  return starts;
+  return problems;
 }
 
-/** The Piper voice, downloaded once into the cache and checked by its SHA-256. */
-function voiceModel() {
-  const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'bms-help-videos');
-  const model = join(cache, VOICE.name, `${VOICE.name}.onnx`);
-  if (existsSync(model)) return model;
-  mkdirSync(cache, { recursive: true });
-  const archive = join(cache, `${VOICE.name}.tar.gz`);
-  log('downloading the voice', VOICE.url);
-  run('curl', ['-sSfL', '-o', archive, VOICE.url]);
-  const sum = createHash('sha256').update(readFileSync(archive)).digest('hex');
-  if (sum !== VOICE.sha256) throw new Error(`the voice archive has SHA-256 ${sum}, not ${VOICE.sha256}`);
-  mkdirSync(join(cache, VOICE.name), { recursive: true });
-  run('tar', ['xzf', archive, '-C', join(cache, VOICE.name)]);
-  rmSync(archive);
-  return model;
+const sha256 = (file) =>
+  new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    createReadStream(file).on('data', (b) => hash.update(b)).on('end', () => resolve(hash.digest('hex'))).on('error', reject);
+  });
+
+/**
+ * The Kokoro model, downloaded once into the cache and checked by its SHA-256. HELP_VIDEOS_KOKORO_DIR names a folder that already
+ * holds the two files (a machine that cannot reach github.com, or one that has them for another tool); they are checked the same.
+ */
+async function voiceModel() {
+  const dir = process.env.HELP_VIDEOS_KOKORO_DIR ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'bms-help-videos', 'kokoro-v1.0');
+  mkdirSync(dir, { recursive: true });
+  for (const f of VOICE.files) {
+    const file = join(dir, f.name);
+    if (!existsSync(file)) {
+      log('downloading the voice', f.url);
+      run('curl', ['-sSfL', '--retry', '3', '-o', `${file}.part`, f.url]);
+      renameSync(`${file}.part`, file);
+    }
+    const sum = await sha256(file);
+    if (sum !== f.sha256) throw new Error(`${file} has SHA-256 ${sum}, not ${f.sha256}`);
+  }
+  return dir;
 }
 
-/** Speaks one sentence into a WAV file. */
-function speak(model, text, file) {
-  const said = spawnSync('python3', ['-m', 'piper', '-m', model, '-f', file, '--length-scale', VOICE.lengthScale], { input: text, stdio: ['pipe', 'ignore', 'pipe'] });
-  if (said.status !== 0) throw new Error(`piper failed: ${said.stderr}`);
-}
-
-/** Every scene's voice: one WAV per scene, and each sentence's start and end inside it. */
+/** Every step's voice: one WAV per step, and each sentence's start and end inside it. One Python run speaks the whole video. */
 function voiceOver(model, script, work) {
-  return script.scenes.map((scene, i) => {
-    const parts = sentences(scene.say).map((text, j) => {
-      const file = join(work, `s${i}-${j}.wav`);
-      speak(model, text, file);
-      return { text, file, length: seconds(file) };
-    });
+  const said = script.steps.flatMap((step, i) => sentences(step.say).map((text, j) => ({ step: i, text, file: join(work, `s${i}-${j}.wav`) })));
+  const lengths = JSON.parse(
+    run('python3', [join(HERE, 'tts.py'), model], {
+      input: JSON.stringify(said.map(({ text, file }) => ({ text, file }))),
+      env: { ...process.env, HELP_VIDEO_VOICE: VOICE.voice, HELP_VIDEO_SPEED: String(VOICE.speed) },
+    }).toString(),
+  );
+  const silence = join(work, 'gap.wav');
+  run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(GAP), '-c:a', 'pcm_s16le', silence]);
+  return script.steps.map((_, i) => {
+    const parts = said.map((p, k) => ({ ...p, length: lengths[k] })).filter((p) => p.step === i);
     const list = join(work, `s${i}.txt`);
-    const silence = join(work, 'gap.wav');
-    if (!existsSync(silence)) run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', String(GAP), silence]);
     writeFileSync(list, parts.flatMap((p, j) => [`file '${p.file}'`, ...(j < parts.length - 1 ? [`file '${silence}'`] : [])]).join('\n'));
     const file = join(work, `s${i}.wav`);
     run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', file]);
@@ -133,9 +189,9 @@ function voiceOver(model, script, work) {
   });
 }
 
-/** Starts the app on the fabricated Demo Shop: a Vite dev server of its own, on the retail mock, with no backend. */
-async function startApp() {
-  Object.assign(process.env, { VITE_DEV_TENANT: 'demo', VITE_RETAIL_MOCK: '1', VITE_RETAIL_MOCK_SEED: 'demo-shop', VITE_RETAIL_MOCK_CAPS: 'units' });
+/** Starts the app on a fabricated seed: a Vite dev server of its own, on the retail mock, with no backend. */
+async function startApp(seed) {
+  Object.assign(process.env, { VITE_DEV_TENANT: 'demo', VITE_RETAIL_MOCK: '1', VITE_RETAIL_MOCK_SEED: seed, VITE_RETAIL_MOCK_CAPS: 'units' });
   const { createServer } = await import('vite');
   const server = await createServer({ root: FRONTEND, configFile: join(FRONTEND, 'vite.config.ts'), server: { port: 5199, strictPort: false }, logLevel: 'warn' });
   await server.listen();
@@ -143,18 +199,18 @@ async function startApp() {
   return { url, close: () => server.close() };
 }
 
-/** Records one video's scenes: the recording and each scene's start and end in it, in seconds. */
+/** Records one video's steps: its frames on the timeline, each step's start and end on it, and the length. */
 async function record(browser, base, script, voices, work) {
   const context = await browser.newContext({
     viewport: { width: W, height: H },
+    deviceScaleFactor: SCALE,
     isMobile: true,
     hasTouch: true,
     colorScheme: 'light',
     locale: 'en-GB',
     timezoneId: 'Africa/Kampala',
-    recordVideo: { dir: work, size: { width: W, height: H } },
   });
-  // The app's light theme, no question about the phone's position, and the Demo Shop's name from the branding a server would send.
+  // The app's light theme and no question about the phone's position.
   await context.addInitScript(() => {
     try {
       localStorage.setItem('bms.theme', 'light');
@@ -163,101 +219,100 @@ async function record(browser, base, script, voices, work) {
       // A page that keeps nothing still records; the questions then show.
     }
   });
-  await context.addInitScript(TAP_LAYER);
+  // The caption bar is there before the first page loads, with step 1's words, so the first frame is already right.
+  await context.addInitScript(overlayInit([1, script.steps[0].caption, 'top']));
   // No backend runs: a call the retail mock does not answer (Home's figures, Ask BMS) is answered empty, never sent anywhere.
-  await context.route(/\/api\/v1\//, (route) => route.fulfill({ status: 404, json: { code: 'not_found', detail: 'Not in the demo.' } }));
-  // An item's stock level is the server's alone; the Demo Shop sets none, so the item page shows no error box in a video.
+  await context.route(/\/api\/v1\//, (route) => route.fulfill({ status: 404, json: { code: 'not_found', detail: 'Not here.' } }));
+  // An item's stock level is the server's alone; the seed sets none, so the item page shows no error box in a video.
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
-  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Demo Shop', modules: ['retail'] } }));
+  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: 'Corner Shop', modules: ['retail'] } }));
   // A screen whose data is not the retail mock's (the staff list) is answered by the script's own fabricated routes.
   if (script.routes) await script.routes(context);
-  const t0 = Date.now();
   const page = await context.newPage();
-  const now = () => (Date.now() - t0) / 1000;
+  // A step that cannot find its control fails within seconds, not after Playwright's 30 s, and the video is not made.
+  page.setDefaultTimeout(8000);
   const d = driver(page);
   await page.goto(base + script.start);
   await page.waitForLoadState('networkidle');
   if (script.setup) await script.setup(d);
   await d.pause(800);
+
+  // Sharp frames straight from the browser, at the device's pixels, each with its own time.
+  const cdp = await context.newCDPSession(page);
+  const frames = [];
+  cdp.on('Page.screencastFrame', (ev) => {
+    const file = join(work, `f${String(frames.length).padStart(5, '0')}.jpg`);
+    writeFileSync(file, Buffer.from(ev.data, 'base64'));
+    frames.push({ ts: ev.metadata.timestamp, file });
+    cdp.send('Page.screencastFrameAck', { sessionId: ev.sessionId }).catch(() => undefined);
+  });
+  const cast = () => cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: W * SCALE, maxHeight: H * SCALE, everyNthFrame: 1 });
+  const wall = () => Date.now() / 1000;
+  const pauses = [];
+  const t0 = wall();
+  const now = () => wall() - t0 - pauses.reduce((s, p) => s + (p.to - p.from), 0);
+  await cast();
   const marks = [];
-  for (const [i, scene] of script.scenes.entries()) {
+  const failures = [];
+  for (const [i, step] of script.steps.entries()) {
     const start = now();
-    await d.pause(Math.round(LEAD * 1000));
-    await scene.run(d);
-    const wanted = LEAD + voices[i].length + TAIL;
-    const left = wanted - (now() - start);
-    await d.pause(Math.max(400, Math.round(left * 1000)));
+    await d.caption(i + 1, step.caption);
+    if (i > 0) await d.pause(450);
+    try {
+      await step.run(d);
+    } catch (e) {
+      const shot = join(work, `failed-step-${i + 1}.png`);
+      await page.screenshot({ path: shot }).catch(() => undefined);
+      failures.push(`step ${i + 1} (${step.caption}): ${String(e.message ?? e).split('\n')[0]} (screen: ${shot})`);
+      break;
+    }
+    await d.caption(i + 1, step.caption);
+    const left = stepLength(voices[i].length) - (now() - start);
+    if (left > 0) await d.pause(Math.round(left * 1000));
+    await d.hide();
     marks.push({ start, end: now() });
-    if (scene.after) await scene.after(d);
+    if (step.after) {
+      // A hidden step (another screen opened) is cut out of the video, so no jump shows in the middle of an action.
+      const from = wall();
+      await cdp.send('Page.stopScreencast');
+      await step.after(d);
+      await d.pause(300);
+      pauses.push({ from, to: wall() });
+      await cast();
+    }
   }
-  await page.close();
-  const video = await page.video().path();
+  const total = now();
+  await cdp.send('Page.stopScreencast').catch(() => undefined);
+  await d.pause(200);
   await context.close();
-  return { video, marks };
+  return { frames: timeline(frames, pauses, t0, total), marks, total, failures };
 }
 
-/** The ASS subtitles burned into the band: white plain words on the dark band, one sentence at a time. */
-function ass(cues, height) {
-  const time = (t) => {
-    const cs = Math.round(t * 100);
-    return `${Math.floor(cs / 360000)}:${String(Math.floor((cs % 360000) / 6000)).padStart(2, '0')}:${String(Math.floor((cs % 6000) / 100)).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
-  };
-  return [
-    '[Script Info]',
-    'ScriptType: v4.00+',
-    `PlayResX: ${W * SCALE}`,
-    `PlayResY: ${height}`,
-    'WrapStyle: 0',
-    '',
-    '[V4+ Styles]',
-    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    'Style: Band,DejaVu Sans,38,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,48,48,52,1',
-    '',
-    '[Events]',
-    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
-    ...cues.map((c) => `Dialogue: 0,${time(c.start)},${time(c.end)},Band,,0,0,0,,${c.text.replace(/\n/g, ' ')}`),
-  ].join('\n');
-}
-
-/** Cuts, crossfades, captions, voices and encodes one video; returns its length in seconds and size in bytes. */
+/** Joins the frames, lays the voice under them and encodes one video; returns its length in seconds, size in bytes and transcript. */
 function compose(id, recording, voices, work) {
-  const durations = recording.marks.map((m) => m.end - m.start);
-  const starts = sceneStarts(durations);
-  const total = starts[starts.length - 1] + durations[durations.length - 1];
-  const cues = voices.flatMap((v, i) => v.cues.map((c) => ({ text: c.text, start: starts[i] + LEAD + c.start, end: starts[i] + LEAD + c.end })));
-  // A caption stays up until just before the next one, so the band never flickers empty between two sentences of a scene.
-  const shown = cues.map((c, i) => ({ ...c, end: Math.min(cues[i + 1]?.start ?? total, c.end + 0.6) - 0.05 }));
-  const height = H * SCALE + BAND;
-  const subs = join(work, `${id}.ass`);
-  writeFileSync(subs, ass(shown, height));
-
-  const v = recording.marks.map((m, i) => `[0:v]trim=start=${m.start.toFixed(3)}:end=${m.end.toFixed(3)},setpts=PTS-STARTPTS,fps=30,scale=${W * SCALE}:${H * SCALE}:flags=lanczos,format=yuv420p,settb=1/30[c${i}]`);
-  let last = 'c0';
-  let offset = 0;
-  for (let i = 1; i < durations.length; i++) {
-    offset += durations[i - 1] - FADE;
-    v.push(`[${last}][c${i}]xfade=transition=fade:duration=${FADE}:offset=${offset.toFixed(3)}[x${i}]`);
-    last = `x${i}`;
-  }
-  v.push(`[${last}]pad=${W * SCALE}:${height}:0:0:color=0x111827,subtitles=${subs}:fontsdir=/usr/share/fonts,fade=t=in:st=0:d=0.3,fade=t=out:st=${(total - 0.4).toFixed(3)}:d=0.4[vout]`);
-  const a = voices.map((voice, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round((starts[i] + LEAD) * 1000)}:all=1[a${i}]`);
+  const { frames, marks, total } = recording;
+  const list = join(work, 'frames.txt');
+  writeFileSync(list, `${frames.map((f) => `file '${f.file}'\nduration ${f.seconds.toFixed(3)}`).join('\n')}\nfile '${frames.at(-1).file}'\n`);
+  const cues = voices.flatMap((v, i) => v.cues.map((c) => ({ text: c.text, start: marks[i].start + LEAD + c.start, end: marks[i].start + LEAD + c.end })));
+  const v = `[0:v]scale=${W * SCALE}:${H * SCALE}:flags=lanczos:in_range=full:out_range=limited,fps=30,format=yuv420p,fade=t=in:st=0:d=0.3,fade=t=out:st=${(total - 0.4).toFixed(3)}:d=0.4[vout]`;
+  const a = voices.map((voice, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round((marks[i].start + LEAD) * 1000)}:all=1[a${i}]`);
   a.push(`${voices.map((_, i) => `[a${i}]`).join('')}amix=inputs=${voices.length}:normalize=0:dropout_transition=0,apad,atrim=0:${total.toFixed(3)},highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[aout]`);
 
   const mp4 = join(OUT, `${id}.mp4`);
-  let crf = 24;
+  let crf = 23;
   for (;;) {
     run('ffmpeg', [
-      '-v', 'error', '-y', '-i', recording.video, ...voices.flatMap((voice) => ['-i', voice.file]),
-      '-filter_complex', [...v, ...a].join(';'), '-map', '[vout]', '-map', '[aout]',
+      '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, ...voices.flatMap((voice) => ['-i', voice.file]),
+      '-filter_complex', [v, ...a].join(';'), '-map', '[vout]', '-map', '[aout]', '-t', total.toFixed(3),
       '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-r', '30', '-g', '60',
       '-c:a', 'aac', '-b:a', '96k', '-ac', '1', '-movflags', '+faststart', mp4,
     ]);
-    if (statSync(mp4).size <= MAX_BYTES * 0.95 || crf >= 36) break;
+    if (statSync(mp4).size <= MAX_BYTES * 0.95 || crf >= 35) break;
     crf += 3;
     log(`${id}: over the size, again at CRF ${crf}`);
   }
-  // The poster is the outcome: the last scene, a second before the end, when the result is on the screen.
+  // The poster is the outcome: the last step, a second before the end, when the result is on the screen.
   run('ffmpeg', ['-v', 'error', '-y', '-ss', (total - 1.2).toFixed(3), '-i', mp4, '-frames:v', '1', '-q:v', '4', join(OUT, `${id}.jpg`)]);
   writeFileSync(join(OUT, `${id}.vtt`), vtt(cues));
   return { seconds: Number(seconds(mp4).toFixed(1)), bytes: statSync(mp4).size, transcript: cues.map((c) => c.text), crf };
@@ -273,40 +328,62 @@ export function probe(file) {
 
 async function main() {
   const wanted = process.argv.slice(2);
-  const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).sort();
-  const chosen = scripts.filter((n) => wanted.length === 0 || wanted.includes(n.replace(/\.video\.mjs$/, '')));
+  const names = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).sort();
+  const chosen = names.filter((n) => wanted.length === 0 || wanted.includes(n.replace(/\.video\.mjs$/, '')));
   if (chosen.length === 0) throw new Error(`no video script for ${wanted.join(', ')}`);
+  const scripts = [];
+  for (const name of chosen) {
+    const script = (await import(pathToFileURL(join(HERE, name)).href)).default;
+    const wrong = problemsOf(script);
+    if (wrong.length > 0) throw new Error(`${name}:\n- ${wrong.join('\n- ')}`);
+    // A script of a screen that has not shipped yet waits; naming it records it anyway, to try it.
+    if (script.pending && wanted.length === 0) {
+      log(`${script.article}: not recorded yet, ${script.pending}`);
+      continue;
+    }
+    scripts.push(script);
+  }
   mkdirSync(OUT, { recursive: true });
   const manifest = existsSync(MANIFEST) ? JSON.parse(readFileSync(MANIFEST, 'utf8')) : {};
-  const model = voiceModel();
-  const app = await startApp();
+  const model = await voiceModel();
   const browser = await chromium.launch();
   const problems = [];
   try {
-    for (const name of chosen) {
-      const script = (await import(pathToFileURL(join(HERE, name)).href)).default;
-      const id = script.article;
-      const work = mkdtempSync(join(tmpdir(), `help-video-${id}-`));
-      log(`${id}: voice`);
-      const voices = voiceOver(model, script, work);
-      log(`${id}: recording ${script.scenes.length} scenes`);
-      const recording = await record(browser, app.url, script, voices, work);
-      log(`${id}: composing`);
-      const made = compose(id, recording, voices, work);
-      const facts = probe(join(OUT, `${id}.mp4`));
-      if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
-      if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
-      if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);
-      // Each file's SHA-256: the web image fetches them from the help-videos release and checks them (scripts/help-videos.mjs).
-      const sha256 = Object.fromEntries(['mp4', 'jpg', 'vtt'].map((kind) => [kind, createHash('sha256').update(readFileSync(join(OUT, `${id}.${kind}`))).digest('hex')]));
-      const version = sha256.mp4.slice(0, 8);
-      manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version, sha256, transcript: made.transcript };
-      log(`${id}: ${made.seconds} s, ${(made.bytes / 1048576).toFixed(2)} MB, ${facts.codec} ${facts.profile} ${facts.pix_fmt}, ${facts.audio}, CRF ${made.crf}`);
-      rmSync(work, { recursive: true, force: true });
+    // One server for each seed: the Demo Shop with its items, or a new shop with none.
+    for (const seed of [...new Set(scripts.map((s) => s.seed ?? 'demo-shop'))]) {
+      const app = await startApp(seed);
+      try {
+        for (const script of scripts.filter((s) => (s.seed ?? 'demo-shop') === seed)) {
+          const id = script.article;
+          const work = mkdtempSync(join(tmpdir(), `help-video-${id}-`));
+          log(`${id}: voice`);
+          const voices = voiceOver(model, script, work);
+          log(`${id}: recording ${script.steps.length} steps`);
+          const recording = await record(browser, app.url, script, voices, work);
+          if (recording.failures.length > 0) {
+            for (const f of recording.failures) problems.push(`${id}: ${f}`);
+            log(`${id}: not made, a step failed; its work is kept in ${work}`);
+            continue;
+          }
+          log(`${id}: composing ${recording.frames.length} frames`);
+          const made = compose(id, recording, voices, work);
+          const facts = probe(join(OUT, `${id}.mp4`));
+          if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
+          if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
+          if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);
+          // Each file's SHA-256: the web image fetches them from the help-videos release and checks them (scripts/help-videos.mjs).
+          const sums = Object.fromEntries(['mp4', 'jpg', 'vtt'].map((kind) => [kind, createHash('sha256').update(readFileSync(join(OUT, `${id}.${kind}`))).digest('hex')]));
+          manifest[id] = { title: script.title, seconds: made.seconds, bytes: made.bytes, width: facts.width, height: facts.height, version: sums.mp4.slice(0, 8), sha256: sums, transcript: made.transcript };
+          log(`${id}: ${made.seconds} s, ${(made.bytes / 1048576).toFixed(2)} MB, ${facts.width}x${facts.height} ${facts.codec} ${facts.profile} ${facts.pix_fmt}, ${facts.audio}, CRF ${made.crf}`);
+          if (process.env.HELP_VIDEOS_KEEP_WORK) log(`${id}: work kept in ${work}`);
+          else rmSync(work, { recursive: true, force: true });
+        }
+      } finally {
+        await app.close();
+      }
     }
   } finally {
     await browser.close();
-    await app.close();
   }
   const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
   writeFileSync(MANIFEST, `${JSON.stringify(sorted, null, 2)}\n`);

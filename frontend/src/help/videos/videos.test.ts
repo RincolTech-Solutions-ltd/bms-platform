@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import type { Rollup } from 'vite';
 import { describe, expect, it } from 'vitest';
-import { DEMO_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
+import { DEMO_SHOP, NEW_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
 import { files } from '../../../scripts/help-videos.mjs';
-import { sceneStarts, sentences, vtt, vttTime } from './record.mjs';
+import { DARK, OVERLAY, RED } from './driver.mjs';
+import { LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
@@ -24,12 +25,47 @@ const REAL_NAMES = /\b(hats|hatibu|yasad|joyce|george|momo|precious|modern\s+ele
 const sha = (url: URL) => createHash('sha256').update(readFileSync(url)).digest('hex');
 const fetched = Object.keys(manifest).every((id) => ['mp4', 'jpg', 'vtt'].every((kind) => existsSync(new URL(`${id}.${kind}`, VIDEOS))));
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
+interface Script { article: string; title: string; start: string; seed?: string; pending?: string; steps: { caption: string; say: string }[] }
+const modules = Object.fromEntries(
+  Object.entries(import.meta.glob<{ default: Script }>('./*.video.mjs', { eager: true })).map(([path, m]) => [path.replace(/^\.\/|\.video\.mjs$/g, ''), m.default]),
+);
+/** The script of a video, by its article id. */
+function script(id: string): Script {
+  const found = modules[id];
+  if (!found) throw new Error(`no script ${id}`);
+  return found;
+}
+// Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
+// files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
+// has not shipped) waits here too.
+const NOT_YET_RECORDED = ['add-an-item-quickly', 'getting-your-shop-ready', 'name-your-shop'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
     expect(scripts).toEqual(expect.arrayContaining(['buy-stock', 'record-a-sale', 'sell-packs-at-their-own-price']));
-    for (const id of scripts) expect(ARTICLES.some((a) => a.id === id), id).toBe(true);
-    expect(Object.keys(manifest).sort()).toEqual(scripts);
+    for (const id of scripts) {
+      expect(script(id).article, id).toBe(id);
+      // A pending script's article comes with the screen it waits for.
+      if (!script(id).pending) expect(ARTICLES.some((a) => a.id === id), id).toBe(true);
+    }
+    expect(Object.keys(manifest).sort()).toEqual(scripts.filter((id) => !NOT_YET_RECORDED.includes(id)));
+    for (const id of NOT_YET_RECORDED) expect(scripts, id).toContain(id);
+  });
+
+  it('has the first-day videos: the first item with a new category, the first sale, and naming the shop once #1191 merges', () => {
+    expect(script('add-an-item-quickly').seed).toBe('new-shop');
+    expect(JSON.stringify(script('add-an-item-quickly').steps)).toMatch(/Add a category/);
+    expect(script('getting-your-shop-ready').seed).toBe('new-shop');
+    expect(script('getting-your-shop-ready').steps.at(-1)?.caption).toMatch(/first sale/);
+    expect(script('name-your-shop').pending).toMatch(/#1191/);
+  });
+
+  it('writes every step in the house style: a short caption and the words said, never "demo" or "fabricated" (ADR-183)', () => {
+    for (const id of scripts) expect(problemsOf(script(id)), id).toEqual([]);
+    expect(problemsOf({ article: 'a', title: 't', start: '/', steps: [{ caption: 'Tap Sell', say: 'This is the demo shop.', run: () => undefined }] })).toEqual([
+      'step 1: never say demo, fabricated, fake or mock',
+    ]);
+    expect(problemsOf({ article: 'a', title: 't', start: '/', steps: [{ say: 'Tap Sell.', run: () => undefined }] })[0]).toMatch(/caption and say/);
   });
 
   it('keeps each video between 30 and 90 seconds and under 8 MB, with a transcript and the SHA-256 of its three files', () => {
@@ -83,6 +119,10 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     expect('Demo Shop').not.toMatch(REAL_NAMES);
   });
 
+  it('says no "demo" or "fabricated" in a transcript a viewer reads (ADR-183)', () => {
+    for (const [id, video] of Object.entries(manifest)) for (const line of video.transcript) expect(line, id).not.toMatch(UNSAID);
+  });
+
   it('writes plain words: no long dashes in a script or a transcript', () => {
     for (const id of scripts) expect(readFileSync(new URL(`${id}.video.mjs`, HERE), 'utf8'), id).not.toMatch(/[\u2013\u2014]/);
     expect(JSON.stringify(manifest)).not.toMatch(/[\u2013\u2014]/);
@@ -118,11 +158,25 @@ describe('the Demo Shop seed is fabricated (FR-HLP-19)', () => {
   it('is used only when the recorder asks for it, and names no real business, item or phone', () => {
     expect(demoShopSeed(undefined)).toBeUndefined();
     expect(demoShopSeed('demo-shop')).toBe(DEMO_SHOP);
+    expect(demoShopSeed('new-shop')).toBe(NEW_SHOP);
     expect(DEMO_SHOP.fabricated).toBe(true);
-    expect(DEMO_SHOP.branches.every((b) => b.name.startsWith('Demo '))).toBe(true);
     for (const c of DEMO_SHOP.customers) expect(c.contact).toMatch(/^\+2567000000\d\d$/);
     expect(JSON.stringify(DEMO_SHOP)).not.toMatch(REAL_NAMES);
     for (const [code] of DEMO_SHOP.products) expect(DEMO_SHOP.stock[code], code).toBeDefined();
+  });
+
+  it('shows the viewer plain shop names, never "demo" or "fabricated" on the screen (ADR-183)', () => {
+    const shown = [DEMO_SHOP.business, DEMO_SHOP.owner, DEMO_SHOP.seller, ...DEMO_SHOP.branches.map((b) => b.name), ...DEMO_SHOP.categories,
+      ...DEMO_SHOP.products.map((p) => p[2]), ...DEMO_SHOP.customers.map((c) => c.name), ...DEMO_SHOP.suppliers];
+    for (const name of shown) expect(name).not.toMatch(UNSAID);
+  });
+
+  it('has a new shop on its first day: the same shop with no item, no stock and only General', () => {
+    expect(NEW_SHOP.fabricated).toBe(true);
+    expect(NEW_SHOP.products).toEqual([]);
+    expect(NEW_SHOP.stock).toEqual({});
+    expect(NEW_SHOP.categories).toEqual(['General']);
+    expect(NEW_SHOP.branches).toEqual([DEMO_SHOP.branches[0]]);
   });
 });
 
@@ -132,8 +186,46 @@ describe('the recorder', () => {
     expect(sentences('If you type 90,000, the app says no.')).toEqual(['If you type 90,000, the app says no.']);
   });
 
-  it('places each scene after the crossfade that overlaps it with the one before', () => {
-    expect(sceneStarts([5, 6, 4], 0.5)).toEqual([0, 4.5, 10]);
+  it('makes each step last at least as long as its voice', () => {
+    expect(stepLength(3)).toBeCloseTo(LEAD + 3 + TAIL);
+    expect(LEAD).toBeGreaterThan(0);
+    expect(TAIL).toBeGreaterThan(0);
+  });
+
+  it('lays the screencast frames on the timeline, each held until the next, with a hidden step cut out', () => {
+    const frames = [{ ts: 100.0, file: 'a' }, { ts: 101.0, file: 'b' }, { ts: 102.5, file: 'c' }, { ts: 104.0, file: 'd' }];
+    // The hidden step ran from 102 to 104: frame c falls in it and is dropped; frame d moves back by 2 s.
+    const out = timeline(frames, [{ from: 102, to: 104 }], 100, 4);
+    expect(out).toEqual([
+      { file: 'a', start: 0, seconds: 1 },
+      { file: 'b', start: 1, seconds: 1 },
+      { file: 'd', start: 2, seconds: 2 },
+    ]);
+    // A frame from before the first step is shown from 0.
+    expect(timeline([{ ts: 99.5, file: 'x' }, { ts: 100.5, file: 'y' }], [], 100, 2)).toEqual([
+      { file: 'x', start: 0, seconds: 0.5 },
+      { file: 'y', start: 0.5, seconds: 1.5 },
+    ]);
+  });
+
+  it('speaks with Kokoro, voice af_heart at 0.95, from model files checked by their SHA-256 (ADR-183)', () => {
+    expect(VOICE).toMatchObject({ engine: 'kokoro', voice: 'af_heart', speed: 0.95 });
+    for (const f of VOICE.files) {
+      expect(f.url, f.name).toMatch(/^https:\/\/github\.com\/thewh1teagle\/kokoro-onnx\/releases\/download\//);
+      expect(f.sha256, f.name).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(readFileSync(new URL('tts.py', HERE), 'utf8')).toMatch(/af_heart/);
+  });
+
+  it('draws its overlay with inline styles and the Web Animations API only, since the app blocks an injected style sheet', () => {
+    expect(OVERLAY).not.toMatch(/createElement\(['"]style['"]\)|<style|insertRule|adoptedStyleSheets/);
+    expect(OVERLAY).toMatch(/\.animate\(/);
+    expect(RED).toBe('#e0201b');
+    expect(DARK).toBe('#111827');
+    expect(OVERLAY).toContain(RED);
+    expect(OVERLAY).toContain(DARK);
+    // The caption bar never goes see-through: only its words fade.
+    expect(OVERLAY).not.toMatch(/cap\.style\.opacity|cap\.animate/);
   });
 
   it('writes WebVTT times and cues', () => {

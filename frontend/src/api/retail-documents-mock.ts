@@ -1,4 +1,5 @@
 import type { Converted, DocumentSeries, DocumentType, Quotation, QuotationLine, RetailApi, RetailDocument, Sale, SaleRequest } from './retail';
+import { demoShopSeed } from './retail-mock-demo-shop';
 
 // Fabricated optional documents for VITE_RETAIL_MOCK and for tests (ADR-033, issue #197): the REAL snake_case shapes of
 // docs/sdd/07-api-design.md section 7.11.20 held in memory, with the server's rules in small: a numbered series per type and
@@ -21,6 +22,32 @@ export interface DocumentsEnv {
   customer: (id: string) => { name?: string; contact?: string } | undefined;
   /** The sale a conversion makes, through the mock's own sale path. */
   makeSale: (body: SaleRequest, key: string) => Promise<Sale>;
+}
+
+// The help videos' seed (issue #1098, ADR-183) puts its own shop and seller on a receipt, and the total in words, since a viewer
+// reads the receipt on the screen; the mock's own tests keep the placeholders.
+const SEED = demoShopSeed(import.meta.env.VITE_RETAIL_MOCK_SEED);
+const BUSINESS = SEED?.business ?? 'Demo Shop';
+const ISSUED_BY = SEED?.seller ?? 'Demo Seller';
+
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+  'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+/** A whole number in English words, as a printed receipt says its total: 7000 is "seven thousand". */
+export function inWords(n: number): string {
+  if (n === 0) return 'zero';
+  const under1000 = (x: number): string => {
+    const h = Math.floor(x / 100);
+    const r = x % 100;
+    const rest = r < 20 ? ONES[r] : `${TENS[Math.floor(r / 10)]}${r % 10 ? `-${ONES[r % 10]}` : ''}`;
+    return [h ? `${ONES[h]} hundred` : '', rest].filter(Boolean).join(' and ');
+  };
+  return [[1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand'], [1, '']]
+    .map(([size, name]) => [Math.floor(n / (size as number)) % 1000, name] as const)
+    .filter(([part]) => part > 0)
+    .map(([part, name]) => `${under1000(part)}${name ? ` ${name}` : ''}`)
+    .join(' ');
 }
 
 export type DocumentsMock = Pick<
@@ -256,7 +283,7 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
         if (sale.write_off) return env.refuse(422, 'sale_written_off', WRITTEN_OFF);
         const buyer = sale.customer_id ? env.customer(sale.customer_id) : undefined;
         return {
-          sale_id: sale.id, receipt_no: sale.sale_no, business_name: 'Demo Shop', buyer_name: buyer?.name ?? sale.buyer_name,
+          sale_id: sale.id, receipt_no: sale.sale_no, business_name: BUSINESS, buyer_name: buyer?.name ?? sale.buyer_name,
           buyer_contact: buyer?.contact ?? sale.buyer_contact, customer_id: sale.customer_id, customer_has_contact: Boolean(buyer?.contact),
           payment_method: sale.payment_method, currency: sale.currency ?? 'UGX', total_minor: sale.total_minor ?? 0, paid_minor: sale.paid_minor ?? 0,
           balance_minor: sale.balance_minor ?? 0, returned_minor: 0, net_minor: sale.total_minor ?? 0, credit_notes: [], sale_version: sale.version ?? 1,
@@ -277,7 +304,7 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
         return {
           sale_id: sale.id, sale_version: sale.version ?? 1,
           printed: {
-            title: 'RECEIPT', number: sale.sale_no ?? '', date: day(env.today()), business_name: 'Demo Shop',
+            title: 'RECEIPT', number: sale.sale_no ?? '', date: day(env.today()), business_name: BUSINESS,
             branch_name: env.branches().find((b) => b.id === sale.branch_id)?.name, buyer_name: buyer, sale_no: sale.sale_no ?? '',
             sale_date: day(sale.sale_date), payment: PAYMENT[sale.payment_method ?? ''] ?? sale.payment_method ?? '', ...(sale.due_date ? { due_date: day(sale.due_date) } : {}),
             currency: sale.currency ?? 'UGX',
@@ -291,10 +318,10 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
                 unit_price: money(l.sale_unit_price_minor ?? l.unit_price_minor), amount: money(l.line_total_minor),
               };
             }),
-            total: money(sale.total_minor), total_words: 'Demo receipt: the total in words is printed here',
+            total: money(sale.total_minor), total_words: SEED ? `${inWords(sale.total_minor ?? 0)} shillings only` : 'Demo receipt: the total in words is printed here',
             status: credit ? (balance <= 0 ? 'Paid in full when issued.' : 'Sold on credit.') : `Paid in full by ${PAYMENT[sale.payment_method ?? ''] ?? 'Cash'}.`,
             ...(credit && balance > 0 ? { due: `Balance due when issued: ${money(balance)} ${sale.currency ?? 'UGX'}` } : {}),
-            returns: [], issued_by: 'Demo Seller', issued_on: day(env.today()), received: `Received by ${buyer}`, footer: 'Thank you for shopping with us',
+            returns: [], issued_by: ISSUED_BY, issued_on: day(env.today()), received: `Received by ${buyer}`, footer: 'Thank you for shopping with us',
           },
         };
       }),

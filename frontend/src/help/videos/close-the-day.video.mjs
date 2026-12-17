@@ -1,8 +1,9 @@
-// How-to video: close the day (issue #1098, ADR-162). Next to its article, src/help/articles/close-the-day.md. Each scene's `say` is
-// the voice-over and the captions; `run` uses the real app while it is said; `after` runs between scenes, hidden by the crossfade.
-// The shop, its items and the day's cash sales are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup`).
-// Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the round + at the bottom right, and its done screen's
-// Done goes back to the list, as the article says.
+// How-to video: close the day (issue #1098, ADR-162, house style ADR-183). Next to its article,
+// src/help/articles/close-the-day.md. Each step has a short `caption` (the bar at the top, with its number), the words `say` (the
+// voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
+// and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
+// (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1142 (ADR-169): Savings and Banking are lists; each form opens from the
+// round + at the bottom right, and its done screen's Done goes back to the list, as the article says.
 
 export default {
   article: 'close-the-day',
@@ -20,8 +21,9 @@ export default {
       }
     });
   },
-  scenes: [
+  steps: [
     {
+      caption: 'Open Cash book',
       say: 'At the end of the day, check the cash, set aside the savings, and record the cash you bank. Open the menu, and tap Cash book, under Money.',
       async run(d) {
         await d.pause(900);
@@ -30,12 +32,13 @@ export default {
       },
       async after(d) {
         // Issue #1164: `?day=` today, so a freshly opened summary shows only today (the business day in the app's zone, as
-        // businessToday works it); the next scene taps down to the day's card in any case.
+        // businessToday works it); the next step taps down to the day's card in any case.
         const today = await d.page.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
         await d.go(`/staff/retail/cash-summary?day=${today}`);
       },
     },
     {
+      caption: 'The cash summary',
       say: 'The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash. The day opens onto every line, from the opening cash to the closing cash.',
       async run(d) {
         // The day's card is the lines level of the drill-down (#1164 after #1162), so tap down from whatever level the page opens
@@ -55,6 +58,7 @@ export default {
       },
     },
     {
+      caption: 'Set aside the savings',
       say: 'On Savings, tap the round plus at the bottom. Check the amount to set aside for the day. Then tap Save savings.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add savings' }));
@@ -68,6 +72,7 @@ export default {
       },
     },
     {
+      caption: 'Open Banking',
       say: 'On Banking, tap the round plus, and look at the cash expected.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Add banking' }));
@@ -76,6 +81,7 @@ export default {
       },
     },
     {
+      caption: 'Type the amount banked',
       say: 'Type the amount you took to the bank, and tap Save banking.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Amount banked/).first(), '90750');
@@ -84,6 +90,7 @@ export default {
       },
     },
     {
+      caption: 'Banking saved',
       say: 'The banking is saved, and it says it matches what was expected. Tap Done to go back to the list.',
       async run(d) {
         await d.scrollTo(d.page.getByText('Banking recorded').first());

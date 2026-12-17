@@ -1,109 +1,227 @@
-// The demo driver of the how-to videos (issue #1098, ADR-162): what a video script calls to use the real app the way a person
-// does, slowly enough to follow. A soft circle shows where each tap lands, with a short press ripple; the page scrolls smoothly to
-// what is tapped next; typing goes at a human pace. The circle lives in a layer of its own that takes no pointer events, added by
-// an init script, so it is in the recording and never in the app.
+// The demo driver of the how-to videos (issue #1098, ADR-162, house style of ADR-183): what a video script calls to use the real
+// app the way a person does, slowly enough to follow. Everything the viewer sees on top of the app is drawn in the page itself by
+// the overlay below, so the recording IS the video:
+//
+//   - a dark caption bar (#111827) with a red numbered step badge, at the top over the app's own top bar, or at the bottom while a
+//     full-screen search has its box at the top. Once shown it never leaves and never turns see-through: only its words fade;
+//   - a finger dot that glides to each target, with a red ripple on every tap;
+//   - a pulsing red ring (#e0201b) round the control in use, with a spotlight that dims the rest of the screen. The ring is cleared
+//     at once after each tap, so it never rests on a spot the screen has moved away from.
+//
+// The overlay uses inline styles and the Web Animations API only: the app's Content-Security-Policy blocks an injected <style>.
+// It takes no pointer events, and it is added by an init script, so it is in the recording and never in the app.
 
-/** The tap layer, installed in every page before the app's own scripts run. Plain DOM, styles inline: it is not part of the app. */
-export const TAP_LAYER = `(() => {
-  const install = () => {
-    if (document.getElementById('demo-tap-layer')) return;
-    const layer = document.createElement('div');
-    layer.id = 'demo-tap-layer';
-    layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
-    const dot = document.createElement('div');
-    dot.style.cssText = 'position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;' +
-      'background:rgba(17,24,39,0.22);border:2px solid rgba(255,255,255,0.95);box-shadow:0 1px 6px rgba(17,24,39,0.35);' +
-      'opacity:0;transform:translate(206px,600px) scale(1);transition:transform 380ms cubic-bezier(0.2,0,0,1),opacity 200ms ease-out;';
-    layer.appendChild(dot);
-    document.documentElement.appendChild(layer);
-    let at = { x: 206, y: 600 };
-    window.__demoMove = (x, y) => {
-      at = { x, y };
-      dot.style.opacity = '1';
-      dot.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(1)';
-    };
-    window.__demoPress = () => {
-      dot.style.transition = 'transform 120ms cubic-bezier(0.2,0,0,1),opacity 200ms ease-out';
-      dot.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px) scale(0.8)';
-      const ring = document.createElement('div');
-      ring.style.cssText = 'position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;' +
-        'border:3px solid rgba(2,132,199,0.85);opacity:0.9;transform:translate(' + at.x + 'px,' + at.y + 'px) scale(0.6);' +
-        'transition:transform 520ms cubic-bezier(0.2,0,0,1),opacity 520ms ease-out;';
-      layer.appendChild(ring);
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        ring.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px) scale(2.2)';
-        ring.style.opacity = '0';
-      }));
-      setTimeout(() => {
-        dot.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px) scale(1)';
-        dot.style.transition = 'transform 380ms cubic-bezier(0.2,0,0,1),opacity 200ms ease-out';
-      }, 160);
-      setTimeout(() => ring.remove(), 700);
-      // The circle fades once the tap is done, so it never rests on a control the screen has moved under it.
-      setTimeout(() => { dot.style.opacity = '0'; }, 900);
-    };
-    window.__demoHide = () => { dot.style.opacity = '0'; };
+/** The red of the rings, the badge and the ripple, and the dark of the caption bar. */
+export const RED = '#e0201b';
+export const DARK = '#111827';
+
+/** A full-screen search (the item and supplier pickers) has its box at the top, so the caption goes to the bottom while it shows. */
+const FULL_SCREEN_SEARCH = '.ip-screen';
+
+/**
+ * The overlay, as the source of a function of one argument: the caption to show first ([step, words, 'top' | 'bottom']), used
+ * when the tab has none kept yet. The caption in use is kept in sessionStorage, so a page that loads again opens with it already
+ * showing on its first frame, never the app's own top bar.
+ */
+export const OVERLAY = `(first) => {
+  if (window.__wt && document.getElementById('wt-cap')) return;
+  const S = (el, o) => Object.assign(el.style, o);
+  const kept = () => { try { return JSON.parse(sessionStorage.getItem('wtcap') || 'null'); } catch (e) { return null; } };
+  const keep = (m) => { try { sessionStorage.setItem('wtcap', JSON.stringify(m)); } catch (e) { /* the caption is only not kept */ } };
+  const badge = (n) => {
+    const b = document.createElement('span');
+    S(b, { position: 'absolute', left: '14px', top: '50%', marginTop: '-17px', width: '34px', height: '34px', borderRadius: '50%',
+      background: '${RED}', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' });
+    b.textContent = String(n);
+    return b;
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
-  else install();
-})();`;
+  const words = (t) => { const w = document.createElement('span'); w.textContent = t; return w; };
+  const cap = document.createElement('div');
+  cap.id = 'wt-cap';
+  cap.setAttribute('aria-hidden', 'true');
+  S(cap, { position: 'fixed', left: '0', right: '0', top: '0', zIndex: '2147483647', background: '${DARK}', color: '#fff',
+    font: '700 18px/1.3 -apple-system,Roboto,Helvetica,Arial,sans-serif', padding: '14px 14px 14px 60px', minHeight: '112px',
+    display: 'flex', alignItems: 'center', boxSizing: 'border-box', pointerEvents: 'none' });
+  const place = (where) => S(cap, where === 'bottom' ? { top: 'auto', bottom: '0' } : { top: '0', bottom: 'auto' });
+  const m = kept() || first;
+  if (m) { cap.append(badge(m[0]), words(m[1])); cap.dataset.n = String(m[0]); place(m[2]); keep(m); }
+  document.documentElement.append(cap);
+  const f = document.createElement('div');
+  f.id = 'wt-finger';
+  S(f, { position: 'fixed', zIndex: '2147483646', width: '34px', height: '34px', margin: '-17px 0 0 -17px', borderRadius: '50%',
+    background: 'rgba(255,255,255,.6)', border: '3px solid rgba(17,24,39,.8)', boxShadow: '0 2px 8px rgba(0,0,0,.35)',
+    pointerEvents: 'none', opacity: '0', left: '206px', top: '760px', boxSizing: 'border-box',
+    transition: 'left .55s cubic-bezier(.2,0,0,1), top .55s cubic-bezier(.2,0,0,1), opacity .25s' });
+  document.documentElement.append(f);
+  // A full-screen search (the item and supplier pickers) has its box at the top: the bar goes to the bottom the moment one opens
+  // and back to the top the moment it closes, in the same frame, so the app's own top bar never shows in between.
+  let search = null;
+  new MutationObserver(() => {
+    const open = document.querySelector('${FULL_SCREEN_SEARCH}') !== null;
+    if (open === search) return;
+    search = open;
+    const where = open ? 'bottom' : 'top';
+    place(where);
+    const o = kept();
+    if (o && o[2] !== where) { o[2] = where; keep(o); }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  window.__wt = {
+    caption(n, t) {
+      // The bar stays on the screen (it hides the app's own top bar): only the words fade out and the new ones in.
+      const where = (kept() || [0, '', 'top'])[2];
+      keep([n, t, where]);
+      cap.dataset.n = String(n);
+      const old = [...cap.childNodes];
+      old.forEach((c) => c.animate && c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }));
+      setTimeout(() => {
+        old.forEach((c) => c.remove());
+        const b = badge(n), w = words(t);
+        cap.append(b, w);
+        [b, w].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
+      }, old.length ? 200 : 0);
+    },
+    place(where) { place(where); const o = kept(); if (o) { o[2] = where; keep(o); } },
+    where() { return (kept() || [0, '', 'top'])[2]; },
+    clear() { document.querySelectorAll('.wt-ring').forEach((e) => e.remove()); },
+    ring(rects, dim) {
+      this.clear();
+      rects.forEach((r, i) => {
+        const d = document.createElement('div');
+        d.className = 'wt-ring';
+        S(d, { position: 'fixed', zIndex: '2147483645', border: '4px solid ${RED}', borderRadius: '10px', pointerEvents: 'none',
+          left: (r.x - 6) + 'px', top: (r.y - 6) + 'px', width: (r.w + 12) + 'px', height: (r.h + 12) + 'px', boxSizing: 'border-box',
+          boxShadow: dim && i === 0 ? '0 0 0 9999px rgba(10,14,22,.38)' : 'none' });
+        document.documentElement.append(d);
+        d.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.025)' }, { transform: 'scale(1)' }], { duration: 1200, iterations: Infinity });
+      });
+    },
+    finger(x, y) { f.style.opacity = '1'; f.style.left = x + 'px'; f.style.top = y + 'px'; },
+    hide() { f.style.opacity = '0'; },
+    ripple(x, y) {
+      const r = document.createElement('div');
+      S(r, { position: 'fixed', zIndex: '2147483646', width: '22px', height: '22px', margin: '-11px 0 0 -11px', borderRadius: '50%',
+        border: '4px solid ${RED}', pointerEvents: 'none', left: x + 'px', top: y + 'px', boxSizing: 'border-box' });
+      document.documentElement.append(r);
+      r.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => r.remove();
+    },
+  };
+}`;
+
+/** The init script that installs the overlay in every page, before the app's own scripts run, showing `first` until a caption is kept. */
+export function overlayInit(first) {
+  return `(() => { const go = () => { try { (${OVERLAY})(${JSON.stringify(first)}); } catch (e) { /* the app still records */ } };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); })();`;
+}
+
 
 /** Pauses so a viewer can follow; every wait of a script goes through here. */
 export const pause = (page, ms = 600) => page.waitForTimeout(ms);
 
 /** The driver one video script uses, bound to its page. */
 export function driver(page) {
+  const wt = (fn, arg) => page.evaluate(fn, arg).catch(() => undefined);
+  /** Takes the ring and the finger away at once, after a tap or at the end of a step. */
+  const tidy = () => wt(() => { window.__wt?.clear(); window.__wt?.hide(); });
+
   const d = {
     page,
     pause: (ms) => pause(page, ms),
+
+    /** Shows step `n`'s caption: the words fade, the bar stays. */
+    async caption(n, text) {
+      await wt(([n, t]) => { const c = document.getElementById('wt-cap'); if (!c || c.dataset.n !== String(n)) window.__wt?.caption(n, t); }, [n, text]);
+    },
+
+    /** Puts the caption at the top or the bottom. `follow` does it by itself before each action; a script rarely needs it. */
+    async place(where) {
+      await wt((w) => window.__wt?.place(w), where);
+    },
+
+    /** The caption goes to the bottom while a full-screen search shows, and back to the top once it is gone. */
+    async follow() {
+      const search = await page.locator(FULL_SCREEN_SEARCH).first().isVisible().catch(() => false);
+      const where = search ? 'bottom' : 'top';
+      if ((await wt(() => window.__wt?.where())) !== where) await d.place(where);
+    },
 
     /** Scrolls smoothly until `target` stands in the middle of the screen, unless it is already well in view. */
     async scrollTo(target, { block = 'center' } = {}) {
       await target.waitFor({ state: 'visible' });
       const moved = await target.evaluate((el, block) => {
         const r = el.getBoundingClientRect();
-        // Clear of the top bar and of the stuck action bar and tabs at the bottom.
+        // Clear of the caption bar over the top bar, and of the stuck action bar and tabs at the bottom.
         if (r.top >= 130 && r.bottom <= window.innerHeight - 170) return false;
         el.scrollIntoView({ behavior: 'smooth', block });
         return true;
       }, block);
-      if (moved) await pause(page, 750);
+      if (moved) await pause(page, 900);
     },
 
-    /** Moves the circle onto `target`, presses with a ripple, then taps it for real. */
-    async tap(target, { scroll = true } = {}) {
+    /** Where `target` is on the screen now, after any scroll or sheet has settled. */
+    async rect(target, { scroll = true } = {}) {
+      await target.waitFor({ state: 'visible' });
       if (scroll) await d.scrollTo(target);
+      await pause(page, 300);
       const box = await target.boundingBox();
-      if (!box) throw new Error('tap: the target is not on the screen');
-      const x = Math.round(box.x + box.width / 2);
-      const y = Math.round(box.y + box.height / 2);
-      await page.evaluate(([x, y]) => window.__demoMove?.(x, y), [x, y]);
-      await pause(page, 450);
-      await page.evaluate(() => window.__demoPress?.());
-      await pause(page, 160);
-      await target.click();
-      await pause(page, 500);
+      if (!box) throw new Error('the target is not on the screen');
+      return { x: box.x, y: box.y, w: box.width, h: box.height };
     },
 
-    /** Taps a field, then types into it at a human pace (about eight letters a second). */
-    async type(target, text, { clear = true } = {}) {
-      await d.tap(target);
+    /** Rings `target` with the spotlight, glides the finger onto it and ripples: what every tap, typing and choice starts with. */
+    async point(target, opts) {
+      await d.follow();
+      const r = await d.rect(target, opts);
+      const x = r.x + r.w / 2;
+      const y = r.y + r.h / 2;
+      await wt((r) => window.__wt?.ring([r], true), r);
+      await wt(([x, y]) => window.__wt?.finger(x, y), [x, y]);
+      await pause(page, 650);
+      await wt(([x, y]) => window.__wt?.ripple(x, y), [x, y]);
+      await pause(page, 150);
+    },
+
+    /** Taps `target` for real, as a finger does; the ring and the finger go at once, since the screen changes after a tap. */
+    async tap(target, opts = {}) {
+      await d.point(target, opts);
+      await target.click();
+      await tidy();
+      await pause(page, 250);
+      await d.follow();
+      await pause(page, 850);
+      await tidy();
+    },
+
+    /** Taps a field, then types into it letter by letter, about 110 ms a key. */
+    async type(target, text, { clear = true, scroll = true } = {}) {
+      await d.point(target, { scroll });
+      await target.click();
       if (clear) await target.fill('');
-      await target.pressSequentially(text, { delay: 120 });
-      await pause(page, 400);
+      await pause(page, 200);
+      await target.pressSequentially(text, { delay: 110 });
+      await pause(page, 500);
+      await tidy();
     },
 
     /** Chooses an option of a native select after a tap on it, as a phone shows its own list. */
-    async choose(target, label) {
-      await d.tap(target);
+    async choose(target, label, opts = {}) {
+      await d.point(target, opts);
       await target.selectOption({ label });
-      await pause(page, 500);
+      await tidy();
+      await pause(page, 700);
     },
 
-    /** Takes the circle off the screen, for a scene that only shows a result. */
+    /** Rings one or more controls with the spotlight, without a tap, for the viewer to look at; the step's end clears it. */
+    async show(...targets) {
+      await d.follow();
+      const rects = [];
+      for (const [i, t] of targets.entries()) rects.push(await d.rect(t, { scroll: i === 0 }));
+      await wt((r) => window.__wt?.ring(r, true), rects);
+      await pause(page, 1400);
+    },
+
+    /** Takes the ring and the finger off the screen, for a moment that only shows a result. */
     async hide() {
-      await page.evaluate(() => window.__demoHide?.());
+      await tidy();
     },
 
     /** Opens a screen inside the app without a reload, so the fabricated shop keeps what the video saved. */
