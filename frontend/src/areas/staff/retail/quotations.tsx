@@ -12,7 +12,7 @@ import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { UNITS, capabilityOn, holdsAt } from './permissions';
 import { draftTotal, newLine, withUnit } from './sale-state';
-import { quantityIn } from './units-state';
+import { qtyWords } from './units-state';
 import { SaleLineCard } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
@@ -125,7 +125,7 @@ export function QuotationCard({ q, branchName }: { q: Quotation; branchName?: st
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(q.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{quantityIn(l.qty ?? '', l.unit ?? '').toLowerCase()} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
+          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
         ))}
       </ul>
       {q.notes && <p className="hint">{q.notes}</p>}

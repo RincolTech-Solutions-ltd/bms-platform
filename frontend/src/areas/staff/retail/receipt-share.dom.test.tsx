@@ -140,7 +140,9 @@ describe('Share receipt', () => {
     expect(paper.textContent).toContain('Plot 1 Test Road');
     // The lines are the PDF's items table, cell for cell, with the server's strings.
     const items = within(paper).getByRole('table', { name: 'Items' });
-    expect(within(items).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['No', 'Item', 'Quantity', 'Unit price (UGX)', 'Amount (UGX)']);
+    // Quantity carries a short "Qty" for a narrow phone, hidden from a screen reader, which hears the full word.
+    expect(within(items).getAllByRole('columnheader').map((h) => h.querySelector('.receipt-wide')?.textContent ?? h.textContent)).toEqual(['No', 'Item', 'Quantity', 'Unit price (UGX)', 'Amount (UGX)']);
+    expect(within(items).getByRole('columnheader', { name: 'Quantity' }).querySelector('[aria-hidden="true"]')?.textContent).toBe('Qty');
     expect(within(items).getAllByRole('cell').map((c) => c.textContent)).toEqual(['1', 'Test Soap 500gTST-01  |  Wholesale', '5 carton= 60 piece', '5,000', '25,000']);
     expect(paper.textContent).toContain('Total (UGX)25,000');
     expect(paper.textContent).toContain('Paid in full by Cash.');

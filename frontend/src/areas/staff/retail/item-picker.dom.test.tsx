@@ -80,8 +80,8 @@ describe('the item picker on the retail screens', () => {
     fireEvent.change(box(), { target: { value: 'test' } });
     const lampOption = await screen.findByRole('option', { name: /^Test Lamp 15W/ });
     expect(lampOption.textContent).toContain('(P004)');
-    expect(lampOption.textContent).toContain('Lighting, UGX 39,000 each, in stock here: -2 (negative) piece');
-    expect(lampOption.querySelector('.rt-flag')?.textContent).toBe('-2 (negative)');
+    expect(lampOption.textContent).toContain('Lighting, UGX 39,000 each, in stock here: -2 pieces (negative)');
+    expect(lampOption.querySelector('.rt-flag')?.textContent).toBe('-2 pieces (negative)');
     expect(listProducts).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'test', branchId: branch }));
   });
 

@@ -45,6 +45,15 @@ back to what opened it.
     most fields are required may mark the few optional ones "(optional)" instead, never both styles on one form. The
     asterisk is the one allowed use of red on a normal screen. The send button stays enabled and takes the person to the
     first missing field. The kit's `Field` does all of this, and the lending forms (`form-fields.tsx`) follow it.
+    Typing again in a field already flagged never swaps its words on each key: the line keeps what was wrong at the last
+    leave or send, goes as soon as the value is right, and a value that goes wrong again while being typed is said at the
+    next leave or send (issue #1153: Name your shop, Amount received). An error that is not a `Field` follows the same rule:
+    Buy stock's "Enter a quantity for at least one branch." shows once a line typed in is left or Save is pressed, never the
+    moment the line is added nor for a line only passed by, so Add an item under it never moves (issue #1203). A press of
+    Save still leads to the line in the same click: its first quantity box is `data-needed` while the line is held, and
+    marked invalid and described by the flag once it shows. A `Field` already flagged is marked invalid as soon as its value
+    goes wrong again, so Save finds it too, while its words wait for the leave or the send. A sheet that closes as another opens leaves the focus in the new one, so its empty field
+    is never "left" before it is typed in (`Sheet`, the Add a category sheet).
     A field a person settles last stands last, right before the send button, and says it is missing only once the button is
     pressed: Buy stock's Supplier comes after the items, Paid how and the total, and a press of Save with none chosen shows
     "Choose the supplier." under it and scrolls to it (issue #1045, ADR-084 decision 7). The form gives the field its error
@@ -112,7 +121,8 @@ back to what opened it.
     rather than wait any longer. It goes
     back to "Loading" as soon as what was blocking it clears, so a later, different block starts patient again from zero
     (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
-15. Toasts are dark and neutral, at the bottom, with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
+15. Toasts are dark and neutral, at the bottom (at the top instead while the bottom place would cover the field being typed
+    in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure

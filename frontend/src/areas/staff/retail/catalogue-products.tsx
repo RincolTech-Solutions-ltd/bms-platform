@@ -17,6 +17,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { NameHintsPanel, useNameHints } from './name-hints';
+import { NamingHints } from './naming-hints';
 import { ItemCodeLine } from './new-item-here';
 import { PackEditor, PacksTurnOn } from './catalogue-packs';
 import { BarcodeEditor } from './catalogue-barcodes';
@@ -411,6 +412,18 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
           {!product && !exists && !similar && (
             <NameHintsPanel id="item" hints={hints} categoryId={categoryId} categoryFixed={fixed !== undefined}
               choosable={(c) => categoryChoices.some((x) => x.id === c)} openLabel="Open" onOpen={(id) => (onOpen ?? (() => undefined))(id)} onUseCategory={setCategoryId} />
+          )}
+          {/* Issue #1207 (ADR-186): a tidier name, its unit and category for a tap, once Did you mean has nothing to say. */}
+          {!product && !exists && !similar && (hints?.did_you_mean ?? []).length === 0 && (
+            <NamingHints
+              id="item-description"
+              kind="item"
+              name={description}
+              canAsk={canManage}
+              onUseName={(next) => { setDescription(next); forget(); }}
+              onUseUnit={(next) => { setUnitId(next); forget(); setPackRows((rows) => forSmallest(rows, units.data ?? [], next)); }}
+              {...(fixed === undefined ? { onUseCategory: (next: string) => { if (categoryChoices.some((x) => x.id === next)) setCategoryId(next); } } : {})}
+            />
           )}
           <UnitPicker
             id="item-unit"

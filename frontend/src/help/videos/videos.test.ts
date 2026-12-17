@@ -44,9 +44,7 @@ function script(id: string): Script {
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
 const NOT_YET_RECORDED: string[] = [
-  // The clothes and bedding shop (walkthrough slice 1, issue #1198): recorded and frame-checked locally, published after review.
-  'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
-  // The wholesaler (walkthrough slice 2): recorded and frame-checked locally, published after review.
+  // The wholesaler (walkthrough slice 2, #1213): recorded and frame-checked locally, published after review.
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {

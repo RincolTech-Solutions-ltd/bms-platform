@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { Choice, DateRange, Empty, Section, ToItems, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -73,10 +73,10 @@ export function EvaluationView({ data, nameOf }: { data: Evaluation; nameOf: (id
                     <tr key={p.product_id}>
                       <td>
                         <ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span>
-                        {phone && <><br /><span className="hint">{showQty(p.qty_on_hand ?? '0')} {p.unit} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far {money(p.period?.profit_minor ?? 0)}</span></>}
+                        {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far {money(p.period?.profit_minor ?? 0)}</span></>}
                       </td>
                       {!phone && <td className="num">{money(p.period?.profit_minor ?? 0)}</td>}
-                      {!phone && <td className="num">{showQty(p.qty_on_hand ?? '0')} {p.unit}</td>}
+                      {!phone && <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>}
                       <td className="num">{money(p.stock?.expected_profit_minor ?? 0)}</td>
                       {!phone && <td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td>}
                     </tr>

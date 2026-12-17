@@ -219,8 +219,8 @@ These jobs are the same in every kind of business. The retail seeds are used for
 
 ## Counts
 
-A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1 and the
-thirteen wholesale videos of slice 2 count as existing (recorded locally, published after review).
+A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1 are
+published (#1223); the thirteen wholesale videos of slice 2 count as existing too (recorded locally, published after review).
 
 | Module | Jobs | Videos that exist | Videos missing | Articles missing |
 | --- | --- | --- | --- | --- |

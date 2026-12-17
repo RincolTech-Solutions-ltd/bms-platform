@@ -1,6 +1,7 @@
 import { RETAIL_CURRENCY, type SupplierBill, type SupplierCredit, type SupplierCreditRequest } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showQty } from './maths';
+import { qtyWords } from './units-state';
 import { MIN_REASON } from './account-state';
 
 // Supplier credit notes (issue #199): goods sent back to a supplier, or a price adjustment, against a supplier invoice that stands.
@@ -129,7 +130,7 @@ export function creditLineProblem(l: CreditLineForm, kind: CreditKind): string |
   }
   const qty = parseQty(l.qty);
   if (qty === null) return 'Enter how many are sent back, as a number above zero.';
-  if (qty > leftQtyMilli(l)) return `At most ${showQty(qtyString(leftQtyMilli(l)))} ${l.unit} can be sent back: the invoice billed ${showQty(l.billedQty)} and earlier credit notes took ${showQty(qtyString(l.creditedMilli))}.`;
+  if (qty > leftQtyMilli(l)) return `At most ${qtyWords(qtyString(leftQtyMilli(l)), l.unit)} can be sent back: the invoice billed ${showQty(l.billedQty)} and earlier credit notes took ${showQty(qtyString(l.creditedMilli))}.`;
   const each = parseMinor(l.unitCredit, RETAIL_CURRENCY);
   if (each === null) return 'Enter the credit for one, in whole shillings.';
   if (each > l.unitPriceMinor) return `The credit for one cannot be more than the invoice charged, ${money(l.unitPriceMinor)}.`;

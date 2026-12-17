@@ -5,6 +5,7 @@ import { retailAnalytics, type CoverRow, type StockHealth } from '../../../api/r
 import { SkeletonList } from '../../../components/states';
 import { Choice, DateRange, Empty, Section, ToStock, ToUsage, defaultRange, moneyOrNone, plural, rangeProblem } from './analytics-ui';
 import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { StockMinimumEditor } from './stock-minimum';
 import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
@@ -62,11 +63,11 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
               <span className="hint">{r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span>
               {reorder && lowWords(r) && <><br /><span className="badge badge-warning">{lowWords(r)}</span></>}
               {reorder && <LevelToggle row={r} />}
-              {phone && <><br /><span className="hint">{showQty(r.qty_on_hand ?? '0')} {r.unit} in stock, {showQty(r.sold_last30 ?? '0')} sold in 30 days</span></>}
+              {phone && <><br /><span className="hint">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, {showQty(r.sold_last30 ?? '0')} sold in 30 days</span></>}
             </td>
-            {!phone && <td className="num">{showQty(r.qty_on_hand ?? '0')} {r.unit}</td>}
+            {!phone && <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>}
             <td className="num">{r.capped ? 'over ' : ''}{r.days_of_cover} days</td>
-            {reorder && <td className="num">{showQty(r.suggested_qty ?? '0')} {r.unit}</td>}
+            {reorder && <td className="num">{qtyWords(r.suggested_qty ?? '0', r.unit)}</td>}
           </tr>
         ))}
       </tbody>
@@ -132,9 +133,9 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                   <tr key={`${i.branch_id}-${i.product_id}`}>
                     <td>
                       <ToStock item={i.product_id} branch={i.branch_id}>{i.description}</ToStock><br /><span className="hint">{i.code}, {nameOf(i.branch_id)}</span>
-                      {phone && <><br /><span className="hint">{showQty(i.qty_on_hand ?? '0')} {i.unit} in stock</span></>}
+                      {phone && <><br /><span className="hint">{qtyWords(i.qty_on_hand ?? '0', i.unit)} in stock</span></>}
                     </td>
-                    {!phone && <td className="num">{showQty(i.qty_on_hand ?? '0')} {i.unit}</td>}
+                    {!phone && <td className="num">{qtyWords(i.qty_on_hand ?? '0', i.unit)}</td>}
                     <td className="num">
                       {i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : ''}
                       {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(i.value_at_cost_minor)}</span></>}

@@ -119,7 +119,7 @@ describe('a toast after every save on the daily shop screens (#824)', () => {
     fireEvent.change(screen.getByLabelText(/Right quantity/), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('Why is it being corrected?'), { target: { value: 'entry_mistake' } });
     fireEvent.click(screen.getByRole('button', { name: /Save the right quantity/ }));
-    await toastSays('Stock of Test Soap corrected to 4 piece');
+    await toastSays('Stock of Test Soap corrected to 4 pieces');
   });
 
   it('Buy stock says the purchase is saved, beside the purchase saved screen', async () => {

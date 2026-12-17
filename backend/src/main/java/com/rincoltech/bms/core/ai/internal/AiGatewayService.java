@@ -70,7 +70,7 @@ class AiGatewayService implements AiGateway {
     }
 
     @Override
-    public AiResult complete(String purpose, UUID askedBy, LlmClient.Request request) {
+    public AiResult complete(String purpose, UUID askedBy, LlmClient.Request request, int callsPerDay) {
         if (purpose == null || !PURPOSE.matcher(purpose).matches()) {
             throw new IllegalArgumentException("purpose must be a lower case word");
         }
@@ -82,7 +82,7 @@ class AiGatewayService implements AiGateway {
             throw new IllegalStateException("AiGateway.complete must be called outside a transaction");
         }
         try {
-            return run(purpose, askedBy, request);
+            return run(purpose, askedBy, request, Math.max(0, callsPerDay));
         } catch (RuntimeException e) {
             // Ours, not the provider's, so it never feeds the breaker; the type only, since a message can quote data.
             log.error(
@@ -93,7 +93,7 @@ class AiGatewayService implements AiGateway {
         }
     }
 
-    private AiResult run(String purpose, UUID askedBy, LlmClient.Request request) {
+    private AiResult run(String purpose, UUID askedBy, LlmClient.Request request, int callsPerDay) {
         CurrentTenant.Profile profile = tenant.profile();
         AiSettingsService.Effective config = settings.effective();
         if (!config.enabled()) {
@@ -111,7 +111,8 @@ class AiGatewayService implements AiGateway {
         int maxTokens = Math.min(request.maxTokens(), properties.maxTokensPerCall());
         LlmClient.Request sent = new LlmClient.Request(request.messages(), maxTokens, request.json());
         UUID id = UUID.randomUUID();
-        AiCallLog.Request logged = logged(id, purpose, askedBy, client.model(), sent, start, profile, config);
+        AiCallLog.Request logged = logged(id, purpose, askedBy, client.model(), sent, start, profile, config)
+                .withCallsPerDay(callsPerDay);
 
         Optional<PromptScreen.Finding> found = PromptScreen.check(sent);
         if (found.isPresent()) {

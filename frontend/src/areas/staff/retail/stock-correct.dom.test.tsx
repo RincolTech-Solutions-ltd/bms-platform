@@ -150,7 +150,7 @@ describe('the right quantity', () => {
     expect(correctStock.mock.calls[0]?.[0]).toEqual({ branch_id: branch, product_id: 'p1', new_qty: '6.000', expected_qty: '10.000', reason_code: 'entry_mistake', note: 'Typed ten, really six' });
     expect(typeof correctStock.mock.calls[0]?.[1]).toBe('string');
     finish({ id: 'c1', old_qty: '10.000', new_qty: '6.000', reason_code: 'entry_mistake' });
-    await waitFor(() => expect(toasts()).toEqual(['Stock of Cable 2.5mm corrected to 6 roll']));
+    await waitFor(() => expect(toasts()).toEqual(['Stock of Cable 2.5mm corrected to 6 rolls']));
     // The one signal is the toast: no note beside it says it again.
     expect(screen.queryByText(/is now 6/)).toBeNull();
   });
@@ -347,7 +347,7 @@ describe('a unit in use', () => {
     fireEvent.click(save());
     const waiting = await screen.findByTestId('approval-waiting');
     expect(waiting.textContent).toContain('Sent for approval.');
-    expect(waiting.textContent).toContain('Changing Cable 2.5mm to 6 roll waits for an administrator.');
+    expect(waiting.textContent).toContain('Changing Cable 2.5mm to 6 rolls waits for an administrator.');
     expect(waiting.textContent).toContain('Nothing changes until an administrator approves it.');
     expect(waiting.querySelector('a')?.getAttribute('href')).toBe('/staff/approvals');
     // Not reported as done: the quantity has not changed.

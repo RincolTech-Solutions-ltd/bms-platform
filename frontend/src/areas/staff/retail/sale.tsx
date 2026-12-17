@@ -702,8 +702,13 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   const usesUnsent = !offlineMode && (draft.lines.some((l) => unsent.has(l.product.id ?? '')) || unsent.has(draft.customerId));
   // Kept on the phone, it is judged by the offline rules (a short stock is the server's clash, not a refusal here).
   // The server cannot check the floor of an item it does not have yet, so no floor check holds such a sale either.
-  const problem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
-    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked)) ?? receivedProblem(draft.method, total, received);
+  // The amount received is said under its own field once it is left or Record sale is pressed (issue #1153), never in the
+  // form's note, so it does not flash on each key; it still holds the sale.
+  const formProblem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
+    ?? (offlineMode || usesUnsent ? offlineProblem(draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked) : draftProblem(shown, pricing, accounts, reasonsAsked));
+  const problem = formProblem ?? receivedProblem(draft.method, total, received);
+  // Record sale was pressed (or the form sent with Enter), so a wrong amount received shows under its field.
+  const [tried, setTried] = useState(false);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   const floorOkKey = JSON.stringify(floorChecks.ok);
   useEffect(() => setConfirmBelowFloor(false), [floorOkKey]);
@@ -788,6 +793,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
     discard();
     setAddingBuyer(false);
     setReceived('');
+    setTried(false);
     setReceipt(null);
     setConfirmClear(false);
     save.reset();
@@ -799,6 +805,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
   return (
     <form
       className="sale-form"
+      onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-tour="sale-save"]')) setTried(true); }}
+      onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
       onSubmit={(e) => {
         e.preventDefault();
         if (save.isPending || keep.isPending || (problem && !draft.sent)) return;
@@ -1033,8 +1041,8 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       <p className="rt-total rt-total-hero" aria-live="polite">
         <span>Total</span> <span className="rt-total-amount">{money(total)}</span>
       </p>
-      <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} />
-      {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
+      <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
+      {formProblem && draft.lines.length > 0 && <Note>{formProblem}</Note>}
       {overBy !== null && (
         <div role="alert" className="alert alert-danger" data-testid="limit-refusal">
           {isConfirmRefusal(save.error) ? (

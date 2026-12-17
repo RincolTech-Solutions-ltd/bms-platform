@@ -73,6 +73,8 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/retail/reorder': '/staff/retail/purchase-orders',
       // Issue #1151: Collect credit, opened from its link row on Credit control.
       '/staff/retail/credit-collector': '/staff/retail/credit-control',
+      // Issue #1207: Tidy my names, opened from its link row on Categories.
+      '/staff/retail/catalogue/tidy-names': '/staff/retail/catalogue/categories',
     };
     for (const to of paths(me)) expect(menu.has(to) || menu.has(actions[to] ?? to), to).toBe(true);
   });
@@ -210,6 +212,7 @@ describe('feature search: the synonym table (issue #551)', () => {
       '/staff/retail/prices-to-check',
       '/staff/retail/reorder',
       '/staff/retail/credit-collector',
+      '/staff/retail/catalogue/tidy-names',
       '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new',
     ]);
     for (const a of ACTIONS) expect(routes, a.to).toContain(a.to);
