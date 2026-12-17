@@ -130,6 +130,20 @@ export const categoriesPage: Tour = {
   ],
 };
 
+/** Issue #1207 (ADR-186): Tidy my names, the owner's review of duplicate categories and untidy names. */
+export const tidyNamesPage: Tour = {
+  id: 'page-tidy-names',
+  version: 1,
+  title: 'This page: tidy my names',
+  audience: (me) => held(me, CATALOGUE) && held(me, 'core.settings.manage'),
+  autoStart: false,
+  page: '/staff/retail/catalogue/tidy-names',
+  steps: [
+    step({ id: 'list', target: 'tidy-list', title: 'Suggested changes', body: 'Categories that are the same, such as Hotplate and Hotplates, and names to tidy, such as POWER BANK. Tick the ones you want.' }),
+    step({ id: 'apply', target: 'tidy-apply', title: 'Apply the ticked ones', body: 'Only ticked rows change. A merged category is switched off, never deleted; its items move and keep their codes and history.' }),
+  ],
+};
+
 /** Issue #493: one category, its items and Add an item there; the item code is made from the category. */
 export const categoryPage: Tour = {
   id: 'page-category',
@@ -568,7 +582,7 @@ export const customerAgeingPage: Tour = {
 };
 
 export const RETAIL_CASH_TOURS: readonly Tour[] = [
-  productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
+  productsPage, sizesNewPage, sizesJoinPage, sizesPage, categoriesPage, categoryPage, tidyNamesPage, unitsPage, suppliersPage, supplierPage, buyersPage, importPage, shopSetupPage, labelsPage,
   bankingPage, bankingAddPage, bankingReportPage, expensesPage, expenseAddPage, expensesReportPage, expenseListsPage, withdrawalsPage, withdrawalAddPage, advancesPage, advanceAddPage, advanceRepayPage, cashSummaryPage, cashWhyPage, momoMatchPage,
   savingsPage, savingsAddPage,
   branchRolesPage, customerGroupsPage, customerAgeingPage,

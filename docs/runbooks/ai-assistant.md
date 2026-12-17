@@ -208,3 +208,23 @@ with the reason `empty`. Item names never leave the server (they are sent as Ite
 
 To remove one day's brief, lending or shop (for example after a wrong switch-on), delete the row of `lending_ai_briefs` or
 `retail_ai_briefs` as the owner role; the next run of that date makes it again.
+
+## 12. Naming suggestions and Tidy my names (issue #1207, ADR-186)
+
+The same gate, switch and caps serve the naming suggestions: a new category or item name, 800 ms after the typing stops and only
+when the free checks found nothing (for an item, from its second word), and Tidy my names: each tap of Check with the AI assistant
+goes on until the model has answered one batch of 25 names (batches answered before are read back free, a batch the input
+screen refuses is skipped), and a business makes at most 20 batch calls in 24 hours (every call reserved counts, answered or not;
+past it the call is refused with reason `purpose_daily_limit`). The call log shows the suggestions with purpose `naming` and the
+batches with purpose `naming_tidy`; a batch refused for six digits in a name shows `input_refused` and is not a fault. Only names and the kind of business are sent. With the assistant off or a cap used, the screens
+show the free checks only and say nothing; nothing fails.
+
+```sql
+SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, estimated_cost_micro
+  FROM ai_calls WHERE purpose IN ('naming', 'naming_tidy') AND created_at > now() - interval '1 day' ORDER BY created_at DESC;
+```
+
+A checked answer is kept per business in `retail_naming_answers` for 30 days, so the same question is answered from there at
+no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala time) deletes older ones for every business. To
+make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
+role; nothing else reads them.

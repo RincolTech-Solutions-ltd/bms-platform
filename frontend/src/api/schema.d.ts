@@ -6481,6 +6481,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/naming/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Suggestions for a new category or item name: the free checks, then the AI assistant (issue #1207) */
+        post: operations["suggestRetailNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/naming/tidy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tidy my names: the merges and renames the free checks suggest; the owner's (issue #1207) */
+        get: operations["listRetailTidyNames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/naming/tidy/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tidy my names: apply the ticked rows, each on its own; nothing is deleted (issue #1207) */
+        post: operations["applyRetailTidyNames"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/naming/tidy/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tidy my names: one batch of the names left, checked by the AI assistant (issue #1207) */
+        post: operations["checkRetailTidyBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/offline-failures": {
         parameters: {
             query?: never;
@@ -19146,6 +19214,32 @@ export interface components {
             /** @description At most 5 items, those holding the typed name first, then those a few letters apart */
             did_you_mean?: components["schemas"]["RetailNameHint"][];
         };
+        /** @description Issue #1207: a name being typed for a new category or item */
+        RetailNamingRequest: {
+            kind: string;
+            name: string;
+        };
+        /** @description One suggestion, offered as a chip the person taps; nothing is changed without the tap */
+        RetailNamingSuggestion: {
+            /**
+             * Format: uuid
+             * @description The existing category, item or unit a tap chooses
+             */
+            existing_id?: string;
+            /** @description The words the screen shows, such as Hotplate already exists. */
+            text?: string;
+            /** @description existing (this business has it under another spelling), related (it looks like a kind of an existing one), tidy (capitals or a unit tidied), name (a corrected name), group (a standard group for this kind of business), parent (the name looks like an item: its group), unit (an existing unit), category (an existing category) */
+            type?: string;
+            /** @description The name a tap puts in the field; absent for existing, related, unit and category */
+            value?: string;
+        };
+        /** @description Issue #1207: checks are the free checks' suggestions; ai, the AI assistant's, checked by our code and asked for only when the free checks found nothing */
+        RetailNamingSuggestions: {
+            ai?: components["schemas"]["RetailNamingSuggestion"][];
+            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, or an item name has one word, so nothing was sent), off (the AI assistant is off for the business), daily_cap (a daily cap is used, or this business's Tidy my names batches for 24 hours are used), refused (the input screen refused what would have been sent, for example six digits in a name: nothing was sent and another batch may go), unavailable (the model failed or gave an answer that did not pass the checks); every one but answered and cached means the free checks are all there is */
+            ai_status?: string;
+            checks?: components["schemas"]["RetailNamingSuggestion"][];
+        };
         /** @description Sent only by an entry kept on the phone while offline (ADR-067 decision 13): it is dated by when it was made, and a date field sent with it is not used, except an earlier business_date the person chose on an expense or savings (ADR-137, issue #1041), judged by the recent day rules counted back from the day it was made. Made more than 2 minutes before online_as_of is refused (offline_clock_behind); made more than 7 days ago needs retail.entry.backdate at every branch it touches, else it is refused (offline_entry_too_old) */
         RetailOfflineEntry: {
             /**
@@ -23510,6 +23604,90 @@ export interface components {
              * @enum {string}
              */
             price_list_items_skipped?: "price_list_permission" | "price_lists_off";
+        };
+        /** @description One ticked row to apply */
+        RetailTidyAction: {
+            action: string;
+            /** Format: uuid */
+            from_id: string;
+            /** Format: int32 */
+            from_version: number;
+            /** Format: uuid */
+            into_id?: string;
+            new_name?: string;
+        };
+        /** @description What happened to one ticked row */
+        RetailTidyApplied: {
+            action?: string;
+            done?: boolean;
+            /** Format: uuid */
+            from_id?: string;
+            /** @description Why it was not applied, in plain words */
+            problem?: string;
+        };
+        /** @description Issue #1207: Apply the ticked ones */
+        RetailTidyApply: {
+            actions: components["schemas"]["RetailTidyAction"][];
+        };
+        /** @description Issue #1207: the rows the AI assistant suggested for one batch */
+        RetailTidyBatch: {
+            /** Format: int32 */
+            ai_batches?: number;
+            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, or an item name has one word, so nothing was sent), off (the AI assistant is off for the business), daily_cap (a daily cap is used, or this business's Tidy my names batches for 24 hours are used), refused (the input screen refused what would have been sent, for example six digits in a name: nothing was sent and another batch may go), unavailable (the model failed or gave an answer that did not pass the checks); every one but answered and cached means the free checks are all there is */
+            ai_status?: string;
+            /** Format: int32 */
+            batch?: number;
+            rows?: components["schemas"]["RetailTidyRow"][];
+        };
+        /** @description Issue #1207: which AI batch of Tidy my names to check */
+        RetailTidyBatchRequest: {
+            /** Format: int32 */
+            batch: number;
+        };
+        /** @description Issue #1207: Tidy my names, the free checks' rows */
+        RetailTidyList: {
+            /**
+             * Format: int32
+             * @description How many batches the AI assistant can check, one call each; 0 when it is off
+             */
+            ai_batches?: number;
+            /** @description Whether the AI assistant is on for the business */
+            ai_on?: boolean;
+            rows?: components["schemas"]["RetailTidyRow"][];
+        };
+        /** @description Each ticked row in its own transaction: one that cannot be applied leaves the others done */
+        RetailTidyResult: {
+            results?: components["schemas"]["RetailTidyApplied"][];
+        };
+        /** @description One suggested change of Tidy my names: a category merged into another, or a category or item renamed */
+        RetailTidyRow: {
+            /** @description merge_category, rename_category or rename_item */
+            action?: string;
+            /** Format: uuid */
+            from_id?: string;
+            from_name?: string;
+            /**
+             * Format: int32
+             * @description Send back as from_version; a change made since refuses the row
+             */
+            from_version?: number;
+            /**
+             * Format: uuid
+             * @description merge_category: the category its items move to
+             */
+            into_id?: string;
+            into_name?: string;
+            /**
+             * Format: int32
+             * @description merge_category: how many items move
+             */
+            items?: number;
+            /** @description rename_category and rename_item: the new name */
+            new_name?: string;
+            /** @description rules (the free checks) or ai */
+            source?: string;
+            /** @description Why, in a few plain words */
+            why?: string;
         };
         RetailTransfer: {
             /**
@@ -36592,6 +36770,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailMomoMatch"];
+                };
+            };
+        };
+    };
+    suggestRetailNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailNamingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailNamingSuggestions"];
+                };
+            };
+        };
+    };
+    listRetailTidyNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailTidyList"];
+                };
+            };
+        };
+    };
+    applyRetailTidyNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailTidyApply"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailTidyResult"];
+                };
+            };
+        };
+    };
+    checkRetailTidyBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailTidyBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailTidyBatch"];
                 };
             };
         };

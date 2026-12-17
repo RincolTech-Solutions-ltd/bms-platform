@@ -6,12 +6,22 @@
  * carries them, and every change writes an append-only history row in the same transaction
  * (ADR-020 decision 5). A business that gets the retail module starts with the default units
  * ({@code DefaultUnits}, a {@code core.tenancy.ModuleSetUp}, ADR-098). Retail never depends on a lending package.
+ * Consistent names (issue #1207, ADR-186): the free checks of {@code NamingRules}, then the AI assistant through
+ * {@code core.ai.AiGateway}, and Tidy my names.
  */
 @ApplicationModule(
         id = "retail.catalogue",
         displayName = "Retail: Catalogue",
         // core.operations: the Idempotency-Key of an Import items apply that adds stock (issue #870).
-        allowedDependencies = {"kernel", "core.tenancy", "core.audit", "core.documents", "core.help", "core.operations"
+        // core.ai: the naming suggestions and Tidy my names, through the AI assistant's gate and caps (ADR-186).
+        allowedDependencies = {
+            "kernel",
+            "core.tenancy",
+            "core.audit",
+            "core.documents",
+            "core.help",
+            "core.operations",
+            "core.ai"
         })
 package com.rincoltech.bms.retail.catalogue;
 

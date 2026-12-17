@@ -226,6 +226,7 @@ const retailSizesJoinRoute = retailScreen('/catalogue/products/sizes/join', 'Put
 const retailSizesRoute = retailScreen('/catalogue/products/sizes/$familyId', 'Sizes and colours').lazy(() => screenFile(import('../areas/staff/retail/catalogue-family')).then((m) => m.FamilyRoute));
 const retailCategoriesRoute = retailScreen('/catalogue/categories', 'Categories').lazy(() => screenFile(import('../areas/staff/retail/catalogue-lists')).then((m) => m.CategoriesRoute));
 // One category with its items and Add an item there (issue #493): under Categories, so the trail reads Catalogue, Categories, then the category.
+const retailTidyNamesRoute = retailScreen('/catalogue/tidy-names', 'Tidy my names').lazy(() => screenFile(import('../areas/staff/retail/tidy-names')).then((m) => m.Route));
 const retailCategoryRoute = retailScreen('/catalogue/categories/$categoryId', 'Category').lazy(() => screenFile(import('../areas/staff/retail/catalogue-category')).then((m) => m.CategoryRoute));
 const retailUnitsRoute = retailScreen('/catalogue/units', 'Units').lazy(() => screenFile(import('../areas/staff/retail/catalogue-lists')).then((m) => m.UnitsRoute));
 const retailSuppliersRoute = retailScreen('/catalogue/suppliers', 'Suppliers').lazy(() => screenFile(import('../areas/staff/retail/suppliers')).then((m) => m.SuppliersRoute));
@@ -550,6 +551,7 @@ export const router = createRouter({
         retailSizesRoute,
         retailCategoriesRoute,
         retailCategoryRoute,
+        retailTidyNamesRoute,
         retailUnitsRoute,
         retailSuppliersRoute,
         retailSupplierRoute,

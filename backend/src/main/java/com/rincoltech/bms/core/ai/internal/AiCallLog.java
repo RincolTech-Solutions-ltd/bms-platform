@@ -70,7 +70,56 @@ class AiCallLog {
             Instant now,
             Windows windows,
             Limits limits,
-            Pricing pricing) {}
+            Pricing pricing,
+            int callsPerDay) {
+
+        Request(
+                UUID id,
+                String purpose,
+                UUID askedBy,
+                String model,
+                String requestHash,
+                long estimatedInputTokens,
+                int maxTokens,
+                String currency,
+                Instant now,
+                Windows windows,
+                Limits limits,
+                Pricing pricing) {
+            this(
+                    id,
+                    purpose,
+                    askedBy,
+                    model,
+                    requestHash,
+                    estimatedInputTokens,
+                    maxTokens,
+                    currency,
+                    now,
+                    windows,
+                    limits,
+                    pricing,
+                    0);
+        }
+
+        /** The same request with a daily limit of calls of its purpose for the tenant (0 for none, issue #1207). */
+        Request withCallsPerDay(int limit) {
+            return new Request(
+                    id,
+                    purpose,
+                    askedBy,
+                    model,
+                    requestHash,
+                    estimatedInputTokens,
+                    maxTokens,
+                    currency,
+                    now,
+                    windows,
+                    limits,
+                    pricing,
+                    limit);
+        }
+    }
 
     /** Cost estimation, kept apart from the properties so the log is testable alone. */
     interface Pricing {
@@ -95,6 +144,9 @@ class AiCallLog {
             Reason refusal = null;
             if (r.estimatedInputTokens() > r.limits().maxInputTokens()) {
                 refusal = Reason.INPUT_TOO_LARGE;
+            } else if (r.callsPerDay() > 0 && purposeCalls(r.purpose(), r.now()) >= r.callsPerDay()) {
+                // Under the reserve lock, so the count and the insert below are one step for every caller at once.
+                refusal = Reason.PURPOSE_DAILY_LIMIT;
             } else {
                 Usage tenant = tenantUsage(r.windows().tenantFrom(), r.windows().tenantTo());
                 Usage platform =
@@ -135,6 +187,21 @@ class AiCallLog {
                     .update();
             return new Reservation(r.id(), null);
         });
+    }
+
+    /**
+     * The tenant's calls of one purpose in the 24 hours before {@code now} that were reserved: pending, answered or
+     * failed (issue #1207). A refusal sent nothing and holds nothing, so it does not count.
+     */
+    private long purposeCalls(String purpose, Instant now) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM ai_calls
+                         WHERE purpose = ? AND outcome IN ('pending', 'ok', 'failed')
+                           AND created_at > CAST(? AS timestamptz) - interval '24 hours'
+                        """)
+                .params(purpose, Timestamp.from(now))
+                .query(Long.class)
+                .single();
     }
 
     /** Logs a request refused before it was reserved (the input screen): a finished row holding nothing. */

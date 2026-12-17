@@ -43,6 +43,8 @@ export type RetailScreen =
   | 'momoMatch'
   // Issue #1151 (ADR-179): who to chase for credit, the reminder written from the records, the buyer's yes and promises to pay.
   | 'creditCollector'
+  // Issue #1207 (ADR-186): Tidy my names, the owner's review of the business's category and item names.
+  | 'tidyNames'
   // The administrator's retail settings (profile and capabilities) and the screens of a capability (ADR-033).
   | 'settings' | 'branchRoles';
 
@@ -248,6 +250,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   momoMatch: [CASHBOOK_READ, TILL],
   // Issue #1151 (ADR-179): every route of the collector is the owner's credit permission.
   creditCollector: [CREDIT_MANAGE],
+  // Issue #1207 (ADR-186): the owner's (the server refuses anyone without core.settings.manage, tidy_names_owner_only).
+  tidyNames: ['retail.catalogue.manage', 'core.settings.manage'],
   bankingReport: [CASHBOOK_READ],
   expensesReport: [CASHBOOK_READ],
   expenseSetup: ['retail.expense.manage', CASHBOOK_READ],
@@ -559,6 +563,8 @@ const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   momoMatch: 'money',
   // Issue #1151: never a tile; reached from Credit control's link row and from search.
   creditCollector: 'money',
+  // Issue #1207: never a tile; reached from the Categories page's link row and from search.
+  tidyNames: 'stock',
   controls: 'controls', expenseSetup: 'controls', settings: 'controls', branchRoles: 'controls',
   priceLists: 'wholesale', customerGroups: 'wholesale', customerAccounts: 'wholesale', customerAgeing: 'wholesale', documents: 'wholesale', quotations: 'wholesale',
   purchaseOrders: 'wholesale', goodsReceived: 'wholesale', supplierBills: 'wholesale', landedCosts: 'wholesale', supplierCredits: 'wholesale',

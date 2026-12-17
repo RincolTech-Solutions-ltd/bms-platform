@@ -57,6 +57,42 @@
       "Tap Add another for the next item, or Sell it to sell it."
     ]
   },
+  "add-an-item-with-sizes": {
+    "title": "How to add an item with sizes and colours",
+    "seconds": 67.3,
+    "bytes": 5888133,
+    "width": 824,
+    "height": 1800,
+    "version": "597b428a",
+    "sha256": {
+      "mp4": "597b428a475bf9d74fdb2b6b3c776d90d28c72ececca6503bf0653eb63c8fa19",
+      "jpg": "08b777eea11a6b297414d209bfc8ca9bade16016670ee44121c42d23061a07e4",
+      "vtt": "dbeacde50ab3250e1127732ba576171c677a775f6eb1da48c2d2ab9c3a7081e9"
+    },
+    "transcript": [
+      "One romper comes in three sizes and two colours.",
+      "Add it once, with all of them.",
+      "On Items, tap Add an item.",
+      "Choose the category.",
+      "Here, Baby clothes.",
+      "Type the name, without the size or the colour.",
+      "Choose the single unit, piece.",
+      "Does it come in different sizes, colours or types?",
+      "Tap Yes.",
+      "Tap Clothes, then tap each size.",
+      "The baby sizes you used before are under Your sizes.",
+      "Then tap each colour it comes in.",
+      "Here, blue and pink.",
+      "Type what you pay for one, and the price you sell one at.",
+      "Every size starts at these prices.",
+      "The app lists all six, each with its own price.",
+      "Change one if it costs more or less.",
+      "Add a photo, so you and your sellers know the item at a glance.",
+      "Tap Choose a photo, and pick it.",
+      "Tap Add item.",
+      "The app adds the romper in six sizes and colours, each with its own code and its own stock."
+    ]
+  },
   "buy-stock": {
     "title": "How to record stock you bought",
     "seconds": 61.5,
@@ -88,6 +124,37 @@
       "The purchase is saved, with what you paid.",
       "Tap My stock.",
       "The cooking oil is now 48 pieces, 24 more than before."
+    ]
+  },
+  "buy-stock-in-sizes": {
+    "title": "How to buy stock in sizes",
+    "seconds": 60.7,
+    "bytes": 5865855,
+    "width": 824,
+    "height": 1800,
+    "version": "d3d08bfa",
+    "sha256": {
+      "mp4": "d3d08bfa34d43abccd66918141c5f22d411bad63750ff2523af27264a167e1a8",
+      "jpg": "3dc956bb5a50e3274bfb1b829cf63d07682b57e514eeff07a80f4819d4334272",
+      "vtt": "e7d588fe309d47f3086d3a18ea402fdbd1921ec678f24167dac6c6ce13e9d319"
+    },
+    "transcript": [
+      "New T-shirts arrived from the supplier, in two sizes.",
+      "Open the menu, and tap Buy stock.",
+      "Each size and colour is a line of its own.",
+      "Tap Find an item, type the name and the size, and tap the colour.",
+      "Here, T-shirt, M, black.",
+      "The prices come from the item.",
+      "Type how many you bought for the shop.",
+      "Here, 12.",
+      "Add the next size the same way.",
+      "T-shirt, extra large, red.",
+      "There are none left at all, so buy 12 of these too.",
+      "Choose Paid how, here cash.",
+      "Tap Choose the supplier, type to find it, and tap it.",
+      "Check the two lines, and tap Save the purchase.",
+      "Tap My stock.",
+      "The black T-shirt in M went from 3 to 15, and the red one in extra large from none to 12."
     ]
   },
   "close-the-day": {
@@ -146,6 +213,39 @@
       "Nothing changes until you tap Save the count.",
       "Stock updated.",
       "The rice went down by 2 pieces, to the count."
+    ]
+  },
+  "count-stock-by-size": {
+    "title": "How to count stock by size",
+    "seconds": 59.5,
+    "bytes": 5314504,
+    "width": 824,
+    "height": 1800,
+    "version": "2c7bd42a",
+    "sha256": {
+      "mp4": "2c7bd42a1c507e557d5717b2764efc2db55fe142bca945ee0eeda93ee66242ed",
+      "jpg": "5bdb0b9bbfd4c9f2b31a71f236258657e2c799a746e18661821931a40447935a",
+      "vtt": "b53119194389340f2ca388dea93e28e50de4cc9db56fec23664e40356138e820"
+    },
+    "transcript": [
+      "Count each size and colour on its own, the way they sit on the shelf.",
+      "Open the menu, and tap Count stock.",
+      "Tap Find an item, and type the name and the size.",
+      "Here, bodysuit 0 to 3 months.",
+      "Tap the white one.",
+      "Type how many you counted of that size and colour.",
+      "There are 10 on the shelf.",
+      "The app holds 12, so it says 2 fewer than the app.",
+      "Tap Use my count.",
+      "Count the next colour of the same size.",
+      "The pink one: 2 on the shelf, the same as the app.",
+      "Tap Review the count.",
+      "The sizes you did not count stay as they are.",
+      "Tap Review the count anyway.",
+      "You see the size and colour that differs.",
+      "Tap Save the count.",
+      "Stock updated.",
+      "The white bodysuit in 0 to 3 months went down by 2, to your count."
     ]
   },
   "getting-your-shop-ready": {
@@ -290,6 +390,41 @@
       "The receipt lists each item the customer bought."
     ]
   },
+  "sell-a-size-and-colour": {
+    "title": "How to sell a size and colour",
+    "seconds": 57.5,
+    "bytes": 4902102,
+    "width": 824,
+    "height": 1800,
+    "version": "e204765a",
+    "sha256": {
+      "mp4": "e204765abec2ddf877cc8b08965be08ed352ff903448566bc4a27fd2474be985",
+      "jpg": "395295016e798ec885f69f1d079f42f07e360e547219c672fb9e924283c03761",
+      "vtt": "3a5c77abbb39cee0854ef6b5b3541f03260660d50b415b0595dc7b990dbdc046"
+    },
+    "transcript": [
+      "You can sell by the photo of the item.",
+      "Tap Sell, at the bottom of the screen, then tap Pictures.",
+      "Each item shows once, with its photo.",
+      "The customer wants a T-shirt.",
+      "Tap its photo.",
+      "Tap the colour.",
+      "Here, red.",
+      "The photo shows the red one.",
+      "Tap the size, M.",
+      "Then tap Add.",
+      "The red T-shirt in M is on the sale.",
+      "Add the next item the same way.",
+      "A pink bodysuit for a newborn, size 0 to 3 months.",
+      "The customer pays cash.",
+      "Type the money you got.",
+      "The change shows in large figures.",
+      "Check the total, 25,000, then tap Record sale.",
+      "The sale is saved.",
+      "Tap View receipt.",
+      "Each line names the size and the colour sold, and its stock went down by one."
+    ]
+  },
   "sell-or-buy-in-cartons": {
     "title": "How to add a carton to an item and buy by the carton",
     "seconds": 53.3,
@@ -353,6 +488,29 @@
       "Type the carton price again, 115,000.",
       "Then tap Record sale.",
       "The carton is sold at its own price, 115,000."
+    ]
+  },
+  "sizes-running-out": {
+    "title": "How to see what sizes are running out",
+    "seconds": 34.8,
+    "bytes": 3083306,
+    "width": 824,
+    "height": 1800,
+    "version": "bbb20004",
+    "sha256": {
+      "mp4": "bbb200040642507bcf356bf5d5225fed63796ca297b344df71a26384715470f3",
+      "jpg": "00b31bcdd4aebecd323294831f9ebf01158a524df25497c179d641d803a143a7",
+      "vtt": "b19d3711284023c50d8614c0759cbb7e6f297e1e1d4d0fa3547ebd005aeee455"
+    },
+    "transcript": [
+      "Every size and colour has its own stock, so you see which ones are running out.",
+      "On My stock, tap Low stock.",
+      "The list shows each size and colour with 10 or fewer left, here or at the store, and the ones that are out.",
+      "To see one item, type its name.",
+      "Here, T-shirt.",
+      "The black one in M has 3 left, and the red one in extra large has none.",
+      "Tap Out of stock to see only the sizes you have none of at all.",
+      "Write these sizes down for your supplier, and when they come, record them on Buy stock."
     ]
   }
 }

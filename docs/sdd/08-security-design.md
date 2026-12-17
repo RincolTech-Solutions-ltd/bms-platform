@@ -607,6 +607,7 @@ Notes:
   document list shows ID images only to those who may open them, and a document with no known
   kind is denied (fail closed). If auditors need the
   images later, a read-only audit permission is added then (#29, decided by the dev lead).
+- Tidy my names (issue #1207, ADR-186) is the owner's: its three `/retail/naming/tidy` routes declare `retail.catalogue.manage` and the service also requires `core.settings.manage` (403 `tidy_names_owner_only`); the suggestions while a name is typed (`POST /retail/naming/suggestions`) need `retail.catalogue.manage` only. The AI half sends only names and the kind of business through the ADR-037 gate; no new permission.
 - The retail CSV product import (#146) is for administrators only: the route declares `retail.catalogue.manage` and the service also requires `core.settings.manage`, which only the tenant admin holds, so a custom role granted the catalogue permission alone cannot run it; its cost column needs `retail.profit.read`.
 - Retail (ADR-020): the admin role is the tenant admin, who holds every `retail.*` permission
   except `retail.price.below_cost`; the sales role (`retail_sales`) holds sale create and read,
