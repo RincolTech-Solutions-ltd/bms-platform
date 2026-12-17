@@ -30,7 +30,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { PhotoGallery, PhotoViewer, ItemPhotoHero, colourPhoto, moved } = await import('./item-gallery');
+const { PhotoGallery, PhotoViewer, ItemPhotoHero, colourPhoto, groupOf, moved } = await import('./item-gallery');
 const { fitWithin, shrinkPhoto } = await import('./photo-shrink');
 
 const three: ItemPhotoList = {
@@ -79,6 +79,15 @@ describe('the rules of a photo list', () => {
     // At the edge of its group nothing moves.
     expect(moved(list, 'a', -1)).toEqual(['a', 'r1', 'b', 'r2']);
     expect(moved(list, 'r2', 1)).toEqual(['a', 'r1', 'b', 'r2']);
+  });
+
+  it('puts a photo in its colour whatever the case, and one of a colour no size has in the whole item', () => {
+    expect(groupOf({ photo_id: 'a', colour: 'red' }, ['Red', 'Blue'])).toBe('Red');
+    expect(groupOf({ photo_id: 'b', colour: 'Crimson' }, ['Red', 'Blue'])).toBeNull();
+    expect(groupOf({ photo_id: 'c' }, ['Red'])).toBeNull();
+    // Moving within the whole item passes the Red photo and lands next to the lost colour's photo.
+    const list = [{ photo_id: 'a' }, { photo_id: 'r', colour: 'RED' }, { photo_id: 'x', colour: 'Crimson' }];
+    expect(moved(list, 'x', -1, ['Red'])).toEqual(['x', 'r', 'a']);
   });
 
   it('shrinks a picture to fit 1600 px on its long edge and leaves a small one alone', async () => {
@@ -139,6 +148,15 @@ describe('the photos of an item', () => {
     fireEvent.change(screen.getByLabelText('Add a photo'), { target: { files: [new File(['<svg/>'], 'x.svg', { type: 'image/svg+xml' })] } });
     expect(screen.getByRole('alert').textContent).toBe('Choose a photo: a PNG, JPEG or WebP picture.');
     expect(addPhoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a photo of a colour no size has any longer with the whole item, so it can be taken off', async () => {
+    listPhotos.mockResolvedValue({ limit: 8, photos: [{ photo_id: 'd1', main: true }, { photo_id: 'd2', colour: 'Crimson', main: false }, { photo_id: 'd3', colour: 'red', main: false }] });
+    open(<PhotoGallery owner="family" id="f1" label="Test Bed Sheet" colours={['Red']} canManage />);
+    await screen.findAllByTestId('photo-item');
+    expect(within(screen.getByTestId('photo-group-all')).getAllByTestId('photo-item').map((li) => li.getAttribute('data-photo'))).toEqual(['d1', 'd2']);
+    expect(within(screen.getByTestId('photo-group-Red')).getAllByTestId('photo-item').map((li) => li.getAttribute('data-photo'))).toEqual(['d3']);
+    expect(screen.getByRole('button', { name: 'Take photo 2, Crimson off' })).toBeTruthy();
   });
 
   it('stops adding at the limit and says why', async () => {

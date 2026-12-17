@@ -761,7 +761,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   /retail/products/{id}/photos` and `/retail/product-families/{id}/photos` (`colour` on a family), `DELETE .../photos/{photo_id}`,
   `PUT .../photos/order` and `.../photos/main`; at most 8 (409 `photo_limit_reached`), the #384 checks and limits, 422
   `unknown_colour` and `photo_order_mismatch`; every query also names the bound tenant. The old single photo routes now replace or
-  take off the main photo of the list. A size's `item_photo_id` is its colour's first photo, else the item's main photo. PWA:
+  take off the main photo of the list. A size's `item_photo_id` is its colour's first photo, else the item's main photo, in
+  every product read; a colour renamed on its last size takes its photos (`PhotoListRepository.followColour`); the rows cascade
+  with their item, the documents stay. PWA:
   `item-gallery.tsx` (the photo list with Make main, Earlier, Later and Take off, a group per colour, `ItemPhotoHero` whose colour
   chips switch the photo, and `PhotoViewer`, full screen with swipe, arrows, pinch or double tap zoom, one tap Close, Back closes it),
   `photo-shrink.ts` (1600 px JPEG on the phone before sending), `sale-pictures.tsx` (Sell's Search or Pictures, `pick` in the address

@@ -17,22 +17,28 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Item photos (issue #384 slice 2, ADR-053): a photo on an item with sizes and colours, which each size shows unless it has
- * its own, or on any product. The file goes through core.documents exactly as a member's ID photo does: checked by its
- * bytes (PNG, JPEG or WebP, never SVG), at most {@link #PHOTO} in size, re-encoded and scaled down so no camera metadata
- * survives, stored in the private bucket under the tenant's own prefix, and read only as a five minute signed URL after
- * {@link PhotoAccess} says yes. The check and the re-encode run before any transaction opens, so no connection waits on
- * them.
+ * Item photos (issue #384 slice 2, ADR-053): a photo on an item with sizes and colours, which each size shows unless it
+ * has its own, or on any product. The file goes through core.documents exactly as a member's ID photo does: checked by
+ * its bytes (PNG, JPEG or WebP, never SVG), at most {@link #PHOTO} in size, re-encoded and scaled down so no camera
+ * metadata survives, stored in the private bucket under the tenant's own prefix, and read only as a five minute signed
+ * URL after {@link PhotoAccess} says yes. The check and the re-encode run before any transaction opens, so no
+ * connection waits on them.
  */
 @Service
 class PhotoService {
 
     static final String SUBJECT = "retail.item_photo";
 
-    /** 5 MB in (a phone photo), 64 px on the short side at least, 1200 px on the long edge at most, 24 megapixels decoded. */
+    /**
+     * 5 MB in (a phone photo), 64 px on the short side at least, 1200 px on the long edge at most, 24 megapixels
+     * decoded.
+     */
     static final ImagePolicy PHOTO = new ImagePolicy(5 * 1024 * 1024, 64, 1200, 24_000_000L);
 
-    /** The small copy for the item cards and the pickers: 240 px on the long edge, stored once at upload, never made on a read. */
+    /**
+     * The small copy for the item cards and the pickers: 240 px on the long edge, stored once at upload, never made on
+     * a read.
+     */
     static final ImagePolicy SMALL = new ImagePolicy(5 * 1024 * 1024, 1, 240, 24_000_000L);
 
     /** The subject type of a small copy; its subject is the full photo's document id. */
@@ -95,8 +101,8 @@ class PhotoService {
     }
 
     /**
-     * A product's own photo; a size of an item shows it instead of the item's. Since issue #1196 (ADR-184) it replaces the main
-     * photo of the item's list: the old main photo leaves the list, the others stay.
+     * A product's own photo; a size of an item shows it instead of the item's. Since issue #1196 (ADR-184) it replaces
+     * the main photo of the item's list: the old main photo leaves the list, the others stay.
      */
     Product setProductPhoto(UUID productId, byte[] bytes) {
         // The product first, in a short read: nobody makes the server decode an image for an item that is not there.
@@ -113,8 +119,8 @@ class PhotoService {
     }
 
     /**
-     * The product's main photo taken off; the next of its list becomes main, and with none a size of an item shows the item's
-     * again. The file is kept, as every document is.
+     * The product's main photo taken off; the next of its list becomes main, and with none a size of an item shows the
+     * item's again. The file is kept, as every document is.
      */
     Product clearProductPhoto(UUID productId) {
         return transactions.execute(s -> {

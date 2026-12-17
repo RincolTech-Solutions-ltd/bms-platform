@@ -35,7 +35,10 @@ phones on a weak connection, and no photo is ever needed to sell.
    `retail_item_photos` (`V173`) holds one row per photo: the product or the item with sizes (exactly one of the two), the
    `core.documents` document, its `position`, and for an item with sizes an optional `colour`. Forced row-level security, the
    standard policy, composite foreign keys on `(tenant_id, ...)` to `retail_products`, `retail_product_families` and
-   `documents`, and one row per document. Every query of the new code also names the bound tenant
+   `documents`, and a photo once per list (a document may be on two lists, so nothing is skipped when V173 copies today's
+   photos in, each as the first of its list; the counts go to the migration log). The rows go with their item (`ON DELETE
+   CASCADE` on both item keys); the documents are kept and go only with the business, whose purge (V102) deletes every table
+   with a `tenant_id` in passes. Every query of the new code also names the bound tenant
    (`tenant_id = current_setting('app.tenant_id')::uuid`) besides the policy.
 2. **The first photo is the main photo, and the main photo stays in `photo_document_id`.** The existing columns of V71 keep
    meaning "the main photo", kept in step with the list in the same transaction, so every read that shows `photo_id` and
@@ -50,8 +53,15 @@ phones on a weak connection, and no photo is ever needed to sell.
    are the same either way.
 4. **A photo per colour.** A photo of an item with sizes and colours may name one of the item's colours (422
    `unknown_colour` otherwise; a plain product's photo names none). A size and colour's `item_photo_id` is now its colour's
-   first photo when the item has one, else the item's main photo, so the pickers, the lists and Sell show the colour's photo
-   with no new field. On the item's page and in Sell by picture, choosing a colour shows that colour's first photo.
+   first photo when the item has one (case ignored), else the item's main photo. Every product read builds it in the one
+   product query of the catalogue (`SELECT_PRODUCT`): the item list, the search and the whole list the pickers and Sell by
+   picture read, the offline copy (the same `GET /retail/products`), a family's sizes and the barcode lookup, so they all
+   show the colour's photo with no new field. Nothing else writes `photo_document_id`: making an item a size of a new item,
+   joining items and adding sizes keep each product's own list as it is. When a colour is renamed on its last size (the
+   size's Change form), its photos take the new colour in the same transaction; a colour taken off its last size leaves its
+   photos to the whole item. The item's page shows a photo whose colour no size has with the whole item, so it never hides
+   while it counts toward the 8, and matches the colour groups ignoring case. On the item's page and in Sell by picture,
+   choosing a colour shows that colour's first photo.
 5. **Routes**, all under `/api/v1/retail`, for `products/{id}` and `product-families/{id}` alike: `GET .../photos` (the list,
    `retail.stock.read`); `POST .../photos` (multipart `file`, and `colour` for an item with sizes), `DELETE .../photos/{photo_id}`,
    `PUT .../photos/order` (every photo id once, in the new order, else 422 `photo_order_mismatch`) and `PUT .../photos/main`,

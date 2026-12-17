@@ -22,17 +22,19 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Several photos per item (issue #1196 slice 1, ADR-184, FR-RET-129): an ordered list of up to {@link #MAX_PHOTOS} photos of a
- * product or of an item with sizes and colours, the first being the main photo. The main photo also stays in the item's
- * {@code photo_document_id} (V71), kept in step here in the same transaction, so every list, picker and the offline copy that
- * shows {@code photo_id} and {@code item_photo_id} reads as before. Each photo goes through the checks of ADR-053 unchanged; a
- * photo of an item with sizes may name one of its colours, and that colour's sizes then show it. Every write holds the item's
- * row lock, so two phones adding at once never pass the limit together.
+ * Several photos per item (issue #1196 slice 1, ADR-184, FR-RET-129): an ordered list of up to {@link #MAX_PHOTOS}
+ * photos of a product or of an item with sizes and colours, the first being the main photo. The main photo also stays
+ * in the item's {@code photo_document_id} (V71), kept in step here in the same transaction, so every list, picker and
+ * the offline copy that shows {@code photo_id} and {@code item_photo_id} reads as before. Each photo goes through the
+ * checks of ADR-053 unchanged; a photo of an item with sizes may name one of its colours, and that colour's sizes then
+ * show it. Every write holds the item's row lock, so two phones adding at once never pass the limit together.
  */
 @Service
 class PhotoListService {
 
-    /** The most photos an item, or an item with sizes and colours with its colour photos, may have (ADR-184 decision 3). */
+    /**
+     * The most photos an item, or an item with sizes and colours with its colour photos, may have (ADR-184 decision 3).
+     */
     static final int MAX_PHOTOS = 8;
 
     private final PhotoListRepository photos;
@@ -158,8 +160,8 @@ class PhotoListService {
     }
 
     /**
-     * The single photo routes of ADR-053 in the caller's transaction, under the item's lock: the stored photo takes the main
-     * photo's place, and the old main photo leaves the list (it was replaced). A list already full keeps its size.
+     * The single photo routes of ADR-053 in the caller's transaction, under the item's lock: the stored photo takes the
+     * main photo's place, and the old main photo leaves the list (it was replaced). A list already full keeps its size.
      */
     void replaceMain(Owner owner, UUID ownerId, UUID documentId) {
         List<Row> before = photos.list(owner, ownerId);
@@ -177,7 +179,9 @@ class PhotoListService {
         sync(owner, ownerId, photos.list(owner, ownerId));
     }
 
-    /** The main photo taken off in the caller's transaction; the next becomes main. Answers the new main photo, or null. */
+    /**
+     * The main photo taken off in the caller's transaction; the next becomes main. Answers the new main photo, or null.
+     */
     UUID removeMain(Owner owner, UUID ownerId) {
         List<Row> before = photos.list(owner, ownerId);
         if (!before.isEmpty()) {
@@ -217,7 +221,9 @@ class PhotoListService {
         }
     }
 
-    /** The colour as the item's sizes spell it, null for none; 422 for a colour the item has not, or on a plain item. */
+    /**
+     * The colour as the item's sizes spell it, null for none; 422 for a colour the item has not, or on a plain item.
+     */
     private String colourOf(Owner owner, UUID ownerId, String colour) {
         if (colour == null || colour.isBlank()) {
             return null;
@@ -251,7 +257,9 @@ class PhotoListService {
         return out;
     }
 
-    /** The item's main photo column follows the list's first photo; its version moves only when the main photo changed. */
+    /**
+     * The item's main photo column follows the list's first photo; its version moves only when the main photo changed.
+     */
     private void sync(Owner owner, UUID ownerId, List<Row> after) {
         UUID now = after.isEmpty() ? null : after.get(0).documentId();
         if (!Objects.equals(column(owner, ownerId), now)) {

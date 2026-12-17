@@ -34,10 +34,10 @@ import org.springframework.util.MultiValueMap;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Several photos per item (issue #1196 slice 1, ADR-184, FR-RET-129): an ordered list of up to eight photos, the first the
- * main photo kept in step with {@code photo_id}; add, take off, reorder and make main; a photo per colour of an item with
- * sizes, which that colour's sizes show; another business finds none of it; only the catalogue manager changes it. Every
- * image is drawn here in code, every name is made up.
+ * Several photos per item (issue #1196 slice 1, ADR-184, FR-RET-129): an ordered list of up to eight photos, the first
+ * the main photo kept in step with {@code photo_id}; add, take off, reorder and make main; a photo per colour of an
+ * item with sizes, which that colour's sizes show; another business finds none of it; only the catalogue manager
+ * changes it. Every image is drawn here in code, every name is made up.
  */
 class RetailItemPhotoListIT extends IntegrationTest {
 
@@ -190,8 +190,8 @@ class RetailItemPhotoListIT extends IntegrationTest {
         assertThat(ids(api.get(path + "/photos", ADMIN).getBody())).hasSize(7);
     }
 
-    @Test
-    void frRet129AColourPhotoIsShownByThatColoursSizesAndAnUnknownColourIsRefused() throws IOException {
+    /** A made-up bed sheet in Single and Double, Red and Blue: four sizes and colours. */
+    JsonNode bedSheet() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("name", "Test Bed Sheet");
         body.put("category_id", api.category("Test Bedding"));
@@ -202,7 +202,23 @@ class RetailItemPhotoListIT extends IntegrationTest {
         body.put("colours", List.of("Red", "Blue"));
         ResponseEntity<JsonNode> made = api.post("/product-families", body, ADMIN);
         assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
-        String family = made.getBody().get("id").asString();
+        return made.getBody();
+    }
+
+    ResponseEntity<JsonNode> recolour(String productId, String colour) {
+        String etag = api.get("/products/" + productId, ADMIN).getHeaders().getETag();
+        return api.call(
+                HttpMethod.PATCH,
+                "/products/" + productId,
+                Map.of("variant_colour", colour),
+                ADMIN,
+                "*",
+                Map.of("If-Match", etag));
+    }
+
+    @Test
+    void frRet129AColourPhotoIsShownByThatColoursSizesAndAnUnknownColourIsRefused() throws IOException {
+        String family = bedSheet().get("id").asString();
         String path = "/product-families/" + family;
         String whole = added(path, 1);
         ResponseEntity<JsonNode> red = add(api, path, png(2), "red", ADMIN);
@@ -224,6 +240,120 @@ class RetailItemPhotoListIT extends IntegrationTest {
         assertThat(green.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(green.getBody().toString()).contains("unknown_colour");
         assertThat(ids(api.get(path + "/photos", ADMIN).getBody())).containsExactly(whole, redId);
+    }
+
+    @Test
+    void frRet129AColourRenamedOnItsLastSizeTakesItsPhotosWithIt() throws IOException {
+        JsonNode sheet = bedSheet();
+        String path = "/product-families/" + sheet.get("id").asString();
+        String whole = added(path, 1);
+        String red = add(api, path, png(2), "Red", ADMIN)
+                .getBody()
+                .get("photos")
+                .get(1)
+                .get("photo_id")
+                .asString();
+        List<String> reds = new ArrayList<>();
+        for (JsonNode v : sheet.get("variants")) {
+            if (v.get("variant").get("colour").asString().equals("Red")) {
+                reds.add(v.get("id").asString());
+            }
+        }
+        assertThat(reds).hasSize(2);
+
+        // One Red size renamed: the other is still Red, so the photo stays Red and the renamed size shows the main
+        // photo.
+        ResponseEntity<JsonNode> first = recolour(reds.get(0), "Crimson");
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody().get("item_photo_id").asString()).isEqualTo(whole);
+        assertThat(api.get(path + "/photos", ADMIN)
+                        .getBody()
+                        .get("photos")
+                        .get(1)
+                        .get("colour")
+                        .asString())
+                .isEqualTo("Red");
+
+        // The last Red size renamed: the photo follows, and both sizes of the new colour show it (case ignored).
+        assertThat(recolour(reds.get(1), "crimson").getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode list = api.get(path + "/photos", ADMIN).getBody();
+        assertThat(ids(list)).containsExactly(whole, red);
+        assertThat(list.get("photos").get(1).get("colour").asString()).isEqualTo("crimson");
+        for (String id : reds) {
+            assertThat(api.get("/products/" + id, ADMIN)
+                            .getBody()
+                            .get("item_photo_id")
+                            .asString())
+                    .isEqualTo(red);
+        }
+    }
+
+    @Test
+    void frRet129AnItemOrAnItemWithSizesDeletedTakesItsPhotoRowsAndKeepsTheDocuments() {
+        UUID tenant = t.tenantId();
+        UUID category = api.category("Test Cascade");
+        UUID unit = api.unit("test-cascade-piece");
+        UUID product = UUID.randomUUID();
+        UUID family = UUID.randomUUID();
+        var owner = TestDatabase.owner();
+        owner.sql("""
+                        INSERT INTO retail_products (id, tenant_id, code, description, category_id, unit_id, cost_minor,
+                                                     sell_minor, currency)
+                        VALUES (?, ?, 'CASCADE-1', 'Test Cascade Pillow', ?, ?, 1, 2, 'UGX')
+                        """).params(product, tenant, category, unit).update();
+        owner.sql("""
+                        INSERT INTO retail_product_families (id, tenant_id, name, base_code, category_id, unit_id)
+                        VALUES (?, ?, 'Test Cascade Sheet', 'CASCADE-S', ?, ?)
+                        """).params(family, tenant, category, unit).update();
+        List<UUID> documents = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            UUID document = UUID.randomUUID();
+            documents.add(document);
+            owner.sql("""
+                            INSERT INTO documents (id, tenant_id, doc_type, subject_type, subject_id, object_key,
+                                                   content_type, size_bytes, sha256)
+                            VALUES (?, ?, 'upload', 'retail.item_photo', ?, ?, 'image/png', 5, repeat('3', 64))
+                            """)
+                    .params(
+                            document,
+                            tenant,
+                            i < 2 ? product : family,
+                            "tenants/" + tenant + "/upload/cascade/" + document + ".png")
+                    .update();
+            owner.sql("INSERT INTO retail_item_photos (id, tenant_id, " + (i < 2 ? "product_id" : "family_id")
+                            + ", document_id, position) VALUES (?, ?, ?, ?, ?)")
+                    .params(UUID.randomUUID(), tenant, i < 2 ? product : family, document, i % 2)
+                    .update();
+        }
+
+        owner.sql("DELETE FROM retail_products WHERE id = ?").param(product).update();
+        assertThat(owner.sql("SELECT count(*) FROM retail_item_photos WHERE product_id = ?")
+                        .param(product)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(owner.sql("SELECT count(*) FROM retail_item_photos WHERE family_id = ?")
+                        .param(family)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2L);
+
+        owner.sql("DELETE FROM retail_product_families WHERE id = ?")
+                .param(family)
+                .update();
+        assertThat(owner.sql("SELECT count(*) FROM retail_item_photos WHERE family_id = ?")
+                        .param(family)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        // The files are documents of the business and stay until the business itself is removed.
+        for (UUID document : documents) {
+            assertThat(owner.sql("SELECT count(*) FROM documents WHERE id = ?")
+                            .param(document)
+                            .query(Long.class)
+                            .single())
+                    .isEqualTo(1L);
+        }
     }
 
     @Test

@@ -33,14 +33,25 @@ export function colourPhoto(photos: ItemPhotoEntry[], colour: string | null | un
   return (own ?? photos[0])?.photo_id;
 }
 
+/**
+ * The group a photo stands in on the item's page: the item's colour it names (case ignored, in the item's spelling), else the
+ * whole item, so a photo whose colour no size has any longer is still shown and can be taken off (review of #1196).
+ */
+export function groupOf(photo: ItemPhotoEntry, colours: string[]): string | null {
+  const named = photo.colour?.toLowerCase();
+  return named ? (colours.find((c) => c.toLowerCase() === named) ?? null) : null;
+}
+
 /** A photo's place after moving it one step within its own group (a colour, or the whole item), the others keeping theirs. */
-export function moved(order: ItemPhotoEntry[], photoId: string, by: -1 | 1): string[] {
+export function moved(order: ItemPhotoEntry[], photoId: string, by: -1 | 1, colours: string[] = []): string[] {
   const ids = order.map((p) => p.photo_id ?? '');
   const at = ids.indexOf(photoId);
-  if (at < 0) return ids;
-  const group = order[at]?.colour ?? null;
+  const here = order[at];
+  if (at < 0 || !here) return ids;
+  const group = colours.length > 0 ? groupOf(here, colours) : (here.colour ?? null);
+  const of = (p: ItemPhotoEntry | undefined) => (p ? (colours.length > 0 ? groupOf(p, colours) : (p.colour ?? null)) : undefined);
   let to = at + by;
-  while (to >= 0 && to < order.length && (order[to]?.colour ?? null) !== group) to += by;
+  while (to >= 0 && to < order.length && of(order[to]) !== group) to += by;
   if (to < 0 || to >= order.length) return ids;
   const next = [...ids];
   next[at] = ids[to] ?? '';
@@ -285,13 +296,13 @@ export function PhotoGallery({ owner, id, label, colours = [], canManage, onSave
   const busy = add.isPending || change.isPending;
   /** The press whose change is on its way, so only its own button shows busy. */
   const doing = (kind: 'main' | 'off' | 'order', p: ItemPhotoEntry, by?: -1 | 1) => change.isPending && change.variables?.kind === kind && change.variables.photoId === p.photo_id && change.variables.by === by;
-  const canMove = (p: ItemPhotoEntry, by: -1 | 1) => moved(photos, p.photo_id ?? '', by).join() !== photos.map((x) => x.photo_id).join();
+  const canMove = (p: ItemPhotoEntry, by: -1 | 1) => moved(photos, p.photo_id ?? '', by, colours).join() !== photos.map((x) => x.photo_id).join();
   const error = add.error ?? change.error;
   return (
     <div className="photo-gallery" role="group" aria-label={`Photos of ${label}`} data-testid="photo-gallery">
       <Hint full>{`${photos.length} of ${limit} photos. The first is the main photo: it shows in the item list and on Sell.`}</Hint>
       {groups.map((g) => {
-        const mine = photos.filter((p) => (p.colour ?? undefined) === g.colour);
+        const mine = photos.filter((p) => groupOf(p, colours) === (g.colour ?? null));
         const key = g.colour ?? 'all';
         return (
           <div key={key} className="photo-group" data-testid={`photo-group-${key}`}>
@@ -308,8 +319,8 @@ export function PhotoGallery({ owner, id, label, colours = [], canManage, onSave
                       {canManage && (
                         <span className="photo-actions">
                           {!p.main && <BusyButton type="button" className="btn-sm" busy={doing('main', p)} disabled={busy && !doing('main', p)} onClick={() => change.mutate({ kind: 'main', photoId: p.photo_id ?? '' })} aria-label={`Make ${name} the main photo`}>Make main</BusyButton>}
-                          {canMove(p, -1) && <BusyButton type="button" className="btn-sm" busy={doing('order', p, -1)} disabled={busy && !doing('order', p, -1)} onClick={() => change.mutate({ kind: 'order', photoId: p.photo_id ?? '', by: -1, order: moved(photos, p.photo_id ?? '', -1) })} aria-label={`Move ${name} earlier`}>Earlier</BusyButton>}
-                          {canMove(p, 1) && <BusyButton type="button" className="btn-sm" busy={doing('order', p, 1)} disabled={busy && !doing('order', p, 1)} onClick={() => change.mutate({ kind: 'order', photoId: p.photo_id ?? '', by: 1, order: moved(photos, p.photo_id ?? '', 1) })} aria-label={`Move ${name} later`}>Later</BusyButton>}
+                          {canMove(p, -1) && <BusyButton type="button" className="btn-sm" busy={doing('order', p, -1)} disabled={busy && !doing('order', p, -1)} onClick={() => change.mutate({ kind: 'order', photoId: p.photo_id ?? '', by: -1, order: moved(photos, p.photo_id ?? '', -1, colours) })} aria-label={`Move ${name} earlier`}>Earlier</BusyButton>}
+                          {canMove(p, 1) && <BusyButton type="button" className="btn-sm" busy={doing('order', p, 1)} disabled={busy && !doing('order', p, 1)} onClick={() => change.mutate({ kind: 'order', photoId: p.photo_id ?? '', by: 1, order: moved(photos, p.photo_id ?? '', 1, colours) })} aria-label={`Move ${name} later`}>Later</BusyButton>}
                           <BusyButton type="button" className="btn-sm btn-ghost" busy={doing('off', p)} disabled={busy && !doing('off', p)} onClick={() => change.mutate({ kind: 'off', photoId: p.photo_id ?? '' })} aria-label={`Take ${name} off`}>Take off</BusyButton>
                         </span>
                       )}

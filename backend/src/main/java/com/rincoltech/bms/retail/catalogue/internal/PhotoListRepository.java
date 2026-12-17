@@ -6,9 +6,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * SQL of the photo lists (issue #1196, ADR-184): {@code retail_item_photos}, the ordered photos of a product or of an item with
- * sizes and colours. Row-level security supplies the tenant predicate (ADR-003); every statement here names the bound tenant
- * too, so a statement run under a role that bypasses the policy still reaches only the bound business.
+ * SQL of the photo lists (issue #1196, ADR-184): {@code retail_item_photos}, the ordered photos of a product or of an
+ * item with sizes and colours. Row-level security supplies the tenant predicate (ADR-003); every statement here names
+ * the bound tenant too, so a statement run under a role that bypasses the policy still reaches only the bound business.
  */
 @Repository
 class PhotoListRepository {
@@ -67,6 +67,26 @@ class PhotoListRepository {
         jdbc.sql("UPDATE retail_item_photos SET position = ? WHERE " + TENANT + " AND " + owner.column
                         + " = ? AND document_id = ?")
                 .params(position, ownerId, documentId)
+                .update();
+    }
+
+    /**
+     * Issue #1196 review: the photos of a colour follow a rename of that colour, in the caller's transaction, once no
+     * size of the item still has the old colour (case ignored); a colour taken off its last size leaves its photos of
+     * the whole item ({@code colour} null). Answers the photos moved.
+     */
+    int followColour(UUID familyId, String from, String to) {
+        return jdbc.sql("""
+                        UPDATE retail_item_photos SET colour = CAST(:to AS text)
+                         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND family_id = :family
+                           AND lower(colour) = lower(:from)
+                           AND NOT EXISTS (SELECT 1 FROM retail_products p
+                                            WHERE p.tenant_id = current_setting('app.tenant_id')::uuid
+                                              AND p.family_id = :family AND lower(p.variant_colour) = lower(:from))
+                        """)
+                .param("to", to, java.sql.Types.VARCHAR)
+                .param("family", familyId)
+                .param("from", from)
                 .update();
     }
 

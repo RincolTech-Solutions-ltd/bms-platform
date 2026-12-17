@@ -34,8 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * {@code /api/v1/retail} photo routes of items (issue #384 slice 2, ADR-053; chapter 7 section 7.11.20). The photo is read
- * from the same origin through {@code GET /retail/photos/{photo_id}} with the id the product or item carries as
+ * {@code /api/v1/retail} photo routes of items (issue #384 slice 2, ADR-053; chapter 7 section 7.11.20). The photo is
+ * read from the same origin through {@code GET /retail/photos/{photo_id}} with the id the product or item carries as
  * {@code photo_id} (the content security policy allows images from the app's own origin only).
  */
 @RestController

@@ -88,6 +88,7 @@ class CatalogueService {
 
     private final Idempotency idempotency;
     private final NewRecordRefs refs;
+    private final PhotoListRepository photoLists;
 
     CatalogueService(
             CatalogueRepository repo,
@@ -98,8 +99,10 @@ class CatalogueService {
             Validator validator,
             ChangeReasons reasons,
             Idempotency idempotency,
-            NewRecordRefs refs) {
+            NewRecordRefs refs,
+            PhotoListRepository photoLists) {
         this.refs = refs;
+        this.photoLists = photoLists;
         this.reasons = reasons;
         this.idempotency = idempotency;
         this.repo = repo;
@@ -1118,6 +1121,10 @@ class CatalogueService {
             repo.update(after, duplicateReason, nameChanged);
             if (optionsChanged) {
                 repo.setVariantName(id, size, colour, after.description(), false);
+                // Issue #1196 (ADR-184): a colour renamed on its last size takes its photos with it, so none is hidden.
+                if (variant.colour() != null && !variant.colour().equalsIgnoreCase(colour == null ? "" : colour)) {
+                    photoLists.followColour(variant.familyId(), variant.colour(), colour);
+                }
             }
         } catch (DuplicateKeyException e) {
             throw optionsChanged && String.valueOf(e.getMessage()).contains("retail_products_variant")
