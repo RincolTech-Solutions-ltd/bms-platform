@@ -184,6 +184,9 @@ class RetailNamingIT extends IntegrationTest {
         JsonNode tidy = suggest(api, "item", "SOLAR BULB 5 Wts");
         assertThat(tidy.get("checks").get(0).get("value").asString()).isEqualTo("Solar Bulb 5 W");
         assertThat(recording.requests()).isEmpty();
+        // One word of an item name is still being typed: the model waits for a second.
+        assertThat(suggest(api, "item", "Mukwano").get("ai_status").asString()).isEqualTo("skipped");
+        assertThat(recording.requests()).isEmpty();
         assertThat(namingCalls(SHOP)).isEqualTo(before);
     }
 
@@ -391,5 +394,59 @@ class RetailNamingIT extends IntegrationTest {
                         .query(Long.class)
                         .single())
                 .isEqualTo(1L);
+
+        // Switched back on, the merged category no longer says where its items went.
+        int version = TestDatabase.owner()
+                .sql("SELECT version FROM retail_categories WHERE id = ?")
+                .params(hotplates)
+                .query(Integer.class)
+                .single();
+        ResponseEntity<JsonNode> on = api.call(
+                HttpMethod.PATCH,
+                "/categories/" + hotplates,
+                Map.of("active", true),
+                RetailTestSupport.ADMIN,
+                "*",
+                Map.of("If-Match", String.valueOf(version)));
+        assertThat(on.getStatusCode()).as("%s", on.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT merged_into_id IS NULL FROM retail_categories WHERE id = ?")
+                        .params(hotplates)
+                        .query(Boolean.class)
+                        .single())
+                .isTrue();
+    }
+
+    @Test
+    void fABatchWhoseNamesCannotBeSentIsRefusedAloneAndAKeptBatchOutlivesAChangeOfCategories() {
+        RetailTestSupport api = api(SHOP);
+        UUID piece = api.unitOrExisting("Piece");
+        // Seven digits in a name: the gateway's input screen refuses the batch that holds it, and sends nothing.
+        UUID cells = item(api, "Power Bank 1000000 Cells", hotplate, piece);
+        JsonNode list = ok(api.call(HttpMethod.GET, "/naming/tidy", null, OWNER, "*", Map.of()));
+        assertThat(list.get("ai_batches").asInt()).isEqualTo(2);
+        JsonNode refused = batch(api, 1);
+        assertThat(refused.get("ai_status").asString()).isEqualTo("refused");
+        assertThat(recording.requests()).isEmpty();
+
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET description = 'Power Bank Cells' WHERE id = ?")
+                .params(cells)
+                .update();
+        modelSays(recording, "{\"items\": []}");
+        assertThat(batch(api, 1).get("ai_status").asString()).isEqualTo("answered");
+        assertThat(recording.requests()).hasSize(1);
+
+        // The categories are sent with a batch but are not part of its key: after a new category the items batch is
+        // read
+        // back at no cost.
+        api.category("Kettles And Jugs");
+        recording.reset();
+        assertThat(batch(api, 1).get("ai_status").asString()).isEqualTo("cached");
+        assertThat(recording.requests()).isEmpty();
+    }
+
+    JsonNode batch(RetailTestSupport api, int index) {
+        return ok(api.call(HttpMethod.POST, "/naming/tidy/batches", Map.of("batch", index), OWNER, "*", Map.of()));
     }
 }

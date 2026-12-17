@@ -120,7 +120,40 @@ export function allowedDistance(a: string, b: string): number {
   return longest < 5 ? 0 : longest < 10 ? 1 : longest < 20 ? 2 : 3;
 }
 
-const close = (a: string, b: string) => a === b || editDistance(a, b) <= allowedDistance(a, b);
+/** Letters a misspelling swaps without making another word: drier and dryer, organiser and organizer, licence and license. */
+const SWAPS = new Set(['iy', 'yi', 'sz', 'zs', 'cs', 'sc']);
+
+/**
+ * One word misspelt rather than two words, as NamingRules.closeWord: the same, or a few letters apart with the same first
+ * letter, every changed letter after the second and one of SWAPS. "Bender" is "Blender"; "Shirts" and "Skirts" are two things.
+ */
+export function closeWord(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a === '' || b === '' || a[0] !== b[0]) return false;
+  if (editDistance(a, b) > allowedDistance(a, b)) return false;
+  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const change = (d[i - 1]?.[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      (d[i] as number[])[j] = Math.min(change, (d[i - 1]?.[j] ?? 0) + 1, (d[i]?.[j - 1] ?? 0) + 1);
+    }
+  }
+  let i = a.length;
+  let j = b.length;
+  while (i > 0 && j > 0) {
+    const same = a[i - 1] === b[j - 1];
+    if (d[i]?.[j] === (d[i - 1]?.[j - 1] ?? 0) + (same ? 0 : 1)) {
+      if (!same && (i - 1 < 2 || !SWAPS.has(`${a[i - 1]}${b[j - 1]}`))) return false;
+      i--;
+      j--;
+    } else if (d[i]?.[j] === (d[i - 1]?.[j] ?? 0) + 1) {
+      i--;
+    } else {
+      j--;
+    }
+  }
+  return true;
+}
 
 /** How a name compares with one the business has: the same thing twice, a kind of it, or neither. */
 export type Likeness = 'same' | 'related' | null;
@@ -130,12 +163,17 @@ export function likeness(typed: string, existing: string): Likeness {
   const a = nameWords(typed);
   const b = nameWords(existing);
   if (a.length === 0 || b.length === 0) return null;
-  if (close(a.join(''), b.join(''))) return 'same';
-  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
-  if (shorter.length === longer.length) return null;
+  const joinedA = a.join('');
+  const joinedB = b.join('');
+  if (joinedA === joinedB) return 'same';
+  if (a.length === b.length) {
+    const each = a.every((w, k) => closeWord(w, b[k] ?? ''));
+    return each && editDistance(joinedA, joinedB) <= allowedDistance(joinedA, joinedB) ? 'same' : null;
+  }
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
   const head = longer[longer.length - 1] ?? '';
-  const every = shorter.every((w) => longer.some((l) => close(w, l)));
-  return every && shorter.some((w) => close(w, head)) ? 'related' : null;
+  const every = shorter.every((w) => longer.some((l) => closeWord(w, l)));
+  return every && shorter.some((w) => closeWord(w, head)) ? 'related' : null;
 }
 
 /** The existing name most like the typed one (the same thing before a kind of it), or null. The typed name itself is skipped. */

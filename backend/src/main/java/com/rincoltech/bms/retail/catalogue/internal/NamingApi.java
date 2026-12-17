@@ -22,10 +22,14 @@ final class NamingApi {
     private NamingApi() {}
 
     static final String AI_STATUS =
-            "answered (the model was asked now), cached (the same question was answered before), skipped (the free"
-                    + " checks found something, so nothing was sent), off (the AI assistant is off for the business),"
-                    + " unavailable (the model failed, gave an answer that did not pass the checks, or a daily cap is"
-                    + " used); every one but answered and cached means the free checks are all there is";
+            "answered (the model was asked now), cached (the same question was answered before), skipped"
+                    + " (the free checks found something, or an item name has one word, so nothing was sent), off (the"
+                    + " AI assistant is off for the business), daily_cap (a daily cap is used, or this business's Tidy"
+                    + " my names batches for 24 hours are used), refused (the input screen refused what would have been"
+                    + " sent,"
+                    + " for example six digits in a name: nothing was sent and another batch may go), unavailable (the"
+                    + " model failed or gave an answer that did not pass the checks); every one but answered and cached"
+                    + " means the free checks are all there is";
 
     static final String TYPES = "existing (this business has it under another spelling), related (it looks like a kind"
             + " of an existing one), tidy (capitals or a unit tidied), name (a corrected name), group (a standard group"

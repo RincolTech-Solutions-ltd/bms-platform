@@ -2370,9 +2370,11 @@ Accepted (this list is the ADR index):
   kept; units in short form), offered under the name field for a tap, never blocking; the model only when they found nothing,
   800 ms after the typing stops, through the ADR-037 gate and caps (purpose `naming`), fixed instructions first and names last,
   names and the kind of business only; JSON checked by our code (numbers kept, the business's own units and categories), else
-  dropped silently; answers kept per business by hash for 30 days; Tidy my names is the owner's (`core.settings.manage`),
-  nothing ticked at first, each ticked row on its own; a merge moves the items, switches the category off with
-  `merged_into_id`, keeps codes and history and is audited; the number before it is held by the walkthrough suite (#1204)
+  dropped silently (`refused` for an input the screen refused, skipped); answers kept per business by hash for 30 days, a
+  nightly purge after; Tidy my names is the owner's (`core.settings.manage`), nothing ticked at first, Tick all renames never
+  ticks a merge, one answered AI batch per tap and 20 a day, each ticked row on its own; a merge moves the items, switches the
+  category off with `merged_into_id` (cleared when switched on), keeps codes and history, is refused across different minimum
+  profit sets and is audited; the number before it is held by the walkthrough suite (#1204)
 
 Pending (cite only as "pending ADR-NNN"):
 

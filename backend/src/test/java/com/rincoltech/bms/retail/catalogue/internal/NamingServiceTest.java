@@ -86,4 +86,31 @@ class NamingServiceTest {
                         "A name that is far too long for a shop to ever write on a price list", ""))
                 .isNull();
     }
+
+    @Test
+    void falseLookalikesAreNeverMergedAndAGroupHoldsOnlyNamesAllTheSame() {
+        Category shirts = category("Shirts", 4);
+        Category skirts = category("Skirts", 2);
+        Category cable = category("Cable", 5);
+        Category cables = category("Cables", 1);
+        Category table = category("Table", 3);
+        List<TidyRow> rows = NamingService.ruleRows(List.of(shirts, skirts, cable, cables, table), List.of());
+        assertThat(rows)
+                .extracting(TidyRow::action, TidyRow::fromName, TidyRow::intoName)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("merge_category", "Cables", "Cable"));
+    }
+
+    @Test
+    void aRefusalReadsAsItsOwnStatus() {
+        assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.INPUT_REFUSED))
+                .isEqualTo("refused");
+        assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.TENANT_TOKEN_CAP))
+                .isEqualTo("daily_cap");
+        assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.PLATFORM_COST_CAP))
+                .isEqualTo("daily_cap");
+        assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.NOT_ENABLED))
+                .isEqualTo("off");
+        assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.TIMEOUT))
+                .isEqualTo("unavailable");
+    }
 }

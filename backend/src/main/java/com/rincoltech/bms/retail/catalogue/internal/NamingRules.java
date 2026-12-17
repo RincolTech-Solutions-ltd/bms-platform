@@ -144,14 +144,66 @@ final class NamingRules {
         return String.join(" ", found);
     }
 
-    private static boolean close(String a, String b) {
-        return a.equals(b) || CatalogueService.editDistance(a, b) <= CatalogueService.allowedDistance(a, b);
+    /**
+     * Letters a misspelling swaps without making another word: drier and dryer, organiser and organizer, licence and
+     * license.
+     */
+    private static final Set<String> SWAPS = Set.of("iy", "yi", "sz", "zs", "cs", "sc");
+
+    /**
+     * One word misspelt rather than two words: the same, or a few letters apart (the #352 allowance) with the same
+     * first letter, every changed letter after the second, and each changed letter one of {@link #SWAPS}. Letters added
+     * or left out are allowed after the first ("Bender" is "Blender", "Intel" is "Itel"); a changed letter is not
+     * ("Shirts" and "Skirts", "Cables" and "Tables", "Bulbs" and "Bulls" are two things).
+     */
+    static boolean closeWord(String a, String b) {
+        if (a.equals(b)) {
+            return true;
+        }
+        if (a.isEmpty() || b.isEmpty() || a.charAt(0) != b.charAt(0)) {
+            return false;
+        }
+        if (CatalogueService.editDistance(a, b) > CatalogueService.allowedDistance(a, b)) {
+            return false;
+        }
+        int[][] d = new int[a.length() + 1][b.length() + 1];
+        for (int i = 0; i <= a.length(); i++) {
+            d[i][0] = i;
+        }
+        for (int j = 0; j <= b.length(); j++) {
+            d[0][j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            for (int j = 1; j <= b.length(); j++) {
+                int change = d[i - 1][j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1);
+                d[i][j] = Math.min(change, Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1));
+            }
+        }
+        int i = a.length();
+        int j = b.length();
+        while (i > 0 && j > 0) {
+            boolean same = a.charAt(i - 1) == b.charAt(j - 1);
+            if (d[i][j] == d[i - 1][j - 1] + (same ? 0 : 1)) {
+                if (!same && (i - 1 < 2 || !SWAPS.contains("" + a.charAt(i - 1) + b.charAt(j - 1)))) {
+                    return false;
+                }
+                i--;
+                j--;
+            } else if (d[i][j] == d[i - 1][j] + 1) {
+                i--;
+            } else {
+                j--;
+            }
+        }
+        return true;
     }
 
     /**
-     * {@code SAME}: one thing twice. {@code RELATED}: every word of the shorter name is in the longer one, a few
-     * letters apart at most, and the longer one ends in one of them (Panda Blender is a blender; Phone Covers is not a
-     * phone). Null otherwise, and always when the numbers in the two names differ.
+     * {@code SAME}: one thing twice: the same letters once spaces, punctuation and plurals are gone ("Flat Irons" is
+     * "FLATIRONS"), or the same words, each the same or one word misspelt ({@link #closeWord}), a few letters apart in
+     * all. {@code RELATED}: every word of the shorter name is in the longer one, a word misspelt at most, and the
+     * longer one ends in one of them (Panda Blender is a blender; Phone Covers is not a phone). Null otherwise, and
+     * always when the numbers in the two names differ.
      */
     static Likeness likeness(String typed, String existing) {
         if (!numbers(typed).equals(numbers(existing))) {
@@ -162,16 +214,26 @@ final class NamingRules {
         if (a.isEmpty() || b.isEmpty()) {
             return null;
         }
-        if (close(String.join("", a), String.join("", b))) {
+        String joinedA = String.join("", a);
+        String joinedB = String.join("", b);
+        if (joinedA.equals(joinedB)) {
             return Likeness.SAME;
         }
-        List<String> shorter = a.size() <= b.size() ? a : b;
-        List<String> longer = a.size() <= b.size() ? b : a;
-        if (shorter.size() == longer.size()) {
-            return null;
+        if (a.size() == b.size()) {
+            boolean each = true;
+            for (int k = 0; k < a.size() && each; k++) {
+                each = closeWord(a.get(k), b.get(k));
+            }
+            return each
+                            && CatalogueService.editDistance(joinedA, joinedB)
+                                    <= CatalogueService.allowedDistance(joinedA, joinedB)
+                    ? Likeness.SAME
+                    : null;
         }
+        List<String> shorter = a.size() < b.size() ? a : b;
+        List<String> longer = a.size() < b.size() ? b : a;
         String head = longer.get(longer.size() - 1);
-        boolean every = shorter.stream().allMatch(w -> longer.stream().anyMatch(l -> close(w, l)));
-        return every && shorter.stream().anyMatch(w -> close(w, head)) ? Likeness.RELATED : null;
+        boolean every = shorter.stream().allMatch(w -> longer.stream().anyMatch(l -> closeWord(w, l)));
+        return every && shorter.stream().anyMatch(w -> closeWord(w, head)) ? Likeness.RELATED : null;
     }
 }

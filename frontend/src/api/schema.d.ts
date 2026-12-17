@@ -19217,7 +19217,7 @@ export interface components {
         /** @description Issue #1207: checks are the free checks' suggestions; ai, the AI assistant's, checked by our code and asked for only when the free checks found nothing */
         RetailNamingSuggestions: {
             ai?: components["schemas"]["RetailNamingSuggestion"][];
-            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, so nothing was sent), off (the AI assistant is off for the business), unavailable (the model failed, gave an answer that did not pass the checks, or a daily cap is used); every one but answered and cached means the free checks are all there is */
+            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, or an item name has one word, so nothing was sent), off (the AI assistant is off for the business), daily_cap (a daily cap is used, or this business's Tidy my names batches for 24 hours are used), refused (the input screen refused what would have been sent, for example six digits in a name: nothing was sent and another batch may go), unavailable (the model failed or gave an answer that did not pass the checks); every one but answered and cached means the free checks are all there is */
             ai_status?: string;
             checks?: components["schemas"]["RetailNamingSuggestion"][];
         };
@@ -23614,7 +23614,7 @@ export interface components {
         RetailTidyBatch: {
             /** Format: int32 */
             ai_batches?: number;
-            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, so nothing was sent), off (the AI assistant is off for the business), unavailable (the model failed, gave an answer that did not pass the checks, or a daily cap is used); every one but answered and cached means the free checks are all there is */
+            /** @description answered (the model was asked now), cached (the same question was answered before), skipped (the free checks found something, or an item name has one word, so nothing was sent), off (the AI assistant is off for the business), daily_cap (a daily cap is used, or this business's Tidy my names batches for 24 hours are used), refused (the input screen refused what would have been sent, for example six digits in a name: nothing was sent and another batch may go), unavailable (the model failed or gave an answer that did not pass the checks); every one but answered and cached means the free checks are all there is */
             ai_status?: string;
             /** Format: int32 */
             batch?: number;

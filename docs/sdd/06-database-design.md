@@ -2581,7 +2581,7 @@ module on again adds nothing. `S` marks `is_system_controlled`.
 | `version` | integer default 1 | V28: bumped by every update; the `If-Match` value. `retail_suppliers` and `retail_customers` carry it too |
 | `code_prefix` | varchar(4), categories only | V96 (issue #493, ADR-081): 2 to 4 capital letters (CHECK `retail_categories_code_prefix_letters`), unique per tenant (`retail_categories_code_prefix`); suggested from the name by `bms_category_prefix_base` and `bms_suggest_category_prefix`, backfilled oldest first, and filled by the trigger `retail_categories_prefix_default` when an insert leaves it out |
 | `code_next` | integer default 1, categories only | V96: the next number `bms_next_item_code(category_id)` tries; that function locks the row, steps over codes items already hold (ignoring case) and returns `PREFIX-0001`. Not part of `version` |
-| `merged_into_id` | uuid, categories only, nullable | V174 (issue #1207, ADR-186): set when Tidy my names merged this category into another (composite FK `retail_categories_merged_into`, CHECK not itself); the row is switched off at the same time, never deleted, and its items moved |
+| `merged_into_id` | uuid, categories only, nullable | V174 (issue #1207, ADR-186): set when Tidy my names merged this category into another (composite FK `retail_categories_merged_into` and CHECK not itself, both `NOT VALID` since every earlier row is null); the row is switched off at the same time, never deleted, and its items moved; switching it back on clears it |
 | `pack_size`, `pack_of_unit_id`, `pack_purpose` | numeric(14,3), uuid, text; units only, nullable | V111 (issue #625, ADR-100): the usual size of a unit that is a pack, counted in another unit of the business (composite FK `retail_units_pack_of_fk`, added `NOT VALID` since every earlier row is null), and what it is for, `buy`, `sell` or `both`, the values of `retail_product_units.purpose` (#624, PR #627). All three or none, at least 1 and never the unit itself (CHECK `retail_units_pack_chk`). A starting number only: adding the pack to an item fills in its purpose, and its size when the item is counted in that smaller unit, and the item's own pack (`retail_product_units.factor`) is the one that counts. No price is kept here |
 
 Default units (issue #618, ADR-098): when retail is switched on for a business the application adds the units Piece, Pair, Set, Box, Pack, Kg, Litre and Metre with `created_by` null, skipping a name the business has; V109 added them to every retail business, not closed, that had no unit.
@@ -3241,12 +3241,14 @@ before the promise left out). Every read and write of the three tables also filt
 
 ### 6.11.3k Consistent names (FR-RET-130, FR-AIA-12, issue #1207, ADR-186, V174)
 
-`retail_naming_answers` (`bms_app` SELECT, INSERT, DELETE; RLS forced): `tenant_id`, `request_hash char(64)` (SHA-256 hex of
+`retail_naming_answers` (`bms_app` SELECT, INSERT; RLS forced): `tenant_id`, `request_hash char(64)` (SHA-256 hex of
 the instruction version, the kind, the instructions and the names sent; CHECK), `kind` (`category`, `item`, `tidy_categories`,
 `tidy_items`), `answer jsonb` (the model's JSON object, kept only after our checks passed it; an object, CHECK), `created_at`;
 primary key (`tenant_id`, `request_hash`), index (`tenant_id`, `created_at`). Only names are in it (the business's own category,
 unit and item names and the model's suggested names), never a price, a quantity or a person. Rows older than 30 days are not
-read and are deleted on the next write. A merge of Tidy my names sets `retail_categories.merged_into_id` and switches the
+read; the nightly job `retail.catalogue.naming-answers-purge` deletes them for every business through the definer function
+`retail_naming_answers_purge()`, which cannot delete anything younger. A Tidy my names batch is keyed by the names it checks, not
+the category list sent as context. A merge of Tidy my names sets `retail_categories.merged_into_id` and switches the
 category off in one transaction with the move of its items (`retail_products.category_id` and
 `retail_product_families.category_id`, each version bumped); nothing is deleted and item codes do not change. No new
 permission.

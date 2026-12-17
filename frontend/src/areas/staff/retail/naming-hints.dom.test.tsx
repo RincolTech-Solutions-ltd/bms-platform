@@ -94,6 +94,17 @@ describe('naming suggestions (FR-RET-130)', () => {
     expect(onUseCategory).toHaveBeenCalledWith('c2');
   });
 
+  it('waits for a second word before asking about an item', async () => {
+    suggest.mockResolvedValue({ checks: [], ai: [], ai_status: 'answered' });
+    const ui = (name: string) => wrap(<NamingHints id="n" kind="item" name={name} canAsk onUseName={vi.fn()} />);
+    const view = render(ui('Mukwano'));
+    await new Promise((r) => setTimeout(r, NAMING_DELAY_MS + 200));
+    expect(suggest).not.toHaveBeenCalled();
+    view.rerender(ui('Mukwano Cooking Oil'));
+    await waitFor(() => expect(suggest).toHaveBeenCalledWith('item', 'Mukwano Cooking Oil'), { timeout: NAMING_DELAY_MS + 3000 });
+    expect(suggest).toHaveBeenCalledTimes(1);
+  });
+
   it('says nothing and asks nobody without the permission, or when the server has nothing', async () => {
     const { container } = render(wrap(<NamingHints id="n" kind="category" name="Irons And Steamers" canAsk={false} onUseName={vi.fn()} />));
     await new Promise((r) => setTimeout(r, NAMING_DELAY_MS + 200));

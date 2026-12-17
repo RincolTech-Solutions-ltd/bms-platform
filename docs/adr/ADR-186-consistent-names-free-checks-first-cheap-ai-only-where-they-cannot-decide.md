@@ -29,9 +29,12 @@ cheaper per token but has its own spend log and keys, and a second chain for one
 
 1. **Free checks first, on the phone and on the server alike.** `NamingRules` (server) and `naming-rules.ts` (the PWA) hold
    the same rules, tested against one fixture, `fixtures/retail/naming-1207.json`:
-   - **One thing twice**: the names compared without case, accents, punctuation or plural endings (Hotplates is Hotplate,
-     BENDER'S is bender), then a few letters apart by the existing rule of #352 (none under 5 letters, then 1, 2, 3). Two
-     names whose numbers differ are never the same (Itel 2160 and Itel 2161 are two phones).
+   - **One thing twice**: the names compared without case, accents, spaces, punctuation or plural endings (Hotplates is
+     Hotplate, BENDER'S is bender, Flat Irons is FLATIRONS), or word by word, each word the same or one word misspelt: a few
+     letters apart by the existing rule of #352 (none under 5 letters, then 1, 2, 3), with the same first letter, letters
+     added or left out after it, and a changed letter only after the second and only i for y, s for z or c for s (Bender is
+     Blender, Intel is Itel, Drier is Dryer; Shirts and Skirts, Cables and Tables, Bulbs and Bulls are two things). Two names
+     whose numbers differ are never the same (Itel 2160 and Itel 2161 are two phones).
    - **A kind of an existing name**: every word of the shorter name is in the longer one, a few letters apart at most, and
      the longer one ends in one of them (Panda Blender is a blender; Phone Covers is not a phone).
    - **Shouting capitals**: a word of four letters or more all in capitals takes one capital; a short code (DDS), a code with
@@ -43,9 +46,10 @@ cheaper per token but has its own spend log and keys, and a second chain for one
    Quick add and Add an item for a new item (Add an item shows them only once its Did you mean has nothing to say). Use it
    chooses the existing category (switching it back on when it was off), or opens the existing item. Nothing ever blocks Add.
 3. **The model only when the free checks found nothing, and only after the typing stops.** The PWA waits 800 ms after the
-   last key, runs its own checks on what it has, and asks `POST /retail/naming/suggestions` only when they found nothing;
-   the server runs the checks again over everything the business has (every item, for an item) and asks the model only if
-   they still find nothing.
+   last key, runs its own checks on what it has, and asks `POST /retail/naming/suggestions` only when they found nothing,
+   and for an item only from its second word (Mukwano alone is still being typed); the server runs the checks again over
+   everything the business has (every item, for an item), keeps the same two word rule, and asks the model only if they
+   still find nothing.
 4. **The AI assistant's own provider, through the ADR-037 gate.** Every call is `AiGateway.complete` with purpose `naming`,
    so it needs the assistant on and acknowledged, counts in `ai_calls` and on the business's and the platform's daily caps,
    and is refused before any network call over a cap. The help chain's Gemini is not used: one feature, one set of caps.
@@ -62,23 +66,33 @@ cheaper per token but has its own spend log and keys, and a second chain for one
    cannot add or change a size or a model number) and hold no number at all for a group; a unit that is one of the
    business's units; a category that is one of the business's categories; a merge into a category the business has. An
    answer of another shape, a failure, the assistant off or a cap used: the screen keeps the free checks and says nothing.
+   The status says which: `off`, `daily_cap` (a cap used), `refused` (the input screen refused what would have been sent,
+   such as six digits in a name: nothing was sent, and another question may go) or `unavailable`.
 8. **The same question is never paid for twice.** A checked answer is kept per business by the SHA-256 of the instruction
    version, the kind, the instructions and the names (`retail_naming_answers`, `V174`, row-level security, 30 days) and is
-   checked again against the business as it is now when it is read. The PWA also keeps an answer for the same name in its
-   query cache for the session.
+   checked again against the business as it is now when it is read. A Tidy my names batch is keyed by the names it checks,
+   not by the business's category list sent with them as context, so a batch stays read back free after Apply changed the
+   categories. The nightly job `retail.catalogue.naming-answers-purge` deletes answers past 30 days for every business
+   (a definer function, as for password reset links). The PWA also keeps an answer for the same name in its query cache.
 9. **Tidy my names, the owner's.** `GET /retail/naming/tidy` (the owner: `core.settings.manage` with
    `retail.catalogue.manage`, else 403 `tidy_names_owner_only`) lists, from the free checks: each group of the same category
    merged into the one most items use (then the one whose name needs no tidying, then by name), and every category and item
-   name to tidy. `POST /retail/naming/tidy/batches` sends the names the free checks left to the model, 25 at a time, one call
-   a batch, only when the owner taps Check with the AI assistant; a batch already answered is read from the store, so the
-   check can be stopped and carried on at no cost. Nothing is ticked at first. `POST /retail/naming/tidy/apply` applies the
-   ticked rows, each in its own transaction under the version it was listed at, so one that changed meanwhile says why and
-   the others are done.
+   name to tidy; a group holds only names that are all the same as each other. `POST /retail/naming/tidy/batches` sends the
+   business's names to the model, 25 at a time, one call a batch, only when the owner taps Check with the AI assistant, and
+   leaves out of the answer the names the free checks already cover. One tap goes on until one batch has been answered by
+   the model: batches answered before are read back free, a refused batch is skipped and said so, and the assistant off or a
+   cap used ends it with its own words. A business gets at most 20 answered batches in 24 hours (`daily_cap` after that, the
+   kept ones still read), so one owner cannot use the caps the brief and Ask BMS share. Nothing is ticked at first, and Tick
+   all renames never ticks a merge: each merge is ticked on its own. `POST /retail/naming/tidy/apply` applies the ticked rows,
+   each in its own transaction under the version it was listed at, so one that changed meanwhile, or failed in any other
+   way, says why and the others are done.
 10. **A merge keeps everything.** The items of the merged category, sizes and colours included, move to the other one (each
     item's move audited as `retail.product.updated` with `reason` `category_merged`); the merged category is switched off,
     never deleted, with `merged_into_id` naming where its items went (audited as `retail.category.merged` with the count).
-    Item codes do not change. Renames go through the existing category and item updates, with their duplicate checks and
-    their audit. An item with sizes is not renamed here (its own page renames it).
+    Item codes do not change. Two categories that use different minimum profit sets (V163) are not merged (422
+    `merge_band_sets_differ`, and the row says so), as moving the items would change the profit their sales must clear.
+    Switching a merged category back on clears `merged_into_id`. Renames go through the existing category and item updates,
+    with their duplicate checks and their audit. An item with sizes is not renamed here (its own page renames it).
 
 ## Consequences
 
@@ -93,8 +107,8 @@ cheaper per token but has its own spend log and keys, and a second chain for one
 **Worse:**
 
 - One more table and one more column; the store holds names the business already has, for 30 days.
-- The rules are heuristics: a model number written in words, or two different things a few letters apart (Tv and Tea are
-  safe; longer ones may not be), can be offered wrongly. It is only ever offered.
+- The rules are heuristics: a model number written in words, or two different things that differ only by a letter added
+  or left out, can still be offered wrongly. It is only ever offered, and a merge is never ticked by Tick all renames.
 - Without the assistant (off, not acknowledged, over a cap) a business gets the free checks only.
 
 **Watch for:**

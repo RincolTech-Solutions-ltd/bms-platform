@@ -32,6 +32,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -50,6 +52,8 @@ import tools.jackson.databind.JsonNode;
 @Service
 class NamingService {
 
+    private static final Logger log = LoggerFactory.getLogger(NamingService.class);
+
     static final String MANAGE = "retail.catalogue.manage";
     /**
      * Tidy my names is the owner's: whoever manages the business's settings (the AI assistant's switch is theirs too).
@@ -63,8 +67,18 @@ class NamingService {
     static final int SUGGEST_TOKENS = 300;
     static final int TIDY_TOKENS = 700;
     static final int NAME_MAX = 60;
+    /** The fewest words of an item name before the model is asked about it. */
+    static final int ITEM_WORDS = 2;
+    /**
+     * The most Tidy my names batches the model answers for a business in 24 hours, so one owner cannot use the shared
+     * caps.
+     */
+    static final int TIDY_BATCHES_A_DAY = 20;
 
-    /** A name the model may give: letters, digits, spaces and the marks a product name uses; no run of six digits. */
+    /**
+     * A name the model may give: letters, digits, spaces and the marks a product name uses. Its numbers are checked
+     * apart, against the name it came from ({@link #checkedName}).
+     */
     private static final Pattern SAFE_NAME = Pattern.compile("[\\p{L}\\p{N} &'.,/()+\\-]{1,60}");
 
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.,]\\d+)?");
@@ -120,7 +134,9 @@ class NamingService {
         boolean category = "category".equals(r.kind());
         Shop shop = shop(category ? ITEMS_FOR_KIND : ITEMS_READ);
         List<Suggestion> checks = category ? categoryChecks(typed, shop) : itemChecks(typed, shop);
-        if (!checks.isEmpty()) {
+        // An item name of one word is still being typed (Mukwano, then Mukwano Cooking Oil): the model waits for a
+        // second word.
+        if (!checks.isEmpty() || (!category && NamingRules.words(typed).size() < ITEM_WORDS)) {
             return new Suggestions(checks, List.of(), "skipped");
         }
         UUID asker = CurrentPrincipal.require().userId();
@@ -353,8 +369,33 @@ class NamingService {
     TidyList tidy() {
         requireOwner();
         Shop shop = shop(ITEMS_READ);
-        List<TidyRow> rows = ruleRows(shop);
-        return new TidyList(rows, ai.on() ? batches(shop, rows).size() : 0, ai.on());
+        List<TidyRow> rows = withBandSets(ruleRows(shop));
+        return new TidyList(rows, ai.on() ? batches(shop).size() : 0, ai.on());
+    }
+
+    static final String BAND_SETS_DIFFER = "They use different minimum profit sets: give them the same set first";
+
+    /** A merge whose two categories use different minimum profit sets (V163) says so; applying it is refused. */
+    private List<TidyRow> withBandSets(List<TidyRow> rows) {
+        if (rows.stream().noneMatch(r -> r.action().equals("merge_category"))) {
+            return rows;
+        }
+        return reads.execute(s -> rows.stream()
+                .map(r -> r.action().equals("merge_category")
+                                && !Objects.equals(repo.bandSet(r.fromId()), repo.bandSet(r.intoId()))
+                        ? new TidyRow(
+                                r.action(),
+                                r.source(),
+                                r.fromId(),
+                                r.fromName(),
+                                r.fromVersion(),
+                                r.intoId(),
+                                r.intoName(),
+                                r.newName(),
+                                r.items(),
+                                r.why() + ". " + BAND_SETS_DIFFER)
+                        : r)
+                .toList());
     }
 
     static List<TidyRow> ruleRows(List<Category> categories, List<NamingRepository.Item> items) {
@@ -369,11 +410,13 @@ class NamingService {
             if (grouped.contains(c.id())) {
                 continue;
             }
+            // Only names that are all the same as each other, not each only the same as the first (Cable, Cables,
+            // Table).
             List<Category> group = new ArrayList<>(List.of(c));
             for (Category o : active) {
                 if (!o.id().equals(c.id())
                         && !grouped.contains(o.id())
-                        && NamingRules.likeness(c.name(), o.name()) == Likeness.SAME) {
+                        && group.stream().allMatch(g -> NamingRules.likeness(g.name(), o.name()) == Likeness.SAME)) {
                     group.add(o);
                 }
             }
@@ -446,19 +489,18 @@ class NamingService {
 
     private record Batch(String kind, List<String> names) {}
 
-    /** The names the free checks left, in batches: the categories first, then the items, each by name. */
-    private static List<Batch> batches(Shop shop, List<TidyRow> rows) {
-        Set<UUID> covered = new HashSet<>();
-        rows.forEach(r -> covered.add(r.fromId()));
+    /**
+     * Every name in batches: the categories first, then the items, each by name. Names the free checks already cover
+     * stay in, so the batches change only where a name changed, and an answer kept for a batch is still read after
+     * Apply; their rows are left out of the answer instead.
+     */
+    private static List<Batch> batches(Shop shop) {
         List<String> cats = shop.activeCategories().stream()
-                .filter(c -> !covered.contains(c.id()))
                 .map(Category::name)
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
-        List<String> items = shop.items().stream()
-                .filter(i -> !covered.contains(i.id()))
-                .map(NamingRepository.Item::name)
-                .toList();
+        List<String> items =
+                shop.items().stream().map(NamingRepository.Item::name).toList();
         List<Batch> out = new ArrayList<>();
         for (int i = 0; i < cats.size(); i += BATCH) {
             out.add(new Batch("tidy_categories", cats.subList(i, Math.min(cats.size(), i + BATCH))));
@@ -473,30 +515,54 @@ class NamingService {
     TidyBatch tidyBatch(int index) {
         requireOwner();
         Shop shop = shop(ITEMS_READ);
-        List<TidyRow> rules = ruleRows(shop);
         if (!ai.on()) {
             return new TidyBatch(List.of(), index, 0, "off");
         }
-        List<Batch> batches = batches(shop, rules);
+        Set<UUID> covered = new HashSet<>();
+        ruleRows(shop).forEach(r -> covered.add(r.fromId()));
+        List<Batch> batches = batches(shop);
         if (index >= batches.size()) {
             return new TidyBatch(List.of(), index, batches.size(), "skipped");
         }
         Batch batch = batches.get(index);
         boolean cats = batch.kind().equals("tidy_categories");
+        String checked = "Check:\n" + String.join("\n", batch.names()) + "\n";
         String question = kindLine(shop)
                 + "All categories: "
                 + names(shop.activeCategories().stream().map(Category::name).toList()) + ".\n"
-                + "Check:\n" + String.join("\n", batch.names()) + "\n";
+                + checked;
+        // The business's categories are sent as context but are not part of the key: a kept answer is checked again
+        // against the
+        // categories as they are now, so it stays good after Apply.
+        String key = kindLine(shop) + checked;
+        if (reads.execute(s -> repo.tidyAnswersLastDay()) >= TIDY_BATCHES_A_DAY) {
+            NamingAi.Answer<List<TidyRow>> kept = ai.kept(
+                    batch.kind(),
+                    cats ? NamingAi.TIDY_CATEGORIES : NamingAi.TIDY_ITEMS,
+                    key,
+                    node -> tidyRead(node, cats, batch, shop, covered));
+            return kept.value() != null
+                    ? new TidyBatch(kept.value(), index, batches.size(), kept.status())
+                    : new TidyBatch(List.of(), index, batches.size(), "daily_cap");
+        }
         NamingAi.Answer<List<TidyRow>> a = ai.ask(
                 batch.kind(),
                 cats ? NamingAi.TIDY_CATEGORIES : NamingAi.TIDY_ITEMS,
                 question,
+                key,
                 TIDY_TOKENS,
                 CurrentPrincipal.require().userId(),
-                node -> cats
-                        ? readTidyCategories(node, batch.names(), shop)
-                        : readTidyItems(node, batch.names(), shop));
+                node -> tidyRead(node, cats, batch, shop, covered));
         return new TidyBatch(a.value() == null ? List.of() : a.value(), index, batches.size(), a.status());
+    }
+
+    /** A batch's answer checked, without the rows of names the free checks already cover. */
+    private static List<TidyRow> tidyRead(JsonNode node, boolean cats, Batch batch, Shop shop, Set<UUID> covered) {
+        List<TidyRow> rows =
+                cats ? readTidyCategories(node, batch.names(), shop) : readTidyItems(node, batch.names(), shop);
+        return rows == null
+                ? null
+                : rows.stream().filter(r -> !covered.contains(r.fromId())).toList();
     }
 
     private static List<TidyRow> readTidyCategories(JsonNode node, List<String> asked, Shop shop) {
@@ -592,6 +658,15 @@ class NamingService {
                 results.add(new Applied(a.action(), a.fromId(), true, null));
             } catch (ApiException e) {
                 results.add(new Applied(a.action(), a.fromId(), false, problem(e)));
+            } catch (RuntimeException e) {
+                // A race the checks did not catch (a name taken a moment ago, a deadlock): this row only, never a 500
+                // after
+                // earlier rows were applied. The type only: a message can quote a name.
+                log.warn(
+                        "tidy row not applied action={} error={}",
+                        a.action(),
+                        e.getClass().getSimpleName());
+                results.add(new Applied(a.action(), a.fromId(), false, "It could not be changed. Try again."));
             }
         }
         return new ApplyResult(results);
@@ -649,6 +724,10 @@ class NamingService {
         Category into = catalogue.category(a.intoId()).orElseThrow(ApiException::notFound);
         if (!from.active() || !into.active()) {
             throw ApiException.rule("merge_category_off", "Both categories must be in use to move items between them.");
+        }
+        // Moving the items would change the minimum profit their sales must clear (V163): refused, never done quietly.
+        if (!Objects.equals(repo.bandSet(from.id()), repo.bandSet(into.id()))) {
+            throw ApiException.rule("merge_band_sets_differ", BAND_SETS_DIFFER + ".");
         }
         List<UUID> moved = repo.moveItems(from.id(), into.id());
         if (repo.markMerged(from.id(), into.id(), fromVersion) == 0) {

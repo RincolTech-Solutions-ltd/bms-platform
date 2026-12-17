@@ -18,6 +18,9 @@ export const NAMING_DELAY_MS = 800;
 /** The fewest letters and digits before the server is asked. */
 export const NAMING_SHORTEST = 3;
 
+/** The fewest words of an item name before the server is asked, as NamingService.ITEM_WORDS. */
+export const NAMING_ITEM_WORDS = 2;
+
 /** One line under the field: the words, and the chip that acts on them. */
 interface Hint { key: string; line?: string; chip: string; act: () => void; ai?: boolean }
 
@@ -99,7 +102,10 @@ export function NamingHints(props: NamingHintsProps) {
   const local = localHints(props);
   const typed = name.trim();
   // Asked only for the name as it settled, never while it is still changing, and never when the phone found something.
-  const ask = canAsk && online && local.length === 0 && settled === typed && settled.replace(/[^\p{L}\p{N}]/gu, '').length >= NAMING_SHORTEST;
+  // An item's name of one word is still being typed (Mukwano, then Mukwano Cooking Oil): asked from the second word, as the server.
+  const words = settled.split(/\s+/).filter((w) => w !== '').length;
+  const ask = canAsk && online && local.length === 0 && settled === typed && settled.replace(/[^\p{L}\p{N}]/gu, '').length >= NAMING_SHORTEST
+    && (kind === 'category' || words >= NAMING_ITEM_WORDS);
   const server = useQuery({
     queryKey: ['retail', 'naming', kind, settled],
     queryFn: () => naming.suggest(kind, settled),

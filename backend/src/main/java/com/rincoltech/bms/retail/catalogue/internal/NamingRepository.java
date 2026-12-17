@@ -60,16 +60,40 @@ class NamingRepository {
             """).params(hash, ANSWER_DAYS).query(String.class).optional();
     }
 
-    /** Keeps a checked answer; a second writer of the same question keeps the first. Old answers go on the way. */
+    /**
+     * Keeps a checked answer; a second writer of the same question keeps the first. The nightly job deletes old ones.
+     */
     void keep(String hash, String kind, String answerJson) {
-        jdbc.sql("DELETE FROM retail_naming_answers WHERE created_at <= now() - make_interval(days => ?)")
-                .param(ANSWER_DAYS)
-                .update();
         jdbc.sql("""
-            INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer)
-            VALUES (current_setting('app.tenant_id')::uuid, ?, ?, CAST(? AS jsonb))
-            ON CONFLICT (tenant_id, request_hash) DO NOTHING
-            """).params(hash, kind, answerJson).update();
+                        INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer)
+                        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, CAST(? AS jsonb))
+                        ON CONFLICT (tenant_id, request_hash) DO NOTHING
+                        """).params(hash, kind, answerJson).update();
+    }
+
+    /** How many Tidy my names batches the model answered for this business in the last 24 hours. */
+    int tidyAnswersLastDay() {
+        return jdbc.sql("""
+                        SELECT count(*) FROM retail_naming_answers
+                         WHERE kind IN ('tidy_categories', 'tidy_items') AND created_at > now() - interval '24 hours'
+                        """).query(Integer.class).single();
+    }
+
+    /** The minimum profit set a category uses (V163), or null for the general bands. */
+    UUID bandSet(UUID categoryId) {
+        return jdbc.sql("SELECT band_set_id FROM retail_profit_band_set_categories WHERE category_id = ?")
+                .param(categoryId)
+                .query(UUID.class)
+                .optional()
+                .orElse(null);
+    }
+
+    /** The nightly retention for every business at once (V174, a definer function): answers past 30 days. */
+    int purge() {
+        Integer deleted = jdbc.sql("SELECT retail_naming_answers_purge()")
+                .query(Integer.class)
+                .single();
+        return deleted == null ? 0 : deleted;
     }
 
     /** The category row locked to the end of the transaction, with its version; empty for another business's id. */

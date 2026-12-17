@@ -12,9 +12,10 @@ import { Gate, Problem } from './ui';
 
 // Tidy my names (issue #1207 slice 1, ADR-186, FR-RET-130, FR-AIA-12): the owner's review of the business's own category and
 // item names. The free checks list duplicate categories (merged into the one most items use) and names to tidy (shouting
-// capitals, units written another way). The AI assistant is asked about the names left only when the owner taps Check with
-// the AI assistant, one batch per call within the business's daily caps; a batch already checked is answered from the store
-// at no cost, so the check can be stopped and carried on any time. Nothing is ticked at first and nothing changes until
+// capitals, units written another way). The AI assistant is asked only when the owner taps Check with the AI assistant: one
+// batch the model answers per tap, at most 20 a day for the business (the server's limit), within its daily caps; a batch
+// already checked is read back at no cost, so the check can be stopped and carried on any time. Nothing is ticked at first,
+// Tick all renames never ticks a merge (each merge is ticked on its own, as a wrong one moves items), and nothing changes until
 // Apply the ticked ones: a merge moves the items and switches the old category off (never deleted, codes and history kept),
 // and each row is applied on its own, so one that changed meanwhile leaves the others done.
 
@@ -51,6 +52,18 @@ export function appliedWords(results: TidyApplied[], rows: TidyRow[]): { done: n
     done: results.filter((r) => r.done).length,
     problems: results.filter((r) => !r.done).map((r) => `${named.get(rowKey(r)) ?? 'A row'}: ${r.problem ?? 'not changed.'}`),
   };
+}
+
+/** Why the AI check stopped, in the words of its status. */
+export function stopWords(status: string | undefined): string {
+  if (status === 'off') return 'The AI assistant is off for this business. The suggestions above still work.';
+  if (status === 'daily_cap') return 'Today\'s limit for the AI assistant is used. The suggestions above still work; carry on tomorrow.';
+  return 'The AI assistant could not be reached. The suggestions above still work; try again later.';
+}
+
+/** The groups of names that could not be sent (six digits in a name, for example), skipped. */
+export function skippedWords(count: number): string {
+  return `${count === 1 ? 'One group of names was' : `${count} groups of names were`} not sent to the AI assistant, as a name in it looks like a number or a phone. They were skipped.`;
 }
 
 /** Merges first, then renames, without a second row for the same change. */
@@ -108,25 +121,34 @@ export function TidyNamesPage() {
     return next;
   });
 
-  /** Every batch from the first: one already checked costs nothing, so stopping and carrying on lose nothing. */
+  /**
+   * One paid batch a tap (issue #1207 review): from the first, a batch already checked is read back at no cost and the walk goes
+   * on; the first batch the model answers now ends the tap. A batch whose names could not be sent (six digits in a name) is
+   * skipped and the walk goes on; the assistant off or a daily cap used ends it with its own words.
+   */
   const checkWithAi = async () => {
     stop.current = false;
     setChecking(true);
     setAiNote(null);
     let found: TidyRow[] = [];
+    let skipped = 0;
     try {
       for (let i = 0; i < batches && !stop.current; i++) {
         const answer = await naming.batch(i);
-        if (answer.ai_status === 'off' || answer.ai_status === 'unavailable') {
-          setAiNote('The AI assistant could not check more names now, for example because today\'s limit is used. The suggestions above are all there is for now; try again tomorrow.');
+        const status = answer.ai_status;
+        if (status === 'off' || status === 'daily_cap' || status === 'unavailable') {
+          setAiNote(stopWords(status));
           break;
         }
+        if (status === 'refused') skipped += 1;
         found = mergeRows(found, answer.rows ?? []);
         setAiRows(found);
         setChecked(i + 1);
+        if (status === 'answered') break;
       }
+      if (skipped > 0) setAiNote((was) => was ?? skippedWords(skipped));
     } catch {
-      setAiNote('The AI assistant could not be reached. The suggestions above still work.');
+      setAiNote(stopWords('unavailable'));
     } finally {
       setChecking(false);
     }
@@ -138,8 +160,9 @@ export function TidyNamesPage() {
       const { problems: left } = appliedWords(results, chosen);
       setProblems(left);
       setTicked(new Set());
-      setAiRows([]);
-      setChecked(0);
+      // The AI rows not applied stay; the kept answers stay good after Apply, so checking again costs nothing.
+      const applied = new Set(results.filter((x) => x.done).map(rowKey));
+      setAiRows((was) => was.filter((r) => !applied.has(rowKey(r))));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     meta: { success: (results: TidyApplied[]) => {
@@ -171,10 +194,11 @@ export function TidyNamesPage() {
           {list.data && rows.length === 0 && <p className="empty-state">Your names look tidy. Nothing to change.</p>}
           {rows.length > 0 && (
             <p className="cluster">
-              <button type="button" className="btn-sm" onClick={() => setTicked(new Set(rows.map(rowKey)))}>Tick all</button>
+              <button type="button" className="btn-sm" onClick={() => setTicked((was) => new Set([...was, ...rows.filter((r) => r.action !== 'merge_category').map(rowKey)]))}>Tick all renames</button>
               {ticked.size > 0 && <button type="button" className="btn-sm btn-ghost" onClick={() => setTicked(new Set())}>Untick all</button>}
             </p>
           )}
+          {categoryRows.some((r) => r.action === 'merge_category') && <p className="muted">Tick each merge on its own: a merge moves the items of one category into another.</p>}
           <TidyRows title="Categories" rows={categoryRows} ticked={ticked} onTick={tick} />
           <TidyRows title="Items" rows={itemRows} ticked={ticked} onTick={tick} />
         </div>

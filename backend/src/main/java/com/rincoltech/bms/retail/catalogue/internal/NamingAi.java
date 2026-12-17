@@ -112,21 +112,35 @@ class NamingAi {
         return settings.active();
     }
 
+    /** Asks once, the cache key being exactly what is sent. */
+    <T> Answer<T> ask(
+            String kind, String instructions, String names, int maxTokens, UUID askedBy, Function<JsonNode, T> reader) {
+        return ask(kind, instructions, names, names, maxTokens, askedBy, reader);
+    }
+
     /**
-     * Asks once, or reads the answer kept for exactly this question. Must run outside a transaction (the gateway's
-     * rule).
+     * Asks once, or reads the answer kept for the same question. Must run outside a transaction (the gateway's rule).
      *
      * @param kind {@code category}, {@code item}, {@code tidy_categories} or {@code tidy_items}, as stored
      * @param names the names, last in the request; the only part that varies
+     * @param cacheKey what makes two questions the same: the names, or, for a Tidy my names batch, the names checked
+     *     without the context sent with them, so a change of the business's categories does not make every batch be
+     *     paid for again
      * @param reader the caller's check of the answer, run again on a kept one against the business as it is now:
      *     null refuses it
      */
     <T> Answer<T> ask(
-            String kind, String instructions, String names, int maxTokens, UUID askedBy, Function<JsonNode, T> reader) {
+            String kind,
+            String instructions,
+            String names,
+            String cacheKey,
+            int maxTokens,
+            UUID askedBy,
+            Function<JsonNode, T> reader) {
         if (!on()) {
             return Answer.none("off");
         }
-        String hash = hash(kind, instructions, names);
+        String hash = hash(kind, instructions, cacheKey);
         String kept = tx.execute(s -> repo.answer(hash).orElse(null));
         JsonNode keptRoot = kept == null ? null : root(kept);
         T keptValue = keptRoot == null ? null : reader.apply(keptRoot);
@@ -141,10 +155,7 @@ class NamingAi {
                         maxTokens,
                         true));
         if (!result.answered()) {
-            return Answer.none(
-                    result.reason() == AiGateway.Reason.NOT_ENABLED || result.reason() == AiGateway.Reason.NOT_ALLOWED
-                            ? "off"
-                            : "unavailable");
+            return Answer.none(status(result.reason()));
         }
         JsonNode root = root(result.text());
         T value = root == null ? null : reader.apply(root);
@@ -164,6 +175,33 @@ class NamingAi {
                     e.getClass().getSimpleName());
         }
         return new Answer<>(value, "answered");
+    }
+
+    /**
+     * The answer kept for the same question, or none: never a call (a business past its Tidy my names batches for the
+     * day).
+     */
+    <T> Answer<T> kept(String kind, String instructions, String cacheKey, Function<JsonNode, T> reader) {
+        String hash = hash(kind, instructions, cacheKey);
+        String kept = tx.execute(s -> repo.answer(hash).orElse(null));
+        JsonNode keptRoot = kept == null ? null : root(kept);
+        T value = keptRoot == null ? null : reader.apply(keptRoot);
+        return value == null ? Answer.none("daily_cap") : new Answer<>(value, "cached");
+    }
+
+    /**
+     * A refusal as the screens read it: {@code off} (the assistant is off or not wired), {@code daily_cap} (a daily cap
+     * of the business or the platform is used), {@code refused} (the input screen refused what would have been sent,
+     * for example a run of six digits in a name: nothing was sent, and another question may go), else
+     * {@code unavailable}.
+     */
+    static String status(AiGateway.Reason reason) {
+        return switch (reason) {
+            case NOT_ENABLED, NOT_ALLOWED, PROVIDER_OFF -> "off";
+            case TENANT_TOKEN_CAP, TENANT_COST_CAP, PLATFORM_TOKEN_CAP, PLATFORM_COST_CAP -> "daily_cap";
+            case INPUT_REFUSED, INPUT_TOO_LARGE -> "refused";
+            default -> "unavailable";
+        };
     }
 
     /** The answer's JSON object, a fenced one too; null for anything else. */

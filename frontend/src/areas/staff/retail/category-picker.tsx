@@ -54,8 +54,10 @@ export const noCategory = (term: string, canAdd: boolean) => `No category called
 
 const nameOf = (c: Category) => `${c.name ?? ''}${c.active === false ? ' (deleted)' : ''}`;
 
-function AddCategory({ id, thing, initial, existing, keeps, onAdded, onKept, onChoose, onCancel }: {
+function AddCategory({ id, thing, initial, existing, keeps, canAsk, onAdded, onKept, onChoose, onCancel }: {
   id: string;
+  /** Issue #1207: whether the naming suggestions may ask the server (the person manages the catalogue). */
+  canAsk: boolean;
   /** Issue #1055 (ADR-153): offline the category is kept on the phone under a temporary id (`onKept`). */
   keeps: boolean;
   onKept: (row: Category, words: string) => void;
@@ -131,7 +133,7 @@ function AddCategory({ id, thing, initial, existing, keeps, onAdded, onKept, onC
           id={`${id}-add-name`}
           kind="category"
           name={name}
-          canAsk
+          canAsk={canAsk}
           existing={existing}
           onUseName={setName}
           onUseExisting={(cid) => {
@@ -340,7 +342,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const chose = (row: Category, on: boolean) => (on ? keep(row, `Switched ${row.name ?? ''} on and chose it.`) : pick(row.id ?? ''));
   // The shared add sheet (issue #688); `added` and `chose` choose the category, so `done` only closes the sheet.
   const add = useAddInPlace({ thing, onAdded: () => undefined, form: (done, cancel) => (
-    <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel} keeps={keeps}
+    <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel} keeps={keeps} canAsk={(me.permissions ?? []).includes(MANAGE)}
       onAdded={(row) => { done({ value: row.id ?? '', label: row.name ?? '' }); added(row); }}
       onKept={(row, words) => {
         // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's lists.

@@ -1,5 +1,5 @@
 {
-  "about": "Issue #1207 slice 1, ADR-186: the cases the free naming checks must give, read by NamingRulesTest (server) and naming-rules.test.ts (the PWA), so both sides agree. In the style of a real electronics shop; every name is fabricated. same: two names that are one category or item twice. related: every word of the shorter name is in the longer one, a few letters apart at most, and the longer one ends in one of them (Panda Blender is a blender, Phone Covers is not a phone). left_to_ai: pairs the free checks cannot decide, which only the AI suggestions or the owner catch. different: names that are not the same thing; names whose numbers differ never are (Itel 2160 and Itel 2161 are two phones). caps: shouting capitals tidied, brand and model codes kept. units: a unit word after a number in its short standard form. tidy: what Use '...'? offers, in the one display style (D86 = A).",
+  "about": "Issue #1207 slice 1, ADR-186: the cases the free naming checks must give, read by NamingRulesTest (server) and naming-rules.test.ts (the PWA), so both sides agree. In the style of a real electronics shop; every name is fabricated. same: two names that are one category or item twice. related: every word of the shorter name is in the longer one, a few letters apart at most, and the longer one ends in one of them (Panda Blender is a blender, Phone Covers is not a phone). left_to_ai: pairs the free checks cannot decide, which only the AI suggestions or the owner catch. different: names that are not the same thing; names whose numbers differ never are (Itel 2160 and Itel 2161 are two phones), nor are words one changed letter apart (Shirts and Skirts, Cables and Tables): a word counts as misspelt only with the same first letter, letters added or left out after it, and a changed letter only after the second and only i for y, s for z or c for s. caps: shouting capitals tidied, brand and model codes kept. units: a unit word after a number in its short standard form. tidy: what Use '...'? offers, in the one display style (D86 = A).",
   "same": [
     ["Hotplate", "Hotplates"],
     ["POWER BANK", "POWER BANKS"],
@@ -21,7 +21,14 @@
     ["Kettle", "Hotplate"],
     ["Radio", "Radios And Speakers Of Every Kind Here"],
     ["Itel 2160", "Itel 2161"],
-    ["Bulb 5 W", "Bulb 9 W"]
+    ["Bulb 5 W", "Bulb 9 W"],
+    ["Shirts", "Skirts"],
+    ["Cables", "Tables"],
+    ["Extension Cables", "Extension Tables"],
+    ["Bulbs", "Bulls"],
+    ["Shirt", "Short"],
+    ["Hangers", "Changers"],
+    ["Table Mats", "Table Hats"]
   ],
   "caps": [
     { "typed": "POWER BANK", "tidy": "Power Bank" },
