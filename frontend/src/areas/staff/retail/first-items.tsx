@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState } from 'react';
-import { branches } from '../../../api/branches';
+import { type AdminBranch, BranchesError, branches } from '../../../api/branches';
 import type { Me } from '../../../api/client';
 import { retail } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -18,7 +18,7 @@ import { ScreenLink } from './screen-link';
 // who cannot add items is told to ask the owner. The read is one page of the catalogue, every item switched on or off, under the
 // catalogue's own cache key, so adding an item anywhere moves the card on. ADR-180: nothing optional (the set-up checklist, the
 // welcome tour) comes before the first sale. Slice 3 (ADR-182): a business made with only its head office first names its shop,
-// so the owner's first goods go into a shop and not into Head Office.
+// so the owner's first goods go into a shop and not into Head Office; on a plan with room for one branch, Head Office becomes it.
 
 export const NO_ITEMS_YET = 'Add the things you sell, with their prices. Then you can sell them.';
 export const ASK_OWNER_ITEMS = 'Ask the owner to add the items first.';
@@ -32,13 +32,24 @@ export const ADD_SHOP = 'Add my shop';
 /** The step a new shop is on: naming its shop, its first item, its first sale, or none (done, or not a shop this person runs). */
 export type FirstStep = 'shop' | 'item' | 'sale' | null;
 
+/** The name activation gives the head office (`ApplicationService.activate`). */
+export const HEAD_OFFICE_NAME = 'Head Office';
+
+const isActivationName = (name: string | undefined) => (name ?? '').trim().toLowerCase() === HEAD_OFFICE_NAME.toLowerCase();
+
 /**
- * True for the owner of a business whose only open branch is its head office (issue #1153 slice 3, ADR-182): the business as
- * activation makes it. A business with any other branch, a shop or a store, never asks; nor does anyone but the owner.
+ * True for the owner of a business as activation makes it (issue #1153 slice 3, ADR-182): its only open branch is its head office,
+ * still called Head Office. A business with any other branch (a shop or a store), or whose head office was renamed into its shop
+ * (as Add my shop does on a plan with room for one branch), never asks; nor does anyone but the owner.
  */
 export function asksForShop(me: Me): boolean {
   const list = me.branches ?? [];
-  return me.is_owner === true && holds(me, 'core.branches.manage') && list.length > 0 && list.every((b) => b.is_head_office === true);
+  return (
+    me.is_owner === true &&
+    holds(me, 'core.branches.manage') &&
+    list.length > 0 &&
+    list.every((b) => b.is_head_office === true && isActivationName(b.name))
+  );
 }
 
 /** Kept once this person has seen a sale on this device, so the check is never asked again (per business host, per person). */
@@ -105,10 +116,12 @@ export function useNoItemsYet(): boolean {
 }
 
 /**
- * The shop's name and where it is, with one action, Add my shop (ADR-182). It adds the branch as a Shop (sells and keeps stock,
- * ADR-048) through the branches page's own call; then, when the head office still keeps goods, switches that off through the same
- * call as the branches page (ADR-041), so the server's own check refuses it while anything is held there. A refusal there leaves
- * Head Office as it was and never stops the shop. `onAdded` gets the new branch once it is made.
+ * The shop's name and where it is, with one action, Add my shop (ADR-182). With room on the plan it adds the branch as a Shop (sells
+ * and keeps stock, ADR-048) through the branches page's own call, then, when the head office still keeps goods, switches that off
+ * through the same call as the branches page (ADR-041); the server refuses it while anything is held there, which leaves Head Office
+ * as it was and never stops the shop. When the plan has no room for another branch (the server's `plan_limit_reached`, the common
+ * case on a one-branch plan), the head office itself becomes the shop: renamed, its place set when given, and kept stocking and
+ * selling. `onAdded` gets the shop's branch once it is made.
  */
 function ShopFirstCard({ me, onAdded }: { me: Me; onAdded: (branchId: string) => void }) {
   const queryClient = useQueryClient();
@@ -117,7 +130,7 @@ function ShopFirstCard({ me, onAdded }: { me: Me; onAdded: (branchId: string) =>
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const nameProblem = name.trim() === '' ? 'Type the name of your shop.' : null;
+  const nameProblem = name.trim() === '' ? 'Type the name of your shop.' : isActivationName(name) ? 'Give your shop its own name.' : null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -130,17 +143,27 @@ function ShopFirstCard({ me, onAdded }: { me: Me; onAdded: (branchId: string) =>
     // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" and the card moves on to the first item
     setBusy(true);
     setRefusal(null);
+    const office = (me.branches ?? []).find((b) => b.is_head_office);
+    // The version is the server's, so the head office is read again rather than taken from the profile.
+    const freshOffice = async () => (office ? (await branches.list()).find((b) => b.id === office.id) : undefined);
     try {
-      const shop = await branches.create({ name: name.trim(), location: location.trim() || undefined, ...KIND_FLAGS.shop });
-      const office = (me.branches ?? []).find((b) => b.is_head_office);
-      if (office && office.stocks_goods !== false && office.sells_goods !== false) {
-        try {
-          // The version is the server's, so the head office is read again rather than taken from the profile.
-          const fresh = (await branches.list()).find((b) => b.id === office.id);
-          if (fresh && fresh.stocks_goods !== false) await branches.setStocking(fresh, false);
-        } catch {
-          // Head Office keeps goods as before (something is held there, or no answer): the shop is made all the same.
+      let shop: AdminBranch;
+      try {
+        shop = await branches.create({ name: name.trim(), location: location.trim() || undefined, ...KIND_FLAGS.shop });
+        if (office && office.stocks_goods !== false && office.sells_goods !== false) {
+          try {
+            const fresh = await freshOffice();
+            if (fresh && fresh.stocks_goods !== false) await branches.setStocking(fresh, false);
+          } catch {
+            // Head Office keeps goods as before (something is held there, or no answer): the shop is made all the same.
+          }
         }
+      } catch (err) {
+        // No room on the plan for a second branch: the head office becomes the shop, and keeps stocking and selling.
+        if (!(err instanceof BranchesError && err.code === 'plan_limit_reached')) throw err;
+        const fresh = await freshOffice();
+        if (!fresh) throw err;
+        shop = await branches.update(fresh, { name: name.trim(), ...(location.trim() ? { location: location.trim() } : {}), ...KIND_FLAGS.shop });
       }
       // Pickers, defaults and stock lists follow the branch list, as on the branches page.
       await queryClient.invalidateQueries({ queryKey: ['me'] });

@@ -22,6 +22,7 @@ let profile: Me;
 const create = vi.fn();
 const list = vi.fn();
 const setStocking = vi.fn();
+const update = vi.fn();
 const chooseBranch = vi.fn();
 
 vi.mock('./dashboard', () => ({ RetailDashboard: () => <div data-testid="dashboard-marker" /> }));
@@ -46,6 +47,7 @@ vi.mock('../../../api/branches', async (original) => {
       create: (...a: unknown[]) => create(...a),
       list: (...a: unknown[]) => list(...a),
       setStocking: (...a: unknown[]) => setStocking(...a),
+      update: (...a: unknown[]) => update(...a),
     },
   };
 });
@@ -53,7 +55,7 @@ vi.mock('../../../api/branches', async (original) => {
 const { RetailHome } = await import('./home');
 const { StaffHome } = await import('../home');
 const { asksForShop } = await import('./first-items');
-const { BranchesError } = await import('../../../api/branches');
+const { BranchesError, NETWORK_WORDS } = await import('../../../api/branches');
 
 const TOURS_OFF: Me['tours'] = { 'tours-off': { status: 'dismissed', version: 1 } };
 const HQ = { id: '00000000-0000-4000-8000-0000000000a1', code: 'HQ', name: 'Head Office', is_head_office: true, stocks_goods: true, sells_goods: true };
@@ -96,6 +98,7 @@ beforeEach(() => {
   create.mockReset();
   list.mockReset();
   setStocking.mockReset();
+  update.mockReset();
   chooseBranch.mockReset();
   create.mockImplementation((body: Record<string, unknown>) => {
     const made = { ...SHOP, name: body.name as string, location: body.location as string | undefined, version: 0 };
@@ -108,6 +111,10 @@ beforeEach(() => {
     profile = { ...profile, branches: (profile.branches ?? []).map((x) => (x.id === b.id ? { ...x, stocks_goods: on } : x)) };
     return Promise.resolve({ ...b, stocks_goods: on, version: (b.version ?? 0) + 1 });
   });
+  update.mockImplementation((b: AdminBranch, change: Record<string, unknown>) => {
+    profile = { ...profile, branches: (profile.branches ?? []).map((x) => (x.id === b.id ? { ...x, ...change } : x)) };
+    return Promise.resolve({ ...b, ...change, version: (b.version ?? 0) + 1 });
+  });
 });
 
 afterEach(cleanup);
@@ -119,6 +126,9 @@ describe('who is asked for the shop first', () => {
     expect(asksForShop({ ...newOwner, branches: [HQ, SHOP] })).toBe(false);
     expect(asksForShop({ ...newOwner, branches: [HQ, { ...SHOP, sells_goods: false }] })).toBe(false);
     expect(asksForShop({ ...newOwner, branches: [] })).toBe(false);
+    // A head office already renamed into the shop (by Add my shop on a one-branch plan, or by hand) is the shop.
+    expect(asksForShop({ ...newOwner, branches: [{ ...HQ, name: 'Test Shop Kawempe' }] })).toBe(false);
+    expect(asksForShop({ ...newOwner, branches: [{ ...HQ, name: ' head office ' }] })).toBe(true);
     expect(asksForShop({ ...newOwner, permissions: (newOwner.permissions ?? []).filter((p) => p !== 'core.branches.manage') })).toBe(false);
   });
 
@@ -210,14 +220,66 @@ describe('Add my shop', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('says the server words when the shop cannot be added, and stays on the card', async () => {
-    create.mockRejectedValue(new BranchesError('Your plan has no room for another open branch.', 422, 'plan_limit_reached'));
+  it('says what went wrong when the shop cannot be added, and stays on the card', async () => {
+    create.mockRejectedValue(new BranchesError(NETWORK_WORDS, 0, 'network'));
     show(<RetailHome />);
     const shown = await card();
     fireEvent.change(within(shown).getByRole('textbox', { name: /Name/ }), { target: { value: 'Test Shop Five' } });
     fireEvent.click(within(shown).getByRole('button', { name: 'Add my shop' }));
-    expect((await within(shown).findByRole('alert')).textContent).toContain('Your plan has no room for another open branch.');
+    expect((await within(shown).findByRole('alert')).textContent).toContain(NETWORK_WORDS);
     expect(setStocking).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+    expect(chooseBranch).not.toHaveBeenCalled();
+  });
+
+  it('refuses Head Office as the shop name, and sends nothing', async () => {
+    show(<RetailHome />);
+    const shown = await card();
+    fireEvent.change(within(shown).getByRole('textbox', { name: /Name/ }), { target: { value: 'head office' } });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Add my shop' }));
+    expect(await within(shown).findByText('Give your shop its own name.')).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('Add my shop on a plan with room for one branch', () => {
+  beforeEach(() => {
+    create.mockRejectedValue(new BranchesError('Your plan has no room for another open branch.', 422, 'plan_limit_reached'));
+  });
+
+  it('makes the head office the shop: its name and place, still stocking and selling, then the first item', async () => {
+    show(<RetailHome />, { ...newOwner, branches: [{ ...HQ, stocks_goods: false }] });
+    const shown = await card();
+    fireEvent.change(within(shown).getByRole('textbox', { name: /Name/ }), { target: { value: 'Test Shop Kawempe' } });
+    fireEvent.change(within(shown).getByRole('textbox', { name: 'Where is it?' }), { target: { value: 'Test Market' } });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Add my shop' }));
+    await screen.findByRole('heading', { name: 'Add your first item' });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0]?.[0]).toMatchObject({ id: HQ.id, version: 3 });
+    expect(update.mock.calls[0]?.[1]).toEqual({ name: 'Test Shop Kawempe', location: 'Test Market', sells_goods: true, stocks_goods: true });
+    expect(setStocking).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'What is your shop called?' })).toBeNull();
+    expect(screen.getByTestId('in-use').textContent).toBe(HQ.id);
+  });
+
+  it('leaves the place as it was when none is typed', async () => {
+    show(<RetailHome />);
+    const shown = await card();
+    fireEvent.change(within(shown).getByRole('textbox', { name: /Name/ }), { target: { value: 'Test Shop Six' } });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Add my shop' }));
+    await screen.findByRole('heading', { name: 'Add your first item' });
+    expect(update.mock.calls[0]?.[1]).toEqual({ name: 'Test Shop Six', sells_goods: true, stocks_goods: true });
+  });
+
+  it('says what went wrong when the rename is refused, and stays on the card', async () => {
+    update.mockRejectedValue(new BranchesError('Someone else changed this branch. Reload the page and try again.', 409, 'version_conflict'));
+    show(<RetailHome />);
+    const shown = await card();
+    fireEvent.change(within(shown).getByRole('textbox', { name: /Name/ }), { target: { value: 'Test Shop Seven' } });
+    fireEvent.click(within(shown).getByRole('button', { name: 'Add my shop' }));
+    expect((await within(shown).findByRole('alert')).textContent).toContain('Someone else changed this branch.');
     expect(chooseBranch).not.toHaveBeenCalled();
   });
 });

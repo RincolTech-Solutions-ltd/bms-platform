@@ -377,5 +377,6 @@ Activation makes only Head Office, which stocks and sells, so a new owner's firs
 1. Retail, Home and Sell: while the business has no item and only its head office, the owner's one card is What is your shop
    called?, with Name, Where is it? and one primary, Add my shop. No link, no paragraph beyond one line.
 2. Add my shop makes the Shop, sets Head Office to keep no goods when nothing is held there, makes the shop the branch in use
-   (the switch toast says where she now is) and the card moves on to Add your first item.
+   (the switch toast says where she now is) and the card moves on to Add your first item. On a plan with room for one branch,
+   the head office is renamed into the shop and keeps stocking and selling.
 3. A seller and an owner with any other branch see what they saw before.
