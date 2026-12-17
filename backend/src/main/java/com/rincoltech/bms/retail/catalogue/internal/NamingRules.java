@@ -163,6 +163,11 @@ final class NamingRules {
         if (a.isEmpty() || b.isEmpty() || a.charAt(0) != b.charAt(0)) {
             return false;
         }
+        // Letters added at the end make another word, once plurals are gone: Cloth and Clothes (clothe), Plan and
+        // Plane.
+        if (a.startsWith(b) || b.startsWith(a)) {
+            return false;
+        }
         if (CatalogueService.editDistance(a, b) > CatalogueService.allowedDistance(a, b)) {
             return false;
         }

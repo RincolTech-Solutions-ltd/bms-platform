@@ -58,6 +58,7 @@ class RetailNamingIT extends IntegrationTest {
     static final TestDatabase.Fixture OTHER = TestDatabase.tenant("naming-b", false, true);
     static final TestDatabase.Fixture CAPPED = TestDatabase.tenant("naming-c", false, true);
     static final TestDatabase.Fixture OFF = TestDatabase.tenant("naming-d", false, true);
+    static final TestDatabase.Fixture LIMITED = TestDatabase.tenant("naming-e", false, true);
 
     static final String OWNER = RetailTestSupport.ADMIN + ",core.settings.manage";
     /** A price no request may carry. */
@@ -66,7 +67,8 @@ class RetailNamingIT extends IntegrationTest {
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
         registry.add(
-                "bms.ai.enabled-tenants", () -> SHOP.tenantId() + "," + OTHER.tenantId() + "," + CAPPED.tenantId());
+                "bms.ai.enabled-tenants",
+                () -> SHOP.tenantId() + "," + OTHER.tenantId() + "," + CAPPED.tenantId() + "," + LIMITED.tenantId());
     }
 
     @Autowired
@@ -92,7 +94,7 @@ class RetailNamingIT extends IntegrationTest {
         if (ready) {
             return;
         }
-        for (TestDatabase.Fixture t : List.of(SHOP, OTHER, CAPPED)) {
+        for (TestDatabase.Fixture t : List.of(SHOP, OTHER, CAPPED, LIMITED)) {
             assistantOn(t);
         }
         RetailTestSupport shop = api(SHOP);
@@ -267,7 +269,7 @@ class RetailNamingIT extends IntegrationTest {
             CurrentPrincipal.clear();
         }
         JsonNode refused = suggest(capped, "category", "Irons And Steamers");
-        assertThat(refused.get("ai_status").asString()).isEqualTo("unavailable");
+        assertThat(refused.get("ai_status").asString()).isEqualTo("daily_cap");
         assertThat(recording.requests()).isEmpty();
         assertThat(TestDatabase.owner()
                         .sql("SELECT reason FROM ai_calls WHERE tenant_id = ? AND purpose = 'naming'")
@@ -444,6 +446,86 @@ class RetailNamingIT extends IntegrationTest {
         recording.reset();
         assertThat(batch(api, 1).get("ai_status").asString()).isEqualTo("cached");
         assertThat(recording.requests()).isEmpty();
+    }
+
+    @Test
+    void gTwoBatchesAtOnceWithOnePlaceLeftForTheDayMakeOneCallAndFailedCallsCount() throws Exception {
+        RetailTestSupport api = api(LIMITED);
+        UUID piece = api.unitOrExisting("Piece");
+        UUID kettles = api.category("Kettles");
+        item(api, "Ramtons Kettle Steel", kettles, piece);
+        // 19 calls of the day already reserved: answered, failed (an answer that did not pass, a timeout) and one in
+        // flight.
+        for (int i = 0; i < 19; i++) {
+            String outcome = i < 12 ? "ok" : i < 18 ? "failed" : "pending";
+            TestDatabase.owner()
+                    .sql("""
+                            INSERT INTO ai_calls (id, tenant_id, created_at, finished_at, purpose, model, request_hash,
+                                                  outcome, reason)
+                            VALUES (?, ?, now() - interval '2 hours',
+                                    CASE WHEN CAST(? AS text) = 'pending' THEN NULL ELSE now() END,
+                                    'naming_tidy', 'naming-test-model', repeat('e', 64), CAST(? AS text),
+                                    CASE WHEN CAST(? AS text) = 'failed' THEN 'bad_response' END)
+                            """)
+                    .params(UUID.randomUUID(), LIMITED.tenantId(), outcome, outcome, outcome)
+                    .update();
+        }
+        recording.thenAnswer(new LlmClient.Result("{\"categories\": [], \"items\": []}", 300, 10, "stop"));
+        recording.thenAnswer(new LlmClient.Result("{\"categories\": [], \"items\": []}", 300, 10, "stop"));
+        java.util.concurrent.CyclicBarrier start = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            List<java.util.concurrent.Future<String>> answers = new java.util.ArrayList<>();
+            for (int index : new int[] {0, 1}) {
+                answers.add(pool.submit(() -> {
+                    start.await();
+                    return batch(api, index).get("ai_status").asString();
+                }));
+            }
+            List<String> statuses = new java.util.ArrayList<>();
+            for (java.util.concurrent.Future<String> f : answers) {
+                statuses.add(f.get(60, java.util.concurrent.TimeUnit.SECONDS));
+            }
+            assertThat(statuses).containsExactlyInAnyOrder("answered", "daily_cap");
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(recording.requests()).hasSize(1);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'naming_tidy'"
+                                + " AND outcome = 'refused' AND reason = 'purpose_daily_limit'")
+                        .params(LIMITED.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1L);
+    }
+
+    @Test
+    void hTheNightlyPurgeDeletesOldAnswersOfEveryBusinessWithNoBusinessBoundAndKeepsYoungOnes() {
+        for (TestDatabase.Fixture t : List.of(SHOP, OTHER)) {
+            TestDatabase.owner().sql("""
+                            INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer, created_at)
+                            VALUES (?, repeat('d', 64), 'item', '{"name": null}', now() - interval '31 days')
+                            """).params(t.tenantId()).update();
+        }
+        TestDatabase.owner().sql("""
+                        INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer, created_at)
+                        VALUES (?, repeat('f', 64), 'item', '{"name": null}', now() - interval '29 days')
+                        """).params(SHOP.tenantId()).update();
+
+        int deleted = org.springframework.jdbc.core.simple.JdbcClient.create(TestDatabase.appDataSource())
+                .sql("SELECT retail_naming_answers_purge()")
+                .query(Integer.class)
+                .single();
+
+        assertThat(deleted).isGreaterThanOrEqualTo(2);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT request_hash FROM retail_naming_answers WHERE tenant_id IN (?, ?)"
+                                + " AND request_hash IN (repeat('d', 64), repeat('f', 64))")
+                        .params(SHOP.tenantId(), OTHER.tenantId())
+                        .query(String.class)
+                        .list())
+                .containsExactly("f".repeat(64));
     }
 
     JsonNode batch(RetailTestSupport api, int index) {

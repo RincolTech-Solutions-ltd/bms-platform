@@ -3241,7 +3241,7 @@ before the promise left out). Every read and write of the three tables also filt
 
 ### 6.11.3k Consistent names (FR-RET-130, FR-AIA-12, issue #1207, ADR-186, V174)
 
-`retail_naming_answers` (`bms_app` SELECT, INSERT; RLS forced): `tenant_id`, `request_hash char(64)` (SHA-256 hex of
+`retail_naming_answers` (`bms_app` SELECT, INSERT, UPDATE; RLS forced; the application updates a row only to replace an expired answer to the same question): `tenant_id`, `request_hash char(64)` (SHA-256 hex of
 the instruction version, the kind, the instructions and the names sent; CHECK), `kind` (`category`, `item`, `tidy_categories`,
 `tidy_items`), `answer jsonb` (the model's JSON object, kept only after our checks passed it; an object, CHECK), `created_at`;
 primary key (`tenant_id`, `request_hash`), index (`tenant_id`, `created_at`). Only names are in it (the business's own category,

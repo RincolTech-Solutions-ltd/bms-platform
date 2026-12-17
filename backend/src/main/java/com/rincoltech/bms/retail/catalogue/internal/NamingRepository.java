@@ -61,22 +61,17 @@ class NamingRepository {
     }
 
     /**
-     * Keeps a checked answer; a second writer of the same question keeps the first. The nightly job deletes old ones.
+     * Keeps a checked answer. A second writer of the same question keeps the first; an expired row of the same
+     * question that the nightly job has not deleted yet is replaced, so the question is kept again.
      */
     void keep(String hash, String kind, String answerJson) {
         jdbc.sql("""
                         INSERT INTO retail_naming_answers (tenant_id, request_hash, kind, answer)
                         VALUES (current_setting('app.tenant_id')::uuid, ?, ?, CAST(? AS jsonb))
-                        ON CONFLICT (tenant_id, request_hash) DO NOTHING
-                        """).params(hash, kind, answerJson).update();
-    }
-
-    /** How many Tidy my names batches the model answered for this business in the last 24 hours. */
-    int tidyAnswersLastDay() {
-        return jdbc.sql("""
-                        SELECT count(*) FROM retail_naming_answers
-                         WHERE kind IN ('tidy_categories', 'tidy_items') AND created_at > now() - interval '24 hours'
-                        """).query(Integer.class).single();
+                        ON CONFLICT (tenant_id, request_hash) DO UPDATE
+                           SET kind = EXCLUDED.kind, answer = EXCLUDED.answer, created_at = now()
+                         WHERE retail_naming_answers.created_at <= now() - make_interval(days => ?)
+                        """).params(hash, kind, answerJson, ANSWER_DAYS).update();
     }
 
     /** The minimum profit set a category uses (V163), or null for the general bands. */

@@ -36,6 +36,9 @@ class NamingAi {
     /** The {@code ai_calls.purpose} of every call. */
     static final String PURPOSE = "naming";
 
+    /** The {@code ai_calls.purpose} of a Tidy my names batch, counted on its own against its daily limit. */
+    static final String TIDY_PURPOSE = "naming_tidy";
+
     /** Changed when an instruction changes, so an answer to the old wording is never read again. */
     static final String VERSION = "naming-1";
 
@@ -115,7 +118,7 @@ class NamingAi {
     /** Asks once, the cache key being exactly what is sent. */
     <T> Answer<T> ask(
             String kind, String instructions, String names, int maxTokens, UUID askedBy, Function<JsonNode, T> reader) {
-        return ask(kind, instructions, names, names, maxTokens, askedBy, reader);
+        return ask(kind, instructions, names, names, maxTokens, askedBy, reader, PURPOSE, 0);
     }
 
     /**
@@ -128,6 +131,9 @@ class NamingAi {
      *     paid for again
      * @param reader the caller's check of the answer, run again on a kept one against the business as it is now:
      *     null refuses it
+     * @param purpose the {@code ai_calls} purpose
+     * @param callsPerDay at most this many calls of the purpose for the business in 24 hours, counted with the
+     *     reservation (0 for none)
      */
     <T> Answer<T> ask(
             String kind,
@@ -136,7 +142,9 @@ class NamingAi {
             String cacheKey,
             int maxTokens,
             UUID askedBy,
-            Function<JsonNode, T> reader) {
+            Function<JsonNode, T> reader,
+            String purpose,
+            int callsPerDay) {
         if (!on()) {
             return Answer.none("off");
         }
@@ -148,12 +156,13 @@ class NamingAi {
             return new Answer<>(keptValue, "cached");
         }
         AiGateway.AiResult result = gateway.complete(
-                PURPOSE,
+                purpose,
                 askedBy,
                 new LlmClient.Request(
                         List.of(new LlmClient.Message("system", instructions), new LlmClient.Message("user", names)),
                         maxTokens,
-                        true));
+                        true),
+                callsPerDay);
         if (!result.answered()) {
             return Answer.none(status(result.reason()));
         }
@@ -178,18 +187,6 @@ class NamingAi {
     }
 
     /**
-     * The answer kept for the same question, or none: never a call (a business past its Tidy my names batches for the
-     * day).
-     */
-    <T> Answer<T> kept(String kind, String instructions, String cacheKey, Function<JsonNode, T> reader) {
-        String hash = hash(kind, instructions, cacheKey);
-        String kept = tx.execute(s -> repo.answer(hash).orElse(null));
-        JsonNode keptRoot = kept == null ? null : root(kept);
-        T value = keptRoot == null ? null : reader.apply(keptRoot);
-        return value == null ? Answer.none("daily_cap") : new Answer<>(value, "cached");
-    }
-
-    /**
      * A refusal as the screens read it: {@code off} (the assistant is off or not wired), {@code daily_cap} (a daily cap
      * of the business or the platform is used), {@code refused} (the input screen refused what would have been sent,
      * for example a run of six digits in a name: nothing was sent, and another question may go), else
@@ -198,7 +195,8 @@ class NamingAi {
     static String status(AiGateway.Reason reason) {
         return switch (reason) {
             case NOT_ENABLED, NOT_ALLOWED, PROVIDER_OFF -> "off";
-            case TENANT_TOKEN_CAP, TENANT_COST_CAP, PLATFORM_TOKEN_CAP, PLATFORM_COST_CAP -> "daily_cap";
+            case TENANT_TOKEN_CAP, TENANT_COST_CAP, PLATFORM_TOKEN_CAP, PLATFORM_COST_CAP, PURPOSE_DAILY_LIMIT ->
+                "daily_cap";
             case INPUT_REFUSED, INPUT_TOO_LARGE -> "refused";
             default -> "unavailable";
         };

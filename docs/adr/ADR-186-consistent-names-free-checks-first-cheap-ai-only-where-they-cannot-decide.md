@@ -73,7 +73,8 @@ cheaper per token but has its own spend log and keys, and a second chain for one
    checked again against the business as it is now when it is read. A Tidy my names batch is keyed by the names it checks,
    not by the business's category list sent with them as context, so a batch stays read back free after Apply changed the
    categories. The nightly job `retail.catalogue.naming-answers-purge` deletes answers past 30 days for every business
-   (a definer function, as for password reset links). The PWA also keeps an answer for the same name in its query cache.
+   (a definer function, as for password reset links); a row past 30 days that the job has not reached yet is replaced when
+   the same question is answered again. The PWA also keeps an answer for the same name in its query cache.
 9. **Tidy my names, the owner's.** `GET /retail/naming/tidy` (the owner: `core.settings.manage` with
    `retail.catalogue.manage`, else 403 `tidy_names_owner_only`) lists, from the free checks: each group of the same category
    merged into the one most items use (then the one whose name needs no tidying, then by name), and every category and item
@@ -81,8 +82,13 @@ cheaper per token but has its own spend log and keys, and a second chain for one
    business's names to the model, 25 at a time, one call a batch, only when the owner taps Check with the AI assistant, and
    leaves out of the answer the names the free checks already cover. One tap goes on until one batch has been answered by
    the model: batches answered before are read back free, a refused batch is skipped and said so, and the assistant off or a
-   cap used ends it with its own words. A business gets at most 20 answered batches in 24 hours (`daily_cap` after that, the
-   kept ones still read), so one owner cannot use the caps the brief and Ask BMS share. Nothing is ticked at first, and Tick
+   cap used ends it with its own words. A business makes at most 20 batch calls in 24 hours, so one owner cannot use the caps
+   the brief and Ask BMS share: the batches go to the gateway with their own purpose, `naming_tidy`, and a daily limit that
+   `AiGateway.complete` checks when it reserves the call, counting every call of that purpose reserved in the last 24 hours
+   (pending, answered or failed, so an answer that did not pass our check counts too) under the reservation's own advisory
+   lock and in the same transaction as the reservation insert, so two taps at once can never both take the last place. Over
+   it the call is refused before the network (`purpose_daily_limit`, read as `daily_cap`); a batch kept from before is
+   still read free. Nothing is ticked at first, and Tick
    all renames never ticks a merge: each merge is ticked on its own. `POST /retail/naming/tidy/apply` applies the ticked rows,
    each in its own transaction under the version it was listed at, so one that changed meanwhile, or failed in any other
    way, says why and the others are done.

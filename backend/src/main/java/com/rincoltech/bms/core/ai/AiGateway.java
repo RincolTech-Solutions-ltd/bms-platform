@@ -22,7 +22,23 @@ public interface AiGateway {
      * @param purpose a lower case word for the log: {@code brief}, {@code question}, {@code evaluation}
      * @param askedBy the staff user who asked, for the log only and never sent; null for a job
      */
-    AiResult complete(String purpose, UUID askedBy, LlmClient.Request request);
+    default AiResult complete(String purpose, UUID askedBy, LlmClient.Request request) {
+        return complete(purpose, askedBy, request, 0);
+    }
+
+    // JUSTIFICATION-A3: issue #1207 needs a per-purpose daily call limit held atomically with the reservation; only
+    // here.
+
+    /**
+     * As {@link #complete(String, UUID, LlmClient.Request)}, with at most {@code callsPerDay} calls of this purpose
+     * for the bound tenant in the last 24 hours (issue #1207, Tidy my names). Every call reserved counts, pending,
+     * answered or failed; a refusal does not. The count is made under the reservation's advisory lock, in the same
+     * transaction as the reservation insert, so two calls at once can never both take the last place. Over the limit
+     * the call is refused before any network call with {@link Reason#PURPOSE_DAILY_LIMIT}.
+     *
+     * @param callsPerDay the limit; 0 for none
+     */
+    AiResult complete(String purpose, UUID askedBy, LlmClient.Request request, int callsPerDay);
 
     // JUSTIFICATION-A3: issue #1148 charges Ask BMS's chain to these caps; the two calls and their type belong here.
 
@@ -75,6 +91,8 @@ public interface AiGateway {
         TENANT_COST_CAP("tenant_cost_cap"),
         PLATFORM_TOKEN_CAP("platform_token_cap"),
         PLATFORM_COST_CAP("platform_cost_cap"),
+        /** The caller's own daily limit of calls of one purpose (issue #1207) was reached. */
+        PURPOSE_DAILY_LIMIT("purpose_daily_limit"),
         BREAKER_OPEN("breaker_open"),
         TIMEOUT("timeout"),
         NETWORK("network"),

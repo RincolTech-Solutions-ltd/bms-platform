@@ -214,7 +214,9 @@ runs a golden set of recorded answers, with every attack of four review rounds a
 Consistent names (issue #1207 slice 1, ADR-186, FR-AIA-12) is a second caller of `AiGateway.complete`, purpose `naming`, from
 `retail.catalogue`. It asks only when the free checks (`NamingRules`, the same rules as the PWA's) found nothing: for a new
 category or item 800 ms after the typing stops (an item from its second word), and in Tidy my names on the owner's tap, one
-batch of 25 names a call, one answered batch a tap and at most 20 a day for a business. The
+batch of 25 names a call, one answered batch a tap and at most 20 batch calls a day for a business (purpose `naming_tidy`;
+`AiGateway.complete` with a daily limit counts the purpose's reserved calls of the last 24 hours under the reservation's
+advisory lock, in the reservation's transaction, and refuses over it with `purpose_daily_limit`). The
 request is two messages: a fixed system message per kind (a new category, a new item, a batch of categories, a batch of items),
 first and never changed per call so a provider's prompt cache serves it, then the names last (the kind of business, the
 business's category and unit names, up to 30 item names, the typed name); never a price, a quantity or a person. The model

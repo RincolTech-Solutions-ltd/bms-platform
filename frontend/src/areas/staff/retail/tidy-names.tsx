@@ -13,11 +13,11 @@ import { Gate, Problem } from './ui';
 // Tidy my names (issue #1207 slice 1, ADR-186, FR-RET-130, FR-AIA-12): the owner's review of the business's own category and
 // item names. The free checks list duplicate categories (merged into the one most items use) and names to tidy (shouting
 // capitals, units written another way). The AI assistant is asked only when the owner taps Check with the AI assistant: one
-// batch the model answers per tap, at most 20 a day for the business (the server's limit), within its daily caps; a batch
-// already checked is read back at no cost, so the check can be stopped and carried on any time. Nothing is ticked at first,
-// Tick all renames never ticks a merge (each merge is ticked on its own, as a wrong one moves items), and nothing changes until
-// Apply the ticked ones: a merge moves the items and switches the old category off (never deleted, codes and history kept),
-// and each row is applied on its own, so one that changed meanwhile leaves the others done.
+// batch the model answers per tap, at most 20 batch calls a day for the business (the server's limit), within its daily caps; a
+// batch already checked is read back at no cost, so the check can be stopped and carried on any time. Nothing is ticked at
+// first, Tick all renames never ticks a merge (each merge is ticked on its own, as a wrong one moves items), and nothing
+// changes until Apply the ticked ones: a merge moves the items and switches the old category off (never deleted, codes and
+// history kept), and each row is applied on its own, so one that changed meanwhile leaves the others done.
 
 export const TIDY_NAMES = 'Tidy my names';
 

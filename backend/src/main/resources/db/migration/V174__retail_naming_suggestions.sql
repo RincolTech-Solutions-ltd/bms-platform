@@ -7,6 +7,7 @@
 --      itself. No price, no person, no figure. Rows older than 30 days are not read, and the nightly job
 --      retail.catalogue.naming-answers-purge deletes them for every business through retail_naming_answers_purge, a definer
 --      function like user_password_resets_purge (V62): a job has no tenant bound and the application role has no DELETE grant.
+--      The application may UPDATE a row only to replace an expired answer to the same question that is not yet deleted.
 --   2. retail_categories.merged_into_id: a category merged into another by Tidy my names is switched off, never deleted, and
 --      says which category its items went to, so its history, its item codes and the audit trail stay whole. Switching the
 --      category back on clears it.
@@ -34,7 +35,7 @@ CREATE TABLE retail_naming_answers (
 );
 CREATE INDEX retail_naming_answers_age ON retail_naming_answers (tenant_id, created_at);
 SELECT bms_apply_tenant_rls('retail_naming_answers');
-SELECT bms_grant_app('retail_naming_answers', 'SELECT, INSERT');
+SELECT bms_grant_app('retail_naming_answers', 'SELECT, INSERT, UPDATE');
 
 -- The nightly retention, for every business at once; it cannot delete anything younger than 30 days.
 CREATE FUNCTION retail_naming_answers_purge() RETURNS integer

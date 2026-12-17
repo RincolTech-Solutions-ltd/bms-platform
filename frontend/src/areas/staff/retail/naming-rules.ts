@@ -130,6 +130,8 @@ const SWAPS = new Set(['iy', 'yi', 'sz', 'zs', 'cs', 'sc']);
 export function closeWord(a: string, b: string): boolean {
   if (a === b) return true;
   if (a === '' || b === '' || a[0] !== b[0]) return false;
+  // Letters added at the end make another word, once plurals are gone: Cloth and Clothes (clothe), Plan and Plane.
+  if (a.startsWith(b) || b.startsWith(a)) return false;
   if (editDistance(a, b) > allowedDistance(a, b)) return false;
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
   for (let i = 1; i <= a.length; i++) {

@@ -70,8 +70,8 @@ class NamingService {
     /** The fewest words of an item name before the model is asked about it. */
     static final int ITEM_WORDS = 2;
     /**
-     * The most Tidy my names batches the model answers for a business in 24 hours, so one owner cannot use the shared
-     * caps.
+     * The most Tidy my names calls a business makes in 24 hours, every call reserved counted (answered, failed or still
+     * running), so one owner cannot use the caps the brief and Ask BMS share.
      */
     static final int TIDY_BATCHES_A_DAY = 20;
 
@@ -416,7 +416,9 @@ class NamingService {
             for (Category o : active) {
                 if (!o.id().equals(c.id())
                         && !grouped.contains(o.id())
-                        && group.stream().allMatch(g -> NamingRules.likeness(g.name(), o.name()) == Likeness.SAME)) {
+                        && group.stream()
+                                .allMatch(g -> NamingRules.likeness(g.name(), o.name()) == Likeness.SAME
+                                        && NamingRules.likeness(o.name(), g.name()) == Likeness.SAME)) {
                     group.add(o);
                 }
             }
@@ -532,19 +534,11 @@ class NamingService {
                 + names(shop.activeCategories().stream().map(Category::name).toList()) + ".\n"
                 + checked;
         // The business's categories are sent as context but are not part of the key: a kept answer is checked again
-        // against the
-        // categories as they are now, so it stays good after Apply.
+        // against the categories as they are now, so it stays good after Apply. A kept answer costs nothing and is read
+        // whatever the day's count; a new call is counted by the gateway with its reservation (purpose naming_tidy,
+        // every
+        // call reserved in 24 hours, pending, answered or failed, under the reservation's lock).
         String key = kindLine(shop) + checked;
-        if (reads.execute(s -> repo.tidyAnswersLastDay()) >= TIDY_BATCHES_A_DAY) {
-            NamingAi.Answer<List<TidyRow>> kept = ai.kept(
-                    batch.kind(),
-                    cats ? NamingAi.TIDY_CATEGORIES : NamingAi.TIDY_ITEMS,
-                    key,
-                    node -> tidyRead(node, cats, batch, shop, covered));
-            return kept.value() != null
-                    ? new TidyBatch(kept.value(), index, batches.size(), kept.status())
-                    : new TidyBatch(List.of(), index, batches.size(), "daily_cap");
-        }
         NamingAi.Answer<List<TidyRow>> a = ai.ask(
                 batch.kind(),
                 cats ? NamingAi.TIDY_CATEGORIES : NamingAi.TIDY_ITEMS,
@@ -552,8 +546,12 @@ class NamingService {
                 key,
                 TIDY_TOKENS,
                 CurrentPrincipal.require().userId(),
-                node -> tidyRead(node, cats, batch, shop, covered));
-        return new TidyBatch(a.value() == null ? List.of() : a.value(), index, batches.size(), a.status());
+                node -> tidyRead(node, cats, batch, shop, covered),
+                NamingAi.TIDY_PURPOSE,
+                TIDY_BATCHES_A_DAY);
+        // An AI merge across two minimum profit sets says so, as a free-check one does.
+        List<TidyRow> rows = a.value() == null ? List.of() : withBandSets(a.value());
+        return new TidyBatch(rows, index, batches.size(), a.status());
     }
 
     /** A batch's answer checked, without the rows of names the free checks already cover. */
