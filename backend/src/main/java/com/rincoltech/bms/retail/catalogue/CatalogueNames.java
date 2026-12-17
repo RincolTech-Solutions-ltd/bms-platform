@@ -24,6 +24,9 @@ public final class CatalogueNames {
     /** A short code to its word, as {@code UNIT_WORDS} in units-state.ts reads it in a sentence: "ctn" is "carton". */
     private static final Map<String, String> CODE_WORDS = new HashMap<>();
 
+    /** A short code to its plural, as {@code UNIT_WORDS} gives it for a count other than one: "ctn" is "cartons". */
+    private static final Map<String, String> CODE_PLURALS = new HashMap<>();
+
     /** Every spelling of the list (word, plural, code or other spelling) to the unit's word. */
     private static final Map<String, String> SPELLINGS = new HashMap<>();
 
@@ -42,6 +45,7 @@ public final class CatalogueNames {
                 SPELLINGS.put(u.get("plural").asString(), word);
                 for (JsonNode c : u.get("codes")) {
                     CODE_WORDS.put(c.asString(), word);
+                    CODE_PLURALS.put(c.asString(), u.get("plural").asString());
                     SPELLINGS.put(c.asString(), word);
                 }
                 for (JsonNode a : u.get("also")) {
@@ -59,6 +63,39 @@ public final class CatalogueNames {
     public static String unitWord(String name) {
         String lower = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
         return CODE_WORDS.getOrDefault(lower, lower);
+    }
+
+    /**
+     * Issue #1218: a count and its unit as {@code quantityIn} in units-state.ts says it, so a document reads as the screens
+     * do: "1 carton", "5 cartons", "8 pc" is "8 pieces". A name already plural ("pairs"), a code with no vowel ("g") or one
+     * ending in a digit ("u-dc-1") stays as the shop typed it. {@code qty} is the count as printed, such as 5 or 2.5.
+     */
+    public static String counted(String qty, String unit) {
+        if (unit == null || unit.isBlank()) {
+            return qty;
+        }
+        boolean one = qty.replaceFirst("^-", "").equals("1");
+        String key = unit.trim().toLowerCase(Locale.ROOT);
+        String word = CODE_WORDS.get(key);
+        if (word != null) {
+            return qty + " " + (one ? word : CODE_PLURALS.get(key));
+        }
+        return qty + " " + (one ? unit : pluralUnit(unit));
+    }
+
+    /** As {@code pluralUnit} and {@code plural} in the PWA: "carton" is "cartons", "box" is "boxes", "kgs" stays. */
+    private static String pluralUnit(String unit) {
+        String u = unit.trim();
+        if (u.matches("(?is).*[^s]s") || !u.matches("(?is).*[aeiouy].*") || u.matches(".*[0-9]")) {
+            return unit;
+        }
+        if (unit.matches("(?is).*(s|x|z|ch|sh)")) {
+            return unit + "es";
+        }
+        if (unit.matches("(?is).*[^aeiou]y")) {
+            return unit.substring(0, unit.length() - 1) + "ies";
+        }
+        return unit + "s";
     }
 
     /** The key two category names share: trimmed, spaces inside counted once, lower case ("Test  Cables" is "test cables"). */

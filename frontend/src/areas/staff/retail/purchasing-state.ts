@@ -83,9 +83,12 @@ export function orderLineTotal(l: OrderLineForm): number {
 export const orderTotal = (lines: OrderLineForm[]): number => lines.reduce((sum, l) => sum + orderLineTotal(l), 0);
 
 /** Why a line cannot be saved yet, in plain words; null when it can. */
+export const ORDER_QTY_PROBLEM = 'Enter how many, as a number above zero with at most three decimals.';
+export const ORDER_COST_PROBLEM = 'Enter what one costs, in whole shillings.';
+
 export function orderLineProblem(l: OrderLineForm): string | null {
-  if (orderQty(l) === null) return 'Enter how many, as a number above zero with at most three decimals.';
-  if (orderCost(l) === null) return 'Enter what one costs, in whole shillings.';
+  if (orderQty(l) === null) return ORDER_QTY_PROBLEM;
+  if (orderCost(l) === null) return ORDER_COST_PROBLEM;
   return null;
 }
 

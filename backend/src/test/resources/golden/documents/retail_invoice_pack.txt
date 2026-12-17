@@ -16,7 +16,7 @@ No Item Quantity Unit price (UGX) Amount (UGX)
 1
 Test Product DC-1
 DC-1
-3 carton
+3 cartons
 = 36 u-dc-1
 1,100 3,300
 Total (UGX) 3,300

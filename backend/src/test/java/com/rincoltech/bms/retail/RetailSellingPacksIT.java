@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -417,7 +419,12 @@ class RetailSellingPacksIT extends IntegrationTest {
     // ---- issue #1216: a new quotation shows the prices it saves ---------------------------------
 
     /** Issues quotations and may not sell (a per-branch role such as a quotes clerk, review of #1225). */
-    static final String QUOTES_ONLY = MANAGER.replace("retail.sale.create,", "") + ",retail.document.issue";
+    static final String QUOTES_ONLY = String.join(
+            ",",
+            Stream.concat(
+                            Arrays.stream(MANAGER.split(",")).filter(p -> !p.equals("retail.sale.create")),
+                            Stream.of("retail.document.issue"))
+                    .toList());
 
     // JUSTIFICATION-A3: the fixture the #1216 tests share: a group on a wholesale list, a carton and a piece.
     /** A customer in a group on a Wholesale list (a carton of pens at 1,000, a piece of ink at 72); returns the buyer and ink. */
@@ -529,6 +536,44 @@ class RetailSellingPacksIT extends IntegrationTest {
         ask.put("lines", lines);
         assertThat(api.post("/prices/resolve", ask, "retail.stock.read").getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+        // Refused before the body is looked at: an empty request is 403 too, never a field problem.
+        assertThat(api.post("/prices/resolve", Map.of(), "retail.stock.read").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    /** The quotes-only asker can never hold the right to sell, whatever MANAGER comes to hold. */
+    @Test
+    void theQuotesOnlyAskerMayNotSell() {
+        assertThat(Arrays.asList(QUOTES_ONLY.split(",")))
+                .doesNotContain("retail.sale.create")
+                .contains("retail.document.issue");
+        assertThat(QUOTES_ONLY).doesNotContain("retail.sale.create");
+    }
+
+    /**
+     * Review of #1225: the price check takes the permission held at the branch asked about. Someone who sells at the second
+     * branch and issues documents at the head office is answered for both, and refused at a third where they hold neither.
+     */
+    @Test
+    void thePriceCheckTakesThePermissionHeldAtTheBranchAsked() {
+        capability("price_lists", true);
+        UUID third = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name) VALUES (?, ?, 'BR3', 'Test Branch Three')")
+                .params(third, t.tenantId())
+                .update();
+        String perms = QUOTES_ONLY + ",retail.sale.create";
+        Map<String, String> split = Map.of(
+                "X-Dev-Scopes", "retail.sale.create=" + t.secondBranch() + ";retail.document.issue=" + t.headOffice());
+        for (UUID branch : List.of(t.headOffice(), t.secondBranch(), third)) {
+            Map<String, Object> ask = new LinkedHashMap<>();
+            ask.put("branch_id", branch);
+            ask.put("lines", List.of(Map.of("product_id", pen, "qty", "1")));
+            ResponseEntity<JsonNode> r = api.call(HttpMethod.POST, "/prices/resolve", ask, perms, "*", split);
+            assertThat(r.getStatusCode())
+                    .as("branch %s: %s", branch, r.getBody())
+                    .isEqualTo(branch.equals(third) ? HttpStatus.FORBIDDEN : HttpStatus.OK);
+        }
     }
 
     /**

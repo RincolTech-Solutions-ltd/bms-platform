@@ -364,7 +364,7 @@ class SaleReceiptPdfIT extends IntegrationTest {
         assertThat(p.get("status").asString()).isEqualTo("Part paid.");
         assertThat(p.get("due").asString()).startsWith("Paid so far: 40,000.").endsWith("60,000 UGX");
         JsonNode line = p.get("lines").get(0);
-        assertThat(line.get("quantity").asString()).isEqualTo("2 carton");
+        assertThat(line.get("quantity").asString()).isEqualTo("2 cartons");
         assertThat(line.get("pack").asString()).startsWith("= 24 ");
         assertThat(line.get("unit_price").asString()).isEqualTo("50,000");
         assertThat(line.get("amount").asString()).isEqualTo("100,000");

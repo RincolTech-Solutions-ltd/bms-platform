@@ -148,6 +148,47 @@ export function SaleBar({ children }: { children: ReactNode }) {
 }
 
 /**
+ * A credit sale refused for the customer's credit limit: by how much, and the override for whoever holds it. Issue #1215: one
+ * column (the message, then the reason with its label, then the hint), never the alert's icon row, so a 412px phone reads it.
+ */
+export function CreditLimitRefusal({ overBy, customer, confirm, reasonNeeded, canOverride, reason, onReason, reasonsAsked, busy, onSellAnyway }: {
+  overBy: number;
+  customer?: string;
+  /** The owner asks no reason (ADR-148): one more tap sells anyway. */
+  confirm: boolean;
+  reasonNeeded: boolean;
+  canOverride: boolean;
+  reason: string;
+  onReason: (reason: string) => void;
+  reasonsAsked: boolean;
+  busy: boolean;
+  onSellAnyway: () => void;
+}) {
+  return (
+    <div role="alert" className="alert alert-danger alert-stack" data-testid="limit-refusal">
+      {confirm ? (
+        <>
+          <p>This sale is over {customer ? `${customer}'s` : "the customer's"} limit by {money(overBy)}. Sell anyway?</p>
+          <p><BusyButton type="button" className="btn-danger" busy={busy} onClick={onSellAnyway}>Sell anyway</BusyButton></p>
+        </>
+      ) : (
+        <p>
+          This sale takes {customer ?? 'the customer'} {money(overBy)} above their credit limit{reasonNeeded ? ', and a reason is needed' : ''}.
+        </p>
+      )}
+      {confirm ? null : canOverride ? (
+        <>
+          <ReasonField id="credit-reason" label="Why is this sale allowed? (at least 5 characters)" value={reason} onChange={onReason} asked={reasonsAsked} />
+          <Hint full>Save the sale again to sell above the limit. The reason is kept with the sale.</Hint>
+        </>
+      ) : (
+        <p>Ask someone who may allow it, take a payment first, or sell for less.</p>
+      )}
+    </div>
+  );
+}
+
+/**
  * One line of the sale being made. The unit choice is drawn only while the tenant has the units capability
  * (`unitsOn`) and the item has active pack sizes; otherwise the line is exactly what it was before packs.
  */
@@ -963,7 +1004,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
 
       {offlineMode && (
         <fieldset>
-          <legend>Buyer (optional)</legend>
+          <legend>Customer (optional)</legend>
           {offlineCustomers.length > 0 && (
           <>
           <label htmlFor="offline-customer">Customer saved on this phone</label>
@@ -978,7 +1019,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           )}
           {!draft.customerId && (
             <>
-              <label htmlFor="offline-buyer-name">Or the buyer's name</label>
+              <label htmlFor="offline-buyer-name">Or the customer's name</label>
               <input id="offline-buyer-name" value={draft.newBuyerName} maxLength={120} onChange={(e) => update({ newBuyerName: e.target.value })} />
               {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
                 <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
@@ -995,13 +1036,13 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         <fieldset>
           <legend>Customer from the list</legend>
           {!addingBuyer && showsEmptyChoice(customers) && (
-            <EmptyChoice id="buyer" label="Buyer" load={customers} text="No buyers yet." add={{ label: 'Add a new buyer', onClick: () => { setAddingBuyer(true); update({ customerId: '' }); } }} />
+            <EmptyChoice id="buyer" label="Customer" load={customers} text="No customers yet." add={{ label: 'Add a new customer', onClick: () => { setAddingBuyer(true); update({ customerId: '' }); } }} />
           )}
           {!addingBuyer && !showsEmptyChoice(customers) && (
             <>
-              <label htmlFor="buyer">Buyer</label>
+              <label htmlFor="buyer">Customer</label>
               <select id="buyer" value={draft.customerId} onChange={(e) => update({ customerId: e.target.value })}>
-                <option value="">Choose a buyer</option>
+                <option value="">Choose a customer</option>
                 {(customers.data ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -1012,30 +1053,30 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
                 <p className="hint" data-testid="buyer-account-note">{limitWords({ credit_limit_minor: buyerRow.credit_limit_minor }, money)} {termsWords(buyerRow.terms_days)}</p>
               )}
               <button type="button" onClick={() => { setAddingBuyer(true); update({ customerId: '' }); }}>
-                Add a new buyer
+                Add a new customer
               </button>
             </>
           )}
           {addingBuyer && (
             <>
-              <label htmlFor="buyer-name">Buyer name</label>
+              <label htmlFor="buyer-name">Customer name</label>
               <input id="buyer-name" value={draft.newBuyerName} onChange={(e) => update({ newBuyerName: e.target.value })} />
               <label htmlFor="buyer-contact">Phone (optional)</label>
               <input id="buyer-contact" inputMode="tel" value={draft.newBuyerContact} onChange={(e) => update({ newBuyerContact: e.target.value })} />
               {accountsOn && (
                 <>
                   <BusyButton type="button" className="rt-primary" busy={addBuyer.isPending} notReady={draft.newBuyerName.trim() === ''} onClick={() => addBuyer.mutate()}>
-                    Add this buyer
+                    Add this customer
                   </BusyButton>
                   <Problem error={addBuyer.error} />
                 </>
               )}
               <button type="button" onClick={() => { setAddingBuyer(false); update({ newBuyerName: '', newBuyerContact: '' }); }}>
-                Pick an existing buyer
+                Pick an existing customer
               </button>
             </>
           )}
-          <label htmlFor="due">Buyer will pay by{accountsOn && buyerRow?.terms_days !== undefined ? ' (leave empty to use their terms)' : ''}</label>
+          <label htmlFor="due">Customer will pay by{accountsOn && buyerRow?.terms_days !== undefined ? ' (leave empty to use their terms)' : ''}</label>
           <input id="due" type="date" value={draft.dueDate} onChange={(e) => update({ dueDate: e.target.value })} />
         </fieldset>
       )}
@@ -1048,26 +1089,18 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
       {formProblem && draft.lines.length > 0 && <Note>{formProblem}</Note>}
       {overBy !== null && (
-        <div role="alert" className="alert alert-danger" data-testid="limit-refusal">
-          {isConfirmRefusal(save.error) ? (
-            <>
-              <p>This sale is over {buyerRow?.name ? `${buyerRow.name}'s` : "the buyer's"} limit by {money(overBy)}. Sell anyway?</p>
-              <p><BusyButton type="button" className="btn-danger" busy={save.isPending} onClick={() => sendWith(true)}>Sell anyway</BusyButton></p>
-            </>
-          ) : (
-          <p>
-            This sale takes {buyerRow?.name ?? 'the buyer'} {money(overBy)} above their credit limit{isLimitRefusal(save.error) ? '' : ', and a reason is needed'}.
-          </p>
-          )}
-          {isConfirmRefusal(save.error) ? null : canOverride ? (
-            <>
-              <ReasonField id="credit-reason" label="Why is this sale allowed? (at least 5 characters)" value={draft.creditReason ?? ''} onChange={(creditReason) => update({ creditReason })} asked={reasonsAsked} />
-              <Hint full>Save the sale again to sell above the limit. The reason is kept with the sale.</Hint>
-            </>
-          ) : (
-            <p>Ask someone who may allow it, take a payment first, or sell for less.</p>
-          )}
-        </div>
+        <CreditLimitRefusal
+          overBy={overBy}
+          customer={buyerRow?.name}
+          confirm={isConfirmRefusal(save.error)}
+          reasonNeeded={!isLimitRefusal(save.error)}
+          canOverride={canOverride}
+          reason={draft.creditReason ?? ''}
+          onReason={(creditReason) => update({ creditReason })}
+          reasonsAsked={reasonsAsked}
+          busy={save.isPending}
+          onSellAnyway={() => sendWith(true)}
+        />
       )}
       {overBy === null && <Problem error={save.error} />}
       {lost && (

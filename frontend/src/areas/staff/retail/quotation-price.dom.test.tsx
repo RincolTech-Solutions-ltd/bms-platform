@@ -190,6 +190,27 @@ describe('a price typed on a new quotation (review of #1225)', () => {
     expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_300);
   });
 
+  it('asks a reason of at least 5 characters only while the owner asks for change reasons, as the server does', async () => {
+    draw(wholesaler([], { require_change_reasons: true } as Partial<Me>), 'c-shop');
+    await screen.findByText(/Priced from the list Test Wholesale/);
+    fireEvent.change(screen.getAllByLabelText(/^Selling price/)[1] as HTMLInputElement, { target: { value: '3,300' } });
+    fireEvent.change(await screen.findByLabelText(/Why is the price changed\? \(at least 5 characters\)/), { target: { value: ' abcd ' } });
+    expect(await screen.findByText('Give a reason for each changed price.')).toBeTruthy();
+    cleanup();
+    sessionStorage.clear();
+    createQuotation.mockClear();
+
+    // Reasons off: no reason is needed, and the server keeps its own words for the changed price.
+    draw(wholesaler([], { require_change_reasons: false } as Partial<Me>), 'c-shop');
+    await screen.findByText(/Priced from the list Test Wholesale/);
+    fireEvent.change(screen.getAllByLabelText(/^Selling price/)[1] as HTMLInputElement, { target: { value: '3,300' } });
+    await screen.findByText(/Changed from/);
+    expect(screen.queryByText('Give a reason for each changed price.')).toBeNull();
+    const q = await saved();
+    expect(createQuotation.mock.calls[0]?.[0].lines[1]).toEqual({ product_id: 'p-sugar', qty: '4.000', unit_price_minor: 3_300 });
+    expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_300);
+  });
+
   it('cannot be typed by someone who may not change prices: the list price stands, as the server would refuse another', async () => {
     draw(wholesaler(['retail.price.override']), 'c-shop');
     await screen.findByText(/Priced from the list Test Wholesale/);

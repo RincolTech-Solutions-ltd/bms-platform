@@ -305,7 +305,7 @@ class SalesController {
             summary = "The price and its source for each line of a sale, as the sale would take them; never the cost"
                     + " (issue #195)",
             operationId = "resolveRetailPrices")
-    Resolution resolve(@Valid @RequestBody ResolveRequest request) {
+    Resolution resolve(@RequestBody ResolveRequest request) {
         return service.resolve(request);
     }
 

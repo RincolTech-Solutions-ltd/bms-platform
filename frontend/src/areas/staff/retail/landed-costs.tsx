@@ -87,7 +87,12 @@ export function LandedCostsPage() {
  * went into the value of the stock still on hand, how much was counted as a cost of what was already sold (or is still on the way), and what that
  * did to the cost of one. Used for a recorded landed cost and for the review before saving.
  */
-export function AllocationTable({ lines, total }: { lines: LandedCostLine[]; total?: number }) {
+export function AllocationTable({ lines, total, received }: {
+  lines: LandedCostLine[];
+  total?: number;
+  /** Issue #1218: the words of each received line by its id, in the unit it was received in, when the form has them. */
+  received?: Record<string, string>;
+}) {
   const session = useOptionalStaff();
   const openReceipts = session !== null && canUse(session.me, 'goodsReceived');
   const profit = hasProfitFigures(lines);
@@ -114,7 +119,7 @@ export function AllocationTable({ lines, total }: { lines: LandedCostLine[]; tot
             <tr key={l.receipt_line_id ?? i}>
               <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
               <td>{l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no}</td>
-              <td className="num">{lineQtyWords(l.qty, '')}</td>
+              <td className="num">{received?.[l.receipt_line_id ?? ''] || lineQtyWords(l.qty, '')}</td>
               {shares && <td className="num">{l.allocated_minor === undefined ? '' : money(l.allocated_minor)}</td>}
               {profit && <td className="num">{money(l.to_inventory_minor ?? 0)}</td>}
               {profit && <td className="num">{money(l.to_cogs_minor ?? 0)}</td>}

@@ -200,7 +200,7 @@ export function StatusBadge({ words, warn }: { words: string; warn?: boolean }) 
 export function Facts({ rows }: { rows: [string, ReactNode][] }) {
   return (
     <div className="table-wrap">
-      <table>
+      <table className="facts-table">
         <tbody>
           {rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
         </tbody>

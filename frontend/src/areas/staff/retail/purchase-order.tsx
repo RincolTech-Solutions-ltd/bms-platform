@@ -5,7 +5,7 @@ import { RetailError, retail, type PurchaseOrder } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { showQty } from './maths';
+import { qtyWords } from './units-state';
 import { PURCHASE_CREATE, canUse, holdsAt } from './permissions';
 import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStatusWords, sendOutcomeWords } from './purchasing-state';
 import { Facts, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys } from './purchasing-ui';
@@ -57,9 +57,9 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
             {lines.map((l) => (
               <tr key={l.id}>
                 <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td className="num">{showQty(l.unit_qty ?? l.qty ?? '0')} {l.unit}</td>
-                <td className="num">{inLineUnit(l.received_qty, l)} {l.unit}</td>
-                {showBilled && <td className="num">{inLineUnit(l.billed_qty, l)} {l.unit}</td>}
+                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
+                <td className="num">{qtyWords(inLineUnit(l.received_qty, l), l.unit)}</td>
+                {showBilled && <td className="num">{qtyWords(inLineUnit(l.billed_qty, l), l.unit)}</td>}
                 <td className="num">{money(l.unit_cost_minor ?? 0)}</td>
                 <td className="num">{money(l.line_total_minor ?? 0)}</td>
               </tr>

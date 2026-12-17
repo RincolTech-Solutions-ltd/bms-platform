@@ -22,7 +22,7 @@ import { showQty } from './maths';
 import { Gate, Problem, ProductPicker, money } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
-import { OWN_PRICE_KEEPS_SIZE, hasOwnPrice, mayKeepSize } from './units-state';
+import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
 import { Hint } from '../../../app/ui/Hint';
 
 // Goods received (the purchasing capability, ADR-033, issue #198): what arrived from a supplier, against an order or with none (a
@@ -61,8 +61,8 @@ function LineCard({ line, index, order, onChange, onRemove }: {
           <label htmlFor={`rc-unit-${index}`}>Received by</label>
           {/* empty: drawn only when the item has packs; its own unit is always there. */}
           <select id={`rc-unit-${index}`} value={line.unitId ?? ''} onChange={(e) => onChange(withReceiveUnit(line, e.target.value))}>
-            <option value="">{line.baseUnit}</option>
-            {line.packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{k.unit} ({showQty(k.factor ?? '')} each)</option>)}
+            <option value="">{unitWord(line.baseUnit)}</option>
+            {line.packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{unitWord(k.unit)} ({quantityIn(k.factor ?? '', line.baseUnit)})</option>)}
           </select>
         </>
       )}

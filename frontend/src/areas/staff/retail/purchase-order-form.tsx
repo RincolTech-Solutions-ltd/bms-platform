@@ -9,23 +9,33 @@ import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { PURCHASE_CREATE, UNITS, branchesWhere, canUse, capabilityOn } from './permissions';
 import {
-  blankOrder, buildOrderRequest, formFromOrder, orderLineFor, orderLineProblem, orderLineTotal, orderProblem, orderTotal, withOrderUnit,
-  type OrderForm, type OrderLineForm,
+  ORDER_COST_PROBLEM, ORDER_QTY_PROBLEM, blankOrder, buildOrderRequest, formFromOrder, orderCost, orderLineFor, orderLineTotal, orderProblem, orderQty,
+  orderTotal, withOrderUnit, type OrderForm, type OrderLineForm,
 } from './purchasing-state';
 import { BranchField, SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
-import { showQty } from './maths';
+import { quantityIn, unitWord } from './units-state';
 import { Gate, Problem, ProductPicker, money } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
+import { Field } from '../../../app/ui/Field';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
 // with how many and what one costs. Saving makes a DRAFT; nothing is ordered and no stock moves until the order is sent. The cost
 // is for one unit as entered: for a pack, one pack. The same form changes a draft.
 
-/** One item of the order: its unit, how many, what one costs, and what the line comes to. */
-export function OrderLineCard({ line, index, onChange, onRemove }: { line: OrderLineForm; index: number; onChange: (line: OrderLineForm) => void; onRemove: () => void }) {
-  const problem = line.qty.trim() === '' && line.cost.trim() === '' ? null : orderLineProblem(line);
+/**
+ * One item of the order: its unit, how many, what one costs, and what the line comes to. Issue #1221: each box says what is wrong
+ * under itself only once it was left or Save draft order was pressed (`showErrors`), with the shared Field, as Buy stock does;
+ * a line just added shows no error.
+ */
+export function OrderLineCard({ line, index, showErrors = false, onChange, onRemove }: {
+  line: OrderLineForm;
+  index: number;
+  showErrors?: boolean;
+  onChange: (line: OrderLineForm) => void;
+  onRemove: () => void;
+}) {
   return (
     <li className="rt-card" data-testid={`order-line-${index}`}>
       <p><strong>{line.description}</strong> ({line.code})</p>
@@ -34,22 +44,17 @@ export function OrderLineCard({ line, index, onChange, onRemove }: { line: Order
           <label htmlFor={`unit-${index}`}>Ordered by</label>
           {/* empty: drawn only when the item has packs; its own unit is always there. */}
           <select id={`unit-${index}`} value={line.unitId ?? ''} onChange={(e) => onChange(withOrderUnit(line, e.target.value))}>
-            <option value="">{line.baseUnit}</option>
-            {line.packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{k.unit} ({showQty(k.factor ?? '')} each)</option>)}
+            <option value="">{unitWord(line.baseUnit)}</option>
+            {line.packs.map((k) => <option key={k.unit_id} value={k.unit_id}>{unitWord(k.unit)} ({quantityIn(k.factor ?? '', line.baseUnit)})</option>)}
           </select>
         </>
       )}
       <div className="rt-row">
-        <div>
-          <label htmlFor={`qty-${index}`}>How many {line.description} ({line.unitLabel})</label>
-          <input id={`qty-${index}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={problem !== null} />
-        </div>
-        <div>
-          <label htmlFor={`cost-${index}`}>Cost of one {line.unitLabel} of {line.description}</label>
-          <MoneyAmountInput id={`cost-${index}`} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} aria-invalid={problem !== null} />
-        </div>
+        <Field id={`qty-${index}`} required label={`How many ${line.description} (${line.unitLabel})`} inputMode="decimal" value={line.qty}
+          onChange={(e) => onChange({ ...line, qty: e.target.value })} error={orderQty(line) === null ? ORDER_QTY_PROBLEM : null} showError={showErrors} />
+        <Field id={`cost-${index}`} required label={`Cost of one ${line.unitLabel} of ${line.description}`} error={orderCost(line) === null ? ORDER_COST_PROBLEM : null} showError={showErrors}
+          control={(props) => <MoneyAmountInput {...props} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} />} />
       </div>
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <p data-testid={`order-line-total-${index}`}>Line total <strong>{money(orderLineTotal(line))}</strong></p>
       <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.description}`}>Remove</button>
     </li>
@@ -69,9 +74,17 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
   onSubmit: () => void;
 }) {
   const problem = orderProblem(form);
+  // Issue #1221: Save draft order was pressed; until then a line's boxes are flagged only once left.
+  const [tried, setTried] = useState(false);
   const setLine = (i: number, line: OrderLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="order-form">
+    <form
+      className="stack"
+      onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-tour="order-save"]')) setTried(true); }}
+      onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
+      onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}
+      data-tour="order-form"
+    >
       <Hint full>Saving makes a draft. Nothing is ordered, and no stock moves, until you send the order.</Hint>
       <div className="stack" data-tour="order-supplier">
         <SupplierField id="order-supplier" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
@@ -86,13 +99,13 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
       {form.lines.length === 0 && <p className="empty-state">No items yet. Type an item above and tap it in the list.</p>}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="order-lines">
         {form.lines.map((l, i) => (
-          <OrderLineCard key={`${l.productId}-${i}`} line={l} index={i} onChange={(line) => setLine(i, line)} onRemove={() => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) })} />
+          <OrderLineCard key={`${l.productId}-${i}`} line={l} index={i} showErrors={tried} onChange={(line) => setLine(i, line)} onRemove={() => onChange({ ...form, lines: form.lines.filter((_, n) => n !== i) })} />
         ))}
       </ul>
       {/* Issue #1048: the next item is added right here, with the picker above (useItemPicker). */}
       <AddItemBelow picker={ITEM_PICKER} lines={form.lines.map((l) => l.productId)} focus={(i) => `qty-${i}`} />
       <p className="rt-total" aria-live="polite" data-testid="order-total">Order total {money(orderTotal(form.lines))}</p>
-      {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && tried && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="order-save">{submitLabel}</BusyButton>
 

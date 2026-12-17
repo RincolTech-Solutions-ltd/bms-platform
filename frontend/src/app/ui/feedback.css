@@ -13,8 +13,11 @@
 }
 
 /* The Transfer ownership form (issue #1008): .alert is a flex row and, loaded after .stack, wins over its grid, so the picker, the
-   proof field and the buttons sat in one row and ran past a 360px phone. This form is a column, like the stack it says it is. */
-.alert.transfer-owner-form {
+   proof field and the buttons sat in one row and ran past a 360px phone. This form is a column, like the stack it says it is.
+   .alert-stack is the same for any alert that holds more than one line of text, a field or a button: the credit limit refusal
+   on Sell laid its message, the reason field and the hint side by side in four narrow columns on a 412px phone (issue #1215). */
+.alert.transfer-owner-form,
+.alert.alert-stack {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
