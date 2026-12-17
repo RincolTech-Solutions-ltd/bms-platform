@@ -34,6 +34,7 @@ describe.each([
   [360, 1, 'light'],
   [360, 1.25, 'light'],
   [320, 1, 'light'],
+  [320, 1.25, 'light'],
 ])('View receipt at %ipx, font scale %s, %s', (WIDTH, font, theme) => {
   it('fits the paper inside the screen, every part of it inside the paper, with no sideways scroll', async () => {
     const page = await open(font, theme, WIDTH);
@@ -59,8 +60,9 @@ describe.each([
     for (const p of m.parts) {
       expect(p.right, p.text).toBeLessThanOrEqual(m.right + 0.5);
       expect(p.left, p.text).toBeGreaterThanOrEqual(m.left - 0.5);
+      expect(p.overflow, `${p.text} spills out of its own box`).toBeLessThanOrEqual(0);
     }
-    for (const text of ['RCT-2026-000081', '17 Dec 2026', 'Cash', 'Amount (UGX)', '45,000']) {
+    for (const text of ['RCT-2026-000081', '17 Dec 2026', 'Cash', 'Amount (UGX)', '125,000', '170,000']) {
       expect(await page.locator('.receipt-paper').getByText(text, { exact: true }).first().isVisible(), text).toBe(true);
     }
     await page.close();

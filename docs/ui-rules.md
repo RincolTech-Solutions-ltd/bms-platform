@@ -49,7 +49,10 @@ back to what opened it.
     leave or send, goes as soon as the value is right, and a value that goes wrong again while being typed is said at the
     next leave or send (issue #1153: Name your shop, Amount received). An error that is not a `Field` follows the same rule:
     Buy stock's "Enter a quantity for at least one branch." shows once a line typed in is left or Save is pressed, never the
-    moment the line is added nor for a line only passed by, so Add an item under it never moves (issue #1203). A sheet that closes as another opens leaves the focus in the new one, so its empty field
+    moment the line is added nor for a line only passed by, so Add an item under it never moves (issue #1203). A press of
+    Save still leads to the line in the same click: its first quantity box is `data-needed` while the line is held, and
+    marked invalid and described by the flag once it shows. A `Field` already flagged is marked invalid as soon as its value
+    goes wrong again, so Save finds it too, while its words wait for the leave or the send. A sheet that closes as another opens leaves the focus in the new one, so its empty field
     is never "left" before it is typed in (`Sheet`, the Add a category sheet).
     A field a person settles last stands last, right before the send button, and says it is missing only once the button is
     pressed: Buy stock's Supplier comes after the items, Paid how and the total, and a press of Save with none chosen shows

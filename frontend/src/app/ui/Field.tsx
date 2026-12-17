@@ -105,7 +105,10 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
   const props: FieldControlProps = {
     id: fieldId,
     'aria-describedby': describedBy,
-    'aria-invalid': shown !== null,
+    // Follows the error itself on a field already flagged, not only the words shown (review of #1208): a value that goes wrong
+    // again while being typed is marked at once, so a press of Save finds it (focusFirstMissing reads aria-invalid during the
+    // click, before the render the press causes), while its words still wait for the leave or the send.
+    'aria-invalid': Boolean(error) && (left || showError),
     'aria-required': required || undefined,
     onBlur: (e) => {
       setLeft(true);

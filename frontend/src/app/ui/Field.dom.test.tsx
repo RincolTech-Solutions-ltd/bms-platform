@@ -110,6 +110,30 @@ describe('Field', () => {
     expect(screen.getByLabelText('Shop name').getAttribute('aria-invalid')).toBe('true');
   });
 
+  // Review of #1208, confirm B: a flagged field that went right and then wrong again while typed in is marked invalid at once, so
+  // a press of Save leads to it during the click itself; its words still wait for the leave or the send.
+  it('marks a flagged field invalid as soon as it goes wrong again, so a Save in that click finds it', () => {
+    render(
+      <form>
+        <Phone />
+        <button type="submit">Save</button>
+      </form>,
+    );
+    input().focus();
+    fireEvent.change(input(), { target: { value: '07' } });
+    fireEvent.blur(input());
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+    input().focus();
+    fireEvent.change(input(), { target: { value: '0700000001' } });
+    expect(input().getAttribute('aria-invalid')).toBe('false');
+    fireEvent.change(input(), { target: { value: '070000000' } });
+    expect(input().getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByText(/Type the 10 digits/)).toBeNull();
+    screen.getByRole('button', { name: 'Save' }).focus();
+    expect(focusFirstMissing(document.body)).toBe(true);
+    expect(document.activeElement).toBe(input());
+  });
+
   it('puts a red asterisk, hidden from a screen reader, after the label of a required field and marks it aria-required', () => {
     render(<Field label="Buyer's name" required value="" onChange={() => undefined} />);
     const input = screen.getByLabelText(/Buyer's name/) as HTMLInputElement;

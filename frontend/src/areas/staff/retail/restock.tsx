@@ -510,6 +510,10 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         const newCost = enteredCost !== null && pack ? (factor ? baseCostMinor(enteredCost, factor) : null) : enteredCost;
         const sizeDiffers = pack !== undefined && factor !== null && factor !== undefined && !sameFactor(factor, pack.factor);
         const lineKey = lineIds.current[i] ?? `${l.product.id}-${i}`;
+        const flagged = problems[i] !== null && (tried || leftLines.has(lineKey));
+        // The cost and the price are required Fields of their own, found empty by focusFirstMissing; any other problem is the
+        // quantities'.
+        const qtyHeld = problems[i] !== null && problems[i] !== 'Enter the cost.' && problems[i] !== 'Enter the sell price.';
         return (
           <div
             key={lineKey}
@@ -561,7 +565,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
             </div>
             <fieldset>
               <legend>Quantity bought per branch ({unitWords(pack?.unit ?? l.product.unit)})</legend>
-              {branches.map((b) => {
+              {branches.map((b, nth) => {
                 const id = b.id ?? '';
                 // Issue #967: the stock there now and after this purchase, only where the person reads stock; the amount for the
                 // branch only for who reads profit there (the gate of #821).
@@ -572,8 +576,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 const reads = holdsAt(me, 'retail.stock.read', id);
                 return (
                   <div key={id}>
+                    {/* A line held only by its quantities: its first box leads a press of Save to the line, and is marked wrong once the
+                        line's flag shows (review of #1208). */}
                     <Stepper id={`q-${i}-${id}`} label={branchLabel(b)} name={`${l.product.description ?? ''}, ${branchLabel(b)}`} inputMode="decimal"
-                      value={l.qtyByBranch[id] ?? ''} describedBy={stock || amount !== null ? hintId : undefined}
+                      needed={nth === 0 && qtyHeld} invalid={nth === 0 && qtyHeld && flagged}
+                      value={l.qtyByBranch[id] ?? ''} describedBy={nth === 0 && qtyHeld && flagged ? `line-problem-${i}` : stock || amount !== null ? hintId : undefined}
                       onChange={(v) => patch(i, { qtyByBranch: { ...l.qtyByBranch, [id]: v } })} />
                     {/* Issue #1048: where the person reads stock, the hint is a block two lines high from the first draw, held
                         empty while the stock is read or when no stock comes (no row, a failed read), so the card and Add an item
@@ -595,7 +602,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               {newSell !== null && newSell !== l.product.sell_minor ? `Sell price will change from ${money(l.product.sell_minor ?? 0)} to ${money(newSell)}.` : 'Sell price stays the same.'}
               {canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}
             </p>
-            {problems[i] && (tried || leftLines.has(lineKey)) && <p className="rt-flag" data-testid={`line-problem-${i}`}>{problems[i]}</p>}
+            {flagged && <p className="rt-flag" id={`line-problem-${i}`} data-testid={`line-problem-${i}`}>{problems[i]}</p>}
             <button type="button" className="btn-ghost" onClick={() => removeLine(i)} aria-label={`Remove ${l.product.description}`}>Remove</button>
           </div>
         );

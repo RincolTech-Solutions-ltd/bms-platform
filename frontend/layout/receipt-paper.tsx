@@ -23,11 +23,11 @@ const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', ve
 const branch = me.branches?.[0]?.id ?? '';
 const sale: Sale = {
   id: 's1', sale_no: 'RS00000081', branch_id: branch, sale_date: '2026-12-17', payment_method: 'cash', status: 'completed', version: 1,
-  buyer_name: 'Walk-in customer', total_minor: 4500000, paid_minor: 4500000, balance_minor: 0, lines: [], created_by: me.user_id,
+  buyer_name: 'Walk-in customer', total_minor: 17000000, paid_minor: 17000000, balance_minor: 0, lines: [], created_by: me.user_id,
 };
 const facts: SaleReceipt = {
   sale_id: 's1', receipt_no: 'RCT-2026-000081', business_name: 'Test Clothes and Bedding Shop', buyer_name: sale.buyer_name, customer_has_contact: false,
-  payment_method: 'cash', currency: 'UGX', total_minor: 4500000, paid_minor: 4500000, balance_minor: 0, returned_minor: 0, net_minor: 4500000,
+  payment_method: 'cash', currency: 'UGX', total_minor: 17000000, paid_minor: 17000000, balance_minor: 0, returned_minor: 0, net_minor: 17000000,
   credit_notes: [], sale_version: 1,
 };
 const preview: ReceiptPreview = {
@@ -39,8 +39,10 @@ const preview: ReceiptPreview = {
     lines: [
       { no: 1, code: 'TSH-M-RED-0001', description: 'T-shirt (M, Red)', detail: 'TSH-M-RED-0001', quantity: '1 piece', unit_price: '25,000', amount: '25,000' },
       { no: 2, code: 'BBS-03M-PNK-0002', description: 'Baby bodysuit (0-3m, Pink)', detail: 'BBS-03M-PNK-0002', quantity: '2 pieces', unit_price: '10,000', amount: '20,000' },
+      // A code with no hyphen to break at (a long barcode-like code) and a long one-word name (review of #1208).
+      { no: 3, code: 'TSHIRTMREDXL00012345', description: 'Superextralongsleevedshirt', detail: 'TSHIRTMREDXL00012345', quantity: '1 piece', unit_price: '125,000', amount: '125,000' },
     ],
-    total: '45,000', total_words: 'Forty five thousand Uganda shillings only', status: 'Paid in full by Cash.', returns: [],
+    total: '170,000', total_words: 'One hundred seventy thousand Uganda shillings only', status: 'Paid in full by Cash.', returns: [],
     issued_by: 'Test Seller 01', issued_on: '17 Dec 2026', received: 'Received by Walk-in customer', footer: 'Thank you for shopping with us',
   },
 };

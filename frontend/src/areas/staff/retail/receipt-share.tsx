@@ -95,7 +95,8 @@ function ReceiptPaper({ printed: p }: { printed: NonNullable<ReceiptPreview['pri
           <tr>
             <th scope="col">No</th>
             <th scope="col">Item</th>
-            <th scope="col" className="num">Quantity</th>
+            {/* "Qty" on a narrow phone, where the full word would push the figures off (review of #1208); always heard as Quantity. */}
+            <th scope="col" className="num"><span className="receipt-wide">Quantity</span><span className="receipt-short" aria-hidden="true">Qty</span></th>
             <th scope="col" className="num">Unit price ({p.currency})</th>
             <th scope="col" className="num">Amount ({p.currency})</th>
           </tr>

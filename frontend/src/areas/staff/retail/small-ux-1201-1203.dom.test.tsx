@@ -25,6 +25,7 @@ const BRANCH = ADMIN.branches?.[0]?.id ?? '';
 const BULB = 'LED bulb 9W screw';
 const WAIT = { timeout: 8000 };
 const NO_QTY = 'Enter a quantity for at least one branch.';
+const SUPPLIER = 's0000000-0000-4000-8000-000000000001';
 
 beforeEach(() => {
   sessionStorage.clear();
@@ -58,11 +59,11 @@ describe('the item picker row (issue #1201)', () => {
 });
 
 describe('Buy stock flags a line without a quantity only when it is left or saved (issue #1203)', () => {
-  function open() {
+  function open(supplierId = '') {
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <StaffContext.Provider value={{ me: ADMIN, branch: BRANCH }}>
-          <RestockForm />
+          <RestockForm initial={supplierId ? { supplierId, purchasedOn: new Date().toISOString().slice(0, 10), method: 'cash', lines: [] } : undefined} />
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
@@ -119,6 +120,23 @@ describe('Buy stock flags a line without a quantity only when it is left or save
     await waitFor(() => expect(document.querySelector('.line-card')).toBeNull());
     await addBulb();
     expect(screen.queryByText(NO_QTY)).toBeNull();
+  });
+
+  // Review of #1208, confirm A: every Save flags the line, a supplier chosen or not, and leads to it in the same press (the box
+  // is data-needed before the flag is drawn, so focusFirstMissing finds it during the click).
+  it('with a supplier chosen, Save flags the line and puts the cursor in its quantity', async () => {
+    open(SUPPLIER);
+    await addBulb();
+    expect(screen.queryByText('Choose the supplier.')).toBeNull();
+    (document.querySelector('[data-restock-save]') as HTMLElement).focus();
+    expect(qtyBox().hasAttribute('data-needed')).toBe(true);
+    expect(qtyBox().getAttribute('aria-invalid')).toBe('false');
+    fireEvent.click(document.querySelector('[data-restock-save]') as HTMLButtonElement);
+    expect(screen.getByText(NO_QTY)).toBeTruthy();
+    expect(document.activeElement).toBe(qtyBox());
+    expect(qtyBox().getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(qtyBox().getAttribute('aria-describedby') ?? '')?.textContent).toBe(NO_QTY);
+    expect(screen.queryByText('Choose the supplier.')).toBeNull();
   });
 
   it('says so when Save is pressed with no quantity', async () => {

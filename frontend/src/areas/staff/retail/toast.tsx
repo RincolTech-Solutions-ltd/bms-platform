@@ -65,17 +65,20 @@ const useLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   const [top, setTop] = useState(false);
   const bottom = useRef<DOMRect | null>(null);
+  // The top place as drawn, measured the first time the toast stands there (it includes a notch's safe area).
+  const topPlace = useRef<DOMRect | null>(null);
   useLayout(() => {
     const check = () => {
       const el = pill.current;
       if (!el) return;
       if (bottom.current === null && !el.classList.contains('toast-top')) bottom.current = grown(el.getBoundingClientRect(), 8);
+      if (topPlace.current === null && el.classList.contains('toast-top')) topPlace.current = grown(el.getBoundingClientRect(), 8);
       const field = focusedField();
       const below = bottom.current;
       if (below === null || field === null) return setTop(false);
       const box = field.getBoundingClientRect();
       // The top place: as high as the bottom one, from the top of the screen (24px and the safe area), with the same spare.
-      const above = grown({ top: 24, bottom: 24 + below.height - 16, left: below.left, right: below.right, width: below.width, height: below.height - 16, x: below.x, y: 24, toJSON: () => ({}) } as DOMRect, 8);
+      const above = topPlace.current ?? grown({ top: 24, bottom: 24 + below.height - 16, left: below.left, right: below.right, width: below.width, height: below.height - 16, x: below.x, y: 24, toJSON: () => ({}) } as DOMRect, 8);
       setTop(boxesMeet(below, box) && !boxesMeet(above, box));
     };
     const resized = () => {
