@@ -1,15 +1,15 @@
 {
   "add-an-item": {
     "title": "How to add an item",
-    "seconds": 45.3,
-    "bytes": 3915782,
+    "seconds": 47.6,
+    "bytes": 3786989,
     "width": 824,
-    "height": 1920,
-    "version": "d2896be8",
+    "height": 1800,
+    "version": "93acb620",
     "sha256": {
-      "mp4": "d2896be8bc8992a074ffa9ad4b7119c5178138f7dfc7107ad90461b0c2f97572",
-      "jpg": "dad81e2ee4dd31edcc7b31fc7800b1b156d16e592197b6371b9ae59e0298bd64",
-      "vtt": "8b8bc38ac9ed93f7b862dd2f508c5d2b54457ec4e115a4c3deb8044264ba8e70"
+      "mp4": "93acb620216d3793c8a43254946ff5780e8bce245a43f916db7759bd9ed96425",
+      "jpg": "004a8e875d6ba345a97a79442bd269fc0c5d575f21bbb3258ac80bcddd77359a",
+      "vtt": "fbd6330c4f3ec11adf99b9bcb2f100d0cf24d5c711c5570dae1e2c0eb8e5972a"
     },
     "transcript": [
       "Add an item inside its category.",
@@ -28,17 +28,46 @@
       "The item is in the category list, with its code, and the code never changes."
     ]
   },
+  "add-an-item-quickly": {
+    "title": "How to add your first item",
+    "seconds": 49,
+    "bytes": 3622265,
+    "width": 824,
+    "height": 1800,
+    "version": "2d91380f",
+    "sha256": {
+      "mp4": "2d91380f83fd34d78fae9801faab5ea1e82c92dcc3ff3a996d09cc43d2dacfce",
+      "jpg": "64af9f4015d42a172a40e89154cc3c3bfda93a1f2cf2ecef04c88b2bf818642a",
+      "vtt": "9c2a7b86d9046bfd816229e7eb6847773fa7a88fe42711117423b4fc207ab1ac"
+    },
+    "transcript": [
+      "A new shop has no items yet.",
+      "On Retail, tap Add your first item.",
+      "Quick add opens.",
+      "Type the name of the item.",
+      "The category starts as General.",
+      "To make a new one, tap Category, then Add a category.",
+      "Type the name of the category, here Stationery, and tap Add category.",
+      "It is chosen at once, and what you typed stays.",
+      "Type what you paid for one piece, and the price you sell one at.",
+      "Type how many pieces you have.",
+      "Paid with starts on Stock I had before using the app, for goods already on your shelf.",
+      "Tap Add.",
+      "The item is added, with its stock.",
+      "Tap Add another for the next item, or Sell it to sell it."
+    ]
+  },
   "buy-stock": {
     "title": "How to record stock you bought",
-    "seconds": 55.4,
-    "bytes": 4770773,
+    "seconds": 61.5,
+    "bytes": 5032862,
     "width": 824,
-    "height": 1920,
-    "version": "7e7f6c86",
+    "height": 1800,
+    "version": "48fafdc5",
     "sha256": {
-      "mp4": "7e7f6c86644207fa2981173e33c19891a5789a88608776b03ac7edcb9648933a",
-      "jpg": "a96ba0306795e68663d3e64e4617aba9415667625ebf73027f14f0761d82e1b5",
-      "vtt": "ad5991069cf76b9c1b045afd2f2040beb7b1aa71e5a0510ce27152e79f93c0e3"
+      "mp4": "48fafdc5eca5fa5f6130cfbcc44ab4f1ddcd9f2f93d92053242197cb2efacfb7",
+      "jpg": "0c3e7766c861aacbaa494bb0ceaa824b9173204c0f1982a22ffe6cbc7ed92452",
+      "vtt": "59f0246afc9d5c5f8ce147413774dab0f3a840e40bfaac0dc128898e27f05abb"
     },
     "transcript": [
       "When goods arrive from a supplier, record them on Buy stock.",
@@ -63,39 +92,41 @@
   },
   "close-the-day": {
     "title": "How to close the day",
-    "seconds": 34,
-    "bytes": 3227210,
+    "seconds": 47.3,
+    "bytes": 4077752,
     "width": 824,
-    "height": 1920,
-    "version": "fe03496a",
+    "height": 1800,
+    "version": "13064769",
     "sha256": {
-      "mp4": "fe03496a6acc804ad9c26d5cdd0914b2ec2dbc73fce49a644da54714551200cc",
-      "jpg": "eb8835eaed41c7983a3c9f42663eafac7faf8fb80bf78c848ae441142a3cd91f",
-      "vtt": "36fcc68041629c04305fa0778b3366234f3d555d546ddcecc873686a621814c2"
+      "mp4": "130647697c337325ab9a970b0c40bec5ed0f6d4d181f8523c473c93c8ffdafe0",
+      "jpg": "a894845583f7d52c33db53548ae85e85d621776c0b08ab0930250a488a2dbcb8",
+      "vtt": "8e3f8d960ffa647c32a6ae98e77407e698073540a1e533a5523269eccbdad60d"
     },
     "transcript": [
       "At the end of the day, check the cash, set aside the savings, and record the cash you bank.",
       "Open the menu, and tap Cash book, under Money.",
-      "The card for the shop and the day walks from the opening cash to the closing cash.",
-      "Tap Show every line to see each one.",
-      "On Savings, check the amount to set aside for the day.",
+      "The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash.",
+      "The day opens onto every line, from the opening cash to the closing cash.",
+      "On Savings, tap the round plus at the bottom.",
+      "Check the amount to set aside for the day.",
       "Then tap Save savings.",
-      "On Banking, look at the cash expected.",
+      "On Banking, tap the round plus, and look at the cash expected.",
       "Type the amount you took to the bank, and tap Save banking.",
-      "The banking is saved, and the record says it matches what was expected."
+      "The banking is saved, and it says it matches what was expected.",
+      "Tap Done to go back to the list."
     ]
   },
   "count-stock": {
     "title": "How to count stock",
-    "seconds": 47.2,
-    "bytes": 3501670,
+    "seconds": 50.5,
+    "bytes": 3478428,
     "width": 824,
-    "height": 1920,
-    "version": "c4673f75",
+    "height": 1800,
+    "version": "28304d3e",
     "sha256": {
-      "mp4": "c4673f758abd2fbe511363c2ef325b3b848eb9dc4cf7bf3041e5c355897f5cfc",
-      "jpg": "e81490d42123a05f013c9d891b49295257315684d85875905c1111d0a84c074d",
-      "vtt": "c923e5e8118a29e6d6de1e069631b9b4f22241da576d3fb8c9ec7a63e80efc3d"
+      "mp4": "28304d3e5534df960249f497be91ff375039ccca6e8bdc26e4ab5088a98843c8",
+      "jpg": "377dc4f7cf5e8356b8fbe4b28e71715fa213b131101a16db3aa4d6bbc2bfad66",
+      "vtt": "38582b533f652597d7b308485e3710804717b04f440df129752376f3278b9da0"
     },
     "transcript": [
       "Count what is on the shelf, and enter it.",
@@ -117,17 +148,47 @@
       "The rice went down by 2 pieces, to the count."
     ]
   },
+  "getting-your-shop-ready": {
+    "title": "How to get your shop ready: your first item and your first sale",
+    "seconds": 49.1,
+    "bytes": 3966469,
+    "width": 824,
+    "height": 1800,
+    "version": "7e41de61",
+    "sha256": {
+      "mp4": "7e41de61305cc5b68f2de9ecdc26d387a89b9e74ecee13f5bb55d29fc1800e9f",
+      "jpg": "25b406006cf3ce938ad905b6f126dd36e5c68a3661a581f0d31b8de70aee2ada",
+      "vtt": "5246e5144a0173c8ec1a62197bbc637c46d522a50c5e165df439e73ce1ec646b"
+    },
+    "transcript": [
+      "A new shop has no items, so Sell finds nothing.",
+      "Add your first item, then sell it.",
+      "Tap Add your first item.",
+      "Type the name.",
+      "Leave the category as General.",
+      "Type what you paid for one, and the price you sell one at.",
+      "Type how many you have, and tap Add.",
+      "The item is added.",
+      "Tap Sell it.",
+      "The sale opens with the item on it, one piece at its price.",
+      "Tap Cash, and type the money the customer gave you.",
+      "The change shows in large figures.",
+      "Tap Record sale.",
+      "Your first sale is saved, with the change to give.",
+      "It shows in your figures."
+    ]
+  },
   "invite-someone": {
     "title": "How to invite someone to use the app",
-    "seconds": 34.3,
-    "bytes": 2629898,
+    "seconds": 36,
+    "bytes": 2696545,
     "width": 824,
-    "height": 1920,
-    "version": "90c80580",
+    "height": 1800,
+    "version": "f2339211",
     "sha256": {
-      "mp4": "90c805809be6b82c4521cc3013f23bfd322ff49138359a6e9ace47f978599188",
-      "jpg": "55550dd0716734a0137a334669ac24f3bf541daf103ac006da14480283e2dee1",
-      "vtt": "78aa7a2b97bf31c6501b5a06de7266e097d9359df0d700b95d08bce7aead578f"
+      "mp4": "f23392114a7cb79ca9c51b3c615d9dc64a27e6d9d9b0e3843cd58ac0c7b1a0b8",
+      "jpg": "415e2bfc6aaf9baadd8ba573cbd4b23633d0ab7a1ba439eef2338238ff17aea0",
+      "vtt": "f43c23207b982e55f655c3deb2a70213e2058ec30d405979a872dfa28e7366cb"
     },
     "transcript": [
       "You invite a person with their phone number.",
@@ -146,15 +207,15 @@
   },
   "move-stock-store-to-shop": {
     "title": "How to move stock from the store to the shop",
-    "seconds": 39.5,
-    "bytes": 3158546,
+    "seconds": 41.6,
+    "bytes": 3265950,
     "width": 824,
-    "height": 1920,
-    "version": "80b02b6a",
+    "height": 1800,
+    "version": "f755a991",
     "sha256": {
-      "mp4": "80b02b6a200c1f92785ba2f623bc1358de7d7d0c90067891a7613092a90ee037",
-      "jpg": "afdab44482798787f81b8debebfc74bdf80128c0d94f2fdb187906259ea3f039",
-      "vtt": "e3558ad84a04f385f75fbbc723a81718f0f73f072e82d8818aff8067e1120611"
+      "mp4": "f755a99190339dd1f789a9e56dd3993d741f9c2fd9e345241a26df89e5dbe635",
+      "jpg": "1ab0d6b5e40a645e15fe3b454080933165d8f8c974f76144833c4951f0acd380",
+      "vtt": "a53783b6c7ebcd6a6e91d2fdde93b44af8c2ded6dba86ee8b5ba0a48988a14c0"
     },
     "transcript": [
       "Stock leaves from the branch you are working in.",
@@ -172,17 +233,43 @@
       "The page says Stock moved, from the store to the shop, and how many."
     ]
   },
+  "name-your-shop": {
+    "title": "How to name your shop",
+    "seconds": 34.7,
+    "bytes": 2383655,
+    "width": 824,
+    "height": 1800,
+    "version": "a419637f",
+    "sha256": {
+      "mp4": "a419637fb620e606a65d91dac5a0c626fcccbd739f4f4938a30ec8ba75cc0c92",
+      "jpg": "b0f1046fff0763976d7382a9a13da9344bf73082f1c8429603021fca2c09227e",
+      "vtt": "f0634796246054da5f6599b97430b4c5acc0265da71fa1bbae43e250d713d4c7"
+    },
+    "transcript": [
+      "A new business starts with only Head Office, the office.",
+      "Before anything else, the app asks you to name your shop.",
+      "Your items and sales go there.",
+      "Type the name your customers know it by.",
+      "A name like Shop 1 only holds a place, so the app refuses it.",
+      "Type the real name of your shop.",
+      "Type where it is, a street, a market or a town.",
+      "It helps tell your shops apart.",
+      "Tap Save my shop.",
+      "The app opens your shop.",
+      "The next step is to add your first item."
+    ]
+  },
   "record-a-sale": {
     "title": "How to record a sale",
-    "seconds": 46.7,
-    "bytes": 4442760,
+    "seconds": 52.9,
+    "bytes": 4242715,
     "width": 824,
-    "height": 1920,
-    "version": "5a41f0e1",
+    "height": 1800,
+    "version": "f3cf9530",
     "sha256": {
-      "mp4": "5a41f0e14dc50660cd0db7f4d730b86c7af645369b6b8feddd9a5aa04291f3da",
-      "jpg": "4b3aba6c2785ab53f8278e074e25ff7c97d5d945338156d201a92f5c53b0c18a",
-      "vtt": "c5a7a2097452d6c13e113024984894a018b5d87d6dd1bab6c478fb33ab68d185"
+      "mp4": "f3cf9530a4e47a8d2675a604aa909d54b9ca70fd6128129805c4cf208028f32d",
+      "jpg": "18445866950c2664e0ddc04cfc41d1c4e3f51b5ecd9efe5e6d5289c32bdf42ee",
+      "vtt": "bef633ae01e6ec3cbd3f01d00adcd300440b634d922ced3979284959d6847321"
     },
     "transcript": [
       "This video shows how to record a sale.",
@@ -205,15 +292,15 @@
   },
   "sell-or-buy-in-cartons": {
     "title": "How to add a carton to an item and buy by the carton",
-    "seconds": 49.2,
-    "bytes": 4552908,
+    "seconds": 53.3,
+    "bytes": 4552222,
     "width": 824,
-    "height": 1920,
-    "version": "8e5a47f6",
+    "height": 1800,
+    "version": "1866986e",
     "sha256": {
-      "mp4": "8e5a47f62936d19576c2a8c8c9df813010fb6c3f1be563374dabff4b24b84c17",
-      "jpg": "81b1e391eaa7213f64dc849f722a5804a50f5ed992fc796d9423e7dc09988bbc",
-      "vtt": "f105d5add6668f02a00efedeed86d6746d2f2f6065c21e91580730eefe4d5993"
+      "mp4": "1866986e4efa56c12fdd14b525275f70fc527f331136b1b5f7c4b84441a71da4",
+      "jpg": "d47d763756adb0781cb1e325ba0151e3dd3cddf8f0c4f9bd787267126938a98c",
+      "vtt": "3fdca07d89896c462ea9017ffc0cf30f043ebde84ee637e5f0f3350059efe67c"
     },
     "transcript": [
       "An item can be bought or sold in cartons, while its stock is kept in pieces.",
@@ -235,15 +322,15 @@
   },
   "sell-packs-at-their-own-price": {
     "title": "How to sell a carton at its own price",
-    "seconds": 64.9,
-    "bytes": 5785677,
+    "seconds": 70.1,
+    "bytes": 5717632,
     "width": 824,
-    "height": 1920,
-    "version": "a3b0e920",
+    "height": 1800,
+    "version": "f68b0656",
     "sha256": {
-      "mp4": "a3b0e920c9edae0270ef3c2fcbfc606f313f9e4af025121ff44265e746d0a5a0",
-      "jpg": "3cc71893c0553de5adafb8e47f69b9a110bbb46adbb5477bf079b363d8c6e4ad",
-      "vtt": "b5aadf7b5db46b2f210b3f6491b10dd22f99784907a919ba5bee0dd0eb4b0957"
+      "mp4": "f68b06564b9f71d0e479f0d98c9c62c3422940e9f4f8cbe1b1a44465c244a09a",
+      "jpg": "8abbb263e29bd73be8a46b88fe4d1e56497b3ef59d5137dfb13e90705a336cd4",
+      "vtt": "e5013047e0d61fccaf994c32ae3272a895631cf3e98bc152649fa50719cc77e0"
     },
     "transcript": [
       "A carton or a box can have its own price.",
