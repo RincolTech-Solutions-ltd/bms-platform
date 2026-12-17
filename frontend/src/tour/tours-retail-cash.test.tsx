@@ -22,6 +22,7 @@ import { ExpensesReportScreen, ExpensesScreen, RecordExpenseScreen } from '../ar
 import { MomoMatchScreen } from '../areas/staff/retail/momo-match';
 import { AddSavingsScreen, SavingsScreen } from '../areas/staff/retail/savings';
 import { ShopSetupPage } from '../areas/staff/retail/shop-setup';
+import { TidyNamesPage } from '../areas/staff/retail/tidy-names';
 import { AddWithdrawalScreen, WithdrawalsScreen } from '../areas/staff/retail/withdrawals';
 import { RETAIL_CASH_TOURS } from './tours-retail-cash';
 import { describeTours } from './test-kit';
@@ -44,6 +45,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/catalogue/products/sizes/$familyId': return <FamilyScreen familyId="f0000000-0000-4000-8000-000000000001" />;
     case '/staff/retail/catalogue/categories': return <CategoriesPage />;
     case '/staff/retail/catalogue/categories/$categoryId': return <CategoryPage categoryId="00000000-0000-4000-8000-0000000c0001" />;
+    case '/staff/retail/catalogue/tidy-names': return <TidyNamesPage />;
     case '/staff/retail/catalogue/units': return <UnitsPage />;
     case '/staff/retail/catalogue/suppliers': return <SuppliersPage />;
     case '/staff/retail/catalogue/suppliers/$supplierId': return <SupplierPage supplierId="s0000000-0000-4000-8000-000000000001" />;
@@ -85,6 +87,7 @@ describeTours(
     'page-sizes': [ADMIN],
     'page-categories': [ADMIN],
     'page-category': [ADMIN],
+    'page-tidy-names': [ADMIN],
     'page-units': [ADMIN],
     'page-suppliers': [ADMIN],
     'page-supplier': [ADMIN],
