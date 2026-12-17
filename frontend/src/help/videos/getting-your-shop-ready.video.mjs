@@ -47,7 +47,13 @@ export default {
       caption: 'The item is on the sale',
       say: 'The sale opens with the item on it, one piece at its price.',
       async run(d) {
-        await d.show(d.page.getByText('Soda 500ml').first());
+        // The sale's own line card, not just the words (issue #1231): Sell it opens the sale at once, but the line goes on only
+        // after the sale has read the item at this branch. Until then the only "Soda 500ml" on the screen is Quick add's toast
+        // ("Item Soda 500ml added"), which the sale's own toast replaces as the line goes on, so ringing the words could find
+        // the toast and lose it a moment later.
+        const line = d.page.locator('main .line-card').filter({ hasText: 'Soda 500ml' });
+        await d.see(line, 'Soda 500ml is on the sale');
+        await d.show(line);
       },
     },
     {

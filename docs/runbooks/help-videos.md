@@ -180,6 +180,9 @@ it ran, passed, failed or skipped, the failing step's number and caption, and wh
 - `locator.click: Timeout` or `locator.waitFor: Timeout`: the step could not find its control. A label or a screen changed: open
   the screenshot `<article>-step-<n>.png` (in the run's `walkthrough-results-<target>` artifact, or `frontend/walkthrough-results/`
   locally), and fix the script, or the screen if the screen is wrong.
+- `the target is not on the screen`, and it passes on a re-run: the step's words matched something that showed and then went
+  (most often a toast saying the same name) before the thing meant was there. Point the step at the element itself (the line
+  card, the row), with `d.see` on it first, never at bare words with `.first()`, and never raise the wait (issue #1231).
 - `check failed: <what>`: the step ran but its outcome is not on the screen (the sale not saved, a count not matching). This is
   most likely an app bug: reproduce it on the screen named and file it.
 - `sign in, the first screen or the setup`: the login failed (a wrong or missing secret, the error names it), staging is down, or
