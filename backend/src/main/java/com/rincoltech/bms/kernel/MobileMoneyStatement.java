@@ -436,7 +436,8 @@ public final class MobileMoneyStatement {
 
     /** Whether free text holds a money-out word and no money-in word, or is too long to read. */
     private static boolean outWordOnly(String text) {
-        return text.length() > MAX_CELL_CHARS || (MONEY_OUT.matcher(text).find() && !MONEY_IN.matcher(text).find());
+        return text.length() > MAX_CELL_CHARS
+                || (MONEY_OUT.matcher(text).find() && !MONEY_IN.matcher(text).find());
     }
 
     /** Whether a debit cell holds an amount above zero. */
