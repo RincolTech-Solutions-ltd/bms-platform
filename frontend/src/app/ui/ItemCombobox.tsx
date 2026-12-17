@@ -615,6 +615,10 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     if (active < 0) return;
     const el = pop.current;
     if (whole && el) {
+      // Issue #1166: only a highlight the arrow keys moved brings its row into view. One the pointer moved (a mouse resting over
+      // the list while it scrolls, WebKit's hover after a scroll) is under the pointer already; moving the list for it scrolled
+      // the half-hidden top row into full view, by its counted offset, between a scroll and its put back (18px to 63px).
+      if (!keyed.current) return;
       // The row may not be drawn, so the list is moved by arithmetic.
       const top = offsets?.[active] ?? active * ROW_PX;
       const bottom = offsets?.[active + 1] ?? top + ROW_PX;

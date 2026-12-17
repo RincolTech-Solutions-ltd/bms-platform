@@ -157,10 +157,6 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   });
   expect(spacers.property === 'none' || spacers.duration.split(',').every((d) => parseFloat(d) === 0),
     `the spacers of the list take effect at once, with no transition (#1087 review): ${JSON.stringify(spacers)}`).toBe(true);
-  // Issue #1166: WebKit anchored on a row despite none on the list alone, so the list, its spacer element and a row rule it out.
-  const anchors = await page.evaluate(() => ['.cb-pop.ip-local', '.cb-pop.ip-local .cb-list', '.cb-pop.ip-local .cb-option']
-    .map((sel) => getComputedStyle(document.querySelector(sel) as HTMLElement).overflowAnchor));
-  expect(anchors, 'no browser scroll anchoring inside the list (#1166)').toEqual(['none', 'none', 'none']);
   // Far down, where nothing has been drawn: the rows there are laid out from ROW_PX until they are measured.
   await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
   await frames(page, 6);
@@ -191,4 +187,32 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   expect(late.length, `steps more than 1px from where they settled three frames on, so put back late: ${late.join('; ')}`).toBeLessThanOrEqual(LATE_STEPS_MAX);
   const end = await scrollAndRead(page, 0);
   expect(end.scrollTop, 'the list really scrolled up').toBeLessThan(start.scrollTop);
+}
+
+/**
+ * Issue #1166: a pointer resting over the list (a mouse, or WebKit's hover after a scroll, which the big steps above hit now and
+ * then with the mouse left over the list by the opener's click) highlights the row under it. That highlight must not move the
+ * list: it used to scroll the half-hidden top row into full view by its counted offset, between a scroll and its put back, so the
+ * top row settled 18px to 63px off. Four times, the list is moved up and the pointer laid on the top row, which is partly hidden.
+ */
+export async function checkHoverHolds(page: Page): Promise<void> {
+  const opener = page.getByRole('button', { name: /by name, code or category/ });
+  await openLayout(page, 'layout/item-screen.html?wrap=1', opener);
+  await opener.click();
+  await page.getByRole('option').first().waitFor();
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  for (let k = 0; k < 4; k++) {
+    const before = await scrollAndRead(page, -150);
+    await settledOffsetOf(page, before.id);
+    const at = await page.evaluate(() => {
+      const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+      const view = pop.getBoundingClientRect();
+      return { x: view.left + 40, y: view.top + 2, scrollTop: pop.scrollTop };
+    });
+    await page.mouse.move(at.x, at.y);
+    await frames(page, 6);
+    const after = await page.evaluate(() => (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop);
+    expect(Math.abs(after - at.scrollTop), `hover ${k + 1}: the list moved from ${at.scrollTop} to ${after} for a row under the pointer`).toBeLessThanOrEqual(1);
+  }
 }
