@@ -143,7 +143,8 @@ class SmtpFailureIT extends IntegrationTest {
                         "DATA", 550, "550 the example.test domain is not verified", null, null, null, null)))
                 .as("the reply code only, never the provider's text, which names the domain")
                 .isEqualTo("smtp_rejected_550");
-        assertThat(SmtpEmailChannel.failure(new MessagingException("anything else"))).isEqualTo("smtp_failed");
+        assertThat(SmtpEmailChannel.failure(new MessagingException("anything else")))
+                .isEqualTo("smtp_failed");
     }
 
     @Test
@@ -162,7 +163,9 @@ class SmtpFailureIT extends IntegrationTest {
                         key)));
         try (FakeSmtp silent = new FakeSmtp(null)) {
             SmtpEmailChannel smtp = sender(silent.port(), Duration.ofMillis(500));
-            // Only this row goes to the silent server; other tests' rows that the run claims wait a minute instead.
+            // Only this row goes to the silent server. The claim takes the oldest due rows first, and earlier tests
+            // leave email rows pending (no sender is on in tests), so those are deferred an hour each, never claimed
+            // twice, until the run reaches this row.
             OutboxChannel ours = new OutboxChannel() {
                 @Override
                 public String channel() {
@@ -178,11 +181,14 @@ class SmtpFailureIT extends IntegrationTest {
                 public Result send(Delivery delivery) throws Exception {
                     return key.equals(delivery.idempotencyKey())
                             ? smtp.send(delivery)
-                            : Result.deferred(Instant.now().plus(Duration.ofMinutes(1)));
+                            : Result.deferred(Instant.now().plus(Duration.ofHours(1)));
                 }
             };
-            for (int i = 0; i < 20 && attempts(key) == 0; i++) {
-                dispatcher.dispatch(List.of(ours), 50);
+            Instant deadline = Instant.now().plus(Duration.ofMinutes(2));
+            while (attempts(key) == 0 && Instant.now().isBefore(deadline)) {
+                if (dispatcher.dispatch(List.of(ours), 200) == 0) {
+                    break;
+                }
             }
         }
         Map<String, Object> row = TestDatabase.owner()

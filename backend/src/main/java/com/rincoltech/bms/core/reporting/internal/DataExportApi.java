@@ -47,8 +47,7 @@ final class DataExportApi {
             @Schema(description = "Whether the workbook was attached; false when the email linked to Business set-up")
             Boolean attached,
 
-            @Schema(description = "When the week ended")
-            Instant finishedAt) {}
+            @Schema(description = "When the week ended") Instant finishedAt) {}
 
     @Schema(name = "DataExportSettingsRequest")
     record SettingsRequest(

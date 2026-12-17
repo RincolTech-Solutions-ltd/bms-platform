@@ -278,7 +278,8 @@ class DataExportWeekly {
             return false;
         }
         EmailRefusals policy = refusals.getIfAvailable();
-        String refused = policy == null ? null : policy.configuredRefusal(owner.get().email());
+        String refused =
+                policy == null ? null : policy.configuredRefusal(owner.get().email());
         if (refused != null) {
             // Known before any send (ADR-187): the week ends now with the real reason, not a tick later.
             String reason = reasonOf(refused);
