@@ -91,14 +91,34 @@ describe('Buy stock flags a line without a quantity only when it is left or save
     expect(screen.queryByText(NO_QTY)).toBeNull();
   });
 
-  it('says so once the line is left with no quantity', async () => {
+  it('says nothing for a line only passed by, and says so once a line typed in is left with no quantity', async () => {
     open();
     await addBulb();
+    // Tapping on (Add an item under it) without typing is not a mistake.
+    fireEvent.blur(qtyBox(), { relatedTarget: document.body });
+    expect(screen.queryByText(NO_QTY)).toBeNull();
+    fireEvent.change(qtyBox(), { target: { value: '5' } });
+    fireEvent.change(qtyBox(), { target: { value: '' } });
+    expect(screen.queryByText(NO_QTY)).toBeNull();
     fireEvent.blur(qtyBox(), { relatedTarget: document.body });
     expect(await screen.findByText(NO_QTY)).toBeTruthy();
     // Typed, it goes.
     fireEvent.change(qtyBox(), { target: { value: '5' } });
     await waitFor(() => expect(screen.queryByText(NO_QTY)).toBeNull());
+  });
+
+  // Review of #1208, must-fix 2: the "left" state belongs to the line, so Remove takes it away; the same item added again is a
+  // new line that says nothing until it is left too.
+  it('forgets a removed line: the same item added again shows no error', async () => {
+    open();
+    await addBulb();
+    fireEvent.change(qtyBox(), { target: { value: '0' } });
+    fireEvent.blur(qtyBox(), { relatedTarget: document.body });
+    expect(await screen.findByText(NO_QTY)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${BULB}` }));
+    await waitFor(() => expect(document.querySelector('.line-card')).toBeNull());
+    await addBulb();
+    expect(screen.queryByText(NO_QTY)).toBeNull();
   });
 
   it('says so when Save is pressed with no quantity', async () => {

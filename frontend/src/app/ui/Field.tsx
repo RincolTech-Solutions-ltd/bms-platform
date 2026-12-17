@@ -72,15 +72,18 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
   const box = useRef<HTMLDivElement>(null);
   // The person is typing in the field: set by each change inside it, cleared when it is left or the form sent.
   const typing = useRef(false);
-  // A right value clears the line at once; a new error that does not come from typing here (a server's refusal, another
-  // field's change) is said at once on a field already flagged.
-  useEffect(() => {
-    if (!error) setSaid(null);
-    else if (flagged.current && !typing.current) setSaid(error);
-  }, [error]);
-  useEffect(() => {
-    if (showError) setSaid(errorNow.current);
-  }, [showError]);
+  // Worked out during the render, never in an effect, so the render that turns showError on (a Save) already marks the field
+  // invalid, describes it by its error and draws it (review of #1208): a right value clears the line at once; a new error that
+  // does not come from typing here (a server's refusal, another field's change) is said at once on a field already flagged; and
+  // showError turning on says the error as it is then.
+  const now = error ?? null;
+  const [seen, setSeen] = useState({ error: now, showError });
+  if (seen.error !== now || seen.showError !== showError) {
+    setSeen({ error: now, showError });
+    if (now === null) setSaid(null);
+    else if (showError && !seen.showError) setSaid(now);
+    else if ((left || showError) && !typing.current) setSaid(now);
+  }
   // Each send of the form says the field's error as it is now, for a field already flagged (a second Save after a fix that is
   // still not right).
   useEffect(() => {
@@ -93,6 +96,10 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
     form.addEventListener('submit', sent, true);
     return () => form.removeEventListener('submit', sent, true);
   }, []);
+  // Only a change in the field's own control counts as typing in it, never one in a list or search the control draws.
+  const typed = (e: { target: EventTarget }) => {
+    if (e.target instanceof HTMLElement && e.target.id === fieldId) typing.current = true;
+  };
   const shown = error && (left || showError) ? said : null;
   const describedBy = shown ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined;
   const props: FieldControlProps = {
@@ -119,7 +126,7 @@ export function Field({ label, hint, error, showError = false, id, control, onBl
     </label>
   );
   return (
-    <div ref={box} className={className ? `field ${className}` : 'field'} onChange={() => { typing.current = true; }} onInput={() => { typing.current = true; }}>
+    <div ref={box} className={className ? `field ${className}` : 'field'} onChange={typed} onInput={typed}>
       {tip ? <div className="help-tip-heading">{labelled}{tip}</div> : labelled}
       {control ? control(props) : <input {...input} {...props} />}
       {shown ? (

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Field, FieldsNeededNote, focusFirstMissing } from './Field';
 
@@ -84,6 +84,30 @@ describe('Field', () => {
     expect(screen.getByText('A shop name has at least 3 letters.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByText('Type the name.')).toBeTruthy();
+  });
+
+  // Review of #1208, must-fix 1: the render that turns showError on (the first Save) already draws the error, marks the field
+  // invalid and describes it by the error, in that same commit, before any effect runs: a "go to the first error" step run then
+  // finds it, and a screen reader hears it with the field.
+  it('draws the error in the very commit a Save turns showError on', () => {
+    const atCommit: { invalid: string | null; describedBy: string | null; error: string | null }[] = [];
+    function Form({ showError }: { showError: boolean }) {
+      useLayoutEffect(() => {
+        const box = document.getElementById('shop-name');
+        atCommit.push({
+          invalid: box?.getAttribute('aria-invalid') ?? null,
+          describedBy: document.getElementById(box?.getAttribute('aria-describedby') ?? '')?.textContent ?? null,
+          error: document.getElementById('shop-name-error')?.textContent ?? null,
+        });
+      }, [showError]);
+      return <Field id="shop-name" label="Shop name" hint="As customers know it." value="" onChange={() => undefined} error="Type the name." showError={showError} />;
+    }
+    const { rerender } = render(<Form showError={false} />);
+    expect(atCommit[0]).toEqual({ invalid: 'false', describedBy: 'As customers know it.', error: null });
+    rerender(<Form showError />);
+    expect(atCommit[1]).toEqual({ invalid: 'true', describedBy: 'Type the name.', error: 'Type the name.' });
+    expect(screen.getByText('Type the name.')).toBeTruthy();
+    expect(screen.getByLabelText('Shop name').getAttribute('aria-invalid')).toBe('true');
   });
 
   it('puts a red asterisk, hidden from a screen reader, after the label of a required field and marks it aria-required', () => {

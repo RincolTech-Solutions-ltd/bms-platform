@@ -43,35 +43,57 @@ export function boxesMeet(a: DOMRect, b: DOMRect): boolean {
 /** The text box, select or other field that holds the focus, or null when the focus is on a button, a link or nothing. */
 function focusedField(): HTMLElement | null {
   const el = document.activeElement;
-  return el instanceof HTMLElement && el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"]') ? el : null;
+  return el instanceof HTMLElement && el.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"], [role=combobox]:not(button), [role=textbox]') ? el : null;
 }
+
+/** A box grown by `by` on every side: the toast's rise-in starts 8px lower, so its place is measured with that much to spare. */
+function grown(r: DOMRect, by: number): DOMRect {
+  return { top: r.top - by, bottom: r.bottom + by, left: r.left, right: r.right, width: r.width, height: r.height + 2 * by, x: r.x, y: r.y - by, toJSON: () => ({}) } as DOMRect;
+}
+
+// Server rendering has no layout: there the check is an ordinary effect, so React does not warn.
+const useLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
  * Issue #1203: a toast never sits over the field the person is typing in, such as "Added Baby bodysuit. Type how many." over that
  * very Counted box, or over a box just above a phone's keyboard. Where the toast at the bottom would cover the focused field, it
- * moves to the top of the screen for that field; the bottom place is measured once, before any move, so it never flips back and
- * forth. Checked when the toast shows, a frame later (the focus often lands on the new line after the toast is raised), and on
- * every focus change while it shows.
+ * moves to the top of the screen for that field, unless the top would cover it too (a tall text area), where it stays at the
+ * bottom. The bottom place is measured once, before any move, so it never flips back and forth; it is measured again when the
+ * visible screen changes size (a phone's keyboard opening). Checked when the toast shows, a frame later (the focus often lands on
+ * the new line after the toast is raised), on every focus change, on any scroll (inner scrolling boxes too) while it shows.
  */
 function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   const [top, setTop] = useState(false);
   const bottom = useRef<DOMRect | null>(null);
-  useLayoutEffect(() => {
+  useLayout(() => {
     const check = () => {
       const el = pill.current;
       if (!el) return;
-      if (bottom.current === null && !el.classList.contains('toast-top')) bottom.current = el.getBoundingClientRect();
+      if (bottom.current === null && !el.classList.contains('toast-top')) bottom.current = grown(el.getBoundingClientRect(), 8);
       const field = focusedField();
-      setTop(bottom.current !== null && field !== null && boxesMeet(bottom.current, field.getBoundingClientRect()));
+      const below = bottom.current;
+      if (below === null || field === null) return setTop(false);
+      const box = field.getBoundingClientRect();
+      // The top place: as high as the bottom one, from the top of the screen (24px and the safe area), with the same spare.
+      const above = grown({ top: 24, bottom: 24 + below.height - 16, left: below.left, right: below.right, width: below.width, height: below.height - 16, x: below.x, y: 24, toJSON: () => ({}) } as DOMRect, 8);
+      setTop(boxesMeet(below, box) && !boxesMeet(above, box));
+    };
+    const resized = () => {
+      if (pill.current && !pill.current.classList.contains('toast-top')) bottom.current = null;
+      check();
     };
     check();
     const frame = requestAnimationFrame(check);
     document.addEventListener('focusin', check);
-    window.addEventListener('scroll', check, { passive: true });
+    document.addEventListener('scroll', check, { capture: true, passive: true });
+    window.addEventListener('resize', resized);
+    window.visualViewport?.addEventListener('resize', resized);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener('focusin', check);
-      window.removeEventListener('scroll', check);
+      document.removeEventListener('scroll', check, { capture: true });
+      window.removeEventListener('resize', resized);
+      window.visualViewport?.removeEventListener('resize', resized);
     };
   }, [pill]);
   return top;

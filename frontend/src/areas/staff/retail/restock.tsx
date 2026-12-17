@@ -326,10 +326,18 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const [receipt, setReceipt] = useState<File | null>(null);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
-  // Issue #1203: a line's problem ("Enter a quantity for at least one branch.") shows once the person has left that line or
-  // pressed Save, never the moment it is added while its boxes are still to be typed. Keyed by the line's card key.
+  // Issue #1203: a line's problem ("Enter a quantity for at least one branch.") shows once the person has typed in that line
+  // and left it, or pressed Save; never the moment it is added while its boxes are still to be typed, and never for a line only
+  // passed by (tapping Add an item under a line just added is not a mistake, and a flag appearing then would move the button
+  // under the thumb, add-item-below.layout.test.ts). Keyed by the line's own id.
   const [leftLines, setLeftLines] = useState<ReadonlySet<string>>(() => new Set());
   const leaveLine = (key: string) => setLeftLines((was) => (was.has(key) ? was : new Set(was).add(key)));
+  // Each line's own id, in the lines' order (review of #1208): a line added takes a new one, Remove takes its id and its "left"
+  // state with it, so a line added again, or a line moved up by a Remove, never inherits another line's state.
+  const lineIds = useRef<string[]>([]);
+  // The lines typed in, by id: only such a line counts as left when the focus goes out of it.
+  const typedLines = useRef(new Set<string>());
+  const nextLineId = useRef(0);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
   const save = useMutation({
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved') },
@@ -425,6 +433,17 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     // read again line by line on every return to the window.
     queries: lines.map((l) => ({ queryKey: ['retail', 'product-stock', l.product.id ?? ''], queryFn: () => retail.getProduct(l.product.id ?? ''), enabled: Boolean(l.product.id), retry: false, staleTime: 60_000 })),
   });
+  // The ids follow the lines: new ones for lines added at the end, none kept past the last line (a cleared form).
+  while (lineIds.current.length < lines.length) lineIds.current.push(`line-${++nextLineId.current}`);
+  lineIds.current.length = lines.length;
+  const removeLine = (i: number) => {
+    const [gone] = lineIds.current.splice(i, 1);
+    if (gone) {
+      typedLines.current.delete(gone);
+      setLeftLines((was) => { const next = new Set(was); next.delete(gone); return next; });
+    }
+    setLines((ls) => ls.filter((_, n) => n !== i));
+  };
   const patch = (i: number, change: Partial<RestockLine>) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...change } : l)));
   const patchWhole = (i: number, line: RestockLine) => setLines((ls) => ls.map((l, n) => (n === i ? line : l)));
 
@@ -490,12 +509,13 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         const factor = lineFactor(l);
         const newCost = enteredCost !== null && pack ? (factor ? baseCostMinor(enteredCost, factor) : null) : enteredCost;
         const sizeDiffers = pack !== undefined && factor !== null && factor !== undefined && !sameFactor(factor, pack.factor);
-        const lineKey = `${l.product.id}-${i}`;
+        const lineKey = lineIds.current[i] ?? `${l.product.id}-${i}`;
         return (
           <div
             key={lineKey}
             className="rt-card line-card"
-            onBlur={(e) => { if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) leaveLine(lineKey); }}
+            onChange={() => typedLines.current.add(lineKey)}
+            onBlur={(e) => { if (typedLines.current.has(lineKey) && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) leaveLine(lineKey); }}
           >
             {flashOf(String(i))}
             <strong>{l.product.description}</strong>
@@ -576,7 +596,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               {canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}
             </p>
             {problems[i] && (tried || leftLines.has(lineKey)) && <p className="rt-flag" data-testid={`line-problem-${i}`}>{problems[i]}</p>}
-            <button type="button" className="btn-ghost" onClick={() => setLines((ls) => ls.filter((_, n) => n !== i))} aria-label={`Remove ${l.product.description}`}>Remove</button>
+            <button type="button" className="btn-ghost" onClick={() => removeLine(i)} aria-label={`Remove ${l.product.description}`}>Remove</button>
           </div>
         );
       })}

@@ -105,7 +105,7 @@ function ReceiptPaper({ printed: p }: { printed: NonNullable<ReceiptPreview['pri
             <tr key={i}>
               <td>{l.no}</td>
               <td>{l.description}<br /><span className="muted">{l.detail}</span></td>
-              <td className="num">{l.quantity}{l.pack && <><br /><span className="muted">{l.pack}</span></>}</td>
+              <td className="num receipt-qty">{l.quantity}{l.pack && <><br /><span className="muted">{l.pack}</span></>}</td>
               <td className="num">{l.unit_price}</td>
               <td className="num">{l.amount}</td>
             </tr>

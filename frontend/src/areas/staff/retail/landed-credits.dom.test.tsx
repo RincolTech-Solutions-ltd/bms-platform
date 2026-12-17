@@ -338,7 +338,7 @@ describe('the new credit note page', () => {
     await retail.createSupplierCredit({ bill_id: bill.id ?? '', kind: 'goods', supplier_ref: 'CN-1', total_minor: 14000, reason: 'Damaged', lines: [{ bill_line_id: bill.lines?.[0]?.id ?? '', qty: '4' }] }, key());
     mount('/supplier-credits/new', SupplierCreditNewPage, `/staff/retail/supplier-credits/new?bill=${bill.id}`);
     const card = await screen.findByTestId('credit-line-0', undefined, wait);
-    await waitFor(() => expect(card.textContent).toMatch(/Earlier credit notes took 4 piece/), wait);
+    await waitFor(() => expect(card.textContent).toMatch(/Earlier credit notes took 4 pieces and /), wait);
     expect(card.textContent).toMatch(/Up to 6 pieces can still be sent back/);
   });
 });

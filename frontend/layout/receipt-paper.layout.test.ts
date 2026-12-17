@@ -2,7 +2,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
-// View receipt on a phone 412 wide (issue #1203): the receipt as the PDF prints it fits the screen, at the default and a large
+// View receipt on a phone 412 wide, and narrower (issue #1203): the receipt as the PDF prints it fits the screen, at the default and a large
 // font size, light and dark. Nothing on it reaches past the paper or the screen (the sale number, the date, Payment, the Amount
 // column and the total were cut at the right edge), and the page never scrolls sideways.
 
@@ -16,9 +16,7 @@ afterAll(async () => {
   await browser?.close();
 });
 
-const WIDTH = 412;
-
-async function open(font: number, theme: string): Promise<Page> {
+async function open(font: number, theme: string, WIDTH: number): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
   await openLayout(page, `layout/receipt-paper.html?font=${font}&theme=${theme}`, page.getByRole('button', { name: 'View receipt' }));
   await page.getByRole('button', { name: 'View receipt' }).click();
@@ -28,13 +26,17 @@ async function open(font: number, theme: string): Promise<Page> {
   return page;
 }
 
+// 412 wide as in the videos, and 360 and 320 wide (review of #1208: the sale number and the date never wrap).
 describe.each([
-  [1, 'light'],
-  [1.25, 'light'],
-  [1, 'dark'],
-])('View receipt at 412px, font scale %s, %s', (font, theme) => {
+  [412, 1, 'light'],
+  [412, 1.25, 'light'],
+  [412, 1, 'dark'],
+  [360, 1, 'light'],
+  [360, 1.25, 'light'],
+  [320, 1, 'light'],
+])('View receipt at %ipx, font scale %s, %s', (WIDTH, font, theme) => {
   it('fits the paper inside the screen, every part of it inside the paper, with no sideways scroll', async () => {
-    const page = await open(font, theme);
+    const page = await open(font, theme, WIDTH);
     const m = await page.evaluate(() => {
       const paper = document.querySelector<HTMLElement>('.receipt-paper');
       const box = paper?.getBoundingClientRect();

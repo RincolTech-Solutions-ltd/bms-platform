@@ -94,7 +94,7 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
               // focus in the new one: taking it back to the opener blurred the new sheet's empty field, which then said it was
               // missing before anything was typed.
               const now = document.activeElement;
-              if (now instanceof HTMLElement && now.isConnected && !panel.current?.contains(now) && now.closest('[role="dialog"]')) return;
+              if (now instanceof HTMLElement && now.isConnected && !panel.current?.contains(now) && now.closest('[role="dialog"], [role="alertdialog"]')) return;
               opener.current?.focus?.();
             }}
             onOpenAutoFocus={(e) => {

@@ -490,7 +490,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
                   <>
                     {facts && ', '}
                     in stock here:{' '}
-                    {p.qty !== undefined && p.qty.startsWith('-') ? <><span className="rt-flag">{showQty(p.qty)} (negative)</span> {unitWords(p.unit)}</> : qtyWords(p.qty ?? '0', p.unit)}
+                    {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{qtyWords(p.qty, p.unit)} (negative)</span> : qtyWords(p.qty ?? '0', p.unit)}
                     {keptWords(p.qty, p.reserved_qty) && <> ({keptWords(p.qty, p.reserved_qty)})</>}
                   </>
                 )}

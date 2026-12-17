@@ -370,6 +370,7 @@
 .receipt-paper {
   display: grid;
   gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   min-width: 0;
   max-width: 380px;
@@ -395,10 +396,20 @@
 }
 
 .receipt-head {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
+  display: flex;
+  /* On a narrow phone the number and the date drop under the shop's name, whole, rather than past the edge (review of #1208). */
+  flex-wrap: wrap;
   gap: var(--space-2);
-  align-items: start;
+  align-items: flex-start;
+}
+
+.receipt-head > div:not(.receipt-docline) {
+  flex: 1 1 10rem;
+}
+
+.receipt-docline {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 
 .receipt-logo {
@@ -417,8 +428,26 @@
     padding: var(--space-3);
   }
 
-  .receipt-lines td.num:nth-child(3) {
+  .receipt-lines td.receipt-qty {
     white-space: normal;
+  }
+}
+
+/* A phone narrower than 400px (360 and 320 wide, or large text): the items table in the small size with tighter cells, so its
+   five columns still fit beside each other (review of #1208). */
+@media (max-width: 400px) {
+  .receipt-lines {
+    font-size: var(--text-xs);
+  }
+
+  .receipt-lines th,
+  .receipt-lines td {
+    padding-inline: 2px;
+  }
+
+  .receipt-lines th {
+    letter-spacing: 0;
+    text-transform: none;
   }
 }
 

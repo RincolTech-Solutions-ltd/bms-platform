@@ -3,6 +3,7 @@ import { RetailError, type Pack, type Product, type SaleLine } from '../../../ap
 import { buildPurchase, restockLineProblem, restockTotal, withUnit as restockWithUnit, type RestockLine } from './restock';
 import { buildSaleRequest, defaultPrice, draftTotal, lineHint, newLine, withUnit, type Draft } from './sale-state';
 import { factorProblem } from './catalogue-packs';
+import { showQty } from './maths';
 import { baseCostMinor, baseQtyMilli, enteredPriceMinor, enteredQty, packPriceMinor, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, quantityIn, qtyWords, samePack, spellingsOf, standardPack, listedWord, orExistingUnit, unitWord, unitWords } from './units-state';
 
 // Units of measure (ADR-033, issue #194): the forms convert with the same rules as the server
@@ -265,6 +266,36 @@ describe('qtyWords', () => {
     expect(qtyWords('3.000', 'pc')).toBe('3 pieces');
     expect(qtyWords('-1.000', 'box')).toBe('-1 box');
     expect(qtyWords('2.500', 'metre')).toBe('2.5 metres');
+  });
+
+  // Review of #1208: only the unit word changes; the number is exactly what showQty writes, big, decimal or negative.
+  it('writes the number exactly as showQty does', () => {
+    for (const qty of ['0', '1.000', '-1.000', '-2.000', '2.500', '0.250', '1500.000', '1234567.125', '-0.500', '12', '1,500']) {
+      for (const unit of ['piece', 'Pair', 'kg', 'roll']) {
+        expect(qtyWords(qty, unit).startsWith(`${showQty(qty)} `), `${qty} ${unit}`).toBe(true);
+        expect(quantityIn(qty, unit).startsWith(`${showQty(qty)} `), `${qty} ${unit}`).toBe(true);
+      }
+      expect(qtyWords(qty, undefined)).toBe(showQty(qty));
+    }
+    // One is singular whatever its sign; every other count is plural.
+    expect(qtyWords('-1.000', 'box')).toBe('-1 box');
+    expect(qtyWords('-2.000', 'box')).toBe('-2 boxes');
+    expect(qtyWords('1500.000', 'piece')).toBe('1500 pieces');
+  });
+
+  it('never adds an s to a code it does not know or a unit already plural', () => {
+    expect(qtyWords('3.000', 'kg')).toBe('3 kilograms');
+    expect(qtyWords('3.000', 'kgs')).toBe('3 kilograms');
+    expect(qtyWords('3.000', 'kilos')).toBe('3 kilos');
+    expect(qtyWords('3.000', 'g')).toBe('3 g');
+    expect(qtyWords('3.000', 'l')).toBe('3 l');
+    expect(qtyWords('2.000', 'Pairs')).toBe('2 pairs');
+    expect(qtyWords('2.000', 'bags')).toBe('2 bags');
+    expect(qtyWords('2.000', 'glass')).toBe('2 glasses');
+    expect(qtyWords('2.000', 'bunch')).toBe('2 bunches');
+    expect(unitWords('kgs')).toBe('kilograms');
+    expect(unitWords('bags')).toBe('bags');
+    expect(unitWords('g')).toBe('g');
   });
 
   it('says the count alone when there is no unit', () => {

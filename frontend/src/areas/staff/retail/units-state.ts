@@ -201,14 +201,24 @@ export function quantityIn(qty: string, unit: string): string {
   const one = shown.replace(/^-/, '') === '1';
   const words = UNIT_WORDS[unit.trim().toLowerCase()];
   if (words) return `${shown} ${words[one ? 0 : 1]}`;
-  return `${shown} ${one ? unit : plural(unit)}`;
+  return `${shown} ${one ? unit : pluralUnit(unit)}`;
+}
+
+/**
+ * The plural of a unit the one list does not know (review of #1208): a name already plural ("kgs", "pairs", "kilos") or a
+ * short code with no vowel ("g", "l", "kgx") stays as it is, as the shop typed it; any other word takes its plural.
+ */
+function pluralUnit(unit: string): string {
+  const u = unit.trim();
+  if (/[^s]s$/i.test(u) || !/[aeiouy]/i.test(u)) return unit;
+  return plural(unit);
 }
 
 /** The unit alone in full words, for a label with no number ("Quantity (pieces)", "Stock is counted in pieces"); issue #680. */
 export function unitWords(unit: string | undefined): string {
   const words = UNIT_WORDS[(unit ?? '').trim().toLowerCase()];
   if (words) return words[1];
-  return unit?.trim() ? plural(unit) : '';
+  return unit?.trim() ? pluralUnit(unit) : '';
 }
 
 /** One of the unit in full words, for a choice or "per" ("piece", "Selling price per carton"); a short code reads as its word. */
@@ -227,7 +237,7 @@ export function qtyWords(qty: string, unit: string | undefined | null): string {
 
 /** A count in the words of a sentence: lower case, "2 cartons", "5 pieces" (one casing everywhere, review of #710). */
 function counted(milli: bigint, unit: string): string {
-  return qtyWords(qtyString(Number(milli)), unit);
+  return quantityIn(qtyString(Number(milli)), unit).toLowerCase();
 }
 
 /**
