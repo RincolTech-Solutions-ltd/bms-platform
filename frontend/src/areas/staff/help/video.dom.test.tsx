@@ -106,9 +106,11 @@ describe('the help article video block (FR-HLP-17)', () => {
     expect(Object.keys(HELP_VIDEOS).length).toBeGreaterThanOrEqual(3);
     for (const id of Object.keys(HELP_VIDEOS)) {
       expect(HELP_VIDEOS[id], id).toBeDefined();
-      // An administrator who may also invite staff sees every one of these articles (invite someone needs core.users.manage).
+      // An administrator who may also invite staff and manage branches sees every one of these articles (invite someone needs
+      // core.users.manage, name your shop needs core.branches.manage).
       const admin = mockMe('admin') as Me;
-      const { container } = show(<ArticleView articleId={id} />, { ...admin, permissions: [...(admin.permissions ?? []), 'core.users.manage'] });
+      const extra = ['core.users.manage', 'core.branches.manage'];
+      const { container } = show(<ArticleView articleId={id} />, { ...admin, permissions: [...(admin.permissions ?? []), ...extra] });
       const video = player(container);
       expect(video, id).toBeTruthy();
       const heading = container.querySelector('h1');
