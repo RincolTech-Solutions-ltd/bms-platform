@@ -1,8 +1,8 @@
 // FABRICATED: the "Demo Shop" seed of the how-to videos (issue #1098, ADR-162). Every name, item, price and phone number here is
 // invented; nothing comes from a real business. The retail mock (VITE_RETAIL_MOCK) uses it in place of its own test data when
-// VITE_RETAIL_MOCK_SEED is "demo-shop" (the shop with its items) or "new-shop" (the same shop on its first day, with no item yet),
-// which only the help video recorder (src/help/videos/record.mjs) sets. A production build never holds the mock, so it never holds
-// this file either. The names a viewer reads on the screen are plain shop names, never "demo" or "fabricated" (ADR-183): the
+// VITE_RETAIL_MOCK_SEED is "demo-shop" (the shop with its items), "new-shop" (the same shop on its first day, with no item yet) or
+// "unnamed-shop" (the business before its shop is named, ADR-182), which only the help video recorder (src/help/videos/record.mjs)
+// sets. A production build never holds the mock, so it never holds this file either. The names a viewer reads on the screen are plain shop names, never "demo" or "fabricated" (ADR-183): the
 // video shows a shop, and the code, the tests and the ADRs say it is made up.
 
 export interface DemoShopSeed {
@@ -56,7 +56,13 @@ export const DEMO_SHOP: DemoShopSeed = {
 /** The same shop on its first day: its one branch, no item and no stock yet, and only the category every new shop starts with (#1153). */
 export const NEW_SHOP: DemoShopSeed = { ...DEMO_SHOP, branches: DEMO_SHOP.branches.slice(0, 1), categories: ['General'], products: [], stock: {} };
 
-/** The seed the mock runs on: the Demo Shop or the new shop when VITE_RETAIL_MOCK_SEED asks for it, else none (the mock's own test data). */
+/**
+ * The business as activation makes it, before its shop is named (ADR-182): only its head office, still called Head Office, no item
+ * and only General. The name your shop video starts here; the Name your shop step stands in front of every retail page.
+ */
+export const UNNAMED_SHOP: DemoShopSeed = { ...NEW_SHOP, branches: [{ code: 'HQ', name: 'Head Office', is_head_office: true }] };
+
+/** The seed the mock runs on: the Demo Shop, the new shop or the unnamed shop when VITE_RETAIL_MOCK_SEED asks for it, else none. */
 export function demoShopSeed(flag: string | undefined): DemoShopSeed | undefined {
-  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : undefined;
+  return flag === 'demo-shop' ? DEMO_SHOP : flag === 'new-shop' ? NEW_SHOP : flag === 'unnamed-shop' ? UNNAMED_SHOP : undefined;
 }

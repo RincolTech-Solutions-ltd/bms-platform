@@ -1412,7 +1412,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (help videos house style, issue #1192, ADR-183):** `record.mjs` records with the DevTools screencast at device scale 2
   (824 x 1800) and Kokoro (`tts.py`), `driver.mjs` draws the caption bar, finger, rings and spotlight in the page (`tap`, `type`,
   `choose`, `show`); the nine scripts are in steps with captions; new scripts `add-an-item-quickly` and `getting-your-shop-ready`
-  on the `new-shop` seed, and `name-your-shop` pending #1191. The seed's screen names are plain (Mango Tree Shop, Main Shop, Back
+  on the `new-shop` seed, and `name-your-shop` (article `name-your-shop.md`) on the `unnamed-shop` seed, against #1191's step. The seed's screen names are plain (Mango Tree Shop, Main Shop, Back
   Store). The videos are re-recorded and published after review (`NOT_YET_RECORDED` in `videos.test.ts` lists the new ones).
 - **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
   `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the

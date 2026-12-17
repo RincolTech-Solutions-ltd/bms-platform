@@ -56,10 +56,13 @@ tool, would drift from it.
 10. **What the viewer reads is a shop, not a test.** The fabricated seed stays fabricated and says so in its code and its tests,
     but the names on the screen are plain shop names, made up so that they match no real business (Mango Tree Shop, Main Shop,
     Back Store, Bluebird Wholesalers, Amina Owner, Sam Seller), and a receipt carries the seed's shop, seller and the total in
-    words. A second seed, `new-shop`, is the same shop on its first day with no item, for the first-day videos (issue #1153). A
-    script names its seed (`seed`); the recorder starts one server for each.
-11. **A script of a screen not shipped yet** carries `pending` (why it waits) and is not recorded until it is dropped, so the weekly
-    run never fails on it. The name your shop video waits for pull request #1191 (pending ADR-182).
+    words. Two more seeds serve the first-day videos (issue #1153): `new-shop`, the same shop on its first day with its shop
+    named and no item, and `unnamed-shop`, the business as activation makes it (one branch still called Head Office, no item),
+    on which the Name your shop step (ADR-182) stands in front of Retail. A script names its seed (`seed`); the recorder starts
+    one server for each.
+11. **A script of a screen not shipped yet** carries `pending` (why it waits) and is not recorded until it is dropped, so the
+    weekly run never fails on it. The name your shop video waited this way until pull request #1191 (ADR-182) merged; it now
+    records on the `unnamed-shop` seed.
 
 ## Consequences
 

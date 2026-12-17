@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import type { Rollup } from 'vite';
 import { describe, expect, it } from 'vitest';
-import { DEMO_SHOP, NEW_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
+import { DEMO_SHOP, NEW_SHOP, UNNAMED_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
 import { files } from '../../../scripts/help-videos.mjs';
@@ -53,12 +53,15 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     for (const id of NOT_YET_RECORDED) expect(scripts, id).toContain(id);
   });
 
-  it('has the first-day videos: the first item with a new category, the first sale, and naming the shop once #1191 merges', () => {
+  it('has the first-day videos: naming the shop, the first item with a new category, and the first sale', () => {
     expect(script('add-an-item-quickly').seed).toBe('new-shop');
     expect(JSON.stringify(script('add-an-item-quickly').steps)).toMatch(/Add a category/);
     expect(script('getting-your-shop-ready').seed).toBe('new-shop');
     expect(script('getting-your-shop-ready').steps.at(-1)?.caption).toMatch(/first sale/);
-    expect(script('name-your-shop').pending).toMatch(/#1191/);
+    // Scripted against the merged step (#1191, ADR-182), on the business before its shop is named, with the common mistake.
+    expect(script('name-your-shop').pending).toBeUndefined();
+    expect(script('name-your-shop').seed).toBe('unnamed-shop');
+    expect(JSON.stringify(script('name-your-shop').steps)).toMatch(/Shop 1/);
   });
 
   it('writes every step in the house style: a short caption and the words said, never "demo" or "fabricated" (ADR-183)', () => {
@@ -186,6 +189,10 @@ describe('the Demo Shop seed is fabricated (FR-HLP-19)', () => {
     expect(NEW_SHOP.stock).toEqual({});
     expect(NEW_SHOP.categories).toEqual(['General']);
     expect(NEW_SHOP.branches).toEqual([DEMO_SHOP.branches[0]]);
+    // Before its shop is named: activation's one head office, still called Head Office (ADR-182).
+    expect(demoShopSeed('unnamed-shop')).toBe(UNNAMED_SHOP);
+    expect(UNNAMED_SHOP.branches).toEqual([{ code: 'HQ', name: 'Head Office', is_head_office: true }]);
+    expect(UNNAMED_SHOP.products).toEqual([]);
   });
 });
 

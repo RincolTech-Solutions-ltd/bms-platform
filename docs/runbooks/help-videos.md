@@ -28,7 +28,7 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   between steps, such as opening another screen with `go`, cut out of the video). Never write "demo", "fabricated", "fake" or
   "mock" in a caption or `say`: the recorder refuses it. A script may have a hidden `setup` that seeds the fabricated shop
   through the mock API (`seed`), `routes(context)` that answers a screen the retail mock does not (the staff list of invite
-  someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet), and
+  someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet) or `seed: 'unnamed-shop'` (one branch still called Head Office, before the Name your shop step), and
   `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line).
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
 - `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the
@@ -110,7 +110,7 @@ cd frontend
 VITE_DEV_TENANT=demo VITE_RETAIL_MOCK=1 VITE_RETAIL_MOCK_SEED=demo-shop VITE_RETAIL_MOCK_CAPS=units npx vite --port 5174
 ```
 
-then open http://localhost:5174 at a 412px wide window (`new-shop` in place of `demo-shop` for a first-day video), follow the steps, and fix the label or the step in the script. The
+then open http://localhost:5174 at a 412px wide window (`new-shop` or `unnamed-shop` in place of `demo-shop` for a first-day video), follow the steps, and fix the label or the step in the script. The
 mock keeps what a video saved only until the page reloads, so a script moves between screens with `go` (no reload).
 
 ## Size

@@ -66,8 +66,9 @@ const ADMIN_PERMISSIONS = [
 /** A fake signed-in user for the mock session, so the app runs without a backend. */
 export function mockMe(role: string | undefined): Me & { modules: string[] } {
   const held = role === 'sales' ? SALES_PERMISSIONS : role === 'cashier' ? CASHIER_PERMISSIONS : ADMIN_PERMISSIONS;
-  // The Demo Shop's owner may invite staff, which the invite someone video shows (issue #1098); its staff API is the video's own.
-  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage'] : held;
+  // The Demo Shop's owner may invite staff and name the shop, which the invite someone and name your shop videos show (issue
+  // #1098, ADR-182); their staff and branch APIs are the videos' own.
+  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage', 'core.branches.manage'] : held;
   const scope = role === 'sales' || role === 'cashier' ? { all_branches: false, branch_ids: [BRANCH_A, BRANCH_B] } : { all_branches: true, branch_ids: [] };
   return {
     user_id: '00000000-0000-4000-8000-0000000000f1',
