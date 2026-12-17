@@ -18,3 +18,4 @@ export declare function timeline(
   total: number,
 ): { file: string; start: number; seconds: number }[];
 export declare function problemsOf(script: { article?: string; title?: string; start?: string; steps?: { caption?: string; say?: string; run?: unknown }[] }): string[];
+export declare const BUSINESS: Record<string, string>;

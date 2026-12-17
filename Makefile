@@ -1,6 +1,6 @@
 # Developer entry points. Backend needs JDK 25 and Maven 3.9; frontend needs Node 20.19 or later;
 # both need Docker (the backend integration tests start PostgreSQL 16 with Testcontainers).
-.PHONY: dev down seed seed-lending test test-backend test-frontend lint fmt migrate build openapi document-samples help-videos help-videos-publish help-videos-fetch clean psql
+.PHONY: dev down seed seed-lending test test-backend test-frontend lint fmt migrate build openapi document-samples help-videos help-videos-publish help-videos-fetch walkthrough clean psql
 
 -include .env
 export
@@ -79,6 +79,11 @@ help-videos-publish:
 
 help-videos-fetch:
 	cd frontend && npm run help:videos:fetch
+
+## Run every video script as an end-to-end test (walkthrough suite, ADR-185): on the mock seeds, headless, no recording or voice.
+## STAGING=1 runs them against the staging demo businesses (logins in WALKTHROUGH_<TENANT>_LOGIN and _PASSWORD). VIDEOS= for some.
+walkthrough:
+	cd frontend && npm run walkthrough -- $(if $(STAGING),--staging) $(VIDEOS)
 
 ## ADR-034 quality bar item 8: render every document template with fabricated data to PDF and to a
 ## PNG per page in backend/target/document-samples, for the visual check before merging.

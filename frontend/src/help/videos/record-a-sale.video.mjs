@@ -11,6 +11,7 @@ export default {
   article: 'record-a-sale',
   title: 'How to record a sale',
   start: '/staff/retail/stock',
+  staging: 'demoshop',
   steps: [
     {
       caption: 'Tap Sell',
@@ -75,7 +76,8 @@ export default {
       caption: 'Every item on the receipt',
       say: 'The receipt lists each item the customer bought.',
       async run(d) {
-        await d.scrollTo(d.page.getByText('Sugar 1kg packet').last());
+        await d.see(d.page.getByText(/sugar 1kg packet/i).last(), 'the receipt lists the sugar');
+        await d.scrollTo(d.page.getByText(/sugar 1kg packet/i).last());
         await d.pause(1500);
       },
     },

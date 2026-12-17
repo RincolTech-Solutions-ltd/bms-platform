@@ -13,6 +13,7 @@ export default {
   title: 'How to name your shop',
   seed: 'unnamed-shop',
   start: '/staff/retail',
+  stagingSkip: 'a business before its shop is named; staging has no such business yet (slice 4)',
   async routes(context) {
     const all = [HQ];
     await context.route(/\/api\/v1\/branches(\/[^/?]+)?(\?|$)/, async (route) => {

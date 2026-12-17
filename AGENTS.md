@@ -1431,6 +1431,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `choose`, `show`); the nine scripts are in steps with captions; new scripts `add-an-item-quickly` and `getting-your-shop-ready`
   on the `new-shop` seed, and `name-your-shop` (article `name-your-shop.md`) on the `unnamed-shop` seed, against #1191's step. The seed's screen names are plain (Mango Tree Shop, Main Shop, Back
   Store). The videos are re-recorded and published after review (`NOT_YET_RECORDED` in `videos.test.ts` lists the new ones).
+- **Built (walkthrough suite slice 1, issues #1197 and #1198, ADR-185, FR-HLP-20 and FR-HLP-21):** `docs/ui/walkthrough-map.md`
+  lists every job (retail, wholesale and trade, lending, everyone) with its role, priority, article, video and seed. Every video
+  script is an end-to-end test: `walkthrough.mjs` (`npm run walkthrough`, `make walkthrough`, `--staging`) with the driver's test
+  modes, `d.see`, `d.unique` and `d.photo`; `record.mjs` exports `openContext` and `startApp`; workflow `walkthrough-e2e.yml`
+  (mock on pull requests, staging nightly, one `e2e` issue). The `clothes-shop` seed (`retail-mock-clothes-shop.ts`: baby
+  clothes, clothes, school uniforms and bedding, five items in sizes and colours through `families`, photos drawn in code by
+  `pictures.mjs`) and five scripts and articles for its daily jobs: `add-an-item-with-sizes` (with Choose a photo; staging
+  `retaildemo`), `sell-a-size-and-colour`, `buy-stock-in-sizes`, `sizes-running-out` and `count-stock-by-size`, recorded locally
+  and not yet published (`NOT_YET_RECORDED`). `record-a-sale` runs nightly on `demoshop`; the other scripts name why not yet
+  (`stagingSkip`).
 - **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
   `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the
   chapter 8 matrix; never listed by `GET /roles`, refused to people), `app_demo_reset_wipe()` (refuses any business not flagged)
@@ -2363,6 +2373,12 @@ Accepted (this list is the ADR index):
   V173): `retail_item_photos`, up to 8 per item in order, the first the main photo kept in `photo_document_id`; a family's photo
   may name a colour, which that colour's sizes show; the full-screen viewer; Sell's Search or Pictures; the WhatsApp share and
   receipts are #1199
+- ADR-185 Walkthrough scripts are the end-to-end suite: mock per pull request, staging nightly, one e2e issue (Accepted, #1197,
+  slice #1198): each video script is also a test (`walkthrough.mjs`, driver modes `mock` and `staging`, checks with `d.see`,
+  names marked by the run with `d.unique`); mock run on every pull request that touches `frontend/src`; nightly at 00:30 UTC
+  against the staging demos only (demoshop, retaildemo, tradedemo, lendingdemo) with `WALKTHROUGH_<TENANT>_LOGIN` and
+  `_PASSWORD` secrets; one open `e2e` issue, closed by a passing night; the job map `docs/ui/walkthrough-map.md`; the
+  `clothes-shop` seed
 
 Pending (cite only as "pending ADR-NNN"):
 

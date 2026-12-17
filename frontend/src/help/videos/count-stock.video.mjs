@@ -7,6 +7,9 @@ export default {
   article: 'count-stock',
   title: 'How to count stock',
   start: '/staff/retail/stock',
+  // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
+  // branch Demo Shop (DS), so this script's labels do not match there.
+  stagingSkip: 'demoshop names differ (title case, Demo Shop (DS)); slice 4',
   steps: [
     {
       caption: 'Open Count stock',
@@ -69,6 +72,7 @@ export default {
       say: 'Stock updated. The rice went down by 2 pieces, to the count.',
       async run(d) {
         await d.hide();
+        await d.see('Stock updated', 'the count is saved');
         await d.pause(1200);
       },
     },

@@ -8,6 +8,7 @@ export default {
   article: 'sell-or-buy-in-cartons',
   title: 'How to add a carton to an item and buy by the carton',
   start: '/staff/retail/catalogue/products',
+  stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
     // The Demo Shop has a carton unit.
     await d.seed(async (retail) => {

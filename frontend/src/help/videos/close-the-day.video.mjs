@@ -9,6 +9,7 @@ export default {
   article: 'close-the-day',
   title: 'How to close the day',
   start: '/staff/retail/stock',
+  stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
     // A day of made-up cash sales at the Demo Shop, so the cash book, savings and banking have figures.
     await d.seed(async (retail) => {
