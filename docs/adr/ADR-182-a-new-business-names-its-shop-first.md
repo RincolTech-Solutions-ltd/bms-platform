@@ -39,16 +39,21 @@ Options weighed:
 
 ## Decision
 
-1. **Who and when.** A business is new while it has no item (the first-day catalogue read of ADR-180; a business with no item has
+1. **Who and when.** Only a retail business is ever held: the retail module on and lending off (`retailBusiness`). Lending
+   businesses, and businesses with both, often run for good with one branch called Head Office and no item (on staging: the
+   lending pilot and four others), so retail being one module among others is not enough; a profile that lists no modules is not
+   held either. Such a business is new while it has no item (the first-day catalogue read of ADR-180; a business with no item has
    no sale, since a sale needs an item and items are switched off, never deleted) and the only branch in the person's profile is
    the head office, still called Head Office (the name activation gives it, compared without case or extra spaces). `useFirstStep`
    (`retail/first-items.tsx`) then gives `shop` to someone who may manage branches (`core.branches.manage`; the owner holds it)
    and `shop-ask` to anyone else. A head office already renamed (by this step on a one-branch plan, or by hand), or any other
    branch, ends it for good. Existing businesses with items never see it.
-2. **A guard, not a card.** The staff shell (`areas/staff/route.tsx`) draws the step in place of the page on Home, Money, Insights
-   and every page under `/staff/retail` (`shopGuarded`): Quick add, Add many, Items, Buy stock, Sell, Stock and any deep link,
-   which keeps its address and opens itself once the shop is named. Help, More, Settings (`/staff/setup`, Branches included) and
-   the other modules stay open. Someone with `shop-ask` sees one line, "Ask the owner to set up the shop first.", and nothing
+2. **A guard, not a card.** The staff shell (`areas/staff/route.tsx`) draws the step in place of the page on the two layout
+   starts (`LAYOUT_HOME`: Home, `/staff`, and Retail, `/staff/retail`) and every page under `/staff/retail` (`shopGuarded`): Quick
+   add, Add many, Items, Buy stock, Sell, Stock and any deep link, which keeps its address and opens itself once the shop is
+   named. Money, Insights, Help, More, Settings (`/staff/setup`, Branches included) and the other modules stay open. No retail
+   write is drawn outside the page: the shell's Find a screen and Help only navigate to pages, which the guard covers, and the
+   tours wait (decision 2 of ADR-180). Someone with `shop-ask` sees one line, "Ask the owner to set up the shop first.", and nothing
    else. While the step's read is on its way the page is drawn as before, so no business waits on it (ADR-180 decision 1). The
    step counts as open for ADR-180 decision 2: the set-up checklist and the self-starting tours wait.
 3. **The step: Name your shop** (`NameYourShop`, `retail/name-your-shop.tsx`). One shop box, "What is your shop called?",
@@ -64,7 +69,9 @@ Options weighed:
    for its version and sends `PATCH /api/v1/branches/{id}` with `stocks_goods` false, the Branches page's own call (ADR-041). The
    server refuses that while stock, a transfer on the road or a count is held there; the refusal leaves Head Office as it was and
    never stops the shops. A failure part way (no answer) is shown on the form, the shops already added are marked Added and are
-   not sent again.
+   not sent again. Since an add whose answer was lost may still have been made, the next Save first reads the branch list once
+   and takes an open branch with the same name (case and spaces aside) as that row's shop, the head office under that name as the
+   renamed shop, so no shop is ever made twice and a full plan never reports a made shop as not added.
 6. **With room for one branch** (the trial plan in use) the first add is refused with `plan_limit_reached`. The step then renames
    the head office into the first shop with `PATCH /api/v1/branches/{id}`: the name, the place when one is typed, and
    `sells_goods` and `stocks_goods` true, so it keeps code HQ, stays the head office and stocks and sells. If more shops were
@@ -80,7 +87,8 @@ Options weighed:
    such branches, and a rule only for this flow would need a new request field and a regenerated API schema. The server's own
    checks (the name present, at most 200 characters, a unique code, the plan limit, the stocking rules) apply as always.
 8. **The first shop becomes the branch in use** (the shell's `chooseBranch`, once the profile, read again, lists it, with its "You
-   are now in ..." toast), the guard lifts, and the page that was asked for opens, then Add your first item as in ADR-180.
+   are now in ..." toast). The guard stays up, saying "Opening your shop", until then (at most ten seconds without an answer), so
+   the page asked for never opens with Head Office in use; then the page opens, then Add your first item as in ADR-180.
 9. No change to activation, the API or the database: no migration.
 
 ## Consequences
@@ -91,7 +99,8 @@ migration.
 
 Worse: an owner whose shop really is called "Main" or "Test" must type a fuller name (such as "Main Street Hardware"). A seller
 whose profile lists only Head Office, in a business that has other shops she cannot see and no item yet, sees the ask-the-owner
-line until the first item exists. A page asked for during the first read is drawn for a moment before the step replaces it.
+line until the first item exists. A page asked for during the first read is drawn for a moment before the step replaces it. A new
+business with both lending and retail is not held and names its shops on the Branches page.
 
 Watch: the step is told by the head office's activation name, so a business whose owner renames the head office back to
 "Head Office" with no item yet is asked again. If a plan's limit is raised later, more shops are added on the Branches page.

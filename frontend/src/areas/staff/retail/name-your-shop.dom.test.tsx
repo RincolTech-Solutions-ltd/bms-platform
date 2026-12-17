@@ -109,6 +109,15 @@ describe('the Name your shop step', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('focuses the first wrong box on Save', async () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Add another shop' }));
+    type(nameBoxes()[0]!, 'Test Shop Kawempe');
+    type(nameBoxes()[1]!, 'Shop 2');
+    save();
+    await waitFor(() => expect(document.activeElement).toBe(nameBoxes()[1]));
+  });
+
   it('shows a wrong name once the box is left, before Save', async () => {
     show();
     type(nameBoxes()[0]!, 'Branch 1');
@@ -179,6 +188,48 @@ describe('a plan with room', () => {
   });
 });
 
+describe('a reply lost on the way back (review of #1191)', () => {
+  it('never makes a shop twice: the retry reads the branches and takes the one the server already made', async () => {
+    const server: AdminBranch[] = [{ ...HQ, version: 3 } as AdminBranch];
+    list.mockImplementation(() => Promise.resolve(server.map((b) => ({ ...b }))));
+    create.mockImplementation((body: Record<string, unknown>) => {
+      const shop = { id: `b-${server.length}`, name: String(body.name), is_head_office: false, status: 'active', version: 0 } as AdminBranch;
+      server.push(shop);
+      // Gulu is made on the server, but its answer never reaches the phone.
+      return body.name === 'Test Shop Gulu' ? Promise.reject(new BranchesError(NETWORK_WORDS, 0, 'network')) : Promise.resolve(shop);
+    });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Add another shop' }));
+    type(nameBoxes()[0]!, 'Test Shop Kawempe');
+    type(nameBoxes()[1]!, 'Test Shop Gulu');
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shops' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(NETWORK_WORDS);
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
+    await waitFor(() => expect(onNamed).toHaveBeenCalledWith('b-1'));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(server.filter((b) => b.name === 'Test Shop Gulu')).toHaveLength(1);
+    expect(setStocking).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a head office already renamed by a lost answer as the shop, and leaves it keeping goods', async () => {
+    let renamedOnServer = false;
+    list.mockImplementation(() => Promise.resolve([{ ...HQ, name: renamedOnServer ? 'Test Shop Kawempe' : HQ.name, version: 4 }] as AdminBranch[]));
+    create.mockImplementation(() => Promise.reject(PLAN_FULL()));
+    update.mockImplementationOnce(() => {
+      renamedOnServer = true;
+      return Promise.reject(new BranchesError(NETWORK_WORDS, 0, 'network'));
+    });
+    show();
+    type(nameBoxes()[0]!, 'Test Shop Kawempe');
+    save();
+    expect((await screen.findByRole('alert')).textContent).toContain(NETWORK_WORDS);
+    save();
+    await waitFor(() => expect(onNamed).toHaveBeenCalledWith(HQ.id));
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(setStocking).not.toHaveBeenCalled();
+  });
+});
+
 describe('a plan with room for one branch', () => {
   beforeEach(() => {
     create.mockImplementation(() => Promise.reject(PLAN_FULL()));
@@ -216,8 +267,12 @@ describe('a plan with room for one branch', () => {
     expect(nameBoxes()).toHaveLength(1);
     expect(update).toHaveBeenCalledTimes(1);
     expect(onNamed).not.toHaveBeenCalled();
+    // Two quick taps go on once.
+    fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
     fireEvent.click(screen.getByRole('button', { name: 'Go on' }));
     await waitFor(() => expect(onNamed).toHaveBeenCalledWith(HQ.id));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(onNamed).toHaveBeenCalledTimes(1);
   });
 
   it('says what went wrong when the rename is refused', async () => {

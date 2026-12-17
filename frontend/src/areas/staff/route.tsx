@@ -228,14 +228,21 @@ function StaffLayout() {
   // A new business names its shop(s) before any retail page (issue #1153 slice 3, ADR-182): the step stands in place of the page,
   // so a deep link opens on it and opens the page itself once the shop is named. Help, More and Settings stay open.
   const shopStep = first.step === 'shop' || first.step === 'shop-ask' ? first.step : null;
-  const guarded = shopStep !== null && shopGuarded(pathname);
-  // The first shop named becomes the branch in use once the profile, read again, lists it.
+  // The first shop named becomes the branch in use once the profile, read again, lists it. Until then the guard stays up, so the
+  // page asked for never opens with Head Office still in use (review of #1191).
   const [namedShop, setNamedShop] = useState<string | null>(null);
+  const guarded = (shopStep !== null || namedShop !== null) && shopGuarded(pathname);
   const namedListed = namedShop !== null && (profileNow?.branches ?? []).some((b) => b.id === namedShop);
   useEffect(() => {
-    if (!namedShop || !namedListed) return;
-    setNamedShop(null);
-    choose(namedShop);
+    if (!namedShop) return;
+    if (namedListed) {
+      choose(namedShop);
+      setNamedShop(null);
+      return;
+    }
+    // A profile that does not list the shop in time (no answer) never holds the page back.
+    const giveUp = window.setTimeout(() => setNamedShop(null), 10_000);
+    return () => window.clearTimeout(giveUp);
   }, [namedShop, namedListed, choose]);
   const managesSettings = (me.data?.permissions ?? []).includes('core.settings.manage');
   const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: managesSettings && !mock });
@@ -351,7 +358,13 @@ function StaffLayout() {
               {mustSetUp(profile) ? (
                 <OwnTwoStep blocking />
               ) : guarded ? (
-                shopStep === 'shop' ? <NameYourShop me={profile} onNamed={setNamedShop} /> : <ShopAskOwner />
+                namedShop !== null ? (
+                  <p role="status">Opening your shop</p>
+                ) : shopStep === 'shop' ? (
+                  <NameYourShop me={profile} onNamed={setNamedShop} />
+                ) : (
+                  <ShopAskOwner />
+                )
               ) : (
                 <Outlet />
               )}

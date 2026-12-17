@@ -7,13 +7,13 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { KIND_FLAGS } from '../branches/state';
-import { nameProblems } from './shop-names';
+import { nameProblems, normalName } from './shop-names';
 
 // A new business names its shop(s) before anything else (issue #1153 slice 3, ADR-182; the dev lead, 17 Dec 2026: "a first time
 // user really should name their shop(s) the right name"). Activation makes only Head Office, which stocks and sells; a new owner who
-// went straight to Quick add put all her stock into the office. While the business has no item and its only branch is the head
-// office still called Head Office, the staff shell draws this step in place of every retail page (`shopGuarded`); Help, More and
-// Settings stay open. Someone who may not manage branches sees one line asking the owner.
+// went straight to Quick add put all her stock into the office. While a retail business (retail on, no lending) has no item and
+// its only branch is the head office still called Head Office, the staff shell draws this step in place of Home and every retail
+// page (`shopGuarded`); Money, Insights, Help, More and Settings stay open. Someone who may not manage branches sees one line asking the owner.
 //
 // With room on the plan, each named shop is added as a Shop (sells and keeps stock, ADR-048) through the Branches page's own call,
 // then Head Office is switched to keep no goods (ADR-041; refused by the server while anything is held there, which never stops the
@@ -30,10 +30,13 @@ export const ONE_SHOP_PLAN = 'Your plan has one shop.';
 export const GO_ON = 'Go on';
 const MAX_SHOPS = 10;
 
-/** True for a page the step stands in front of: Home, Money, Insights and every retail page. Help, More and Settings stay open. */
+/**
+ * True for a page the step stands in front of: the retail business's Home (the office layout's start) and every retail page (the
+ * phone layout's start and all under it). Money, Insights, Help, More, Settings and every other module stay open.
+ */
 export function shopGuarded(pathname: string): boolean {
   const p = pathname.replace(/\/+$/, '');
-  return p === '/staff' || p === '/staff/money' || p === '/staff/insights' || p === '/staff/retail' || p.startsWith('/staff/retail/');
+  return p === '/staff' || p === '/staff/retail' || p.startsWith('/staff/retail/');
 }
 
 /** What a seller sees on a retail page until the owner has named the shop. */
@@ -57,6 +60,8 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
   const [rows, setRows] = useState<Row[]>([{ key: 0, name: '', location: '' }]);
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A second tap before the first's render lands is ignored too.
+  const working = useRef(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   // Once the plan's limit is met: the line that says so, and the shop to go on with.
   const [full, setFull] = useState<{ words: string; first: string } | null>(null);
@@ -86,7 +91,16 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (full) {
-      await finish(full.first);
+      if (working.current) return;
+      working.current = true;
+      // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" once the shell lists it
+      setBusy(true);
+      try {
+        await finish(full.first);
+      } finally {
+        working.current = false;
+        setBusy(false);
+      }
       return;
     }
     setSent(true);
@@ -95,7 +109,9 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
       setTimeout(() => form.current && focusFirstMissing(form.current));
       return;
     }
-    if (busy) return;
+    if (working.current) return;
+    working.current = true;
+    const retry = refusal !== null;
     // toast-exempt: said elsewhere: the branch switch says "You are now in <shop>" and the step gives way to the first item
     setBusy(true);
     setRefusal(null);
@@ -106,6 +122,18 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     let renamed = false;
     let limit = false;
     try {
+      // After a failure the server may have made a shop whose answer never came back (review of #1191): an open branch that
+      // already has a row's name is that row's shop, never made twice. The head office under that name is the renamed shop.
+      if (retry) {
+        const openBranches = (await branches.list()).filter((b) => b.status !== 'inactive');
+        for (const row of now) {
+          if (row.added) continue;
+          const same = openBranches.find((b) => normalName(b.name) === normalName(row.name));
+          if (!same?.id) continue;
+          row.added = same.id;
+          if (same.id === office?.id) renamed = true;
+        }
+      }
       for (const row of now) {
         if (row.added) continue;
         const name = row.name.trim().replace(/\s+/g, ' ');
@@ -116,7 +144,7 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
           if (!(err instanceof BranchesError && err.code === 'plan_limit_reached')) throw err;
           limit = true;
           // No room for a second branch and no shop made yet: the head office becomes the first shop.
-          if (!now.some((r) => r.added)) {
+          if (!now.some((r) => r.added) && !renamed) {
             const fresh = await freshOffice();
             if (!fresh) throw err;
             const shop: AdminBranch = await branches.update(fresh, { name, ...(location ? { location } : {}), ...KIND_FLAGS.shop });
@@ -129,6 +157,7 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     } catch (err) {
       setRows(now);
       setRefusal(err instanceof Error ? err.message : 'Could not add the shop.');
+      working.current = false;
       setBusy(false);
       return;
     }
@@ -142,21 +171,25 @@ export function NameYourShop({ me, onNamed }: { me: Me; onNamed: (branchId: stri
     }
     const first = now.find((r) => r.added)?.added;
     const left = now.filter((r) => !r.added);
-    setBusy(false);
-    if (!first) return;
-    if (limit && left.length > 0) {
-      const names = left.map((r) => r.name.trim()).join(', ');
-      setRows(now.filter((r) => r.added));
-      setFull({
-        first,
-        words: renamed
-          ? `${ONE_SHOP_PLAN} ${now[0]?.name.trim()} is your shop. Not added: ${names}.`
-          : `Your plan has no room for more shops. Not added: ${names}.`,
-      });
-      return;
+    try {
+      if (!first) return;
+      if (limit && left.length > 0) {
+        const names = left.map((r) => r.name.trim()).join(', ');
+        setRows(now.filter((r) => r.added));
+        setFull({
+          first,
+          words: renamed
+            ? `${ONE_SHOP_PLAN} ${now.find((r) => r.added)?.name.trim()} is your shop. Not added: ${names}.`
+            : `Your plan has no room for more shops. Not added: ${names}.`,
+        });
+        return;
+      }
+      setRows(now);
+      await finish(first);
+    } finally {
+      working.current = false;
+      setBusy(false);
     }
-    setRows(now);
-    await finish(first);
   }
 
   const open = rows.filter((r) => !r.added);

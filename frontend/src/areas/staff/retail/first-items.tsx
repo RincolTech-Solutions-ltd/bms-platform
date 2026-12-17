@@ -39,6 +39,13 @@ export function onlyUnnamedHeadOffice(me: Me): boolean {
   return list.length > 0 && list.every((b) => b.is_head_office === true && isActivationName(b.name));
 }
 
+/**
+ * True for a business whose work is the shop: the retail module on and no lending (review of #1191). A lending business, or one with
+ * both, is never held by the step, whatever its branches and catalogue: such businesses run with one branch called Head Office and
+ * no item. An older profile that does not list the modules is not held either.
+ */
+export const retailBusiness = (me: Me): boolean => (me.modules ?? []).includes('retail') && !(me.modules ?? []).includes('lending');
+
 /** True for someone who names the shops: whoever may manage branches (the owner holds it). */
 export const namesShops = (me: Me): boolean => holds(me, 'core.branches.manage');
 
@@ -93,7 +100,7 @@ export function useFirstStep(me: Me | undefined): { step: FirstStep; pending: bo
     if (sales.data === true) rememberSold(me?.user_id);
   }, [sales.data, me?.user_id]);
   // A business with no item has no sale either: a sale needs an item, and items are switched off, never deleted.
-  const shopStep: FirstStep = me !== undefined && onlyUnnamedHeadOffice(me) ? (namesShops(me) ? 'shop' : 'shop-ask') : null;
+  const shopStep: FirstStep = me !== undefined && retailBusiness(me) && onlyUnnamedHeadOffice(me) ? (namesShops(me) ? 'shop' : 'shop-ask') : null;
   const step: FirstStep = noItems ? (shopStep ?? 'item') : asksSale && sales.data === false ? 'sale' : null;
   // Waiting for the network (offline, the read paused) is no answer to wait for either.
   const pending = (reads && items.isPending && items.fetchStatus === 'fetching') || (asksSale && sales.isPending && sales.fetchStatus === 'fetching');

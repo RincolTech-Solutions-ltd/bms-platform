@@ -375,8 +375,8 @@ Found with a real new trial owner on her phone on 17 Dec 2026 (ADR-181):
 Activation makes only Head Office, which stocks and sells, so a new owner's first items went into the office (ADR-182). The dev
 lead, 17 Dec 2026: a first time user must name her shop(s) the right name.
 
-1. Every retail page (Home, Money, Insights, everything under Retail, deep links too) opens on Name your shop while the business
-   has no item and only its head office still called Head Office. Help, More and Settings stay open. A seller sees one line,
+1. Home and every retail page (everything under Retail, deep links too) open on Name your shop while a retail business (no
+   lending) has no item and only its head office still called Head Office. Money, Insights, Help, More and Settings stay open. A seller sees one line,
    Ask the owner to set up the shop first.
 2. The step: one shop box started on the business name, Where is it? (optional, Helps tell your shops apart.), Add another shop
    as a plain button and one primary, Save my shop. Placeholder names (Shop 1, Main, HQ, Head Office, Test and the like), names

@@ -30,6 +30,8 @@ const ITEM = { id: 'p1', code: 'TST-0001', description: 'Test item 01', sell_min
 
 let me: Me = owner;
 let products: unknown[] = [];
+// A plan with room for one branch: the add is refused, as the server does.
+let planFull = false;
 
 function start(entry: string) {
   setAccessToken('fabricated-access-token');
@@ -44,6 +46,7 @@ function start(entry: string) {
   }) as never);
   vi.spyOn(api, 'POST').mockImplementation(((path: string, init: { body: Record<string, unknown> }) => {
     if (path !== '/api/v1/branches') return new Promise(() => undefined);
+    if (planFull) return Promise.resolve({ error: { code: 'plan_limit_reached', detail: 'No room.' }, response: new Response(null, { status: 422 }) });
     const shop = { id: '00000000-0000-4000-8000-0000000000b1', code: 'TESTSH', name: String(init.body.name), is_head_office: false, stocks_goods: true, sells_goods: true, version: 0 };
     me = { ...me, branches: [...(me.branches ?? []), shop] };
     return Promise.resolve({ data: shop, response: new Response(null, { status: 201 }) });
@@ -68,6 +71,7 @@ beforeEach(() => {
   window.localStorage.clear();
   me = owner;
   products = [];
+  planFull = false;
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('ok')));
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   onlineManager.setOnline(true);
@@ -88,6 +92,8 @@ describe('a new business names its shop before any retail page', () => {
     ['a deep link to Buy stock', '/staff/retail/restock?product=p9'],
     ['Items', '/staff/retail/catalogue/products'],
     ['Add many', '/staff/retail/catalogue/import'],
+    ['Home', '/staff'],
+    ['Retail', '/staff/retail'],
   ])('opens %s on the step, at the same address', async (_, entry) => {
     const router = start(entry);
     expect(await screen.findByRole('heading', { name: 'Name your shop' }, { timeout: 5000 })).toBeTruthy();
@@ -135,5 +141,50 @@ describe('a new business names its shop before any retail page', () => {
     expect(api.POST).toHaveBeenCalledWith('/api/v1/branches', expect.objectContaining({ body: expect.objectContaining({ name: 'Test Shop Kawempe' }) }));
     // The new shop is the branch in use: the bar names it.
     await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+  }, 20_000);
+
+  it('on a plan with room for one branch, renames Head Office into the shop and opens the page asked for in it', async () => {
+    planFull = true;
+    const router = start('/staff/retail/sale');
+    const box = (await screen.findByRole('textbox', { name: /What is your shop called\?/ }, { timeout: 5000 })) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: 'Test Shop Kawempe' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Where is it?' }), { target: { value: 'Test Market' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my shop' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull(), { timeout: 5000 });
+    expect(router.state.location.pathname).toBe('/staff/retail/sale');
+    expect(api.PATCH).toHaveBeenCalledWith(
+      '/api/v1/branches/{branch_id}',
+      expect.objectContaining({ body: { name: 'Test Shop Kawempe', location: 'Test Market', sells_goods: true, stocks_goods: true } }),
+    );
+    await waitFor(() => expect(screen.getByTestId('shop-here').textContent).toContain('Test Shop Kawempe'), { timeout: 5000 });
+  }, 20_000);
+});
+
+describe('businesses the step never holds (review of #1191)', () => {
+  const unguarded = async (entry: string) => {
+    start(entry);
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/me'), { timeout: 5000 });
+    await settle();
+    await settle();
+    expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull();
+    expect(screen.queryByTestId('shop-ask-owner')).toBeNull();
+  };
+
+  it.each(['/staff', '/staff/money', '/staff/insights'])('a lending business with one Head Office and no item: %s is never held', async (entry) => {
+    me = { ...owner, modules: ['lending'], permissions: [...(owner.permissions ?? []), 'lending.members.read'] };
+    await unguarded(entry);
+  }, 20_000);
+
+  it.each(['/staff', '/staff/retail', '/staff/retail/quick-add'])('a business with lending and retail, one Head Office and no item: %s is never held', async (entry) => {
+    me = { ...owner, modules: ['lending', 'retail'] };
+    await unguarded(entry);
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/retail/products', expect.anything());
+  }, 20_000);
+
+  it.each(['/staff/money', '/staff/insights'])('a new retail business keeps %s open', async (entry) => {
+    start(entry);
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/retail/products', expect.anything()), { timeout: 5000 });
+    await settle();
+    expect(screen.queryByRole('heading', { name: 'Name your shop' })).toBeNull();
   }, 20_000);
 });
