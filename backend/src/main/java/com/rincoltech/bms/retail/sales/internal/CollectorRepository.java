@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -62,6 +63,14 @@ class CollectorRepository {
                 .query((rs, n) ->
                         new Customer(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("contact")))
                 .optional();
+    }
+
+    /** The buyer's credit sales still owing now, in every shop: what a promise made now is a promise to pay. */
+    List<UUID> owedSaleIds(UUID customerId) {
+        return jdbc.sql("SELECT s.id FROM retail_sales s" + OPEN + " AND s.customer_id = ? ORDER BY s.id")
+                .param(customerId)
+                .query(UUID.class)
+                .list();
     }
 
     /** Serialises the writes for one buyer (a reminder's three-day gap, the one live promise) to the transaction's end. */
@@ -171,9 +180,10 @@ class CollectorRepository {
 
     /**
      * Each buyer's live promise with what was paid toward it: payments on the buyer's completed credit sales only (a cash or
-     * mobile money purchase pays nothing toward a debt) that were already owed when the promise was made (a sale dated before
-     * its day, or that day and made before it; an edited sale keeps its date, so it still counts, while a down payment on a
-     * new credit sale never does), in any shop, recorded at or after the promise and dated from the
+     * mobile money purchase pays nothing toward a debt) that were already owed when the promise was made: the sales listed
+     * on it ({@code owed_sale_ids}) and any sale that replaced one by Edit a sale (the {@code replaces_sale_id} chain), so an
+     * edited sale still counts while a down payment on a new credit sale never does, and no sale's own time stamp is compared.
+     * A credit sale with a payment cannot be edited, so no payment is ever carried into a replacement. In any shop, recorded at or after the promise and dated from the
      * promise's own business day ({@code made_on}) to its day, so a payment carried over from an earlier day (an edited sale
      * keeps its payments' dates) never counts; an opening balance's payment never counts, nor a payment on account that was
      * reversed.
@@ -194,8 +204,15 @@ class CollectorRepository {
                                          ON ap.tenant_id = al.tenant_id AND ap.id = al.receipt_id
                                  WHERE p.tenant_id = pr.tenant_id AND s.customer_id = pr.customer_id
                                    AND s.payment_method = 'credit' AND s.status = 'completed' AND NOT p.historical
-                                   AND (s.sale_date < pr.made_on
-                                        OR (s.sale_date = pr.made_on AND s.created_at < pr.created_at))
+                                   AND s.id IN (
+                                       WITH RECURSIVE chain (id) AS (
+                                           SELECT o.id FROM retail_sales o
+                                            WHERE o.tenant_id = pr.tenant_id AND o.id = ANY (pr.owed_sale_ids)
+                                           UNION
+                                           SELECT r.id FROM retail_sales r
+                                             JOIN chain c ON r.replaces_sale_id = c.id
+                                            WHERE r.tenant_id = pr.tenant_id)
+                                       SELECT id FROM chain)
                                    AND p.created_at >= pr.created_at AND p.paid_on <= pr.promised_on
                                    AND p.paid_on >= pr.made_on
                                    AND (ap.id IS NULL OR ap.status <> 'reversed')) AS paid
@@ -263,11 +280,12 @@ class CollectorRepository {
             String currency,
             UUID by,
             LocalDate madeOn,
+            List<UUID> owedSaleIds,
             Instant at) {
         jdbc.sql("""
             INSERT INTO retail_credit_promises (id, tenant_id, customer_id, promised_on, amount_minor, currency,
-                                                created_by, made_on, created_at)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?)
+                                                created_by, made_on, owed_sale_ids, created_at)
+            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?::uuid[], ?)
             """)
                 .params(
                         id,
@@ -277,8 +295,14 @@ class CollectorRepository {
                         currency,
                         by,
                         Date.valueOf(madeOn),
+                        uuidArray(owedSaleIds),
                         Timestamp.from(at))
                 .update();
+    }
+
+    /** A PostgreSQL array literal of ids, for a {@code ?::uuid[]} parameter. */
+    static String uuidArray(List<UUID> ids) {
+        return ids.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));
     }
 
     /** Cancels the buyer's promise {@code id} while it is live; returns the rows changed (0 or 1). */

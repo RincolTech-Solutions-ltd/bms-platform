@@ -1559,7 +1559,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (the credit collector, first slice, issue #1151, ADR-179, FR-RET-126, migration `V172`):** no new permission. In
   `retail.sales`: `CollectorRules` (pure: who first, the amount owed times the days since the oldest unpaid credit sale; a yes
   holds for the number whose digits hash the same; at most one reminder in three days, 08:00 to 20:00 business time; a
-  promise kept once the payments on credit sales recorded after it and dated from its `made_on` to its day reach it, else
+  promise kept once the payments recorded after it and dated from its `made_on` to its day, on the credit sales owed
+  when it was made (`owed_sale_ids`) or their Edit a sale replacements, reach it, else
   waiting, due today or broken; the reminder's words from the books, ending with how to stop), `CollectorRepository` (every statement also filters on the bound
   tenant), `CollectorService`, `CollectorController` and `CollectorErasure` (deletes the yes rows with the business). Routes
   under `/retail/credit-collector`, all `retail.credit.manage`: the list, `/{id}/draft` (409 `reminder_blocked` with `reason`),

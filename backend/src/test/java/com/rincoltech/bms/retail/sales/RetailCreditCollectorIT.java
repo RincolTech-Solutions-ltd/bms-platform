@@ -403,6 +403,74 @@ class RetailCreditCollectorIT extends IntegrationTest {
         assertThat(p.get("paid_minor").asLong()).isZero();
     }
 
+    /** Edit a sale (issue #1010): the quantity of its one line put right; answers the corrected sale. */
+    ResponseEntity<JsonNode> edit(UUID sale, String qty) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("reason", "Wrong quantity typed");
+        body.put("lines", List.of(Map.of("line_no", 1, "qty", qty)));
+        return api.postKeyed(
+                "/sales/" + sale + "/edit", body, OWNER, "*", UUID.randomUUID().toString());
+    }
+
+    @Test
+    void frRet126_aSaleEditedAfterThePromiseOnTheSameDayStillCountsTowardIt() {
+        UUID b = buyer("Test Buyer 09", "0700000131");
+        // 10:00 a credit sale of UGX 80,000, 11:00 a promise of 50,000, 12:00 the sale is edited to 70,000, 13:00 a
+        // payment.
+        UUID sale = creditSale(b, "80", TODAY, null);
+        time.set(NOW.plusSeconds(3_600));
+        assertThat(promise(b, TODAY.plusDays(2), 50_000).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        time.set(NOW.plusSeconds(7_200));
+        ResponseEntity<JsonNode> edited = edit(sale, "70");
+        assertThat(edited.getStatusCode().is2xxSuccessful())
+                .as("%s", edited.getBody())
+                .isTrue();
+        UUID replacement = UUID.fromString(edited.getBody().get("id").asString());
+        assertThat(replacement).isNotEqualTo(sale);
+        time.set(NOW.plusSeconds(10_800));
+        ResponseEntity<JsonNode> paid = pay(replacement, 50_000, null);
+        assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("kept");
+        assertThat(p.get("paid_minor").asLong()).isEqualTo(50_000);
+    }
+
+    @Test
+    void frRet126_aPaymentMadeBeforeThePromiseOnTheSameDayDoesNotCountAndThePaidSaleCannotBeEdited() {
+        UUID b = buyer("Test Buyer 10", "0700000141");
+        // 10:00 a credit sale and a payment of 30,000 on it, 11:00 a promise of 30,000, 12:00 an edit is tried.
+        UUID sale = creditSale(b, "80", TODAY, null);
+        assertThat(pay(sale, 30_000, null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        time.set(NOW.plusSeconds(3_600));
+        assertThat(promise(b, TODAY.plusDays(2), 30_000).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        time.set(NOW.plusSeconds(7_200));
+        // A credit sale with a payment is never edited, so no payment is ever carried into a replacement sale.
+        ResponseEntity<JsonNode> edited = edit(sale, "70");
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(edited.getBody().get("code").asString()).isEqualTo("sale_has_payments");
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("waiting");
+        assertThat(p.get("paid_minor").asLong()).isZero();
+    }
+
+    @Test
+    void frRet126_aDownPaymentOnANewCreditSaleTheSameDayAsThePromiseDoesNotKeepIt() {
+        UUID b = buyer("Test Buyer 11", "0700000151");
+        creditSale(b, "80", TODAY.minusDays(15), null);
+        assertThat(promise(b, TODAY.plusDays(3), 50_000).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // An hour later, the same day: UGX 100,000 more on credit and 50,000 of it paid at the till.
+        time.set(NOW.plusSeconds(3_600));
+        UUID fresh = creditSale(b, "100", TODAY, null);
+        assertThat(pay(fresh, 50_000, null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode p = row(b).get("promise");
+        assertThat(p.get("state").asString()).isEqualTo("waiting");
+        assertThat(p.get("paid_minor").asLong()).isZero();
+    }
+
     @Test
     void frRet126_aPromiseWhoseDayPassedUnpaidIsBrokenAndTheReminderAsksForANewDay() {
         UUID b = buyer("Test Buyer 04", "0700000081");

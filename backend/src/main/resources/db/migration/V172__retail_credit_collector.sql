@@ -8,8 +8,8 @@
 --   2. retail_credit_reminders: one row per reminder the owner sent, append-only: who sent it, when, on which channel and the
 --      balance it named. No message text and no number is stored. It is what keeps a buyer to one reminder in three days.
 --   3. retail_credit_promises: "I'll pay Friday": the day and the amount a buyer promised, and made_on, the business day it was
---      made. Kept or broken is worked out when read, from the payments recorded after the promise and dated from made_on to
---      its day, on the buyer's credit sales already owed when it was made, so it is never stale. Only the status may change,
+--      made, and the credit sales owed then. Kept or broken is worked out when read, from the payments recorded after the
+--      promise and dated from made_on to its day, on those sales or their edited replacements, so it is never stale. Only the status may change,
 --      from open to cancelled or replaced, once.
 --
 -- Expand only, safe on a populated database: three new tables, nothing on an existing table changes. Creating them with
@@ -70,9 +70,10 @@ SELECT bms_make_append_only('retail_credit_reminders');
 
 -- ---------------------------------------------------------------------------------------------
 -- retail_credit_promises (ADR-179 decision 5). A promise to pay amount_minor on promised_on, made on the business day made_on
--- (CHECK made_on <= promised_on). Only payments recorded from created_at on and dated from made_on to promised_on, on the
--- buyer's credit sales already owed when it was made, count toward it. created_at is stamped by the application's clock, as
--- sale payments are. status open is the buyer's live promise (at most one open per buyer); a new promise replaces the open
+-- (CHECK made_on <= promised_on), and owed_sale_ids, the buyer's credit sales still owing when it was made. Only payments
+-- recorded from created_at on and dated from made_on to promised_on, on one of those sales or a sale that replaced one by Edit
+-- a sale (the replaces_sale_id chain, V157), count toward it, so no sale's own time stamp is compared. created_at is stamped
+-- by the application's clock, as sale payments are. status open is the buyer's live promise (at most one open per buyer); a new promise replaces the open
 -- one, and the owner may cancel it. Only status, closed_at and closed_by change, together, once.
 -- ---------------------------------------------------------------------------------------------
 
@@ -81,6 +82,7 @@ CREATE TABLE retail_credit_promises (
     tenant_id    uuid        NOT NULL REFERENCES tenants (id),
     customer_id  uuid        NOT NULL,
     made_on      date        NOT NULL,
+    owed_sale_ids uuid[]     NOT NULL DEFAULT '{}',
     promised_on  date        NOT NULL,
     amount_minor bigint      NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 10000000000000),
     currency     char(3)     NOT NULL REFERENCES currencies (code),
@@ -109,11 +111,11 @@ BEGIN
         RETURN NEW;
     END IF;
     IF OLD.status <> 'open' OR NEW.status = 'open'
-       OR (NEW.id, NEW.tenant_id, NEW.customer_id, NEW.made_on, NEW.promised_on, NEW.amount_minor, NEW.currency, NEW.created_by,
-           NEW.created_at)
+       OR (NEW.id, NEW.tenant_id, NEW.customer_id, NEW.made_on, NEW.owed_sale_ids, NEW.promised_on, NEW.amount_minor,
+           NEW.currency, NEW.created_by, NEW.created_at)
           IS DISTINCT FROM
-          (OLD.id, OLD.tenant_id, OLD.customer_id, OLD.made_on, OLD.promised_on, OLD.amount_minor, OLD.currency, OLD.created_by,
-           OLD.created_at)
+          (OLD.id, OLD.tenant_id, OLD.customer_id, OLD.made_on, OLD.owed_sale_ids, OLD.promised_on, OLD.amount_minor,
+           OLD.currency, OLD.created_by, OLD.created_at)
     THEN
         RAISE EXCEPTION 'retail_credit_promises: a promise can only be closed, once'
             USING ERRCODE = 'insufficient_privilege';

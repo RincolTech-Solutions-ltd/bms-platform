@@ -340,6 +340,7 @@ class CollectorService {
                 tenant.profile().currency(),
                 by,
                 today,
+                repo.owedSaleIds(customerId),
                 clock.now());
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("customer_id", customerId);
