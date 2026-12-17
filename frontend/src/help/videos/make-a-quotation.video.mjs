@@ -74,21 +74,26 @@ export default {
     },
     {
       caption: 'Tap Make the sale',
-      say: 'Tap Make the sale. The sale is on Kato\'s account, with its numbered invoice.',
+      say: 'Tap Make the sale. The quotation stays here, marked Made into sale, with the sale on Kato\'s account and its numbered invoice.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Make the sale' }));
-        await d.see(d.page.getByText('No quotations here').first(), 'the quotation has left the open ones');
+        // Issue #1217: the card stays in the list it was in, with the sale and its invoice.
+        const made = d.page.getByTestId('made-into-sale').first();
+        await d.see(made, 'the quotation stays, marked Made into sale');
+        await d.see(made.getByRole('button', { name: /^Open invoice / }), 'the invoice opens from it');
+        await d.scrollTo(made);
+        await d.show(made);
       },
     },
     {
       caption: 'Find it under Made into a sale',
-      say: 'The quotation leaves the open ones. Under Show, choose Made into a sale to find it, with the number of the sale it made.',
+      say: 'Later, under Show, choose Made into a sale to find it again, with the sale it made.',
       async run(d) {
         await d.choose(d.page.getByLabel('Show', { exact: true }), 'Made into a sale');
         const done = d.page.locator('main').getByText(/^QT-MD-/).first();
         await d.see(done, 'the quotation shows under Made into a sale');
         await d.scrollTo(done);
-        await d.show(d.page.locator('main').getByText(/^Sale S-/).first());
+        await d.show(d.page.locator('main').getByText(/^Made into sale /).first());
       },
     },
   ],

@@ -10,10 +10,11 @@ import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
-import { DOCUMENTS, DOCUMENT_ISSUE, UNITS, capabilityOn, holdsAt } from './permissions';
-import { draftTotal, newLine, withUnit } from './sale-state';
+import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
+import { pricedLines } from './price-state';
+import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withUnit, type Pricing } from './sale-state';
 import { qtyWords } from './units-state';
-import { SaleLineCard } from './sale';
+import { SaleLineCard, useSettled } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -184,15 +185,43 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
   );
 }
 
-/** The form that makes a quotation: buyer, last day, notes and lines. One key per draft, kept with it until saved. */
+/**
+ * The form that makes a quotation: buyer, last day, notes and lines. One key per draft, kept with it until saved. Issue #1216:
+ * with price lists on and a customer from the list, the lines are priced by the server's {@code /prices/resolve}, the call
+ * Record a sale makes and the rules the saved quotation is priced by, so the price shown while drafting is the price saved.
+ * Without a customer no list applies, and the item's own price for the chosen unit is the server's price too.
+ */
 export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved: (q: Quotation) => void }) {
   const { me } = useStaff();
   const today = businessToday();
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<QuotationDraft>(`quotation:${me.user_id ?? ''}:${branchId}`, blankQuotation(branchId, today));
   const unitsOn = capabilityOn(me, 'retail', UNITS);
+  const reasonsAsked = useChangeReasons();
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers() });
+  // The price check answers whoever may sell or quote at the branch (review of #1225). With neither, no figure is shown that
+  // the server would not save: the lines are priced from the customer's list when the quotation is saved.
+  const listCustomer = capabilityOn(me, 'retail', PRICE_LISTS) && draft.customerId !== '';
+  const canCheck = holdsAt(me, SALE_CREATE, branchId) || holdsAt(me, DOCUMENT_ISSUE, branchId);
+  const pricesOn = listCustomer && canCheck;
+  const unpriced = listCustomer && !canCheck;
+  const asked = pricesOn ? JSON.stringify(resolveRequestOf(draft)) : 'null';
+  const settled = useSettled(asked);
+  const resolution = useQuery({
+    queryKey: ['retail', 'prices', settled],
+    queryFn: () => retail.resolvePrices(JSON.parse(settled)),
+    enabled: settled !== 'null',
+    retry: false,
+  });
+  const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
+  const resolved = pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
+  const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
+  const shown: QuotationDraft = { ...draft, lines: pricedLines(draft.lines, resolved) };
+  // The server's own line totals while it has priced the lines, so the total shown is the one it saves to the shilling.
+  const total = resolved
+    ? shown.lines.reduce((sum, l, i) => sum + (l.typed ? (lineFigures(l)?.totalMinor ?? 0) : (resolved[i]?.line_total_minor ?? 0)), 0)
+    : draftTotal(shown.lines);
   const save = useMutation({
-    mutationFn: () => retail.createQuotation(buildQuotationRequest(draft), key),
+    mutationFn: () => retail.createQuotation(buildQuotationRequest(shown, pricing), key),
     onSuccess: (q) => {
       finish();
       onSaved(q);
@@ -200,9 +229,9 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
     meta: { success: (saved: { number?: string }) => (saved?.number ? `Quotation ${saved.number} saved` : 'Quotation saved') },
   });
   const update = (patch: Partial<QuotationDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const setLine = (i: number, patch: { qty?: string; price?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
+  const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
   const add = (p: Product) => setDraft((d) => (d.lines.some((l) => l.product.id === p.id) ? d : { ...d, lines: [...d.lines, newLine(p)] }));
-  const problem = quotationProblem(draft, today);
+  const problem = quotationProblem(shown, today, pricing, reasonsAsked);
   return (
     <form
       onSubmit={(e) => {
@@ -213,7 +242,10 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       <fieldset data-tour="quotation-buyer">
         <legend>Who is it for?</legend>
         <CustomerPicker id="quote-customer" label="Customer from the list" placeholder="Not on the list: type their name" customers={customers}
-          value={draft.customerId} onChange={(customerId) => update({ customerId, buyerName: '', buyerContact: '' })} quietWhenEmpty />
+          value={draft.customerId}
+          // Issue #1216: another customer reprices every line from their list, a price typed for the last one included.
+          onChange={(customerId) => setDraft((d) => ({ ...d, customerId, buyerName: '', buyerContact: '', lines: d.lines.map((l) => ({ ...l, price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: undefined })) }))}
+          quietWhenEmpty />
         {draft.customerId === '' && (
           <>
             <label htmlFor="quote-name">Buyer name</label>
@@ -233,21 +265,36 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       </div>
       <h2>Items</h2>
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Type an item above and tap it in the list.</EmptyState>}
-      {draft.lines.map((l, i) => (
+      {pricesOn && resolution.data?.price_list && !checking && (
+        <p className="hint" data-testid="price-list-in-force">
+          Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
+        </p>
+      )}
+      {pricesOn && resolution.error && !checking && (
+        <>
+          <Problem error={resolution.error} />
+          <button type="button" className="btn-sm" onClick={() => void resolution.refetch()}>Check the prices again</button>
+        </>
+      )}
+      {shown.lines.map((l, i) => (
         <SaleLineCard
           key={`${l.product.id}-${i}`}
           line={l}
           index={i}
           unitsOn={unitsOn}
+          price={pricesOn ? { resolved: resolved?.[i], listName: resolution.data?.price_list, canOverride: holdsAt(me, PRICE_OVERRIDE, branchId) } : unpriced ? { canOverride: false } : undefined}
+          unpriced={unpriced}
           onQty={(v) => setLine(i, { qty: v })}
-          onPrice={(v) => setLine(i, { price: v })}
+          onPrice={(v) => setLine(i, { price: v, typed: true })}
+          onReason={pricesOn ? (v) => setLine(i, { reason: v }) : undefined}
+          onReset={pricesOn ? () => setLine(i, { typed: false, reason: '' }) : undefined}
           onUnit={(unitId) => setDraft((d) => ({ ...d, lines: d.lines.map((x, n) => (n === i ? withUnit(x, unitId) : x)) }))}
           onRemove={() => setDraft((d) => ({ ...d, lines: d.lines.filter((_, n) => n !== i) }))}
         />
       ))}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
-      <p className="rt-total" aria-live="polite">Total {money(draftTotal(draft.lines))}</p>
+      <p className="rt-total" aria-live="polite" data-testid="quote-total">{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />

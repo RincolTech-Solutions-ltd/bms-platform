@@ -1,6 +1,7 @@
 import { daysBefore, type ConvertRequest, type DocumentType, type QuotationRequest, type RetailDocument, type SalePayment } from '../../../api/retail';
 import { qtyString } from './maths';
-import { defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
+import { hasNoPrice, isOverride, reasonOk } from './price-state';
+import { defaultPrice, lineFigures, lineHint, type DraftLine, type Pricing } from './sale-state';
 import { chosenPack } from './units-state';
 
 // The pure logic of the optional documents screens (documents capability, ADR-033, issue #197): the words for a
@@ -64,8 +65,11 @@ export function blankQuotation(branchId: string, today: string): QuotationDraft 
   return { branchId, customerId: '', buyerName: '', buyerContact: '', validUntil: daysBefore(today, -QUOTATION_DAYS), notes: '', lines: [] };
 }
 
-/** What stops the quotation being saved, in plain words, or null. Stock is not checked: a quotation reserves nothing. */
-export function quotationProblem(draft: QuotationDraft, today: string): string | null {
+/**
+ * What stops the quotation being saved, in plain words, or null. Stock is not checked: a quotation reserves nothing. With
+ * {@code pricing} (price lists on and a customer chosen, issue #1216) the lines wait for the server's prices, as a sale's do.
+ */
+export function quotationProblem(draft: QuotationDraft, today: string, pricing?: Pricing, reasonsAsked = true): string | null {
   if (draft.customerId === '' && draft.buyerName.trim() === '') return 'Choose the buyer from the list, or type their name.';
   if (draft.validUntil === '') return 'Enter the last day the prices are offered.';
   if (draft.validUntil < today) return 'The last day cannot be before today.';
@@ -73,26 +77,39 @@ export function quotationProblem(draft: QuotationDraft, today: string): string |
   if (draft.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
   // A pack that does not convert exactly is the only line hint a quotation shares with a sale.
   if (draft.lines.some((l) => (lineHint(l) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
+  if (pricing) {
+    if (pricing.checking) return 'Checking the prices.';
+    if (!pricing.resolved) return 'The prices could not be checked. Try again.';
+    if (pricing.resolved.some(hasNoPrice)) return 'A price list has no price for an item marked above.';
+    if (reasonsAsked && draft.lines.some((l, i) => isOverride(l, pricing.resolved?.[i]) && !reasonOk(l.reason))) return 'Give a reason for each changed price.';
+  }
   return null;
 }
 
-/** The request a quotation form sends: only a price that differs from the one a sale would take is sent. */
-export function buildQuotationRequest(draft: QuotationDraft): QuotationRequest {
+/**
+ * The request a quotation form sends: only a price that differs from the one a sale would take is sent. With {@code pricing}
+ * that is the server's resolved price (issue #1216): a line the person did not type sends no price and is saved at exactly
+ * the price shown, and a typed one that differs is a changed price with its reason, as on a sale.
+ */
+export function buildQuotationRequest(draft: QuotationDraft, pricing?: Pricing): QuotationRequest {
   return {
     branch_id: draft.branchId,
     ...(draft.customerId ? { customer_id: draft.customerId } : { buyer_name: draft.buyerName.trim() }),
     ...(!draft.customerId && draft.buyerContact.trim() ? { buyer_contact: draft.buyerContact.trim() } : {}),
     valid_until: draft.validUntil,
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
-    lines: draft.lines.map((l) => {
+    lines: draft.lines.map((l, i) => {
       const f = lineFigures(l);
       if (!f) throw new Error('invalid line');
       const pack = chosenPack(l.product, l.unitId);
+      const resolved = pricing?.resolved?.[i];
+      const changed = pricing ? isOverride(l, resolved) : f.priceMinor !== defaultPrice(l.product, pack?.unit_id);
       return {
         product_id: l.product.id ?? '',
         qty: qtyString(f.qtyMilli),
         ...(pack ? { unit_id: pack.unit_id } : {}),
-        ...(f.priceMinor !== defaultPrice(l.product, pack?.unit_id) ? { unit_price_minor: f.priceMinor } : {}),
+        ...(changed ? { unit_price_minor: f.priceMinor } : {}),
+        ...(changed && pricing && l.reason?.trim() ? { price_override_reason: l.reason.trim() } : {}),
       };
     }),
   };
