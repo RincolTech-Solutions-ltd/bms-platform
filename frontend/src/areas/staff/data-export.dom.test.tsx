@@ -15,6 +15,7 @@ const status = {
   last_export_at: '2026-10-05T03:10:00Z',
   last_emailed_at: null as string | null,
   latest: null as Record<string, unknown> | null,
+  last_weekly: null as Record<string, unknown> | null,
 };
 const client = {
   GET: vi.fn(async () => ({ data: { ...status }, response: new Response(null, { status: 200 }) })),
@@ -34,7 +35,7 @@ vi.mock('../../api/client', async (original) => ({
   api: new Proxy({}, { get: (_t, name: string) => (client as Record<string, unknown>)[name] }),
 }));
 
-const { DataExportCard, exportWording, when } = await import('./data-export');
+const { DataExportCard, exportWording, weeklyResultText, when } = await import('./data-export');
 
 function show() {
   const queryClient = new QueryClient({ mutationCache: doneToasts(), defaultOptions: { queries: { retry: false } } });
@@ -52,6 +53,7 @@ afterEach(() => {
   status.weekly_email = true;
   status.owner = true;
   status.latest = null;
+  status.last_weekly = null;
 });
 
 describe('the Download my data card', () => {
@@ -101,6 +103,52 @@ describe('the Download my data card', () => {
     await waitFor(() => expect(client.PUT).toHaveBeenCalledWith('/api/v1/data-export/settings', { body: { weekly_email: false } }));
     expect(await screen.findByText('Weekly email off')).toBeTruthy();
     expect(screen.queryByText('The weekly email is off.')).toBeNull();
+  });
+});
+
+describe('the last weekly copy (ADR-187)', () => {
+  it('says when the last weekly copy was sent', async () => {
+    // 23:40 UTC on 13 December is 02:40 on 14 December in Kampala.
+    status.last_weekly = { week_of: '2026-12-14', status: 'emailed', reason: null, attached: true, finished_at: '2026-12-13T23:40:55Z' };
+    show();
+    const line = await screen.findByTestId('data-export-last-weekly');
+    expect(line.textContent).toBe('Last weekly copy: sent 14 Dec.');
+  });
+
+  it('says why the last weekly copy was not sent, in plain words, and where to get one', async () => {
+    status.last_weekly = {
+      week_of: '2026-12-14',
+      status: 'failed',
+      reason: 'not_on_staging_allowlist',
+      attached: null,
+      finished_at: '2026-12-13T23:40:55Z',
+    };
+    show();
+    const line = await screen.findByTestId('data-export-last-weekly');
+    expect(line.textContent).toBe(
+      'Last weekly copy: not sent 14 Dec: this test server only emails the addresses on its list. Use Download my data below to get a copy.',
+    );
+    expect(line.textContent).not.toContain('not_on_staging_allowlist');
+  });
+
+  it('says never before the first week ends', async () => {
+    show();
+    expect((await screen.findByTestId('data-export-last-weekly')).textContent).toBe('Last weekly copy: never.');
+  });
+
+  it('turns each reason code into words, with a fallback for codes it does not know', () => {
+    const failed = (reason: string) =>
+      weeklyResultText({ week_of: '2026-12-14', status: 'failed', reason, attached: null, finished_at: null }, 'Africa/Kampala');
+    expect(failed('smtp_timeout')).toBe('not sent: the email server did not answer in time');
+    expect(failed('smtp_rejected_550')).toBe('not sent: the email server refused it');
+    expect(failed('email_failed')).toBe('not sent: the email could not be sent');
+    expect(
+      weeklyResultText(
+        { week_of: '2026-12-14', status: 'emailed', reason: null, attached: false, finished_at: '2026-12-13T23:40:55Z' },
+        'Africa/Kampala',
+      ),
+    ).toBe('sent 14 Dec as a link');
+    expect(weeklyResultText(null)).toBe('never');
   });
 });
 

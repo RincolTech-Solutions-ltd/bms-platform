@@ -8,6 +8,8 @@ read-only snapshot, a disk spool, files kept 30 days, the streaming workbook wri
 `V90` are merged (`V85` shop logos, `V86` offline sales, `V87` barcodes, `V88` referrals, `V89` existing loans, `V90` the
 self-serve plan), `V91` is this pull request (#478) and `V92` (billing, #482) is claimed after it. Flyway runs with
 `outOfOrder` off, so if the order changes it is renumbered to the next free number at merge time. Step 2 of the issue, a copy kept in the Owner's Google Drive, is a later decision and is not built.
+Amended by ADR-187 (17 Dec 2026): a failed week keeps the outbox's real reason instead of `email_failed`, an address the
+configuration refuses fails the week at once, SMTP failures are named, and the card shows the last weekly result.
 
 ## Context
 

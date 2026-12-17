@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { dataExport, OPEN_STATUSES, reports, runErrorText, type DataExportStatus } from '../../api/reports';
+import {
+  dataExport,
+  OPEN_STATUSES,
+  reports,
+  runErrorText,
+  type DataExportStatus,
+  type DataExportWeeklyResult,
+} from '../../api/reports';
 import { BusyButton } from '../../app/ui/BusyButton';
 
 // "Download my data" in Business set-up (issue #334 step 1, ADR-074): the whole business as one Excel workbook, a sheet per
@@ -21,6 +28,39 @@ export function when(at: string | null, zone?: string | null): string {
     minute: '2-digit',
     hour12: false,
   });
+}
+
+/** Why a week's copy was not sent, in plain words, from the reason code the server keeps (ADR-187). */
+const WEEKLY_REASONS: Record<string, string | undefined> = {
+  not_on_staging_allowlist: 'this test server only emails the addresses on its list',
+  recipient_suppressed: 'email to the owner\'s address is stopped after a bounce or a spam report',
+  no_owner_email: 'the owner has no email address',
+  switched_off: 'the weekly email was switched off',
+  smtp_timeout: 'the email server did not answer in time',
+  smtp_connect_failed: 'the email server could not be reached',
+  smtp_tls_failed: 'the secure link to the email server failed',
+  smtp_auth_failed: 'the email server refused our sign-in',
+  resend_too_large: 'the workbook was too large to email',
+  attachment_unavailable: 'the workbook could not be read',
+  expired: 'the copy expired before it could be sent',
+  timeout: 'the workbook took too long to make',
+  run_failed: 'the workbook could not be made',
+  cancelled: 'the workbook was cancelled',
+};
+
+/** The day a week ended, as the business's own date: "14 Dec". */
+function day(at: string, zone?: string | null): string {
+  return new Date(at).toLocaleDateString('en-GB', { timeZone: zone || 'Africa/Kampala', day: 'numeric', month: 'short' });
+}
+
+/** "sent 14 Dec", "not sent: the email server did not answer in time", or "never" (ADR-187). */
+export function weeklyResultText(result: DataExportWeeklyResult | null | undefined, zone?: string | null): string {
+  if (!result) return 'never';
+  const on = result.finished_at ? ` ${day(result.finished_at, zone)}` : '';
+  if (result.status === 'emailed') return `sent${on}${result.attached === false ? ' as a link' : ''}`;
+  const code = result.reason ?? '';
+  const why = WEEKLY_REASONS[code] ?? (code.startsWith('smtp_rejected') ? 'the email server refused it' : 'the email could not be sent');
+  return `not sent${on}: ${why}`;
 }
 
 /** The tables the workbook holds, for the modules the business has on (all of them when not known). */
@@ -83,7 +123,11 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
       {data && (
         <>
           <p>
-            Last export: <strong>{when(data.last_export_at, zone)}</strong>. Last weekly email: <strong>{when(data.last_emailed_at, zone)}</strong>.
+            Last export: <strong>{when(data.last_export_at, zone)}</strong>.
+          </p>
+          <p data-testid="data-export-last-weekly">
+            Last weekly copy: <strong>{weeklyResultText(data.last_weekly, zone)}</strong>
+            {data.last_weekly && data.last_weekly.status !== 'emailed' ? '. Use Download my data below to get a copy.' : '.'}
           </p>
           <BusyButton busy={ask.isPending || open} onClick={() => ask.mutate()}>
             Download my data

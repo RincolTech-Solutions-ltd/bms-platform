@@ -27,7 +27,7 @@
 | USSD | Inbound session callbacks | Pending ADR-013, later phase | `UssdProvider` |
 | Payment gateway (mobile money, cards) | Outbound collection requests, inbound callbacks, status queries, settlement reports | ADR-035 (proposed): Pesapal v3 | `PaymentGateway` |
 | Object storage | Outbound | Cloudflare R2 over the S3 API (product plan) | `ObjectStorage` |
-| Transactional email | Outbound | Provider chosen with the infrastructure work; no ADR yet. Required in production: the API refuses to start there without SMTP (ADR-059) | `EmailProvider` |
+| Transactional email | Outbound | Resend: its SMTP relay (`smtp.resend.com`, implicit TLS on 465) by default, or its HTTP API (ADR-117). Required in production: the API refuses to start there without a sender (ADR-059). Failures are short codes on the outbox row (ADR-187); on staging only `BMS_MAIL_ALLOWLIST` gets mail | `OutboxChannel` (`SmtpEmailChannel`, `ResendEmailChannel`), `EmailRefusals` |
 | WhatsApp (the evening close report) | Outbound, through our business line's own sender polling the relay | ADR-170: a `whatsapp` outbox channel with no platform sender; the relay hands rows out and records results (section 12.6a) | `/api/v1/channels/whatsapp` (relay token) |
 | Cloudflare API (a business's DNS record and tunnel route) | Outbound, after Activate | ADR-131: staging only, off without the four settings (section 12.8) | `CloudflareAddress` (onboarding, internal) |
 

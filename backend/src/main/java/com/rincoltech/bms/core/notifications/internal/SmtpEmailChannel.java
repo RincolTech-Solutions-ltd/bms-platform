@@ -2,11 +2,14 @@ package com.rincoltech.bms.core.notifications.internal;
 
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.EmailAttachments;
+import com.rincoltech.bms.core.notifications.EmailRefusals;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import com.rincoltech.bms.core.tenancy.PlatformHost;
+import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
+import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.AddressException;
@@ -19,12 +22,18 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.function.Predicate;
 import javax.imageio.ImageIO;
+import javax.net.ssl.SSLException;
+import org.eclipse.angus.mail.smtp.SMTPSendFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,9 +55,15 @@ import org.springframework.stereotype.Component;
  * <p>A row whose parameters name a file ({@link EmailAttachments#PARAM}, the weekly copy of a business's workbook, ADR-074)
  * is sent as {@code multipart/mixed}: the two parts above, then the file, read when the email is sent by the module that owns
  * it. A file that is gone fails the send cleanly ({@code attachment_unavailable}); the email never goes without it.
+ *
+ * <p>A send that fails says why in a short code (ADR-187), which the outbox row keeps as its error:
+ * {@code smtp_timeout}, {@code smtp_connect_failed}, {@code smtp_tls_failed}, {@code smtp_auth_failed},
+ * {@code smtp_rejected_<code>} (the server's reply code, for example 550 when the from-domain is not verified) or
+ * {@code smtp_failed}. No message text, address or secret is kept. Each wait for the server is at most
+ * {@code bms.notifications.smtp-timeout} (20 seconds by default).
  */
 @Component
-class SmtpEmailChannel implements OutboxChannel {
+class SmtpEmailChannel implements OutboxChannel, EmailRefusals {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpEmailChannel.class);
 
@@ -59,6 +74,12 @@ class SmtpEmailChannel implements OutboxChannel {
 
     /** The longest business name used as the from-name; a longer one is cut. */
     static final int FROM_NAME_MAX = 70;
+
+    /** The longest wait to connect, whatever the setting says. */
+    static final Duration CONNECT_MAX = Duration.ofSeconds(10);
+
+    /** The longest wait for each answer and each write ({@code bms.notifications.smtp-timeout}). */
+    private Duration timeout = Duration.ofSeconds(20);
 
     private final NotificationProperties.Smtp smtp;
     private final NotificationProperties.Mail mail;
@@ -129,9 +150,28 @@ class SmtpEmailChannel implements OutboxChannel {
         return EmailLayout.trustedLinks(scheme, host -> hosts.servesPlatform(host) || hosts.servesTenant(host));
     }
 
+    /** The setting {@code bms.notifications.smtp-timeout}; a test that builds the sender itself sets it here. */
+    @Value("${bms.notifications.smtp-timeout:PT20S}")
+    void timeout(Duration timeout) {
+        if (timeout == null) {
+            // Set but empty: the default stays.
+            return;
+        }
+        if (timeout.isNegative() || timeout.isZero()) {
+            throw new IllegalStateException("bms.notifications.smtp-timeout must be a positive duration");
+        }
+        this.timeout = timeout;
+    }
+
     @Override
     public String channel() {
         return "email";
+    }
+
+    /** The staging allow-list's refusal, known before any send (ADR-187); the suppression check stays with the send. */
+    @Override
+    public String configuredRefusal(String address) {
+        return stagingRefusal(address);
     }
 
     /** On while SMTP is the chosen sender and configured; {@link ResendEmailChannel} carries email when Resend is chosen. */
@@ -171,16 +211,52 @@ class SmtpEmailChannel implements OutboxChannel {
         props.put("mail.smtps.auth", "true");
         props.put("mail.smtps.ssl.enable", "true");
         props.put("mail.smtps.ssl.checkserveridentity", "true");
-        props.put("mail.smtps.connectiontimeout", "10000");
-        props.put("mail.smtps.timeout", "20000");
-        props.put("mail.smtps.writetimeout", "20000");
+        long wait = timeout.toMillis();
+        props.put("mail.smtps.connectiontimeout", String.valueOf(Math.min(wait, CONNECT_MAX.toMillis())));
+        props.put("mail.smtps.timeout", String.valueOf(wait));
+        props.put("mail.smtps.writetimeout", String.valueOf(wait));
         Session session = Session.getInstance(props);
         MimeMessage message = message(session, delivery);
         try (Transport transport = session.getTransport("smtps")) {
             transport.connect(smtp.host(), smtp.port(), smtp.user(), smtp.password());
             transport.sendMessage(message, message.getAllRecipients());
+        } catch (MessagingException e) {
+            // The code only: a provider's message can quote the address or the from-domain.
+            throw new SendFailure(failure(e));
         }
         return Result.SENT;
+    }
+
+    /**
+     * Why an SMTP send failed, as a short code (ADR-187), from the exception and its causes: a timeout first, because a
+     * TLS handshake that never got an answer is a timeout, not a TLS fault.
+     */
+    static String failure(MessagingException e) {
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 10; depth++, t = t.getCause()) {
+            if (t instanceof SocketTimeoutException) {
+                return "smtp_timeout";
+            }
+        }
+        t = e;
+        for (int depth = 0; t != null && depth < 10; depth++, t = t.getCause()) {
+            if (t instanceof AuthenticationFailedException) {
+                return "smtp_auth_failed";
+            }
+            if (t instanceof SMTPSendFailedException rejected && rejected.getReturnCode() > 0) {
+                return "smtp_rejected_" + rejected.getReturnCode();
+            }
+            if (t instanceof SendFailedException) {
+                return "smtp_rejected";
+            }
+            if (t instanceof SSLException) {
+                return "smtp_tls_failed";
+            }
+            if (t instanceof ConnectException || t instanceof UnknownHostException) {
+                return "smtp_connect_failed";
+            }
+        }
+        return "smtp_failed";
     }
 
     /** The message {@link #transmit} sends, complete and saved, so a test reads exactly what goes out (issue #777). */

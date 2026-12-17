@@ -144,6 +144,28 @@ the tenants concerned. Neither touches a request.
 A failed run never holds data: it keeps an error code and no file. The only thing a failure can leave is a spool folder, which the run's
 own clean-up removes and a restart sweeps.
 
+## The weekly copy of Download my data did not arrive
+
+The card in Business set-up says "Last weekly copy: not sent <day>: <reason>" (ADR-187), and the API log has one line per
+failed week, `weekly data export email not sent: tenant=<id> week=<id> reason=<code>`, without the address. The table has the
+same code:
+
+```sql
+SELECT week_of, status, attached, reason, finished_at FROM data_export_weekly ORDER BY week_of DESC LIMIT 5;  -- as the tenant
+```
+
+- `not_on_staging_allowlist`: staging sends only to `BMS_MAIL_ALLOWLIST` (runbook onboard-tenant, "Staging allow-list").
+  Add the Owner's address or domain, `docker compose up -d api`; the next week goes. Never set the list on production.
+- `recipient_suppressed`: the address bounced or was reported as spam; see "Messages not sent" in the operator portal.
+- `smtp_*` or `resend_*`: the sender's own failure; the runbook onboard-tenant lists what each means.
+- `timeout`, `run_failed`, `cancelled`, `report_too_large`: the workbook was not made (the section above); the Owner was told
+  by a short email.
+- `email_failed`: the outbox kept no code (or a week before ADR-187); read the outbox row with the key
+  `core.data_export_weekly:<week id>`.
+
+A workbook over `BMS_DATA_EXPORT_ATTACH_MAX_BYTES` (5 MiB) goes as a link to Business set-up, not as a file (the card says
+"sent ... as a link"). The Owner can always make a full copy with Download my data.
+
 ## Storage and files
 
 Files live in object storage under `tenants/<tenant id>/report/<year>/<month>/<id>.json`, `.csv`, `.pdf` or `.xlsx`, as documents of type `report`
