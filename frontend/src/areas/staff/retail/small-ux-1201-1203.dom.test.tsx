@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../../../api/retail';
-import { retail } from '../../../api/retail';
+import { businessToday, retail } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { RestockForm } from './restock';
@@ -34,6 +34,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -63,7 +64,7 @@ describe('Buy stock flags a line without a quantity only when it is left or save
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <StaffContext.Provider value={{ me: ADMIN, branch: BRANCH }}>
-          <RestockForm initial={supplierId ? { supplierId, purchasedOn: new Date().toISOString().slice(0, 10), method: 'cash', lines: [] } : undefined} />
+          <RestockForm initial={supplierId ? { supplierId, purchasedOn: businessToday(), method: 'cash', lines: [] } : undefined} />
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
@@ -125,6 +126,9 @@ describe('Buy stock flags a line without a quantity only when it is left or save
   // Review of #1208, confirm A: every Save flags the line, a supplier chosen or not, and leads to it in the same press (the box
   // is data-needed before the flag is drawn, so focusFirstMissing finds it during the click).
   it('with a supplier chosen, Save flags the line and puts the cursor in its quantity', async () => {
+    // Issue #1234: the draft's day is the business's today. Taken in UTC it was yesterday in Kampala between 21:00 and 24:00
+    // UTC (CI at 21:54), so the form rightly asked why an earlier date and Save led there first. Pinned to that hour.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T21:54:00Z') });
     open(SUPPLIER);
     await addBulb();
     expect(screen.queryByText('Choose the supplier.')).toBeNull();
