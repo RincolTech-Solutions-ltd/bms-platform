@@ -18,7 +18,7 @@ import { homeSummaryKey } from './home-cards';
 import { SCREENS, needsOf } from './retail/permissions';
 import { StaffBar, StaffSideNav } from './route';
 import { MoneyPage, MorePage } from './tab-pages';
-import { StaffTabBar, currentTab, moneyLinks, staffTabs } from './tabs';
+import { StaffTabBar, currentTab, moneyLinks, moneyShortcuts, staffTabs } from './tabs';
 
 // The bottom tabs on a phone (issue #539): Sell, My stock, Retail, Money and More, the ones the session may use, with the current one
 // marked for the eye and for a screen reader, a badge only for items low on stock, no tabs from 720px, no menu button below it, and
@@ -450,6 +450,56 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     const rows = within(screen.getByRole('list', { name: 'Money pages' })).getAllByRole('link').map((a) => a.querySelector('.list-row-title')?.textContent);
     expect(rows.slice(0, 3)).toEqual(['Cash summary', 'Banking', 'Shop savings']);
     expect(rows).toContain('Customers who owe');
+  });
+
+  // Issue #1276 (ADR-188, FR-UXN-18): Bank cash, Save, Expense and Advance one tap from the Money tab, each only for who may record it.
+  // JUSTIFICATION-A3: new tests for the new shortcuts, beside the Money page's own tests and using their page() helper.
+  describe('the money shortcuts (issue #1276)', () => {
+    const cashier = { ...mockMe('cashier'), tours: TOURS_OFF } as unknown as Me;
+    const names = (me: Me) => moneyShortcuts(me).map((s) => s.label);
+
+    it('FR-UXN-18: offers the four in a fixed order to an owner, each opening its own entry page', () => {
+      expect(names(admin)).toEqual(['Bank cash', 'Save', 'Expense', 'Advance']);
+      expect(moneyShortcuts(admin).map((s) => s.to)).toEqual(['/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/expenses/new', '/staff/retail/advances/new']);
+    });
+
+    it('FR-UXN-18: follows the permissions of each entry page: a cashier has no Advance, a seller none, lending alone none', () => {
+      expect(names(cashier)).toEqual(['Bank cash', 'Save', 'Expense']);
+      expect(names(seller)).toEqual([]);
+      expect(names({ ...admin, permissions: ['retail.advance.create'] } as Me)).toEqual(['Advance']);
+      // The till's own check (ADR-055): banking and savings need it, an expense does not.
+      expect(names({ ...admin, permissions: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record'] } as Me)).toEqual(['Expense']);
+      expect(names(officer)).toEqual([]);
+      expect(names({ ...admin, modules: ['lending'] } as Me)).toEqual([]);
+    });
+
+    it('FR-UXN-18: offers Save to a seller while the owner lets salespeople record the savings (ADR-115)', () => {
+      expect(names({ ...seller, salespeople_see_savings_amount: true } as Me)).toEqual(['Save']);
+    });
+
+    it('FR-UXN-18: keeps the Money tab current on each entry page a shortcut opens', () => {
+      const tabs = staffTabs(cashier, { sells: true });
+      for (const s of moneyShortcuts(cashier)) expect(currentTab(tabs, s.to), s.to).toBe('money');
+    });
+
+    it('FR-UXN-18: draws them as big links above the money pages, named by the label and described by the hint', () => {
+      page(admin, <MoneyPage />);
+      const grid = screen.getByRole('list', { name: 'Money shortcuts' });
+      const links = within(grid).getAllByRole('link');
+      expect(links.map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Bank cash', 'Save', 'Expense', 'Advance']);
+      expect(links.map((a) => a.getAttribute('href'))).toEqual(moneyShortcuts(admin).map((s) => s.to));
+      expect(links.every((a) => a.classList.contains('tile'))).toBe(true);
+      expect(within(grid).getByRole('link', { name: 'Bank cash' }).getAttribute('aria-describedby')).toBeTruthy();
+      expect(grid.getAttribute('data-tour')).toBe('money-shortcuts');
+      // The shortcuts come first, the list of money pages after them.
+      expect(grid.compareDocumentPosition(screen.getByRole('list', { name: 'Money pages' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('FR-UXN-18: draws no shortcuts for a seller, whose Money page keeps its list of who owes', () => {
+      page(seller, <MoneyPage />);
+      expect(screen.queryByRole('list', { name: 'Money shortcuts' })).toBeNull();
+      expect(screen.getByRole('list', { name: 'Money pages' })).toBeTruthy();
+    });
   });
 
   // Issue #544: the shop's savings and the lending members' savings sat side by side as "Savings" and "Member savings".

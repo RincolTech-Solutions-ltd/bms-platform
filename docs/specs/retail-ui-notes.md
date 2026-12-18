@@ -159,7 +159,9 @@ a no-op export.
   its page, with no cap (the five retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone
   the bottom tabs hold the daily jobs (issue #539): Sell, My stock (with the count of items low on stock), Retail (in
   Buy's old place since issue #1026, shown for anyone who may use any retail screen; Buy stock is its Buying group's first
-  row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them; the
+  row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them. Money
+  opens with four big tiles, Bank cash, Save, Expense and Advance, each straight to its entry page and shown only to who may
+  record it (issue #1276, ADR-188), then the list of money pages; the
   menu button at the top left opens the same menu as the laptop's sidebar.
 - Tables sit in a `.table-wrap` that scrolls sideways inside its card on a phone, with a shadow on the
   side that has more columns; quantities and money are right-aligned in tabular figures.

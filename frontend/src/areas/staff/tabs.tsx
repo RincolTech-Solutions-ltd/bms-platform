@@ -57,6 +57,19 @@ export function moneyLinks(me: Me): MoneyLink[] {
   return links;
 }
 
+// Issue #1276 (ADR-188, FR-UXN-18): the four cash book entries a shop makes every evening, one tap from the Money tab as they
+// were on the old bottom bar. Each opens its own entry page (issue #1142) and is offered only to whoever may record it there.
+// JUSTIFICATION-A3: the issue's four buttons are data beside moneyLinks, filtered by the same canUse; no new mechanism.
+const MONEY_SHORTCUTS: { screen: RetailScreen; to: string; label: string; hint: string; icon: ReactNode }[] = [
+  { screen: 'recordBanking', to: '/staff/retail/banking/new', label: 'Bank cash', hint: 'Cash taken to the bank', icon: icons.banking },
+  { screen: 'recordSavings', to: '/staff/retail/savings/new', label: 'Save', hint: "Set today's money aside", icon: icons.savings },
+  { screen: 'recordExpense', to: '/staff/retail/expenses/new', label: 'Expense', hint: 'Money spent', icon: icons.expenses },
+  { screen: 'recordAdvance', to: '/staff/retail/advances/new', label: 'Advance', hint: 'Money paid out to repay later', icon: icons.advances },
+];
+
+/** The Money page's big shortcut buttons the session may use, in their fixed order. Empty means the page shows none. */
+export const moneyShortcuts = (me: Me) => (showRetail(me) ? MONEY_SHORTCUTS.filter((s) => canUse(me, s.screen)) : []);
+
 /** The tabs the session gets, in their fixed order. `sells` is useSells: false while every branch it may sell at is a store. */
 export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
   const money = moneyLinks(me);

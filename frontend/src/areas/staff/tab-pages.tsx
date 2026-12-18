@@ -8,7 +8,8 @@ import { FeatureSearch } from './feature-search';
 import { useAskEnabled } from './help/ask';
 import { STAFF_SECTIONS, staffAreas } from './menu';
 import { useSells } from './retail/nav';
-import { moneyLinks } from './tabs';
+import { moneyLinks, moneyShortcuts } from './tabs';
+import { Tile, TileGrid } from '../../app/ui/Tile';
 import { NoAccess } from '../../app/ui/EmptyState';
 import { OfflineReady } from '../../offline/ready';
 import { AboutApp } from '../../app/about';
@@ -21,6 +22,7 @@ import { AboutApp } from '../../app/about';
 export function MoneyPage() {
   const { me } = useStaff();
   const links = moneyLinks(me);
+  const shortcuts = moneyShortcuts(me);
   return (
     <main className="tab-page">
       <div className="page-header">
@@ -32,15 +34,25 @@ export function MoneyPage() {
       {links.length === 0 ? (
         <NoAccess what="any money pages" />
       ) : (
-        <div data-tour="money-list">
-          <Card>
-            <RowList label="Money pages">
-              {links.map((l) => (
-                <ListRow key={l.to} to={l.to} title={l.label} meta={l.hint} />
+        <>
+          {/* Issue #1276 (ADR-188): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it. */}
+          {shortcuts.length > 0 && (
+            <TileGrid label="Money shortcuts" tour="money-shortcuts">
+              {shortcuts.map((s) => (
+                <Tile key={s.to} to={s.to} icon={s.icon} label={s.label} hint={s.hint} />
               ))}
-            </RowList>
-          </Card>
-        </div>
+            </TileGrid>
+          )}
+          <div data-tour="money-list">
+            <Card>
+              <RowList label="Money pages">
+                {links.map((l) => (
+                  <ListRow key={l.to} to={l.to} title={l.label} meta={l.hint} />
+                ))}
+              </RowList>
+            </Card>
+          </div>
+        </>
       )}
     </main>
   );

@@ -212,7 +212,8 @@ means tablets should have the tabs too waits for the owner's sign-off (#544), an
   `stock` screen), **Buy** (restock, the D24 word for it, for the `restock` screen), **Money** (`/staff/money`, while
   `moneyLinks` lists a page: the cash book pages, Customers who owe, Credit control, the customer accounts and ageing pages
   while `customer_accounts` is on, What you owe suppliers, Member savings with lending and Receive payments; the shop's own Savings is
-  named Shop savings there, with its own hint, so the two are told apart, #544) and **More**
+  named Shop savings there, with its own hint, so the two are told apart, #544; the page opens with the big shortcut tiles Bank
+  cash, Save, Expense and Advance, `moneyShortcuts`, each only for who may record it, #1276, ADR-188) and **More**
   (`/staff/more`, always). A tab whose module is off or whose page the session may not use is not drawn, so the bar holds one
   to five tabs; a business with lending only has Money (when it has a money page) and More, or More alone. A bar holding only More
   stays (#544): More lists the other areas and Sign out as well as the drawer does (#564). More lists `staffAreas` as rows; for a
