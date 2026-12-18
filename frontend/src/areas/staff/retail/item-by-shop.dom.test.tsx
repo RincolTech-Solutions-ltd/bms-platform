@@ -72,7 +72,7 @@ describe('item by shop (#1275)', () => {
     expect(heads[2]).toContain('Test Shop B');
     expect(heads[2]).toContain('(closed)');
     expect(heads[3]).toBe('Total');
-    const row = within(table).getAllByRole('row')[1];
+    const row = within(table).getAllByRole('row')[1]!;
     expect(row.textContent).toContain('Test Item 01');
     expect(row.textContent).toContain('Profit after damage');
     expect(row.textContent).toContain('Stock at selling price');
@@ -81,7 +81,7 @@ describe('item by shop (#1275)', () => {
 
   it('shows one figure when one is chosen', () => {
     show(<ItemByShopTable data={data} figure="profit" />);
-    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell').map((c) => c.textContent ?? '');
+    const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell').map((c) => c.textContent ?? '');
     expect(cells[1]).toContain('50');
     expect(cells[1]).not.toContain('Sales');
     expect(cells[3]).toContain('120');
@@ -133,13 +133,12 @@ describe('My stock, All branches, Show value (#1275)', () => {
       product_id: 'item-3', code: 'TI-03', description: 'Test Item 03', category: 'Test Category', unit: 'piece', total_qty: '5.000', negative: true,
       sell_minor: 300, cost_minor: 200, balances: [{ branch_id: SHOP_A, qty: '7.000', negative: false }, { branch_id: SHOP_B, qty: '-2.000', negative: true }],
     }],
-    low_stock_threshold: '10.000',
     closed_branches: 0,
   };
 
   it('says what each shop holds at the selling price and, for a reader of costs, at cost; nothing below zero', () => {
     show(<AllBranchesTable data={stock} showCost showValue flat />);
-    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell').map((c) => c.textContent ?? '');
+    const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell').map((c) => c.textContent ?? '');
     // Total, then Test Shop A, then Test Shop B.
     expect(cells[1]).toContain('worth');
     expect(cells[1]).toContain('1,500');

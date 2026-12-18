@@ -3,8 +3,8 @@
 ## Status
 
 Accepted (18 Dec 2026; issue #1275, parity gaps 1, 3, 5 and 7 of the old app audit of 18 Dec 2026). Builds on ADR-055 (who sees
-every seller's sales and who sees cost), ADR-127 (what counts as stock that came in) and the profit definitions of pending
-ADR-194 (issue #1255). No migration, no new permission. Numbered 197 because 188 to 195 are taken on open branches and 196
+every seller's sales and who sees cost), ADR-127 (what counts as stock that came in) and the profit definitions of
+pending ADR-194 (issue #1255). No migration, no new permission. Numbered 197 because 188 to 195 are taken on open branches and 196
 may be taken by #1243; renumbered at merge time if that changes.
 
 ## Context

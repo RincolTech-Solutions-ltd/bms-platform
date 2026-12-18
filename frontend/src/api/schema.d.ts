@@ -18657,6 +18657,7 @@ export interface components {
             top?: number;
             total?: components["schemas"]["RetailItemByShopCell"];
         };
+        /** @description The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row */
         RetailItemByShopBranch: {
             /** @description A closed shop, listed only because it has figures in the period or stock */
             closed?: boolean;

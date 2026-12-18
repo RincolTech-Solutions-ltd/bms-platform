@@ -50,7 +50,8 @@ class ItemByShopService {
     Report report(List<UUID> branchIds, LocalDate from, LocalDate to, Integer topParam) {
         Principal principal = CurrentPrincipal.require();
         List<UUID> filter = AnalyticsSupport.everySellerFilter(principal, branchIds);
-        Window w = AnalyticsSupport.window(from, to, clock.today(tenant.profile().timezone()));
+        Window w =
+                AnalyticsSupport.window(from, to, clock.today(tenant.profile().timezone()));
         int top = topParam == null ? DEFAULT_TOP : Math.clamp(topParam, 1, MAX_TOP);
         boolean profit = AnalyticsSupport.profitVisible(principal, filter);
         boolean stock = AnalyticsSupport.heldEverywhere(principal, STOCK_READ, filter);
@@ -148,7 +149,7 @@ class ItemByShopService {
             m[5] = Math.addExact(m[5], c.atPrice());
         }
         return new ItemByShopRepository.Cell(
-                null, null, null, null, null, soldQty, m[0], m[1], boughtQty, m[2], lostQty, m[3], stockQty, m[4], m[5], 0,
-                0);
+                null, null, null, null, null, soldQty, m[0], m[1], boughtQty, m[2], lostQty, m[3], stockQty, m[4], m[5],
+                0, 0);
     }
 }

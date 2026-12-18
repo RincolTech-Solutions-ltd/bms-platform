@@ -86,7 +86,8 @@ class RetailItemByShopIT extends IntegrationTest {
         body.put("purchased_on", today.toString());
         body.put("payment_method", "cash");
         body.put("lines", List.of(line));
-        ResponseEntity<JsonNode> r = api.postKeyed("/purchases", body, ADMIN, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> r =
+                api.postKeyed("/purchases", body, ADMIN, "*", UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
         return RetailTestSupport.id(r);
     }
@@ -97,7 +98,8 @@ class RetailItemByShopIT extends IntegrationTest {
         body.put("sale_date", today.toString());
         body.put("payment_method", "cash");
         body.put("lines", List.of(Map.of("product_id", product, "qty", qty)));
-        ResponseEntity<JsonNode> r = api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> r =
+                api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
         assertThat(r.getStatusCode().is2xxSuccessful()).as("%s", r.getBody()).isTrue();
     }
 
@@ -234,14 +236,16 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(r.get("items_total").asInt()).isEqualTo(2);
         assertThat(r.get("by_product_branch")).hasSize(1);
         assertThat(r.get("total").get("sales_minor").asLong()).isEqualTo(1_200);
-        assertThat(r.get("shop_totals").get(column(r, t.secondBranch())).get("sales_minor").asLong())
+        assertThat(r.get("shop_totals")
+                        .get(column(r, t.secondBranch()))
+                        .get("sales_minor")
+                        .asLong())
                 .isEqualTo(750);
     }
 
     @Test
     void aPeriodBeforeTheFiguresStillShowsTodaysStock() {
-        JsonNode r = report(
-                "?from=" + today.minusDays(40) + "&to=" + today.minusDays(10), ADMIN, "*");
+        JsonNode r = report("?from=" + today.minusDays(40) + "&to=" + today.minusDays(10), ADMIN, "*");
         assertThat(r.get("total").get("sales_minor").asLong()).isZero();
         assertThat(r.get("total").get("purchases_minor").asLong()).isZero();
         assertThat(r.get("total").get("used_or_spoilt_cost_minor").asLong()).isZero();
@@ -253,7 +257,8 @@ class RetailItemByShopIT extends IntegrationTest {
     void oneShopIsOneColumn() {
         JsonNode r = report(todayOnly(), ADMIN, t.secondBranch().toString());
         assertThat(r.get("branches")).hasSize(1);
-        assertThat(r.get("branches").get(0).get("id").asString()).isEqualTo(t.secondBranch().toString());
+        assertThat(r.get("branches").get(0).get("id").asString())
+                .isEqualTo(t.secondBranch().toString());
         assertThat(r.get("total").get("sales_minor").asLong()).isEqualTo(750);
         assertThat(item(r, "ITB-1").get("shops")).hasSize(1);
     }

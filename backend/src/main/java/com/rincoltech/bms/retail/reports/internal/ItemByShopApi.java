@@ -24,11 +24,14 @@ final class ItemByShopApi {
             description = "The figures of one item (or of every item) in one shop, or in every shop for a total cell")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Cell(
-            @Schema(description = "The shop; absent on a total cell") UUID branchId,
+            @Schema(description = "The shop; absent on a total cell")
+            UUID branchId,
 
-            @Schema(description = "Units sold in the period, net of customer returns") String qtySold,
+            @Schema(description = "Units sold in the period, net of customer returns")
+            String qtySold,
 
-            @Schema(description = "Sales in the period, net of customer returns") long salesMinor,
+            @Schema(description = "Sales in the period, net of customer returns")
+            long salesMinor,
 
             @Schema(description = "Units delivered in the period by a restock that was not voided by its last day")
             String qtyPurchased,
@@ -48,17 +51,25 @@ final class ItemByShopApi {
                             + " what was used or spoilt (pending ADR-194, ADR-197)")
             Long profitMinor,
 
-            @Schema(description = STOCK_ONLY + "; on hand today, whatever the period") String qtyInStock,
+            @Schema(description = STOCK_ONLY + "; on hand today, whatever the period")
+            String qtyInStock,
 
-            @Schema(description = PROFIT_ONLY + ", and retail.stock.read there; stock on hand today at its average buying price, none below zero")
+            @Schema(
+                    description =
+                            PROFIT_ONLY
+                                    + ", and retail.stock.read there; stock on hand today at its average buying price, none below zero")
             Long stockAtCostMinor,
 
-            @Schema(description = PROFIT_ONLY + ", and retail.stock.read there; stock on hand today at today's selling price, none below zero")
+            @Schema(
+                    description =
+                            PROFIT_ONLY
+                                    + ", and retail.stock.read there; stock on hand today at today's selling price, none below zero")
             Long stockAtPriceMinor) {}
 
     @Schema(
             name = "RetailItemByShopRow",
-            description = "One item; an item with sizes and colours is one row, all its sizes added up, with its base code")
+            description =
+                    "One item; an item with sizes and colours is one row, all its sizes added up, with its base code")
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Item(
             UUID id,
@@ -66,7 +77,8 @@ final class ItemByShopApi {
             String label,
             String unit,
 
-            @Schema(description = "One cell per shop, in the order of branches") List<Cell> shops,
+            @Schema(description = "One cell per shop, in the order of branches")
+            List<Cell> shops,
 
             Cell total) {}
 
@@ -87,24 +99,26 @@ final class ItemByShopApi {
             String currency,
             int top,
 
-            @Schema(description = "True when the cost-bearing figures are included") boolean profitVisible,
+            @Schema(description = "True when the cost-bearing figures are included")
+            boolean profitVisible,
 
-            @Schema(description = "True when the stock quantities are included") boolean stockVisible,
+            @Schema(description = "True when the stock quantities are included")
+            boolean stockVisible,
 
             @Schema(
                     description = "The columns: every open branch that stocks goods in the report's scope, and a closed"
                             + " one with figures; by code. The Total column is the total cell of each row")
             List<Shop> branches,
 
-            @Schema(description = "Items with a figure in any shop, before the row limit") int itemsTotal,
+            @Schema(description = "Items with a figure in any shop, before the row limit")
+            int itemsTotal,
 
-            @Schema(
-                    description =
-                            "The items with the largest sales first, then the largest stock at cost; at most top")
+            @Schema(description = "The items with the largest sales first, then the largest stock at cost; at most top")
             List<Item> byProductBranch,
 
             @Schema(description = "Every item of each shop, in the order of branches; not cut by top")
             List<Cell> shopTotals,
 
-            @Schema(description = "Every item of every shop") Cell total) {}
+            @Schema(description = "Every item of every shop")
+            Cell total) {}
 }
