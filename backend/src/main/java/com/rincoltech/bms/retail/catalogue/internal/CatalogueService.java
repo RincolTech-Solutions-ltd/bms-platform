@@ -133,8 +133,9 @@ class CatalogueService {
     }
 
     /**
-     * Pack sizes on the products, in one statement, while the capability is on; and their barcodes (issue #345), in one
-     * more. A pack's barcode is left out while the capability is off, as the pack is.
+     * Pack sizes on the products, in one statement, while the capability is on; their barcodes (issue #345), in one
+     * more; and their other names (issue #1286), in one more. A pack's barcode is left out while the capability is off, as
+     * the pack is.
      */
     private List<Product> withPacks(List<Product> products) {
         if (products.isEmpty()) {
@@ -144,7 +145,10 @@ class CatalogueService {
         boolean units = unitsOn();
         Map<UUID, List<CatalogueApi.Barcode>> codes = barcodes.ofProducts(ids);
         Map<UUID, List<Pack>> packs = units ? repo.packsOf(ids) : Map.of();
+        // Issue #1286 (ADR-201): the other names, in one more statement; absent for an item with none.
+        Map<UUID, List<String>> otherNames = repo.otherNamesOf(ids);
         return products.stream()
+                .map(p -> p.withAlsoCalled(otherNames.get(p.id())))
                 .map(p -> {
                     List<CatalogueApi.Barcode> own = codes.getOrDefault(p.id(), List.of()).stream()
                             .filter(b -> units || b.unitId() == null)
@@ -666,6 +670,11 @@ class CatalogueService {
         if (duplicateReason != null) {
             after.put("duplicate_reason", duplicateReason);
         }
+        List<String> otherNames = otherNames(r.alsoCalled(), p.description());
+        if (!otherNames.isEmpty()) {
+            repo.replaceOtherNames(p.id(), otherNames, by);
+            after.put("also_called", otherNames);
+        }
         audit.record(AuditLog.Entry.created("retail.product.created", PRODUCT, p.id(), null, after));
         makePacks(p, packs, purposes, by);
         if (r.clientRef() != null) {
@@ -1070,6 +1079,15 @@ class CatalogueService {
         diff(was, now, "category_id", before.categoryId(), after.categoryId());
         diff(was, now, "unit_id", before.unitId(), after.unitId());
         diff(was, now, "active", before.active(), after.active());
+        // Issue #1286 (ADR-201): the other names, when sent; checked against the name the item will have.
+        List<String> namesBefore = repo.otherNamesOf(List.of(id)).getOrDefault(id, List.of());
+        List<String> namesAfter =
+                r.alsoCalled() == null ? namesBefore : otherNames(r.alsoCalled(), after.description());
+        boolean namesChanged = !namesAfter.equals(namesBefore);
+        if (namesChanged) {
+            was.put("also_called", namesBefore);
+            now.put("also_called", namesAfter);
+        }
         boolean optionsChanged =
                 variant != null && (!Objects.equals(size, variant.size()) || !Objects.equals(colour, variant.colour()));
         if (optionsChanged) {
@@ -1119,6 +1137,10 @@ class CatalogueService {
         }
         try {
             repo.update(after, duplicateReason, nameChanged);
+            if (namesChanged) {
+                repo.replaceOtherNames(
+                        id, namesAfter, CurrentPrincipal.require().userId());
+            }
             if (optionsChanged) {
                 repo.setVariantName(id, size, colour, after.description(), false);
                 // Issue #1196 (ADR-184): a colour renamed on its last size takes its photos with it, so none is hidden.
@@ -1133,6 +1155,49 @@ class CatalogueService {
         }
         audit.record(new AuditLog.Entry("retail.product.updated", PRODUCT, id, null, was, now));
         return withPacks(visible(repo.find(id).orElseThrow()));
+    }
+
+    // ---- Other names (issue #1286, ADR-201) --------------------------------------------------
+
+    /** The most other names an item carries. */
+    static final int MAX_OTHER_NAMES = 5;
+
+    /** The longest other name, as the column (V182). */
+    static final int MAX_OTHER_NAME_LENGTH = 120;
+
+    /**
+     * The other names to keep, in the order given: each in the item name style (issue #698), a blank one, one that is the
+     * item's own name and a repeat of an earlier one (ignoring case and accents, as the unique index of V182 does) dropped.
+     */
+    static List<String> otherNames(List<String> sent, String itemName) {
+        if (sent == null) {
+            return List.of();
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        seen.add(nameKey(itemName));
+        List<String> out = new java.util.ArrayList<>();
+        for (String raw : sent) {
+            String name = raw == null ? "" : CatalogueNames.display(raw);
+            if (name.isEmpty() || !seen.add(nameKey(name))) {
+                continue;
+            }
+            if (name.length() > MAX_OTHER_NAME_LENGTH || out.size() == MAX_OTHER_NAMES) {
+                throw ApiException.validation(List.of(new FieldProblem(
+                        "also_called",
+                        "invalid",
+                        "An item has at most " + MAX_OTHER_NAMES + " other names, each up to " + MAX_OTHER_NAME_LENGTH
+                                + " characters.")));
+            }
+            out.add(name);
+        }
+        return List.copyOf(out);
+    }
+
+    /** Lower case without accents: the comparison of V40's bms_fold for the Latin letters a name holds. */
+    static String nameKey(String name) {
+        String plain = java.text.Normalizer.normalize(name == null ? "" : name, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "");
+        return plain.toLowerCase(java.util.Locale.ROOT).strip();
     }
 
     // ---- Names (issue #352, ADR-044) ----------------------------------------------------------
