@@ -1716,6 +1716,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`STOCK_WORTH`); help article and walkthrough script `how-much-is-my-stock-worth` (not recorded yet); `leakage-card.tsx` is an
   empty slot owned by #1152. Tour `page-evaluation` version 2. Tests: `evaluation.dom.test.tsx`, `home.dom.test.tsx`,
   `RetailEvaluationIT`. Slice 2 (#1255) adds the profit drill.
+- **Built (Business evaluation profit drill, issue #1248 slice 2, #1255, ADR-194, FR-RET-133):** no migration, no permission.
+  `GET /retail/reports/business-evaluation/profit` (`ProfitDrillController`, `ProfitDrillService`, `ProfitDrillRepository`,
+  `retail.profit.read` in its branches) groups by `year`, `month`, ISO `week` or `day` on the business's own dates, with no day
+  limit (no `from` is every year): sales and cost of goods from `SalesAnalysisRepository.NET_LINES` (the cards' rows, a credit sale
+  on its sale day), own use and damage from `retail_usage_reports` (undone left out), bad debts from `retail_sale_writeoffs`
+  (`unpaid_minor - fee_minor`), expenses from `retail_expenses` (voided left out); net is gross less the three; the statement adds
+  the five largest expense categories and `still_owed_minor` (the range's credit sales not paid, never taken off). Every statement
+  names the bound tenant as well as RLS. The page draws it under the cards and the leakage slot (`retail/profit-drill.tsx`): the
+  drill pattern (`useDrillOpen`, `DrillTrail`, `?drill=`), Home's `RangeChart` with `bars` (tap or Enter opens a period; best and
+  worst in words), Gross | Net (`?profit=`, Net first), the statement with a HelpTip per line (`help-tips.ts`) and What these mean
+  closed; each card's See it by year, month and day sets `?shop=`. Help article and walkthrough script
+  `see-my-profit-by-year-month-and-day` (not recorded yet). Tour `page-evaluation` version 3. Tests: `RetailProfitDrillIT`,
+  `profit-drill.dom.test.tsx`, `evaluation.dom.test.tsx`.
 - **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
   `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
   each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying
@@ -2543,6 +2556,10 @@ Accepted (this list is the ADR index):
   branch, whatever the header shows, Your shop or Your shops together for a person whose profit read is kept to some; `detail=false` for the cards and `today` on each
   branch and the total; categories and items closed below, each shop read when opened; What my stock is worth on the Retail
   page's Reports
+- ADR-194 Business evaluation's profit drill by year, month, week and day, gross and net, with a plain statement (Accepted,
+  #1248 slice #1255, FR-RET-133): one grouped read with no day limit over the rows the cards and the other reports use, net as
+  gross less own use and damage, bad debts and expenses, a credit sale counted when sold and what customers still owe said apart;
+  the drill pattern of ADR-159 with Home's chart as bars, Gross | Net, a HelpTip on each statement line and What these mean
 - ADR-199 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
   (Accepted, #1256, slice #1257; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
   `lending.reports.portfolio`; cards from the live positions, All branches together or Your branch; income is the repayment

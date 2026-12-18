@@ -1747,6 +1747,12 @@
       "path": "/staff/retail/stock"
     },
     {
+      "key": "badDebts",
+      "label": "Bad debts",
+      "text": "Money customers owed on credit that you wrote off because they will never pay.",
+      "path": "/staff/retail/evaluation"
+    },
+    {
       "key": "collateral",
       "label": "Collateral",
       "text": "Something of value the member pledges, such as land or a vehicle. It can be sold if the loan is not repaid.",
@@ -1757,6 +1763,12 @@
       "label": "Count it now",
       "text": "Opens Count stock with this item ready. Type how many are on the shelf, then review and save the count.",
       "path": "/staff/retail/catalogue/products"
+    },
+    {
+      "key": "grossProfit",
+      "label": "Gross profit",
+      "text": "Sales less the cost of goods: what the goods themselves earned you.",
+      "path": "/staff/retail/evaluation"
     },
     {
       "key": "guarantor",
@@ -1879,6 +1891,12 @@
       "path": "/staff/retail/catalogue/products"
     },
     {
+      "key": "netProfit",
+      "label": "Net profit",
+      "text": "Gross profit less own use and damage, bad debts and expenses: what the business really made.",
+      "path": "/staff/retail/evaluation"
+    },
+    {
       "key": "onCredit",
       "label": "On credit",
       "text": "Sales the customer has not paid for yet. They count as profit only when the money comes in.",
@@ -1889,6 +1907,12 @@
       "label": "Outstanding",
       "text": "What is still left to pay, after the payments made so far.",
       "path": "/staff/lending"
+    },
+    {
+      "key": "ownUseDamage",
+      "label": "Own use and damage",
+      "text": "Goods taken for your own use or the shop's use, or damaged, at what they cost you.",
+      "path": "/staff/retail/evaluation"
     },
     {
       "key": "package",
@@ -1915,6 +1939,24 @@
       "path": "/staff/retail/customer-groups"
     },
     {
+      "key": "profitCostOfGoods",
+      "label": "Cost of goods",
+      "text": "What the goods you sold cost you to buy.",
+      "path": "/staff/retail/evaluation"
+    },
+    {
+      "key": "profitExpenses",
+      "label": "Expenses",
+      "text": "Rent, transport, wages and other costs recorded in the period. Money the owner takes out and money banked are not expenses.",
+      "path": "/staff/retail/evaluation"
+    },
+    {
+      "key": "profitSales",
+      "label": "Sales",
+      "text": "Everything sold in the period, less what customers returned. A credit sale counts on the day it is sold, not when it is paid.",
+      "path": "/staff/retail/evaluation"
+    },
+    {
       "key": "reconciliation",
       "label": "reconciliation",
       "text": "Your own figures set beside what BMS now holds after the import. Every difference must be explained before you can sign.",
@@ -1937,6 +1979,12 @@
       "label": "Single unit",
       "text": "The one thing a customer can buy on its own, like one piece, one metre or one litre.",
       "path": "/staff/retail/catalogue/units"
+    },
+    {
+      "key": "stillOwed",
+      "label": "Customers still owe",
+      "text": "Credit sales of the period not paid yet. They are already in Sales, so they are not taken off again.",
+      "path": "/staff/retail/evaluation"
     },
     {
       "key": "tokensADay",

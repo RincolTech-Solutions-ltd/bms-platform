@@ -21620,6 +21620,140 @@
           }
         }
       },
+      "RetailProfitDrill" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "from" : {
+            "description" : "As asked; absent when the drill covers every year",
+            "format" : "date",
+            "type" : "string"
+          },
+          "group" : {
+            "description" : "year, month, week (ISO, Monday first) or day, by the business's own dates",
+            "type" : "string"
+          },
+          "periods" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitDrillPeriod"
+            },
+            "type" : "array"
+          },
+          "statement" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillStatement"
+          },
+          "to" : {
+            "description" : "As asked, or the business's today",
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillExpenseCategory" : {
+        "description" : "Expenses of one category over the whole period",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "category" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillFigures" : {
+        "description" : "Sales less cost of goods is gross profit; gross profit less own use and damage, bad debts and expenses is net profit",
+        "properties" : {
+          "bad_debts_minor" : {
+            "description" : "What buyers still owed on credit sales written off as bad debts, by the day written off; a delivery fee written off with a sale is not a sale, so it is left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cost_minor" : {
+            "description" : "The cost snapshots of the sale lines, less the cost of goods returned to the shelf",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expenses_minor" : {
+            "description" : "Expenses recorded for the period, by their day; voided ones left out; withdrawals, banking and advances to the owner are not expenses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_margin_bp" : {
+            "description" : "Gross profit over sales in basis points, half up; absent when sales are not above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_minor" : {
+            "description" : "Sales less cost of goods",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_margin_bp" : {
+            "description" : "Net profit over sales in basis points, half up; absent when sales are not above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_minor" : {
+            "description" : "Gross profit less own use and damage, bad debts and expenses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "own_use_minor" : {
+            "description" : "Own use and damage at their cost, by the day they happened; undone entries left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "description" : "Completed sales less customer returns, by the day of the sale (or of the return); credit sales count on the day they are sold, not when they are paid",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailProfitDrillPeriod" : {
+        "description" : "One year, month, week or day of the drill",
+        "properties" : {
+          "end" : {
+            "description" : "The last day of the period, cut to the to asked for",
+            "format" : "date",
+            "type" : "string"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillFigures"
+          },
+          "start" : {
+            "description" : "The first day of the period, cut to the from asked for (a week starts on a Monday)",
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillStatement" : {
+        "description" : "The statement of the whole period asked for",
+        "properties" : {
+          "expense_categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitDrillExpenseCategory"
+            },
+            "type" : "array"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillFigures"
+          },
+          "other_expenses_minor" : {
+            "description" : "Expenses of the other categories, together",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "still_owed_minor" : {
+            "description" : "Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailPurchase" : {
         "properties" : {
           "created_at" : {
@@ -52630,6 +52764,60 @@
           }
         },
         "summary" : "Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248)",
+        "tags" : [ "retail-reports" ]
+      }
+    },
+    "/api/v1/retail/reports/business-evaluation/profit" : {
+      "get" : {
+        "operationId" : "getRetailProfitDrill",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "group",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailProfitDrill"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Profit made so far by year, month, week or day, gross and net, with the statement of the range (issue #1255, ADR-194)",
         "tags" : [ "retail-reports" ]
       }
     },

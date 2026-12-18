@@ -97,6 +97,39 @@ export const HELP_TIPS = {
     label: 'reconciliation',
     text: 'Your own figures set beside what BMS now holds after the import. Every difference must be explained before you can sign.',
   },
+  // Issue #1255 (ADR-194): the lines of the profit statement under Business evaluation, the same words as its What these mean.
+  profitSales: {
+    label: 'Sales',
+    text: 'Everything sold in the period, less what customers returned. A credit sale counts on the day it is sold, not when it is paid.',
+  },
+  profitCostOfGoods: {
+    label: 'Cost of goods',
+    text: 'What the goods you sold cost you to buy.',
+  },
+  grossProfit: {
+    label: 'Gross profit',
+    text: 'Sales less the cost of goods: what the goods themselves earned you.',
+  },
+  ownUseDamage: {
+    label: 'Own use and damage',
+    text: 'Goods taken for your own use or the shop\'s use, or damaged, at what they cost you.',
+  },
+  badDebts: {
+    label: 'Bad debts',
+    text: 'Money customers owed on credit that you wrote off because they will never pay.',
+  },
+  profitExpenses: {
+    label: 'Expenses',
+    text: 'Rent, transport, wages and other costs recorded in the period. Money the owner takes out and money banked are not expenses.',
+  },
+  netProfit: {
+    label: 'Net profit',
+    text: 'Gross profit less own use and damage, bad debts and expenses: what the business really made.',
+  },
+  stillOwed: {
+    label: 'Customers still owe',
+    text: 'Credit sales of the period not paid yet. They are already in Sales, so they are not taken off again.',
+  },
   // Issue #1256 (ADR-199): How my lending is doing, its cards and each line of the period's statement. The same sentences
   // are the folded What these mean panel under the statement.
   lendingPrincipalOut: {
