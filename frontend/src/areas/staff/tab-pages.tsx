@@ -35,7 +35,7 @@ export function MoneyPage() {
         <NoAccess what="any money pages" />
       ) : (
         <>
-          {/* Issue #1276 (ADR-188): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it. */}
+          {/* Issue #1276 (ADR-200): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it. */}
           {shortcuts.length > 0 && (
             <TileGrid label="Money shortcuts" tour="money-shortcuts">
               {shortcuts.map((s) => (

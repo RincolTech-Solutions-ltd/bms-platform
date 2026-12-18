@@ -452,7 +452,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     expect(rows).toContain('Customers who owe');
   });
 
-  // Issue #1276 (ADR-188, FR-UXN-18): Bank cash, Save, Expense and Advance one tap from the Money tab, each only for who may record it.
+  // Issue #1276 (ADR-200, FR-UXN-18): Bank cash, Save, Expense and Advance one tap from the Money tab, each only for who may record it.
   // JUSTIFICATION-A3: new tests for the new shortcuts, beside the Money page's own tests and using their page() helper.
   describe('the money shortcuts (issue #1276)', () => {
     const cashier = { ...mockMe('cashier'), tours: TOURS_OFF } as unknown as Me;

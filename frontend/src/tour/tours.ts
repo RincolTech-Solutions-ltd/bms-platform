@@ -1207,7 +1207,7 @@ export const moneyPage: Tour = {
   id: 'page-money',
   // Version 2 names only the tabs the person has (issue #544).
   // Version 3 says Retail instead of Buy among the tabs to go back to (issue #1026).
-  // Version 4 adds the shortcuts step (issue #1276, ADR-188): Bank cash, Save, Expense and Advance in one tap.
+  // Version 4 adds the shortcuts step (issue #1276, ADR-200): Bank cash, Save, Expense and Advance in one tap.
   version: 4,
   title: 'This page: money',
   audience: () => true,

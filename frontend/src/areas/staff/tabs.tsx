@@ -57,7 +57,7 @@ export function moneyLinks(me: Me): MoneyLink[] {
   return links;
 }
 
-// Issue #1276 (ADR-188, FR-UXN-18): the four cash book entries a shop makes every evening, one tap from the Money tab as they
+// Issue #1276 (ADR-200, FR-UXN-18): the four cash book entries a shop makes every evening, one tap from the Money tab as they
 // were on the old bottom bar. Each opens its own entry page (issue #1142) and is offered only to whoever may record it there.
 // JUSTIFICATION-A3: the issue's four buttons are data beside moneyLinks, filtered by the same canUse; no new mechanism.
 const MONEY_SHORTCUTS: { screen: RetailScreen; to: string; label: string; hint: string; icon: ReactNode }[] = [

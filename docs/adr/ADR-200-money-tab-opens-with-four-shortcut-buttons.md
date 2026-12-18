@@ -1,4 +1,4 @@
-# ADR-188: The Money tab opens with four shortcut buttons: Bank cash, Save, Expense and Advance
+# ADR-200: The Money tab opens with four shortcut buttons: Bank cash, Save, Expense and Advance
 
 ## Status
 
