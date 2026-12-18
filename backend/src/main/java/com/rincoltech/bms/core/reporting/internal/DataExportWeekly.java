@@ -196,7 +196,12 @@ class DataExportWeekly {
             return;
         }
         // The copy made to be emailed: without the columns of personal data (ADR-074 decision 6).
-        Requested run = runs.insert(report, "xlsx", report.weekly(), owner.get().id(), false);
+        Requested run = runs.insert(
+                report,
+                "xlsx",
+                report.weekly(exports.weeklyCosts()),
+                owner.get().id(),
+                false);
         int written = jdbc.sql("""
                         INSERT INTO data_export_weekly (id, tenant_id, week_of, run_id, recipient_user_id, status)
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, 'preparing')

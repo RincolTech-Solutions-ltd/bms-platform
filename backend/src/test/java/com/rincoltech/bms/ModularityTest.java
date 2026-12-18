@@ -64,6 +64,7 @@ class ModularityTest {
                         "retail.leakage",
                         "lending.savings",
                         "lending.seed",
+                        "lending.watch",
                         "retail.catalogue",
                         "retail.imports",
                         "retail.manifest",

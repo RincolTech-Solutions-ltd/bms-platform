@@ -41,6 +41,20 @@
   height: 20px;
 }
 
+/* The ? of a screen's header (issue #1242, ADR-189): a quiet 48px tap target after the How do I? link, the link colour, no glow. */
+.screen-ask {
+  flex: 0 0 auto;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin-left: auto;
+  font-weight: var(--weight-semibold);
+  color: var(--color-link);
+}
+
+.how-do-i + .screen-ask {
+  margin-left: 0;
+}
+
 .help-steps {
   display: grid;
   gap: var(--space-5);

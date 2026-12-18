@@ -9,11 +9,14 @@ import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantModules;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +48,13 @@ class DataExportReport implements ReportDefinition {
     static final String COPY = "copy";
 
     static final String WEEKLY = "weekly";
+
+    /**
+     * The stored scope that lists the modules whose cost and profit columns the copy carries (ADR-191): those whose
+     * {@link DataExportSection#costPermission} the requester held in every branch when they asked, or, for the weekly copy,
+     * every such module when the Owner ticked "Include cost and profit in the weekly copy". Absent or empty: none.
+     */
+    static final String COSTS = "costs";
 
     /** Rows fetched from the server at a time by the reads of the workbook. */
     static final int FETCH = 2000;
@@ -130,18 +140,90 @@ class DataExportReport implements ReportDefinition {
 
     @Override
     public Prepared prepare(Map<String, Object> params) {
-        return new Prepared(Map.of(), Map.of(), clock.today(tenant.profile().timezone()));
+        Principal principal = CurrentPrincipal.get().orElse(null);
+        List<String> costs = sections.stream()
+                .filter(s -> s.costPermission() != null && seesEverywhere(principal, s.costPermission()))
+                .map(DataExportSection::module)
+                .distinct()
+                .toList();
+        return new Prepared(
+                Map.of(), Map.of(COSTS, costs), clock.today(tenant.profile().timezone()));
     }
 
-    /** The weekly copy for the email: the same workbook without the columns of personal data. */
-    Prepared weekly() {
+    /**
+     * The weekly copy for the email: the same workbook without the columns of personal data, and with the cost and profit
+     * columns only when the Owner asked for them ({@code costs}, ADR-191).
+     */
+    Prepared weekly(boolean costs) {
+        List<String> modules = costs
+                ? sections.stream()
+                        .filter(s -> s.costPermission() != null)
+                        .map(DataExportSection::module)
+                        .distinct()
+                        .toList()
+                : List.of();
         return new Prepared(
-                Map.of(COPY, WEEKLY), Map.of(), clock.today(tenant.profile().timezone()));
+                Map.of(COPY, WEEKLY),
+                Map.of(COSTS, modules),
+                clock.today(tenant.profile().timezone()));
+    }
+
+    /**
+     * A copy made with cost and profit is fetched only by someone who still sees buying prices in every branch (ADR-191);
+     * the weekly copy is the Owner's choice and is not checked again.
+     */
+    @Override
+    public boolean stillAllowed(Prepared run) {
+        List<String> costs = costModules(run.scope());
+        if (costs.isEmpty() || isWeekly(run.params())) {
+            return true;
+        }
+        Principal principal = CurrentPrincipal.get().orElse(null);
+        return sections.stream()
+                .filter(s -> costs.contains(s.module()) && s.costPermission() != null)
+                .allMatch(s -> seesEverywhere(principal, s.costPermission()));
+    }
+
+    /**
+     * A copy with cost and profit is a different file from one without: a run queued before the requester could see buying
+     * prices is not handed back to them once they can, nor the other way round (ADR-191).
+     */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        List<String> costs = costModules(run.scope());
+        return costs.isEmpty() ? Map.of() : Map.of(COSTS, costs);
+    }
+
+    /** True when the person holds the permission in every branch of the business, as the app's profit figures ask. */
+    private static boolean seesEverywhere(Principal principal, String permission) {
+        return principal != null
+                && principal.scopeOf(permission).map(Principal.BranchScope::all).orElse(false);
+    }
+
+    /** The modules a stored scope gives cost and profit columns to. */
+    static List<String> costModules(Map<String, Object> scope) {
+        return scope.get(COSTS) instanceof Collection<?> c
+                ? c.stream().map(String::valueOf).toList()
+                : List.of();
     }
 
     /** True for a run made with {@link #weekly}. */
     static boolean isWeekly(Map<String, Object> params) {
         return WEEKLY.equals(params.get(COPY));
+    }
+
+    /**
+     * The workbook's note on cost and profit (ADR-191): left out, or why this copy has them. The weekly copy has them because
+     * the Owner ticked the box, not because of who reads it.
+     */
+    static String costNote(boolean leftOut, boolean weekly) {
+        if (leftOut) {
+            return "Cost and profit are left out of this copy: they are only for people who may see"
+                    + " buying prices, and in the weekly email only when the Owner asks for them.";
+        }
+        return weekly
+                ? "Cost and profit are included: the Owner asked for them in the weekly copy."
+                : "Cost and profit are included: this copy was made for someone who may see buying prices.";
     }
 
     @Override
@@ -158,10 +240,17 @@ class DataExportReport implements ReportDefinition {
             out.note("This is the weekly copy sent by email: contact details and ID numbers are only in the copy you"
                     + " download after signing in.");
         }
+        List<String> costs = costModules(prepared.scope());
+        boolean anyCosts = sections.stream().anyMatch(s -> s.costPermission() != null && modules.isEnabled(s.module()));
+        if (anyCosts) {
+            out.note(costNote(costs.isEmpty(), !personal));
+        }
         Sheets sheets = new Sheets(out, tenant.profile().timezone(), splitRows, personal);
         branches(sheets);
+        staff(sheets);
         for (DataExportSection section : sections) {
             if (modules.isEnabled(section.module())) {
+                sheets.costs(costs.contains(section.module()));
                 section.write(sheets);
             }
         }
@@ -177,7 +266,7 @@ class DataExportReport implements ReportDefinition {
                         new Column("location", "Location", Kind.TEXT),
                         new Column("head_office", "Head office", Kind.TEXT),
                         new Column("status", "Status", Kind.TEXT),
-                        new Column("opened_on", "Opened on", Kind.DATE)));
+                        new Column("added_on", "Added to BMS on", Kind.DATE)));
         streaming.query("""
                 SELECT code, name, location, is_head_office, status, created_at
                   FROM branches ORDER BY is_head_office DESC, code, id
@@ -187,6 +276,48 @@ class DataExportReport implements ReportDefinition {
                 rs.getString("location"),
                 rs.getBoolean("is_head_office") ? "Yes" : "No",
                 rs.getString("status"),
+                sheets.date(rs.getTimestamp("created_at"))));
+    }
+
+    /**
+     * Who is who (ADR-191): the business's staff by name with their roles, the branches the roles apply in and whether the
+     * account is active, so a "Sold by" or "Recorded by" can be read. No email, phone or sign-in detail, in any copy.
+     *
+     * <p>The business's own staff only: the tenant is named in the query as well as by row-level security, so the sheet
+     * stays the business's own even if a policy were ever loosened. {@code roles} is the platform's fixed catalogue of role
+     * names, with no {@code tenant_id} (V2), so it is joined by its key; the assignments are matched on the user's tenant.
+     */
+    private void staff(Sheets sheets) {
+        DataExportSheets.Rows rows = sheets.table(
+                "staff",
+                "Staff",
+                List.of(
+                        new Column("name", "Name", Kind.TEXT),
+                        new Column("roles", "Roles", Kind.TEXT),
+                        new Column("branches", "Branches", Kind.TEXT),
+                        new Column("owner", "Owner", Kind.TEXT),
+                        new Column("status", "Status", Kind.TEXT),
+                        new Column("added_on", "Added on", Kind.DATE)));
+        streaming.query("""
+            SELECT u.full_name, u.status, u.is_owner, u.created_at,
+                   (SELECT string_agg(DISTINCT coalesce(r.name, a.role_key), ', ')
+                      FROM user_role_assignments a
+                      LEFT JOIN roles r ON r.key = a.role_key
+                     WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL) AS roles,
+                   (SELECT CASE WHEN bool_or(a.branch_id IS NULL) THEN 'Every branch'
+                                ELSE string_agg(DISTINCT b.name, ', ') END
+                      FROM user_role_assignments a
+                      LEFT JOIN branches b ON b.tenant_id = a.tenant_id AND b.id = a.branch_id
+                     WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL) AS branches
+              FROM users u
+             WHERE u.tenant_id = current_setting('app.tenant_id')::uuid AND u.kind = 'staff'
+             ORDER BY u.full_name, u.id
+            """, (RowCallbackHandler) rs -> rows.row(
+                rs.getString("full_name"),
+                rs.getString("roles"),
+                rs.getString("branches"),
+                rs.getBoolean("is_owner") ? "Yes" : "No",
+                "active".equals(rs.getString("status")) ? "Active" : "Not active",
                 sheets.date(rs.getTimestamp("created_at"))));
     }
 
@@ -201,6 +332,7 @@ class DataExportReport implements ReportDefinition {
         private final ZoneId zone;
         private final int split;
         private final boolean personal;
+        private boolean costs;
 
         Sheets(ReportOutput out, ZoneId zone, int split) {
             this(out, zone, split, true);
@@ -230,22 +362,38 @@ class DataExportReport implements ReportDefinition {
         }
 
         @Override
+        public boolean costs() {
+            return costs;
+        }
+
+        /** Whether the section about to write may keep its cost and profit columns (ADR-191). */
+        void costs(boolean on) {
+            this.costs = on;
+        }
+
+        @Override
         public void checkpoint() {
             out.checkpoint();
         }
 
         @Override
-        public Rows table(String key, String title, List<Column> columns, Set<String> personalColumns) {
-            Splitter s = new Splitter(key, title, columns, personalColumns, false);
+        public Rows table(
+                String key, String title, List<Column> columns, Set<String> personalColumns, Set<String> costColumns) {
+            Splitter s = new Splitter(key, title, columns, personalColumns, costColumns, false);
             s.open(null);
             return cells -> s.write(null, cells);
         }
 
         @Override
         public DatedRows dated(
-                String key, String title, List<Column> columns, long rowCount, Set<String> personalColumns) {
+                String key,
+                String title,
+                List<Column> columns,
+                long rowCount,
+                Set<String> personalColumns,
+                Set<String> costColumns) {
             boolean byYear = rowCount > split;
-            Splitter s = new Splitter(key, title, columns, personalColumns, byYear);
+            Splitter s = new Splitter(key, title, columns, personalColumns, costColumns, byYear);
             if (!byYear) {
                 s.open(null);
             }
@@ -266,16 +414,28 @@ class DataExportReport implements ReportDefinition {
             private int part;
             private long inPart;
 
-            Splitter(String key, String title, List<Column> columns, Set<String> personalColumns, boolean byYear) {
+            Splitter(
+                    String key,
+                    String title,
+                    List<Column> columns,
+                    Set<String> personalColumns,
+                    Set<String> costColumns,
+                    boolean byYear) {
                 this.key = key;
                 this.title = title;
-                if (personal || personalColumns.isEmpty()) {
+                Set<String> dropped = new java.util.HashSet<>();
+                if (!personal) {
+                    dropped.addAll(personalColumns);
+                }
+                if (!costs) {
+                    dropped.addAll(costColumns);
+                }
+                if (dropped.isEmpty()) {
                     this.columns = columns;
                     this.kept = null;
                 } else {
                     this.kept = java.util.stream.IntStream.range(0, columns.size())
-                            .filter(i ->
-                                    !personalColumns.contains(columns.get(i).key()))
+                            .filter(i -> !dropped.contains(columns.get(i).key()))
                             .toArray();
                     this.columns =
                             java.util.Arrays.stream(kept).mapToObj(columns::get).toList();

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -51,14 +52,16 @@ class DataExportController {
     @PostMapping("/runs")
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary =
-                    "Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing)",
+            summary = "Ask for a workbook of the whole business, made in the background; an identical one"
+                    + " still queued or running, or the caller's last file while nothing changed since"
+                    + " it was asked for (unless fresh), is returned (202 new, 200 existing)",
             operationId = "createDataExport")
     ResponseEntity<RunView> request(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestParam(name = "fresh", defaultValue = "false") boolean fresh,
             HttpServletResponse response) {
         NoStore.apply(response);
-        Requested made = exports.request(idempotencyKey);
+        Requested made = exports.request(idempotencyKey, fresh);
         return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(made.run());
     }
@@ -66,12 +69,12 @@ class DataExportController {
     @PutMapping(path = "/settings", consumes = MediaType.APPLICATION_JSON_VALUE)
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary =
-                    "Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only (403 owner_only)",
+            summary = "Switch the weekly email of the workbook to the Owner on or off, and whether it includes"
+                    + " cost and profit, audited; the Owner only (403 owner_only)",
             operationId = "updateDataExportSettings")
     DataExportApi.Status settings(
             @Valid @RequestBody DataExportApi.SettingsRequest request, HttpServletResponse response) {
         NoStore.apply(response);
-        return exports.setWeeklyEmail(request.weeklyEmail());
+        return exports.setWeeklyEmail(request.weeklyEmail(), request.weeklyCosts());
     }
 }

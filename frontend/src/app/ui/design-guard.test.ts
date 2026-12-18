@@ -563,6 +563,20 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
     expect(code('areas/staff/retail/range-ui.tsx')).toMatch(/<DaysSheet/);
   });
 
+  // Issue #1249 (rule 22): never autofocus a native date input. iOS opens its calendar over the screen the moment one is
+  // focused, hiding the labels, so the person cannot tell From from To. Only a tap opens it.
+  it('never autofocuses a native date input (#1249)', () => {
+    const date = code('app/ui/DateField.tsx');
+    expect(date).not.toMatch(/autoFocus|\.focus\(/);
+    const offenders = components.map((f) => relative(SRC, f)).filter((f) => /<Date(?:Field|RangeFields)\b[^>]*\bautoFocus/.test(code(f)));
+    expect(offenders).toEqual([]);
+    // The sheet's first focus skips a date field, and the days sheet puts its quick choices before From and To.
+    expect(code('app/ui/Sheet.tsx')).toMatch(/opensNativePicker\(found\)/);
+    const days = code('app/ui/DaysSheet.tsx');
+    expect(days.indexOf('className="days-quick"')).toBeGreaterThan(-1);
+    expect(days.indexOf('className="days-quick"')).toBeLessThan(days.indexOf('<DateRangeFields'));
+  });
+
   // Item 10: a related screen is a row with a chevron, an action a button; never an underlined word.
   it('draws links to other screens as chevron rows and figures that open rows without an underline', () => {
     // A step of a Next row (issue #700) is a plain button too.

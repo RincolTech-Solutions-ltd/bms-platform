@@ -13,4 +13,6 @@ export const AREAS: MenuLink[] = [
   { to: '/platform/outbox', label: 'Messages not sent', icon: icons.bell },
   { to: '/platform/feedback', label: 'Feedback', icon: icons.chat },
   { to: '/platform/imports', label: 'Imports', icon: icons.importer },
+  // Issue #1242 (ADR-189): the questions the help could not answer, so the team knows which articles to write.
+  { to: '/platform/help-gaps', label: 'Questions with no answer', icon: icons.ask },
 ];

@@ -12,10 +12,14 @@ import { useBackCloses } from '../back';
 // reader, but never a live region (aria-live), so a toast already on the page is still heard; a toast that appears after the
 // sheet opened lands under that hiding, so the toast tells the sheet (announceToSheet in announce.ts) and the sheet says it again in a live
 // region of its own. Focus starts on the first control of the
-// content (not the close button). The screen owns `open` and closes it in `onClose`. The look is .sheet-layer in
+// content (not the close button), never a native date field (issue #1249). The screen owns `open` and closes it in `onClose`. The look is .sheet-layer in
 // src/app/ui/kit.css.
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+// Never the first focus (issue #1249, rule 22): iOS opens its own calendar over the sheet the moment a date input is focused,
+// hiding the sheet's labels, so the person cannot tell which day they are choosing.
+const NATIVE_PICKER = new Set(['date', 'datetime-local', 'month', 'week', 'time']);
+const opensNativePicker = (el: HTMLElement) => el instanceof HTMLInputElement && NATIVE_PICKER.has(el.type);
 // How far down the top must be dragged, in px, to close the sheet rather than spring back.
 const SWIPE_CLOSE = 96;
 
@@ -100,7 +104,13 @@ export function Sheet({ open, onClose, title, children, actions, tall = false }:
             onOpenAutoFocus={(e) => {
               // The first control of the content, then of the actions; the sheet itself when there is none.
               const parts = [...(panel.current?.querySelectorAll('.sheet-body, .sheet-actions') ?? [])];
-              const first = parts.map((part) => part.querySelector<HTMLElement>(FOCUSABLE)).find(Boolean);
+              // A native date field is skipped (issue #1249): it waits for the person's tap. Any other first control is kept as
+              // querySelector finds it, as before.
+              const firstOf = (part: Element) => {
+                const found = part.querySelector<HTMLElement>(FOCUSABLE);
+                return found && opensNativePicker(found) ? [...part.querySelectorAll<HTMLElement>(FOCUSABLE)].find((el) => !opensNativePicker(el)) : found;
+              };
+              const first = parts.map(firstOf).find(Boolean);
               e.preventDefault();
               (first ?? panel.current)?.focus();
             }}

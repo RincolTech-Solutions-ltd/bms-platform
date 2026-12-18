@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, stepBack, writeDrill } from '../../../app/back';
+import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, overlayOpen, stepBack, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -151,16 +151,32 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   const [open, setOpen] = useState<DrillOpen>(first.open);
   const latest = useRef(open);
   latest.current = open;
+  // Issue #1166: the arrival's levels, not yet written because a sheet was open when the list arrived.
+  const pendingSeed = useRef(false);
   useEffect(() => {
     // Seeded once (StrictMode runs this twice; the second finds the path already in the address): the step under it is the
     // top, then one pushed step per level, as if each had been tapped in turn.
-    const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
-    if (first.seed && !already && (first.open.size > 0 || hasDrillParam())) {
+    const seed = () => {
       writeDrill(new Map(), false);
-      const keys = [...first.open.keys()];
-      for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...first.open].slice(0, i)), true);
+      const keys = [...latest.current.keys()];
+      for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...latest.current].slice(0, i)), true);
+    };
+    const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
+    // Issue #1166: a list whose rows arrive while a sheet is open (Custom tapped on Cash summary before its days had loaded)
+    // must not push its levels over the sheet's own step: a pushed step takes an overlay's place and closes it, so the sheet
+    // shut by itself under the person's finger. The seed waits until the sheet's step is off the history, then runs as it
+    // would have on arrival; until then the address does not yet hold this list's path, so it is not read.
+    pendingSeed.current = first.seed && !already && (first.open.size > 0 || hasDrillParam());
+    if (pendingSeed.current && !overlayOpen()) {
+      pendingSeed.current = false;
+      seed();
     }
     const read = () => {
+      if (pendingSeed.current) {
+        if (overlayOpen()) return;
+        pendingSeed.current = false;
+        seed();
+      }
       const next = fromUrl();
       if (!sameDrill(next, latest.current)) setOpen(next);
     };
@@ -176,6 +192,8 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   const write = (next: DrillOpen, push: boolean) => {
     if (sameDrill(next, latest.current)) return;
     latest.current = next;
+    // A place chosen now is written whole, so a seed still waiting for a sheet to close no longer applies.
+    pendingSeed.current = false;
     setOpen(next);
     writeDrill(next, push);
   };

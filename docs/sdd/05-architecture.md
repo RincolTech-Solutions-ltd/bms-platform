@@ -146,6 +146,8 @@ lending.advisor       -> core.ai, core.tenancy, core.audit, core.jobs, lending.i
                          (never reads member rows; sends aggregates and aliases only; ADR-037). Built so far (#223):
                          the kernel, core.ai and lending.insights only; the others come with the settings, the job and
                          the stored brief in #226
+lending.watch         -> core.ai, core.jobs, core.tenancy (Loans to watch, #1154, ADR-193: reads the loan tables with SQL,
+                         read-only, under RLS, as lending.insights does; the weekly note through AiGateway with codes only)
 lending.savings       -> lending.members (member lookup, the receipt SMS phone; ADR-032), core.payments (the PurposeHandler interface it implements for lending.savings_deposit, #219; the payments module imports nothing of lending)
 lending.members       -> core.notifications (the member's SMS opt-out, SmsOptOuts port; ADR-036, #218)
 lending.investments   -> lending.members; lending.savings (monthly return credit) in a follow-up
@@ -240,6 +242,7 @@ to other modules.
 | `retail.demo` | `...retail.demo` | The `reset-demo` command: puts the demo business back to the help videos' Demo Shop each night, through the guarded wipe of V168 and the retail import (`RetailExports`); refused for any business not flagged `is_demo` and in production (#1106, ADR-163) |
 | `lending.seed` | `...lending.seed` | The `seed-lending` command: fabricated members, products, applications and serviced loans for one empty staging tenant, through `LoanServicing` (#108, ADR-026); with `--insights-demo [--scale N]`, twelve months of fabricated history and its snapshots (#153) |
 | `lending.insights` | `...lending.insights` | The insights read model (#153, ADR-030): the morning brief, portfolio, revenue from posted journal lines, member activity, drill-down tables and CSV export; the nightly `lending_loan_daily_snapshots` job until increment 6 owns it; the owner's daily digest through the outbox; `InsightsPanel`, the registry savings and investments plug into; `InsightsSnapshots`, the backfill port for the seed |
+| `lending.watch` | `...lending.watch` | Loans to watch (#1154, ADR-193): the deterministic checks over the loan book (slipping borrowers, missed-payment trends by product, branch and month, officer facts, cash discipline, risky patterns) ranked by money at risk, `GET /lending/watch` behind `lending.reports.portfolio`, the weekly plain-words note through `core.ai` (purpose `loan_watch`, codes only) and its table `lending_watch_notes` (V180) |
 | `lending.products` | `...lending.products` | Loan products with immutable versions and fees, archive; `ScheduleCalculator`, the public home of rules R-ROUND, R-TERM, R-RATE, R-FLAT and R-DECL; the schedule preview (#40) |
 | `lending.members` | `...lending.members` | Members: the reference vertical slice; edit, duplicate check, KYC decision, blacklist, status (#10); next of kin, links and the relationship panel (#11) |
 
