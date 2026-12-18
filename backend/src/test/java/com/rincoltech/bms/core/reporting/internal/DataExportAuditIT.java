@@ -694,16 +694,30 @@ class DataExportAuditIT extends ReportsItSupport {
             assertThat(r.get("Void reason")).isEqualTo("Test returned by mistake");
             assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 31");
         });
-        assertThat(table(x, "Stocktakes")).singleElement().satisfies(r -> {
-            assertThat(r.get("Date")).as("a real date").matches("\\d+");
-            assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
-            assertThat(r.get("Status")).isEqualTo("Done");
-            // 20 stocked, 3 sold, 1 back and then out again with the void: 17 expected, 15 counted.
-            assertThat(number(r.get("Expected"))).isEqualByComparingTo("17");
-            assertThat(number(r.get("Counted"))).isEqualByComparingTo("15");
-            assertThat(number(r.get("Difference booked"))).isEqualByComparingTo("-2");
-            assertThat(r.get("Confirmed by")).isEqualTo("Test Clerk 31");
-        });
+        // Two stocktakes: the stock-up of 20 (RetailTestSupport.stockUp commits a count) and the count of 15.
+        List<Map<String, String>> stocktakes = table(x, "Stocktakes");
+        assertThat(stocktakes).hasSize(2);
+        assertThat(stocktakes)
+                .filteredOn(r -> number(r.get("Expected")).signum() == 0)
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
+                    assertThat(number(r.get("Counted"))).isEqualByComparingTo("20");
+                    assertThat(number(r.get("Difference booked"))).isEqualByComparingTo("20");
+                });
+        assertThat(stocktakes)
+                .filteredOn(r -> number(r.get("Expected")).signum() != 0)
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(r.get("Date")).as("a real date").matches("\\d+");
+                    assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
+                    assertThat(r.get("Status")).isEqualTo("Done");
+                    // 20 stocked, 3 sold, 1 back and then out again with the void: 17 expected, 15 counted.
+                    assertThat(number(r.get("Expected"))).isEqualByComparingTo("17");
+                    assertThat(number(r.get("Counted"))).isEqualByComparingTo("15");
+                    assertThat(number(r.get("Difference booked"))).isEqualByComparingTo("-2");
+                    assertThat(r.get("Confirmed by")).isEqualTo("Test Clerk 31");
+                });
         assertThat(table(x, "Price lists")).singleElement().satisfies(r -> {
             assertThat(r.get("Price list")).isEqualTo("Test Wholesale 31");
             assertThat(r.get("Active")).isEqualTo("Yes");
