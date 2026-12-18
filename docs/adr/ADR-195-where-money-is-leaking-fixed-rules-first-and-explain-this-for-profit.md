@@ -6,7 +6,7 @@ Accepted (2026-12-18, issue #1152). Builds on ADR-037 (the AI assistant's gate, 
 lock screen carries a count, never a figure or a name), ADR-055 (what a seller who sees only their own figures may see),
 ADR-170 (the evening report's WhatsApp relay and numbers) and ADR-186 (cheap AI only where fixed checks have done the work,
 checked answers kept by hash); it supersedes none of them. No migration and no permission are added. The requirements are
-FR-RET-132 (the leakage card and the weekly note), FR-RET-133 (Explain this) and FR-AIA-13 (the AI half of both). The
+FR-RET-134 (the leakage card and the weekly note), FR-RET-135 (Explain this) and FR-AIA-14 (the AI half of both). The
 number 195 is the next free one on 18 Dec 2026 (the numbers 188 to 194 are held by open pull requests, 188 by #1244 and 193
 by #1259).
 

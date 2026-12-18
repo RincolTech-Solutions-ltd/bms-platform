@@ -7,7 +7,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { ExplainProfit } from './explain-profit';
 
-// Issue #1152 (ADR-195, FR-RET-133): Explain this asks nothing until it is tapped, then shows the server's sentences, each one
+// Issue #1152 (ADR-195, FR-RET-135): Explain this asks nothing until it is tapped, then shows the server's sentences, each one
 // tap to its records; the AI assistant's words carry one line saying so, the fixed sentences a line only when the assistant
 // was on and did not write them; a new period puts the button back; someone who may not read profit sees nothing. Every
 // figure is fabricated.

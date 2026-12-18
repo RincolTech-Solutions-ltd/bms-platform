@@ -226,7 +226,7 @@ the free checks). A checked answer is kept per business by the SHA-256 of what w
 and checked again when read, so the same question costs one call. Staging runs Claude Haiku through the OpenAI-compatible
 endpoint; the adapter sends no explicit cache breakpoint, so caching is the provider's own prefix cache (ADR-186 decision 5).
 
-Where money is leaking and Explain this (issue #1152, ADR-195, FR-AIA-13) are the next two callers of `AiGateway.complete`, from
+Where money is leaking and Explain this (issue #1152, ADR-195, FR-AIA-14) are the next two callers of `AiGateway.complete`, from
 `retail.leakage`: purpose `leakage` (the top three findings, at most 12 calls a business a day) and purpose `profit_explain` (a
 period's profit sentences, at most 20), each counted with its reservation. Both send the same two messages: a fixed system
 message, first and never changed per call, so the provider's prefix cache serves it, then the numbered sentences our code wrote
