@@ -51,16 +51,26 @@ class OutboxIT extends IntegrationTest {
     @Autowired
     TestRestTemplate http;
 
-    /** A fake channel; fails the first {@code failures} sends. */
+    /**
+     * A fake channel; fails the first {@code failures} sends. With {@code only} set it handles that row alone and
+     * defers every other row an hour, as {@code SmtpFailureIT} does: earlier tests in this JVM leave email rows pending
+     * (no sender is on in tests), and without it they would use up the failures before this test's row (issue #1270).
+     */
     static final class Fake implements OutboxChannel {
         final String name;
         int failures;
+        final String only;
         final List<Delivery> sent = Collections.synchronizedList(new ArrayList<>());
         final List<String> tried = Collections.synchronizedList(new ArrayList<>());
 
         Fake(String name, int failures) {
+            this(name, failures, null);
+        }
+
+        Fake(String name, int failures, String only) {
             this.name = name;
             this.failures = failures;
+            this.only = only;
         }
 
         @Override
@@ -75,6 +85,9 @@ class OutboxIT extends IntegrationTest {
 
         @Override
         public Result send(Delivery delivery) throws SendFailure {
+            if (only != null && !only.equals(delivery.idempotencyKey())) {
+                return Result.deferred(java.time.Instant.now().plus(java.time.Duration.ofHours(1)));
+            }
             tried.add(delivery.idempotencyKey());
             if (failures > 0) {
                 failures--;
@@ -101,6 +114,20 @@ class OutboxIT extends IntegrationTest {
                                 "modules", "retail",
                                 "portal_url", "https://localhost/platform/applications/x"),
                         key)));
+    }
+
+    /**
+     * Dispatches with {@code channel} until it has tried the row of {@code key} {@code times} times in all: one run
+     * claims at most 1000 rows, and the earlier tests' pending email rows may come first (issue #1270).
+     */
+    void dispatchUntilTried(Fake channel, String key, long times) {
+        for (int run = 0;
+                run < 100 && channel.tried.stream().filter(key::equals).count() < times;
+                run++) {
+            if (dispatcher.dispatch(List.of(channel), 1000) == 0) {
+                break;
+            }
+        }
     }
 
     Map<String, Object> row(String key) {
@@ -543,9 +570,9 @@ class OutboxIT extends IntegrationTest {
         String key = key();
         String recipient = "test-fail-" + UUID.randomUUID().toString().substring(0, 6) + "@example.test";
         enqueue("email", recipient, key);
-        Fake email = new Fake("email", 1000);
+        Fake email = new Fake("email", 1000, key);
         for (int attempt = 1; attempt <= 3; attempt++) {
-            dispatcher.dispatch(List.of(email), 1000);
+            dispatchUntilTried(email, key, attempt);
             Map<String, Object> row = row(key);
             assertThat(row.get("attempts")).isEqualTo(attempt);
             assertThat(row.get("status")).isEqualTo(attempt < 3 ? "pending" : "failed");
@@ -595,8 +622,8 @@ class OutboxIT extends IntegrationTest {
                         .get("code")
                         .asString())
                 .isEqualTo("outbox_not_failed");
-        Fake recovered = new Fake("email", 0);
-        dispatcher.dispatch(List.of(recovered), 1000);
+        Fake recovered = new Fake("email", 0, key);
+        dispatchUntilTried(recovered, key, 1);
         assertThat(row(key).get("status")).isEqualTo("sent");
         assertThat(TestDatabase.owner()
                         .sql(

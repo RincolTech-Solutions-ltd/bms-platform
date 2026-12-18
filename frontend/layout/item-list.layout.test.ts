@@ -1,6 +1,6 @@
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkBigStepsHold, checkScrollUpHolds } from './item-scroll-checks';
+import { checkBigStepsHold, checkHoverHolds, checkKeysAndTypingMove, checkScrollUpHolds } from './item-scroll-checks';
 import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
@@ -292,6 +292,19 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
   it('keeps it still too after each big step up, put back before paint and within 1px once settled, with spacers that take no transition', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
     await checkBigStepsHold(page, width);
+    await page.close();
+  });
+
+  // Issue #1166: with a mouse, as a laptop has; the highlight a resting pointer moves must not move the list.
+  it('does not move the list for a row the pointer rests on', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+    await checkHoverHolds(page);
+    await page.close();
+  });
+
+  it('still brings an arrow key highlight into view, and typing starts the list at its top (review of #1237)', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+    await checkKeysAndTypingMove(page);
     await page.close();
   });
 });

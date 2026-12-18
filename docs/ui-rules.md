@@ -184,6 +184,13 @@ back to what opened it.
     block the full width of its column, 48px, with the native look dropped in every browser, since iOS draws an empty date
     input at its own width and slides it under its neighbour. A raw `<input type="date">`, or `type="date"` on `Field` or
     `TextField`, is refused by the design guard outside `DateField.tsx`; its allow-list holds only the single dates left for #989.
+    Never autofocus a native date input (issue #1249): iOS opens its calendar over the screen the moment one is focused and
+    hides the labels. The days sheet opens on its quick choices (Today, Yesterday, Last 7 days, This month, Last month,
+    This year; one tap fills both days), From and To show their day in words under their labels and open the calendar only
+    when tapped, and From after To is said under From on leave or on Show these days, never on each change. A mouse or
+    trackpad click on the box opens the calendar by `showPicker`, since desktop Chrome and Edge open it only from an icon the
+    box hides; a half typed day keeps the last whole day on the box. Only the first quick choice that matches the days shows
+    as pressed.
 23. A related screen is a row with a chevron (`link-row`, `ScreenLink`) or a tile; an action is a button; a figure that opens
     the rows behind it is link coloured with a chevron. No navigation is an underlined word.
 24. A help text is one line (`Hint`); the rest is behind its info button or in Help. A warning or a consequence that changes

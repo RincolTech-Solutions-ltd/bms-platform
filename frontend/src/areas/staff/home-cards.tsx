@@ -11,6 +11,7 @@ import { useStaff } from './context';
 import { money as lendingMoney } from './lending/loan-state';
 import { mayDo, showLending, showPerformance } from './lending/permissions';
 import { HeldFeesCard } from './lending/held-fees-card';
+import { LoanWatchCard } from './lending/loan-watch-card';
 import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, recordsSalesOffline, showRetail } from './retail/permissions';
 import { RetailAdvisorCard, canUseRetailAdvisor } from './retail/advisor-card';
 import { shortDate } from './retail/range-state';
@@ -338,13 +339,16 @@ export function HomeCards() {
   const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).
   const brief = canUseRetailAdvisor(me);
-  if (!shop && !lendingCard && !brief) return null;
+  // Loans to watch (issue #1154): the owner's and the lending report readers', here until the lending performance page holds it.
+  const watch = parts.loans && (me.permissions ?? []).includes('lending.reports.portfolio') && branch !== null;
+  if (!shop && !lendingCard && !brief && !watch) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}
       {lendingCard && <LendingCard parts={parts} />}
       {parts.loans && mayDo(me, 'repay') && branch !== null && <HeldFeesCard branchIds={branchFilter(branch)} />}
+      {watch && <LoanWatchCard branchIds={branchFilter(branch)} />}
     </section>
   );
 }

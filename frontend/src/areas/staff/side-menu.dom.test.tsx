@@ -308,6 +308,9 @@ describe('the menu follows the permissions', () => {
     { role: 'retail seller', me: { ...mockMe('sales'), tours: TOURS_OFF } as unknown as Me, has: ['Sell', 'My stock', 'Retail'], lacks: ['Business set-up', 'Buy stock', 'Cash book', 'Members'] },
     { role: 'retail admin', me: admin, has: ['Sell', 'Buy stock', 'Cash book', 'Business set-up'], lacks: ['Collateral', 'Loans'] },
     { role: 'retail switched off', me: { ...admin, modules: ['lending'] } as Me, has: ['Business set-up'], lacks: ['Sell', 'My stock', 'Retail'] },
+    // Issue #1241: Download all my data, for whoever may make the copy (the Owner is always an administrator, who holds it).
+    { role: 'data export holder', me: session(['core.data_export.run'], ['retail']), has: ['Download all my data'], lacks: ['Business set-up'] },
+    { role: 'settings without the data export', me: session(['core.settings.manage'], ['retail']), has: ['Business set-up'], lacks: ['Download all my data'] },
   ];
 
   it.each(cases)('$role', ({ me, has, lacks }) => {
@@ -322,6 +325,35 @@ describe('the menu follows the permissions', () => {
     widthIs(360);
     show(me);
     expect(labels(openMenu())).toEqual(wide);
+  });
+
+  it('opens Download all my data at the Your data section of Business set-up, for the data export holder only (issue #1241)', () => {
+    const owner = { ...admin, permissions: [...new Set([...(admin.permissions ?? []), 'core.data_export.run'])] } as unknown as Me;
+    const entry = staffAreas(owner, { sells: true }).find((a) => a.label === 'Download all my data');
+    expect(entry).toMatchObject({ to: '/staff/setup', hash: 'your-data' });
+    widthIs(false);
+    show(owner);
+    const link = within(sidebar()).getByRole('link', { name: /Download all my data/ });
+    expect(link.getAttribute('href')).toBe('/staff/setup#your-data');
+    cleanup();
+    const seller = { ...mockMe('sales'), tours: TOURS_OFF } as unknown as Me;
+    expect(staffAreas(seller, { sells: true }).map((a) => a.label)).not.toContain('Download all my data');
+  });
+
+  it('keys the two rows that open Business set-up apart and marks only the one of the open section current (issue #1241)', async () => {
+    const owner = { ...admin, permissions: [...new Set([...(admin.permissions ?? []), 'core.data_export.run'])] } as unknown as Me;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    widthIs(false);
+    show(owner, { at: '/staff/setup#your-data' });
+    const current = () => within(sidebar()).queryAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.querySelector('.side-menu-label')?.textContent);
+    await waitFor(() => expect(current()).toEqual(['Download all my data']));
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    cleanup();
+    show(owner, { at: '/staff/setup' });
+    await waitFor(() => expect(current()).toEqual(['Business set-up']));
+    cleanup();
+    show(owner, { at: '/staff/setup/branches' });
+    await waitFor(() => expect(current()).toEqual(['Business set-up']));
   });
 
   it('lists Sell only for a session that can sell', () => {
@@ -706,7 +738,7 @@ describe('the operator portal side menu (issue #455)', () => {
     );
     return { signOut };
   }
-  const AREAS = ['Applications', 'Businesses', 'Plans and prices', 'Due for suspension', 'Businesses closing', 'Businesses with no owner', 'Messages not sent', 'Feedback', 'Imports'];
+  const AREAS = ['Applications', 'Businesses', 'Plans and prices', 'Due for suspension', 'Businesses closing', 'Businesses with no owner', 'Messages not sent', 'Feedback', 'Imports', 'Questions with no answer'];
 
   it('shows the sidebar from 720px with the portal areas and Sign out in the bar', () => {
     widthIs(1280);

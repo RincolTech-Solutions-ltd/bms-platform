@@ -30,7 +30,7 @@ export function RowList({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-export function ListRow({ title, meta, amount, to, search, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
+export function ListRow({ title, meta, amount, to, search, hash, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
   title: ReactNode;
   /** The one muted line: a date and a buyer, a stock count, a role. */
   meta?: ReactNode;
@@ -39,6 +39,8 @@ export function ListRow({ title, meta, amount, to, search, onClick, chevron = to
   to?: string;
   /** Issue #1080: the search of the page `to` opens (Items with packs=yes). */
   search?: Record<string, string>;
+  /** Issue #1241: the section of the page `to` opens (Business set-up's #your-data). */
+  hash?: string;
   onClick?: () => void;
   /** Shown by default when the row opens something. */
   chevron?: boolean;
@@ -60,7 +62,7 @@ export function ListRow({ title, meta, amount, to, search, onClick, chevron = to
   return (
     <li>
       {to !== undefined ? (
-        <Link className="list-row" to={to as never} search={search as never} data-tour={tour}>
+        <Link className="list-row" to={to as never} search={search as never} hash={hash} data-tour={tour}>
           {body}
         </Link>
       ) : onClick ? (

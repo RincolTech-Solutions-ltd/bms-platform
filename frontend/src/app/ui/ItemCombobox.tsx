@@ -536,6 +536,15 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   // keys whose row grew past the bottom of the view is scrolled up into it (its top stays in view). A row the person scrolled away
   // from is not pulled back.
   const keyed = useRef(false);
+  // Issue #1166: where the pointer last was over the list. A browser sends a mousemove with the pointer standing still when the
+  // rows move under it (WebKit's hover after a scroll); only a pointer that really moved highlights a row, so a resting mouse
+  // never takes the highlight from the arrow keys or scrolls the list. The first event over the list only sets where it is.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const pointerMoved = (x: number, y: number): boolean => {
+    const was = pointer.current;
+    pointer.current = { x, y };
+    return was !== null && (was.x !== x || was.y !== y);
+  };
   useLayoutEffect(() => {
     const el = pop.current;
     const p = pin.current;
@@ -615,6 +624,10 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
     if (active < 0) return;
     const el = pop.current;
     if (whole && el) {
+      // Issue #1166: only a highlight the arrow keys moved brings its row into view. One the pointer moved (a mouse resting over
+      // the list while it scrolls, WebKit's hover after a scroll) is under the pointer already; moving the list for it scrolled
+      // the half-hidden top row into full view, by its counted offset, between a scroll and its put back (18px to 63px).
+      if (!keyed.current) return;
       // The row may not be drawn, so the list is moved by arithmetic.
       const top = offsets?.[active] ?? active * ROW_PX;
       const bottom = offsets?.[active + 1] ?? top + ROW_PX;
@@ -721,7 +734,11 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                   className="cb-option"
                   // The press keeps the cursor in the box, so the list does not close before the tap lands.
                   onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => { keyed.current = false; if (i !== active) setActive(i); }}
+                  onMouseMove={(e) => {
+                    if (!pointerMoved(e.clientX, e.clientY)) return;
+                    keyed.current = false;
+                    if (i !== active) setActive(i);
+                  }}
                   onClick={() => pick(item)}
                 >
                   {renderOption(item, screen)}

@@ -234,6 +234,16 @@ the differences from the text above listed in section 14.10.
 Parameters: date range, branches, officer, status. Promises with their outcome
 (FR-CLN-05).
 
+### Loans to watch (`lending.reports.portfolio`, not a report run; ADR-193, FR-INS-10)
+
+Not a queued report: a card read live from `GET /lending/watch` (chapter 7 section 7.11.22a) for the caller's branches. It
+complements `lending.officer_performance` and `lending.par` with deterministic checks against the business's own record:
+borrowers starting to slip, missed-payment trends by product, branch and month given out, officer facts over four weeks, cash
+receipts reversed or back dated by the person who recorded them, and risky patterns (rescheduled twice or more, several active
+loans, above the product's limit, no guarantor where asked). Each finding is a plain sentence with its amounts, a severity, the
+money at risk and a link; findings are ranked by money at risk. The weekly plain-words note of FR-INS-11 is shown above them to a
+caller who sees every branch.
+
 ## 14.5 Member, savings, investment and collateral reports (`lending.reports.members`)
 
 ### `lending.member_register`
@@ -561,7 +571,7 @@ route.
 
 ### 14.9.1 How my lending is doing (`lending.reports.portfolio`, issue #1256, ADR-199)
 
-Not a catalogue report either: a screen computed per request (`/staff/lending/performance`, API section 7.11.22a) for the
+Not a catalogue report either: a screen computed per request (`/staff/lending/performance`, API section 7.11.22b) for the
 owner and the readers of the loan book reports. Its cards are the live positions of this section (principal outstanding,
 interest still to come on the active schedules, PAR30 as in section 14.3, active loans and distinct borrowers) and the
 repayments and recoveries of the month, a reversed one excluded as in section 14.1. Its income is cash collected, which is how
@@ -773,3 +783,46 @@ and no permission.
 Each report has a fabricated dataset (a handful of loans, repayments and journals) with a
 hand-computed expected output committed next to its test (chapter 15 section 15.7). The
 PAR worked example above is one of them.
+
+## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191)
+
+The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
+FR-RPT-11, FR-RPT-14, FR-RPT-15). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
+sign-in detail); each vertical adds its sheets through `DataExportSection`. Staff holds the business's own staff accounts
+only: the query names the tenant as well as relying on row-level security, and member accounts are left out
+(`DataExportAuditIT` proves it beside another business's staff).
+
+**Retail sheets**, in this order: Products, Suppliers, Customers, Credit buyers, Stock balances, Sales, Sale lines, Sale
+payments, Account payments, Returns, Restocks, Goods receipts, Supplier bills, Supplier payments, Supplier credits, Own use
+and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Every sheet is written even when empty.
+
+**Rules of every sheet.**
+
+- Who did it: "Sold by" and "Recorded by" are the user's name, else the import record's `source_user` for an imported row
+  (`retail_import_refs`), else blank.
+- Voids and reversals stay as rows, with their status, the date and the reason (a voided restock is Voided, not live).
+- Times are in the business's time zone; an imported row whose moment is midnight there has a blank time (the source gave
+  only a day); a sale's time is when it was made (`occurred_at`), else when it was recorded.
+- Money is a number in whole currency units; dates are real dates; quantities are exact numbers.
+
+**Reconciliations the workbook carries** (proved by `DataExportAuditIT`):
+
+| Check | Holds |
+|---|---|
+| Stock | For every branch and item, the sum of Stock movements quantities equals the Stock balances quantity (opening and imported opening balances are movements) |
+| Sales | Each sale's Total equals the sum of its Sale lines' Line total |
+| Profit | Sales Profit = Total - Cost; Sale lines Line profit = Line total - Line cost |
+| Stock value | Value at cost = Quantity x Average cost of the branch (as the stock reports value it) |
+
+**Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in
+a copy made for someone who holds `retail.profit.read` in every branch; the weekly emailed copy keeps them only when the
+Owner ticked `weekly_costs`. The workbook's notes say which applies: left out, included for someone who may see buying
+prices, or included because the Owner asked for them in the weekly copy. A copy with cost and profit and one without are
+different files: the cost modules are part of the run's dedupe key (`ReportDefinition.dedupeScope`), so an open run made
+before the requester could see buying prices is not handed back to them after, nor the other way round. Every other report
+keeps its dedupe key unchanged.
+
+**Rows on every sheet.** The Returns, Supplier bills, Supplier payments, Supplier credits, Stocktakes and Price lists
+sheets are proved on rows made through the app, each voidable one voided or reversed, so their dates, statuses, reasons and
+recorders are read from real rows (`DataExportAuditIT`). The "Recorded by" of a stock movement reads the import record of
+the movement itself (`retail.stock_movement`) or of the restock, sale or own use it came from, never the whole import table.

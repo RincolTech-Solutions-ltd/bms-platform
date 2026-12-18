@@ -239,10 +239,24 @@ describe('the windowed list keeps its place as rows are measured (issue #1072)',
     picker(many);
     const box = scrollBox();
     report();
-    fireEvent.mouseMove(screen.getAllByRole('option')[6] as HTMLElement);
+    // Issue #1166: the first event over the list only sets where the pointer is; a real move highlights the row.
+    fireEvent.mouseMove(screen.getAllByRole('option')[5] as HTMLElement, { clientX: 20, clientY: 300 });
+    fireEvent.mouseMove(screen.getAllByRole('option')[6] as HTMLElement, { clientX: 20, clientY: 340 });
     expect(screen.getAllByRole('option')[6]?.getAttribute('aria-selected')).toBe('true');
     tall = true;
     report();
     expect(box.top()).toBe(0);
+  });
+
+  // Issue #1166: a browser sends mousemove with the pointer standing still when the rows move under it (WebKit's hover after a
+  // scroll). That must not move the highlight, which may be the arrow keys', nor scroll the list for it.
+  it('a pointer standing still while the rows move under it takes no highlight', () => {
+    picker(many);
+    fireEvent.mouseMove(screen.getAllByRole('option')[2] as HTMLElement, { clientX: 20, clientY: 150 });
+    fireEvent.mouseMove(screen.getAllByRole('option')[3] as HTMLElement, { clientX: 20, clientY: 200 });
+    expect(screen.getAllByRole('option')[3]?.getAttribute('aria-selected')).toBe('true');
+    fireEvent.mouseMove(screen.getAllByRole('option')[4] as HTMLElement, { clientX: 20, clientY: 200 });
+    expect(screen.getAllByRole('option')[3]?.getAttribute('aria-selected'), 'the highlight stays where the pointer last moved').toBe('true');
+    expect(screen.getAllByRole('option')[4]?.getAttribute('aria-selected')).toBe('false');
   });
 });
