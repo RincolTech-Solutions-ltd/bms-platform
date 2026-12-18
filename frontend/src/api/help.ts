@@ -80,8 +80,6 @@ export interface HelpGap {
   app_map: number;
 }
 
-export type GeneratedHelpGaps = components['schemas']['PlatformHelpGaps'];
-
 /** The platform operator's list of the week's questions with no answer, every business together, most asked first. */
 export async function helpGaps(days = 7): Promise<{ from: string; to: string; items: HelpGap[] }> {
   const result = await api.GET('/api/v1/platform/help-gaps', { params: { query: { days } } });
@@ -90,4 +88,3 @@ export async function helpGaps(days = 7): Promise<{ from: string; to: string; it
   }
   return result.data as { from: string; to: string; items: HelpGap[] };
 }
-

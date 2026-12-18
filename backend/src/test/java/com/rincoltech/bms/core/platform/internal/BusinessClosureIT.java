@@ -705,6 +705,9 @@ class BusinessClosureIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM help_setup_drafts WHERE tenant_id = ?", t.tenantId()))
                 .as("the setup helper's draft row seeded by RlsIsolationIT.seedOneRowInEveryTable")
                 .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM help_gaps WHERE tenant_id = ?", t.tenantId()))
+                .as("the help gap seeded by RlsIsolationIT.seedOneRowInEveryTable (V177, #1242)")
+                .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM retail_receipt_links WHERE tenant_id = ?", t.tenantId()))
                 .as("the receipt link seeded by RlsIsolationIT.seedOneRowInEveryTable (V128, #760)")
                 .isEqualTo(1);
@@ -736,6 +739,9 @@ class BusinessClosureIT extends IntegrationTest {
                 .isEqualTo(1);
         // The setup helper's draft log (V112, ADR-102) is deleted by the removal itself (help_erase_personal_data).
         assertThat(count("SELECT count(*) FROM help_setup_drafts WHERE tenant_id = ?", t.tenantId()))
+                .isZero();
+        // So are the help gaps (V177, ADR-189).
+        assertThat(count("SELECT count(*) FROM help_gaps WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
         assertThat(withPersonalData(t.tenantId()))
                 .as("tables still holding personal data")

@@ -34,11 +34,11 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Ask BMS answers from the app itself (issue #1242, ADR-189, FR-HLP-24 and FR-HLP-25): an article first; when no article
- * answers, the app map's screens the asker may open, phrased in one line through the ADR-037 gate (purpose
- * {@code help_fallback}, counted in {@code ai_calls} against the business's caps) while the assistant is on, else as links;
+ * answers, the app map's screens the asker may open, phrased in one line by Ask BMS's own chain held to the AI assistant's
+ * caps (purpose {@code help_fallback}, counted in {@code ai_calls}, ADR-176) while the assistant is on, else as links;
  * Ask us (no_match) only when nothing fits; a screen the person cannot open is never suggested; every such question is kept as
  * a help gap with the app's own words only, and the operator's weekly list adds them up across businesses with no business
- * named. The Ask providers and the gateway's model are recording stubs, so nothing reaches a network. Fabricated data only.
+ * named. The Ask provider is a recording stub, so nothing reaches a network. Fabricated data only.
  */
 @Import(AskAppMapIT.Fakes.class)
 @TestPropertySource(
@@ -90,9 +90,6 @@ class AskAppMapIT extends IntegrationTest {
     TestRestTemplate http;
 
     @Autowired
-    LlmClient llm;
-
-    @Autowired
     AiSettings ai;
 
     @Autowired
@@ -101,7 +98,6 @@ class AskAppMapIT extends IntegrationTest {
     @Autowired
     AppMapFallback fallback;
 
-    RecordingLlmClient gateway;
     TestDatabase.Fixture t;
     Api api;
     String admin;
@@ -110,8 +106,6 @@ class AskAppMapIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         GEMINI.reset();
-        gateway = (RecordingLlmClient) llm;
-        gateway.reset();
         t = ON.get(NEXT.getAndIncrement());
         api = Api.tenant(Api.withoutRetries(http), t.slug());
         admin = AskBmsIT.signIn(t, api, "map-admin", new Api.Role("tenant_admin", null));
@@ -178,7 +172,7 @@ class AskAppMapIT extends IntegrationTest {
         assertThat(a.get("source").asString()).isEqualTo("model");
         assertThat(a.get("screens")).isEmpty();
         assertThat(gaps()).isEmpty();
-        assertThat(gateway.requests()).isEmpty();
+        assertThat(GEMINI.requests()).as("the article's call only").hasSize(1);
     }
 
     @Test
@@ -189,7 +183,6 @@ class AskAppMapIT extends IntegrationTest {
         assertThat(paths(a)).first().isEqualTo("/staff/retail/margins");
         assertThat(a.get("screens").get(0).get("label").asString()).isEqualTo("Margins");
         assertThat(GEMINI.requests()).as("no article, so no Ask provider").isEmpty();
-        assertThat(gateway.requests()).as("the assistant is off: nothing sent").isEmpty();
         assertThat(gaps()).singleElement().satisfies(g -> {
             assertThat(g.get("answered")).isEqualTo("app_map");
             assertThat(g.get("words")).isEqualTo("where are my margins");
@@ -197,9 +190,9 @@ class AskAppMapIT extends IntegrationTest {
     }
 
     @Test
-    void frHlp24_withTheAssistantOnOneLineIsPhrasedThroughTheGateAndCounted() {
+    void frHlp24_withTheAssistantOnOneLineIsPhrasedByTheAskChainAndCounted() {
         assistantOn();
-        gateway.thenAnswer(new LlmClient.Result(
+        GEMINI.thenAnswer(new LlmClient.Result(
                 "{\"answer\": \"Open Margins to see the profit of each item.\", \"path\": \"/staff/retail/margins\"}",
                 900,
                 20,
@@ -212,13 +205,13 @@ class AskAppMapIT extends IntegrationTest {
 
         // The fixed instructions and the whole map first, as the system message, the same for every question (the
         // prefix a provider caches); the question and this person's screens last.
-        LlmClient.Request sent = gateway.requests().get(0);
+        LlmClient.Request sent = GEMINI.requests().get(0);
         assertThat(sent.messages().get(0).role()).isEqualTo("system");
         assertThat(sent.messages().get(0).content()).isEqualTo(fallback.instructions());
-        assertThat(sent.messages().get(1).content()).contains("Where are my margins?", "/staff/retail/margins");
+        assertThat(sent.messages().get(1).content()).contains("where are my margins", "/staff/retail/margins");
 
         // An answer that names a screen the person was not offered is not shown: the links are.
-        gateway.thenAnswer(
+        GEMINI.thenAnswer(
                 new LlmClient.Result("{\"answer\": \"Open Staff.\", \"path\": \"/staff/users/new\"}", 900, 10, "stop"));
         JsonNode refused = ask(admin, "Where are my margins today?", null);
         assertThat(refused.get("answer").isNull()).isTrue();
@@ -226,6 +219,93 @@ class AskAppMapIT extends IntegrationTest {
         assertThat(fallbackCalls("ok"))
                 .as("the call was made and counted all the same")
                 .isEqualTo(2);
+    }
+
+    @Test
+    void frHlp24_aLineNamingAScreenNotOfferedOrNotNamingItsScreenIsDropped() {
+        assistantOn();
+        // The right path, but the line also names screens that were not offered (one the person may not open).
+        GEMINI.thenAnswer(new LlmClient.Result(
+                "{\"answer\": \"Open Invite someone or Margins to see your sales.\", \"path\": \"/staff/retail/margins\"}",
+                900,
+                20,
+                "stop"));
+        JsonNode other = ask(admin, "Where are my margins?", null);
+        assertThat(other.get("source").asString()).isEqualTo("app_map");
+        assertThat(other.get("answer").isNull()).as("a screen not offered is named").isTrue();
+        assertThat(paths(other)).first().isEqualTo("/staff/retail/margins");
+
+        // The right path, but the line does not name its screen.
+        GEMINI.thenAnswer(new LlmClient.Result(
+                "{\"answer\": \"Open that screen to see the profit.\", \"path\": \"/staff/retail/margins\"}",
+                900,
+                20,
+                "stop"));
+        JsonNode unnamed = ask(admin, "Where are my margins now?", null);
+        assertThat(unnamed.get("answer").isNull()).as("the chosen screen is not named").isTrue();
+        assertThat(paths(unnamed)).first().isEqualTo("/staff/retail/margins");
+
+        // A screen's name inside an offered one ("Margins" inside nothing else here) is fine: the plain line is kept.
+        GEMINI.thenAnswer(new LlmClient.Result(
+                "{\"answer\": \"Open Margins to see the profit of each item.\", \"path\": \"/staff/retail/margins\"}",
+                900,
+                20,
+                "stop"));
+        JsonNode kept = ask(admin, "Where are my margins please?", null);
+        assertThat(kept.get("answer").asString()).isEqualTo("Open Margins to see the profit of each item.");
+
+        assertThat(fallback.namesAnOtherScreen(
+                        "Open All sales to see each sale.",
+                        List.of(new AppMap.Match(screen("All sales"), null, 3))))
+                .as("an offered name is taken out before the others are looked for")
+                .isFalse();
+        assertThat(fallback.namesAnOtherScreen(
+                        "Open margins, then invite someone.", List.of(new AppMap.Match(screen("Margins"), null, 3))))
+                .as("a name of two words counts in any case")
+                .isTrue();
+        assertThat(fallback.namesAnOtherScreen(
+                        "Open Margins to see the stock you sold.", List.of(new AppMap.Match(screen("Margins"), null, 3))))
+                .as("a one-word name in lower case is an ordinary word")
+                .isFalse();
+    }
+
+    @Test
+    void frHlp24_onlyTheAppsOwnWordsOfTheQuestionAreSent() {
+        assistantOn();
+        GEMINI.thenAnswer(new LlmClient.Result(
+                "{\"answer\": \"Open Margins to see the profit of each item.\", \"path\": \"/staff/retail/margins\"}",
+                900,
+                20,
+                "stop"));
+        ask(admin, "where are my margins akello", null);
+        String sent = GEMINI.requests().get(0).messages().get(1).content();
+        assertThat(sent).contains("where are my margins _").doesNotContain("akello");
+    }
+
+    /** Runs the statement as the application with the business bound; the SQL state of its failure, or null. */
+    static String boundCall(UUID tenantId, String sql) {
+        try (java.sql.Connection c = TestDatabase.appDataSource().getConnection()) {
+            c.setAutoCommit(false);
+            try (java.sql.PreparedStatement bind = c.prepareStatement("SELECT set_config('app.tenant_id', ?, true)")) {
+                bind.setString(1, tenantId.toString());
+                bind.execute();
+            }
+            try (java.sql.PreparedStatement s = c.prepareStatement(sql)) {
+                s.execute();
+            } finally {
+                c.rollback();
+            }
+            return null;
+        } catch (java.sql.SQLException e) {
+            return e.getSQLState();
+        }
+    }
+
+    AppMap.Screen screen(String label) {
+        return map.screens().stream()
+                .filter(s -> s.label().equals(label))
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
@@ -273,7 +353,24 @@ class AskAppMapIT extends IntegrationTest {
         ask(admin, "where are my margins akello", null);
         assertThat(gaps())
                 .extracting(g -> g.get("words"))
-                .containsExactly("where are my margins [name]", "where are my margins _");
+                .containsExactlyInAnyOrder("where are my margins [name]", "where are my margins _");
+        // Only the UTC day is kept, and no hash: a gap cannot be joined back to the question log's row and its person.
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM help_gaps WHERE tenant_id = ?"
+                                + " AND asked_at <> date_trunc('day', asked_at, 'UTC')")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM information_schema.columns"
+                                + " WHERE table_name = 'help_gaps' AND column_name IN ('question_hash', 'user_id')")
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(boundCall(t.tenantId(), "SELECT * FROM help_gaps_top(now() - interval '7 days', now(), 10)"))
+                .as("refused while a business is bound")
+                .isEqualTo("42501");
 
         java.time.Instant now = java.time.Instant.now();
         List<com.rincoltech.bms.core.help.HelpGaps.Gap> week =

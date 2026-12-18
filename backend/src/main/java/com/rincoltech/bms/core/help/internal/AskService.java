@@ -205,12 +205,7 @@ class AskService {
         if (providers.chain().isEmpty()) {
             return articlesOrMap("no_provider", null, false, asked);
         }
-        Instant dayStart = LocalDate.ofInstant(start, tenant.profile().timezone())
-                .atStartOfDay(tenant.profile().timezone())
-                .toInstant();
-        // The demo business has its own, smaller cap (issue #1106, ADR-163 decision 6).
-        int dailyCap = tenant.profile().demo() ? properties.demoDailyQuestions() : properties.dailyQuestions();
-        if (!store.ticket("provider", principal.userId(), start, dayStart, dailyCap)) {
+        if (!providerTicket(principal.userId(), start)) {
             return articlesOrMap("daily_cap", null, false, asked);
         }
 
@@ -299,6 +294,18 @@ class AskService {
         return articlesOrMap("all_failed", null, true, asked);
     }
 
+    /**
+     * Takes the business's daily ticket for a question that goes on to the providers (ADR-096): false past the cap. The demo
+     * business has its own, smaller cap (issue #1106, ADR-163 decision 6).
+     */
+    private boolean providerTicket(UUID userId, Instant start) {
+        Instant dayStart = LocalDate.ofInstant(start, tenant.profile().timezone())
+                .atStartOfDay(tenant.profile().timezone())
+                .toInstant();
+        int dailyCap = tenant.profile().demo() ? properties.demoDailyQuestions() : properties.dailyQuestions();
+        return store.ticket("provider", userId, start, dayStart, dailyCap);
+    }
+
     /** A question on its way, for the app map when no article answers it. */
     private record Pending(
             AskRequest request,
@@ -316,12 +323,19 @@ class AskService {
      */
     private AskAnswer articlesOrMap(String reason, AskProviders.Provider provider, boolean counted, Pending a) {
         if ("not_in_articles".equals(reason) || a.weak()) {
-            AppMapFallback.Result found =
-                    appMap.answer(a.scrubbed(), a.request().screen(), a.outcome().userId, a.permissions(), a.held());
+            // A question that reached the providers already holds the day's ticket; one stopped by the cap or with no
+            // provider gets no line.
+            boolean ticketed = "not_in_articles".equals(reason) || "all_failed".equals(reason);
+            AppMapFallback.Result found = appMap.answer(
+                    a.scrubbed(),
+                    a.request().screen(),
+                    a.outcome().userId,
+                    a.permissions(),
+                    a.held(),
+                    () -> ticketed);
             Outcome o = a.outcome();
             appMap.recordGap(
                     o.start,
-                    o.questionHash,
                     o.locale,
                     a.scrubbed(),
                     !found.matches().isEmpty());
@@ -336,15 +350,20 @@ class AskService {
 
     /**
      * No article matches (issue #1242, ADR-189): the app map's screens this person may open that the question names, in one
-     * line through the ADR-037 gate when the assistant answers, else as links; no_match (Ask us) only when none fits. Either
+     * line through Ask BMS's chain held to the assistant's caps when it answers, else as links; no_match (Ask us) only when none fits. Either
      * way the question is kept as a help gap with the app's own words only.
      */
     private AskAnswer fromAppMap(
             AskRequest request, String scrubbed, Outcome outcome, Set<String> permissions, Set<String> held) {
-        AppMapFallback.Result found = appMap.answer(scrubbed, request.screen(), outcome.userId, permissions, held);
+        AppMapFallback.Result found = appMap.answer(
+                scrubbed,
+                request.screen(),
+                outcome.userId,
+                permissions,
+                held,
+                () -> providerTicket(outcome.userId, outcome.start));
         appMap.recordGap(
                 outcome.start,
-                outcome.questionHash,
                 outcome.locale,
                 scrubbed,
                 !found.matches().isEmpty());

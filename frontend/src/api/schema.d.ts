@@ -14983,7 +14983,6 @@ export interface components {
             reply_note?: string;
             status: string;
         };
-        /** @description The check of the dump: pg_restore --list and the hash */
         PlatformHelpGap: {
             /**
              * Format: int64
@@ -15016,6 +15015,7 @@ export interface components {
              */
             to?: string;
         };
+        /** @description The check of the dump: pg_restore --list and the hash */
         PlatformImportDumpCheckRequest: {
             /**
              * Format: int32

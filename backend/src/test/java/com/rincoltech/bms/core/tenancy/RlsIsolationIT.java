@@ -1230,8 +1230,8 @@ public class RlsIsolationIT {
                         """).params(UUID.randomUUID(), t.tenantId()).update();
         // The help gaps (migration V177, #1242): the app's own words of a question no article answered, no person.
         owner.sql("""
-                        INSERT INTO help_gaps (id, tenant_id, asked_at, question_hash, locale, words, answered)
-                        VALUES (?, ?, now(), repeat('d', 64), 'en', 'how do i _ my data', 'nothing')
+                        INSERT INTO help_gaps (id, tenant_id, asked_at, locale, words, answered)
+                        VALUES (?, ?, date_trunc('day', now(), 'UTC'), 'en', 'how do i _ my data', 'nothing')
                         """).params(UUID.randomUUID(), t.tenantId()).update();
         // The setup helper (migration V112, #626): a draft's row of counts, never the list.
         owner.sql("""
