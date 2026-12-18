@@ -17,6 +17,12 @@
  * is business data, so it goes to a provider only for a business named in {@code BMS_SETUP_AI_TENANTS}; nothing is kept
  * of it but a row of counts ({@code help_setup_drafts}, migration V112), and nothing is saved until the owner taps once in
  * the import's own check.
+ *
+ * <p>When no article matches (issue #1242, ADR-189), Ask BMS answers from the app map ({@code words/app-map.json}, made from
+ * the PWA's feature search and help tips): the screens the asker may open that the question names, phrased in one line by
+ * the ADR-037 gate ({@code core.ai}, purpose {@code help_fallback}) when the assistant is on, else listed as links. Each such
+ * question is kept as a help gap ({@code help_gaps}, migration V177) with only the app's own words, and the public port
+ * {@link com.rincoltech.bms.core.help.HelpGaps} gives the platform operator the week's most asked.
  */
 @ApplicationModule(
         id = "core.help",

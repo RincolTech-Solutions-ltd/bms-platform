@@ -776,7 +776,7 @@ The status and the reply change only through `platform_feedback_set_status`, the
 (ADR-096; migration `V108`, issue #20) The Ask BMS question log: one row per question.
 `id uuid` PK, `tenant_id`, `user_id uuid NOT NULL` (FK `(tenant_id, user_id)` to `users`), `asked_at timestamptz NOT NULL`,
 `question_hash char(64)` (SHA-256 hex of the scrubbed, normalised question; **never the text**), `locale varchar(10)`, `outcome`
-(`model`, `cache`, `articles`, `other_role`, `no_match`), `fallback_reason` (`no_provider`, `all_failed`, `daily_cap`,
+(`model`, `cache`, `articles`, `other_role`, `no_match`, and since `V177` `app_map`), `fallback_reason` (`no_provider`, `all_failed`, `daily_cap`,
 `not_in_articles`; set exactly for `articles`), `provider` (`gemini`, `groq`, `deepseek`; the one that answered and billed, set for
 `model`, possible for `articles`, null otherwise: there is no other name, so no Anthropic one), `model varchar(100)`, `failures
 text[]` (the providers tried before, as `name:reason`), `counted boolean` (it went to the providers), `cited_article
@@ -813,6 +813,17 @@ roles, permission set and modules and the normalised question), `answer text` (1
 articles only), `cited_article varchar(80)`, `provider`, `model`, `revision varchar(16)`, `created_at`, `expires_at` (after
 `created_at`; 30 days by default, a safety net, since any change is a new key). Grants `SELECT, INSERT, UPDATE`: the update
 replaces only a row past its expiry under the same key (`ON CONFLICT ... WHERE expires_at <= the new created_at`).
+
+### `help_gaps` (RLS)
+
+(ADR-189; migration `V177`, issue #1242) One row per Ask BMS question that no help article answered. `id`, `tenant_id`,
+`asked_at`, `question_hash char(64)`, `locale`, `words text` (1 to 300 characters: the scrubbed question with only the words
+the app itself uses, from the articles, the app map and a short list of question words, and the scrub's placeholders; every
+other word `_`), `answered` (`app_map` when a screen was suggested, `nothing` when Ask us was shown). No user id, no branch.
+Indexes `(tenant_id, asked_at DESC)` and `(asked_at)`. Grants `SELECT, INSERT`. The `SECURITY DEFINER` function
+`help_gaps_top(from, to, limit)` returns the most asked `words` in the window across every business with how often, in how many
+businesses and how often the app map answered, and no tenant id: the operator's weekly list. `V177` also widens
+`help_ask_questions.outcome` with `app_map` (NOT VALID, no scan). The purge of a removed business takes its rows.
 
 ### `help_setup_drafts` (RLS)
 

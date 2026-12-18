@@ -20,6 +20,15 @@ a placeholder.**
 **Claude is never used.** There is no setting that adds a provider: the three names are in the code and in a CHECK of the
 database, and `NeverClaudeTest` fails the build if an Anthropic endpoint, SDK or model id appears in this feature.
 
+### When no article answers (issue #1242, ADR-189)
+
+The screens of the app map (`frontend/src/words/app-map.json`) the person may open are shown instead of Ask us. The one line
+above them comes from the AI assistant's gate (purpose `help_fallback`), so it needs the assistant switched on and acknowledged
+for the business, `BMS_AI_*` configured and the business's caps free; at most 200 such calls a business a day. Without it the
+screens are listed as links. After a change to feature search, run `npm run help:app-map` in `frontend/` and commit the map:
+`app-map.test.ts` fails until it is. Each miss is a row of `help_gaps`; the operator reads the week's most asked at
+**Questions with no answer** in the operator portal.
+
 ## 2. Environment names
 
 | Name | Default | Notes |

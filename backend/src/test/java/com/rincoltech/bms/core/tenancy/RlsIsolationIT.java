@@ -1228,6 +1228,11 @@ public class RlsIsolationIT {
                         INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, cost_micro, cost_currency)
                         VALUES (?, ?, 'gemini', 'test-model', now(), 0, 'USD')
                         """).params(UUID.randomUUID(), t.tenantId()).update();
+        // The help gaps (migration V177, #1242): the app's own words of a question no article answered, no person.
+        owner.sql("""
+                        INSERT INTO help_gaps (id, tenant_id, asked_at, question_hash, locale, words, answered)
+                        VALUES (?, ?, now(), repeat('d', 64), 'en', 'how do i _ my data', 'nothing')
+                        """).params(UUID.randomUUID(), t.tenantId()).update();
         // The setup helper (migration V112, #626): a draft's row of counts, never the list.
         owner.sql("""
                         INSERT INTO help_setup_drafts (id, tenant_id, user_id, asked_at, kind, source, outcome, provider,

@@ -86,6 +86,7 @@ class AskService {
     private final BusinessClock clock;
     private final ObjectMapper mapper;
     private final Set<UUID> enabledTenants;
+    private final AppMapFallback appMap;
 
     AskService(
             HelpArticles corpus,
@@ -96,8 +97,10 @@ class AskService {
             CurrentTenant tenant,
             TenantModules modules,
             BusinessClock clock,
-            ObjectMapper mapper) {
+            ObjectMapper mapper,
+            AppMapFallback appMap) {
         this.corpus = corpus;
+        this.appMap = appMap;
         this.retrieval = retrieval;
         this.store = store;
         this.providers = providers;
@@ -156,8 +159,7 @@ class AskService {
         Outcome outcome = new Outcome(principal.userId(), start, questionHash, locale);
 
         if (hits.isEmpty()) {
-            store.log(outcome.plain("no_match"));
-            return answer("no_match", null, null, List.of());
+            return fromAppMap(request, scrubbed, outcome, permissions, held);
         }
         Hit best = hits.getFirst();
         if (!best.article().visibleTo(permissions, held)
@@ -172,8 +174,7 @@ class AskService {
                     readable);
         }
         if (readable.isEmpty()) {
-            store.log(outcome.plain("no_match"));
-            return answer("no_match", null, null, List.of());
+            return fromAppMap(request, scrubbed, outcome, permissions, held);
         }
         List<Article> grounding =
                 readable.stream().limit(GROUNDING).map(Hit::article).toList();
@@ -199,9 +200,10 @@ class AskService {
             }
         }
 
+        // Issue #1242: with no answer from an article, the app map is tried before Ask us (articlesOrMap).
+        Pending asked = new Pending(request, scrubbed, outcome, permissions, held, readable, !best.confident());
         if (providers.chain().isEmpty()) {
-            store.log(outcome.articles("no_provider", null, false));
-            return fallback("no_provider", readable);
+            return articlesOrMap("no_provider", null, false, asked);
         }
         Instant dayStart = LocalDate.ofInstant(start, tenant.profile().timezone())
                 .atStartOfDay(tenant.profile().timezone())
@@ -209,8 +211,7 @@ class AskService {
         // The demo business has its own, smaller cap (issue #1106, ADR-163 decision 6).
         int dailyCap = tenant.profile().demo() ? properties.demoDailyQuestions() : properties.dailyQuestions();
         if (!store.ticket("provider", principal.userId(), start, dayStart, dailyCap)) {
-            store.log(outcome.articles("daily_cap", null, false));
-            return fallback("daily_cap", readable);
+            return articlesOrMap("daily_cap", null, false, asked);
         }
 
         LlmClient.Request prompt = new LlmClient.Request(
@@ -276,8 +277,7 @@ class AskService {
             }
             if (parsed.get().answer().isEmpty()) {
                 // The model read the articles and found no answer in them; another model would read the same articles.
-                store.log(outcome.articles("not_in_articles", provider, true));
-                return fallback("not_in_articles", readable);
+                return articlesOrMap("not_in_articles", provider, true, asked);
             }
             Article cited = parsed.get().article();
             store.log(outcome.model(provider, cited.id()));
@@ -296,8 +296,83 @@ class AskService {
             }
             return answer("model", parsed.get().answer(), cited, readable);
         }
-        store.log(outcome.articles("all_failed", null, true));
-        return fallback("all_failed", readable);
+        return articlesOrMap("all_failed", null, true, asked);
+    }
+
+    /** A question on its way, for the app map when no article answers it. */
+    private record Pending(
+            AskRequest request,
+            String scrubbed,
+            Outcome outcome,
+            Set<String> permissions,
+            Set<String> held,
+            List<Hit> readable,
+            boolean weak) {}
+
+    /**
+     * No answer was written from an article (issue #1242, ADR-189): when the model found none in them, or none could be asked
+     * and the best article is a weak match, the app map's screens are tried first and the question is kept as a help gap;
+     * otherwise, or when no screen fits either, the matching articles as before (FR-HLP-12), with Ask us.
+     */
+    private AskAnswer articlesOrMap(String reason, AskProviders.Provider provider, boolean counted, Pending a) {
+        if ("not_in_articles".equals(reason) || a.weak()) {
+            AppMapFallback.Result found =
+                    appMap.answer(a.scrubbed(), a.request().screen(), a.outcome().userId, a.permissions(), a.held());
+            Outcome o = a.outcome();
+            appMap.recordGap(
+                    o.start,
+                    o.questionHash,
+                    o.locale,
+                    a.scrubbed(),
+                    !found.matches().isEmpty());
+            if (!found.matches().isEmpty()) {
+                store.log(o.row("app_map", reason, provider, counted, null));
+                return mapAnswer(found, a.readable());
+            }
+        }
+        store.log(a.outcome().articles(reason, provider, counted));
+        return fallback(reason, a.readable());
+    }
+
+    /**
+     * No article matches (issue #1242, ADR-189): the app map's screens this person may open that the question names, in one
+     * line through the ADR-037 gate when the assistant answers, else as links; no_match (Ask us) only when none fits. Either
+     * way the question is kept as a help gap with the app's own words only.
+     */
+    private AskAnswer fromAppMap(
+            AskRequest request, String scrubbed, Outcome outcome, Set<String> permissions, Set<String> held) {
+        AppMapFallback.Result found = appMap.answer(scrubbed, request.screen(), outcome.userId, permissions, held);
+        appMap.recordGap(
+                outcome.start,
+                outcome.questionHash,
+                outcome.locale,
+                scrubbed,
+                !found.matches().isEmpty());
+        if (found.matches().isEmpty()) {
+            store.log(outcome.plain("no_match"));
+            return answer("no_match", null, null, List.of());
+        }
+        store.log(outcome.plain("app_map"));
+        return mapAnswer(found, List.of());
+    }
+
+    /** The app map's answer: its line when the assistant wrote one, the screens, and any articles that matched. */
+    private AskAnswer mapAnswer(AppMapFallback.Result found, List<Hit> readable) {
+        return new AskAnswer(
+                "app_map",
+                null,
+                found.text(),
+                null,
+                readable.stream()
+                        .map(h -> new AskArticle(h.article().id(), h.article().title()))
+                        .toList(),
+                found.matches().stream()
+                        .map(m -> new AskApi.AskScreen(
+                                m.screen().path(),
+                                m.screen().label(),
+                                m.screen().hint().isBlank() ? null : m.screen().hint()))
+                        .toList(),
+                corpus.revision());
     }
 
     /** The asker's locale if the articles are written in it, else the articles' own (English today, ADR-095). */
@@ -400,6 +475,7 @@ class AskService {
                 readable.stream()
                         .map(h -> new AskArticle(h.article().id(), h.article().title()))
                         .toList(),
+                List.of(),
                 corpus.revision());
     }
 

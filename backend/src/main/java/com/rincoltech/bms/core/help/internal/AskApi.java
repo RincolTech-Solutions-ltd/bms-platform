@@ -38,17 +38,37 @@ final class AskApi {
                     description =
                             "The asker's language, for example en; the articles' language is used when there is none")
             @Size(max = 10)
-            String locale) {}
+            String locale,
+
+            @Schema(
+                    description = "The screen the question was asked from (the ? of a screen's header, issue #1242), as"
+                            + " its address; null otherwise. When no article answers, that screen comes first if the"
+                            + " asker may open it",
+                    nullable = true)
+            @Size(max = 200)
+            String screen) {}
 
     @Schema(name = "AskArticle")
     record AskArticle(String id, String title) {}
+
+    @Schema(name = "AskScreen")
+    record AskScreen(
+            @Schema(description = "The screen's address, with its search or section when it has one")
+            String path,
+
+            @Schema(description = "The screen's name") String label,
+
+            @Schema(description = "What it is for, in one line; null when it has none", nullable = true)
+            String hint) {}
 
     @Schema(name = "AskAnswer")
     record AskAnswer(
             @Schema(
                     description = "model: phrased from the cited article; cache: the same answer as before; articles:"
                             + " no answer was phrased, the matching articles are listed; other_role: the best"
-                            + " match is a job for another role; no_match: no article matches")
+                            + " match is a job for another role; app_map: no article matches, the screens to open are"
+                            + " listed, with a line when the assistant phrased one (issue #1242); no_match: nothing"
+                            + " matches")
             String source,
 
             @Schema(
@@ -58,7 +78,7 @@ final class AskApi {
                     nullable = true)
             String reason,
 
-            @Schema(description = "The answer to show; null for articles and no_match")
+            @Schema(description = "The answer to show; null for articles and no_match, and for app_map with no line")
             String answer,
 
             @Schema(description = "The article the answer comes from, to link; null unless source is model or cache")
@@ -66,6 +86,9 @@ final class AskApi {
 
             @Schema(description = "The matching articles the asker may read, best first")
             List<AskArticle> articles,
+
+            @Schema(description = "For app_map: the screens the asker may open that the question names, best first")
+            List<AskScreen> screens,
 
             String revision) {}
 }

@@ -416,9 +416,15 @@ class AskBmsIT extends IntegrationTest {
     void theModelFindingNoAnswerInTheArticlesShowsThemAndNoMatchAsksNobody() {
         GEMINI.thenAnswer(new LlmClient.Result("{\"answer\": \"\", \"article\": \"\"}", 100, 5, "stop"));
         JsonNode a = okAsk(admin, "How do I invite a cashier?");
-        assertThat(a.get("source").asString()).isEqualTo("articles");
-        assertThat(a.get("reason").asString()).isEqualTo("not_in_articles");
+        // Issue #1242 (ADR-189): the articles had no answer, so the app map's screen comes next, with the articles too;
+        // the
+        // assistant is off here, so the screen is a link with no line.
+        assertThat(a.get("source").asString()).isEqualTo("app_map");
+        assertThat(a.get("answer").isNull()).isTrue();
+        assertThat(a.get("screens").get(0).get("path").asString()).isEqualTo("/staff/users/new");
+        assertThat(a.get("articles").get(0).get("id").asString()).isEqualTo("invite-someone");
         Map<String, Object> row = lastLog();
+        assertThat(row.get("outcome")).isEqualTo("app_map");
         assertThat(row.get("fallback_reason")).isEqualTo("not_in_articles");
         assertThat(row.get("provider")).isEqualTo("gemini");
         assertThat(GROQ.requests()).isEmpty();
