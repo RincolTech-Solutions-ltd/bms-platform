@@ -32,8 +32,9 @@ describe('the shop Home range picker (#988)', () => {
     expect(within(sheet).getByLabelText('From')).toBe(fields[0]);
     expect(within(sheet).getByLabelText('To')).toBe(fields[1]);
     expect((fields[1] as HTMLInputElement).max).toBe(TODAY);
-    // An empty field says so, as iOS shows nothing inside it.
-    expect(within(sheet).getAllByText('No day chosen')).toHaveLength(2);
+    // A choice with no days of its own starts the sheet on today, shown in words on each field (issue #1249).
+    expect((fields[0] as HTMLInputElement).value).toBe(TODAY);
+    expect(within(sheet).getAllByText('30 Nov 2026')).toHaveLength(2);
     // Until the days are applied, the chip in force stays 30 days.
     expect(chip('30 days').getAttribute('aria-pressed')).toBe('true');
   });
@@ -59,6 +60,7 @@ describe('the shop Home range picker (#988)', () => {
     render(<Harness start={{ period: '7d' }} spy={spy} />);
     fireEvent.click(chip('Choose days'));
     const sheet = screen.getByRole('dialog');
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
     expect(within(sheet).getByText('Choose both days.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-20' } });

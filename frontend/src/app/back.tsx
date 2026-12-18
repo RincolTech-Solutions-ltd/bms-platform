@@ -399,6 +399,9 @@ const overlayDepth = (): number => {
   return typeof depth === 'number' ? depth : 0;
 };
 
+/** True while an overlay's own history step is the current one: a sheet, dialog or drawer is open over the screen. */
+export const overlayOpen = (): boolean => overlayDepth() > 0;
+
 /**
  * Pushes an overlay's own history step, one deeper than the step it opens over, tagged with `tag` (the router's index and key
  * are kept, so it reads as the same place). Returns the overlay's depth: a Back that lands below it closes it, so one Back

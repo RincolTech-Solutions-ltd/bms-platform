@@ -57,7 +57,9 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   // Business evaluation's cards (issue #1248) come with their how-to video first.
   'how-much-is-my-stock-worth',
   // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
-  'see-my-profit-by-year-month-and-day'];
+  'see-my-profit-by-year-month-and-day',
+  // Loans to watch (issue #1154) ships as text first, like the evening report.
+  'what-is-loans-to-watch'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

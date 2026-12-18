@@ -1086,7 +1086,7 @@
       "AskAnswer" : {
         "properties" : {
           "answer" : {
-            "description" : "The answer to show; null for articles and no_match",
+            "description" : "The answer to show; null for articles and no_match, and for app_map with no line",
             "type" : "string"
           },
           "articles" : {
@@ -1106,8 +1106,15 @@
           "revision" : {
             "type" : "string"
           },
+          "screens" : {
+            "description" : "For app_map: the screens the asker may open that the question names, best first",
+            "items" : {
+              "$ref" : "#/components/schemas/AskScreen"
+            },
+            "type" : "array"
+          },
           "source" : {
-            "description" : "model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; no_match: no article matches",
+            "description" : "model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; app_map: no article matches, the screens to open are listed, with a line when the assistant phrased one (issue #1242); no_match: nothing matches",
             "type" : "string"
           }
         }
@@ -1147,9 +1154,32 @@
             "maxLength" : 300,
             "minLength" : 3,
             "type" : "string"
+          },
+          "screen" : {
+            "description" : "The screen the question was asked from (the ? of a screen's header, issue #1242), as its address; null otherwise. When no article answers, that screen comes first if the asker may open it",
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
           }
         },
         "required" : [ "question" ]
+      },
+      "AskScreen" : {
+        "description" : "For app_map: the screens the asker may open that the question names, best first",
+        "properties" : {
+          "hint" : {
+            "description" : "What it is for, in one line; null when it has none",
+            "type" : "string"
+          },
+          "label" : {
+            "description" : "The screen's name",
+            "type" : "string"
+          },
+          "path" : {
+            "description" : "The screen's address, with its search or section when it has one",
+            "type" : "string"
+          }
+        }
       },
       "AskStatus" : {
         "properties" : {
@@ -8886,6 +8916,93 @@
           }
         }
       },
+      "LoanWatch" : {
+        "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "findings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanWatchFinding"
+            },
+            "type" : "array"
+          },
+          "more" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/LoanWatchNote"
+          }
+        }
+      },
+      "LoanWatchFinding" : {
+        "properties" : {
+          "at_risk_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "check" : {
+            "type" : "string"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "link_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "link_kind" : {
+            "type" : "string"
+          },
+          "sentence" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanWatchLine" : {
+        "properties" : {
+          "link_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "link_kind" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanWatchNote" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanWatchLine"
+            },
+            "type" : "array"
+          },
+          "week_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "written_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
       "Me" : {
         "properties" : {
           "all_branches" : {
@@ -10611,6 +10728,49 @@
           }
         },
         "required" : [ "status" ]
+      },
+      "PlatformHelpGap" : {
+        "properties" : {
+          "app_map" : {
+            "description" : "How many of those times the app map suggested a screen",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "asked" : {
+            "description" : "How many times it was asked in the window",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "businesses" : {
+            "description" : "In how many businesses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "words" : {
+            "description" : "The question as asked, with every word the app does not use shown as _",
+            "type" : "string"
+          }
+        }
+      },
+      "PlatformHelpGaps" : {
+        "properties" : {
+          "from" : {
+            "description" : "The start of the window",
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PlatformHelpGap"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "description" : "The end of the window",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
       },
       "PlatformImportDumpCheckRequest" : {
         "description" : "The check of the dump: pg_restore --list and the hash",
@@ -40055,6 +40215,37 @@
         "tags" : [ "lending-savings" ]
       }
     },
+    "/api/v1/lending/watch" : {
+      "get" : {
+        "operationId" : "getLoanWatch",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanWatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and risky patterns, ranked by the money at risk",
+        "tags" : [ "lending-watch" ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "getMe",
@@ -41990,6 +42181,42 @@
         },
         "summary" : "Email the sign-in page of every business where this address is an active staff user; the answer never says whether any matched (issue #383)",
         "tags" : [ "sign-up" ]
+      }
+    },
+    "/api/v1/platform/help-gaps" : {
+      "get" : {
+        "operationId" : "platformListHelpGaps",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "days",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlatformHelpGaps"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The questions the help could not answer from an article, every business together, most asked first",
+        "tags" : [ "platform" ]
       }
     },
     "/api/v1/platform/imports/businesses/{slug}/runs/{run_id}" : {
