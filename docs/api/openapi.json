@@ -22894,6 +22894,88 @@
           }
         }
       },
+      "RetailRepaymentListed" : {
+        "properties" : {
+          "advance_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "advance_no" : {
+            "type" : "string"
+          },
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by_name" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "historical" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "paid_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "party_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party_name" : {
+            "type" : "string"
+          },
+          "void_lands_on" : {
+            "description" : "Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "void_reason" : {
+            "type" : "string"
+          },
+          "voided" : {
+            "type" : "boolean"
+          },
+          "voided_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailRepaymentPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailRepaymentListed"
+            },
+            "type" : "array"
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailRepaymentRequest" : {
         "properties" : {
           "amount_minor" : {
@@ -23417,6 +23499,10 @@
           },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "left_after_qty" : {
+            "description" : "Issue #1277: the branch's stock of the item just after this line's movement, in base units (the movement's balance after, as on the item page). Only on the read of one sale, and only with retail.stock.read in the sale's branch",
             "type" : "string"
           },
           "line_cost_minor" : {
@@ -51834,6 +51920,77 @@
         },
         "summary" : "Set or clear how many days a supplier takes to deliver (issue #1150)",
         "tags" : [ "retail-purchasing" ]
+      }
+    },
+    "/api/v1/retail/repayments" : {
+      "get" : {
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "listRetailRepayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "party_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailRepaymentPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)",
+        "tags" : [ "retail-cashbook" ]
       }
     },
     "/api/v1/retail/reports/ask" : {

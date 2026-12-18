@@ -475,6 +475,29 @@ class JdbcStockLedger implements StockLedger {
                 .list());
     }
 
+    // JUSTIFICATION-A3: issue #1277 needs the balance after each line of one sale; the item page's running sum reads
+    // one product.
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, BigDecimal> balancesAfter(String sourceType, UUID sourceId) {
+        Map<UUID, BigDecimal> out = new HashMap<>();
+        jdbc.sql("""
+                        SELECT m.source_line_id,
+                               (SELECT sum(x.qty) FROM retail_stock_movements x
+                                 WHERE x.tenant_id = m.tenant_id AND x.branch_id = m.branch_id
+                                   AND x.product_id = m.product_id
+                                   AND (x.occurred_at, x.id) <= (m.occurred_at, m.id)) AS balance_after
+                          FROM retail_stock_movements m
+                         WHERE m.source_type = ? AND m.source_id = ? AND m.source_line_id IS NOT NULL
+                           AND m.reverses_movement_id IS NULL
+                         ORDER BY m.occurred_at, m.id
+                        """).params(sourceType, sourceId).query(rs -> {
+            // A line with two movements of its own keeps the first.
+            out.putIfAbsent(rs.getObject("source_line_id", UUID.class), rs.getBigDecimal("balance_after"));
+        });
+        return out;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public BigDecimal balance(UUID branchId, UUID productId) {

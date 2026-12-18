@@ -150,6 +150,8 @@ export function SaleLinesTable({ rows, phone, extra }: {
               <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
               {phone && <><br /><span className="hint">{enteredQty(l)} at {money(enteredPriceMinor(l))}</span></>}
               {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
+              {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
+              {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {l.left_after_qty}</span></>}
               {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
             </td>
             {!phone && <td className="num">{enteredQty(l)}</td>}

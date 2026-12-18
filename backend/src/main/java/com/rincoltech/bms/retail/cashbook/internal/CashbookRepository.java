@@ -1108,6 +1108,36 @@ class CashbookRepository {
                 .update();
     }
 
+    /** Issue #1277: a repayment with its advance's number and party, for the list of every repayment. */
+    record ListedRepaymentRow(RepaymentRow repayment, String advanceNo, UUID partyId, String partyName) {}
+
+    // JUSTIFICATION-A3: issue #1277 lists every repayment across advances; repayments(advanceId) reads one advance's.
+    /** Every repayment of the branches, dated by the day it was paid, newest entered first; voided ones included. */
+    List<ListedRepaymentRow> repaymentPage(
+            List<UUID> branches,
+            UUID partyId,
+            LocalDate from,
+            LocalDate to,
+            Instant afterCreated,
+            UUID afterId,
+            int limit) {
+        Filter f = new Filter()
+                .branches("t.branch_id", branches)
+                .dates("t.paid_on", from, to)
+                .eq("a.party_id", "party", partyId)
+                .cursor("t", afterCreated, afterId);
+        f.params.put("limit", limit);
+        String select = REPAYMENT_SELECT.replace(
+                        "t.voided_at, t.voided_by, t.void_reason",
+                        "t.voided_at, t.voided_by, t.void_reason, a.advance_no, a.party_id, p.name AS party_name")
+                + " JOIN retail_advances a ON a.id = t.advance_id JOIN retail_cash_parties p ON p.id = a.party_id";
+        return jdbc.sql(select + f.sql + " ORDER BY t.created_at DESC, t.id DESC LIMIT :limit")
+                .params(f.params)
+                .query((rs, n) -> new ListedRepaymentRow(
+                        repayment(rs), rs.getString("advance_no"), uuid(rs, "party_id"), rs.getString("party_name")))
+                .list();
+    }
+
     List<RepaymentRow> repayments(UUID advanceId) {
         return jdbc.sql(REPAYMENT_SELECT + " WHERE t.advance_id = ? ORDER BY t.paid_on, t.created_at, t.id")
                 .param(advanceId)

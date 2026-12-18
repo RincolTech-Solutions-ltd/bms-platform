@@ -657,6 +657,34 @@ final class CashbookApi {
     @Schema(name = "RetailAdvancePage")
     record AdvancePage(List<Advance> items, String nextCursor) {}
 
+    // JUSTIFICATION-A3: issue #1277's list of every repayment needs the advance and the person beside each repayment.
+    /** Issue #1277: a repayment in the list of every repayment, with the advance and the person who repaid. */
+    @Schema(name = "RetailRepaymentListed")
+    record RepaymentListed(
+            UUID id,
+            UUID advanceId,
+            String advanceNo,
+            UUID partyId,
+            String partyName,
+            UUID branchId,
+            String currency,
+            long amountMinor,
+            String method,
+            LocalDate paidOn,
+            UUID by,
+            String byName,
+            Instant at,
+            boolean voided,
+            Instant voidedAt,
+            String voidReason,
+            boolean historical,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = VOID_LANDS_ON)
+            LocalDate voidLandsOn) {}
+
+    @Schema(name = "RetailRepaymentPage")
+    record RepaymentPage(List<RepaymentListed> items, String nextCursor) {}
+
     // ----------------------------------------------------------------------------------- reports
 
     @Schema(name = "RetailCashDailyRow")

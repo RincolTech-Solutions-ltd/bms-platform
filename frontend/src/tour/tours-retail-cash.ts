@@ -423,13 +423,14 @@ export const advancesPage: Tour = {
   // Version 3: Repay an advance as a row under the list for whoever cannot start it from an advance (re-review of #1143).
   // Version 4: the list step says how to open a year, a month and a day, and that Group by is a small icon at the right of the
   // dates (issue #1159, review of #1162).
-  version: 4,
+  // Version 5: Show offers Repayments, every repayment of the dates by person, year and month (issue #1277).
+  version: 5,
   title: 'This page: advances',
   audience: (me) => held(me, ADVANCE_CREATE) || held(me, ADVANCE_REPAY),
   autoStart: false,
   page: '/staff/retail/advances',
   steps: [
-    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then All advances, Still owing for every advance with a balance, or Who owes for the balances by person.' }),
+    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then All advances, Still owing for every advance with a balance, Who owes for the balances by person, or Repayments for every repayment by person, year and month.' }),
     step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Tap a year, a month and a day to find an advance. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. Tap Open on an advance to see its repayments. Tap Repay there when money comes back.' }),
     step({ id: 'add', target: 'advance-add-link', needs: [ADVANCE_CREATE], optional: true, title: 'New advance', body: 'Tap the round + at the bottom to pay out a new advance.' }),
     step({ id: 'repay', target: 'advance-repay-row', needs: [ADVANCE_REPAY], unless: [ADVANCE_CREATE], optional: true, title: 'Repay an advance', body: 'Tap Repay an advance when money comes back on an advance.' }),
