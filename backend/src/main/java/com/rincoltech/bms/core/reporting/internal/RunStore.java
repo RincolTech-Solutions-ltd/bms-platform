@@ -180,10 +180,14 @@ class RunStore {
                 .optional();
     }
 
-    List<Run> listByRequester(UUID requestedBy, int limit) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM report_runs WHERE requested_by = ?"
-                        + " ORDER BY created_at DESC, id LIMIT ?")
-                .params(requestedBy, limit)
+    /** The requester's newest runs, leaving out the reports named in {@code except} (a screen's Export, ADR-196). */
+    List<Run> listByRequester(UUID requestedBy, int limit, java.util.Collection<String> except) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM report_runs WHERE requested_by = :by"
+                        + " AND report_key <> ALL (:except)"
+                        + " ORDER BY created_at DESC, id LIMIT :limit")
+                .param("by", requestedBy)
+                .param("except", except.toArray(String[]::new))
+                .param("limit", limit)
                 .query(this::map)
                 .list();
     }

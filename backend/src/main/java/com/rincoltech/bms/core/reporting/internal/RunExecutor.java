@@ -248,8 +248,7 @@ class RunExecutor {
         ReportDefinition def = registry.find(run.reportKey())
                 .orElseThrow(() -> new ReportFailure("report_unavailable", "The report is no longer offered."));
         // The business's own copy of its data is made whatever the reports switch says (ADR-074), and so is a screen's
-        // Export
-        // (ADR-196).
+        // Export (ADR-196).
         if (!ReportRegistry.switchFree(def) && !Boolean.TRUE.equals(plain.execute(s -> settings.reportsEnabled()))) {
             throw new ReportFailure("reports_disabled", "Reports were switched off.");
         }
@@ -639,7 +638,8 @@ class RunExecutor {
                         AuditLog.Entry.created(AUDIT_FINISHED, RunService.ENTITY, run.id(), null, after),
                         run.requestedBy(),
                         "system");
-                // ADR-196 decision 6: a large Export tells its requester when it is ready, in the transaction that marks
+                // ADR-196 decision 6: a large Export tells its requester when it is ready, in the transaction that
+                // marks
                 // it ready; the notice opens the screen it was asked from, where the file is offered.
                 if (def instanceof ScreenExport export && limits.notifies(run.createdAt(), now, q.rows())) {
                     events.publishEvent(new PushNotice(

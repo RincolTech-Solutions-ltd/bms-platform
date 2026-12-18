@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportParams;
 import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
@@ -171,13 +172,23 @@ class SalesExport implements ScreenExport {
         return (shop == null ? "All shops" : String.valueOf(shop)) + (own ? ", your own sales only" : "");
     }
 
-    /** A file made for more shops, or with profit, than the downloader may now see is theirs no longer. */
+    /**
+     * A file made for more shops, with profit, or with other sellers' sales, than the downloader may now see is theirs no
+     * longer.
+     */
     @Override
     public boolean stillAllowed(Prepared run) {
         Principal principal = CurrentPrincipal.require();
         List<UUID> branches = branches(run);
         List<UUID> now = principal.branchFilter(PERMISSION, branches);
         if (branches == null ? now != null : !now.containsAll(branches)) {
+            return false;
+        }
+        // A file of every seller's sales (or another seller's, opened above) is refused once the downloader is cut to
+        // their
+        // own sales (ADR-055; review of #1280).
+        if (run.scope().get("own_seller") == null
+                && SalesSummaryService.ownSellerOnly(principal, branches, null) != null) {
             return false;
         }
         boolean profit = Boolean.TRUE.equals(run.scope().get("profit"));
@@ -195,14 +206,14 @@ class SalesExport implements ScreenExport {
             return;
         }
         // The shops with sales under these filters: the columns of the second table and the shop of each sale.
-        List<Group> shopGroups = summaries.groups(spec(run, "branch", branches, profit));
+        List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
         Map<UUID, String> shopNames = new LinkedHashMap<>();
         shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
 
         if (level != null) {
             String word = ScreenExports.levelWord(level);
             List<Group> groups =
-                    level.equals("branch") ? shopGroups : summaries.groups(spec(run, level, branches, profit));
+                    level.equals("branch") ? shopGroups : whole(summaries.groups(spec(run, level, branches, profit)));
             List<Column> columns = new ArrayList<>(List.of(
                     new Column("group", word, Kind.TEXT),
                     new Column("sales_count", "Sales", Kind.COUNT),
@@ -249,7 +260,7 @@ class SalesExport implements ScreenExport {
                 }
                 for (ShopColumns.Shop shop : shops) {
                     out.checkpoint();
-                    for (Group g : summaries.groups(spec(run, level, List.of(shop.id()), profit))) {
+                    for (Group g : whole(summaries.groups(spec(run, level, List.of(shop.id()), profit)))) {
                         byShop.add(g.key(), List.of(title(level, g)), shop.id(), g.totalMinor());
                     }
                 }
@@ -360,7 +371,18 @@ class SalesExport implements ScreenExport {
                 uuidOf(p.get("category_id")),
                 uuidOf(p.get("item_id")),
                 0,
-                GROUPS);
+                GROUPS + 1);
+    }
+
+    /**
+     * The groups of a level, whole or not at all (review of #1280): a level with more rows than {@link #GROUPS} ends the run
+     * {@code report_too_large}, never a short table whose Total adds up only the rows kept.
+     */
+    static <T> List<T> whole(List<T> groups) {
+        if (groups.size() > GROUPS) {
+            throw new ReportFailure("report_too_large", "The level has more rows than an export holds.");
+        }
+        return groups;
     }
 
     /** The salesperson the figures are cut to: the caller's own sales (ADR-055), else the one opened above, else none. */

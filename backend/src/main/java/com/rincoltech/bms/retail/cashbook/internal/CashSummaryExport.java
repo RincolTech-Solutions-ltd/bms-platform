@@ -198,7 +198,7 @@ class CashSummaryExport implements ScreenExport {
                     List.of(new Column("group", word, Kind.TEXT)),
                     "Cash expected",
                     Kind.MONEY,
-                    Integer.MAX_VALUE);
+                    ShopColumns.HELD_ROWS);
             for (CashDay d : days) {
                 String key = keyOf.apply(d);
                 byShop.add(key, List.of(titleOf.apply(key)), d.branchId(), d.cashExpectedMinor());

@@ -35,7 +35,7 @@ business's letterhead with its logo, row and size caps, the 30 day expiry and th
    template of ADR-038: business name and logo, the parameters box (shop, period, exported on), the total rows, and the
    made line.
 3. **Friendly, dated file names.** `<Business> <Report> <Shop or All shops> <Period> (exported <d Mon yyyy>).<ext>`, for
-   example `HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx`. The export's prepare puts `shop`, `period` and
+   example `Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx`. The export's prepare puts `shop`, `period` and
    `exported_on` into the run's parameters (so the page prints them too); the period is a year, a month or a day when it
    is one, a year or month running to today included. Only letters and digits (accents dropped), spaces and
    `( ) & , . ' + - _` are kept, at most 150 characters before the extension. The documents module asks the owning
@@ -50,7 +50,13 @@ business's letterhead with its logo, row and size caps, the 30 day expiry and th
    (`BMS_REPORTS_EXPORT_NOTIFY_AFTER`) or has 5,000 rows or more (`BMS_REPORTS_EXPORT_NOTIFY_ROWS`) also sends its
    requester a push notice, `core.export_ready`, naming the report only, which opens the screen with `?export=<id>`,
    where the sheet offers the file. The sheet waits 20 seconds, then says the file is on its way.
-7. **Slices.** This decision is built for All sales, the Cash summary, Expenses (and the Expenses report) and My stock
+7. **Kept apart and bounded (review of #1280).** The report centre's own runs routes (`GET /report-runs`,
+   `GET /report-runs/{id}` and cancel) neither list nor act on an export run; only `/exports` reads it, for its requester.
+   An export counts towards the report runs' rate limit of 10 new runs a minute per person. A sales file of every seller's
+   sales is refused at download once the person sees their own sales only (ADR-055). A level is written whole or the run
+   ends `report_too_large`, never a short table with a short Total; a table of shops as columns holds at most
+   `ShopColumns.HELD_ROWS` rows. The documents module makes a module's download name quote-safe itself.
+8. **Slices.** This decision is built for All sales, the Cash summary, Expenses (and the Expenses report) and My stock
    (grouped). The other drill-down reports and main lists, the lending registers, and the evening WhatsApp report's signed
    owner-only link and its "excel" or "pdf" reply are the next slices of #1243 on the same component.
 

@@ -13,7 +13,6 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ExpenseRow;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -141,7 +140,8 @@ class ExpensesExport implements ScreenExport {
             Map<String, String> titles = new LinkedHashMap<>();
             Map<String, long[]> sums = new LinkedHashMap<>();
             Map<UUID, String> seen = new LinkedHashMap<>();
-            List<ExpenseRow> forShops = new ArrayList<>();
+            // Each group's amount per shop, summed as the expenses are read: never every expense held at once.
+            Map<String, Map<UUID, Long>> perShop = new LinkedHashMap<>();
             boolean pivot = !level.equals("branch");
             each(run, out, e -> {
                 String key = key(level, e);
@@ -151,7 +151,8 @@ class ExpensesExport implements ScreenExport {
                 s[1]++;
                 seen.putIfAbsent(e.branchId(), shops.getOrDefault(e.branchId(), "Closed shop"));
                 if (pivot) {
-                    forShops.add(e);
+                    perShop.computeIfAbsent(key, k -> new LinkedHashMap<>())
+                            .merge(e.branchId(), e.amountMinor(), Long::sum);
                 }
             });
             ReportOutput.Table table = out.table(
@@ -179,19 +180,14 @@ class ExpensesExport implements ScreenExport {
                         List.of(new Column("group", word, Kind.TEXT)),
                         "Amount",
                         Kind.MONEY,
-                        Integer.MAX_VALUE);
+                        ShopColumns.HELD_ROWS);
                 titles.forEach((key, title) -> byShop.add(
                         key,
                         java.util.Collections.singletonList(title),
                         columns.getFirst().id(),
                         null));
-                for (ExpenseRow e : forShops) {
-                    byShop.add(
-                            key(level, e),
-                            java.util.Collections.singletonList(titles.get(key(level, e))),
-                            e.branchId(),
-                            e.amountMinor());
-                }
+                perShop.forEach((key, amounts) -> amounts.forEach((shop, amount) ->
+                        byShop.add(key, java.util.Collections.singletonList(titles.get(key)), shop, amount)));
                 byShop.write(out, "by_shop", "Expenses by shop", "Total");
             }
         }

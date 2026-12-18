@@ -11803,7 +11803,7 @@ export interface components {
             /** Format: date-time */
             expires_at?: string;
             export_key?: string;
-            /** @description The name the file is saved under, for example HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx */
+            /** @description The name the file is saved under, for example Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx */
             file_name?: string;
             format?: string;
             /** Format: uuid */

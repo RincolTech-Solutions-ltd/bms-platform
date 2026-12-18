@@ -16,10 +16,10 @@ class ScreenExportsTest {
 
     @Test
     void theFileNameFollowsThePatternOfTheIssue() {
-        assertThat(ScreenExports.fileName("HATS", "Sales", "Manyangwa", "2026", TODAY, "xlsx"))
-                .isEqualTo("HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx");
-        assertThat(ScreenExports.fileName("HATS", "Cash summary", "All shops", "14 Dec 2026", TODAY, "pdf"))
-                .isEqualTo("HATS Cash summary All shops 14 Dec 2026 (exported 18 Dec 2026).pdf");
+        assertThat(ScreenExports.fileName("Mango Tree Shop", "Sales", "Shop A", "2026", TODAY, "xlsx"))
+                .isEqualTo("Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx");
+        assertThat(ScreenExports.fileName("Mango Tree Shop", "Cash summary", "All shops", "14 Dec 2026", TODAY, "pdf"))
+                .isEqualTo("Mango Tree Shop Cash summary All shops 14 Dec 2026 (exported 18 Dec 2026).pdf");
     }
 
     @Test
@@ -36,6 +36,15 @@ class ScreenExportsTest {
         String name = ScreenExports.fileName("Test Business ".repeat(20), "Sales", "All shops", "2026", TODAY, "xlsx");
         assertThat(name.length()).isLessThanOrEqualTo(ScreenExports.MAX_NAME + ".xlsx".length());
         assertThat(name).endsWith(" (exported 18 Dec 2026).xlsx");
+    }
+
+    @Test
+    void aNameCutJustAfterADotDoesNotEndInADot() {
+        // Review of #1280: the cut stem is cleaned again, so no name ends "... ." before the exported date.
+        int room = ScreenExports.MAX_NAME - " (exported 18 Dec 2026)".length();
+        String business = "A".repeat(room - 1) + ".BBBBBBBBBB";
+        assertThat(ScreenExports.fileName(business, "Sales", null, null, TODAY, "xlsx"))
+                .isEqualTo("A".repeat(room - 1) + " (exported 18 Dec 2026).xlsx");
     }
 
     @Test

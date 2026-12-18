@@ -255,7 +255,8 @@ class RunService {
     ReportsApi.RunView get(UUID id) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        Run run = store.find(id).orElseThrow(ApiException::notFound);
+        // A screen's Export is read through /exports only, by its requester (ADR-196; review of #1280).
+        Run run = store.find(id).filter(r -> !registry.isExport(r.reportKey())).orElseThrow(ApiException::notFound);
         if (!run.requestedBy().equals(principal.userId()) && !principal.hasPermission(AUDIT_READ)) {
             throw ApiException.notFound();
         }
@@ -266,7 +267,9 @@ class RunService {
     List<ReportsApi.RunView> list(int limit) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        return store.listByRequester(principal.userId(), Math.max(1, Math.min(limit, 100))).stream()
+        return store
+                .listByRequester(principal.userId(), Math.max(1, Math.min(limit, 100)), registry.exportKeys())
+                .stream()
                 .map(this::view)
                 .toList();
     }
@@ -281,7 +284,7 @@ class RunService {
     ReportsApi.RunView cancel(UUID id) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        Run run = store.lock(id).orElseThrow(ApiException::notFound);
+        Run run = store.lock(id).filter(r -> !registry.isExport(r.reportKey())).orElseThrow(ApiException::notFound);
         if (!run.requestedBy().equals(principal.userId())) {
             throw ApiException.notFound();
         }

@@ -62,6 +62,24 @@ class ReportRegistry {
         this.modules = modules;
     }
 
+    /** The keys of every screen's Export (ADR-196): runs of these are not the report centre's to list or act on. */
+    Set<String> exportKeys() {
+        Set<String> keys = new java.util.TreeSet<>();
+        byKey.forEach((key, d) -> {
+            if (d instanceof com.rincoltech.bms.core.reporting.ScreenExport) {
+                keys.add(key);
+            }
+        });
+        return keys;
+    }
+
+    /** Whether a run of this key is a screen's Export, which only {@code /exports} reads (ADR-196). */
+    boolean isExport(String key) {
+        return find(key)
+                .filter(com.rincoltech.bms.core.reporting.ScreenExport.class::isInstance)
+                .isPresent();
+    }
+
     /** The reports of a pack, in print order (checked at start, so every key resolves). */
     List<ReportDefinition> parts(ReportPack pack) {
         return pack.parts().stream().map(byKey::get).toList();

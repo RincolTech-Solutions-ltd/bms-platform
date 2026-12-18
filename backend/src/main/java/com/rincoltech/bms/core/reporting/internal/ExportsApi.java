@@ -50,8 +50,8 @@ final class ExportsApi {
 
             @Schema(
                     description =
-                            "The name the file is saved under, for example HATS Sales Manyangwa 2026 (exported 18 Dec"
-                                    + " 2026).xlsx")
+                            "The name the file is saved under, for example Mango Tree Shop Sales Shop A 2026"
+                                    + " (exported 18 Dec 2026).xlsx")
             String fileName,
 
             @Schema(description = "True when the file is told ready by a push notice as well (a large export)")

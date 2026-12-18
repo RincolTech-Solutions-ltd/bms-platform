@@ -24,6 +24,12 @@ public final class ShopColumns {
 
     private record Row(List<Object> lead, Map<UUID, Object> values) {}
 
+    /**
+     * The most rows a table of shops as columns may hold in memory before the run ends {@code report_too_large} (review of
+     * #1280): a full catalogue over every shop is far below it, and an unbounded table could fill the runner's heap.
+     */
+    public static final int HELD_ROWS = 50_000;
+
     private final List<Shop> shops;
     private final List<Column> lead;
     private final String valueLabel;

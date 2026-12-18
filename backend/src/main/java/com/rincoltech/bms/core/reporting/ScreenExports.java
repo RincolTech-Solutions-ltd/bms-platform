@@ -154,7 +154,7 @@ public final class ScreenExports {
     }
 
     /**
-     * The file name people see (ADR-196 decision 3): {@code HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx}. Only
+     * The file name people see (ADR-196 decision 3): {@code Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx}. Only
      * characters every phone and computer accepts in a file name are kept.
      */
     public static String fileName(
@@ -169,7 +169,7 @@ public final class ScreenExports {
         String safeStem = safe(stem.toString());
         int room = MAX_NAME - exported.length();
         if (safeStem.length() > room) {
-            safeStem = safeStem.substring(0, room).trim();
+            safeStem = safe(safeStem.substring(0, room));
         }
         if (safeStem.isEmpty()) {
             safeStem = "Export";

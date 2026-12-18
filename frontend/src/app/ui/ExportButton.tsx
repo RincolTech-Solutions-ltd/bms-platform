@@ -7,7 +7,7 @@ import { Sheet } from './Sheet';
 // Export on every report and list (issue #1243, ADR-196): one small icon button on the report's days line (rule 50) opens a
 // sheet with two choices, Excel and PDF. The file is exactly the level and the filters on screen: the screen passes them as
 // `params`, read from its drill-down where it stands now. The server makes the file with the report-run engine (ADR-038) and
-// names it for people ("HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx"). A small file is ready while the sheet
+// names it for people ("Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx"). A small file is ready while the sheet
 // waits; after WAIT_MS the sheet says the file is on its way and a notice will say when it is ready (the server sends one for
 // an export that took that long or is large), opening this screen with `?export=<id>`, where the sheet offers it again.
 

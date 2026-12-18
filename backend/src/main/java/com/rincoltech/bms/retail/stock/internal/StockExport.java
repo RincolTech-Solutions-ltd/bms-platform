@@ -231,7 +231,7 @@ class StockExport implements ScreenExport {
                         new Column("unit", "Unit", Kind.TEXT)),
                 "Quantity",
                 Kind.QUANTITY,
-                Integer.MAX_VALUE);
+                ShopColumns.HELD_ROWS);
         Search.Query query = Search.parse((String) p.get("query"));
         UUID category = p.get("category_id") == null ? null : UUID.fromString(String.valueOf(p.get("category_id")));
         String stockLevel = StockService.levelOf((String) p.get("stock_level"));

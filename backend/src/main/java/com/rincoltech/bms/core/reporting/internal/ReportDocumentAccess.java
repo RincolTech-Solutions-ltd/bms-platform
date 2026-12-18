@@ -84,8 +84,7 @@ class ReportDocumentAccess implements DocumentAccess {
             return false;
         }
         // The business's own copy of its data is fetched whatever the reports switch says (ADR-074), and so is a
-        // screen's
-        // Export (ADR-196): whoever may still open the screen may still take its file.
+        // screen's Export (ADR-196): whoever may still open the screen may still take its file.
         if (!ReportRegistry.switchFree(def.get()) && !settings.reportsEnabled()) {
             return false;
         }
