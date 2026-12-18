@@ -41,7 +41,7 @@ const sale = (lines: NonNullable<Sale['lines']>): Sale => ({
 
 describe('stock left after each sale (issue #1277, FR-RET-03)', () => {
   it('shows Left after this sale on each line the server sent it for', () => {
-    screenOf(<SaleDetail sale={sale([line('l1', 'Test Soap 01', '14'), line('l2', 'Test Sugar 01', '0')])} today="2026-12-10" />);
+    screenOf(<SaleDetail sale={sale([line('l1', 'Test Soap 01', '14.000'), line('l2', 'Test Sugar 01', '0.000')])} today="2026-12-10" />);
     const left = screen.getAllByTestId('left-after').map((n) => n.textContent);
     expect(left).toEqual(['Left after this sale: 14', 'Left after this sale: 0']);
   });

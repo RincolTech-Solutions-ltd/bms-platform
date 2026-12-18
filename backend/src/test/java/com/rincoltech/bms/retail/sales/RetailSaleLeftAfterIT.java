@@ -57,8 +57,8 @@ class RetailSaleLeftAfterIT extends IntegrationTest {
         UUID first = sold("3");
         UUID second = sold("5");
 
-        assertThat(firstLine(first, ADMIN).get("left_after_qty").asString()).isEqualTo("17");
-        assertThat(firstLine(second, ADMIN).get("left_after_qty").asString()).isEqualTo("12");
+        assertThat(firstLine(first, ADMIN).get("left_after_qty").asString()).isEqualTo("17.000");
+        assertThat(firstLine(second, ADMIN).get("left_after_qty").asString()).isEqualTo("12.000");
     }
 
     @Test
@@ -68,7 +68,7 @@ class RetailSaleLeftAfterIT extends IntegrationTest {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
 
-        assertThat(firstLine(sale, ADMIN).get("left_after_qty").asString()).isEqualTo("16");
+        assertThat(firstLine(sale, ADMIN).get("left_after_qty").asString()).isEqualTo("16.000");
     }
 
     @Test
