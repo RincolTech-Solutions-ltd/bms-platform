@@ -438,3 +438,120 @@
   display: grid;
   gap: var(--space-3);
 }
+
+/* How my lending is doing (issue #1256, ADR-199): the portfolio cards side by side where there is room, one under another on a
+   phone; each card's principal out on loan big in tabular figures (one size under the screen's display size, since the page
+   shows several cards); the chosen card has a 2px ring all round (the focus colour), never a stripe on one edge. */
+.lp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.lp-card .key-figure {
+  margin: 0;
+}
+
+.lp-card .key-figure-value {
+  font-size: var(--text-3xl);
+}
+
+.lp-card:has(.lp-card-title [aria-pressed='true']) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.lp-card-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.lp-made > .segmented {
+  margin-bottom: var(--space-4);
+}
+
+.lp-best {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.lp-statement {
+  margin-top: var(--space-6);
+}
+
+.lp-lines {
+  margin: 0 0 var(--space-4);
+}
+
+.lp-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.lp-line dt {
+  color: var(--color-text-muted);
+}
+
+.lp-line dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-line-total dt,
+.lp-line-total dd {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.lp-kinds {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lp-context {
+  background: var(--color-surface-muted);
+  border-radius: var(--radius);
+  padding: 0 var(--space-3);
+}
+
+.lp-context .lp-line:first-child {
+  border-top: 0;
+}
+
+.lp-meaning {
+  margin: 0 0 var(--space-4);
+}
+
+.lp-meaning dt {
+  font-weight: var(--weight-semibold);
+  margin-top: var(--space-2);
+}
+
+.lp-meaning dd {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.lp-explain-lines {
+  margin: var(--space-2) 0;
+  padding-left: var(--space-5);
+}
+
+.lp-explain-lines li + li {
+  margin-top: var(--space-2);
+}
+
+.lp-explain-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}

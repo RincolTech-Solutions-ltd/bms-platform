@@ -1,0 +1,78 @@
+// How-to video and walkthrough test: see how the lending is doing (issue #1256, house style ADR-183, test ADR-185). Next to its
+// article, src/help/articles/see-how-my-lending-is-doing.md. Each step has a short `caption`, the words `say` and `run`, which
+// really taps in the app while they are said; `d.see` checks what must show. The business is the made-up savings and loans group
+// of the lending-group seed; its figures are the server's screens answered in the browser (lending.mjs), since the retail mock
+// holds no loans.
+
+import { LENDINGDEMO_SKIP, performanceRoutes } from './lending.mjs';
+
+export default {
+  article: 'see-how-my-lending-is-doing',
+  title: 'How to see how your lending is doing',
+  seed: 'lending-group',
+  start: '/staff/lending/performance',
+  stagingSkip: LENDINGDEMO_SKIP,
+  routes: (context) => performanceRoutes(context),
+  steps: [
+    {
+      caption: 'Your loan book today',
+      say: 'How my lending is doing opens from Reports, or from the Lending card on Home. At the top, the loan book today. Across both branches, 14,000,000 is out on loan, and 16,100,000 is still to collect with the interest.',
+      async run(d) {
+        await d.pause(900);
+        const together = d.page.getByRole('article', { name: 'All branches together' });
+        await d.see(together.getByText('UGX 14,000,000').first(), 'the principal out on loan of both branches is 14,000,000');
+        await d.scrollTo(together);
+        await d.show(together.getByText('UGX 16,100,000').first());
+      },
+    },
+    {
+      caption: 'Loans more than 30 days late',
+      say: 'PAR30 is the money on loans more than 30 days late. Here 700,000, which is 5 percent of the book. Lower is better.',
+      async run(d) {
+        const par = d.page.getByRole('article', { name: 'All branches together' }).getByText('UGX 700,000').first();
+        await d.see(par, 'PAR30 of both branches is 700,000');
+        await d.show(par);
+      },
+    },
+    {
+      caption: 'Made so far, year by year',
+      say: 'Under Made so far, a bar for each year, and its name says the best and the lowest. Tap this year\'s bar to see its months.',
+      async run(d) {
+        const bar = d.page.getByTestId('bar-1');
+        await d.scrollTo(bar);
+        await d.tap(bar);
+        await d.see(d.page.getByRole('list', { name: 'Each month' }), 'the months of this year are listed');
+      },
+    },
+    {
+      caption: 'Gross or net',
+      say: 'Gross is the interest and fees collected. Net takes off the loans written off and the expenses, so it is what the lending really made. Tap Gross, then Net again.',
+      async run(d) {
+        await d.tap(d.page.getByRole('radio', { name: 'Gross' }));
+        await d.pause(900);
+        await d.tap(d.page.getByRole('radio', { name: 'Net' }));
+      },
+    },
+    {
+      caption: 'The statement of the year',
+      say: 'Under the months, the year\'s statement: income, less write-offs and expenses, gives net income. Tap a question mark to see what a line means.',
+      async run(d) {
+        const help = d.page.getByRole('button', { name: 'More about Net income' }).first();
+        await d.scrollTo(help);
+        await d.tap(help);
+        await d.see(d.page.getByText(/what the lending really made/).last(), 'the meaning of net income shows');
+      },
+    },
+    {
+      caption: 'Explain this',
+      say: 'Tap Explain this for a few plain sentences on what changed against the period before.',
+      async run(d) {
+        const button = d.page.getByRole('button', { name: 'Explain this' });
+        await d.scrollTo(button);
+        await d.tap(button);
+        await d.see(d.page.getByText(/Cash collected is not income/), 'the explanation shows');
+        await d.pause(1500);
+      },
+    },
+  ],
+};

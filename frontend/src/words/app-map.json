@@ -196,6 +196,27 @@
       "capabilities": []
     },
     {
+      "path": "/staff/lending/performance",
+      "label": "How my lending is doing",
+      "hint": "Money out on loan, income made and what is left after costs",
+      "words": [
+        "lending performance",
+        "loan book",
+        "interest made",
+        "income",
+        "profit",
+        "net income",
+        "portfolio"
+      ],
+      "needs": [
+        "lending.reports.portfolio"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/lending/savings",
       "label": "Member savings",
       "hint": "Deposits and withdrawals of lending members",
@@ -267,6 +288,23 @@
         "core.payments.read"
       ],
       "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/reports",
+      "label": "Loan reports",
+      "hint": "",
+      "words": [
+        "report",
+        "export",
+        "download"
+      ],
+      "needs": [
+        "lending.reports.portfolio"
+      ],
+      "modules": [
+        "lending"
+      ],
       "capabilities": []
     },
     {
@@ -1761,6 +1799,90 @@
       "label": "KYC",
       "text": "Know your customer: whether the member's details and ID have been given and checked.",
       "path": "/staff"
+    },
+    {
+      "key": "lendingArrearsNow",
+      "label": "In arrears now",
+      "text": "What borrowers should have paid by today and have not, on the loans running now, whatever period you are looking at.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingDisbursed",
+      "label": "Disbursed in the period",
+      "text": "The money you lent out in the period. It is not income: it comes back as repayments.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingExpenses",
+      "label": "Expenses",
+      "text": "Costs recorded for the lending in the period, such as interest paid on savings and payment charges. The shop's own costs are not here.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingFeesCollected",
+      "label": "Fees collected",
+      "text": "Fees paid with repayments in the period, and the fees taken when a loan was paid out.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingGrossIncome",
+      "label": "Gross income",
+      "text": "Interest, fees and penalties collected: what the lending earned before loans written off and expenses.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingInterestCollected",
+      "label": "Interest collected",
+      "text": "The interest part of the repayments made in the period. A repayment that was reversed does not count.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingInterestExpected",
+      "label": "Interest expected",
+      "text": "The interest still to come on the loans running now, due or not yet due. It is income only once it is paid.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingNetIncome",
+      "label": "Net income",
+      "text": "Gross income, plus what came back on loans written off before, less loans written off and expenses: what the lending really made.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingPar30",
+      "label": "PAR30",
+      "text": "The principal of loans with a payment more than 30 days late, and its share of all principal out on loan. Lower is better.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingPenaltiesCollected",
+      "label": "Penalties collected",
+      "text": "Late payment penalties paid in the period.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingPrincipalOut",
+      "label": "Principal out on loan",
+      "text": "The money you lent that borrowers have not paid back yet, without the interest.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingRecovered",
+      "label": "Recovered on loans written off",
+      "text": "Money paid in the period on loans you had already written off. It makes up for part of that loss.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingToCollect",
+      "label": "Still to collect",
+      "text": "Principal out on loan plus the interest still to come on the loans running now.",
+      "path": "/staff/lending/performance"
+    },
+    {
+      "key": "lendingWrittenOff",
+      "label": "Written off",
+      "text": "Loans you gave up on in the period: the principal you will not get back. It is taken off your income.",
+      "path": "/staff/lending/performance"
     },
     {
       "key": "lowStockLevel",

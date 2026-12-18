@@ -55,6 +55,14 @@ const ELSEWHERE: Partial<Record<HelpTipKey, string>> = {
   profitExpenses: 'areas/staff/retail/profit-drill.dom.test.tsx',
   netProfit: 'areas/staff/retail/profit-drill.dom.test.tsx',
   stillOwed: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  // Issue #1256: How my lending is doing, its cards and its statement.
+  ...Object.fromEntries(
+    ([
+      'lendingPrincipalOut', 'lendingToCollect', 'lendingInterestExpected', 'lendingPar30', 'lendingInterestCollected', 'lendingFeesCollected',
+      'lendingPenaltiesCollected', 'lendingGrossIncome', 'lendingRecovered', 'lendingWrittenOff', 'lendingExpenses', 'lendingNetIncome',
+      'lendingArrearsNow', 'lendingDisbursed',
+    ] as const).map((tip) => [tip, 'areas/staff/lending/performance.dom.test.tsx']),
+  ),
 };
 const HERE: HelpTipKey[] = ['averageBuyingPrice', 'sellingPrice', 'priceList', 'appraisal', 'outstanding', 'collateral'];
 
