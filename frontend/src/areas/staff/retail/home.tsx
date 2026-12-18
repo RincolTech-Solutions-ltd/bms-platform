@@ -7,6 +7,7 @@ import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, STOCK_WORTH, WHOLESALE_SCRE
 import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { FirstItemsCard, useFirstStep } from './first-items';
+import { YOUR_DATA } from '../export-notice';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
 // menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
@@ -31,6 +32,8 @@ export function RetailHome() {
   const ownSales = showRetail(me) && canUse(me, 'salesHistory') && !holds(me, ALL_SELLERS);
   const firstStep = useFirstStep(me).step;
   const noItems = firstStep === 'shop' || firstStep === 'shop-ask' || firstStep === 'item';
+  // Issue #1241: the full copy of the business, also from the Reports group, for whoever may make it.
+  const yourData = (me.permissions ?? []).includes('core.data_export.run');
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
       <div className="page-header" data-tour="retail-tiles">
@@ -42,7 +45,8 @@ export function RetailHome() {
         <div>
           {HOME_GROUPS.map((group) => {
             const rows = screens.filter((s) => homeGroupOf(s.screen) === group.id);
-            if (rows.length === 0) return null;
+            const dataRow = group.id === 'reports' && yourData;
+            if (rows.length === 0 && !dataRow) return null;
             return (
               <Card title={group.label} key={group.id}>
                 <RowList label={group.label}>
@@ -53,6 +57,7 @@ export function RetailHome() {
                   {rows.map((s) => (
                     <ListRow key={s.screen} to={s.path} title={s.label} meta={s.hint} tour={`retail-${s.screen}`} />
                   ))}
+                  {dataRow && <ListRow to={YOUR_DATA.to} hash={YOUR_DATA.hash} title="Download all my data" meta="Every table of the business in one Excel file" />}
                 </RowList>
               </Card>
             );

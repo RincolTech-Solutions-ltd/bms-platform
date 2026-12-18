@@ -58,6 +58,8 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   'how-much-is-my-stock-worth',
   // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
   'see-my-profit-by-year-month-and-day',
+  // Download all my data (issue #1241) comes with its how-to video first.
+  'download-my-data',
   // Loans to watch (issue #1154) ships as text first, like the evening report.
   'what-is-loans-to-watch'];
 
@@ -716,3 +718,13 @@ describe('the lost phone article (issue #647)', () => {
     expect(articleText(a)).not.toMatch(/[\u2013\u2014]| - /);
   });
 });
+
+describe('How do I download my data to Excel? (issue #1241, FR-HLP-23)', () => {
+  const article = () => ARTICLES.find((a) => a.id === 'download-my-data');
+  it('is for whoever may make the copy, opens from Business set-up, and is found by the words people type', () => {
+    expect(article()?.needs).toContain('core.data_export.run');
+    expect(article()?.screens).toContain('/staff/setup');
+    for (const word of ['excel', 'export', 'backup', 'download']) expect(article()?.words, word).toContain(word);
+  });
+});
+

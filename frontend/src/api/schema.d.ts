@@ -597,7 +597,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing) */
+        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing) */
         post: operations["createDataExport"];
         delete?: never;
         options?: never;
@@ -11380,6 +11380,11 @@ export interface components {
         };
         DataExportStatus: {
             /**
+             * Format: int64
+             * @description About how many seconds a workbook takes, from the business's last build (30 when none has finished, ADR-188)
+             */
+            estimate_seconds?: number;
+            /**
              * Format: date-time
              * @description When the weekly email last went to the Owner; null when never
              */
@@ -11389,6 +11394,9 @@ export interface components {
              * @description When a workbook of the business's data was last made, by anyone; null when never
              */
             last_export_at?: string;
+            last_file?: components["schemas"]["ReportRun"];
+            /** @description Whether nothing in the business changed since the last file was asked for, so Save serves it and no new build is needed; null when there is no file (ADR-188) */
+            last_file_up_to_date?: boolean;
             last_weekly?: components["schemas"]["DataExportWeeklyResult"];
             latest?: components["schemas"]["ReportRun"];
             /** @description Whether the caller is the Owner, who alone may switch the weekly email; others see it only */
@@ -15669,7 +15677,7 @@ export interface components {
             /** @description The allowed values of an enum */
             values?: string[];
         };
-        /** @description The caller's newest workbook, in any state; null when they never asked for one */
+        /** @description The caller's newest ready workbook whose file is still kept, for its date and size; null when none (ADR-188) */
         ReportRun: {
             /** Format: date */
             as_of?: string;
@@ -27116,7 +27124,9 @@ export interface operations {
     };
     createDataExport: {
         parameters: {
-            query?: never;
+            query?: {
+                fresh?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string;
             };

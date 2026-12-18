@@ -209,7 +209,7 @@ These jobs are the same in every kind of business. The retail seeds are used for
 | Reset someone's sign-in | Owner, Administrator | P4 | missing | missing | demo-shop | 4 |
 | Require two-step sign-in for the business | Owner | P4 | missing | missing | demo-shop | 4 |
 | Bring in data from an old system and sign it off | Owner, Administrator | P4 | missing | missing | new-shop | 4 |
-| Download all the business data | Owner | P4 | missing | missing | demo-shop | 4 |
+| Download all the business data to Excel (#1241) | Owner, Administrator | P4 | download-my-data | download-my-data | demo-shop | done (mock; staging skips: a real build and a download) |
 | Connect the business's own payment account | Owner | P4 | missing | missing | demo-shop | 4 |
 | Set text messages: sending, wording and opt-outs | Owner, Administrator | P4 | missing | missing | demo-shop | 4 |
 | Choose the business's notifications | Owner | P4 | missing | missing | demo-shop | 4 |

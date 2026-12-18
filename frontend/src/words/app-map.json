@@ -1619,6 +1619,28 @@
       "capabilities": []
     },
     {
+      "path": "/staff/setup#your-data",
+      "label": "Download all my data",
+      "hint": "Every table of the business in one Excel file",
+      "words": [
+        "export",
+        "excel",
+        "backup",
+        "back up",
+        "download data",
+        "download my data",
+        "sheets",
+        "spreadsheet",
+        "copy of my data",
+        "workbook"
+      ],
+      "needs": [
+        "core.data_export.run"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
       "path": "/staff/sms",
       "label": "SMS",
       "hint": "",
