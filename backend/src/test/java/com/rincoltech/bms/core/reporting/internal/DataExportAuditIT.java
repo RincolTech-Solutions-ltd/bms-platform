@@ -436,7 +436,7 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "IMP-0021".equals(r.get("Sale no")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(r.get("Time"))
+                    assertThat(hhmm(r.get("Time")))
                             .as("the source's own time of an imported sale")
                             .isEqualTo("09:15");
                     assertThat(r.get("Status"))
@@ -460,6 +460,15 @@ class DataExportAuditIT extends ReportsItSupport {
                 .satisfies(r -> assertThat(r.get("Time"))
                         .as("an imported opening balance, not 14:37 of the import")
                         .isNull());
+    }
+
+    /** A Time cell is a real time since ADR-192, the fraction of a day; this reads it back as hh:mm. */
+    private static String hhmm(String fraction) {
+        if (fraction == null) {
+            return null;
+        }
+        long minutes = Math.round(new BigDecimal(fraction).doubleValue() * 24 * 60);
+        return String.format("%02d:%02d", minutes / 60, minutes % 60);
     }
 
     // JUSTIFICATION-A3: two new tests, one for each must-fix of the review of #1250.
@@ -510,7 +519,7 @@ class DataExportAuditIT extends ReportsItSupport {
         Map<String, String> reasons = new HashMap<>();
         for (Map<String, String> r : table(x, "Cash book")) {
             assertThat(r.get("Voided")).as(r.get("Entry")).isEqualTo("Yes");
-            assertThat(r.get("Time"))
+            assertThat(hhmm(r.get("Time")))
                     .as("%s made in the app keeps its time", r.get("Entry"))
                     .isEqualTo("10:30");
             assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 11");
