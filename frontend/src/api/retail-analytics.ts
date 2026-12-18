@@ -26,6 +26,10 @@ export type CustomerAgeing = S['RetailCustomerAgeing'];
 export type AgeingCustomer = S['RetailCustomerAgeingRow'];
 export type Evaluation = S['RetailBusinessEvaluation'];
 export type EvaluationBranch = S['RetailEvaluationBranch'];
+/** The profit drill of Business evaluation (issue #1255, ADR-194): one level's periods and the statement of its range. */
+export type ProfitDrill = S['RetailProfitDrill'];
+export type ProfitFigures = S['RetailProfitDrillFigures'];
+export type ProfitGroup = 'year' | 'month' | 'week' | 'day';
 export type Dashboard = S['RetailDashboard'];
 /** The shop Home summary (issue #485): every part is absent for a caller who may not see it. */
 export type HomeSummary = S['RetailHomeSummary'];
@@ -87,10 +91,19 @@ export const retailAnalytics = {
       }),
     );
   },
-  async evaluation({ branchId, from, to, top }: { branchId?: string; from: string; to: string; top: number }): Promise<Evaluation> {
+  /** With detail false only the figures of each shop and of the total come, no categories or items (issue #1248). */
+  async evaluation({ branchId, from, to, top, detail }: { branchId?: string; from: string; to: string; top: number; detail?: boolean }): Promise<Evaluation> {
     return unwrap(
       await api.GET('/api/v1/retail/reports/business-evaluation', {
-        params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top } },
+        params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top, detail } },
+      }),
+    );
+  },
+  /** The profit made so far grouped by year, month, week or day, with no from for every year (issue #1255). */
+  async profitDrill({ branchId, group, from, to }: { branchId?: string; group: ProfitGroup; from?: string; to?: string }): Promise<ProfitDrill> {
+    return unwrap(
+      await api.GET('/api/v1/retail/reports/business-evaluation/profit', {
+        params: { query: { branch_id: branchId ? [branchId] : undefined, group, from, to } },
       }),
     );
   },

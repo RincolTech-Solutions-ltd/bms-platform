@@ -10,14 +10,26 @@ export interface AskArticle {
   title: string;
 }
 
+/** A screen of the app map (issue #1242, ADR-189): its address (with its search or section), name and one-line hint. */
+export interface AskScreen {
+  path: string;
+  label: string;
+  hint?: string | null;
+}
+
 export interface AskAnswer {
-  /** model: phrased from `cited`; cache: the same answer as before; articles: none phrased, `articles` listed; other_role; no_match */
-  source: 'model' | 'cache' | 'articles' | 'other_role' | 'no_match';
+  /**
+   * model: phrased from `cited`; cache: the same answer as before; articles: none phrased, `articles` listed; other_role;
+   * app_map: no article answers, `screens` to open, with a line in `answer` when the assistant wrote one (issue #1242); no_match
+   */
+  source: 'model' | 'cache' | 'articles' | 'other_role' | 'app_map' | 'no_match';
   /** Why no answer was written, for `articles` only (issue #609); absent from a server older than it. */
   reason?: 'not_in_articles' | 'all_failed' | 'no_provider' | 'daily_cap' | null;
   answer: string | null;
   cited: AskArticle | null;
   articles: AskArticle[];
+  /** For app_map: the screens the person may open that the question names, best first; absent from an older server. */
+  screens?: AskScreen[];
   revision: string;
 }
 
@@ -52,8 +64,27 @@ export const askBms = {
     return unwrap(await api.GET('/api/v1/help/ask'), 'Could not reach Ask BMS.') as AskStatus;
   },
 
-  async ask(question: string): Promise<AskAnswer> {
+  /** `screen` is the address of the screen the question was asked from (its header's ?), so it comes first (issue #1242). */
+  async ask(question: string, screen?: string | null): Promise<AskAnswer> {
     const locale = typeof navigator === 'undefined' ? 'en' : navigator.language;
-    return unwrap(await api.POST('/api/v1/help/ask', { body: { question, locale } }), 'Could not ask now. The articles below still answer.') as AskAnswer;
+    const body = screen ? { question, locale, screen } : { question, locale };
+    return unwrap(await api.POST('/api/v1/help/ask', { body }), 'Could not ask now. The articles below still answer.') as AskAnswer;
   },
 };
+
+/** One question the help could not answer from an article (issue #1242, ADR-189): the app's own words, `_` for any other. */
+export interface HelpGap {
+  words: string;
+  asked: number;
+  businesses: number;
+  app_map: number;
+}
+
+/** The platform operator's list of the week's questions with no answer, every business together, most asked first. */
+export async function helpGaps(days = 7): Promise<{ from: string; to: string; items: HelpGap[] }> {
+  const result = await api.GET('/api/v1/platform/help-gaps', { params: { query: { days } } });
+  if (result.error !== undefined || !result.data || !result.response.ok) {
+    throw new AskError('Could not load the questions with no answer.', problemOf(result.error).code);
+  }
+  return result.data as { from: string; to: string; items: HelpGap[] };
+}

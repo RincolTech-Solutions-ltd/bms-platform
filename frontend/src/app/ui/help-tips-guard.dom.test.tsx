@@ -46,6 +46,23 @@ const ELSEWHERE: Partial<Record<HelpTipKey, string>> = {
   postedLinesOnly: 'areas/staff/rule-three.dom.test.tsx',
   // Issue #933: Imports to sign off.
   reconciliation: 'areas/staff/imports/imports.dom.test.tsx',
+  // Issue #1255: the lines of Business evaluation's profit statement.
+  profitSales: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  profitCostOfGoods: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  grossProfit: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  ownUseDamage: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  badDebts: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  profitExpenses: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  netProfit: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  stillOwed: 'areas/staff/retail/profit-drill.dom.test.tsx',
+  // Issue #1256: How my lending is doing, its cards and its statement.
+  ...Object.fromEntries(
+    ([
+      'lendingPrincipalOut', 'lendingToCollect', 'lendingInterestExpected', 'lendingPar30', 'lendingInterestCollected', 'lendingFeesCollected',
+      'lendingPenaltiesCollected', 'lendingGrossIncome', 'lendingRecovered', 'lendingWrittenOff', 'lendingExpenses', 'lendingNetIncome',
+      'lendingArrearsNow', 'lendingDisbursed',
+    ] as const).map((tip) => [tip, 'areas/staff/lending/performance.dom.test.tsx']),
+  ),
 };
 const HERE: HelpTipKey[] = ['averageBuyingPrice', 'sellingPrice', 'priceList', 'appraisal', 'outstanding', 'collateral'];
 

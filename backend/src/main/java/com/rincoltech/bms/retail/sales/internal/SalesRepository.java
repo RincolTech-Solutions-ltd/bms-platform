@@ -11,6 +11,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.Payment;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Sale;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleLine;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.WriteOffInfo;
+import com.rincoltech.bms.retail.stock.ImportedSellers;
 import com.rincoltech.bms.retail.stock.Quantities;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -222,7 +223,10 @@ class SalesRepository {
             params.put("productId", productId);
         }
         if (sellerId != null) {
-            sql.append(" AND retail_sales.created_by = :sellerId");
+            // Issue #1252 (ADR-190): an imported sale's seller is its source name when no user made it.
+            sql.append(" AND ")
+                    .append(ImportedSellers.matches(
+                            "retail_sales.tenant_id", "retail_sales.id", "retail_sales.created_by", "sellerId"));
             params.put("sellerId", sellerId);
         }
         if (categoryId != null) {

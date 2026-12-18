@@ -442,6 +442,16 @@ export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>)
   return capabilityOn(me, 'retail', UNITS) && holds(me, 'retail.catalogue.manage');
 }
 
+/**
+ * Issue #1248 (ADR-198): the owner's question in his own words, first under Reports on the Retail page. It opens Business
+ * evaluation, whose cards answer it; offered with the screen itself (retail.profit.read).
+ */
+export const STOCK_WORTH = {
+  label: 'What my stock is worth',
+  hint: 'Each shop at cost and at price, and the profit made so far',
+  path: '/staff/retail/evaluation',
+} as const;
+
 export const SCREENS: { screen: RetailScreen; path: string; label: string; hint: string }[] = [
   { screen: 'sale', path: '/staff/retail/sale', label: 'Record a sale', hint: 'Sell items and take payment' },
   { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Who owes, how much, and by when' },

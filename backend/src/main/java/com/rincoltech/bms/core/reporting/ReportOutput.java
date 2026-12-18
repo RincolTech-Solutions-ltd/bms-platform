@@ -16,6 +16,15 @@ public interface ReportOutput {
     /** Starts a table; its columns are fixed for the table. Tables are written one after another. */
     Table table(String key, String title, List<Column> columns);
 
+    /**
+     * As {@link #table}, but when the table ends with rows, a column empty on every row is left out of it, header and
+     * cells (the data export, ADR-192); a table with no rows keeps every column, so an empty sheet still says what it would
+     * hold. An output that cannot drop columns keeps them.
+     */
+    default Table compactTable(String key, String title, List<Column> columns) {
+        return table(key, title, columns);
+    }
+
     /** A line printed with the parameters on every output, for example where the figures were read from. */
     void note(String text);
 
@@ -33,7 +42,7 @@ public interface ReportOutput {
 
         /**
          * One row, a cell per column. A {@code TEXT} cell is a {@code String}, a {@code DATE} cell a
-         * {@code LocalDate}, a {@code QUANTITY} cell a {@code BigDecimal} (or a whole {@code Long} or {@code Integer}), the
+         * {@code LocalDate}, a {@code TIME} cell a {@code LocalTime}, a {@code QUANTITY} cell a {@code BigDecimal} (or a whole {@code Long} or {@code Integer}), the
          * other kinds a {@code Long} or {@code Integer}; any cell may be null.
          */
         void row(Object... cells);
@@ -61,6 +70,8 @@ public interface ReportOutput {
         /** Basis points, shown as a percentage to one decimal. */
         BASIS_POINTS,
         DATE,
+        /** A time of day in the business's time zone, to the minute: a real time in a workbook (ADR-192). */
+        TIME,
         /** A quantity of goods, which may hold a fraction (2.5 kg): kept exact, written as a plain number. */
         QUANTITY
     }

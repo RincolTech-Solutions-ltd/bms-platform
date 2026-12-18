@@ -92,7 +92,7 @@ export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | '
 
   const go = (feature: Feature) => {
     setOpen(false);
-    void navigate({ to: feature.to as never, search: feature.search as never });
+    void navigate({ to: feature.to as never, search: feature.search as never, hash: feature.hash });
   };
 
   return (

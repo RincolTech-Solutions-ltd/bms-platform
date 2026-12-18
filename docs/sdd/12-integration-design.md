@@ -226,6 +226,15 @@ the free checks). A checked answer is kept per business by the SHA-256 of what w
 and checked again when read, so the same question costs one call. Staging runs Claude Haiku through the OpenAI-compatible
 endpoint; the adapter sends no explicit cache breakpoint, so caching is the provider's own prefix cache (ADR-186 decision 5).
 
+Loans to watch (issue #1154, ADR-193, FR-INS-11) is a third caller of `AiGateway.complete`, purpose `loan_watch`, from
+`lending.watch`: once a week per business with the assistant on (the job `lending.loan-watch-weekly-note`), at most two calls a
+day counted with the reservation. The request is the fixed system message first, then the week's top three findings as numbered
+sentences our code wrote, with officers, loans, members, products and branches as codes (Officer A, Loan L1, Member M1, Product A,
+Branch 1) and amounts in their grouped form, so no name, phone, ID or loan number and no run of six digits is sent. The model
+writes the text, one line per finding; `WatchWriter` keeps the answer only when every line names a finding it was given, once,
+holds only that finding's numbers and codes and none of the blaming words, and drops the whole answer otherwise. A refusal that
+sent nothing stores nothing; a paid failure, a cap or a refused answer stores the week with no lines.
+
 ## 12.5 Object storage (Cloudflare R2)
 
 ```

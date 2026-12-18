@@ -75,6 +75,8 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/retail/credit-collector': '/staff/retail/credit-control',
       // Issue #1207: Tidy my names, opened from its link row on Categories.
       '/staff/retail/catalogue/tidy-names': '/staff/retail/catalogue/categories',
+      // Issue #1256: How my lending is doing, opened from Home's Lending card and the Reports tile.
+      '/staff/lending/performance': '/staff/reports',
     };
     for (const to of paths(me)) expect(menu.has(to) || menu.has(actions[to] ?? to), to).toBe(true);
   });
@@ -201,7 +203,7 @@ describe('feature search: the synonym table (issue #551)', () => {
   const routes = Object.keys(router.routesByPath).map((p) => (p.length > 1 ? p.replace(/\/$/, '') : p));
 
   it('names only real screens', () => {
-    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to.split('?')[0]);
+    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to.split(/[?#]/)[0]);
   });
 
   it('opens only real routes: every action, and everything listed with everything on', () => {
@@ -214,6 +216,7 @@ describe('feature search: the synonym table (issue #551)', () => {
       '/staff/retail/credit-collector',
       '/staff/retail/catalogue/tidy-names',
       '/staff/users/new', '/staff/lending/members/new', '/staff/lending/applications/new',
+      '/staff/lending/performance',
     ]);
     for (const a of ACTIONS) expect(routes, a.to).toContain(a.to);
     for (const f of featuresFor(everything, { sells: true })) expect(routes, f.to).toContain(f.to);

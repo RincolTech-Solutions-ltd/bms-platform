@@ -122,8 +122,10 @@ function ReadOut({ x, plotTop, plotBottom, width, lines }: {
   const boxWidth = Math.min(220, width - 16);
   const boxHeight = 10 + lines.length * 18;
   const left = x + 12 + boxWidth > width ? Math.max(4, x - 12 - boxWidth) : x + 12;
+  // Never catches a pointer: the crosshair is drawn at the middle of the column under the finger, so on a ColumnChart with
+  // `onPick` a press would draw it there and the release would land on it, and the tap would pick nothing (issue #1256).
   return (
-    <g className="iv-readout" aria-hidden="true">
+    <g className="iv-readout" aria-hidden="true" pointerEvents="none">
       <line className="iv-crosshair" x1={x} x2={x} y1={plotTop} y2={plotBottom} />
       <rect className="iv-readout-box" x={left} y={plotTop} width={boxWidth} height={boxHeight} rx={6} />
       {lines.map((l, i) => (
@@ -258,14 +260,21 @@ export function LineChart({ title, series, points, kind, currency, height = 220 
   );
 }
 
-/** Columns over periods for one measure (a rate, a count). Hover, tap or the arrow keys read a column out. */
-export function ColumnChart({ title, label, points, kind, currency, height = 200 }: {
+/**
+ * Columns over periods for one measure (a rate, a count, money). Hover, tap or the arrow keys read a column out. With `onPick`
+ * (How my lending is doing, issue #1256) a tap on a column, or Enter on the column read out, picks it: the drill goes down to it.
+ * A negative value (a loss) is drawn below the zero line.
+ */
+export function ColumnChart({ title, label, points, kind, currency, height = 200, onPick, pickWords }: {
   title: string;
   label: string;
   points: Point[];
   kind: string;
   currency: string;
   height?: number;
+  onPick?: (index: number) => void;
+  /** What a pick does, said to a screen reader on the chart: "Tap a bar to see its months". */
+  pickWords?: string;
 }) {
   const [ref, width] = useWidth();
   const [active, setActive] = useState<number | null>(null);
@@ -273,11 +282,18 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
   const plotW = Math.max(40, width - PAD.left - PAD.right);
   const plotH = height - PAD.top - PAD.bottom;
   const max = kind === 'basis_points' ? 10_000 : niceMax(Math.max(0, ...points.map((p) => p.values[0] ?? 0)));
+  const lowest = Math.min(0, ...points.map((p) => p.values[0] ?? 0));
+  const min = lowest < 0 ? -niceMax(-lowest) : 0;
   const slot = points.length === 0 ? plotW : plotW / points.length;
   const bar = Math.max(2, Math.min(32, slot - 2));
-  const y = (v: number) => PAD.top + plotH - (Math.min(v, max) / max) * plotH;
+  const y = (v: number) => PAD.top + plotH - ((Math.max(min, Math.min(v, max)) - min) / (max - min)) * plotH;
   const labelEvery = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor(plotW / 64))));
   function key(e: KeyboardEvent<SVGSVGElement>) {
+    if (onPick && (e.key === 'Enter' || e.key === ' ') && active !== null) {
+      e.preventDefault();
+      onPick(active);
+      return;
+    }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       const step = e.key === 'ArrowRight' ? 1 : -1;
@@ -287,12 +303,13 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
   return (
     <figure className="iv-chart">
       <figcaption id={id}>{title}</figcaption>
+      {onPick && pickWords && <span id={`${id}-pick`} className="visually-hidden">{pickWords}</span>}
       <div ref={ref} className="iv-canvas">
         {points.length === 0 ? (
           <p className="ln-muted">No data in this range.</p>
         ) : (
-          <svg width={width} height={height} role="img" aria-labelledby={id} tabIndex={0} onKeyDown={key} onBlur={() => setActive(null)}>
-            {[0, max / 2, max].map((t) => (
+          <svg width={width} height={height} role="img" aria-labelledby={id} aria-describedby={onPick && pickWords ? `${id}-pick` : undefined} tabIndex={0} onKeyDown={key} onBlur={() => setActive(null)}>
+            {(min < 0 ? [min, 0, max] : [0, max / 2, max]).map((t) => (
               <g key={t}>
                 <line className="iv-grid" x1={PAD.left} x2={PAD.left + plotW} y1={y(t)} y2={y(t)} />
                 <text className="iv-axis" x={PAD.left - 6} y={y(t) + 4} textAnchor="end">{tick(t, kind, currency)}</text>
@@ -305,16 +322,17 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
                 <g key={p.label}>
                   {v !== null && v !== undefined && (
                     <rect
-                      className={`iv-bar${active === i ? ' iv-bar-active' : ''}`}
+                      className={`iv-bar${active === i ? ' iv-bar-active' : ''}${v < 0 ? ' iv-bar-below' : ''}`}
                       x={cx - bar / 2}
-                      y={y(v)}
+                      y={y(Math.max(v, 0))}
                       width={bar}
-                      height={Math.max(0, PAD.top + plotH - y(v))}
+                      height={Math.max(0, y(Math.min(v, 0)) - y(Math.max(v, 0)))}
                       rx={Math.min(4, bar / 2)}
                     />
                   )}
                   <rect
-                    className="iv-hit"
+                    className={`iv-hit${onPick ? ' iv-hit-pick' : ''}`}
+                    data-testid={onPick ? `bar-${i}` : undefined}
                     x={PAD.left + slot * i}
                     y={PAD.top}
                     width={slot}
@@ -322,6 +340,7 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
                     onPointerEnter={() => setActive(i)}
                     onPointerDown={() => setActive(i)}
                     onPointerLeave={() => setActive(null)}
+                    onClick={onPick ? () => onPick(i) : undefined}
                   />
                   {showLabel(i, points.length, labelEvery) && (
                     <text className="iv-axis" x={cx} y={height - 8} textAnchor="middle">{p.label}</text>

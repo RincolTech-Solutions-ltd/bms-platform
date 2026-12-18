@@ -55,6 +55,8 @@ export interface MenuLink {
   hint?: string;
   /** Issue #1080: the address's search of the page, so a row can open a list with a line of its own (Items with packs=yes). */
   search?: Record<string, string>;
+  /** Issue #1241: a section of the page `to` opens, such as Business set-up's Your data (#your-data). */
+  hash?: string;
 }
 
 /** A module of the business (Shop, Lending): the Home cards and the More page head their parts with it (issue #471). */
@@ -87,11 +89,14 @@ export function useCloseMenu(): () => void {
 }
 
 /** One link of the side menu: its icon, its label and its count, read out together as "Orders, 3". */
-export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint, search }: Omit<MenuLink, 'section'>) {
+export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint, search, hash, sharesPath = false }: Omit<MenuLink, 'section'> & { sharesPath?: boolean }) {
   const replace = useContext(InDrawer);
   const hintId = useId();
+  // A link to a section (#your-data) is current on that section only; the plain link to the same page (Business set-up), told
+  // by `sharesPath`, then matches on the hash too, so the section never marks two rows current (issue #1241).
+  const activeOptions = hash !== undefined ? { exact: true, includeHash: true } : sharesPath ? { exact: exact === true, includeHash: true } : exact ? { exact: true } : undefined;
   return (
-    <Link to={to as never} search={search as never} replace={replace} activeOptions={exact ? { exact: true } : undefined} data-tour={tour} aria-describedby={hint ? hintId : undefined}>
+    <Link to={to as never} search={search as never} hash={hash} replace={replace} activeOptions={activeOptions} data-tour={tour} aria-describedby={hint ? hintId : undefined}>
       {icon}
       {hint ? (
         // The label stays the link's name ("Price lists"); the line under it is its description, so a screen reader says both.
@@ -114,11 +119,13 @@ export function MenuItemLink({ to, label, icon, tour, exact, count, badge, hint,
 }
 
 function MenuItems({ links }: { links: MenuLink[] }) {
+  // Two rows may open one page (Business set-up and Download all my data, #your-data): the key and the current row follow the hash.
+  const withHash = new Set(links.filter((l) => l.hash !== undefined).map((l) => l.to));
   return (
     <ul>
       {links.map((l) => (
-        <li key={l.to}>
-          <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} hint={l.hint} search={l.search} />
+        <li key={`${l.to}#${l.hash ?? ''}`}>
+          <MenuItemLink to={l.to} label={l.label} icon={l.icon} tour={l.tour} exact={l.exact} count={l.count} badge={l.badge} hint={l.hint} search={l.search} hash={l.hash} sharesPath={l.hash === undefined && withHash.has(l.to)} />
         </li>
       ))}
     </ul>
