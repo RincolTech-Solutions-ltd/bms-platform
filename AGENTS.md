@@ -1888,6 +1888,13 @@ and delete it later: a commit is permanent.
   still have one are in `PICKER_ALLOWLIST` with their area (`docs/specs/picker-audit.md`); a pull request that
   converts one removes its line (a second offender of a kind in a file is `... #2`, by position, so delete the highest number) and lowers `PICKER_ALLOWLIST_CEILING` (exact, not a maximum), and the test fails if a listed offender is
   gone and its line is still there.
+- **Never autofocus a native date input (issue #1249, `docs/ui-rules.md` rule 22).** iOS opens its own calendar over the
+  screen the moment a date input takes focus, hiding the labels, so the person cannot tell From from To. No `autoFocus`
+  on `DateField` or `DateRangeFields`, and no code `.focus()` into one; `Sheet` skips a date input when it picks its first
+  focus. The days sheet (`frontend/src/app/ui/DaysSheet.tsx`, opened by Custom on every `PeriodPicker` screen and by
+  Choose days on the shop Home) opens on its quick choices (Today, Yesterday, Last 7 days, This month, Last month, This
+  year), shows From and To in words under their labels (`DateField` `face`), and says From after To under From on leave
+  or on Show these days. `design-guard.test.ts` fails the pull request.
 - ADR format: `# ADR-NNN: Title`, then `## Status`, `## Context`, `## Decision`,
   `## Consequences` with the bolded groups **Better:**, **Worse:**, **Watch for:**.
 - An unwritten ADR may be cited only as "pending ADR-NNN". `adr-citation-guard` fails the
