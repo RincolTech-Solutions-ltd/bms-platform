@@ -354,7 +354,9 @@ class ExplainLendingService {
                 out.add(Map.entry(e.getKey(), e.getValue()));
             }
         }
-        out.sort(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.<String, Long>comparingByKey()));
+        out.sort(Map.Entry.<String, Long>comparingByValue()
+                .reversed()
+                .thenComparing(Map.Entry.<String, Long>comparingByKey()));
         return out;
     }
 
