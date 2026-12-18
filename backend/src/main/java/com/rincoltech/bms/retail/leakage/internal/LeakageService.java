@@ -129,7 +129,7 @@ class LeakageService {
                 mover);
     }
 
-    private Computed compute(List<UUID> filter, boolean sellers) {
+    private Computed compute(List<UUID> filter, boolean everySeller) {
         ZoneId zone = tenant.profile().timezone();
         LocalDate today = clock.today(zone);
         LocalDate recentFrom = today.minusDays(27);
@@ -171,7 +171,7 @@ class LeakageService {
                 repo.belowFloor(w),
                 gaps);
         List<Draft> drafts = LeakageRules.findings(in);
-        if (!sellers) {
+        if (!everySeller) {
             drafts = drafts.stream().filter(d -> d.sellerId() == null).toList();
         }
         if (drafts.size() > MAX_FINDINGS) {
