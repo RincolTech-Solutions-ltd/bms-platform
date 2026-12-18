@@ -7,6 +7,9 @@ import { Choice, DateRange, Empty, Section, ToItems, ToStock, defaultRange, perc
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ItemByShopReport } from './item-by-shop';
+import { canUse } from './permissions';
+import { useStaff } from '../context';
 
 // Business evaluation (issue #149, step 5): profit to date for a period, what the stock on hand is
 // worth at today's prices beyond its cost, and the pace of the last 30 days. Formulas on current prices
@@ -96,6 +99,8 @@ export function EvaluationView({ data, nameOf }: { data: Evaluation; nameOf: (id
 export function EvaluationPage() {
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
+  // The matrix adds up every seller's sales (ADR-055): shown to whoever may open Sales analysis.
+  const { me } = useStaff();
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -117,6 +122,12 @@ export function EvaluationPage() {
       <Problem error={report.error} />
       {report.data && <EvaluationView data={report.data} nameOf={nameOf} />}
       </div>
+      {/* Issue #1275: every item with a column per shop and a Total, for the same dates and shop. */}
+      {report.data && canUse(me, 'salesAnalysis') && (
+        <Section title="Each item in each shop" hint="Sold, sales, bought in, used or spoilt and profit for these dates; the stock as of today.">
+          <ItemByShopReport from={from} to={to} branchId={all ? undefined : (branchId ?? undefined)} />
+        </Section>
+      )}
     </Gate>
   );
 }

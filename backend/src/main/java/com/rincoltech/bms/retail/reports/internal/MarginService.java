@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,12 +62,20 @@ class MarginService {
         int top = AnalyticsSupport.top(topParam);
 
         Agg total = repo.total(filter, w.from(), w.to());
+        // Issue #1275: the Less damage and use column; an item used or spoilt and not sold is in the total, not in a
+        // row.
+        Map<UUID, Long> lost = prices.damageAndUse(filter, w.from(), w.to());
+        long lostTotal = lost.values().stream().mapToLong(Long::longValue).reduce(0, Math::addExact);
         Totals totals = new Totals(
                 total.sales(),
                 total.cost(),
                 total.sales() - total.cost(),
-                AnalyticsSupport.marginBp(total.sales() - total.cost(), total.sales()));
-        List<Row> byProduct = rows(Dimension.ITEM, filter, w, Order.PROFIT, null, top);
+                AnalyticsSupport.marginBp(total.sales() - total.cost(), total.sales()),
+                lostTotal,
+                total.sales() - total.cost() - lostTotal);
+        List<Row> byProduct = repo.grouped(Dimension.ITEM, filter, w.from(), w.to(), Order.PROFIT, null, top).stream()
+                .map(a -> row(a, lost.getOrDefault(a.id(), 0L)))
+                .toList();
         List<Row> byCategory = rows(Dimension.CATEGORY, filter, w, Order.PROFIT, null, top);
         List<Agg> below = repo.grouped(Dimension.ITEM, filter, w.from(), w.to(), Order.MARGIN, target, top);
 
@@ -88,7 +97,9 @@ class MarginService {
                 byProduct,
                 byCategory,
                 new BelowTarget(
-                        below.stream().map(MarginService::row).toList(),
+                        below.stream()
+                                .map(a -> row(a, lost.getOrDefault(a.id(), 0L)))
+                                .toList(),
                         below.isEmpty() ? 0 : below.getFirst().total()),
                 new PriceChanges(
                         impacts.stream().map(i -> change(i, w)).toList(),
@@ -97,11 +108,17 @@ class MarginService {
 
     private List<Row> rows(Dimension d, List<UUID> filter, Window w, Order order, Integer target, int top) {
         return repo.grouped(d, filter, w.from(), w.to(), order, target, top).stream()
-                .map(MarginService::row)
+                .map(a -> row(a))
                 .toList();
     }
 
+    /** A category row: damage and use are kept per item, so a category carries neither. */
     private static Row row(Agg a) {
+        return row(a, null);
+    }
+
+    /** An item row, with the cost of what was used or spoilt of it and the profit less that (issue #1275). */
+    private static Row row(Agg a, Long lost) {
         return new Row(
                 a.id(),
                 a.code(),
@@ -111,7 +128,9 @@ class MarginService {
                 a.sales(),
                 a.cost(),
                 a.sales() - a.cost(),
-                AnalyticsSupport.marginBp(a.sales() - a.cost(), a.sales()));
+                AnalyticsSupport.marginBp(a.sales() - a.cost(), a.sales()),
+                lost,
+                lost == null ? null : a.sales() - a.cost() - lost);
     }
 
     private static PriceChange change(Impact i, Window w) {

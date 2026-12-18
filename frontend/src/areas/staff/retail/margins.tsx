@@ -22,6 +22,8 @@ const TARGETS = [10, 15, 20, 25, 30, 40, 50].map((n) => ({ value: n, label: `${n
 
 function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; flag?: number }) {
   const phone = useIsPhone();
+  // Issue #1275: item rows carry what was used or spoilt; a category row has no such figure, so no column.
+  const damage = rows.some((r) => r.damage_and_use_minor !== undefined);
   if (rows.length === 0) return <Empty />;
   return (
     <div className="table-wrap" tabIndex={0}><table>
@@ -32,6 +34,8 @@ function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; 
           {!phone && <th className="num">Cost of goods sold</th>}
           <th className="num">Profit</th>
           <th className="num">Margin</th>
+          {damage && !phone && <th className="num">Less damage and use</th>}
+          {damage && !phone && <th className="num">Profit after damage</th>}
         </tr>
       </thead>
       <tbody>
@@ -40,7 +44,7 @@ function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; 
             <td>
               {title === 'Item' ? <ToStock item={r.id}>{r.label}</ToStock> : r.label}
               {r.code && <><br /><span className="hint">{r.code}</span></>}
-              {phone && <><br /><span className="hint">Sales {money(r.sales_minor ?? 0)}, cost {money(r.cost_minor ?? 0)}, {qtyWords(r.qty ?? '0', r.unit)} sold</span></>}
+              {phone && <><br /><span className="hint">Sales {money(r.sales_minor ?? 0)}, cost {money(r.cost_minor ?? 0)}, {qtyWords(r.qty ?? '0', r.unit)} sold{damage ? `, less damage and use ${money(r.damage_and_use_minor ?? 0)}, profit after damage ${money(r.profit_net_minor ?? 0)}` : ''}</span></>}
             </td>
             {!phone && <td className="num">{money(r.sales_minor ?? 0)}</td>}
             {!phone && <td className="num">{money(r.cost_minor ?? 0)}</td>}
@@ -48,6 +52,8 @@ function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; 
             <td className="num">
               {flag !== undefined && (r.margin_bp === undefined || r.margin_bp === null || r.margin_bp < flag) ? <span className="rt-flag">{percentOrNone(r.margin_bp) || 'n/a'}</span> : percentOrNone(r.margin_bp)}
             </td>
+            {damage && !phone && <td className="num">{money(r.damage_and_use_minor ?? 0)}</td>}
+            {damage && !phone && <td className="num">{money(r.profit_net_minor ?? 0)}{(r.profit_net_minor ?? 0) < 0 ? ' (loss)' : ''}</td>}
           </tr>
         ))}
       </tbody>
@@ -112,9 +118,11 @@ export function MarginsView({ data }: { data: Margins }) {
           <tr><td>Cost of what was sold</td><td className="num">{money(totals.cost_minor ?? 0)}</td></tr>
           <tr><td>Profit</td><td className="num">{money(totals.profit_minor ?? 0)}</td></tr>
           <tr><td>Margin (profit over sales)</td><td className="num">{percentOrNone(totals.margin_bp)}</td></tr>
+          {totals.damage_and_use_minor !== undefined && <tr><td>Less damage and use</td><td className="num">{money(totals.damage_and_use_minor)}</td></tr>}
+          {totals.profit_net_minor !== undefined && <tr><td>Profit after damage</td><td className="num">{money(totals.profit_net_minor)}</td></tr>}
         </tbody>
       </table></div>
-      <Hint>Margin is profit as a share of what was sold for. Cost is what each item cost when it was sold, not today's cost.</Hint>
+      <Hint>Margin is profit as a share of what was sold for. Cost is what each item cost when it was sold, not today's cost. Less damage and use is the cost of what was used or spoilt in these days.</Hint>
 
       <Section title={`Sold below ${showPercent(data.target_bp)} margin`} hint="Lowest margin first. An item that sold for nothing counts.">
         <MarginTable title="Item" rows={below.items ?? []} flag={data.target_bp} />

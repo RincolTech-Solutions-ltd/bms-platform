@@ -17557,6 +17557,164 @@
           }
         }
       },
+      "RetailItemByShop" : {
+        "properties" : {
+          "branches" : {
+            "description" : "The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopBranch"
+            },
+            "type" : "array"
+          },
+          "by_product_branch" : {
+            "description" : "The items with the largest sales first, then the largest stock at cost; at most top",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopRow"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items_total" : {
+            "description" : "Items with a figure in any shop, before the row limit",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "profit_visible" : {
+            "description" : "True when the cost-bearing figures are included",
+            "type" : "boolean"
+          },
+          "shop_totals" : {
+            "description" : "Every item of each shop, in the order of branches; not cut by top",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopCell"
+            },
+            "type" : "array"
+          },
+          "stock_visible" : {
+            "description" : "True when the stock quantities are included",
+            "type" : "boolean"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "top" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailItemByShopCell"
+          }
+        }
+      },
+      "RetailItemByShopBranch" : {
+        "properties" : {
+          "closed" : {
+            "description" : "A closed shop, listed only because it has figures in the period or stock",
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailItemByShopCell" : {
+        "description" : "The figures of one item (or of every item) in one shop, or in every shop for a total cell",
+        "properties" : {
+          "branch_id" : {
+            "description" : "The shop; absent on a total cell",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "profit_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; profit net of damage: sales less the cost snapshots of the sale lines less the cost of what was used or spoilt (pending ADR-194, ADR-197)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchases_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; the delivered units at their buying price",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "qty_in_stock" : {
+            "description" : "Present only with retail.stock.read in every branch the report covers; on hand today, whatever the period",
+            "type" : "string"
+          },
+          "qty_purchased" : {
+            "description" : "Units delivered in the period by a restock that was not voided by its last day",
+            "type" : "string"
+          },
+          "qty_sold" : {
+            "description" : "Units sold in the period, net of customer returns",
+            "type" : "string"
+          },
+          "qty_used_or_spoilt" : {
+            "description" : "Units used or spoilt in the period (usage and damage entries not undone)",
+            "type" : "string"
+          },
+          "sales_minor" : {
+            "description" : "Sales in the period, net of customer returns",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stock_at_cost_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at its average buying price, none below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stock_at_price_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at today's selling price, none below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "used_or_spoilt_cost_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; the used or spoilt units at the cost each entry recorded",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailItemByShopRow" : {
+        "description" : "One item; an item with sizes and colours is one row, all its sizes added up, with its base code",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "shops" : {
+            "description" : "One cell per shop, in the order of branches",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopCell"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailItemByShopCell"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailItemDraft" : {
         "properties" : {
           "currency_exponent" : {
@@ -18421,6 +18579,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "damage_and_use_minor" : {
+            "description" : "Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded; an item row only",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -18434,6 +18597,11 @@
             "type" : "integer"
           },
           "profit_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_net_minor" : {
+            "description" : "Profit less damage and use, the profit net of damage of pending ADR-194 (ADR-197); may be below zero; an item row only",
             "format" : "int64",
             "type" : "integer"
           },
@@ -18455,12 +18623,22 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "damage_and_use_minor" : {
+            "description" : "Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "margin_bp" : {
             "description" : "Profit over sales in basis points, half up; absent when sales are not above zero",
             "format" : "int64",
             "type" : "integer"
           },
           "profit_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_net_minor" : {
+            "description" : "Profit less damage and use, the profit net of damage of pending ADR-194 (ADR-197); may be below zero",
             "format" : "int64",
             "type" : "integer"
           },
@@ -52425,6 +52603,62 @@
           }
         },
         "summary" : "Shop Home summary: today's sales and takings by way of paying, credit owed, top items, each shop, low stock and open orders (issue #485)",
+        "tags" : [ "retail-reports" ]
+      }
+    },
+    "/api/v1/retail/reports/item-by-shop" : {
+      "get" : {
+        "description" : "The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied. Money other than sales needs retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise those fields are left out. At most 366 days; top is 1 to 500 items, 50 by default",
+        "operationId" : "getRetailItemByShop",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "top",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemByShop"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Per item and shop: sold, sales, purchases, used or spoilt, profit net of damage and stock value (issue #1275)",
         "tags" : [ "retail-reports" ]
       }
     },

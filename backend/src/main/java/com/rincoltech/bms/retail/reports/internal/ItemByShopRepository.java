@@ -1,0 +1,187 @@
+package com.rincoltech.bms.retail.reports.internal;
+
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Read-only SQL of the item by shop matrix (issue #1275, ADR-197). One statement per call, bounded by the date range, the branch
+ * scope and the row limit: the sale lines net of returns ({@link SalesAnalysisRepository#NET_LINES}), the deliveries, the usage
+ * and damage entries of the period and the stock balances of today, summed per shop and item (an item with sizes is one item).
+ */
+@Repository
+class ItemByShopRepository {
+
+    private final JdbcClient jdbc;
+
+    ItemByShopRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * The sums of one item in one shop, or, with a null {@code item}, of every item in that shop (the shop's total). {@code rank}
+     * orders the items, from 1; a shop's total has rank 0.
+     */
+    record Cell(
+            UUID branchId,
+            UUID item,
+            String code,
+            String label,
+            String unit,
+            BigDecimal soldQty,
+            long sales,
+            long cost,
+            BigDecimal boughtQty,
+            long bought,
+            BigDecimal lostQty,
+            long lost,
+            BigDecimal stockQty,
+            long atCost,
+            long atPrice,
+            int rank,
+            int itemsTotal) {}
+
+    record Branch(UUID id, String code, String name, boolean closed) {}
+
+    /**
+     * The cells of the {@code limit} items with the largest sales (then the largest stock at cost), and the total of every shop
+     * over every item. A delivery counts on its day unless a void dated by {@code to} reversed it, as in the damage share
+     * (ADR-127); an undone usage or damage entry counts nowhere (issue #818). Stock values leave out a balance at or below zero.
+     */
+    List<Cell> cells(List<UUID> branchIds, LocalDate from, LocalDate to, int limit) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("from", Date.valueOf(from));
+        params.put("to", Date.valueOf(to));
+        params.put("limit", limit);
+        String soldBranch = "";
+        String movedBranch = "";
+        String lostBranch = "";
+        String stockBranch = "";
+        if (branchIds != null) {
+            params.put("branchIds", branchIds);
+            soldBranch = " AND s.branch_id IN (:branchIds)";
+            movedBranch = " AND m.branch_id IN (:branchIds)";
+            lostBranch = " AND r.branch_id IN (:branchIds)";
+            stockBranch = " AND b.branch_id IN (:branchIds)";
+        }
+        return jdbc.sql("WITH sold AS (SELECT s.branch_id, l.product_id, sum(l.qty) AS qty,"
+                        + " sum(l.line_total_minor) AS sales, sum(l.line_cost_minor) AS cost"
+                        + "  FROM " + SalesAnalysisRepository.NET_LINES
+                        + " WHERE s.status = 'completed' AND s.sale_date BETWEEN :from AND :to" + soldBranch
+                        + " GROUP BY s.branch_id, l.product_id),"
+                        + " bought AS (SELECT m.branch_id, m.product_id, sum(m.qty) AS qty,"
+                        + " sum(round(m.qty * m.unit_cost_minor)) AS cost"
+                        + "  FROM retail_stock_movements m"
+                        + " WHERE m.kind = 'purchase' AND m.reverses_movement_id IS NULL"
+                        + "   AND m.business_date BETWEEN :from AND :to" + movedBranch
+                        + "   AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v WHERE v.tenant_id = m.tenant_id"
+                        + "       AND v.reverses_movement_id = m.id AND v.business_date <= :to)"
+                        + " GROUP BY m.branch_id, m.product_id),"
+                        + " lost AS (SELECT r.branch_id, l.product_id, sum(l.qty) AS qty, sum(l.line_cost_minor) AS cost"
+                        + "  FROM retail_usage_reports r"
+                        + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
+                        + " WHERE r.occurred_on BETWEEN :from AND :to" + lostBranch
+                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d WHERE d.report_id = r.id)"
+                        + " GROUP BY r.branch_id, l.product_id),"
+                        + " stock AS (SELECT b.branch_id, b.product_id, b.qty,"
+                        + " CASE WHEN b.qty > 0 THEN round(b.qty * b.avg_cost_minor) ELSE 0 END AS at_cost,"
+                        + " CASE WHEN b.qty > 0 THEN round(b.qty * p.sell_minor) ELSE 0 END AS at_price"
+                        + "  FROM retail_stock_balances b JOIN retail_products p"
+                        + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
+                        + " WHERE b.qty <> 0" + stockBranch + "),"
+                        + " merged AS (SELECT branch_id, product_id,"
+                        + " coalesce(sold.qty, 0) AS sold_qty, coalesce(sold.sales, 0) AS sales, coalesce(sold.cost, 0) AS cost,"
+                        + " coalesce(bought.qty, 0) AS bought_qty, coalesce(bought.cost, 0) AS bought,"
+                        + " coalesce(lost.qty, 0) AS lost_qty, coalesce(lost.cost, 0) AS lost,"
+                        + " coalesce(stock.qty, 0) AS stock_qty, coalesce(stock.at_cost, 0) AS at_cost,"
+                        + " coalesce(stock.at_price, 0) AS at_price"
+                        + "  FROM sold FULL JOIN bought USING (branch_id, product_id)"
+                        + "  FULL JOIN lost USING (branch_id, product_id)"
+                        + "  FULL JOIN stock USING (branch_id, product_id)),"
+                        + " cells AS (SELECT m.branch_id, coalesce(p.family_id, p.id) AS item,"
+                        + " coalesce(f.base_code, p.code) AS code, coalesce(f.name, p.description) AS label,"
+                        + " min(u.name) AS unit, sum(m.sold_qty) AS sold_qty, sum(m.sales) AS sales, sum(m.cost) AS cost,"
+                        + " sum(m.bought_qty) AS bought_qty, sum(m.bought) AS bought, sum(m.lost_qty) AS lost_qty,"
+                        + " sum(m.lost) AS lost, sum(m.stock_qty) AS stock_qty, sum(m.at_cost) AS at_cost,"
+                        + " sum(m.at_price) AS at_price"
+                        + "  FROM merged m"
+                        + "  JOIN retail_products p ON p.tenant_id = current_setting('app.tenant_id')::uuid"
+                        + "       AND p.id = m.product_id"
+                        + "  JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id"
+                        + "  LEFT JOIN retail_product_families f ON f.tenant_id = p.tenant_id AND f.id = p.family_id"
+                        + " GROUP BY m.branch_id, coalesce(p.family_id, p.id), coalesce(f.base_code, p.code),"
+                        + " coalesce(f.name, p.description)),"
+                        + " ranked AS (SELECT item, row_number() OVER (ORDER BY sum(sales) DESC, sum(at_cost) DESC,"
+                        + " min(code), item) AS rn, count(*) OVER () AS items_total FROM cells GROUP BY item)"
+                        + " SELECT c.branch_id, c.item, c.code, c.label, c.unit, c.sold_qty, c.sales, c.cost, c.bought_qty,"
+                        + " c.bought, c.lost_qty, c.lost, c.stock_qty, c.at_cost, c.at_price, r.rn, r.items_total"
+                        + "  FROM cells c JOIN ranked r USING (item) WHERE r.rn <= :limit"
+                        + " UNION ALL"
+                        + " SELECT branch_id, CAST(NULL AS uuid), CAST(NULL AS text), CAST(NULL AS text), CAST(NULL AS text),"
+                        + " sum(sold_qty), sum(sales), sum(cost), sum(bought_qty), sum(bought), sum(lost_qty), sum(lost),"
+                        + " sum(stock_qty), sum(at_cost), sum(at_price), 0, 0"
+                        + "  FROM cells GROUP BY branch_id"
+                        + " ORDER BY 16, 1")
+                .params(params)
+                .query((rs, n) -> new Cell(
+                        rs.getObject("branch_id", UUID.class),
+                        rs.getObject("item", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("label"),
+                        rs.getString("unit"),
+                        rs.getBigDecimal("sold_qty"),
+                        rs.getLong("sales"),
+                        rs.getLong("cost"),
+                        rs.getBigDecimal("bought_qty"),
+                        rs.getLong("bought"),
+                        rs.getBigDecimal("lost_qty"),
+                        rs.getLong("lost"),
+                        rs.getBigDecimal("stock_qty"),
+                        rs.getLong("at_cost"),
+                        rs.getLong("at_price"),
+                        rs.getInt("rn"),
+                        rs.getInt("items_total")))
+                .list();
+    }
+
+    /**
+     * The columns of the matrix: the open branches that stock goods in the scope (every branch of the business when {@code branchIds}
+     * is null), and any other branch of the scope that has a figure, such as a closed shop that still holds stock; by code.
+     */
+    List<Branch> branches(List<UUID> branchIds, Set<UUID> withFigures) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        String scope = "";
+        if (branchIds != null) {
+            params.put("branchIds", branchIds);
+            scope = " AND id IN (:branchIds)";
+        }
+        String seen = "";
+        if (!withFigures.isEmpty()) {
+            params.put("seen", List.copyOf(withFigures));
+            seen = " OR id IN (:seen)";
+        }
+        return jdbc.sql("SELECT id, code, name, closed_at IS NOT NULL AS closed FROM branches"
+                        + " WHERE ((status = 'active' AND stocks_goods AND closed_at IS NULL)" + seen + ")" + scope
+                        + " ORDER BY code, name, id")
+                .params(params)
+                .query((rs, n) -> new Branch(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("name"),
+                        rs.getBoolean("closed")))
+                .list();
+    }
+}

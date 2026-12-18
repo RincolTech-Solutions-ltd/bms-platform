@@ -2422,6 +2422,11 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
+- ADR-197 Item by shop: every shop a column, the Total last, and profit net of damage per item (Accepted, #1275; no
+  migration): `GET /retail/reports/item-by-shop` (`by_product_branch`), sold, sales, bought in, used or spoilt, profit net of
+  damage (pending ADR-194) and today's stock per item and shop, scoped and refused as the sales analysis (ADR-055), cost-bearing
+  figures only for `retail.profit.read`; Shops as columns on Sales analysis, Each item in each shop on Business evaluation, Less
+  damage and use on Margins, Show value on My stock, All branches; numbered 197 since 196 may go to #1243
 
 Pending (cite only as "pending ADR-NNN"):
 

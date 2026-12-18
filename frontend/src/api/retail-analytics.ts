@@ -33,6 +33,9 @@ export type HomeTopItem = S['RetailHomeTopItem'];
 export type Margins = S['RetailMargins'];
 export type MarginRow = S['RetailMarginRow'];
 export type PriceChangeImpact = S['RetailPriceChangeImpact'];
+/** Issue #1275 (ADR-197): each item with a cell per shop and a total; money other than sales only for retail.profit.read. */
+export type ItemByShop = S['RetailItemByShop'];
+export type ItemByShopCell = S['RetailItemByShopCell'];
 
 export interface SalesAnalysisQuery {
   /** One branch; absent means every branch the caller may read. */
@@ -56,6 +59,13 @@ export const retailAnalytics = {
     return unwrap(
       await api.GET('/api/v1/retail/reports/margins', {
         params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top, target_bp: targetBp } },
+      }),
+    );
+  },
+  async itemByShop({ branchId, from, to, top }: { branchId?: string; from: string; to: string; top: number }): Promise<ItemByShop> {
+    return unwrap(
+      await api.GET('/api/v1/retail/reports/item-by-shop', {
+        params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top } },
       }),
     );
   },

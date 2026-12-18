@@ -146,6 +146,58 @@ class RetailMarginsIT extends IntegrationTest {
         assertThat(ana1.get("cost_minor").asLong()).isEqualTo(2_000 + 1_000 + 1_800);
     }
 
+    // JUSTIFICATION-A3: the test of the new Less damage and use column (issue #1275), with the one entry helper it
+    // needs.
+    UUID usage(String kind, UUID product, String qty) {
+        ResponseEntity<JsonNode> r = api.postKeyed(
+                "/usage",
+                RetailDamageShareIT.usageBody(t.headOffice(), kind, Map.of("product_id", product, "qty", qty)),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return RetailTestSupport.id(r);
+    }
+
+    @Test
+    void lessDamageAndUseTakesWhatWasUsedOrSpoiltOffEachItem() {
+        // Issue #1275: 2 ANA-2 damaged at head office (cost 200 each, 400), 1 ANA-3 used (400, never sold) and 1 more
+        // ANA-2
+        // damaged and then undone. ANA-2 made 300 on its sales, so 300 - 400 = -100 net; the business 1,900 - 800 =
+        // 1,100.
+        usage("damaged", d.p2, "2");
+        usage("used", d.p3, "1");
+        UUID undone = usage("damaged", d.p2, "1");
+        ResponseEntity<JsonNode> u = api.call(
+                HttpMethod.POST, "/usage/" + undone + "/undo", Map.of("reason", "Entered twice"), ADMIN, "*", Map.of());
+        assertThat(u.getStatusCode()).as("%s", u.getBody()).isEqualTo(HttpStatus.OK);
+
+        JsonNode m = margins("");
+        assertThat(m.get("totals").get("damage_and_use_minor").asLong()).isEqualTo(800);
+        assertThat(m.get("totals").get("profit_net_minor").asLong()).isEqualTo(1_100);
+        assertThat(m.get("totals").get("profit_minor").asLong()).isEqualTo(1_900);
+        JsonNode ana2 = null;
+        for (JsonNode row : m.get("by_product")) {
+            if (row.get("code").asString().equals("ANA-2")) {
+                ana2 = row;
+            }
+            // Every item row carries the column, zero when nothing was used or spoilt.
+            assertThat(row.has("damage_and_use_minor")).isTrue();
+        }
+        assertThat(ana2).isNotNull();
+        assertThat(ana2.get("profit_minor").asLong()).isEqualTo(300);
+        assertThat(ana2.get("damage_and_use_minor").asLong()).isEqualTo(400);
+        assertThat(ana2.get("profit_net_minor").asLong()).isEqualTo(-100);
+        assertThat(m.get("by_product").get(0).get("damage_and_use_minor").asLong())
+                .isZero();
+        // A category row has no such column: damage is kept per item.
+        assertThat(m.get("by_category").get(0).has("damage_and_use_minor")).isFalse();
+        // A range before the entries has none.
+        JsonNode before = margins("?from=" + AnalyticsData.today().minusDays(20) + "&to="
+                + AnalyticsData.today().minusDays(1));
+        assertThat(before.get("totals").get("damage_and_use_minor").asLong()).isZero();
+    }
+
     @Test
     void onlyAProfitReaderMayReadItAndNothingLeaksToOthers() {
         long audit = AnalyticsData.auditRows();

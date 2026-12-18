@@ -42,6 +42,39 @@ class MarginRepository {
             long costAfter,
             int total) {}
 
+    /**
+     * Issue #1275: the cost of what was used or spoilt in the range per item (an item with sizes is one item, as the rows of the
+     * report), from the usage and damage entries not undone (issue #818). One row per item that had an entry; bounded by the range.
+     */
+    // JUSTIFICATION-A3: the margins read no usage yet; one bounded statement for the Less damage and use column of
+    // #1275.
+    Map<UUID, Long> damageAndUse(List<UUID> branchIds, LocalDate from, LocalDate to) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("from", Date.valueOf(from));
+        params.put("to", Date.valueOf(to));
+        String branch = "";
+        if (branchIds != null) {
+            branch = " AND r.branch_id IN (:branchIds)";
+            params.put("branchIds", branchIds);
+        }
+        Map<UUID, Long> out = new LinkedHashMap<>();
+        jdbc.sql("SELECT coalesce(p.family_id, p.id) AS item, sum(l.line_cost_minor) AS cost"
+                        + "  FROM retail_usage_reports r"
+                        + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
+                        + "  JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id"
+                        + " WHERE r.occurred_on BETWEEN :from AND :to" + branch
+                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d WHERE d.report_id = r.id)"
+                        + " GROUP BY coalesce(p.family_id, p.id)")
+                .params(params)
+                .query((rs, n) -> Map.entry(rs.getObject("item", UUID.class), rs.getLong("cost")))
+                .list()
+                .forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
+    }
+
     List<Impact> priceChanges(
             List<UUID> branchIds, LocalDate from, LocalDate to, String zone, Instant start, Instant end, int limit) {
         if (branchIds != null && branchIds.isEmpty()) {
