@@ -135,8 +135,11 @@ describe('the detail under the cards (issue #1248)', () => {
   });
 });
 
+const noProfit = { group: 'year', to: '2026-12-18', currency: 'UGX', periods: [], statement: { figures: {}, expense_categories: [], other_expenses_minor: 0, still_owed_minor: 0 } };
+
 describe('the page (issue #1248)', () => {
   it('reads every shop for an owner, light and without a branch, whatever branch the header shows', async () => {
+    vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
     const read = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
     const me: Me = { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }] };
     show(<EvaluationPage />, me, SHOP_B);
@@ -164,10 +167,30 @@ describe('the page (issue #1248)', () => {
   });
 
   it('shows a person kept to one shop Your shop', async () => {
+    vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
     vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(oneShop);
     show(<EvaluationPage />, profitIn([SHOP_A], { all_branches: false, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }), SHOP_A);
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(screen.getByRole('heading', { name: 'Your shop' })).toBeTruthy();
+  });
+
+  // Issue #1255: each card's See it by year, month and day opens the profit drill under the cards on that card's shop, the
+  // together card on all of them; the shop is in the address.
+  it('opens the profit drill on the shop of the card tapped, and on every shop from the together card', async () => {
+    window.history.replaceState(null, '', '/staff/retail/evaluation');
+    vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    const drill = vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
+    const me: Me = { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }] };
+    show(<EvaluationPage />, me, SHOP_A);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    await waitFor(() => expect(drill).toHaveBeenCalledWith({ branchId: undefined, group: 'year', from: undefined, to: undefined }));
+    expect(screen.getByRole('heading', { name: 'Made so far, All shops together' })).toBeTruthy();
+    fireEvent.click(within(cards()[1]!).getByRole('button', { name: 'See it by year, month and day' }));
+    await waitFor(() => expect(drill).toHaveBeenCalledWith({ branchId: SHOP_B, group: 'year', from: undefined, to: undefined }));
+    expect(new URLSearchParams(window.location.search).get('shop')).toBe(SHOP_B);
+    fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'See it by year, month and day' }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('shop') ?? '').toBe(''));
+    expect(screen.getByRole('heading', { name: 'Made so far, All shops together' })).toBeTruthy();
   });
 
   // A Supervisor may choose All branches for sales and stock yet read profit in some shops only; the server keeps the report to
@@ -185,6 +208,20 @@ describe('the page (issue #1248)', () => {
     show(<EvaluationPage />, profitIn([SHOP_A], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }] }), SHOP_A);
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(screen.getByRole('heading', { name: 'Your shop' })).toBeTruthy();
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+
+  // Issues #1248 and #1255 together: the profit drill under the cards names what the cards name, so a profit reader kept to some
+  // shops never sees All there either, and the owner of a business of one shop sees that shop's name.
+  it('names the profit drill as the cards do: Your shops together for a scoped reader, the shop for a business of one shop', async () => {
+    vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
+    const evaluation = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    show(<EvaluationPage />, profitIn([SHOP_A, SHOP_B], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }, { id: SHOP_C, name: 'Test Shop C' }] }), SHOP_A);
+    expect(await screen.findByRole('heading', { name: 'Made so far, Your shops together' })).toBeTruthy();
+    cleanup();
+    evaluation.mockResolvedValue(oneShop);
+    show(<EvaluationPage />, { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }, SHOP_A);
+    expect(await screen.findByRole('heading', { name: 'Made so far, Test Shop A' })).toBeTruthy();
     expect(screen.queryByText('All shops together')).toBeNull();
   });
 });

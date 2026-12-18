@@ -14,5 +14,6 @@ Business evaluation shows, for each shop and for all shops together, the profit 
 3. **If you sell today's stock** is the stock at cost (what you paid), at price (what it sells for), and the profit you expect, with its % over cost.
 4. The last card is **All shops together**. If you see profit in some shops only, it is **Your shops together**, or **Your shop** for one. A business with one shop has one card.
 5. To see the items behind a card, tap a shop under **By category and item**, then a category.
+6. To see the profit by year, month, week and day, gross and net, tap **See it by year, month and day** on a card.
 
 > The stock figures use today's prices and leave out items with no stock. They are an estimate, not a promise.

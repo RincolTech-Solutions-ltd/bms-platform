@@ -274,9 +274,9 @@ export const creditControlPage: Tour = {
 
 export const evaluationPage: Tour = {
   id: 'page-evaluation',
-  // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: Explain this and Where money is
-  // leaking (issue #1152, ADR-195).
-  version: 3,
+  // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: the profit drill under the cards (issue #1255).
+  // Version 4: Explain this and Where money is leaking (issue #1152, ADR-195).
+  version: 4,
   title: 'This page: business evaluation',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
@@ -287,7 +287,9 @@ export const evaluationPage: Tour = {
     // Issue #1152 (ADR-195): Explain this and Where money is leaking.
     retail({ id: 'explain', target: 'evaluation-explain', optional: true, title: 'Why profit moved', body: 'Tap Explain this to see why profit went up or down against the days before, in a few plain sentences.' }),
     retail({ id: 'leakage', target: 'evaluation-leakage', optional: true, title: 'Where money is leaking', body: 'Things in your own records worth a look, largest money first. Tap one to see the records behind it.' }),
-    // Optional: a business with no stock and no sales has no detail to open, so Rows to show is not drawn (issue #1248).
+    // Optional: a business with no stock and no sales draws neither the profit drill nor the detail (issues #1248, #1255).
+    retail({ id: 'drill', target: 'evaluation-drill', optional: true, title: 'Profit by year, month and day', body: 'Tap a bar or a row to go down from a year to a month, a week and a day. The statement under the chart shows what you made after costs.' }),
+    retail({ id: 'basis', target: 'evaluation-basis', optional: true, title: 'Gross or net', body: 'Gross is sales less what the goods cost you. Net also takes off own use and damage, bad debts and expenses.' }),
     retail({ id: 'top', target: 'evaluation-top', optional: true, title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
   ],
 };

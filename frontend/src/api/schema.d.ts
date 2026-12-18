@@ -8132,6 +8132,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reports/business-evaluation/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit made so far by year, month, week or day, gross and net, with the statement of the range (issue #1255, ADR-194) */
+        get: operations["getRetailProfitDrill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/cash/advances": {
         parameters: {
             query?: never;
@@ -20935,6 +20952,106 @@ export interface components {
             bands?: components["schemas"]["RetailProfitBand"][];
             /** @description Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working */
             sets?: components["schemas"]["RetailProfitBandSetUpdate"][];
+        };
+        RetailProfitDrill: {
+            currency?: string;
+            /**
+             * Format: date
+             * @description As asked; absent when the drill covers every year
+             */
+            from?: string;
+            /** @description year, month, week (ISO, Monday first) or day, by the business's own dates */
+            group?: string;
+            periods?: components["schemas"]["RetailProfitDrillPeriod"][];
+            statement?: components["schemas"]["RetailProfitDrillStatement"];
+            /**
+             * Format: date
+             * @description As asked, or the business's today
+             */
+            to?: string;
+        };
+        /** @description Expenses of one category over the whole period */
+        RetailProfitDrillExpenseCategory: {
+            /** Format: int64 */
+            amount_minor?: number;
+            category?: string;
+        };
+        /** @description Sales less cost of goods is gross profit; gross profit less own use and damage, bad debts and expenses is net profit */
+        RetailProfitDrillFigures: {
+            /**
+             * Format: int64
+             * @description What buyers still owed on credit sales written off as bad debts, by the day written off; a delivery fee written off with a sale is not a sale, so it is left out
+             */
+            bad_debts_minor?: number;
+            /**
+             * Format: int64
+             * @description The cost snapshots of the sale lines, less the cost of goods returned to the shelf
+             */
+            cost_minor?: number;
+            /**
+             * Format: int64
+             * @description Expenses recorded for the period, by their day; voided ones left out; withdrawals, banking and advances to the owner are not expenses
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Gross profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            gross_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Sales less cost of goods
+             */
+            gross_minor?: number;
+            /**
+             * Format: int64
+             * @description Net profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            net_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Gross profit less own use and damage, bad debts and expenses
+             */
+            net_minor?: number;
+            /**
+             * Format: int64
+             * @description Own use and damage at their cost, by the day they happened; undone entries left out
+             */
+            own_use_minor?: number;
+            /**
+             * Format: int64
+             * @description Completed sales less customer returns, by the day of the sale (or of the return); credit sales count on the day they are sold, not when they are paid
+             */
+            sales_minor?: number;
+        };
+        /** @description One year, month, week or day of the drill */
+        RetailProfitDrillPeriod: {
+            /**
+             * Format: date
+             * @description The last day of the period, cut to the to asked for
+             */
+            end?: string;
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: date
+             * @description The first day of the period, cut to the from asked for (a week starts on a Monday)
+             */
+            start?: string;
+        };
+        /** @description The statement of the whole period asked for */
+        RetailProfitDrillStatement: {
+            expense_categories?: components["schemas"]["RetailProfitDrillExpenseCategory"][];
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: int64
+             * @description Expenses of the other categories, together
+             */
+            other_expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold
+             */
+            still_owed_minor?: number;
         };
         /** @description Explain this: a period's profit set against the period of the same length just before it, in 1 to 5 plain sentences with the screen behind each (ADR-195) */
         RetailProfitExplanation: {
@@ -40245,6 +40362,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailBusinessEvaluation"];
+                };
+            };
+        };
+    };
+    getRetailProfitDrill: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                group?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitDrill"];
                 };
             };
         };
