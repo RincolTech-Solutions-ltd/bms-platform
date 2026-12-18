@@ -31,28 +31,26 @@ export function MoneyPage() {
           <p>Cash, savings, spending and who owes you.</p>
         </div>
       </div>
-      {links.length === 0 ? (
-        <NoAccess what="any money pages" />
-      ) : (
-        <>
-          {/* Issue #1276 (ADR-200): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it. */}
-          {shortcuts.length > 0 && (
-            <TileGrid label="Money shortcuts" tour="money-shortcuts">
-              {shortcuts.map((s) => (
-                <Tile key={s.to} to={s.to} icon={s.icon} label={s.label} hint={s.hint} />
+      {links.length === 0 && shortcuts.length === 0 && <NoAccess what="any money pages" />}
+      {/* Issue #1276 (ADR-200): Bank cash, Save, Expense and Advance one tap from the tab, each only for who may record it,
+          also when the person may list no money page (review of #1278). */}
+      {shortcuts.length > 0 && (
+        <TileGrid label="Money shortcuts" tour="money-shortcuts">
+          {shortcuts.map((s) => (
+            <Tile key={s.to} to={s.to} icon={s.icon} label={s.label} hint={s.hint} />
+          ))}
+        </TileGrid>
+      )}
+      {links.length > 0 && (
+        <div data-tour="money-list">
+          <Card>
+            <RowList label="Money pages">
+              {links.map((l) => (
+                <ListRow key={l.to} to={l.to} title={l.label} meta={l.hint} />
               ))}
-            </TileGrid>
-          )}
-          <div data-tour="money-list">
-            <Card>
-              <RowList label="Money pages">
-                {links.map((l) => (
-                  <ListRow key={l.to} to={l.to} title={l.label} meta={l.hint} />
-                ))}
-              </RowList>
-            </Card>
-          </div>
-        </>
+            </RowList>
+          </Card>
+        </div>
       )}
     </main>
   );

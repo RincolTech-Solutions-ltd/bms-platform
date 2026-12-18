@@ -24,7 +24,9 @@ of their own without pushing out a daily job.
 2. **Each button shows only to someone who may record it**, by the same check as its entry page (`canUse` of the screens
    `recordBanking`, `recordSavings`, `recordExpense`, `recordAdvance`): banking and savings need the till (ADR-055), Save is
    also offered to a seller while the owner lets salespeople record the savings (ADR-115), an advance needs
-   `retail.advance.create`. None shows without the retail module. A session with none of them sees the page as before.
+   `retail.advance.create`. None shows without the retail module. A session with none of them sees the page as before. The
+   Money tab and the page follow either list: a session with a button but no money page to list still gets the tab and the
+   button, and No access shows only when both are empty (review of #1278).
 3. **They are the shared navigation tile** (`Tile` and `TileGrid`, `.tile-grid`), two per row on a phone, an icon above the label
    and a short hint under it, with no new style. The Money tab stays the current tab on each entry page.
 4. **The Owner choosing the phone tabs is not built now.** The issue allows it "later if needed"; the shortcuts close the gap

@@ -73,6 +73,7 @@ export const moneyShortcuts = (me: Me) => (showRetail(me) ? MONEY_SHORTCUTS.filt
 /** The tabs the session gets, in their fixed order. `sells` is useSells: false while every branch it may sell at is a store. */
 export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
   const money = moneyLinks(me);
+  const shortcuts = moneyShortcuts(me);
   const tabs: (Tab | false)[] = [
     sells && { id: 'sell', to: pathOf('sale'), label: 'Sell', icon: icons.sale, paths: [pathOf('sale')] },
     // Items and Categories are My stock's first two entries (issue #690), so the tab stays current on them.
@@ -95,7 +96,14 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       paths: ['/staff/retail'],
       exact: true,
     },
-    money.length > 0 && { id: 'money', to: '/staff/money', label: 'Money', icon: icons.coins, paths: ['/staff/money', ...money.map((m) => m.to)] },
+    // A person who may only record an entry (a shortcut) and list none still gets the tab (review of #1278, FR-UXN-18).
+    (money.length > 0 || shortcuts.length > 0) && {
+      id: 'money',
+      to: '/staff/money',
+      label: 'Money',
+      icon: icons.coins,
+      paths: ['/staff/money', ...money.map((m) => m.to), ...shortcuts.map((s) => s.to)],
+    },
     { id: 'more', to: '/staff/more', label: 'More', icon: icons.menu, paths: ['/staff/more'] },
   ];
   return tabs.filter((t): t is Tab => t !== false);

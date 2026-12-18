@@ -495,6 +495,18 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
       expect(grid.compareDocumentPosition(screen.getByRole('list', { name: 'Money pages' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    // Review of #1278: a role that may only record an expense gets the tab and the rendered button, never No access. Today
+    // recording an expense also opens the Expenses list; the tab and the page follow the shortcuts as well, so that stays true
+    // if the two ever part.
+    it('FR-UXN-18: gives a create-only session the Money tab and its button, not No access', () => {
+      const createOnly = { ...seller, permissions: ['retail.expense.record'] } as Me;
+      expect(staffTabs(createOnly, { sells: false }).map((t) => t.id)).toContain('money');
+      page(createOnly, <MoneyPage />);
+      const grid = screen.getByRole('list', { name: 'Money shortcuts' });
+      expect(within(grid).getAllByRole('link').map((a) => a.querySelector('.tile-label')?.textContent)).toEqual(['Expense']);
+      expect(screen.queryByText(/No access/i)).toBeNull();
+    });
+
     it('FR-UXN-18: draws no shortcuts for a seller, whose Money page keeps its list of who owes', () => {
       page(seller, <MoneyPage />);
       expect(screen.queryByRole('list', { name: 'Money shortcuts' })).toBeNull();
