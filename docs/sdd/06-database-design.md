@@ -802,7 +802,7 @@ reported nothing keeps its reservation. Index `(provider, reserved_at)`. Grants 
 `SECURITY DEFINER` function `help_ask_platform_spend(provider, currency, from)` sums it across every business in the cap's
 currency, one number and no row. An answer with no usage is settled at its reservation.
 The removal of a closed business (ADR-090) calls `help_erase_personal_data()` (SECURITY DEFINER, only inside a confirmed
-removal, through `bms_removing_tenant`), which deletes the business's `help_ask_answers`, `help_ask_tickets` and (since `V112`) `help_setup_drafts`; the question
+removal, through `bms_removing_tenant`), which deletes the business's `help_ask_answers`, `help_ask_tickets`, (since `V112`) `help_setup_drafts` and (since `V177`) `help_gaps`; the question
 log and the spend rows go with the purge.
 
 ### `help_ask_answers` (RLS)
@@ -817,13 +817,17 @@ replaces only a row past its expiry under the same key (`ON CONFLICT ... WHERE e
 ### `help_gaps` (RLS)
 
 (ADR-189; migration `V177`, issue #1242) One row per Ask BMS question that no help article answered. `id`, `tenant_id`,
-`asked_at`, `question_hash char(64)`, `locale`, `words text` (1 to 300 characters: the scrubbed question with only the words
-the app itself uses, from the articles, the app map and a short list of question words, and the scrub's placeholders; every
-other word `_`), `answered` (`app_map` when a screen was suggested, `nothing` when Ask us was shown). No user id, no branch.
-Indexes `(tenant_id, asked_at DESC)` and `(asked_at)`. Grants `SELECT, INSERT`. The `SECURITY DEFINER` function
-`help_gaps_top(from, to, limit)` returns the most asked `words` in the window across every business with how often, in how many
-businesses and how often the app map answered, and no tenant id: the operator's weekly list. `V177` also widens
-`help_ask_questions.outcome` with `app_map` (NOT VALID, no scan). The purge of a removed business takes its rows.
+`asked_at` (the UTC day only, midnight UTC, never the moment), `locale`, `words text` (1 to 300 characters: the scrubbed
+question with only the words the app itself uses, from the articles' titles and search words, the app map and a short list of
+question words, and the scrub's placeholders; every other word `_`), `answered` (`app_map` when a screen was suggested,
+`nothing` when Ask us was shown). No user id, no branch, no question hash: a gap cannot be joined back to its
+`help_ask_questions` row and its person. Indexes `(tenant_id, asked_at DESC)` and `(asked_at)`. Grants `SELECT, INSERT`. The
+`SECURITY DEFINER` function `help_gaps_top(from, to, limit)` returns the most asked `words` in the window across every business
+with how often, in how many businesses and how often the app map answered, and no tenant id: the operator's weekly list; it
+refuses (`insufficient_privilege`) while `app.tenant_id` is set. `V177` also widens `help_ask_questions.outcome` with
+`app_map` (NOT VALID, no scan) and the two V108 checks that tie a provider and a fallback reason to the outcome; it fails
+unless it drops exactly those two and the provider allow-list is still there. `help_erase_personal_data` (since `V177`) deletes
+the business's `help_gaps` too.
 
 ### `help_setup_drafts` (RLS)
 

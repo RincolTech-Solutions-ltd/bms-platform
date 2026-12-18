@@ -146,7 +146,8 @@ class AppMapFallback implements HelpGaps {
         this.reads = new TransactionTemplate(transactions);
         this.reads.setReadOnly(true);
         this.instructions = instructions(map);
-        // The articles' titles and search words, never their text: a walkthrough's example person would be kept as a word.
+        // The articles' titles and search words, never their text: a walkthrough's example person would be kept as a
+        // word.
         Set<String> words = new HashSet<>(map.vocabulary());
         for (HelpArticles.Article a : corpus.all()) {
             words.addAll(AppMap.wordsOf(a.title() + " " + String.join(" ", a.words())));
@@ -216,13 +217,11 @@ class AppMapFallback implements HelpGaps {
             user.append('\n');
         }
         LlmClient.Request prompt = new LlmClient.Request(
-                List.of(
-                        new LlmClient.Message("system", instructions),
-                        new LlmClient.Message("user", user.toString())),
+                List.of(new LlmClient.Message("system", instructions), new LlmClient.Message("user", user.toString())),
                 160,
                 true);
-        FigureNotes.Result result =
-                chain.send(PURPOSE, prompt, PURPOSE, askedBy, text -> parse(text, matches).isPresent());
+        FigureNotes.Result result = chain.send(
+                PURPOSE, prompt, PURPOSE, askedBy, text -> parse(text, matches).isPresent());
         if (result.text() == null) {
             return new Result(null, matches, false);
         }
@@ -263,12 +262,9 @@ class AppMapFallback implements HelpGaps {
                     || NOT_A_LINE.matcher(line).find()) {
                 return Optional.empty();
             }
-            Optional<AppMap.Match> chosen = matches.stream()
-                    .filter(m -> m.screen().path().equals(path))
-                    .findFirst();
-            if (chosen.isEmpty()
-                    || !names(line, chosen.get().screen().label())
-                    || namesAnOtherScreen(line, matches)) {
+            Optional<AppMap.Match> chosen =
+                    matches.stream().filter(m -> m.screen().path().equals(path)).findFirst();
+            if (chosen.isEmpty() || !names(line, chosen.get().screen().label()) || namesAnOtherScreen(line, matches)) {
                 return Optional.empty();
             }
             return chosen;

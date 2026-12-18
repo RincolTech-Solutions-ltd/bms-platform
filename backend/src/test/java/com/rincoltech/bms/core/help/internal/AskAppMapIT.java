@@ -232,7 +232,9 @@ class AskAppMapIT extends IntegrationTest {
                 "stop"));
         JsonNode other = ask(admin, "Where are my margins?", null);
         assertThat(other.get("source").asString()).isEqualTo("app_map");
-        assertThat(other.get("answer").isNull()).as("a screen not offered is named").isTrue();
+        assertThat(other.get("answer").isNull())
+                .as("a screen not offered is named")
+                .isTrue();
         assertThat(paths(other)).first().isEqualTo("/staff/retail/margins");
 
         // The right path, but the line does not name its screen.
@@ -242,7 +244,9 @@ class AskAppMapIT extends IntegrationTest {
                 20,
                 "stop"));
         JsonNode unnamed = ask(admin, "Where are my margins now?", null);
-        assertThat(unnamed.get("answer").isNull()).as("the chosen screen is not named").isTrue();
+        assertThat(unnamed.get("answer").isNull())
+                .as("the chosen screen is not named")
+                .isTrue();
         assertThat(paths(unnamed)).first().isEqualTo("/staff/retail/margins");
 
         // A screen's name inside an offered one ("Margins" inside nothing else here) is fine: the plain line is kept.
@@ -255,8 +259,7 @@ class AskAppMapIT extends IntegrationTest {
         assertThat(kept.get("answer").asString()).isEqualTo("Open Margins to see the profit of each item.");
 
         assertThat(fallback.namesAnOtherScreen(
-                        "Open All sales to see each sale.",
-                        List.of(new AppMap.Match(screen("All sales"), null, 3))))
+                        "Open All sales to see each sale.", List.of(new AppMap.Match(screen("All sales"), null, 3))))
                 .as("an offered name is taken out before the others are looked for")
                 .isFalse();
         assertThat(fallback.namesAnOtherScreen(
@@ -264,7 +267,8 @@ class AskAppMapIT extends IntegrationTest {
                 .as("a name of two words counts in any case")
                 .isTrue();
         assertThat(fallback.namesAnOtherScreen(
-                        "Open Margins to see the stock you sold.", List.of(new AppMap.Match(screen("Margins"), null, 3))))
+                        "Open Margins to see the stock you sold.",
+                        List.of(new AppMap.Match(screen("Margins"), null, 3))))
                 .as("a one-word name in lower case is an ordinary word")
                 .isFalse();
     }
@@ -280,6 +284,25 @@ class AskAppMapIT extends IntegrationTest {
         ask(admin, "where are my margins akello", null);
         String sent = GEMINI.requests().get(0).messages().get(1).content();
         assertThat(sent).contains("where are my margins _").doesNotContain("akello");
+    }
+
+    // JUSTIFICATION-A3: review should-fix 4 on #1251 asks for proof V177 kept the provider allow-list.
+    /** V177 widens only V108's two outcome checks; the provider allow-list ("never Claude") is still there. */
+    @Test
+    void frHlp24_v177KeepsTheProviderAllowList() {
+        List<String> checks = TestDatabase.owner()
+                .sql("SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+                        + " WHERE conrelid = 'help_ask_questions'::regclass AND contype = 'c'")
+                .query(String.class)
+                .list();
+        assertThat(checks)
+                .anySatisfy(c ->
+                        assertThat(c).contains("gemini", "groq", "deepseek").doesNotContain("outcome"));
+        assertThat(checks).anySatisfy(c -> assertThat(c).contains("app_map", "OR (provider IS NULL)"));
+        assertThat(checks).anySatisfy(c -> assertThat(c).contains("app_map", "OR (fallback_reason IS NULL)"));
+        assertThat(checks)
+                .noneSatisfy(
+                        c -> assertThat(c).contains("OR (provider IS NULL)").doesNotContain("app_map"));
     }
 
     /** Runs the statement as the application with the business bound; the SQL state of its failure, or null. */

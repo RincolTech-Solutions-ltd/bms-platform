@@ -20,8 +20,10 @@
  *
  * <p>When no article matches (issue #1242, ADR-189), Ask BMS answers from the app map ({@code words/app-map.json}, made from
  * the PWA's feature search and help tips): the screens the asker may open that the question names, phrased in one line by
- * the ADR-037 gate ({@code core.ai}, purpose {@code help_fallback}) when the assistant is on, else listed as links. Each such
- * question is kept as a help gap ({@code help_gaps}, migration V177) with only the app's own words, and the public port
+ * Ask BMS's own chain (never Claude) held to the AI assistant's caps through the neutral port {@code LlmClient.Caps}
+ * (purpose {@code help_fallback}, ADR-176) when the assistant is on, else listed as links; only the app's own words of the
+ * question are sent. Each such question is kept as a help gap ({@code help_gaps}, migration V177) with only the app's own
+ * words, the UTC day and no hash, and the public port
  * {@link com.rincoltech.bms.core.help.HelpGaps} gives the platform operator the week's most asked.
  */
 @ApplicationModule(

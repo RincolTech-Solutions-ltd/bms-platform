@@ -327,18 +327,9 @@ class AskService {
             // provider gets no line.
             boolean ticketed = "not_in_articles".equals(reason) || "all_failed".equals(reason);
             AppMapFallback.Result found = appMap.answer(
-                    a.scrubbed(),
-                    a.request().screen(),
-                    a.outcome().userId,
-                    a.permissions(),
-                    a.held(),
-                    () -> ticketed);
+                    a.scrubbed(), a.request().screen(), a.outcome().userId, a.permissions(), a.held(), () -> ticketed);
             Outcome o = a.outcome();
-            appMap.recordGap(
-                    o.start,
-                    o.locale,
-                    a.scrubbed(),
-                    !found.matches().isEmpty());
+            appMap.recordGap(o.start, o.locale, a.scrubbed(), !found.matches().isEmpty());
             if (!found.matches().isEmpty()) {
                 store.log(o.row("app_map", reason, provider, counted, null));
                 return mapAnswer(found, a.readable());
@@ -350,8 +341,8 @@ class AskService {
 
     /**
      * No article matches (issue #1242, ADR-189): the app map's screens this person may open that the question names, in one
-     * line through Ask BMS's chain held to the assistant's caps when it answers, else as links; no_match (Ask us) only when none fits. Either
-     * way the question is kept as a help gap with the app's own words only.
+     * line through Ask BMS's chain held to the assistant's caps when it answers, else as links; no_match (Ask us) only when
+     * none fits. Either way the question is kept as a help gap with the app's own words only.
      */
     private AskAnswer fromAppMap(
             AskRequest request, String scrubbed, Outcome outcome, Set<String> permissions, Set<String> held) {
@@ -363,10 +354,7 @@ class AskService {
                 held,
                 () -> providerTicket(outcome.userId, outcome.start));
         appMap.recordGap(
-                outcome.start,
-                outcome.locale,
-                scrubbed,
-                !found.matches().isEmpty());
+                outcome.start, outcome.locale, scrubbed, !found.matches().isEmpty());
         if (found.matches().isEmpty()) {
             store.log(outcome.plain("no_match"));
             return answer("no_match", null, null, List.of());
