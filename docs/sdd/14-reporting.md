@@ -26,6 +26,15 @@ Common rules for every report:
   "collected" and "disbursed" measures; ledger reports include both lines, which cancel.
 - **Permissions.** Each report names its permission (chapter 8). Loan officers see only
   loans where they are the responsible officer in collections reports.
+- **Sellers (retail, issue #1252, ADR-190).** Every retail report that groups or labels sales by seller (All sales and Credit
+  sales at the salesperson level and their `seller_id` filter, the sales analysis by seller, the dashboard's top salesperson,
+  the AI brief and the evening report's seller lines) takes the seller from one SQL fragment, `retail.stock.ImportedSellers`:
+  the user who made the sale, else, for an imported sale, the old system's user kept in `retail_import_refs.source_user`,
+  else Unknown. The data export's Sold by is made to the same rule by issue #1246. No user account is made for an old seller.
+- **Margin on screen (retail All sales, issue #1252, ADR-190).** In the Profit view each row says its margin, profit divided by
+  sales of the same row as the server summed them, as a whole percent ("28% of sales"), with a neutral meter, the best and
+  the lowest tagged in words, and a hyphen when the row has no sales. The whole percent is for a glance on a phone; the
+  reports above keep one decimal place, and the sales analysis keeps basis points.
 - **Exports.** CSV for every report; PDF for every report; XLSX for financial statements and, under ADR-038, for the seven
   formal reports of the pack (section 14.10).
 - **Runs.** Reports expected to take over five seconds run asynchronously in one read-only `REPEATABLE READ` snapshot
