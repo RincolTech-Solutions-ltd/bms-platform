@@ -410,9 +410,11 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   const search = useLiveSearch();
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
   const found = filterByTitle(items, title, search.term);
-  // Issue #1252: in the profit view the rows go by their profit or their margin, at every level, the best and lowest margin
-  // tagged among them (All, the sum of them all, stays first and untagged).
-  const shown = profitView ? sortByMargin(found, marginSort, marginOf) : found;
+  // Issue #1252: in the profit view the rows go by their profit or their margin, the best and lowest margin tagged among them
+  // (All, the sum of them all, stays first and untagged). The periods (newest first, earlier ones loaded after them) and Paid
+  // by (its fixed order) keep their own order under the default Sort by profit; only Sort by margin, asked for, reorders them.
+  const keepsOrder = isTimeLevel(level) || level === 'method';
+  const shown = profitView && !(keepsOrder && marginSort === 'profit') ? sortByMargin(found, marginSort, marginOf) : found;
   const tags = profitView ? marginTags(shown, (g) => g.key ?? '', marginOf) : new Map<string, 'best' | 'lowest'>();
   const lines = overLines(level, sel);
   return (

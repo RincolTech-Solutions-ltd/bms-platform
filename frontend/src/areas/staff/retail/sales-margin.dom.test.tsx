@@ -6,6 +6,7 @@ import type { SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../.
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { chainUser, writeChain } from './sales-chain-state';
 
 // The margin of every row of All sales in the Profit view (issue #1252, ADR-190): the profit stays the row's amount, and
 // under it, beside the sale count, "28% of sales" as text with a thin neutral meter that has its own label; the best and the
@@ -41,8 +42,22 @@ const SHOPS = [
   group('b3', 'Test Branch Kasangati', 8_000, 800, 3),
   group('b4', 'Test Branch Empty', 0, 0, 0),
 ];
+// Months whose profit order (Mar 3,000, Jan 1,000, Feb 500) is not their date order (newest first: Mar, Feb, Jan).
+const MONTHS = [
+  group('2026-03', '2026-03', 6_000, 3_000, 2, { period: '2026-03', from: '2026-03-01', to: '2026-03-31' }),
+  group('2026-02', '2026-02', 1_000, 500, 1, { period: '2026-02', from: '2026-02-01', to: '2026-02-28' }),
+  group('2026-01', '2026-01', 5_000, 1_000, 1, { period: '2026-01', from: '2026-01-01', to: '2026-01-31' }),
+];
+// Paid by in its fixed order, whose profit order would be Bank, Mobile money, Cash.
+const METHODS = [
+  group('cash', 'Cash', 1_000, 100, 1),
+  group('mobile_money', 'Mobile money', 2_000, 400, 1),
+  group('bank', 'Bank', 3_000, 900, 1),
+];
 const LEVELS: Record<string, SalesSummaryGroup[]> = {
   branch: SHOPS,
+  month: MONTHS,
+  method: METHODS,
   year: [
     group('2026', '2026', 9_000, 3_600, 3, { period: '2026', from: '2026-01-01', to: '2026-12-31' }),
     group('2025', '2025', 1_000, 600, 1, { period: '2025', from: '2025-01-01', to: '2025-12-31' }),
@@ -159,5 +174,23 @@ describe('the margin on every profit row', () => {
     expect(titles()).toEqual(['All', '2026', '2025']);
     fireEvent.click(screen.getByRole('radio', { name: 'Sort by margin' }));
     await waitFor(() => expect(titles()).toEqual(['All', '2025', '2026']));
+  });
+
+  it('keeps the months newest first under the default Sort by profit, though their profit order differs', async () => {
+    writeChain(chainUser(me), 'all', ['month', 'day']);
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    expect((await screen.findByRole('radio', { name: 'Sort by profit' })).getAttribute('aria-checked')).toBe('true');
+    await waitFor(async () => expect((await row(/^March 2026 /)).querySelector('.rt-margin')?.textContent).toBe('50% of sales'));
+    const months = () => titles().filter((t) => t !== 'All');
+    expect(months()).toEqual(['March 2026', 'February 2026', 'January 2026']);
+  });
+
+  it('keeps Paid by in its fixed order under the default Sort by profit', async () => {
+    writeChain(chainUser(me), 'all', ['method', 'day']);
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await waitFor(async () => expect((await row(/^Bank /)).querySelector('.rt-margin')?.textContent).toBe('30% of sales'));
+    expect(titles().filter((t) => t !== 'All')).toEqual(['Cash', 'Mobile money', 'Bank']);
   });
 });

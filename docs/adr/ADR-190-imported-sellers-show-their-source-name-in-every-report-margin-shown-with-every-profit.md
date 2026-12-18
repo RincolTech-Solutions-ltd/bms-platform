@@ -46,7 +46,9 @@ shop, a month or a seller sells at a good margin.
    neutral meter under the line is filled to it (no red or green, no edge stripe), with its own label ("Margin 28% of sales");
    the percent is real text. The best and the lowest margin among the rows are tagged in words, "best margin" and "lowest"
    (compared on the exact figure; no tag when fewer than two rows have a margin or all are equal; All is never tagged). A Sort
-   control (profit, the default, or margin) orders the rows at every level and is kept in the address (`sort`). A row with no
+   control (profit, the default, or margin) orders the rows and is kept in the address (`sort`); under profit the periods
+   (year, month, day: newest first, earlier pages after them) and Paid by (its fixed order) keep their own order, and only
+   margin, asked for, reorders them (review of #1260). A row with no
    sales shows a hyphen and no meter, never a division by zero. The house rule of no long dashes (ui-rules 17) makes the hyphen
    the "no figure" mark, as the insights screens already use.
 
