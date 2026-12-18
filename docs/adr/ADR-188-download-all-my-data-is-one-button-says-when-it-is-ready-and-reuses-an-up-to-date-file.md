@@ -4,8 +4,8 @@
 
 Accepted (18 Dec 2026; issue #1241, slice A of #1240, a follow-up of #334). Amends ADR-074 (the card of "Download my data")
 and builds on ADR-050 (Web Push, the kernel event `PushNotice`), ADR-038 (report runs) and ADR-187 (the weekly copy's
-result on the card). One migration, V181: `report_runs.snapshot_ids` keeps the snapshot the run read the books in (decision
-6); the estimate and the last file read `report_runs` as it is, and the change check reads `audit_log` through its existing index.
+result on the card). One migration, V181: `report_runs.snapshot_ids` keeps the snapshot the run read the books in and
+`report_runs.snapshot_audit_rows` the business's data audit rows that snapshot saw (decision 6); the estimate and the last file read `report_runs` as it is, and the change check reads `audit_log` through its existing index.
 
 ## Context
 
@@ -48,26 +48,28 @@ could not find it.
 6. **The change signal is the audit log, read against the run's snapshot.** Every write of a business is audited in its own
    transaction (chapter 6 section 6.5), so the audit row commits together with the data it records. When the runner takes
    its one REPEATABLE READ snapshot, the same first statement returns `pg_current_snapshot()`, stored on the run as
-   `report_runs.snapshot_ids` (V181) with `snapshot_at`. A change the file may miss is any `audit_log` row of the business
-   whose `xmin` is at or above the snapshot's `xmin` (`pg_snapshot_xmin`), apart from actions that change nothing the workbook
-   holds: `core.auth.*` (sign-in and out), and the subjects `core.report_run`, `core.document`, `core.documents`,
-   `core.push_subscription`, `core.feedback`, `core.data_export_settings`, `core.ai` and `core.help`. Every transaction the
-   snapshot did not see, whether it committed after the snapshot or was still open when it was taken, is at or above that
-   `xmin`. The 32-bit `xmin` is widened to the 64-bit id against the next id of the current snapshot.
+   `report_runs.snapshot_ids` (V181) with `snapshot_at`. The next statement, in the same snapshot, counts the business's
+   `audit_log` rows from one day before the run's request row on, apart from actions that change nothing the workbook holds:
+   `core.auth.*` (sign-in and out), and the subjects `core.report_run`, `core.document`, `core.documents`,
+   `core.push_subscription`, `core.feedback`, `core.data_export_settings`, `core.ai` and `core.help`; it is stored as
+   `report_runs.snapshot_audit_rows` (V181). The file misses a change exactly when the same count is higher now: `audit_log`
+   is append-only, so a higher count is a row the snapshot did not see, whether it committed after the snapshot or was still
+   open when it was taken.
 
    The test is deliberately not `pg_visible_in_snapshot`: a row written inside a savepoint (Spring `NESTED`, the
    `SmsEvents`-style savepoints), a PL/pgSQL `EXCEPTION` block or a JDBC connection with `autosave` carries a subtransaction
    id as its `xmin`, and `pg_current_snapshot()` lists top-level ids only, so such a row of a batch still open at the snapshot
    would be called seen and its batch, once committed, would be missing from a file called up to date (review of #1244,
-   must-fix A). The comparison with `xmin` is conservative: it also counts a write the snapshot did see when it committed
-   while an older transaction was still open, which costs at most one unneeded rebuild, never a stale file. Recording the
-   top-level id on every audit row would be exact, but it is a column and a write path change in every module for a saving
-   of an occasional rebuild.
+   must-fix A). The count has no such gap: the open batch's rows are invisible to the snapshot whatever their id. A
+   first version compared each row's `xmin` with the snapshot's `xmin` instead. It was meant to be conservative, but any
+   transaction open anywhere in the database at the snapshot, of any business, set that `xmin` below the business's own
+   writes, so a busy database would call almost every file changed (CI of the merge with main, shard 3, failed on it). The
+   count reads only the business's rows through RLS, so another business's transaction changes nothing.
 
    The row's time is not the test, because `created_at` is `now()`, the time its transaction *started*: an import commit batch
    (up to 10 minutes) that starts before the request and commits after the snapshot writes an audit row older than both, and a
-   comparison of times would call the file up to date while it lacks that batch. Time only bounds the scan: the check is one
-   `EXISTS` over the `(tenant_id, created_at DESC)` index from one day before the run's request row (`core.reports.run`) on, a
+   comparison of times would call the file up to date while it lacks that batch. Time only bounds the scan: the runner and the check each run one
+   `count(*)` over the `(tenant_id, created_at DESC)` index from one day before the run's request row (`core.reports.run`) on, a
    margin far longer than any audited write stays open (the connection's statement and idle limits, import batches of
    minutes), so it costs a short range however large the business. A run with no stored snapshot (made before V181) counts as
    changed: that costs one rebuild, never a stale file. This was the cheapest reliable signal: no per-business "last change" stamp exists, and adding one would mean a

@@ -387,6 +387,43 @@ class DataExportReadyIT extends ReportsItSupport {
         drain();
     }
 
+    // JUSTIFICATION-A3: CI of the merge with main failed while another test context held a transaction open; a new
+    // test,
+    // not new mechanism.
+    @Test
+    void frRpt12_aTransactionOfAnotherBusinessOpenAtTheSnapshotLeavesTheFileUpToDate() throws Exception {
+        Shop other = shop();
+        try (Connection elsewhere = TestDatabase.ownerDataSource().getConnection()) {
+            // Another business's write that starts before this business's own data is written and is still open when
+            // the
+            // runner takes its snapshot: the oldest open transaction of the database, so below this business's writes.
+            elsewhere.setAutoCommit(false);
+            audited(elsewhere, other.t());
+            Shop s = shop();
+
+            String run = exportReady(s);
+            assertThat(TestDatabase.owner()
+                            .sql("SELECT snapshot_audit_rows FROM report_runs WHERE id = ?::uuid")
+                            .param(run)
+                            .query(Long.class)
+                            .single())
+                    .as("the run counts the data audit rows its snapshot saw")
+                    .isPositive();
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .as("every write of this business is in the file; an open transaction elsewhere changes nothing")
+                    .isTrue();
+
+            elsewhere.commit();
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .as("another business's write, committed after the snapshot, is not a change of this one")
+                    .isTrue();
+            ResponseEntity<JsonNode> again = ask(s.t(), s.owner(), false);
+            assertThat(again.getStatusCode().value()).as("%s", again.getBody()).isEqualTo(200);
+            assertThat(again.getBody().get("id").asString()).isEqualTo(run);
+            assertThat(runs(s.t())).isEqualTo(1);
+        }
+    }
+
     @Test
     void frRpt12_aRunWithNoStoredSnapshotIsNeverCalledUpToDate() throws Exception {
         Shop s = shop();

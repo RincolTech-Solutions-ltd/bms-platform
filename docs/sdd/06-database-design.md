@@ -1125,9 +1125,11 @@ officer the requester could see when the run was queued, frozen: the job has no 
 `failed`, `cancelled`], `requested_by uuid NOT NULL`, `as_of date NOT NULL` (the business date the figures stand at),
 `snapshot_at timestamptz` (the database's start time of the query transaction, set when the query phase has committed),
 `snapshot_ids pg_snapshot` (V181, issue #1241, ADR-188 decision 6 as amended: `pg_current_snapshot()` of that same query
-transaction, set with `snapshot_at`, which transactions every row of the file saw; the data export change check counts an
-audit row with `xmin` at or above its `pg_snapshot_xmin`, so a write in a subtransaction counts too; null on a run made
-before V181),
+transaction, set with `snapshot_at`, which transactions every row of the file saw; null on a run made before V181),
+`snapshot_audit_rows bigint` (V181, same decision: on a data export only, the count of the business's data audit rows from
+one day before the request on that the same snapshot saw; the change check calls the file changed when the count is higher
+now, so a write in a subtransaction counts and another business's open transaction does not; null on any other run and on a
+run made before V181, which counts as changed),
 `started_at`, `finished_at`, `cancel_requested_at` (a running run asked to stop), `owner text` (the process that claimed
 the run, `host/instance`) and `heartbeat_at timestamptz` (when that process last said the run was alive), `document_id uuid` (the stored file; composite
 foreign key to `documents`), `row_count integer`, `size_bytes bigint`, `row_cap integer NOT NULL` and `size_cap_bytes bigint

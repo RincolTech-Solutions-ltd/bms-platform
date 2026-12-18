@@ -275,10 +275,10 @@ class RunStore {
         return find(id.get());
     }
 
-    void recordSnapshot(UUID id, Instant snapshotAt, String snapshotIds, Instant now) {
-        jdbc.sql("UPDATE report_runs SET snapshot_at = ?, snapshot_ids = ?::pg_snapshot, updated_at = ?"
-                        + " WHERE id = ? AND status = 'running'")
-                .params(ts(snapshotAt), snapshotIds, ts(now), id)
+    void recordSnapshot(UUID id, Instant snapshotAt, String snapshotIds, Long auditRows, Instant now) {
+        jdbc.sql("UPDATE report_runs SET snapshot_at = ?, snapshot_ids = ?::pg_snapshot, snapshot_audit_rows = ?,"
+                        + " updated_at = ? WHERE id = ? AND status = 'running'")
+                .params(ts(snapshotAt), snapshotIds, auditRows, ts(now), id)
                 .update();
     }
 

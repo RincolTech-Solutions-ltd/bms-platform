@@ -2427,10 +2427,10 @@ Accepted (this list is the ADR index):
   (`#your-data`), in the menu and on More for holders of `core.data_export.run`, linked from Reports, found by search; one
   primary action at a time (Get my data in Excel, "Preparing your Excel file, about N seconds" from the last build, Save to my
   phone, saved by itself while the page that asked is open); the push `core.data_export_ready` to the requester only and the
-  layout's `ExportReadyNotice`, both "Your Excel file is ready. Tap to save."; a file is reused (200, no job) while it is dated today and no
-  audit row of the business has an `xmin` at or above its stored snapshot's `xmin` (`report_runs.snapshot_ids`, so writes in
-  savepoints count), apart from sign-ins, report runs, files, devices, feedback, AI, help and the weekly
-  switch, `?fresh=true` always builds; a second request joins the caller's build (per person: a file is its requester's alone)
+  layout's `ExportReadyNotice`, both "Your Excel file is ready. Tap to save."; a file is reused (200, no job) while it is dated today and the
+  business has no more audit rows than its own snapshot counted (`report_runs.snapshot_audit_rows`, so writes in savepoints
+  count and another business's open transaction does not), apart from sign-ins, report runs, files, devices, feedback, AI,
+  help and the weekly switch, `?fresh=true` always builds; a second request joins the caller's build (per person: a file is its requester's alone)
 - ADR-189 Ask BMS answers from the app map when no article does, keeps the gaps, and every screen has a ? (Accepted, #1242,
   slice B of #1240, extends #1205; amends ADR-096 and FR-HLP-12; FR-HLP-24 to FR-HLP-26; migration V177): the app map
   `frontend/src/words/app-map.json` made from feature search and the help tips by `app-map.test.ts` (`npm run help:app-map`),

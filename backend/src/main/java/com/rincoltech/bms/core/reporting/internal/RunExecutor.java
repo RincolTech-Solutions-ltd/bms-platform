@@ -160,6 +160,7 @@ class RunExecutor {
             long rows,
             Instant snapshotAt,
             String snapshotIds,
+            Long auditRows,
             String currency) {}
 
     /** A rendered file waiting to be stored. */
@@ -216,8 +217,8 @@ class RunExecutor {
                 return;
             }
             Queried queried = query(run, def, spool, guard);
-            plain.executeWithoutResult(
-                    s -> store.recordSnapshot(runId, queried.snapshotAt(), queried.snapshotIds(), clock.now()));
+            plain.executeWithoutResult(s -> store.recordSnapshot(
+                    runId, queried.snapshotAt(), queried.snapshotIds(), queried.auditRows(), clock.now()));
             Rendered rendered = render(run, def, spool, queried, guard);
             guard.checkpoint();
             finish(run, def, queried, rendered);
@@ -271,7 +272,7 @@ class RunExecutor {
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
             // The same first statement takes the transaction's snapshot and returns which transactions it sees
-            // (ADR-188): the data export check treats any audit row outside it as a change the file misses.
+            // (ADR-188), kept on the run with snapshot_at.
             String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
                             + " set_config('idle_in_transaction_session_timeout', ?, true),"
                             + " pg_current_snapshot()::text AS ids")
@@ -280,10 +281,20 @@ class RunExecutor {
                             remaining.plusSeconds(30).toMillis() + "ms")
                     .query((rs, n) -> rs.getString("ids"))
                     .single();
+            // The data export also counts, in this same snapshot, the business's data audit rows it holds (ADR-188): a
+            // later count above it is a change the file misses.
+            Long auditRows = null;
+            if (DataExportReport.KEY.equals(def.key())) {
+                auditRows = jdbc.sql(DataExportService.DATA_AUDIT_ROWS)
+                        .params(run.id(), java.sql.Timestamp.from(run.createdAt()), DataExportService.LONGEST_WRITE)
+                        .query(Long.class)
+                        .single();
+            }
             // The business clock, like every other timestamp of a run, so a test that pins the clock pins this too.
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
-            return queryInto(def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, snapshotIds, currency);
+            return queryInto(
+                    def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, snapshotIds, auditRows, currency);
         });
     }
 
@@ -298,11 +309,12 @@ class RunExecutor {
             RunGuard guard,
             Instant snapshotAt,
             String snapshotIds,
+            Long auditRows,
             String currency) {
         try (Spool.Writer out = spool.writer(rowCap, sizeCap, guard)) {
             def.query(prepared, out);
             List<TableMeta> tables = out.finish();
-            return new Queried(tables, out.notes(), out.rows(), snapshotAt, snapshotIds, currency);
+            return new Queried(tables, out.notes(), out.rows(), snapshotAt, snapshotIds, auditRows, currency);
         }
     }
 
@@ -325,7 +337,7 @@ class RunExecutor {
         List<PartQueried> queried = read.execute(status -> {
             Duration remaining = guard.remaining();
             // The same first statement takes the transaction's snapshot and returns which transactions it sees
-            // (ADR-188): the data export check treats any audit row outside it as a change the file misses.
+            // (ADR-188), kept on the run with snapshot_at.
             String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
                             + " set_config('idle_in_transaction_session_timeout', ?, true),"
                             + " pg_current_snapshot()::text AS ids")
@@ -351,6 +363,7 @@ class RunExecutor {
                                 guard,
                                 snapshotAt,
                                 snapshotIds,
+                                null,
                                 currency)));
             }
             return out;
@@ -359,7 +372,7 @@ class RunExecutor {
         String snapshotIds = queried.getFirst().queried().snapshotIds();
         String currency = queried.getFirst().queried().currency();
         long rows = queried.stream().mapToLong(q -> q.queried().rows()).sum();
-        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, snapshotIds, clock.now()));
+        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, snapshotIds, null, clock.now()));
 
         Instant made = clock.now();
         List<String> notes = List.of(

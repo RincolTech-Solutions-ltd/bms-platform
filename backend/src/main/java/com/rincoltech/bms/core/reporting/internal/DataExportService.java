@@ -96,41 +96,42 @@ class DataExportService implements DataExports {
     static final String LONGEST_WRITE = "1 day";
 
     /**
+     * How many data audit rows of the business, apart from {@link #NOT_DATA}, are dated from {@link #LONGEST_WRITE} before
+     * a run's request on, as the reading transaction sees them (ADR-188). Parameters: the run's id, its request time (used
+     * when its request audit row is missing), {@link #LONGEST_WRITE}. The window is taken from the request's own audit row,
+     * so the runner and the check, which both see that row, count over the same rows.
+     */
+    static final String DATA_AUDIT_ROWS = "SELECT count(*) FROM audit_log a WHERE a.created_at >= coalesce((SELECT"
+            + " min(r.created_at) FROM audit_log r WHERE r.entity_type = 'core.report_run' AND r.entity_id = ? AND"
+            + " r.action = 'core.reports.run'), ?) - CAST(? AS interval) AND" + NOT_DATA;
+
+    /**
      * Whether this workbook can no longer stand for a new one (ADR-188 decisions 5 and 6, as amended): it is dated an
      * earlier day than the business's today, or the business holds a change it does not.
      *
      * <p>An earlier day is enough, because sheets such as the lending arrears (days overdue) and what each credit buyer owes
      * by age change with the date alone; {@code prepare()} dates a new workbook with the business's today, in its time zone.
      *
-     * <p>A change it may not hold is an audit row of the business, apart from {@link #NOT_DATA}, whose {@code xmin} is at or
-     * above the {@code xmin} of the run's snapshot: every transaction the snapshot did not see (committed after it, or still
-     * open when it was taken) is there. Every write of the business is audited in its own transaction (chapter 6 section
-     * 6.5), so the audit row and the data it records commit together. Its time is no guide: {@code created_at} is when the
-     * writing transaction <em>started</em>, so an import batch that started before the request and committed after the
-     * snapshot carries an older time than both. {@code pg_visible_in_snapshot} is not used: a row written inside a savepoint,
-     * a PL/pgSQL {@code EXCEPTION} block or a JDBC {@code autosave} carries a subtransaction id, which the stored snapshot
-     * does not list, so it would be called seen while its transaction was still open. Counting from {@code xmin} also counts
-     * a few writes the snapshot did see (committed while an older transaction was open): that may cost a rebuild, never a
-     * stale file. The 32-bit {@code xmin} is widened to the 64-bit id against the next id of the current snapshot (every
-     * existing row's id is below it, by less than 2^32). The scan
-     * reads the business's rows from {@link #LONGEST_WRITE} before the request on, through RLS and the
-     * {@code (tenant_id, created_at DESC)} index; no audited write stays open that long (the connection's idle and statement
-     * limits, import batches of minutes). A run made before the snapshot ids were kept counts as changed: it may cost a
-     * rebuild, never a stale file.
+     * <p>A change it does not hold is a data audit row that its snapshot did not see. The runner counts
+     * {@link #DATA_AUDIT_ROWS} inside the run's own snapshot transaction; the business holds a change the file lacks exactly
+     * when the same count is higher now. Every write of the business is audited in its own transaction (chapter 6 section
+     * 6.5), so the audit row and the data it records commit together, and {@code audit_log} is append-only, so the count
+     * only grows. A write still open at the snapshot, at the top level or inside a savepoint, a PL/pgSQL {@code EXCEPTION}
+     * block or a JDBC {@code autosave}, is invisible to it and counted once it commits. A transaction of another business,
+     * or one that writes no audit row, changes neither count: comparing {@code xmin} against the snapshot's oldest open
+     * transaction called every file of every business changed while any transaction in the database was open. Its time is
+     * no guide on its own: {@code created_at} is when the writing transaction <em>started</em>, so the window opens
+     * {@link #LONGEST_WRITE} before the request, through RLS and the {@code (tenant_id, created_at DESC)} index; no audited
+     * write stays open that long (the connection's idle and statement limits, import batches of minutes). A run made before
+     * the snapshot and its count were kept counts as changed: it may cost a rebuild, never a stale file.
      */
     boolean changedSince(RunStore.Run run) {
         if (!run.asOf().equals(report.prepare(Map.of()).asOf())) {
             return true;
         }
-        return jdbc.sql("SELECT coalesce((SELECT EXISTS (SELECT 1 FROM audit_log a WHERE a.created_at"
-                        + " >= coalesce((SELECT min(r.created_at) FROM audit_log r WHERE r.entity_type ="
-                        + " 'core.report_run' AND r.entity_id = ? AND r.action = 'core.reports.run'), ?) - CAST(?"
-                        + " AS interval) AND (n.next - (n.next - a.xmin::text::bigint) % 4294967296)::text::xid8"
-                        + " >= pg_snapshot_xmin(s.ids) AND" + NOT_DATA
-                        + ") FROM (SELECT snapshot_ids AS ids FROM report_runs WHERE id ="
-                        + " ? AND snapshot_ids IS NOT NULL) s, (SELECT"
-                        + " pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS next)"
-                        + " n), true)")
+        return jdbc.sql("SELECT coalesce((SELECT (" + DATA_AUDIT_ROWS + ") > x.snapshot_audit_rows FROM report_runs x"
+                        + " WHERE x.id = ? AND x.snapshot_ids IS NOT NULL AND x.snapshot_audit_rows IS NOT NULL),"
+                        + " true)")
                 .params(run.id(), Timestamp.from(run.createdAt()), LONGEST_WRITE, run.id())
                 .query(Boolean.class)
                 .single();
