@@ -216,7 +216,8 @@ class RunExecutor {
                 return;
             }
             Queried queried = query(run, def, spool, guard);
-            plain.executeWithoutResult(s -> store.recordSnapshot(runId, queried.snapshotAt(), queried.snapshotIds(), clock.now()));
+            plain.executeWithoutResult(
+                    s -> store.recordSnapshot(runId, queried.snapshotAt(), queried.snapshotIds(), clock.now()));
             Rendered rendered = render(run, def, spool, queried, guard);
             guard.checkpoint();
             finish(run, def, queried, rendered);
@@ -269,7 +270,8 @@ class RunExecutor {
             // transaction only. A margin keeps the server's limits behind the run's own deadline, so a run that is
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
-            // The same first statement takes the transaction's snapshot and returns which transactions it sees (ADR-188):
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188):
             // the data export check treats any audit row outside it as a change the file misses.
             String snapshotIds = jdbc.sql(
                             "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true),"
@@ -323,7 +325,8 @@ class RunExecutor {
         TransactionTemplate read = pack.timeout() == null ? snapshotRead : snapshotRead(timeout(pack));
         List<PartQueried> queried = read.execute(status -> {
             Duration remaining = guard.remaining();
-            // The same first statement takes the transaction's snapshot and returns which transactions it sees (ADR-188):
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188):
             // the data export check treats any audit row outside it as a change the file misses.
             String snapshotIds = jdbc.sql(
                             "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true),"

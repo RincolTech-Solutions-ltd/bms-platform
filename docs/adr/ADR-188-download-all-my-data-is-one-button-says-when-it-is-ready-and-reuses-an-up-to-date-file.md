@@ -4,8 +4,8 @@
 
 Accepted (18 Dec 2026; issue #1241, slice A of #1240, a follow-up of #334). Amends ADR-074 (the card of "Download my data")
 and builds on ADR-050 (Web Push, the kernel event `PushNotice`), ADR-038 (report runs) and ADR-187 (the weekly copy's
-result on the card). No migration: the estimate, the last file and the change check read `report_runs` and `audit_log` as
-they are, through their existing indexes.
+result on the card). One migration, V181: `report_runs.snapshot_ids` keeps the snapshot the run read the books in (decision
+6); the estimate and the last file read `report_runs` as it is, and the change check reads `audit_log` through its existing index.
 
 ## Context
 
@@ -39,20 +39,33 @@ could not find it.
    newest (another person's on a shared phone), or that failed, is dropped without a word. There is no in-app notification
    inbox in the product today; this follows the layout notices of ADR-046 instead of adding one.
 5. **An up-to-date file is reused.** `POST /data-export/runs` answers 200 with the caller's last ready file, with no new job,
-   while nothing in the business changed since that file was asked for; the card says "Your Excel file from <time> is up to
+   while it is dated the business's today (its `as_of` equals today's business date, in the business's time zone) and the
+   business holds no change it does not (decision 6). A file of an earlier day is never reused, because some sheets change with
+   the date alone: the lending arrears (days overdue) and what each credit buyer owes, by age. The card says "Your Excel file from <time> is up to
    date" and Save to my phone serves it at once, with a small **Make a fresh one** (`?fresh=true`) that always builds. When the
    data changed, the card says "Your data changed since <time>" and the primary button builds a new file; the older file can
    still be saved from a quiet link.
-6. **The change signal is the audit log.** Every write of a business is audited in its own transaction (chapter 6 section
-   6.5), so a change is any `audit_log` row of the business written at or after the run's own request row
-   (`core.reports.run`), apart from actions that change nothing the workbook holds: `core.auth.*` (sign-in and out), and the
-   subjects `core.report_run`, `core.document`, `core.documents`, `core.push_subscription`, `core.feedback`,
-   `core.data_export_settings`, `core.ai` and `core.help`. Both times are the database's, so no clock is mixed. The check is one
-   `EXISTS` over the `(tenant_id, created_at DESC)` index from the request on, so it costs a short range however large the
-   business. This was the cheapest reliable signal: no per-business "last change" stamp exists, and adding one would mean a
+6. **The change signal is the audit log, read against the run's snapshot.** Every write of a business is audited in its own
+   transaction (chapter 6 section 6.5), so the audit row commits together with the data it records and its `xmin` is that
+   transaction. When the runner takes its one REPEATABLE READ snapshot, the same first statement returns
+   `pg_current_snapshot()`, stored on the run as `report_runs.snapshot_ids` (V181) with `snapshot_at`. A change the file misses
+   is any `audit_log` row of the business whose writing transaction is not visible in that snapshot
+   (`pg_visible_in_snapshot`), whether it committed after the snapshot or was still open when it was taken, apart from actions
+   that change nothing the workbook holds: `core.auth.*` (sign-in and out), and the subjects `core.report_run`,
+   `core.document`, `core.documents`, `core.push_subscription`, `core.feedback`, `core.data_export_settings`, `core.ai` and
+   `core.help`. The 32-bit `xmin` is widened to the 64-bit id against the next id of the current snapshot.
+
+   The row's time is not the test, because `created_at` is `now()`, the time its transaction *started*: an import commit batch
+   (up to 10 minutes) that starts before the request and commits after the snapshot writes an audit row older than both, and a
+   comparison of times would call the file up to date while it lacks that batch. Time only bounds the scan: the check is one
+   `EXISTS` over the `(tenant_id, created_at DESC)` index from one day before the run's request row (`core.reports.run`) on, a
+   margin far longer than any audited write stays open (the connection's statement and idle limits, import batches of
+   minutes), so it costs a short range however large the business. A run with no stored snapshot (made before V181) counts as
+   changed: that costs one rebuild, never a stale file. This was the cheapest reliable signal: no per-business "last change" stamp exists, and adding one would mean a
    trigger or a write on every table of every module.
 7. **A second request joins the build.** A request while the caller's identical build is queued or running returns that run
-   (200), under the per-requester lock `RunService.insert` already takes, so taps at once make one job. The join is per person,
+   (200), under the per-requester lock `RunService.insert` already takes, so taps at once make one job. The open build is
+   looked for before the last file, so a request while a Make a fresh one builds joins it instead of getting the older file. The join is per person,
    not per business: a file is fetched by the person it was made for only (FR-DOC-03), so another administrator gets a build of
    their own, which the runner starts after the first one (one run at a time per business).
 8. **Easy to find.** The menu's Business group and the More page list **Download all my data** for whoever holds
@@ -70,7 +83,9 @@ a repeat tap costs no build when nothing changed; the copy is one tap from the m
 look up to date until the next audited change. The in-app notice is per browser: a person who asked on a laptop and opens the
 app on a phone gets the push there, not the notice. Joining is per person, so two administrators asking at once build twice.
 
-**Watch for:** a new audited action that changes nothing exported (a new kind of sign-in event, a new file kind) only costs an
+**Watch for:** a deploy that changes data with no audit row (a Flyway data migration, an operator SQL fix) or changes the
+workbook's columns leaves an older file of the same day looking up to date until the next audited change or the next day;
+**Make a fresh one** always builds. A new audited action that changes nothing exported (a new kind of sign-in event, a new file kind) only costs an
 unneeded rebuild until it is added to the exclusions; never add a data subject there. A browser that blocks a download
 without a tap still shows Save to my phone, so the person is never stuck. If an inbox of notifications is built later, the
 ready notice moves into it with the same template.

@@ -6,6 +6,9 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -283,6 +286,109 @@ class DataExportReadyIT extends ReportsItSupport {
         } finally {
             pool.shutdownNow();
         }
+        drain();
+    }
+
+    // ---- what the file holds: the run's snapshot and its business date (review of #1244)
+    // ----------------------------
+
+    // JUSTIFICATION-A3: the review of #1244 asks for one IT per must-fix; these are new tests, not new mechanism.
+    /** An audit row of a data change in the business, as a write's own transaction leaves it (chapter 6 section 6.5). */
+    static void audited(Connection c, TestDatabase.Fixture t) throws Exception {
+        try (PreparedStatement insert =
+                c.prepareStatement("INSERT INTO audit_log (id, tenant_id, actor_kind, branch_id, action, entity_type)"
+                        + " VALUES (?, ?, 'system', ?, 'retail.product.import', 'retail.product')")) {
+            insert.setObject(1, UUID.randomUUID());
+            insert.setObject(2, t.tenantId());
+            insert.setObject(3, t.headOffice());
+            insert.executeUpdate();
+        }
+    }
+
+    @Test
+    void frRpt12_aWriteThatStartedBeforeTheRequestAndCommittedAfterTheSnapshotMakesTheFileOutOfDate() throws Exception {
+        Shop s = shop();
+        try (Connection before = TestDatabase.ownerDataSource().getConnection();
+                Connection batch = TestDatabase.ownerDataSource().getConnection()) {
+            // A write committed before the request: the snapshot sees it, so it is in the file.
+            audited(before, s.t());
+            // An import commit batch that starts now, stamps its audit row now (created_at is its start), and is still
+            // open when the export is asked for and when the runner takes its snapshot.
+            batch.setAutoCommit(false);
+            audited(batch, s.t());
+
+            String run = exportReady(s);
+            assertThat(TestDatabase.owner()
+                            .sql("SELECT snapshot_ids IS NOT NULL FROM report_runs WHERE id = ?::uuid")
+                            .param(run)
+                            .query(Boolean.class)
+                            .single())
+                    .as("the run keeps the snapshot it read the books in")
+                    .isTrue();
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .as("the committed write is in the file; the open one is not yet in the business either")
+                    .isTrue();
+
+            // The batch commits after the snapshot: its audit row is older than the request, but the file lacks it.
+            batch.commit();
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .isFalse();
+            ResponseEntity<JsonNode> again = ask(s.t(), s.owner(), false);
+            assertThat(again.getStatusCode().value()).as("%s", again.getBody()).isEqualTo(202);
+            assertThat(again.getBody().get("id").asString()).isNotEqualTo(run);
+        }
+        drain();
+    }
+
+    @Test
+    void frRpt12_aRunWithNoStoredSnapshotIsNeverCalledUpToDate() throws Exception {
+        Shop s = shop();
+        String run = exportReady(s);
+        TestDatabase.owner()
+                .sql("UPDATE report_runs SET snapshot_ids = NULL WHERE id = ?::uuid")
+                .param(run)
+                .update();
+        assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                .isFalse();
+        assertThat(ask(s.t(), s.owner(), false).getStatusCode().value()).isEqualTo(202);
+        drain();
+    }
+
+    @Test
+    void frRpt12_aFileOfAnEarlierBusinessDayIsNeverReused() throws Exception {
+        Shop s = shop();
+        String run = exportReady(s);
+        assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                .isTrue();
+
+        // Nothing is written, but the business's day turns: arrears and what credit buyers owe change with the date
+        // alone.
+        clock.set(TestReports.START.plus(Duration.ofDays(1)));
+        assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                .isFalse();
+        ResponseEntity<JsonNode> next = ask(s.t(), s.owner(), false);
+        assertThat(next.getStatusCode().value()).as("%s", next.getBody()).isEqualTo(202);
+        assertThat(next.getBody().get("id").asString()).isNotEqualTo(run);
+        drain();
+        assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                .as("the new file is dated the new day")
+                .isTrue();
+        assertThat(runs(s.t())).isEqualTo(2);
+    }
+
+    @Test
+    void frRpt12_aRequestWhileAFreshBuildRunsJoinsItInsteadOfGettingTheOlderFile() throws Exception {
+        Shop s = shop();
+        String old = exportReady(s);
+        ResponseEntity<JsonNode> fresh = ask(s.t(), s.owner(), true);
+        assertThat(fresh.getStatusCode().value()).as("%s", fresh.getBody()).isEqualTo(202);
+
+        ResponseEntity<JsonNode> other = ask(s.t(), s.owner(), false);
+        assertThat(other.getStatusCode().value()).as("%s", other.getBody()).isEqualTo(200);
+        assertThat(other.getBody().get("id").asString())
+                .isEqualTo(fresh.getBody().get("id").asString())
+                .isNotEqualTo(old);
+        assertThat(runs(s.t())).isEqualTo(2);
         drain();
     }
 }
