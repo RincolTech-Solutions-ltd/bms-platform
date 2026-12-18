@@ -718,8 +718,8 @@ class BusinessClosureIT extends IntegrationTest {
         // spend
         // rows (a user id, hashes and counts) stay for the purge, which deletes every row of the business below.
         assertThat(removed.getBody().get("erased").get("help").asInt())
-                .as("the cached answer, the limit ticket and the setup helper's draft row")
-                .isEqualTo(3);
+                .as("the cached answer, the limit ticket, the setup helper's draft row and the help gap (V177)")
+                .isEqualTo(4);
         assertThat(count("SELECT count(*) FROM help_ask_answers WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
         // The imports (V144, #134): the name typed on the factory's sign-off goes with the removal; the sign-off stays.
