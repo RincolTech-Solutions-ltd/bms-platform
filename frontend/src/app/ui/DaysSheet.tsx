@@ -12,7 +12,8 @@ import { Sheet } from './Sheet';
 // first (Today, Yesterday, Last 7 days, This month, Last month, This year; one tap fills both days), so the sheet's first focus
 // is Today, never a date field (Sheet also skips a date field when it picks the first focus). From and To show their day in
 // words under their labels and open the calendar only when tapped. A day that cannot be used is said under its field when the
-// field is left or Show these days is pressed, never on each change.
+// field is left or Show these days is pressed, never on each change. Only the first quick choice that matches the days shows as
+// pressed, so on the 1st of a month Today is pressed and This month is not (issue #1249 review).
 
 export type QuickChoice = { label: string; from: string; to: string };
 
@@ -92,11 +93,11 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
       }
     >
       <div className="days-quick" role="group" aria-label="Quick choices">
-        {quickChoices(today).map((c) => (
+        {quickChoices(today).map((c, i, all) => (
           <button
             key={c.label}
             type="button"
-            aria-pressed={draft.from === c.from && draft.to === c.to}
+            aria-pressed={i === all.findIndex((q) => q.from === draft.from && q.to === draft.to)}
             onClick={() => {
               setDraft({ from: c.from, to: c.to });
               setErrors(NONE);

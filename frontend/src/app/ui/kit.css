@@ -860,6 +860,7 @@ button.list-row:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+.date-face:focus-within,
 .date-face:has(input:focus-visible) {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;

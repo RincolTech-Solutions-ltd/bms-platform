@@ -164,6 +164,56 @@ describe('the days sheet (#1249)', () => {
     expect(screen.getByRole('dialog')).toBe(sheet);
   });
 
+  // Review of #1249: desktop Chrome and Edge open the calendar only from its icon, which the face hides, so a mouse click opens
+  // it by showPicker; a touch tap is left to the browser, and a browser that refuses showPicker leaves the field as it was.
+  it('opens the calendar on a mouse click of From, not on a touch tap, and survives a refused picker', () => {
+    const pointer = { fine: true };
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: pointer.fine && media === '(pointer: fine)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      const sheet = openCustom();
+      const from = within(sheet).getByLabelText('From') as HTMLInputElement;
+      const showPicker = vi.fn();
+      from.showPicker = showPicker;
+      expect(showPicker).not.toHaveBeenCalled();
+      fireEvent.click(from);
+      expect(showPicker).toHaveBeenCalledTimes(1);
+      pointer.fine = false;
+      fireEvent.click(from);
+      expect(showPicker).toHaveBeenCalledTimes(1);
+      pointer.fine = true;
+      from.showPicker = () => {
+        throw new DOMException('Not allowed', 'NotAllowedError');
+      };
+      expect(() => fireEvent.click(from)).not.toThrow();
+      expect(from.value).toBe('2026-10-01');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the day on the box while a day is half typed', () => {
+    const sheet = openCustom();
+    const from = within(sheet).getByLabelText('From') as HTMLInputElement;
+    // Chromium reports an empty value with badInput set while only some of the day is typed.
+    Object.defineProperty(from, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.change(from, { target: { value: '' } });
+    expect(within(sheet).getByText('1 Oct 2026')).toBeTruthy();
+    expect(within(sheet).queryByText('No day chosen')).toBeNull();
+  });
+
+  it('presses only the first matching quick choice: on the 1st of a month Today, not This month', () => {
+    vi.setSystemTime(new Date('2026-10-31T22:00:00Z'));
+    try {
+      expect(businessToday()).toBe('2026-11-01');
+      const sheet = openCustom({ from: '2026-11-01', to: '2026-11-01' });
+      expect(within(sheet).getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
+      expect(within(sheet).getByRole('button', { name: 'This month' }).getAttribute('aria-pressed')).toBe('false');
+      expect(within(sheet).getAllByRole('button', { pressed: true })).toHaveLength(1);
+    } finally {
+      vi.setSystemTime(new Date('2026-10-28T22:00:00Z'));
+    }
+  });
+
   it('closes on Escape', () => {
     openCustom();
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });

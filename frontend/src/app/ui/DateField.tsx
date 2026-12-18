@@ -10,6 +10,9 @@ import { icons } from '../../components/icons';
 // hides the label (the person cannot tell From from To). `face` draws the day in words ("1 Dec 2026", showDate) on a 48px box
 // under the label, with the date input laid over it unseen, so the calendar opens only when the person taps the field. An
 // `error` shows under the field, given by the screen on leave or send, never on each change.
+// Issue #1249 review: desktop Chrome and Edge open the calendar only from its own icon, which is unseen on the face, so a click
+// with a mouse or trackpad opens it by showPicker (openPicker). A touch tap is left to the browser, which opens it already. While
+// a day is half typed the browser reports an empty value with badInput set; that is not passed on, so the box keeps its day.
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -17,6 +20,16 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function showDate(iso: string | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : (iso ?? '');
+}
+
+/** Opens the calendar of a date input clicked with a mouse or trackpad; a browser without showPicker, or one that refuses it, is left as is. */
+export function openPicker(input: HTMLInputElement) {
+  if (typeof window.matchMedia !== 'function' || !window.matchMedia('(pointer: fine)').matches) return;
+  try {
+    input.showPicker?.();
+  } catch {
+    // Refused (no user activation, or not allowed in this frame): the field still takes typing.
+  }
 }
 
 export function DateField({ id, label, value, onChange, min, max, required = false, name, form, face = false, error, onBlur }: {
@@ -51,7 +64,11 @@ export function DateField({ id, label, value, onChange, min, max, required = fal
       aria-required={required || undefined}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? `${fieldId}-error` : undefined}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => {
+        if (face && e.target.value === '' && e.target.validity.badInput) return;
+        onChange(e.target.value);
+      }}
+      onClick={face ? (e) => openPicker(e.currentTarget) : undefined}
       onBlur={onBlur}
     />
   );
