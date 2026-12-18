@@ -255,6 +255,16 @@ describe('Explain this (FR-AIA-13)', () => {
     expect(screen.getByRole('link', { name: 'See collections and arrears' }).getAttribute('href')).toBe('/staff/insights');
   });
 
+  it('asks again only on a new tap after moving to another period', async () => {
+    explain.mockResolvedValue(answer({}));
+    shell();
+    fireEvent.click(await screen.findByRole('button', { name: 'Explain this' }));
+    await screen.findByText('Interest rose.');
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Each year' })).getByText('2026'));
+    expect(await screen.findByRole('button', { name: 'Explain this' })).toBeTruthy();
+    expect(explain).toHaveBeenCalledTimes(1);
+  });
+
   it('says when the assistant is off and the words are the app\'s own', async () => {
     explain.mockResolvedValue(answer({ source: 'template', reason: 'off', sentences: ['Interest, fees and penalties collected came to UGX 1,820,000.', 'b', 'c'] }));
     shell();

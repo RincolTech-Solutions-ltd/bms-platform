@@ -296,7 +296,8 @@ function MadeSoFar({ focus }: { focus: string | null }) {
       <div data-tour="lending-perf-statement">
         {statement.isError && <p role="alert" className="alert alert-danger">{(statement.error as Error).message}</p>}
         {s && <StatementView statement={s} title={shown} />}
-        {s && <ExplainLending from={s.from} to={s.to} branchIds={branchIds} />}
+        {/* Keyed by the period, so moving to another one never asks again without a tap (an answer may cost a call). */}
+        {s && <ExplainLending key={`${s.from}~${s.to}`} from={s.from} to={s.to} branchIds={branchIds} />}
       </div>
     </section>
   );
