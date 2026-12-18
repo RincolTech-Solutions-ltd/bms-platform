@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -51,14 +52,16 @@ class DataExportController {
     @PostMapping("/runs")
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary =
-                    "Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing)",
+            summary = "Ask for a workbook of the whole business, made in the background; an identical one"
+                    + " still queued or running, or the caller's last file while nothing changed since"
+                    + " it was asked for (unless fresh), is returned (202 new, 200 existing)",
             operationId = "createDataExport")
     ResponseEntity<RunView> request(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestParam(name = "fresh", defaultValue = "false") boolean fresh,
             HttpServletResponse response) {
         NoStore.apply(response);
-        Requested made = exports.request(idempotencyKey);
+        Requested made = exports.request(idempotencyKey, fresh);
         return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(made.run());
     }

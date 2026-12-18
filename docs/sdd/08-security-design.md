@@ -566,6 +566,11 @@ Notes:
   and its file is fetched only while they still do; the weekly copy carries them only when the Owner ticked
   `weekly_costs` (audited with the weekly email switch). The Staff sheet holds names, roles, branches and status, never an email,
   phone or sign-in detail.
+  When the file is ready (issue #1241, ADR-188) only its requester is told: the push `core.data_export_ready` goes to
+  `PushNotice.Users({requester})` (outbox row and devices under RLS) and names no business, person or figure; the in-app notice
+  keeps only the run's id in the browser and shows only when the status route, which answers with the caller's own runs, says
+  that very run is ready. A reused file (nothing changed since it was asked for) is the caller's own, so reuse never hands one
+  person another's file; the change check reads the business's own audit rows through RLS.
   Built (issue #134, ADR-027 decision 8, migration `V144`): `core.imports.sign_off`, the tenant admin's alone, reads the
   reconciliation of an imported run and signs it for the business (spec section 3.10): every section ticked, the typed name and
   today's date. It moves no money and is not a maker-checker action: the sign-off is the customer's own statement that the

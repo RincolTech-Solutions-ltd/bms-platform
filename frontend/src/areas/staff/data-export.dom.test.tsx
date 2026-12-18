@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DoneToast, doneToasts } from './retail/toast';
 
-// "Download my data" in Business set-up (issue #334 step 1, ADR-074): the card shows when the business's data was last
-// exported and emailed, asks for a workbook with an Idempotency-Key, offers the ready file through its signed address, and
-// switches the weekly email. Fabricated ids and dates.
+// "Download all my data", the Your data section of Business set-up (issue #334 step 1, ADR-074; issue #1241, ADR-188): one
+// primary action at a time (Get my data in Excel, then Preparing your Excel file, about N seconds, then Save to my phone, saved by
+// itself when this page watched the build), the last file with its date and size, an up-to-date file served with no new build,
+// and the weekly email switch. Fabricated ids and dates.
 
 const DOC = '00000000-0000-4000-8000-0000000000d1';
 const status = {
@@ -16,12 +17,16 @@ const status = {
   last_emailed_at: null as string | null,
   latest: null as Record<string, unknown> | null,
   last_weekly: null as Record<string, unknown> | null,
+  last_file: null as Record<string, unknown> | null,
+  last_file_up_to_date: null as boolean | null,
+  estimate_seconds: 30,
 };
+let posted: Record<string, unknown> = { id: 'run-1', status: 'queued' };
 const client = {
   GET: vi.fn(async () => ({ data: { ...status }, response: new Response(null, { status: 200 }) })),
   POST: vi.fn(async (path: string) =>
     path === '/api/v1/data-export/runs'
-      ? { data: { id: 'run-1', status: 'queued' }, response: new Response(null, { status: 202 }) }
+      ? { data: { ...posted }, response: new Response(null, { status: posted.status === 'ready' ? 200 : 202 }) }
       : { data: { url: '/files/workbook' }, response: new Response(null, { status: 200 }) },
   ),
   PUT: vi.fn(async (_path: string, init: { body: { weekly_email: boolean } }) => {
@@ -35,10 +40,14 @@ vi.mock('../../api/client', async (original) => ({
   api: new Proxy({}, { get: (_t, name: string) => (client as Record<string, unknown>)[name] }),
 }));
 
-const { DataExportCard, exportWording, weeklyResultText, when } = await import('./data-export');
+const { DataExportCard, estimateText, exportWording, sizeText, weeklyResultText, when } = await import('./data-export');
+
+let current: QueryClient | null = null;
+const queryClientOf = () => current as QueryClient;
 
 function show() {
   const queryClient = new QueryClient({ mutationCache: doneToasts(), defaultOptions: { queries: { retry: false } } });
+  current = queryClient;
   render(
     <QueryClientProvider client={queryClient}>
       <DataExportCard />
@@ -54,38 +63,138 @@ afterEach(() => {
   status.owner = true;
   status.latest = null;
   status.last_weekly = null;
+  status.last_file = null;
+  status.last_file_up_to_date = null;
+  status.estimate_seconds = 30;
+  posted = { id: 'run-1', status: 'queued' };
+  window.localStorage.clear();
+  window.sessionStorage.clear();
 });
 
-describe('the Download my data card', () => {
-  it('shows the last export and email, and asks for a workbook with an Idempotency-Key', async () => {
+const READY = {
+  id: 'run-1',
+  status: 'ready',
+  document_id: DOC,
+  expired: false,
+  requested_at: '2026-10-05T03:09:00Z',
+  finished_at: '2026-10-05T03:10:00Z',
+  expires_at: '2026-11-04T03:10:00Z',
+  size_bytes: 2_516_582,
+};
+
+function spyOnAssign() {
+  const assign = vi.fn();
+  Object.defineProperty(window, 'location', { value: { ...window.location, assign }, configurable: true });
+  return assign;
+}
+
+describe('the Download all my data card (ADR-188)', () => {
+  it('idle: one primary button, Get my data in Excel, which asks with an Idempotency-Key and remembers the run', async () => {
     show();
-    expect(await screen.findByText(/Last export:/)).toBeTruthy();
-    expect(screen.getByText('never')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Download my data' }));
+    const get = await screen.findByRole('button', { name: 'Get my data in Excel' });
+    expect(get.className).toContain('btn-primary');
+    expect(screen.queryByRole('button', { name: 'Save to my phone' })).toBeNull();
+    fireEvent.click(get);
     await waitFor(() => expect(client.POST).toHaveBeenCalled());
-    const [path, init] = client.POST.mock.calls[0] as unknown as [string, { params: { header: Record<string, string> } }];
+    const [path, init] = client.POST.mock.calls[0] as unknown as [string, { params: { header: Record<string, string>; query?: unknown } }];
     expect(path).toBe('/api/v1/data-export/runs');
     expect(init.params.header['Idempotency-Key']).toMatch(/^data-export-/);
+    expect(init.params.query).toBeUndefined();
+    expect(window.localStorage.getItem('bms.dataExport.pending')).toBe('run-1');
   });
 
-  it('offers a ready workbook through its signed address', async () => {
-    status.latest = { id: 'run-1', status: 'ready', document_id: DOC, expired: false, expires_at: '2026-11-04T03:10:00Z' };
-    const assign = vi.fn();
-    Object.defineProperty(window, 'location', { value: { ...window.location, assign }, configurable: true });
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Save the workbook' }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
-    expect(client.POST.mock.calls[0]?.[0]).toBe('/api/v1/documents/{document_id}/download-url');
-  });
-
-  it('says when a workbook is being made and when one failed', async () => {
+  it('preparing: says about how long from the last build, with no button and no spinner over the card', async () => {
     status.latest = { id: 'run-1', status: 'running', document_id: null, expired: false };
+    status.estimate_seconds = 42;
     show();
-    expect(await screen.findByText(/Preparing your workbook/)).toBeTruthy();
-    cleanup();
+    expect((await screen.findByTestId('data-export-preparing')).textContent).toMatch(/^Preparing your Excel file, about 42 seconds\./);
+    expect(screen.queryByRole('button', { name: 'Get my data in Excel' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save to my phone' })).toBeNull();
+  });
+
+  it('ready with auto-save: a build watched on this page starts the save by itself, then shows Save to my phone', async () => {
+    const assign = spyOnAssign();
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get my data in Excel' }));
+    await waitFor(() => expect(client.POST).toHaveBeenCalledTimes(1));
+    status.latest = { ...READY };
+    status.last_file = { ...READY };
+    status.last_file_up_to_date = true;
+    await act(() => queryClientOf().invalidateQueries());
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
+    expect(client.POST.mock.calls[1]?.[0]).toBe('/api/v1/documents/{document_id}/download-url');
+    expect(await screen.findByRole('button', { name: 'Save to my phone' })).toBeTruthy();
+    expect(window.localStorage.getItem('bms.dataExport.pending')).toBeNull();
+  });
+
+  it('a ready file found on arrival is not saved by itself, and shows its date and size', async () => {
+    const assign = spyOnAssign();
+    status.latest = { ...READY };
+    status.last_file = { ...READY };
+    status.last_file_up_to_date = true;
+    show();
+    const save = await screen.findByRole('button', { name: 'Save to my phone' });
+    expect(save.className).toContain('btn-primary');
+    expect(assign).not.toHaveBeenCalled();
+    expect(screen.getByTestId('data-export-last-file').textContent).toMatch(/^Last file: 5 Oct 2026,? 06:10, 2\.4 MB, kept until/);
+    fireEvent.click(save);
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
+  });
+
+  it('failed: says why in plain words and offers Get my data in Excel again', async () => {
     status.latest = { id: 'run-1', status: 'failed', document_id: null, expired: false, error: 'timeout' };
     show();
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('took too long');
+    expect(screen.getByRole('button', { name: 'Get my data in Excel' })).toBeTruthy();
+  });
+});
+
+describe('an up-to-date file is reused (ADR-188)', () => {
+  it('up to date: says so, Save to my phone serves it with no new build, and Make a fresh one forces one', async () => {
+    const assign = spyOnAssign();
+    status.latest = { ...READY };
+    status.last_file = { ...READY };
+    status.last_file_up_to_date = true;
+    show();
+    expect((await screen.findByTestId('data-export-state')).textContent).toMatch(/^Your Excel file from 5 Oct 2026,? 06:10 is up to date\.$/);
+    fireEvent.click(screen.getByRole('button', { name: 'Save to my phone' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
+    expect(client.POST.mock.calls.map((c) => c[0])).not.toContain('/api/v1/data-export/runs');
+    fireEvent.click(screen.getByRole('button', { name: 'Make a fresh one' }));
+    await waitFor(() => expect(client.POST.mock.calls.map((c) => c[0])).toContain('/api/v1/data-export/runs'));
+    const call = client.POST.mock.calls.find((c) => c[0] === '/api/v1/data-export/runs') as unknown as [string, { params: { query?: { fresh?: boolean } } }];
+    expect(call[1].params.query).toEqual({ fresh: true });
+  });
+
+  it('changed: says the data changed since the file, and the primary button makes a new file', async () => {
+    status.latest = { ...READY };
+    status.last_file = { ...READY };
+    status.last_file_up_to_date = false;
+    show();
+    expect((await screen.findByTestId('data-export-state')).textContent).toMatch(/^Your data changed since 5 Oct 2026,? 06:10\.$/);
+    const get = screen.getByRole('button', { name: 'Get my data in Excel' });
+    expect(get.className).toContain('btn-primary');
+    expect(screen.queryByRole('button', { name: 'Save to my phone' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save this older file' }).className).not.toContain('btn-primary');
+  });
+
+  it('a request answered with the up-to-date file saves it at once instead of waiting for a build', async () => {
+    const assign = spyOnAssign();
+    posted = { ...READY };
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Get my data in Excel' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
+    expect(window.localStorage.getItem('bms.dataExport.pending')).toBeNull();
+  });
+});
+
+describe('the sizes and the estimate', () => {
+  it('writes a size in KB or MB and the estimate in seconds or minutes', () => {
+    expect(sizeText(2048)).toBe('2 KB');
+    expect(sizeText(2_516_582)).toBe('2.4 MB');
+    expect(estimateText(42)).toBe('about 42 seconds');
+    expect(estimateText(undefined)).toBe('about 30 seconds');
+    expect(estimateText(200)).toBe('about 3 minutes');
   });
 
   it('names only the tables of the modules the business has on', () => {
@@ -126,7 +235,7 @@ describe('the last weekly copy (ADR-187)', () => {
     show();
     const line = await screen.findByTestId('data-export-last-weekly');
     expect(line.textContent).toBe(
-      'Last weekly copy: not sent 14 Dec: this test server only emails the addresses on its list. Use Download my data below to get a copy.',
+      'Last weekly copy: not sent 14 Dec: this test server only emails the addresses on its list. Use Get my data in Excel above to get a copy.',
     );
     expect(line.textContent).not.toContain('not_on_staging_allowlist');
   });
