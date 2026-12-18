@@ -47,7 +47,7 @@ script names its seed (`seed`, default `demo-shop`). The nightly staging run use
 | unnamed-shop | A retail business whose one branch is still called Head Office | retaildemo |
 | clothes-shop | A clothes and bedding shop with items in sizes and colours | retaildemo |
 | wholesaler | A distributor of drinks, food and soap selling by the carton and the piece: Retail and Wholesale price lists, customer groups on them, credit customers with limits, terms and sales of different ages, suppliers and a forwarder, and orders sent, received and billed. Its trade part is made through the mock's own API when the mock starts | tradedemo (once it holds this seed) |
-| lending-group (to build, slice 3) | A lending business with members, loans, savings and investments | lendingdemo |
+| lending-group (started, #1256; the rest is slice 3) | A savings and loans group with two branches, Hillside and Lakeside. So far its owner's session (`lendingGroupMe` in the retail mock) and, answered in the browser by `src/help/videos/lending.mjs`, the figures of How my lending is doing; members, loans, savings and investments come with slice 3 | lendingdemo (once it holds this seed) |
 | none (signed out) | Pages before sign-in: sign up, sign in, invitations | any tenant's sign-in page |
 
 ## Retail shops
@@ -169,6 +169,7 @@ documents, returns, two-step stock moves, purchasing, landed costs, and customer
 | Pay out or roll over an investment at maturity | Cashier, Branch manager | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
 | Print an investment certificate | Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
 | Run the lending reports (loan book, collections, regulator) | Branch manager, Owner | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
+| See how my lending is doing: the loan book, income by period, the statement, Explain this | Owner, Branch manager, Accountant | P2 | see-how-my-lending-is-doing | see-how-my-lending-is-doing | lending-group | done (#1256, not yet recorded) |
 | Place payments that no loan or account would take | Accountant | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
 | Reconcile payments with the provider's statement | Accountant | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
 | Hand back a renewal fee that was not used | Cashier | P4 | missing | missing | lending-group (to build, slice 3) | 3 |

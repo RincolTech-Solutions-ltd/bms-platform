@@ -29,6 +29,8 @@ import { ReceivePaymentsPage } from '../areas/staff/payments/page';
 import { UnallocatedPage } from '../areas/staff/payments/unallocated';
 import { ReconciliationPage } from '../areas/staff/payments/reconciliation';
 import { Reports } from '../areas/staff/reports/page';
+import { LendingPerformancePage } from '../areas/staff/lending/performance';
+import { performanceKeys, type LendingStatement } from '../api/lending-performance';
 import { OptOutsScreen } from '../areas/staff/sms/opt-outs';
 import { SmsSettingsScreen } from '../areas/staff/sms/settings';
 import { WordingScreen } from '../areas/staff/sms/wording';
@@ -125,6 +127,15 @@ function seed(client: QueryClient, me: Me): void {
   client.setQueryData(['sms', 'templates'], [smsTemplate]);
   client.setQueryData(['lending', 'investment-products'], [product]);
   client.setQueryData(['lending', 'investment', 'i1', 'certificate'], certificate);
+  // How my lending is doing (issue #1256): the statement of everything so far, so Explain this has its place.
+  const zero = {
+    interest_minor: 0, fees_minor: 0, penalties_minor: 0, gross_minor: 0, recovered_minor: 0, written_off_minor: 0, expenses_minor: 0,
+    net_minor: 0, collected_minor: 0, disbursed_minor: 0, disbursed_loans: 0,
+  };
+  client.setQueryData(performanceKeys.statement(undefined, undefined, undefined), as<LendingStatement>({
+    from: '2026-01-01', to: '2026-10-08', currency: 'UGX', figures: { start: '2026-01-01', end: '2026-10-08', ...zero }, expense_kinds: [],
+    arrears_now_minor: 0, arrears_now_loans: 0,
+  }));
 }
 
 function screen(path: string): ReactElement {
@@ -195,6 +206,8 @@ function screen(path: string): ReactElement {
       return <ExistingLoansPage />;
     case '/staff/lending/existing-loans/import':
       return <ExistingLoansImport />;
+    case '/staff/lending/performance':
+      return <LendingPerformancePage />;
     default:
       throw new Error(`No screen is mapped for ${path}: add it to tours-lending-more.test.tsx`);
   }
@@ -230,6 +243,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-own-two-step': [OWNER],
   'page-existing-loans': [OWNER],
   'page-existing-loans-import': [OWNER],
+  'page-lending-performance': [OWNER],
 };
 
 describeTours('lending more', LENDING_MORE_TOURS, AUDIENCE, screen, seed);

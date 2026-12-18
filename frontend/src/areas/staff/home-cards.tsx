@@ -9,7 +9,7 @@ import { ALL_BRANCHES, branchFilter } from '../../auth/branch';
 import { icons } from '../../components/icons';
 import { useStaff } from './context';
 import { money as lendingMoney } from './lending/loan-state';
-import { mayDo, showLending } from './lending/permissions';
+import { mayDo, showLending, showPerformance } from './lending/permissions';
 import { HeldFeesCard } from './lending/held-fees-card';
 import { LoanWatchCard } from './lending/loan-watch-card';
 import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, recordsSalesOffline, showRetail } from './retail/permissions';
@@ -65,6 +65,7 @@ export function homeParts(me: Me, branch: string | null = null) {
     takings: sales && canUse(me, 'cashSummary') && money.length > 0 && money.every((b) => holdsAt(me, 'retail.cashbook.read', b)),
     loans: showLending(me),
     approvals: lendingOn && permissions.includes('core.approvals.read'),
+    performance: showPerformance(me),
   };
 }
 
@@ -324,6 +325,8 @@ function LendingCard({ parts }: { parts: Parts }) {
         )}
       </dl>
       {parts.loans && <Link className="link-row" to="/staff/lending">Open the loans<RowChevron /></Link>}
+      {/* Issue #1256: what the lending has made and how the book stands, for the owner and the readers of the lending reports. */}
+      {parts.performance && <Link className="link-row" to="/staff/lending/performance">How my lending is doing<RowChevron /></Link>}
     </article>
   );
 }
@@ -333,7 +336,7 @@ export function HomeCards() {
   const { me, branch } = useStaff();
   const parts = homeParts(me, branch);
   const shop = parts.sales || parts.lowStock || parts.orders;
-  const lendingCard = parts.loans || parts.approvals;
+  const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).
   const brief = canUseRetailAdvisor(me);
   // Loans to watch (issue #1154): the owner's and the lending report readers', here until the lending performance page holds it.
