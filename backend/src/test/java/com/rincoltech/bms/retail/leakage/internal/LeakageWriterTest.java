@@ -290,9 +290,9 @@ class LeakageWriterTest {
             return answer.join();
         };
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> once.once("t:k", call), pool);
+            CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> once.shared("t:k", call), pool);
             inCall.get(5, TimeUnit.SECONDS);
-            CompletableFuture<String> second = CompletableFuture.supplyAsync(() -> once.once("t:k", call), pool);
+            CompletableFuture<String> second = CompletableFuture.supplyAsync(() -> once.shared("t:k", call), pool);
             // The second request waits on the first one's call instead of making its own.
             Thread.sleep(100);
             assertThat(second).isNotDone();

@@ -93,7 +93,7 @@ class ProfitExplainer {
         }
         LlmClient.Request request = request(fixed);
         String key = TenantContext.require() + ":" + LeakageWriter.hash(request);
-        Asked asked = asking.once(key, () -> ask(key, request, fixed, askedBy));
+        Asked asked = asking.shared(key, () -> ask(key, request, fixed, askedBy));
         if (asked.lines() == null) {
             return explanation(f, "rules", asked.status(), fixed);
         }

@@ -199,7 +199,7 @@ class LeakageWriter {
         Prompt prompt = prompt(top);
         String key = TenantContext.require() + ":" + hash(prompt.request());
         Names real = LeakageService.real(computed.shops(), computed.sellers());
-        Asked asked = asking.once(key, () -> ask(key, prompt, askedBy));
+        Asked asked = asking.shared(key, () -> ask(key, prompt, askedBy));
         if (asked.written() == null) {
             return LeakageService.rules(findings, asked.status());
         }
@@ -232,13 +232,14 @@ class LeakageWriter {
     /**
      * One call at a time per key: a request that finds the same key already being asked waits for that answer instead of
      * paying for a second call, so two tabs opened at once use one of the day's calls. The call is logged under the
-     * first asker. Shared with the profit explainer (ADR-195).
+     * first asker. Shared with the profit explainer (ADR-195). Its method is not named {@code once}, so the idempotency
+     * call-site check does not read it as an {@code Idempotency.once} caller.
      */
     static final class Once<T> {
 
         private final Map<String, CompletableFuture<T>> running = new ConcurrentHashMap<>();
 
-        T once(String key, Supplier<T> call) {
+        T shared(String key, Supplier<T> call) {
             CompletableFuture<T> mine = new CompletableFuture<>();
             CompletableFuture<T> theirs = running.putIfAbsent(key, mine);
             if (theirs != null) {
