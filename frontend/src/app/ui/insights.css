@@ -619,3 +619,13 @@ line.iv-grid {
     text-decoration: none;
   }
 }
+
+/* How my lending is doing (issue #1256): a bar that opens its period shows a pointer, and a loss is drawn below the zero line
+   in the text colour's tint, said in words beside it ("Loss"), never by colour alone. */
+.iv-hit-pick {
+  cursor: pointer;
+}
+
+.iv-bar-below {
+  fill: color-mix(in srgb, var(--color-text) 35%, transparent);
+}

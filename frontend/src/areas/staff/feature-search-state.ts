@@ -1,7 +1,7 @@
 import type { Me } from '../../api/client';
 import { foldText } from '../../app/ui/fold';
 import { mayCreateMember } from './lending/member-permissions';
-import { mayApply } from './lending/permissions';
+import { mayApply, showPerformance } from './lending/permissions';
 import { staffAreas } from './menu';
 import { CATALOGUE_LINKS, canUse, screensFor, showRetail } from './retail/permissions';
 import { moneyLinks } from './tabs';
@@ -144,6 +144,8 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },
   { to: '/staff/lending/members/new', label: 'Add a member', hint: 'Register a new member', may: (me) => mayCreateMember(me), synonyms: ['new member', 'register', 'join'] },
   { to: '/staff/lending/applications/new', label: 'New loan application', hint: 'Start a loan for a member', may: (me) => mayApply(me), synonyms: ['apply', 'new loan', 'loan application', 'borrow'] },
+  // Issue #1256 (ADR-199): no menu row; a link on Home's Lending card and a tile on Reports, under the same permission.
+  { to: '/staff/lending/performance', label: 'How my lending is doing', hint: 'Money out on loan, income made and what is left after costs', may: (me) => showPerformance(me), synonyms: ['lending performance', 'loan book', 'interest made', 'income', 'profit', 'net income', 'portfolio'] },
 ];
 
 /**

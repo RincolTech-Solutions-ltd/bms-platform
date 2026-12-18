@@ -1715,6 +1715,22 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   against banking (#1264), the note on WhatsApp (#1265). Help: `what-is-loans-to-watch.md`. Tests: `LoanWatchIT`,
   `WatchChecksTest`, `WatchWriterTest`, `loan-watch-card.dom.test.tsx`.
 
+- **Built (How my lending is doing, issue #1256, slice #1257, ADR-199, FR-INS-12 to FR-INS-15, FR-AIA-13):** no migration,
+  no new permission. `lending.insights` adds `PerformanceQueries`, `PerformanceService` and `PerformanceController`
+  (`GET /api/v1/lending/performance/cards`, `/periods?grain=year|month|week|day`, `/statement`, `lending.reports.portfolio`,
+  narrowed to its branches) and the public port `LendingPerformance`; `lending.advisor` adds `ExplainLendingService` and
+  `POST /api/v1/lending/performance/explain` (`AiGateway`, purpose `lending_explain`, 60 calls a day, figures only, officers as
+  letters, every number of an answer checked against the facts, else the template; answers kept in memory per business and
+  facts). Income is cash collected: repayment allocations by the repayment's value date plus upfront fees; net takes off
+  write-offs and the expense accounts not posted by retail. The PWA's `/staff/lending/performance`
+  (`lending/performance.tsx`, `performance-state.ts`, `explain-lending.tsx`, `api/lending-performance.ts`): cards per branch
+  and together (Your branch for a person of some branches), the drill of `drill-ui.tsx` with the insights `ColumnChart`
+  (now with `onPick` and bars below zero), Gross | Net, the statement with HelpTips and What these mean, Explain this; a link
+  on Home's Lending card and a tile on Reports; tour `page-lending-performance`; article and walkthrough script
+  `see-how-my-lending-is-doing` on the new made-up `lending-group` seed (`help/videos/lending.mjs`, `lendingGroupMe` in the
+  retail mock). Tests: `LendingPerformanceIT`, `ExplainLendingServiceTest`, `performance.dom.test.tsx`,
+  `tours-lending-more.test.tsx`, `help-tips-guard.dom.test.tsx`.
+
 ## Reading order
 
 1. This file, then `PROCESS.md`.
@@ -1791,7 +1807,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending.seed` | The `seed-lending` command: fabricated loan book, savings and investments for one empty staging tenant (ADR-026, ADR-031, ADR-032) | none | none (writes 6.7 tables) | none (a command, `docs/runbooks/seed-lending.md`) |
 | `lending.savings` | Savings products, accounts, movements, end of day and interest, statements, savings reports (ADR-032) | SAV | 6.7 | 7.11.15 |
 | `lending.investments` | Investment products, investments, returns job, maturity, rollover, early withdrawal, maturity ladder (ADR-031) | INV; 3.25.1 R-INV | 6.7 | 7.11.16 |
-| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038) and `PortfolioFacts` (ADR-037) | INS | 6.7 | 7.11.22 |
+| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `PortfolioFacts` (ADR-037) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-199) | INS | 6.7 | 7.11.22 |
 | `lending.advisor` (ADR-037; facts, aliases, structured output and harness built in #223; the daily brief job, the stored brief `lending_ai_briefs`, the brief and settings routes in #226) | The advisory AI brief and question box over insights facts; aggregates and aliases only; the model returns structured JSON and our code renders every sentence from a reviewed catalogue; the stored all-branches brief goes only to users who may see every branch | FR-AIA | 6.13 `lending_ai_briefs` | 7.11.24 |
 | `lending.watch` (ADR-193, issue #1154, migration `V180`) | Loans to watch: the deterministic checks over the loan book against the business's own record, ranked by money at risk, the route behind `lending.reports.portfolio`, and the weekly plain-words note through `core.ai` with codes only (`lending_watch_notes`); reads the loan tables with SQL, read only, as `lending.insights` does | INS-10, INS-11 | 6.13 `lending_watch_notes` | 7.11.22a |
 | `lending.reports` (ADR-038; `lending.par` built in #214, `lending.portfolio_outstanding` in #217) | The definitions of the seven formal reports and the monthly pack, built on the insights figures through the public `InsightsFigures` port | RPT; chapter 14 section 14.10 | 6.5 `report_runs` | 7.11.8 |
@@ -2500,6 +2516,12 @@ Accepted (this list is the ADR index):
   seller; the `seller_id` filter follows the same rule, so a drill-down finds exactly that name's sales; in the Profit view of
   All sales every row at every level says its margin as a whole percent of its sales with a neutral labelled meter, the best and
   lowest tagged in words, a Sort by profit or margin, and a hyphen where it has no sales
+- ADR-199 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
+  (Accepted, #1256, slice #1257; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
+  `lending.reports.portfolio`; cards from the live positions, All branches together or Your branch; income is the repayment
+  allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
+  of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
+  figures only, every number checked, the template otherwise, kept in memory per facts
 
 Pending (cite only as "pending ADR-NNN"):
 
