@@ -88,24 +88,46 @@ class DataExportService implements DataExports {
      * Audit actions and subjects that change nothing the workbook holds: signing in and out, report runs (the export's own
      * request and finish), stored files and their links, devices, feedback, the weekly email switch (ADR-188).
      */
-    private static final String NOT_DATA = " action NOT LIKE 'core.auth.%'"
-            + " AND entity_type NOT IN ('core.report_run', 'core.document', 'core.documents', 'core.push_subscription',"
+    private static final String NOT_DATA = " a.action NOT LIKE 'core.auth.%'"
+            + " AND a.entity_type NOT IN ('core.report_run', 'core.document', 'core.documents', 'core.push_subscription',"
             + " 'core.feedback', 'core.data_export_settings', 'core.ai', 'core.help')";
 
+    /** How far before its request the change check looks for a write the run's snapshot did not see (ADR-188). */
+    static final String LONGEST_WRITE = "1 day";
+
     /**
-     * Whether anything in the business changed since this workbook was asked for (ADR-188): one row of the business's audit
-     * log written at or after the run's own request row ({@code core.reports.run}), apart from {@link #NOT_DATA}. Every write
-     * of the business is audited in its own transaction (chapter 6 section 6.5); both times are the database's, so the
-     * comparison never mixes clocks. The log is read through RLS and its {@code (tenant_id, created_at DESC)} index, from the
-     * request on only, so the check costs a short index range however large the business. A change made after the request
-     * and before the snapshot makes the file out of date too: it may only cost a rebuild, never a stale file.
+     * Whether this workbook can no longer stand for a new one (ADR-188 decisions 5 and 6, as amended): it is dated an
+     * earlier day than the business's today, or the business holds a change it does not.
+     *
+     * <p>An earlier day is enough, because sheets such as the lending arrears (days overdue) and what each credit buyer owes
+     * by age change with the date alone; {@code prepare()} dates a new workbook with the business's today, in its time zone.
+     *
+     * <p>A change it does not hold is an audit row of the business, apart from {@link #NOT_DATA}, written by a transaction the
+     * run's snapshot did not see, whether it committed after the snapshot or was still open when it was taken. Every write of
+     * the business is audited in its own transaction (chapter 6 section 6.5), so the audit row and the data it records commit
+     * together, and the row's {@code xmin} is that transaction. Its time is no guide: {@code created_at} is when the writing
+     * transaction <em>started</em>, so an import batch that started before the request and committed after the snapshot
+     * carries an older time than both. The 32-bit {@code xmin} is widened to the 64-bit id {@code pg_visible_in_snapshot}
+     * takes against the next id of the current snapshot (every existing row's id is below it, by less than 2^32). The scan
+     * reads the business's rows from {@link #LONGEST_WRITE} before the request on, through RLS and the
+     * {@code (tenant_id, created_at DESC)} index; no audited write stays open that long (the connection's idle and statement
+     * limits, import batches of minutes). A run made before the snapshot ids were kept counts as changed: it may cost a
+     * rebuild, never a stale file.
      */
     boolean changedSince(RunStore.Run run) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM audit_log"
-                        + " WHERE created_at >= coalesce((SELECT min(r.created_at) FROM audit_log r"
+        if (!run.asOf().equals(report.prepare(Map.of()).asOf())) {
+            return true;
+        }
+        return jdbc.sql("SELECT coalesce((SELECT EXISTS (SELECT 1 FROM audit_log a"
+                        + " WHERE a.created_at >= coalesce((SELECT min(r.created_at) FROM audit_log r"
                         + " WHERE r.entity_type = 'core.report_run' AND r.entity_id = ? AND r.action = 'core.reports.run'), ?)"
-                        + " AND" + NOT_DATA + ")")
-                .params(run.id(), Timestamp.from(run.createdAt()))
+                        + " - CAST(? AS interval)"
+                        + " AND NOT pg_visible_in_snapshot((n.next - (n.next - a.xmin::text::bigint) % 4294967296)::text::xid8,"
+                        + " s.ids)"
+                        + " AND" + NOT_DATA + ")"
+                        + " FROM (SELECT snapshot_ids AS ids FROM report_runs WHERE id = ? AND snapshot_ids IS NOT NULL) s,"
+                        + " (SELECT pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS next) n), true)")
+                .params(run.id(), Timestamp.from(run.createdAt()), LONGEST_WRITE, run.id())
                 .query(Boolean.class)
                 .single();
     }
@@ -166,6 +188,14 @@ class DataExportService implements DataExports {
 
     private Requested reuseOrQueue(UUID requester, boolean fresh) {
         if (!fresh) {
+            // A build of the caller's still queued or running (a Make a fresh one from another tab) is joined before an
+            // older file is handed back (ADR-188 decision 7), under the per-requester lock RunService.insert takes again.
+            store.lockRequester(requester);
+            java.util.Optional<RunStore.Run> open = store.findOpenByHash(
+                    requester, RunService.hash(DataExportReport.KEY, "xlsx", report.prepare(Map.of())));
+            if (open.isPresent()) {
+                return new Requested(runs.view(open.get()), false);
+            }
             java.util.Optional<RunStore.Run> file = lastFile(requester);
             if (file.isPresent() && !changedSince(file.get())) {
                 return new Requested(runs.view(file.get()), false);

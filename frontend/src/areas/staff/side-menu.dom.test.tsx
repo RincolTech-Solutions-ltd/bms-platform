@@ -340,6 +340,22 @@ describe('the menu follows the permissions', () => {
     expect(staffAreas(seller, { sells: true }).map((a) => a.label)).not.toContain('Download all my data');
   });
 
+  it('keys the two rows that open Business set-up apart and marks only the one of the open section current (issue #1241)', async () => {
+    const owner = { ...admin, permissions: [...new Set([...(admin.permissions ?? []), 'core.data_export.run'])] } as unknown as Me;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    widthIs(false);
+    show(owner, { at: '/staff/setup#your-data' });
+    const current = () => within(sidebar()).queryAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.querySelector('.side-menu-label')?.textContent);
+    await waitFor(() => expect(current()).toEqual(['Download all my data']));
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    cleanup();
+    show(owner, { at: '/staff/setup' });
+    await waitFor(() => expect(current()).toEqual(['Business set-up']));
+    cleanup();
+    show(owner, { at: '/staff/setup/branches' });
+    await waitFor(() => expect(current()).toEqual(['Business set-up']));
+  });
+
   it('lists Sell only for a session that can sell', () => {
     expect(staffAreas(admin, { sells: true }).map((a) => a.label)).toContain('Sell');
     expect(staffAreas(admin, { sells: false }).map((a) => a.label)).not.toContain('Sell');

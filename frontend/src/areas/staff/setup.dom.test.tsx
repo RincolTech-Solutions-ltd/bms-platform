@@ -459,6 +459,14 @@ describe('Your data (issue #1241, ADR-188)', () => {
     expect(within(section).getByText('Download all my data')).toBeTruthy();
   });
 
+  it('opens alone, with no settings read, for a holder of core.data_export.run who may not read the settings', async () => {
+    show({ permissions: ['core.data_export.run'] });
+    const heading = await screen.findByRole('heading', { name: 'Your data', level: 2 });
+    expect((heading.closest('section') as HTMLElement).id).toBe('your-data');
+    expect(screen.queryByText('Could not load the settings.')).toBeNull();
+    expect(screen.queryByText('Loading')).toBeNull();
+  });
+
   it('is not there without core.data_export.run', async () => {
     show();
     await screen.findByRole('heading', { name: 'Business set-up' });

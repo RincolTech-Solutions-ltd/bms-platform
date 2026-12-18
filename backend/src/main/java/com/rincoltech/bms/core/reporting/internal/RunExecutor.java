@@ -155,7 +155,12 @@ class RunExecutor {
 
     /** What the query phase leaves behind. */
     private record Queried(
-            List<TableMeta> tables, List<String> notes, long rows, Instant snapshotAt, String currency) {}
+            List<TableMeta> tables,
+            List<String> notes,
+            long rows,
+            Instant snapshotAt,
+            String snapshotIds,
+            String currency) {}
 
     /** A rendered file waiting to be stored. */
     private record Rendered(Path file, String contentType, String extension, String docNumber) {}
@@ -211,7 +216,7 @@ class RunExecutor {
                 return;
             }
             Queried queried = query(run, def, spool, guard);
-            plain.executeWithoutResult(s -> store.recordSnapshot(runId, queried.snapshotAt(), clock.now()));
+            plain.executeWithoutResult(s -> store.recordSnapshot(runId, queried.snapshotAt(), queried.snapshotIds(), clock.now()));
             Rendered rendered = render(run, def, spool, queried, guard);
             guard.checkpoint();
             finish(run, def, queried, rendered);
@@ -264,17 +269,20 @@ class RunExecutor {
             // transaction only. A margin keeps the server's limits behind the run's own deadline, so a run that is
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
-            jdbc.sql(
-                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true)")
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees (ADR-188):
+            // the data export check treats any audit row outside it as a change the file misses.
+            String snapshotIds = jdbc.sql(
+                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true),"
+                                    + " pg_current_snapshot()::text AS ids")
                     .params(
                             remaining.plusSeconds(1).toMillis() + "ms",
                             remaining.plusSeconds(30).toMillis() + "ms")
-                    .query((rs, n) -> 1)
+                    .query((rs, n) -> rs.getString("ids"))
                     .single();
             // The business clock, like every other timestamp of a run, so a test that pins the clock pins this too.
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
-            return queryInto(def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, currency);
+            return queryInto(def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, snapshotIds, currency);
         });
     }
 
@@ -288,11 +296,12 @@ class RunExecutor {
             long sizeCap,
             RunGuard guard,
             Instant snapshotAt,
+            String snapshotIds,
             String currency) {
         try (Spool.Writer out = spool.writer(rowCap, sizeCap, guard)) {
             def.query(prepared, out);
             List<TableMeta> tables = out.finish();
-            return new Queried(tables, out.notes(), out.rows(), snapshotAt, currency);
+            return new Queried(tables, out.notes(), out.rows(), snapshotAt, snapshotIds, currency);
         }
     }
 
@@ -314,12 +323,15 @@ class RunExecutor {
         TransactionTemplate read = pack.timeout() == null ? snapshotRead : snapshotRead(timeout(pack));
         List<PartQueried> queried = read.execute(status -> {
             Duration remaining = guard.remaining();
-            jdbc.sql(
-                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true)")
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees (ADR-188):
+            // the data export check treats any audit row outside it as a change the file misses.
+            String snapshotIds = jdbc.sql(
+                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true),"
+                                    + " pg_current_snapshot()::text AS ids")
                     .params(
                             remaining.plusSeconds(1).toMillis() + "ms",
                             remaining.plusSeconds(30).toMillis() + "ms")
-                    .query((rs, n) -> 1)
+                    .query((rs, n) -> rs.getString("ids"))
                     .single();
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
@@ -329,14 +341,24 @@ class RunExecutor {
                 out.add(new PartQueried(
                         part,
                         own,
-                        queryInto(part.def(), part.prepared(), own, rowCap, sizeCap, guard, snapshotAt, currency)));
+                        queryInto(
+                                part.def(),
+                                part.prepared(),
+                                own,
+                                rowCap,
+                                sizeCap,
+                                guard,
+                                snapshotAt,
+                                snapshotIds,
+                                currency)));
             }
             return out;
         });
         Instant snapshotAt = queried.getFirst().queried().snapshotAt();
+        String snapshotIds = queried.getFirst().queried().snapshotIds();
         String currency = queried.getFirst().queried().currency();
         long rows = queried.stream().mapToLong(q -> q.queried().rows()).sum();
-        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, clock.now()));
+        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, snapshotIds, clock.now()));
 
         Instant made = clock.now();
         List<String> notes = List.of(
