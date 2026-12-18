@@ -1,6 +1,6 @@
 import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkBigStepsHold, checkHoverHolds, checkScrollUpHolds } from './item-scroll-checks';
+import { checkBigStepsHold, checkHoverHolds, checkKeysAndTypingMove, checkScrollUpHolds } from './item-scroll-checks';
 import { openLayout } from './open';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
@@ -299,6 +299,12 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, every n
   it('does not move the list for a row the pointer rests on', async () => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
     await checkHoverHolds(page);
+    await page.close();
+  });
+
+  it('still brings an arrow key highlight into view, and typing starts the list at its top (review of #1237)', async () => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+    await checkKeysAndTypingMove(page);
     await page.close();
   });
 });
