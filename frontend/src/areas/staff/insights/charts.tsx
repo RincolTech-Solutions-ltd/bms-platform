@@ -122,8 +122,10 @@ function ReadOut({ x, plotTop, plotBottom, width, lines }: {
   const boxWidth = Math.min(220, width - 16);
   const boxHeight = 10 + lines.length * 18;
   const left = x + 12 + boxWidth > width ? Math.max(4, x - 12 - boxWidth) : x + 12;
+  // Never catches a pointer: the crosshair is drawn at the middle of the column under the finger, so on a ColumnChart with
+  // `onPick` a press would draw it there and the release would land on it, and the tap would pick nothing (issue #1256).
   return (
-    <g className="iv-readout" aria-hidden="true">
+    <g className="iv-readout" aria-hidden="true" pointerEvents="none">
       <line className="iv-crosshair" x1={x} x2={x} y1={plotTop} y2={plotBottom} />
       <rect className="iv-readout-box" x={left} y={plotTop} width={boxWidth} height={boxHeight} rx={6} />
       {lines.map((l, i) => (

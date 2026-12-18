@@ -191,6 +191,20 @@ describe('Made so far: the drill (FR-INS-13)', () => {
     await vi.waitFor(() => expect(periods).toHaveBeenCalledWith('month', { from: '2025-01-01', to: '2025-12-31' }, undefined, expect.anything()));
   });
 
+  it('keeps the read-out a press draws from catching the tap, so the bar still opens its months', async () => {
+    shell();
+    await screen.findByRole('list', { name: 'Each year' });
+    const bar = screen.getByTestId('bar-1');
+    // The press reads the column out: its crosshair stands where the finger is, so it must let the release through to the bar.
+    fireEvent.pointerDown(bar);
+    const readout = document.querySelector('.iv-readout');
+    expect(readout).not.toBeNull();
+    expect(readout?.getAttribute('pointer-events')).toBe('none');
+    fireEvent.click(bar);
+    await vi.waitFor(() => expect(periods).toHaveBeenCalledWith('month', { from: '2026-01-01', to: '2026-12-31' }, undefined, expect.anything()));
+    expect(await screen.findByRole('list', { name: 'Each month' })).toBeTruthy();
+  });
+
   it('switches every row and bar between Gross and Net, a loss said in words', async () => {
     window.history.replaceState(null, '', '/staff/lending/performance?drill=' + encodeURIComponent(JSON.stringify([['year:2026', '2026']])));
     shell();

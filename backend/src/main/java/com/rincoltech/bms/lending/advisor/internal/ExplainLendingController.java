@@ -28,29 +28,30 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "lending-performance")
 class ExplainLendingController {
 
-    private final ExplainLendingService service;
+  private final ExplainLendingService service;
 
-    ExplainLendingController(ExplainLendingService service) {
-        this.service = service;
-    }
+  ExplainLendingController(ExplainLendingService service) {
+    this.service = service;
+  }
 
-    @Schema(name = "LendingExplainRequest")
-    record ExplainRequest(
-            @NotNull LocalDate from,
-            @NotNull LocalDate to,
+  @Schema(name = "LendingExplainRequest")
+  record ExplainRequest(
+      @NotNull LocalDate from,
+      @NotNull LocalDate to,
 
-            @Schema(description = "Narrows to these branches, within those the person may see")
-            List<UUID> branchId) {}
+      @Schema(description = "Narrows to these branches, within those the person may see")
+      List<UUID> branchId) {}
 
-    @PostMapping(path = "/explain", consumes = MediaType.APPLICATION_JSON_VALUE)
-    @RequiresPermission("lending.reports.portfolio")
-    @Operation(
-            summary = "Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures;"
-                    + " the fixed wording when the AI assistant is off",
-            operationId = "explainLendingPeriod")
-    ResponseEntity<Explanation> explain(@Valid @RequestBody ExplainRequest request) {
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(service.explain(request.from(), request.to(), request.branchId()));
-    }
+  @PostMapping(path = "/explain", consumes = MediaType.APPLICATION_JSON_VALUE)
+  @RequiresPermission("lending.reports.portfolio")
+  @Operation(
+      summary =
+          "Explain this: 3 to 5 plain sentences on a period against the one before, from computed"
+              + " figures; the fixed wording when the AI assistant is off",
+      operationId = "explainLendingPeriod")
+  ResponseEntity<Explanation> explain(@Valid @RequestBody ExplainRequest request) {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .body(service.explain(request.from(), request.to(), request.branchId()));
+  }
 }
