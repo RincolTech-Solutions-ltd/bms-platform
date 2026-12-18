@@ -113,6 +113,27 @@ class RetailDataExportPlanIT extends IntegrationTest {
                         Map.entry("Test Branch Two (6), Head Office (4)", 2 * PURCHASES / 10));
     }
 
+    // JUSTIFICATION-A3: item 10 of the review of #1250; the import ref read is built into the SQL text.
+    /**
+     * The import record read of the data export takes only plain kind names, and at least one, since each is written into
+     * the SQL and an unfiltered read aggregates the whole of {@code retail_import_refs} (review of #1250, items 7 and 10).
+     */
+    @Test
+    void theImportRecordReadTakesOnlyPlainKindNamesAndAtLeastOne() {
+        assertThat(RetailDataExport.importedBy("retail.sale", "retail.advance_repayment"))
+                .contains("target_type IN ('retail.sale', 'retail.advance_repayment')");
+        for (String[] bad : List.of(
+                new String[] {},
+                new String[] {"retail.sale') OR ('1' = '1"},
+                new String[] {"Retail.Sale"},
+                new String[] {"sale"},
+                new String[] {(String) null})) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> RetailDataExport.importedBy(bad))
+                    .as(java.util.Arrays.toString(bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     /** Every node of the plan, at any depth. */
     static void nodes(JsonNode node, List<JsonNode> found) {
         if (node.has("Node Type")) {

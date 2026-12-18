@@ -621,7 +621,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the copy downloaded after sign-in), and emails it through the outbox (attached up to
   `bms.data-export.attach-max-bytes`, else a link) via the `EmailAttachments` port of `core.notifications`; a failed week keeps
   the outbox's own code, an address the `EmailRefusals` port refuses ends the week at once, and the card shows `last_weekly`
-  (ADR-187, migration `V175`); the integration tests
+  (ADR-187, migration `V175`). The forensic audit fixes (issue #1246, ADR-191, migration `V178`, FR-RPT-14 and FR-RPT-15):
+  who did each row from the import record when not a user, voids on every sheet, no made-up midnight, the Staff sheet in the
+  core, the Stock movements, Own use and damaged, Transfers, Returns, supplier, Stocktakes and Price lists sheets, and cost and
+  profit only for `retail.profit.read` in every branch (`DataExportSheets` `costs`) and in the weekly copy only when the Owner
+  ticks `weekly_costs`; `DataExportAuditIT` reconciles them; the integration tests
   switch it off (`bms.data-export.weekly-enabled=false`) and call `DataExportWeekly.tick`. The card is in Business set-up.
 - **Built (client extras C1, issue #220, ADR-037):** migration `V51` (`ai_calls`, `ai_platform_usage`); `core.ai`, the
   language model gateway: nothing is sent unless `BMS_AI_PROVIDER=openai_compatible` with a base URL, key and model, the tenant
@@ -704,6 +708,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   has the same rule, and `created_by`/`voided_by` on its rows are null for a caller without profit read, unless it is their own id); a group that opens onto groups also offers
   "Show the sales"; the tours `retail-sales` (version 5), `admin-welcome`
   (version 7), `page-sales` and `page-credit-sales` (version 2) have a Group by step.
+- **Built (imported sellers and the margin of All sales, issue #1252, ADR-190, FR-RET-132):** no migration, no route or field.
+  Every report that groups or labels sales by seller takes the seller from `retail.stock.ImportedSellers` (`join`, `key`, `name`
+  for a grouped query, `matches` for the `seller_id` filter): the user, else for an imported sale its
+  `retail_import_refs.source_user` under the key `md5('import-seller:' || name)::uuid`, else `created_by`, read Unknown. Used by
+  `SalesSummaryRepository` (the salesperson level), `SalesRepository.appendFilters` (`seller_id` of the list, the summary and its
+  Paid by payments) and `SalesAnalysisRepository` (By seller, the dashboard's top salesperson, the AI brief's own seller, the
+  evening report's sellers; `NET_LINES` carries `origin_id` so a return belongs to its sale's seller). No user is made for an old
+  seller. The data export's Sold by (#1246) can move onto the same fragment. In the Profit view of All sales each row says its
+  margin ("28% of sales", a hyphen with no sales), a neutral labelled meter, "best margin" and "lowest" tags and a Sort (profit
+  or margin, address parameter `sort`) at every level, the periods and Paid by keeping their own order under profit; one helper, `sales-margin-state.ts`, works the margin out from the row's
+  `total_minor` and `profit_minor`. Tests: `RetailImportedSellersIT`, `sales-margin-state.test.ts`, `sales-margin.dom.test.tsx`;
+  help article `read-all-sales`. Follow-ups: the index on `retail_import_refs` by sale (#1262) and carrying `source_user` into
+  `import_refs` before the old table goes (#1263).
 - **Built (retail sale actions, issues #326, #327 and #330, frontend only):** no migration, permission or route. An opened sale and the Credit sales and All sales lists take **Record payment** and **Mark as fully paid** on a live credit sale that still owes (`POST /retail/sales/{id}/payments` with an `Idempotency-Key` kept by `usePersistedDraft`; amount defaults to the balance, cash, mobile money or bank, a date from the sale to today; shown to a holder of `retail.sale.create` at the sale's branch; an imported sale shows a note instead, which only the screen enforces for now; the payments route does not check `historical`), and an opened completed sale takes **Void this sale** (`POST /retail/sales/{id}/void`, a reason of five characters, a plain warning that stock goes back and reports drop it; shown to a holder of `retail.sale.void` at the branch; the sale then reads Voided with its reason). The forms are in `sale-actions.tsx` and their rules in `sale-actions-state.ts`; the home cards, stock list and stock value say Price and Cost, cost first. Notes: `docs/specs/retail-ui-notes.md` (Sale actions).
 - **Built (credit sale recognition, issue #340, ADR-043):** slice 1, no migration. The tenant setting `credit_sale_recognition` in the group `retail.capabilities` (`on_sale`, the default and today's behaviour, or `on_payment`, the owner's rule), changed with `PUT /retail/settings/capabilities` and shown in Retail settings in plain words. The switch is one way and counts from the next business day (`credit_recognition_effective_from`, one stored date): it can be cancelled until that day, then the route refuses to switch it off (422 `credit_rule_cannot_be_switched_off`) and the operator reverts it by SQL (runbook); a credit sale is counted the way the rule stands on the later of its date and the day it was entered, a payment counts on the day it was entered and at the branch that took it (a return credited to the balance is spread over the branches that took the money), and a payment on a sale counted when the buyer pays is dated today (`counted_when_paid` on the sale). Under `on_payment` a credit sale is Sold and On credit, and counts as Received and as profit only as the buyer pays, a part payment giving part of the profit by the sale's margin (`ProfitFigures`, `CreditRecognition`): the daily profit report, the home cards and the cash book's daily savings (half of the received profit per shop per day) read the same figures; stock and the ledger are unchanged; imported credit sales stay outside the rule. `/retail/sales/summary` is not changed here (issue #341). Slice 2 adds the write-off of a buyer who never pays: migration `V64` (it sets `lock_timeout` to five seconds), `retail_sale_writeoffs`, the chart account 5140 `bad_debt_loss`, `POST /retail/sales/{id}/write-off` (its own permission `retail.credit.write_off`, administrators only; the maker-checker action `retail_sale_write_off` above the tenant's threshold), the sale's `write_off`, the loss in the daily profit report on its date, and a Write off form on the opened sale. An invoice issued after a write-off says what was paid and what was written off, never "Paid in full" (issue #354, no migration; `RetailDocumentsIT`, `retail-documents-mock.test.ts`).
 - **Built (cash change on the sale form, issue #346):** PWA only, no migration, no API change, no permission. For a cash sale the form shows Amount received (whole shillings, numeric keyboard, quick buttons 1,000 to 50,000 and Exact) and Change to give in large figures; an amount below the total is refused in plain words (no part payment on a cash sale), mobile money, bank and credit hide it, and the change is display only: the sale is recorded at its total, the daily cash summary counts that total, nothing is sent or saved in the draft, and the receipt shows Received and Change given. New files `sale-change-state.ts` and `sale-change.tsx`, so a barcode scanner (#345) can edit `sale.tsx` freely; the tours `retail-sales` (version 6) and `admin-welcome` (version 9) have a Cash and change step (`docs/specs/retail-ui-notes.md`, `docs/sdd/07-api-design.md` section 7.11.20).
@@ -2467,6 +2484,13 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
+- ADR-191 The data export says who did it, marks voids, explains stock, and carries cost only for those who may see it
+  (Accepted, #1246, slice 1 of #1245, a #334 follow-up; amends ADR-074 decisions 3 and 6; migration V178): Sold by and Recorded
+  by fall back to `retail_import_refs.source_user`; Restocks gain Status, Voided on and Void reason; an imported midnight is a
+  blank time; Stock movements (they add up to each balance), Own use and damaged, Transfers, Returns, supplier bills, payments
+  and credits, Stocktakes, Price lists and Staff (no contacts) are exported; cost and profit columns only for a requester with
+  `retail.profit.read` in every branch (`DataExportSection.costPermission`, the run's scope `costs`, `stillAllowed`), and in
+  the weekly copy only when the Owner ticks `data_export_settings.weekly_costs` (off by default; decided and reversible)
 - ADR-188 Download all my data is one button, says when it is ready, and reuses an up-to-date file (Accepted, #1241, slice A
   of #1240; amends ADR-074; FR-RPT-12, FR-RPT-13, FR-HLP-23; migration V181): the section Your data of Business set-up
   (`#your-data`), in the menu and on More for holders of `core.data_export.run`, linked from Reports, found by search; one
@@ -2494,6 +2518,12 @@ Accepted (this list is the ADR index):
   offered, else links; Ask us only when nothing fits; each miss a `help_gaps` row with only the app's own words (`_` for any
   other), the UTC day, no hash and no person; the operator's Questions with no answer (`/platform/help-gaps`, `help_gaps_top`,
   refused while a business is bound, no business named); a ? after How do I? on each screen opens Ask about that screen
+- ADR-190 Imported sellers show their source name in every report; margin shown with every profit (Accepted, #1252, owner ask;
+  FR-RET-132; no migration): every report that groups or labels sales by seller reads `retail.stock.ImportedSellers` (the user,
+  else the import record's `source_user` under a key made from the name, else Unknown), tenant bound, no user made for an old
+  seller; the `seller_id` filter follows the same rule, so a drill-down finds exactly that name's sales; in the Profit view of
+  All sales every row at every level says its margin as a whole percent of its sales with a neutral labelled meter, the best and
+  lowest tagged in words, a Sort by profit or margin, and a hyphen where it has no sales
 - ADR-198 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
   slice #1254, FR-RET-131): a card per shop and one together, Made so far (period, today, a day over 30 days) before If you sell
   today's stock (at cost, at price, expected profit and % over cost); every shop for someone whose `retail.profit.read` covers every

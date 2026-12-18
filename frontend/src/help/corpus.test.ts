@@ -58,6 +58,8 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   'how-much-is-my-stock-worth',
   // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
   'see-my-profit-by-year-month-and-day',
+  // All sales, with the margin of the Profit view and imported sellers by name (issue #1252), is text first.
+  'read-all-sales',
   // Download all my data (issue #1241) comes with its how-to video first.
   'download-my-data',
   // Loans to watch (issue #1154) ships as text first, like the evening report.

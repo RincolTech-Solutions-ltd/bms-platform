@@ -260,11 +260,13 @@ class DataExportIT extends LendingBookSupport {
                         "Branch",
                         "Payment",
                         "Buyer",
+                        "Buyer contact",
                         "Total (UGX)",
                         "Paid (UGX)",
                         "Due date",
                         "Status",
                         "Sold by",
+                        "Voided on",
                         "Void reason");
         assertThat(sales.cell("A2").value()).isEqualTo(OCT_8);
         assertThat(sales.text("B2")).isEqualTo("01:30");
@@ -279,9 +281,11 @@ class DataExportIT extends LendingBookSupport {
                 .asString()
                 .doesNotContain("<f>");
         // Money: UGX 5,000 is the number 5000, a numeric cell, not text and not 500000.
-        assertThat(sales.cell("G2").value()).isEqualTo("5000");
-        assertThat(sales.cell("G2").t()).isEmpty();
-        assertThat(sales.cell("H2").value()).isEqualTo("0");
+        assertThat(sales.cell("H2").value()).isEqualTo("5000");
+        assertThat(sales.cell("H2").t()).isEmpty();
+        assertThat(sales.cell("I2").value()).isEqualTo("0");
+        // Cost and profit are only for someone who sees buying prices (ADR-191): this caller does not.
+        assertThat(header(sales)).doesNotContain("Cost (UGX)", "Profit (UGX)");
 
         Sheet lines = x.sheet("Sale lines");
         assertThat(header(lines))
@@ -295,9 +299,17 @@ class DataExportIT extends LendingBookSupport {
         assertThat(products.text("B2")).isEqualTo("Test Product DX1");
 
         Sheet stock = x.sheet("Stock balances");
-        assertThat(header(stock)).containsExactly("Branch", "Product code", "Product", "Quantity", "Kept for orders");
+        assertThat(header(stock))
+                .containsExactly(
+                        "Branch",
+                        "Product code",
+                        "Product",
+                        "Category",
+                        "Quantity",
+                        "Kept for orders",
+                        "Reorder level");
         assertThat(stock.text("B2")).isEqualTo("DX1");
-        assertThat(stock.cell("D2").value()).as("12 counted, 2 restocked").isEqualTo("14");
+        assertThat(stock.cell("E2").value()).as("12 counted, 2 restocked").isEqualTo("14");
 
         assertThat(header(x.sheet("Credit buyers")))
                 .containsExactly(
@@ -314,7 +326,7 @@ class DataExportIT extends LendingBookSupport {
                 .isEqualTo("Head Office");
         assertThat(header(x.sheet("Cash book"))).startsWith("Date", "Time");
         assertThat(header(x.sheet("Branches")))
-                .containsExactly("Code", "Name", "Location", "Head office", "Status", "Opened on");
+                .containsExactly("Code", "Name", "Location", "Head office", "Status", "Added to BMS on");
     }
 
     @Test

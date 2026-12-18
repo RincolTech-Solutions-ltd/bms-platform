@@ -105,6 +105,15 @@ public interface ReportDefinition {
     }
 
     /**
+     * The part of a run's frozen scope that makes two requests with equal parameters different files, so an open run is
+     * reused only for a request made under the same access (the data export's cost and profit columns, ADR-191). Empty
+     * (the default) keeps the dedupe key to the report, format, date and parameters.
+     */
+    default Map<String, Object> dedupeScope(Prepared run) {
+        return Map.of();
+    }
+
+    /**
      * True when the PDF prints a missing figure as a blank cell rather than a dash (ADR-038 amendment for #225), for a
      * printed register where an empty cell is ordinary (an item never valued). False (the default) keeps the dash.
      */
