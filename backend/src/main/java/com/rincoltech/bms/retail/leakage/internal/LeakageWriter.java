@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -37,7 +38,8 @@ import tools.jackson.databind.ObjectMapper;
  * #CALLS_PER_DAY} calls a day. The fixed instructions go first, as the system message, and only the findings last, so a
  * provider's prompt cache serves the prefix (D111). What is sent is the rules' own sentences worded with codes: a shop is
  * {@code Shop 1}, a person {@code Seller A}, mapped back to the names here; categories, items and figures as they are;
- * never a name of a person, a phone number or a customer. Every line is checked before it is shown: it names one of the
+ * never the name of a seller or a customer we hold, or a phone number (an item or category name goes as the business
+ * typed it, so a name typed into one is sent). Every line is checked before it is shown: it names one of the
  * findings, every number in it is a number of that finding (a code's digits are not numbers), every shop or seller code
  * in it, in any case or spacing, is exactly a code of that finding, and it holds no dash and no word of blame; a line
  * that fails is replaced by the rules' own sentence. An answer is kept per business by the hash of exactly what was
@@ -87,13 +89,29 @@ class LeakageWriter {
      * source in the same order, so "a loss of" is never dropped, "down" never becomes "up" and two directions are never
      * swapped; a line worded another way falls back to the fixed sentence.
      */
+    private static final String LOSS_WORDS = "loss|losses|lost|losing|deficit|negative";
+
+    private static final String UP_WORDS =
+            "up|rose|risen|rise|rising|rises|higher|increase|increased|increases|increasing"
+                    + "|grew|grown|growth|above|more|gain|gained|over";
+    private static final String DOWN_WORDS = "down|fell|fallen|fall|falls|falling|lower|decrease|decreased|decreases"
+            + "|decreasing|drop|dropped|drops|less|below|under|fewer|reduced|shrank";
+
     private static final Pattern DIRECTION = Pattern.compile(
-            "\\b(?:(?<loss>loss|losses|lost|losing|deficit|negative)"
-                    + "|(?<up>up|rose|risen|rise|rising|rises|higher|increase|increased|increases|increasing|grew|grown"
-                    + "|growth|above|more|gain|gained|over)"
-                    + "|(?<down>down|fell|fallen|fall|falls|falling|lower|decrease|decreased|decreases|decreasing|drop"
-                    + "|dropped|drops|less|below|under|fewer|reduced|shrank))\\b",
+            "\\b(?:(?<loss>" + LOSS_WORDS + ")|(?<up>" + UP_WORDS + ")|(?<down>" + DOWN_WORDS + "))\\b",
             Pattern.CASE_INSENSITIVE);
+
+    /**
+     * A negation within two words before a direction word ("not a loss", "never fell", "isn't down"): it turns the
+     * direction round while keeping the word, so the line is refused.
+     */
+    private static final Pattern NEGATED = Pattern.compile(
+            "\\b(?:not|no|never|\\w+n't|\\w+n\u2019t)\\b(?:\\W+\\w+){0,2}?\\W+(?:" + LOSS_WORDS + "|" + UP_WORDS + "|"
+                    + DOWN_WORDS + ")\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** An ASCII hyphen standing alone between spaces (or at an end) is a dash, which a line may not hold. */
+    private static final Pattern SPACED_HYPHEN = Pattern.compile("(?:^|\\s)-(?:\\s|$)");
 
     /** A shop or seller code as {@link Codes} writes it: {@code Shop 1}, {@code Seller A}, {@code Seller A1}. */
     private static final Pattern CODE = Pattern.compile("\\b(?:Shop \\d+|Seller [A-Z]\\d*)\\b");
@@ -243,7 +261,15 @@ class LeakageWriter {
             CompletableFuture<T> mine = new CompletableFuture<>();
             CompletableFuture<T> theirs = running.putIfAbsent(key, mine);
             if (theirs != null) {
-                return theirs.join();
+                try {
+                    return theirs.join();
+                } catch (CompletionException e) {
+                    // The waiter sees the first asker's own error, not the future's wrapper.
+                    if (e.getCause() instanceof RuntimeException cause) {
+                        throw cause;
+                    }
+                    throw e;
+                }
             }
             try {
                 T answer = call.get();
@@ -307,15 +333,18 @@ class LeakageWriter {
     }
 
     /**
-     * A line passes when it is short, holds no dash, minus sign or word of blame, carries its finding's directions (a
-     * loss, up, down) in the same order, every number in it is in its finding, and every shop or seller code in it is a
-     * code of its finding, so a swapped code never puts a finding on another shop or person.
+     * A line passes when it is short, holds no dash (a spaced hyphen counts), minus sign, negated direction or word of
+     * blame, carries its finding's directions (a loss, up, down) in the same order, its numbers are its finding's in the
+     * same order, and every shop or seller code in it is a code of its finding, so a swapped code never puts a finding on
+     * another shop or person.
      */
     static boolean passes(String line, String finding) {
         if (line.isEmpty()
                 || line.length() > 400
                 || DASH.matcher(line).find()
                 || SIGN.matcher(line).find()
+                || SPACED_HYPHEN.matcher(line).find()
+                || NEGATED.matcher(line).find()
                 || BLAME.matcher(line).find()
                 || !directions(line).equals(directions(finding))) {
             return false;
@@ -331,19 +360,31 @@ class LeakageWriter {
                 return false;
             }
         }
-        // A code's digits are not figures: Shop 1 never lets an invented "1 customer" through.
-        Set<String> allowed = new HashSet<>();
-        Matcher f = NUMBER.matcher(NEAR_CODE.matcher(finding).replaceAll(" "));
-        while (f.find()) {
-            allowed.add(plain(f.group()));
-        }
-        Matcher m = NUMBER.matcher(NEAR_CODE.matcher(line).replaceAll(" "));
-        while (m.find()) {
-            if (!allowed.contains(plain(m.group()))) {
+        // A code's digits are not figures: Shop 1 never lets an invented "1 customer" through. The line's numbers must
+        // be
+        // its finding's in the same order, so two amounts or two periods are never swapped.
+        List<String> allowed = numbers(finding);
+        int next = 0;
+        for (String n : numbers(line)) {
+            while (next < allowed.size() && !allowed.get(next).equals(n)) {
+                next++;
+            }
+            if (next == allowed.size()) {
                 return false;
             }
+            next++;
         }
         return true;
+    }
+
+    /** The numbers of a text in order, with the digits of shop and seller codes left out. */
+    private static List<String> numbers(String text) {
+        List<String> out = new ArrayList<>();
+        Matcher m = NUMBER.matcher(NEAR_CODE.matcher(text).replaceAll(" "));
+        while (m.find()) {
+            out.add(plain(m.group()));
+        }
+        return out;
     }
 
     /** The directions of a text in order, a run of the same one counted once: {@code [loss, down]}. */

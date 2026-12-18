@@ -66,7 +66,10 @@ class LeakageIT extends IntegrationTest {
     static final TestDatabase.Fixture LEAKY = TestDatabase.tenant("leak-a", false, true);
     static final TestDatabase.Fixture NORMAL = TestDatabase.tenant("leak-b", false, true);
 
-    static final String PROFIT = "retail.profit.read,retail.stock.read,retail.sale.read";
+    static final String PROFIT = "retail.profit.read,retail.stock.read,retail.sale.read,retail.sale.all_sellers";
+
+    /** A profit reader who sees only their own sales (ADR-055): no retail.sale.all_sellers. */
+    static final String OWN_FIGURES = "retail.profit.read,retail.stock.read,retail.sale.read";
 
     /** Fabricated people: a name each test looks for in what is sent and what is shown. */
     static final String SELLER_ONE = "Zawadi Testseller";
@@ -74,7 +77,8 @@ class LeakageIT extends IntegrationTest {
     static final String SELLER_TWO = "Okello Testseller";
     static final String SELLER_THREE = "Nakato Testseller";
     static final String CUSTOMER = "Kasozi Testbuyer";
-    static final String PHONE = "+256700000123";
+    /** Fabricated, in the all-zero test range the repo uses for phones (+2567000000NN). */
+    static final String PHONE = "+256700000000";
 
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
@@ -288,6 +292,24 @@ class LeakageIT extends IntegrationTest {
         one.get("findings")
                 .forEach(f -> assertThat(f.get("branch_id").asString())
                         .isEqualTo(LEAKY.secondBranch().toString()));
+    }
+
+    @Test
+    void b01b_aCallerWhoSeesOnlyTheirOwnFiguresGetsNoSellerFinding() {
+        // Review of a7e10b5, should-fix 3 (ADR-055): profit read without retail.sale.all_sellers names no colleague.
+        assertThat(leaky.get("findings").toString()).contains("seller");
+        JsonNode own = get(LEAKY, "", OWN_FIGURES, "*").getBody();
+        assertThat(own.get("findings")).isNotEmpty();
+        own.get("findings").forEach(f -> assertThat(f.get("area").asString()).isNotEqualTo("sellers"));
+        assertThat(own.toString())
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(SELLER_TWO)
+                .doesNotContain(SELLER_THREE);
+        JsonNode said = get(LEAKY, "/write-up", OWN_FIGURES, "*").getBody();
+        assertThat(said.toString())
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(SELLER_TWO)
+                .doesNotContain(SELLER_THREE);
     }
 
     @Test
@@ -571,9 +593,12 @@ class LeakageIT extends IntegrationTest {
         assertThat(get(LEAKY, backwards, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         String tooLong = "/explain-profit?from=" + today.minusDays(400) + "&to=" + today;
         assertThat(get(LEAKY, tooLong, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        // A period that ends after today would set real days against empty ones.
+        // A period that ends after today (a phone ahead of the business clock near midnight) is read to today, so real
+        // days are never set against empty ones and the card does not fail.
         String future = "/explain-profit?from=" + today.minusDays(27) + "&to=" + today.plusDays(1);
-        assertThat(get(LEAKY, future, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> ahead = get(LEAKY, future, PROFIT, "*");
+        assertThat(ahead.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(ahead.getBody().get("to").asString()).isEqualTo(today.toString());
     }
 
     @Test

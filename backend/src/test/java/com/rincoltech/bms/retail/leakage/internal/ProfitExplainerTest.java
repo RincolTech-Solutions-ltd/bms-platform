@@ -107,12 +107,13 @@ class ProfitExplainerTest {
                 List.of("Profit from sales was UGX 600,000, against UGX 500,000: up 20%.", "Sales were UGX 2,000,000.");
         Map<Integer, String> kept = LeakageWriter.checked(
                 MAPPER,
-                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit rose 20% to UGX 600,000.\"},"
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 600,000 against UGX 500,000, up 20%.\"},"
                         + " {\"fact\": 2, \"text\": \"Sales were UGX 2,500,000.\"},"
                         + " {\"fact\": 1, \"text\": \"A second try for fact one.\"}]}",
                 "fact",
                 sources);
-        assertThat(kept).containsExactly(Map.entry(0, "Profit rose 20% to UGX 600,000."));
+        // The numbers keep their fact's order (review of a7e10b5, must-fix A), so the line says them in that order.
+        assertThat(kept).containsExactly(Map.entry(0, "Profit was UGX 600,000 against UGX 500,000, up 20%."));
         assertThat(LeakageWriter.checked(MAPPER, "not json", "fact", sources)).isNull();
         assertThat(LeakageWriter.checked(MAPPER, "{\"lines\": []}", "fact", sources))
                 .isNull();
@@ -138,6 +139,43 @@ class ProfitExplainerTest {
                 .isFalse();
         assertThat(LeakageWriter.passes(
                         "Profit from sales was a loss of UGX 50,000 against UGX 450,000, down 111%.", fact))
+                .isTrue();
+    }
+
+    @Test
+    void swappedFiguresANegatedLossOrAMinusSignAloneFailTheLine() {
+        // Review of a7e10b5, must-fix A: the review's three examples, and a line whose only fault is the sign.
+        String profit =
+                "Profit from sales was UGX 600,000 from 1 Dec 2026 to 18 Dec 2026, against UGX 500,000 from 13 Nov"
+                        + " 2026 to 30 Nov 2026: up 20%.";
+        assertThat(LeakageWriter.passes(
+                        "Profit was UGX 600,000 this period against UGX 500,000 before, up 20%.", profit))
+                .isTrue();
+        assertThat(LeakageWriter.passes(
+                        "Profit was UGX 500,000 this period against UGX 600,000 before, up 20%.", profit))
+                .as("the periods swapped")
+                .isFalse();
+        String transport = "Shop 1: Transport expenses were UGX 300,000 in the last 4 weeks, 50% above the usual UGX"
+                + " 200,000, while sales fell 10%.";
+        assertThat(LeakageWriter.passes(
+                        "Transport expenses were UGX 200,000, 50% above the usual UGX 300,000, while sales fell 10%.",
+                        transport))
+                .as("the amounts swapped")
+                .isFalse();
+        String loss = "Profit from sales was a loss of UGX 50,000, against UGX 450,000: down 111%.";
+        assertThat(LeakageWriter.passes("Profit was UGX 50,000, not a loss, down 111%.", loss))
+                .as("a loss negated")
+                .isFalse();
+        assertThat(LeakageWriter.passes(
+                        "Profit was a loss of UGX 50,000 against UGX 450,000 and never went down 111%.", loss))
+                .as("never before a direction")
+                .isFalse();
+        assertThat(LeakageWriter.passes(
+                        "Profit from sales was a loss of UGX -50,000 against UGX 450,000, down 111%.", loss))
+                .as("only the sign is wrong")
+                .isFalse();
+        assertThat(LeakageWriter.passes(
+                        "Profit from sales was a loss of UGX 50,000 against UGX 450,000, down 111%.", loss))
                 .isTrue();
     }
 

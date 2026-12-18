@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.PricesToCheck;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Finding;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Line;
@@ -38,6 +39,9 @@ class LeakageService {
 
     static final String PROFIT_READ = "retail.profit.read";
 
+    /** ADR-055: only a holder of this in every shop covered may read colleagues' figures. */
+    static final String ALL_SELLERS = "retail.sale.all_sellers";
+
     /** At most this many findings are listed; the rest are smaller than every one shown. */
     static final int MAX_FINDINGS = 20;
 
@@ -59,16 +63,28 @@ class LeakageService {
     /** The findings worded for the owner, with everything a write-up needs to word them again with codes. */
     record Computed(Report report, List<Draft> drafts, Map<UUID, String> shops, Map<UUID, String> sellers) {}
 
-    /** For a request: the caller's own scope of {@code retail.profit.read} (ADR-017). */
+    /**
+     * For a request: the caller's own scope of {@code retail.profit.read} (ADR-017). A caller who sees only their own
+     * figures (no {@code retail.sale.all_sellers} in every shop covered, ADR-055) gets no seller finding, so a colleague is
+     * never named next to a discount, a late void or a short day.
+     */
     @Transactional(readOnly = true)
     Computed forCaller(List<UUID> branchIds) {
-        List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
-        return compute(filter);
+        Principal p = CurrentPrincipal.require();
+        List<UUID> filter = p.branchFilter(PROFIT_READ, branchIds);
+        return compute(filter, everySeller(p, filter));
+    }
+
+    /** Whether the caller may read every seller's figures in all the shops of {@code filter} (null: every shop). */
+    static boolean everySeller(Principal p, List<UUID> filter) {
+        return p.scopeOf(ALL_SELLERS)
+                .map(s -> s.all() || (filter != null && filter.stream().allMatch(s::covers)))
+                .orElse(false);
     }
 
     /** For the weekly note: the whole business, in the job's own transaction for the bound tenant. */
     Computed forBusiness() {
-        return compute(null);
+        return compute(null, true);
     }
 
     /** Explain this asks for at most this many days, both ends counted, as the analytics reports do. */
@@ -76,17 +92,15 @@ class LeakageService {
 
     /**
      * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
-     * month to today, never ending after today, so the period before is never set against days still to come), the
+     * month to today; a {@code to} after today is read as today, so the period before is never set against days still to come), the
      * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
      */
     @Transactional(readOnly = true)
     ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
         List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
-        if (to != null && to.isAfter(today)) {
-            throw ApiException.validation(List.of(new FieldProblem("to", "invalid", "to must be on or before today.")));
-        }
-        LocalDate end = to == null ? today : to;
+        // A phone whose date runs ahead of the business clock near midnight asks for tomorrow: read it as today.
+        LocalDate end = to == null || to.isAfter(today) ? today : to;
         LocalDate start = from == null ? end.withDayOfMonth(1) : from;
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= EXPLAIN_MAX_DAYS) {
             throw ApiException.validation(List.of(
@@ -115,7 +129,7 @@ class LeakageService {
                 mover);
     }
 
-    private Computed compute(List<UUID> filter) {
+    private Computed compute(List<UUID> filter, boolean sellers) {
         ZoneId zone = tenant.profile().timezone();
         LocalDate today = clock.today(zone);
         LocalDate recentFrom = today.minusDays(27);
@@ -157,6 +171,9 @@ class LeakageService {
                 repo.belowFloor(w),
                 gaps);
         List<Draft> drafts = LeakageRules.findings(in);
+        if (!sellers) {
+            drafts = drafts.stream().filter(d -> d.sellerId() == null).toList();
+        }
         if (drafts.size() > MAX_FINDINGS) {
             drafts = drafts.subList(0, MAX_FINDINGS);
         }

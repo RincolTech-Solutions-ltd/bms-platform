@@ -150,6 +150,16 @@ class LeakageWriterTest {
     }
 
     @Test
+    void aSpacedHyphenIsADash() {
+        // Review of a7e10b5, should-fix 4.
+        String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
+        assertThat(LeakageWriter.passes("Shop 1 - Seller A gave UGX 200,000 off on 10 lines.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Shop 1: Seller A gave UGX 200,000 off on 10 lines.", finding))
+                .isTrue();
+    }
+
+    @Test
     void theWordSellersIsNotACode() {
         // Review of 7c53f28, should-fix 4: the rules' own seller sentences say "the other sellers there".
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales; the other"
@@ -245,9 +255,10 @@ class LeakageWriterTest {
             codes.shop(shops[i]);
         }
         codes.seller(SELLER);
-        Map<UUID, String> shopNames = Map.of(shops[0], "Kireka", shops[9], "Ntinda");
+        Map<UUID, String> shopNames = Map.of(shops[0], "Test Shop North", shops[9], "Test Shop South");
         Names real = LeakageService.real(shopNames, Map.of(SELLER, "Test Person"));
-        assertThat(codes.back("Shop 10 and Shop 1; Seller A.", real)).isEqualTo("Ntinda and Kireka; Test Person.");
+        assertThat(codes.back("Shop 10 and Shop 1; Seller A.", real))
+                .isEqualTo("Test Shop South and Test Shop North; Test Person.");
     }
 
     @Test
@@ -301,5 +312,37 @@ class LeakageWriterTest {
             assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("the answer");
         }
         assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void aWaiterGetsTheFirstAskersOwnError() throws Exception {
+        LeakageWriter.Once<String> once = new LeakageWriter.Once<>();
+        CompletableFuture<Void> inCall = new CompletableFuture<>();
+        CompletableFuture<Void> fail = new CompletableFuture<>();
+        Supplier<String> call = () -> {
+            inCall.complete(null);
+            fail.join();
+            throw new IllegalStateException("provider down");
+        };
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> once.shared("t:e", call), pool);
+            inCall.get(5, TimeUnit.SECONDS);
+            CompletableFuture<Throwable> second = CompletableFuture.supplyAsync(
+                    () -> {
+                        try {
+                            once.shared("t:e", call);
+                            return null;
+                        } catch (RuntimeException e) {
+                            return e;
+                        }
+                    },
+                    pool);
+            Thread.sleep(100);
+            fail.complete(null);
+            assertThat(second.get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("provider down");
+            assertThat(first).failsWithin(5, TimeUnit.SECONDS);
+        }
     }
 }

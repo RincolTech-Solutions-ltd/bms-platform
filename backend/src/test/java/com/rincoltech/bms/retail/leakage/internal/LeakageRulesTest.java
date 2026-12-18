@@ -46,7 +46,7 @@ class LeakageRulesTest {
     static LeakageRules.Input input(List<SellerFigures> sellers) {
         return new LeakageRules.Input(
                 "UGX",
-                List.of(new ShopSales(SHOP, 600_000, 0, 20)),
+                List.of(new ShopSales(SHOP, 600_000, 0)),
                 List.of(),
                 List.of(),
                 List.of(),

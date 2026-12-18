@@ -39,8 +39,8 @@ function draw(who = owner) {
   );
 }
 
-const DISCOUNTS = 'Kireka: sales by Test Seller had UGX 200,000 off the usual prices on 10 lines in the last 4 weeks.';
-const TRANSPORT = 'Kireka: Transport expenses were UGX 300,000 in the last 4 weeks, 50% above the usual UGX 200,000.';
+const DISCOUNTS = 'Test Shop North: sales by Test Seller had UGX 200,000 off the usual prices on 10 lines in the last 4 weeks.';
+const TRANSPORT = 'Test Shop North: Transport expenses were UGX 300,000 in the last 4 weeks, 50% above the usual UGX 200,000.';
 const discounts: LeakageFinding = {
   kind: 'seller_discounts',
   area: 'sellers',
@@ -107,12 +107,12 @@ describe('the Where money is leaking card (issue #1152)', () => {
     vi.spyOn(retailLeakage, 'writeUp').mockResolvedValue({
       source: 'ai',
       lines: [
-        { text: 'Test Seller gave UGX 200,000 off the usual prices at Kireka.', link: '/staff/retail/controls', kind: 'seller_discounts' },
+        { text: 'Test Seller gave UGX 200,000 off the usual prices at Test Shop North.', link: '/staff/retail/controls', kind: 'seller_discounts' },
         { text: TRANSPORT, link: '/staff/retail/expenses-report', kind: 'expense_growth' },
       ],
     });
     draw();
-    expect(await screen.findByText('Test Seller gave UGX 200,000 off the usual prices at Kireka.')).toBeTruthy();
+    expect(await screen.findByText('Test Seller gave UGX 200,000 off the usual prices at Test Shop North.')).toBeTruthy();
     expect(screen.getByText(/Written by the AI assistant/)).toBeTruthy();
     // The full list below still carries the rules' own sentence.
     expect(screen.getByText(DISCOUNTS)).toBeTruthy();

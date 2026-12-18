@@ -58,14 +58,19 @@ call log every caller uses.
 3. **Plain words by the cheapest AI, checked, or the rules' own words.** The write-up asks the AI assistant through
    `AiGateway.complete` (purpose `leakage`, at most 12 calls a business a day, counted with the reservation). The fixed
    instructions are the system message, first, so a provider's prompt cache serves the prefix (D111); only the top three
-   sentences follow, worded with codes (`Shop 1`, `Seller A`), with item and category names and figures. The model answers
+   sentences follow, worded with codes (`Shop 1`, `Seller A`), with item and category names and figures. Item and category names are the business's own words and go as typed:
+   no name of a seller or a customer we hold is sent, but a person's name typed into an item or an expense category is (unlike
+   lending's FR-AIA-13, which codes the accounts a business named itself; coding these too is a follow-up if one is found).
+   A caller who sees only their own figures (no `retail.sale.all_sellers` in every shop covered, ADR-055) gets no seller
+   finding at all, so a colleague is never named to them. The model answers
    one JSON object naming each finding; a line is shown only when every number in it is a number of its finding (a code's
    digits do not count, so `Shop 1` never lets an invented "1 customer" through), every shop or seller code in it is
    exactly a code of its finding (so a swapped `Seller B` never puts a finding on another person, and a near code in
    another case or spacing such as `seller a` or `Shop1` fails rather than showing unmapped, while the plain word "sellers"
-   is not a code), it carries the same directions as its finding in the same order (a loss; up, rose, above, more; down,
+   is not a code), its numbers are its finding's in the same order (so two amounts or two periods are never swapped), it
+   carries the same directions as its finding in the same order, with no `not`, `no` or `never` before one, (a loss; up, rose, above, more; down,
    fell, below, less), so a loss never becomes a profit and "down" never becomes "up", it holds no minus sign on a figure
-   (`UGX -50,000`, `-10%`; a hyphen inside a word such as "T-shirts" is not one), and it holds no dash and no
+   (`UGX -50,000`, `-10%`; a hyphen inside a word such as "T-shirts" is not one, a hyphen between spaces is a dash), and it holds no dash and no
    word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our code in one pass over
    the line, so a real name that holds a code (a shop named "Shop 2 Annex") is never rewritten. Any other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off
    shows the rules' words with the reason (`unavailable`, `refused`, `daily_cap`, `off`). An answer is kept per business by
@@ -86,7 +91,7 @@ call log every caller uses.
    figures of the other shops; the owner chose those numbers as their own.
 
 5. **Explain this.** Under a period's profit, one tap asks `GET /retail/leakage/explain-profit` for the period (this month
-   to today by default, at most 366 days, never ending after today) against the period of the same length just before it. Our code reads the figures
+   to today by default, at most 366 days, a `to` after today read as today) against the period of the same length just before it. Our code reads the figures
    as Business evaluation counts profit (sales less the cost the items had when sold, imported history included), with the
    expenses, own use and damage, credit sold and collected on credit sales, and the category whose profit moved most, and
    writes at most five fixed sentences (`ProfitExplainer`): profit, sales and margin, expenses and what is left, cash against

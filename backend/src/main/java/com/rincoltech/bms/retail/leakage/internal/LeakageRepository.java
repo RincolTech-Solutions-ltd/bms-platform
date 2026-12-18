@@ -92,25 +92,21 @@ class LeakageRepository {
     // ------------------------------------------------------------------------------------------------------------
     // Sales of each shop: the measure every other figure is set against.
 
-    record ShopSales(UUID branchId, long recent, long base, int recentDays) {}
+    record ShopSales(UUID branchId, long recent, long base) {}
 
     List<ShopSales> shopSales(Window w) {
         return sql(
                         "SELECT s.branch_id,"
                                 + " coalesce(sum(s.total_minor) FILTER (WHERE s.sale_date >= :rf), 0) AS recent,"
-                                + " coalesce(sum(s.total_minor) FILTER (WHERE s.sale_date < :rf), 0) AS base,"
-                                + " count(DISTINCT s.sale_date) FILTER (WHERE s.sale_date >= :rf) AS days"
+                                + " coalesce(sum(s.total_minor) FILTER (WHERE s.sale_date < :rf), 0) AS base"
                                 + " FROM retail_sales s WHERE s.tenant_id = " + TENANT
                                 + " AND s.status = 'completed' AND NOT s.historical"
                                 + " AND s.sale_date >= :bf AND s.sale_date <= :to"
                                 + branch(w, "s.branch_id")
                                 + " GROUP BY s.branch_id",
                         w)
-                .query((rs, n) -> new ShopSales(
-                        rs.getObject("branch_id", UUID.class),
-                        rs.getLong("recent"),
-                        rs.getLong("base"),
-                        rs.getInt("days")))
+                .query((rs, n) ->
+                        new ShopSales(rs.getObject("branch_id", UUID.class), rs.getLong("recent"), rs.getLong("base")))
                 .list();
     }
 

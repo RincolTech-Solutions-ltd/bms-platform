@@ -121,7 +121,7 @@ final class LeakageRules {
         largeExpenses(in, m, out);
         smallExpenses(in, m, out);
         sellers(in, m, out);
-        cashShort(in, sales, m, out);
+        cashShort(in, m, out);
         usage(in, sales, m, out);
         countShorts(in, m, out);
         belowZero(in, m, out);
@@ -357,7 +357,7 @@ final class LeakageRules {
      * whether the seller made a sale that day. Fires when the seller's days were short at least three times and twice as
      * often as the shop's other banked days.
      */
-    private static void cashShort(Input in, Map<UUID, ShopSales> sales, Money m, List<Draft> out) {
+    private static void cashShort(Input in, Money m, List<Draft> out) {
         Map<UUID, Map<LocalDate, Long>> banked = new HashMap<>();
         in.bankedDays()
                 .forEach(d -> banked.computeIfAbsent(d.branchId(), k -> new HashMap<>())

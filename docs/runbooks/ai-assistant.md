@@ -264,8 +264,8 @@ SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, esti
 
 The same gate, switch and caps serve the plain words of the leakage card's top three findings (purpose `leakage`, at most 12
 calls a business a day) and of Explain this on Business evaluation (purpose `profit_explain`, at most 20, asked only when the
-owner taps Explain this). Only the sentences our code wrote are sent, with shops and sellers as codes; never a name of a person,
-a phone or a customer. With the assistant off, a cap used, a refusal or an answer whose numbers do not match, the screens show
+owner taps Explain this). Only the sentences our code wrote are sent, with shops and sellers as codes; never the name of a seller
+or a customer, or a phone. Item and category names go as the business typed them, so a person's name typed into one is sent. With the assistant off, a cap used, a refusal or an answer whose numbers do not match, the screens show
 the fixed sentences (`status` `off`, `daily_cap`, `refused` or `unavailable`); nothing fails. A leakage line that names a shop or
 seller code not in its own finding is replaced by the fixed sentence too. Answers are kept in memory by hash, as the coded lines
 only (real names are put back on every request), so a restart may pay once more for the same figures and a renamed shop or
