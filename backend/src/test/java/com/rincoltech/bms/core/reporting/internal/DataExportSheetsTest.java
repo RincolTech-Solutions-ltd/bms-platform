@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.core.reporting.DataExportSheets;
+import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
@@ -154,5 +155,72 @@ class DataExportSheetsTest {
                 .row(LocalDate.of(2026, 10, 8), "M0001", "+256700000001", "Test Member", "CM00000000TEST");
         assertThat(full.columns.get("members")).isEqualTo(members);
         assertThat(full.rows.get("members").get(0)).hasSize(4);
+    }
+
+    // JUSTIFICATION-A3: a new test for the new cost columns rule (issue #1246); no existing test
+    // covers it.
+    /** FR-RPT-15 (ADR-191): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
+    @Test
+    void costColumnsAreDroppedUnlessTheCopyMayCarryThem() {
+        List<Column> lines = List.of(
+                new Column("sale_no", "Sale no", Kind.TEXT),
+                new Column("line_total", "Line total", Kind.MONEY),
+                new Column("line_cost", "Line cost", Kind.MONEY),
+                new Column("contact", "Buyer contact", Kind.TEXT));
+        java.util.Set<String> costs = java.util.Set.of("line_cost");
+        java.util.Set<String> personal = java.util.Set.of("contact");
+
+        Recording plain = new Recording();
+        DataExportReport.Sheets without = new DataExportReport.Sheets(plain, ZoneId.of("Africa/Kampala"), 3, true);
+        assertThat(without.costs()).as("off unless the run says so").isFalse();
+        without.table("lines", "Lines", lines, personal, costs).row("S1", 1000L, 600L, "+256700000001");
+        assertThat(plain.columns.get("lines"))
+                .extracting(Column::key)
+                .containsExactly("sale_no", "line_total", "contact");
+        assertThat(plain.rows.get("lines").get(0)).containsExactly("S1", 1000L, "+256700000001");
+
+        Recording weekly = new Recording();
+        DataExportReport.Sheets emailed = new DataExportReport.Sheets(weekly, ZoneId.of("Africa/Kampala"), 3, false);
+        emailed.costs(true);
+        emailed.dated("lines", "Lines", lines, 1, personal, costs)
+                .row(LocalDate.of(2026, 10, 8), "S1", 1000L, 600L, "+256700000001");
+        assertThat(weekly.columns.get("lines"))
+                .extracting(Column::key)
+                .containsExactly("sale_no", "line_total", "line_cost");
+        assertThat(weekly.rows.get("lines").get(0)).containsExactly("S1", 1000L, 600L);
+    }
+
+    // JUSTIFICATION-A3: item 11 of the review of #1250; the dedupe key had no test for the cost columns.
+    /**
+     * A run with cost and profit and one without are different files (ADR-191): the dedupe key differs, so a run queued
+     * before the requester could see buying prices is not handed back to them after. A run without costs keeps the key it
+     * always had, so no other report's dedupe changes.
+     */
+    @Test
+    void aCopyWithCostsHasADifferentDedupeKeyAndOneWithoutKeepsTheOldKey() {
+        LocalDate day = LocalDate.of(2026, 10, 8);
+        ReportDefinition.Prepared plain =
+                new ReportDefinition.Prepared(Map.of(), Map.of(DataExportReport.COSTS, List.of()), day);
+        ReportDefinition.Prepared costed =
+                new ReportDefinition.Prepared(Map.of(), Map.of(DataExportReport.COSTS, List.of("retail")), day);
+        DataExportReport report =
+                org.mockito.Mockito.mock(DataExportReport.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+
+        assertThat(report.dedupeScope(plain)).isEmpty();
+        assertThat(report.dedupeScope(costed)).isEqualTo(Map.of(DataExportReport.COSTS, List.of("retail")));
+        String without = RunService.hash(DataExportReport.KEY, "xlsx", plain, report.dedupeScope(plain));
+        assertThat(without).isEqualTo(RunService.hash(DataExportReport.KEY, "xlsx", plain, Map.of()));
+        assertThat(RunService.hash(DataExportReport.KEY, "xlsx", costed, report.dedupeScope(costed)))
+                .isNotEqualTo(without);
+    }
+
+    @Test
+    void theCostNoteSaysTheWeeklyCopyHasThemBecauseTheOwnerAskedNotBecauseOfWhoReadsIt() {
+        assertThat(DataExportReport.costNote(false, true)).contains("the Owner asked for them in the weekly copy");
+        assertThat(DataExportReport.costNote(false, false)).contains("made for someone who may see buying prices");
+        assertThat(DataExportReport.costNote(true, true))
+                .startsWith("Cost and profit are left out of this copy")
+                .contains("the Owner asks")
+                .doesNotContain("the owner");
     }
 }

@@ -1159,7 +1159,9 @@ deleted, whatever the tenant's status: the nightly expiry walks it, so a suspend
 Built (issue #334 step 1, migration V91; ADR-074). (std, no `version`) `weekly_email boolean NOT NULL DEFAULT true` (the Owner is
 emailed the workbook every week), `updated_by uuid NOT NULL` (composite foreign key to `users`). Unique `(tenant_id)`: one row
 per business, written on the first change; no row means on. `bms_app` holds SELECT, INSERT and UPDATE; every change is audited
-(`core.data_export.settings_changed`, before and after).
+(`core.data_export.settings_changed`, before and after). `weekly_costs boolean NOT NULL DEFAULT false` (migration V178,
+issue #1246, ADR-191): the Owner's tick "Include cost and profit in the weekly copy"; while false the weekly workbook leaves out
+the cost and profit columns, which a full copy carries only for someone holding `retail.profit.read` in every branch.
 
 ### `data_export_weekly` (RLS)
 
