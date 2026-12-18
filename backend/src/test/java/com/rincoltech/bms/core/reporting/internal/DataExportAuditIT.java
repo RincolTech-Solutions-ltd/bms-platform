@@ -760,6 +760,24 @@ class DataExportAuditIT extends ReportsItSupport {
 
     // ---- cost and profit ---------------------------------------------------------------------------
 
+    /**
+     * A file is reused while nothing changed (ADR-188), but only with the same cost scope (ADR-191): someone who now sees
+     * buying prices gets a new build with cost and profit, not their earlier copy without them.
+     */
+    @Test
+    void anEarlierCopyWithoutCostIsNotReusedOnceThePersonSeesBuyingPrices() throws Exception {
+        Shop s = shop("dxru");
+        UUID cable = s.api().product("DXU-CABLE", 600, 1000);
+        s.api().stockUp(s.hq(), cable, "4");
+        UUID person = UUID.randomUUID();
+        XlsxReader without = export(s, person, PERM);
+        assertThat(DataExportIT.header(without.sheet("Stock balances"))).doesNotContain("Value at cost (UGX)");
+
+        // export() asks for a 202, a new build: a reused file would answer 200.
+        XlsxReader with = export(s, person, WITH_COSTS);
+        assertThat(DataExportIT.header(with.sheet("Stock balances"))).contains("Value at cost (UGX)");
+    }
+
     @Test
     void costAndProfitAreOnlyInACopyMadeForSomeoneWhoSeesBuyingPrices() throws Exception {
         Shop s = shop("dxac");

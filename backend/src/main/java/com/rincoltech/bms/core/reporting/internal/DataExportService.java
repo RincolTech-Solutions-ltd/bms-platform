@@ -198,13 +198,17 @@ class DataExportService implements DataExports {
             // older file is handed back (ADR-188 decision 7), under the per-requester lock RunService.insert takes
             // again.
             store.lockRequester(requester);
-            java.util.Optional<RunStore.Run> open = store.findOpenByHash(
-                    requester, RunService.hash(DataExportReport.KEY, "xlsx", report.prepare(Map.of())));
+            // The hash and the reuse both carry the cost scope (ADR-191): a file made without cost and profit is never
+            // handed to someone who now sees them, nor the other way round.
+            ReportDefinition.Prepared prepared = report.prepare(Map.of());
+            Map<String, Object> costs = report.dedupeScope(prepared);
+            java.util.Optional<RunStore.Run> open =
+                    store.findOpenByHash(requester, RunService.hash(DataExportReport.KEY, "xlsx", prepared, costs));
             if (open.isPresent()) {
                 return new Requested(runs.view(open.get()), false);
             }
             java.util.Optional<RunStore.Run> file = lastFile(requester);
-            if (file.isPresent() && !changedSince(file.get())) {
+            if (file.isPresent() && sameCosts(file.get(), costs) && !changedSince(file.get())) {
                 return new Requested(runs.view(file.get()), false);
             }
         }
@@ -215,6 +219,12 @@ class DataExportService implements DataExports {
     @Transactional
     public UUID requestFullCopy(UUID requester) {
         return queue(requester).run().id();
+    }
+
+    /** Whether a file was made with the same cost and profit columns as a new request would carry (ADR-191). */
+    private boolean sameCosts(RunStore.Run file, Map<String, Object> costs) {
+        return report.dedupeScope(new ReportDefinition.Prepared(file.params(), file.scope(), file.asOf()))
+                .equals(costs);
     }
 
     private Requested queue(UUID requester) {

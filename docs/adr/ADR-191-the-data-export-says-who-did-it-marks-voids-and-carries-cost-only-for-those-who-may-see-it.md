@@ -43,6 +43,8 @@ there, the totals agreed to the shilling and the stock balances equalled the sum
    imported advance repayment, and an imported opening balance (`legacy_balance`), which the importer dates one second before
    the earliest history or at the run. Each Stock balances row reads its reorder level as one value (the branch's, else the
    every-branch one), so it is one row whatever `retail_stock_minimums` holds.
+   A file reused under ADR-188 (nothing changed since it was asked for) is reused only when it was made with the same cost
+   and profit columns a new request would carry; the join of a build in progress uses the same hash, scope included.
 4. **Cost and profit for those who may see buying prices.** Sales gain Cost and Profit, Sale lines Unit cost, Line cost and
    Line profit, Stock balances Average cost and Value at cost (quantity times the branch's average cost, as the stock reports
    value it), and Stock movements, Own use and damaged, Transfers, Returns and Stocktakes their cost. A section names these
