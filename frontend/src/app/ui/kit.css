@@ -844,6 +844,71 @@ button.list-row:focus-visible {
   text-align: start;
 }
 
+/* The day in words on its box (issue #1249, DateField `face`): the label stays above, the box reads "1 Dec 2026", and the date
+   input lies over the whole box unseen, so only a tap on it opens the phone's calendar. The box shows the input's focus ring. */
+.date-face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-top: 6px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-face:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.date-field-face .date-face input[type='date'] {
+  position: absolute;
+  /* Over the box's 1px border too, so the whole box, edge to edge, is the tap target. */
+  inset: -1px;
+  width: calc(100% + 2px);
+  max-width: none;
+  height: calc(100% + 2px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.date-field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.date-field-error > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* The quick choices above From and To (issue #1249): 48px targets 8px apart, three to a row on a phone. */
+.days-quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tap-gap);
+  margin: 0 0 var(--space-4);
+}
+
+.days-quick > button {
+  min-height: var(--tap);
+  padding: 8px var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.days-quick > button[aria-pressed='true'] {
+  border-color: var(--color-border-strong);
+  background: var(--color-neutral-tint);
+  font-weight: var(--weight-semibold);
+}
+
 .period-days {
   margin: 0;
   color: var(--color-text-muted);

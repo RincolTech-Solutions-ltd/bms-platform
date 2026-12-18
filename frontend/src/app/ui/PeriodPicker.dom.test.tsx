@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { businessToday, daysBefore } from '../../api/retail';
+import { quickChoices } from './DaysSheet';
 import { PeriodPicker, customProblem, periodOf, presetRange, showDate, showRange } from './PeriodPicker';
 
 // The one period picker (issue #526): Today, This week, This month and Custom as one Segmented, the days in words under it,
@@ -84,5 +85,88 @@ describe('the picker', () => {
     render(<Harness start={{ from: '2000-01-01', to: '2000-01-02' }} />);
     fireEvent.click(screen.getByRole('radio', { name: 'This week' }));
     expect(screen.getByRole('radio', { name: 'This week' }).getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+// Issue #1249 (an iPhone on Business evaluation): Custom focused From, so iOS opened its calendar over the sheet at once and hid
+// which day was being chosen. Now no date field takes focus on open, the quick choices fill both days, and From after To is said
+// under From when the field is left or Show these days is pressed, never on a change.
+describe('the days sheet (#1249)', () => {
+  const openCustom = (start = { from: '2026-10-01', to: '2026-10-29' }) => {
+    render(<Harness start={start} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
+    return screen.getByRole('dialog', { name: 'Choose the days' });
+  };
+
+  it('focuses the first quick choice on open, never a date field', () => {
+    const sheet = openCustom();
+    expect(document.activeElement?.matches('input[type="date"]')).toBe(false);
+    expect(sheet.querySelector('input[type="date"]:focus')).toBeNull();
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: 'Today' }));
+  });
+
+  it('shows From and To labelled above their boxes, each day in words, prefilled with the days in force', () => {
+    const sheet = openCustom();
+    expect((within(sheet).getByLabelText('From') as HTMLInputElement).value).toBe('2026-10-01');
+    expect((within(sheet).getByLabelText('To') as HTMLInputElement).value).toBe('2026-10-29');
+    expect(within(sheet).getByText('1 Oct 2026')).toBeTruthy();
+    expect(within(sheet).getByText('29 Oct 2026')).toBeTruthy();
+  });
+
+  it('knows the quick choices, both ends counted', () => {
+    expect(quickChoices('2026-10-29')).toEqual([
+      { label: 'Today', from: '2026-10-29', to: '2026-10-29' },
+      { label: 'Yesterday', from: '2026-10-28', to: '2026-10-28' },
+      { label: 'Last 7 days', from: '2026-10-23', to: '2026-10-29' },
+      { label: 'This month', from: '2026-10-01', to: '2026-10-29' },
+      { label: 'Last month', from: '2026-09-01', to: '2026-09-30' },
+      { label: 'This year', from: '2026-01-01', to: '2026-10-29' },
+    ]);
+    // Across a year end, Last month is December of the year before.
+    expect(quickChoices('2027-01-05')[4]).toEqual({ label: 'Last month', from: '2026-12-01', to: '2026-12-31' });
+  });
+
+  it('fills both days with one tap of a quick choice, marks it, and applies on Show these days', () => {
+    const sheet = openCustom();
+    const lastMonth = within(sheet).getByRole('button', { name: 'Last month' });
+    fireEvent.click(lastMonth);
+    expect(lastMonth.getAttribute('aria-pressed')).toBe('true');
+    expect((within(sheet).getByLabelText('From') as HTMLInputElement).value).toBe('2026-09-01');
+    expect((within(sheet).getByLabelText('To') as HTMLInputElement).value).toBe('2026-09-30');
+    expect(within(sheet).getAllByRole('button', { name: 'Show these days' })).toHaveLength(1);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: '1 Sep to 30 Sep 2026. Change the days' })).toBeTruthy();
+  });
+
+  it('says From after To under From on leave, not on the change, and clears it once right', () => {
+    const sheet = openCustom();
+    const from = within(sheet).getByLabelText('From') as HTMLInputElement;
+    fireEvent.change(from, { target: { value: '2026-10-29' } });
+    fireEvent.change(within(sheet).getByLabelText('To'), { target: { value: '2026-10-20' } });
+    expect(within(sheet).queryByText('From must not be after To.')).toBeNull();
+    fireEvent.blur(from);
+    const said = within(sheet).getByText('From must not be after To.');
+    expect(said.getAttribute('role')).toBe('alert');
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    expect(from.getAttribute('aria-describedby')).toBe(said.id);
+    fireEvent.change(from, { target: { value: '2026-10-10' } });
+    expect(within(sheet).queryByText('From must not be after To.')).toBeNull();
+    expect(from.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('says From after To on Show these days and keeps the sheet open', () => {
+    const sheet = openCustom();
+    fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2026-10-29' } });
+    fireEvent.change(within(sheet).getByLabelText('To'), { target: { value: '2026-10-20' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    expect(within(sheet).getByText('From must not be after To.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBe(sheet);
+  });
+
+  it('closes on Escape', () => {
+    openCustom();
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
