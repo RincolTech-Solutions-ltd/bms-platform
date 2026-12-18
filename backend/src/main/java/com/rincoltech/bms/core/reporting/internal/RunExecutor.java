@@ -270,10 +270,8 @@ class RunExecutor {
             // transaction only. A margin keeps the server's limits behind the run's own deadline, so a run that is
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
-            // The same first statement takes the transaction's snapshot and returns which transactions it
-            // sees
-            // (ADR-188):
-            // the data export check treats any audit row outside it as a change the file misses.
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188): the data export check treats any audit row outside it as a change the file misses.
             String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
                             + " set_config('idle_in_transaction_session_timeout', ?, true),"
                             + " pg_current_snapshot()::text AS ids")
@@ -326,10 +324,8 @@ class RunExecutor {
         TransactionTemplate read = pack.timeout() == null ? snapshotRead : snapshotRead(timeout(pack));
         List<PartQueried> queried = read.execute(status -> {
             Duration remaining = guard.remaining();
-            // The same first statement takes the transaction's snapshot and returns which transactions it
-            // sees
-            // (ADR-188):
-            // the data export check treats any audit row outside it as a change the file misses.
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188): the data export check treats any audit row outside it as a change the file misses.
             String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
                             + " set_config('idle_in_transaction_session_timeout', ?, true),"
                             + " pg_current_snapshot()::text AS ids")

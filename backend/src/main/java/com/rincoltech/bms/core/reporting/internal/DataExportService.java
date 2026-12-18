@@ -192,10 +192,8 @@ class DataExportService implements DataExports {
 
     private Requested reuseOrQueue(UUID requester, boolean fresh) {
         if (!fresh) {
-            // A build of the caller's still queued or running (a Make a fresh one from another tab) is
-            // joined before an
-            // older file is handed back (ADR-188 decision 7), under the per-requester lock
-            // RunService.insert takes
+            // A build of the caller's still queued or running (a Make a fresh one from another tab) is joined before an
+            // older file is handed back (ADR-188 decision 7), under the per-requester lock RunService.insert takes
             // again.
             store.lockRequester(requester);
             java.util.Optional<RunStore.Run> open = store.findOpenByHash(

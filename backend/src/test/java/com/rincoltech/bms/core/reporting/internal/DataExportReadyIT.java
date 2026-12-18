@@ -51,8 +51,7 @@ class DataExportReadyIT extends ReportsItSupport {
     @Autowired
     DataExportWeekly weekly;
 
-    // ---- helpers
-    // ---------------------------------------------------------------------------------------------------
+    // ---- helpers ---------------------------------------------------------------------------------------------------
 
     /** A shop with one item, and its Owner (a tenant administrator with a user row). */
     record Shop(TestDatabase.Fixture t, RetailTestSupport api, UUID owner) {}
@@ -137,8 +136,7 @@ class DataExportReadyIT extends ReportsItSupport {
                 .single();
     }
 
-    // ---- the ready notice
-    // -------------------------------------------------------------------------------------------
+    // ---- the ready notice -------------------------------------------------------------------------------------------
 
     @Test
     void frRpt13_theReadyPushGoesToTheRequesterAloneInTheirBusinessNamesNothingAndOpensTheCard() throws Exception {
@@ -205,8 +203,7 @@ class DataExportReadyIT extends ReportsItSupport {
         assertThat(DataExportService.estimateSeconds(9000L)).isEqualTo(600);
     }
 
-    // ---- reuse, rebuild and joining
-    // ---------------------------------------------------------------------------------
+    // ---- reuse, rebuild and joining ---------------------------------------------------------------------------------
 
     @Test
     void frRpt12_anUpToDateFileIsHandedBackWithNoNewBuild() throws Exception {
@@ -289,8 +286,7 @@ class DataExportReadyIT extends ReportsItSupport {
         drain();
     }
 
-    // ---- what the file holds: the run's snapshot and its business date (review of #1244)
-    // ----------------------------
+    // ---- what the file holds: the run's snapshot and its business date (review of #1244) ----------------------------
 
     // JUSTIFICATION-A3: the review of #1244 asks for one IT per must-fix; these are new tests, not
     // new mechanism.
@@ -328,8 +324,7 @@ class DataExportReadyIT extends ReportsItSupport {
                 Connection batch = TestDatabase.ownerDataSource().getConnection()) {
             // A write committed before the request: the snapshot sees it, so it is in the file.
             audited(before, s.t());
-            // An import commit batch that starts now, stamps its audit row now (created_at is its start),
-            // and is still
+            // An import commit batch that starts now, stamps its audit row now (created_at is its start), and is still
             // open when the export is asked for and when the runner takes its snapshot.
             batch.setAutoCommit(false);
             audited(batch, s.t());
@@ -413,8 +408,7 @@ class DataExportReadyIT extends ReportsItSupport {
         assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
                 .isTrue();
 
-        // Nothing is written, but the business's day turns: arrears and what credit buyers owe change
-        // with the date
+        // Nothing is written, but the business's day turns: arrears and what credit buyers owe change with the date
         // alone.
         clock.set(TestReports.START.plus(Duration.ofDays(1)));
         assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
