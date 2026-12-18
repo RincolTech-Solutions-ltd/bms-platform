@@ -559,7 +559,7 @@ snapshot of its day or is refused. Windows that overlap today are protected by c
 moved money on the other days of a window number one to four, the window's figure is hidden. It adds no figure of its own and no
 route.
 
-### 14.9.1 How my lending is doing (`lending.reports.portfolio`, issue #1256, ADR-194)
+### 14.9.1 How my lending is doing (`lending.reports.portfolio`, issue #1256, ADR-199)
 
 Not a catalogue report either: a screen computed per request (`/staff/lending/performance`, API section 7.11.22a) for the
 owner and the readers of the loan book reports. Its cards are the live positions of this section (principal outstanding,
@@ -573,7 +573,7 @@ expenses: the posted lines of every expense account except the write-off expense
 entry's branch and date. The drill groups by year, month, week from Monday (clipped to the month) and day in business dates,
 at most 400 periods a level. Explain this sets a period against the one before it (a whole month against the whole month
 before, the first days of a month or year against the same days before, otherwise as many days just before) and goes through
-the AI gate with figures only (ADR-194 decision 6). `LendingPerformanceIT` checks every figure against the raw rows summed
+the AI gate with figures only (ADR-199 decision 6). `LendingPerformanceIT` checks every figure against the raw rows summed
 in Java (chapter 15 section 15.7).
 
 ## 14.10 The reports pack and report runs (ADR-038, issue #111)

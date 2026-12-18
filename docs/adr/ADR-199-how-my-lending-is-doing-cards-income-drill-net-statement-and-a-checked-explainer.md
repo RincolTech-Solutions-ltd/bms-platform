@@ -1,4 +1,4 @@
-# ADR-194: How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
+# ADR-199: How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
 
 ## Status
 

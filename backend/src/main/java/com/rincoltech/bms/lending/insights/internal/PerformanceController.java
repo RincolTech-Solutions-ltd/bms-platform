@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code /api/v1/lending/performance} (chapter 7 section 7.11.22a, issue #1256, ADR-194): How my lending is doing, for the
+ * {@code /api/v1/lending/performance} (chapter 7 section 7.11.22a, issue #1256, ADR-199): How my lending is doing, for the
  * owner and the readers of the lending reports ({@code lending.reports.portfolio}), narrowed to the branches that permission
  * covers; {@code branch_id} (repeatable) narrows further. Dates are business dates; a range that ends after today ends
  * today. Never cached. The explainer of a period is {@code POST /explain}, in {@code lending.advisor}.

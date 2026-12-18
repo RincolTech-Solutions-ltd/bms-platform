@@ -12,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The money queries of How my lending is doing (issue #1256, ADR-194), grouped in the database by a period of the business's
+ * The money queries of How my lending is doing (issue #1256, ADR-199), grouped in the database by a period of the business's
  * own dates (every column read is a business date: a transaction's value date, a journal's entry date), so no time zone moves
  * a payment into another day. Each keeps the predicates of the insights query it must agree with and adds the grouping:
  *

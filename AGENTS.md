@@ -1678,7 +1678,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   form says the plan has one shop. The first shop becomes the branch in use and the page asked for opens. Tests:
   `name-your-shop.dom.test.tsx`, `name-your-shop-guard.dom.test.tsx`, `shop-names.test.ts`, `ShopFirstRenameIT`.
 
-- **Built (How my lending is doing, issue #1256, slice #1257, ADR-194, FR-INS-12 to FR-INS-15, FR-AIA-13):** no migration,
+- **Built (How my lending is doing, issue #1256, slice #1257, ADR-199, FR-INS-12 to FR-INS-15, FR-AIA-13):** no migration,
   no new permission. `lending.insights` adds `PerformanceQueries`, `PerformanceService` and `PerformanceController`
   (`GET /api/v1/lending/performance/cards`, `/periods?grain=year|month|week|day`, `/statement`, `lending.reports.portfolio`,
   narrowed to its branches) and the public port `LendingPerformance`; `lending.advisor` adds `ExplainLendingService` and
@@ -1769,7 +1769,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending.seed` | The `seed-lending` command: fabricated loan book, savings and investments for one empty staging tenant (ADR-026, ADR-031, ADR-032) | none | none (writes 6.7 tables) | none (a command, `docs/runbooks/seed-lending.md`) |
 | `lending.savings` | Savings products, accounts, movements, end of day and interest, statements, savings reports (ADR-032) | SAV | 6.7 | 7.11.15 |
 | `lending.investments` | Investment products, investments, returns job, maturity, rollover, early withdrawal, maturity ladder (ADR-031) | INV; 3.25.1 R-INV | 6.7 | 7.11.16 |
-| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `PortfolioFacts` (ADR-037) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-194) | INS | 6.7 | 7.11.22 |
+| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `PortfolioFacts` (ADR-037) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-199) | INS | 6.7 | 7.11.22 |
 | `lending.advisor` (ADR-037; facts, aliases, structured output and harness built in #223; the daily brief job, the stored brief `lending_ai_briefs`, the brief and settings routes in #226) | The advisory AI brief and question box over insights facts; aggregates and aliases only; the model returns structured JSON and our code renders every sentence from a reviewed catalogue; the stored all-branches brief goes only to users who may see every branch | FR-AIA | 6.13 `lending_ai_briefs` | 7.11.24 |
 | `lending.reports` (ADR-038; `lending.par` built in #214, `lending.portfolio_outstanding` in #217) | The definitions of the seven formal reports and the monthly pack, built on the insights figures through the public `InsightsFigures` port | RPT; chapter 14 section 14.10 | 6.5 `report_runs` | 7.11.8 |
 | `lending` collections | Due lists, arrears, actions | CLN | 6.7 | 7.11.17 |
@@ -2430,7 +2430,7 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
-- ADR-194 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
+- ADR-199 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
   (Accepted, #1256, slice #1257; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
   `lending.reports.portfolio`; cards from the live positions, All branches together or Your branch; income is the repayment
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill

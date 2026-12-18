@@ -5,7 +5,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** The response bodies of How my lending is doing ({@code /api/v1/lending/performance}, issue #1256, ADR-194). */
+/** The response bodies of How my lending is doing ({@code /api/v1/lending/performance}, issue #1256, ADR-199). */
 final class PerformanceApi {
 
     private PerformanceApi() {}

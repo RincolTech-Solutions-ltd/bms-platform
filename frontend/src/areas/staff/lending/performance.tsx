@@ -35,7 +35,7 @@ import {
   type Level,
 } from './performance-state';
 
-// How my lending is doing (issue #1256, ADR-194, FR-INS-12 to FR-INS-15): the lending counterpart of the shop's Business
+// How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15): the lending counterpart of the shop's Business
 // evaluation (#1248). At the top one card per branch and the branches together (Your branch for a person of one branch), each
 // with its principal out on loan, what is still to collect, the interest expected, PAR30, the borrowers and what came in this
 // month. Under them "Made so far": the shared drill-down (drill-ui.tsx, ADR-159), All, then a year, a month, a week and a day,

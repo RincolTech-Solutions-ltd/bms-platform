@@ -1,7 +1,7 @@
 import { api, problemOf } from './client';
 import type { components } from './schema';
 
-// How my lending is doing (issue #1256, ADR-194): the portfolio cards, one level of the income drill, the statement of a period
+// How my lending is doing (issue #1256, ADR-199): the portfolio cards, one level of the income drill, the statement of a period
 // and Explain this, all under lending.reports.portfolio and narrowed by the server to the person's branches. Money is integer
 // minor units in the business's currency. The generated schema marks every field optional; these are the shapes the server
 // always sends (lending/insights/internal/PerformanceApi.java and lending/advisor/internal/ExplainLendingService.java).

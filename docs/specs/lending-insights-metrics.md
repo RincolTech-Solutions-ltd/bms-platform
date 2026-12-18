@@ -206,7 +206,7 @@ Off by default (`lending_insights_digest_settings`). When on, at or after the te
 sentences and two portfolio lines (principal outstanding on active loans and PAR 30) for the whole tenant, as plain
 text: to each email recipient (at most five) and to the named Telegram chat. The WhatsApp relay is a later slice.
 
-## How my lending is doing (issue #1256, ADR-194)
+## How my lending is doing (issue #1256, ADR-199)
 
 The screen `/staff/lending/performance` (`lending.reports.portfolio`) reads these figures; they are not metrics of the
 Insights page and have no metric keys.

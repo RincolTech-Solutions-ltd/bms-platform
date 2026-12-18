@@ -49,7 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * How my lending is doing (issue #1256, ADR-194, FR-INS-12 to FR-INS-15, FR-AIA-13) on the fabricated lending year of the
+ * How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15, FR-AIA-13) on the fabricated lending year of the
  * insights golden tests, with the clock pinned at 2026-10-08 (Kampala). Every figure is checked against the raw rows summed
  * with plain loops ({@link GoldenModel}), none of the code under test: the grouped interest, fees and penalties equal the
  * allocation rows of the repayments, PAR30 the principal of the loans more than 30 days late, and write-offs and expenses

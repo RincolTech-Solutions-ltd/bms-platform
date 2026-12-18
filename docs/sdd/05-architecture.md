@@ -92,7 +92,7 @@ lending           vertical module (ADR-001)
                   withdrawal, reversal, certificate, statement, maturity ladder (ADR-031)
   collections     due list, arrears list, officer assignment, collection actions
   advisor         AI brief and question box over insights facts: aliases, numeric validator, fallback (ADR-037); Explain this on How my
-                  lending is doing (ADR-194)
+                  lending is doing (ADR-199)
   reports         the definitions of the formal reports and the pack, built on insights figures through a public port (ADR-038)
   lending reports, lending import templates, lending posting rules, lending jobs
 retail            vertical module (future)
@@ -138,11 +138,11 @@ lending.insights      -> core.tenancy, core.audit, core.jobs, core.notifications
                          lending.savings (SavingsMetrics), lending.investments (InvestmentMetrics)
                          (reads the lending and ledger tables with SQL, read-only, under RLS; ADR-030; publishes the
                          public ports InsightsFigures (ADR-038) and PortfolioFacts with FactDisplay (ADR-037, #223),
-                         and LendingPerformance with How my lending is doing, /lending/performance (ADR-194, #1256))
+                         and LendingPerformance with How my lending is doing, /lending/performance (ADR-199, #1256))
 lending.collections   -> lending.loans, lending.members
 lending.reports       -> core.reporting, lending.insights (the public InsightsFigures port, ADR-038)
 lending.advisor       -> core.ai, core.tenancy, core.audit, core.jobs, lending.insights (PortfolioFacts,
-                         LendingPerformance for Explain this, ADR-194)
+                         LendingPerformance for Explain this, ADR-199)
                          (never reads member rows; sends aggregates and aliases only; ADR-037). Built so far (#223):
                          the kernel, core.ai and lending.insights only; the others come with the settings, the job and
                          the stored brief in #226

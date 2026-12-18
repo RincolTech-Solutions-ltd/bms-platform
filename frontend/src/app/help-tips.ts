@@ -97,7 +97,7 @@ export const HELP_TIPS = {
     label: 'reconciliation',
     text: 'Your own figures set beside what BMS now holds after the import. Every difference must be explained before you can sign.',
   },
-  // Issue #1256 (ADR-194): How my lending is doing, its cards and each line of the period's statement. The same sentences
+  // Issue #1256 (ADR-199): How my lending is doing, its cards and each line of the period's statement. The same sentences
   // are the folded What these mean panel under the statement.
   lendingPrincipalOut: {
     label: 'Principal out on loan',

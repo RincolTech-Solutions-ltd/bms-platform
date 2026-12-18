@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * {@code POST /api/v1/lending/performance/explain} (chapter 7 section 7.11.22a, issue #1256, ADR-194): Explain this, on a
+ * {@code POST /api/v1/lending/performance/explain} (chapter 7 section 7.11.22a, issue #1256, ADR-199): Explain this, on a
  * period of How my lending is doing, for the owner and the readers of the lending reports. A POST because an answer may
  * cost a call to the assistant; it moves no money, so it takes no Idempotency-Key. Never cached by the browser.
  */

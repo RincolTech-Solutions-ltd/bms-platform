@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * How my lending is doing (issue #1256, ADR-194, FR-INS-12 to FR-INS-15): the portfolio cards, the levels of the income
+ * How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15): the portfolio cards, the levels of the income
  * drill, the statement of a period, and the facts the explainer is given ({@link LendingPerformance}). Every read is a
  * read-only transaction under row-level security, narrowed to the branches of {@link LendingPerformance#PERMISSION}; the
  * cards read the live positions of {@link Positions} (the rule of Insights and the PAR report), the money reads

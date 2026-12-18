@@ -1,6 +1,6 @@
 import type { Grain, IncomePeriod } from '../../../api/lending-performance';
 
-// The pure parts of How my lending is doing (issue #1256, ADR-194): the levels of the income drill, the range each opened
+// The pure parts of How my lending is doing (issue #1256, ADR-199): the levels of the income drill, the range each opened
 // period covers, the words of a period, and the best and lowest period said in words. The drill is the shared one (drill-ui.tsx,
 // ADR-159): a path in the address, `/year:2026/month:2026-12/week:2026-11-30~2026-12-06/day:2026-12-04`, each part's label
 // the crumb.

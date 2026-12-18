@@ -130,7 +130,7 @@ export function Reports() {
 }
 
 /**
- * The tile of How my lending is doing (issue #1256, ADR-194) at the top of Reports: it reads live figures, so it shows whether
+ * The tile of How my lending is doing (issue #1256, ADR-199) at the top of Reports: it reads live figures, so it shows whether
  * report runs are switched on or not, for whoever may read the lending reports' loan book.
  */
 export function PerformanceTile({ me }: { me: Me & { modules?: string[] } }) {

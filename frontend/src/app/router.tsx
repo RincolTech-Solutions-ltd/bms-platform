@@ -398,7 +398,7 @@ const savingsStatementRoute = lendingScreen('/savings/accounts/$accountId/statem
 );
 const memberSavingsRoute = lendingScreen('/members/$memberId/savings', 'Member savings').lazy(() => screenFile(import('../areas/staff/lending/member-savings')).then((m) => m.Route));
 // Members, next of kin, KYC documents and the collateral register (issue #280).
-// How my lending is doing (issue #1256, ADR-194): the portfolio cards, the income drill, the statement and Explain this.
+// How my lending is doing (issue #1256, ADR-199): the portfolio cards, the income drill, the statement and Explain this.
 const lendingPerformanceRoute = lendingScreen('/performance', 'How my lending is doing').lazy(() =>
   screenFile(import('../areas/staff/lending/performance')).then((m) => m.Route),
 );

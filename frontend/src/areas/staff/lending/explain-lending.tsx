@@ -8,7 +8,7 @@ import { showInsights } from '../insights/permissions';
 import { useStaff } from '../context';
 import { shortRange } from './performance-state';
 
-// Explain this (issue #1256, ADR-194, FR-AIA-13): the lending counterpart of the shop's ExplainProfit (#1152). A tap asks the
+// Explain this (issue #1256, ADR-199, FR-AIA-13): the lending counterpart of the shop's ExplainProfit (#1152). A tap asks the
 // server for three to five plain sentences about the period against the one before it. The server works out every figure, the
 // AI assistant only puts them in words (through the ADR-037 gate, figures only, never a borrower), and our code checks every
 // number; when the assistant is off, has used its day, or wrote something that did not pass, the fixed wording of the same

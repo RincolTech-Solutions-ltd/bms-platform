@@ -229,7 +229,7 @@ no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala 
 make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
 role; nothing else reads them.
 
-## 13. Explain this on How my lending is doing (issue #1256, ADR-194)
+## 13. Explain this on How my lending is doing (issue #1256, ADR-199)
 
 The same gate, switch and caps serve Explain this on `/staff/lending/performance`: one call per tap on a period whose figures
 were not explained before, at most 60 calls of purpose `lending_explain` for a business in 24 hours (past it the reason is

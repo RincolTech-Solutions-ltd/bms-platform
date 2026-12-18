@@ -1040,7 +1040,7 @@ export const existingLoansImportPage: Tour = {
   ],
 };
 
-// Issue #1256 (ADR-194): How my lending is doing, for the owner and the readers of the lending reports.
+// Issue #1256 (ADR-199): How my lending is doing, for the owner and the readers of the lending reports.
 const PERFORMANCE_READ = 'lending.reports.portfolio';
 
 export const lendingPerformancePage: Tour = {

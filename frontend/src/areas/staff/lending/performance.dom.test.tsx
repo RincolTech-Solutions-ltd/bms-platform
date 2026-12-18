@@ -7,7 +7,7 @@ import type { Grain, IncomePeriod, IncomePeriods, LendingExplanation, LendingSta
 import { StaffContext } from '../context';
 import { bestAndLowest, keyOf, rangeOf, shortRange } from './performance-state';
 
-// How my lending is doing (issue #1256, ADR-194, FR-INS-12 to FR-INS-15, FR-AIA-13): the cards per branch and together (Your
+// How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15, FR-AIA-13): the cards per branch and together (Your
 // branch for a person of one branch), the drill from the years down to a day by a row or a bar of the chart, the Gross | Net
 // switch, the statement with a "?" on each line, and Explain this with the assistant on and off. Every figure is the server's
 // answer (mocked here); branch names and amounts are invented.

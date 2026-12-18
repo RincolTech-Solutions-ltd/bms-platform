@@ -439,7 +439,7 @@
   gap: var(--space-3);
 }
 
-/* How my lending is doing (issue #1256, ADR-194): the portfolio cards side by side where there is room, one under another on a
+/* How my lending is doing (issue #1256, ADR-199): the portfolio cards side by side where there is room, one under another on a
    phone; each card's principal out on loan big in tabular figures (one size under the screen's display size, since the page
    shows several cards); the chosen card has a 2px ring all round (the focus colour), never a stripe on one edge. */
 .lp-card-grid {

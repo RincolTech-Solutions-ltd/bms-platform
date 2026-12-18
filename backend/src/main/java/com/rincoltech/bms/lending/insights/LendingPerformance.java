@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The public read port of How my lending is doing (issue #1256, ADR-194): what the lending has earned over a period and the
+ * The public read port of How my lending is doing (issue #1256, ADR-199): what the lending has earned over a period and the
  * period before it, for the AI explainer of {@code lending.advisor}. Built from the same queries as the screen's own routes
  * ({@code /api/v1/lending/performance}), under the same rule: the caller resolves the branches through
  * {@link #branches(List)} first (the branches of {@link #PERMISSION}), so a request can never widen what its person may see.

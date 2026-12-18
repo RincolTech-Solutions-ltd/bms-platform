@@ -43,7 +43,7 @@ export function showLending(me: Pick<Me, 'permissions'> & { modules?: string[] }
   return held(me).includes(LOANS_READ);
 }
 
-/** The permission of How my lending is doing (issue #1256, ADR-194): the owner and the readers of the lending reports. */
+/** The permission of How my lending is doing (issue #1256, ADR-199): the owner and the readers of the lending reports. */
 export const PERFORMANCE_READ = 'lending.reports.portfolio';
 
 /** How my lending is doing: the business has lending and the person reads the lending reports. */
