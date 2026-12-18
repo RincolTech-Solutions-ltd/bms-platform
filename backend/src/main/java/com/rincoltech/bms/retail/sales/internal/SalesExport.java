@@ -1,10 +1,10 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
+import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
-import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportParams;
 import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;

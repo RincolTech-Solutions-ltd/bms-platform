@@ -26,7 +26,8 @@ import tools.jackson.databind.JsonNode;
  * The four real Exports of a screen keep the rules the feature exists for (issue #1243, ADR-196; review of #1280): no profit
  * or buying price for someone who may not see it, their own sales only without {@code retail.sale.all_sellers}, a file
  * refused once the person's access is narrowed, the report runs' rate limit, exports kept out of the report centre's runs,
- * and the ready notice of a large or slow export. Every business, person and figure is fabricated.
+ * and the ready notice of a large or slow export. Money headings carry the currency, for example "Profit (UGX)". Every
+ * business, person and figure is fabricated.
  *
  * <p>Same {@code @Import} and properties as {@link DataExportReadyIT}, so the application context is shared.
  */
@@ -137,13 +138,13 @@ class ScreenExportsPrivacyIT extends ReportsItSupport {
         UUID manager = UUID.randomUUID();
         String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
         Set<String> all = cells(s.t(), manager, full, made(s.t(), manager, full, SALES, Map.of("level", "branch")));
-        assertThat(all).contains("Profit", s.saleNo());
+        assertThat(all).contains("Profit (UGX)", s.saleNo());
 
         // No profit-read: no Profit column. No all_sellers: the person's own sales only, so not the admin's sale.
         UUID cashier = UUID.randomUUID();
         String narrow = perms(SALE_READ);
         Set<String> own = cells(s.t(), cashier, narrow, made(s.t(), cashier, narrow, SALES, Map.of("level", "branch")));
-        assertThat(own).doesNotContain("Profit", s.saleNo());
+        assertThat(own).doesNotContain("Profit (UGX)", s.saleNo());
 
         // The salesperson level is refused to someone who sees their own sales only.
         assertThat(ask(s.t(), cashier, narrow, SALES, Map.of("level", "seller"))
@@ -183,12 +184,12 @@ class ScreenExportsPrivacyIT extends ReportsItSupport {
         UUID owner = UUID.randomUUID();
         String full = perms(CASH_READ, TILL, PROFIT);
         JsonNode withProfit = made(s.t(), owner, full, CASH, Map.of("level", "branch"));
-        assertThat(cells(s.t(), owner, full, withProfit)).contains("Profit for the day");
+        assertThat(cells(s.t(), owner, full, withProfit)).contains("Profit for the day (UGX)");
 
         UUID clerk = UUID.randomUUID();
         String narrow = perms(CASH_READ, TILL);
         assertThat(cells(s.t(), clerk, narrow, made(s.t(), clerk, narrow, CASH, Map.of("level", "branch"))))
-                .doesNotContain("Profit for the day", "Closing cash");
+                .doesNotContain("Profit for the day (UGX)", "Closing cash (UGX)");
 
         // Without the till the screen is not theirs, and neither is its Export.
         assertThat(ask(s.t(), clerk, perms(CASH_READ), CASH, Map.of())
@@ -238,13 +239,13 @@ class ScreenExportsPrivacyIT extends ReportsItSupport {
         UUID owner = UUID.randomUUID();
         String full = perms(STOCK_READ, PROFIT);
         JsonNode withCost = made(s.t(), owner, full, STOCK, Map.of("level", "branch"));
-        assertThat(cells(s.t(), owner, full, withCost)).contains("Value at buying price", "SXP-01");
+        assertThat(cells(s.t(), owner, full, withCost)).contains("Value at buying price (UGX)", "SXP-01");
 
         UUID clerk = UUID.randomUUID();
         String narrow = perms(STOCK_READ);
         assertThat(cells(s.t(), clerk, narrow, made(s.t(), clerk, narrow, STOCK, Map.of("level", "branch"))))
                 .contains("SXP-01")
-                .doesNotContain("Value at buying price", "Value at selling price");
+                .doesNotContain("Value at buying price (UGX)", "Value at selling price (UGX)");
 
         assertThat(downloadUrl(s.t(), owner, narrow, withCost).getStatusCode().is4xxClientError())
                 .isTrue();
