@@ -776,7 +776,7 @@ The status and the reply change only through `platform_feedback_set_status`, the
 (ADR-096; migration `V108`, issue #20) The Ask BMS question log: one row per question.
 `id uuid` PK, `tenant_id`, `user_id uuid NOT NULL` (FK `(tenant_id, user_id)` to `users`), `asked_at timestamptz NOT NULL`,
 `question_hash char(64)` (SHA-256 hex of the scrubbed, normalised question; **never the text**), `locale varchar(10)`, `outcome`
-(`model`, `cache`, `articles`, `other_role`, `no_match`), `fallback_reason` (`no_provider`, `all_failed`, `daily_cap`,
+(`model`, `cache`, `articles`, `other_role`, `no_match`, and since `V177` `app_map`), `fallback_reason` (`no_provider`, `all_failed`, `daily_cap`,
 `not_in_articles`; set exactly for `articles`), `provider` (`gemini`, `groq`, `deepseek`; the one that answered and billed, set for
 `model`, possible for `articles`, null otherwise: there is no other name, so no Anthropic one), `model varchar(100)`, `failures
 text[]` (the providers tried before, as `name:reason`), `counted boolean` (it went to the providers), `cited_article
@@ -802,7 +802,7 @@ reported nothing keeps its reservation. Index `(provider, reserved_at)`. Grants 
 `SECURITY DEFINER` function `help_ask_platform_spend(provider, currency, from)` sums it across every business in the cap's
 currency, one number and no row. An answer with no usage is settled at its reservation.
 The removal of a closed business (ADR-090) calls `help_erase_personal_data()` (SECURITY DEFINER, only inside a confirmed
-removal, through `bms_removing_tenant`), which deletes the business's `help_ask_answers`, `help_ask_tickets` and (since `V112`) `help_setup_drafts`; the question
+removal, through `bms_removing_tenant`), which deletes the business's `help_ask_answers`, `help_ask_tickets`, (since `V112`) `help_setup_drafts` and (since `V177`) `help_gaps`; the question
 log and the spend rows go with the purge.
 
 ### `help_ask_answers` (RLS)
@@ -813,6 +813,21 @@ roles, permission set and modules and the normalised question), `answer text` (1
 articles only), `cited_article varchar(80)`, `provider`, `model`, `revision varchar(16)`, `created_at`, `expires_at` (after
 `created_at`; 30 days by default, a safety net, since any change is a new key). Grants `SELECT, INSERT, UPDATE`: the update
 replaces only a row past its expiry under the same key (`ON CONFLICT ... WHERE expires_at <= the new created_at`).
+
+### `help_gaps` (RLS)
+
+(ADR-189; migration `V177`, issue #1242) One row per Ask BMS question that no help article answered. `id`, `tenant_id`,
+`asked_at` (the UTC day only, midnight UTC, never the moment), `locale`, `words text` (1 to 300 characters: the scrubbed
+question with only the words the app itself uses, from the articles' titles and search words, the app map and a short list of
+question words, and the scrub's placeholders; every other word `_`), `answered` (`app_map` when a screen was suggested,
+`nothing` when Ask us was shown). No user id, no branch, no question hash: a gap cannot be joined back to its
+`help_ask_questions` row and its person. Indexes `(tenant_id, asked_at DESC)` and `(asked_at)`. Grants `SELECT, INSERT`. The
+`SECURITY DEFINER` function `help_gaps_top(from, to, limit)` returns the most asked `words` in the window across every business
+with how often, in how many businesses and how often the app map answered, and no tenant id: the operator's weekly list; it
+refuses (`insufficient_privilege`) while `app.tenant_id` is set. `V177` also widens `help_ask_questions.outcome` with
+`app_map` (NOT VALID, no scan) and the two V108 checks that tie a provider and a fallback reason to the outcome; it fails
+unless it drops exactly those two and the provider allow-list is still there. `help_erase_personal_data` (since `V177`) deletes
+the business's `help_gaps` too.
 
 ### `help_setup_drafts` (RLS)
 
@@ -1109,6 +1124,12 @@ officer the requester could see when the run was queued, frozen: the job has no 
 [`json`, `csv`, `pdf`, `xlsx`, `pack`; slice D1 runs `json` and `csv`], `status text NOT NULL` [`queued`, `running`, `ready`,
 `failed`, `cancelled`], `requested_by uuid NOT NULL`, `as_of date NOT NULL` (the business date the figures stand at),
 `snapshot_at timestamptz` (the database's start time of the query transaction, set when the query phase has committed),
+`snapshot_ids pg_snapshot` (V181, issue #1241, ADR-188 decision 6 as amended: `pg_current_snapshot()` of that same query
+transaction, set with `snapshot_at`, which transactions every row of the file saw; null on a run made before V181),
+`snapshot_audit_rows bigint` (V181, same decision: on a data export only, the count of the business's data audit rows from
+one day before the request on that the same snapshot saw; the change check calls the file changed when the count is higher
+now, so a write in a subtransaction counts and another business's open transaction does not; null on any other run and on a
+run made before V181, which counts as changed),
 `started_at`, `finished_at`, `cancel_requested_at` (a running run asked to stop), `owner text` (the process that claimed
 the run, `host/instance`) and `heartbeat_at timestamptz` (when that process last said the run was alive), `document_id uuid` (the stored file; composite
 foreign key to `documents`), `row_count integer`, `size_bytes bigint`, `row_cap integer NOT NULL` and `size_cap_bytes bigint
@@ -3598,5 +3619,6 @@ tables with `tenant_id`, forced row-level security (`bms_apply_tenant_rls`) and 
 | `ai_calls` | #220, built, migration V51 | One row per call to the language model gateway (the naming suggestions of #1207 are purpose `naming`, ADR-186), and per call of Ask BMS's chain charged to the same caps by `AiGateway.charge` through the neutral port `LlmClient.Caps` (purpose `figure_question`, issue #1148, ADR-176): tenant, `purpose`, asking user (never sent), model, `request_hash` (SHA-256 of the request, hex), `outcome` [`pending`, `ok`, `failed`, `refused`], a closed `reason`, `http_status`, `attempts`, `reserved_tokens`, `input_tokens`, `output_tokens`, `tokens_counted` and `cost_counted_micro` (what the row holds against the daily caps: the reservation while pending, the reported tokens once finished, nothing for a refusal), `estimated_cost_micro`, `cost_currency`, `latency_ms`. **No prompt text, no response text and no provider error text** (a test pins the column list). Row-level security; the application may insert, finish a pending row once (column grant and a guard trigger) and delete only rows older than 90 days, which the nightly `core.ai-calls-housekeeping` job does through the `SECURITY DEFINER` function `ai_calls_housekeeping()` for every tenant at once, suspended ones included, also closing a call pending for an hour as `failed`/`abandoned` (keeping its reservation). The platform-wide sum for the ceiling is the `SECURITY DEFINER` function `ai_platform_usage(from, to)`, which returns two numbers and no row |
 | `lending_ai_briefs` (built, migration `V55`; the design called it `ai_briefs`) | #226 | One stored all-branches brief per tenant and Africa/Kampala business date, primary key `(tenant_id, brief_date)`: `source` [`model`, `fallback`], `reason` (null for a model brief; `validation` or an `AiGateway` reason word for a fallback), `summary`, `points` (jsonb: the text our renderer wrote and the fact keys it rests on), `chips` (jsonb: key, label, display, metric), `facts_as_of`, `generated_at`, `model` and `call_id` (null when no call was made). **No column can hold anything the model wrote**: the text is rendered from the reviewed catalogue and the facts (spec 5.13); a test pins the column list. Append-only for the application (`SELECT, INSERT`; the job inserts a day once with `ON CONFLICT DO NOTHING`); shown only to users whose branch scope covers every branch and who hold `lending.insights.all_officers` (FR-AIA-08). `V55` also seeds the permissions `lending.advisor.use` and `lending.advisor.configure` |
 | `retail_ai_briefs` (built, migration `V125`) | #422 | The shop brief, the same columns and rules as `lending_ai_briefs`: one row per tenant and business date, over every branch, every seller, cost and profit, `source` [`model`, `fallback`], `reason`, `summary`, `points`, `chips` (key, label, display, the figure's family as `metric`), `facts_as_of` (the day before the brief), `generated_at`, `model`, `call_id`. **No column can hold anything the model wrote.** Append-only for the application (`SELECT, INSERT`). Shown only to a user holding `retail.advisor.use`, `retail.sale.all_sellers` and `retail.profit.read` over every branch (FR-AIA-09). `V125` also seeds `retail.advisor.use` and `retail.advisor.configure` |
+| `lending_watch_notes` (built, migration `V180`) | #1154 | The weekly note of Loans to watch (ADR-193 decision 4), one row per business and week over every branch, primary key `(tenant_id, week_of)` with `week_of` a Monday: `source` [`model`, `facts`], `reason` (null for a model note; `validation`, `nothing_found` or an `AiGateway` reason word), `lines` (jsonb, at most three: the text our checks kept, with codes such as `Officer A` and `Loan L1`, and the link of its finding), `codes` (jsonb: each code and the token it stands for, `o:`, `l:`, `m:`, `p:` or `b:` and an id), `generated_at`, `call_id`. **No name, phone, ID or loan number is stored**: names are read when the note is shown, so removing a business's personal data (ADR-090) has nothing to do here. Unlike `lending_ai_briefs`, the lines are the model's words, kept only after every number and code in them was checked against the finding they rewrite. Append-only for the application (`SELECT, INSERT`, `ON CONFLICT DO NOTHING`); no permission is added |
 | `payment_statement_rows` | #224 | Uploaded merchant statement rows: confirmation code, merchant reference, gross, fee, settled, matched intent id, fee journal entry id; unique on `(tenant_id, confirmation_code)` |
 | `payment_gateway_accounts` | #233 | Per tenant merchant credentials; the secret is encrypted with the application data key and never returned |

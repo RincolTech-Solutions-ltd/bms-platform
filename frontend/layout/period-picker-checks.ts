@@ -82,6 +82,22 @@ export async function checkPhone(page: Page, width: number, drawn?: (page: Page)
     // Full width: the field fills the sheet's body inside its padding.
     expect(Math.abs(f.width - room), `${name} full width`).toBeLessThanOrEqual(1);
   }
+  // Issue #1249: opening the sheet focuses no date field (iOS would open its calendar over the sheet), and the quick choices
+  // are 48px targets 8px apart inside the screen.
+  expect(await page.evaluate(() => document.activeElement?.matches('input[type="date"]') ?? false), 'a date field took the focus').toBe(false);
+  expect(await page.evaluate(() => document.activeElement?.textContent), 'the first focus').toBe('Today');
+  const quick = await boxes(page, '.days-quick > button');
+  expect(quick).toHaveLength(6);
+  for (const [i, b] of quick.entries()) {
+    expect(b.height, `quick choice ${i} height`).toBeGreaterThanOrEqual(TAP);
+    expect(b.x + b.width, `quick choice ${i} right`).toBeLessThanOrEqual(width);
+    for (const other of quick.slice(i + 1)) expect(apart(b, other), `quick choice ${i} gap`).toBeGreaterThanOrEqual(GAP);
+  }
+  // Each field's label stands above its box, which reads the day in words.
+  const labels = await boxes(page, '.sheet-body .date-field-head label');
+  expect(labels[0]!.y + labels[0]!.height, 'From label above its box').toBeLessThanOrEqual(from.y + 1);
+  expect(labels[1]!.y + labels[1]!.height, 'To label above its box').toBeLessThanOrEqual(to.y + 1);
+  expect(await page.locator('.sheet-body .date-face-text').first().textContent(), 'the day in words').toMatch(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/);
   const actions = await boxes(page, '.sheet-actions button');
   for (const [i, b] of actions.entries()) {
     expect(b.height, `sheet button ${i}`).toBeGreaterThanOrEqual(TAP);

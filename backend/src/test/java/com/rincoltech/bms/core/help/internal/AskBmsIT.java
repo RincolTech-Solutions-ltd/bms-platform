@@ -424,9 +424,15 @@ class AskBmsIT extends IntegrationTest {
     void theModelFindingNoAnswerInTheArticlesShowsThemAndNoMatchAsksNobody() {
         GEMINI.thenAnswer(new LlmClient.Result("{\"answer\": \"\", \"article\": \"\"}", 100, 5, "stop"));
         JsonNode a = okAsk(admin, "How do I invite a cashier?");
-        assertThat(a.get("source").asString()).isEqualTo("articles");
-        assertThat(a.get("reason").asString()).isEqualTo("not_in_articles");
+        // Issue #1242 (ADR-189): the articles had no answer, so the app map's screen comes next, with
+        // the articles
+        // too; the assistant is off here, so the screen is a link with no line.
+        assertThat(a.get("source").asString()).isEqualTo("app_map");
+        assertThat(a.get("answer").isNull()).isTrue();
+        assertThat(a.get("screens").get(0).get("path").asString()).isEqualTo("/staff/users/new");
+        assertThat(a.get("articles").get(0).get("id").asString()).isEqualTo("invite-someone");
         Map<String, Object> row = lastLog();
+        assertThat(row.get("outcome")).isEqualTo("app_map");
         assertThat(row.get("fallback_reason")).isEqualTo("not_in_articles");
         assertThat(row.get("provider")).isEqualTo("gemini");
         assertThat(GROQ.requests()).isEmpty();
@@ -487,30 +493,47 @@ class AskBmsIT extends IntegrationTest {
         }
     }
 
-    /** Questions sent at once are counted one after the other: no more reach the providers than the day allows. */
+    /**
+     * Questions sent at once are counted one after the other: no more reach the providers than the day allows. The six that
+     * reach it get no answer from the articles, so the app map's screen comes next (issue #1242, ADR-189); the six past the
+     * cap were never read by a model, and their clear match is shown as the articles.
+     */
     @Test
     void questionsSentAtOnceCannotPassTheDailyCapTogether() throws Exception {
         String second = signIn(t, api, "ask-admin-2", new Api.Role("tenant_admin", null));
         ExecutorService pool = Executors.newFixedThreadPool(12);
+        List<String> sources = new ArrayList<>();
         try {
             List<Future<ResponseEntity<JsonNode>>> sent = new ArrayList<>();
             for (int i = 0; i < 12; i++) {
                 String token = i % 2 == 0 ? admin : second;
-                // The stub's default answer is not an answer, so nothing is cached and every question goes out.
+                // The stub's default answer holds no answer, so nothing is cached and every question goes
+                // out.
                 sent.add(pool.submit(() -> ask(token, "How do I invite a cashier?")));
             }
             for (Future<ResponseEntity<JsonNode>> f : sent) {
                 ResponseEntity<JsonNode> r = f.get(60, TimeUnit.SECONDS);
                 assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
-                assertThat(r.getBody().get("source").asString()).isEqualTo("articles");
+                assertThat(r.getBody().get("articles").get(0).get("id").asString())
+                        .isEqualTo("invite-someone");
+                sources.add(r.getBody().get("source").asString());
             }
         } finally {
             pool.shutdownNow();
         }
+        assertThat(sources).containsOnly("app_map", "articles");
+        assertThat(sources).filteredOn("app_map"::equals).hasSize(6);
         assertThat(GEMINI.requests()).hasSize(6);
         assertThat(TestDatabase.owner()
-                        .sql(
-                                "SELECT count(*) FROM help_ask_questions WHERE tenant_id = ? AND fallback_reason = 'daily_cap'")
+                        .sql("SELECT count(*) FROM help_ask_questions WHERE tenant_id = ? AND outcome ="
+                                + " 'app_map' AND fallback_reason = 'not_in_articles'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(6L);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM help_ask_questions WHERE tenant_id = ? AND fallback_reason ="
+                                + " 'daily_cap'")
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())

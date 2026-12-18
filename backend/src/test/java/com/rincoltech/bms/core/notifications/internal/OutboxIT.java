@@ -132,8 +132,8 @@ class OutboxIT extends IntegrationTest {
 
     Map<String, Object> row(String key) {
         return TestDatabase.owner()
-                .sql("SELECT status, attempts, params::text AS params, last_error FROM notification_outbox"
-                        + " WHERE idempotency_key = ?")
+                .sql(
+                        "SELECT status, attempts, params::text AS params, last_error FROM notification_outbox WHERE idempotency_key = ?")
                 .param(key)
                 .query()
                 .singleRow();
@@ -336,16 +336,16 @@ class OutboxIT extends IntegrationTest {
             assertThat(waiting.get("status")).isEqualTo("pending");
             assertThat(waiting.get("attempts")).isEqualTo(0);
             Boolean later = TestDatabase.owner()
-                    .sql("SELECT next_attempt_at > now() + interval '30 seconds' FROM notification_outbox"
-                            + " WHERE idempotency_key = ?")
+                    .sql(
+                            "SELECT next_attempt_at > now() + interval '30 seconds' FROM notification_outbox WHERE idempotency_key = ?")
                     .param(key)
                     .query(Boolean.class)
                     .single();
             assertThat(later).isTrue();
 
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
             dispatcher.dispatch(List.of(resend), 1000);
@@ -372,8 +372,8 @@ class OutboxIT extends IntegrationTest {
         // must-fix 2.
         String to = "test-suppressed-" + UUID.randomUUID().toString().substring(0, 6) + "@example.test";
         TestDatabase.owner()
-                .sql("INSERT INTO platform_audit_log (id, action, data) VALUES (?,"
-                        + " 'platform.email.complained', jsonb_build_object('recipient_hash', ?::text))")
+                .sql("INSERT INTO platform_audit_log (id, action, data) VALUES (?, 'platform.email.complained', "
+                        + "jsonb_build_object('recipient_hash', ?::text))")
                 .params(UUID.randomUUID(), suppressions.hash(to))
                 .update();
         List<String> keys = Collections.synchronizedList(new ArrayList<>());
@@ -528,9 +528,9 @@ class OutboxIT extends IntegrationTest {
                 .query(String.class)
                 .single();
         Map<String, Object> sentVia = TestDatabase.owner()
-                .sql("SELECT data ->> 'via' AS via, data ->> 'channel' AS channel, request_id, host(ip) AS"
-                        + " ip FROM platform_audit_log WHERE action = 'platform.outbox.sent_via' AND data"
-                        + " ->> 'outbox_id' = ?")
+                .sql("SELECT data ->> 'via' AS via, data ->> 'channel' AS channel, request_id, host(ip) AS ip"
+                        + " FROM platform_audit_log"
+                        + " WHERE action = 'platform.outbox.sent_via' AND data ->> 'outbox_id' = ?")
                 .param(id)
                 .query()
                 .singleRow();
@@ -579,8 +579,8 @@ class OutboxIT extends IntegrationTest {
             assertThat((String) row.get("last_error")).isEqualTo("SendFailure: fake provider down");
             // The backoff holds the row back: make it due again for the next attempt.
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
         }
@@ -626,8 +626,8 @@ class OutboxIT extends IntegrationTest {
         dispatchUntilTried(recovered, key, 1);
         assertThat(row(key).get("status")).isEqualTo("sent");
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM platform_audit_log WHERE action = 'platform.outbox.retried'"
-                                + " AND data->>'outbox_id' = ?")
+                        .sql(
+                                "SELECT count(*) FROM platform_audit_log WHERE action = 'platform.outbox.retried' AND data->>'outbox_id' = ?")
                         .param(id)
                         .query(Long.class)
                         .single())
@@ -717,8 +717,8 @@ class OutboxIT extends IntegrationTest {
         // and the next claim marks the row failed instead of offering it a fourth time.
         for (int death = 2; death <= 3; death++) {
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
             assertThatThrownBy(() -> {
@@ -732,8 +732,8 @@ class OutboxIT extends IntegrationTest {
             assertThat(row(key).get("attempts")).isEqualTo(death);
         }
         TestDatabase.owner()
-                .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                        + " idempotency_key = ?")
+                .sql(
+                        "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                 .param(key)
                 .update();
         for (int i = 0; i < 10_000; i++) {
@@ -806,16 +806,16 @@ class OutboxIT extends IntegrationTest {
         String sent = key();
         enqueue("email", "test-old@example.test", sent);
         var owner = TestDatabase.owner();
-        owner.sql("UPDATE notification_outbox SET created_at = now() - interval '8 days' WHERE"
-                        + " idempotency_key IN (?, ?)")
+        owner.sql(
+                        "UPDATE notification_outbox SET created_at = now() - interval '8 days' WHERE idempotency_key IN (?, ?)")
                 .params(pending, failed)
                 .update();
-        owner.sql("UPDATE notification_outbox SET status = 'failed', attempts = 3, failed_at = now()"
-                        + " WHERE idempotency_key = ?")
+        owner.sql(
+                        "UPDATE notification_outbox SET status = 'failed', attempts = 3, failed_at = now() WHERE idempotency_key = ?")
                 .param(failed)
                 .update();
-        owner.sql("UPDATE notification_outbox SET status = 'sent', sent_at = now() - interval '31 days'"
-                        + " WHERE idempotency_key = ?")
+        owner.sql(
+                        "UPDATE notification_outbox SET status = 'sent', sent_at = now() - interval '31 days' WHERE idempotency_key = ?")
                 .param(sent)
                 .update();
 

@@ -201,7 +201,7 @@ describe('feature search: the synonym table (issue #551)', () => {
   const routes = Object.keys(router.routesByPath).map((p) => (p.length > 1 ? p.replace(/\/$/, '') : p));
 
   it('names only real screens', () => {
-    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to.split('?')[0]);
+    for (const to of Object.keys(SYNONYMS)) expect(routes, to).toContain(to.split(/[?#]/)[0]);
   });
 
   it('opens only real routes: every action, and everything listed with everything on', () => {
