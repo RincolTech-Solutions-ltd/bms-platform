@@ -469,6 +469,26 @@ class RunExecutor {
                         null)));
     }
 
+    /**
+     * Download all my data is ready (issue #1241, ADR-188): a push to the requester's own devices, written in the transaction
+     * that marks the run ready, so it exists exactly when the file does. The person who asked only (the run's requester, in
+     * this business: the outbox row and the device are both under RLS); the weekly copy made for the email is not announced.
+     * The text names no business, no person and no figure; a tap opens the card, the Your data section of Business set-up.
+     * The page itself, when the person is in the app, raises its own notice from the card's status (the PWA's
+     * {@code ExportReadyNotice}).
+     */
+    private void tellExportReady(Run run) {
+        if (!DataExportReport.KEY.equals(run.reportKey())
+                || "weekly".equals(run.params().get("copy"))) {
+            return;
+        }
+        events.publishEvent(new PushNotice(
+                "core.data_export_ready",
+                run.id().toString(),
+                new PushNotice.Users(java.util.Set.of(run.requestedBy())),
+                Map.of("path", "/staff/setup#your-data")));
+    }
+
     static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     /** The format of a stored report file, from its content type. */
@@ -579,6 +599,7 @@ class RunExecutor {
                         AuditLog.Entry.created(AUDIT_FINISHED, RunService.ENTITY, run.id(), null, after),
                         run.requestedBy(),
                         "system");
+                tellExportReady(run);
                 return true;
             });
             recorded = Boolean.TRUE.equals(ready);

@@ -209,6 +209,12 @@ function ReportsPage() {
         Branch: the one chosen at the top of the page.
       </p>
       <p role="status" aria-live="polite" className={notice ? 'alert alert-success' : 'sr-only'}>{notice}</p>
+      {/* Issue #1241: the full copy of the business, for whoever may make it, in the Your data section of Business set-up. */}
+      {(me.permissions ?? []).includes('core.data_export.run') && (
+        <Link className="link-row" to="/staff/setup" hash="your-data" data-testid="reports-your-data">
+          Download all my data: every table of the business in one Excel file
+        </Link>
+      )}
       {entries.filter(isPack).map((p) => (
         <PackCard key={p.key} entry={p} branchIds={branchFilter(branch)} onQueued={refresh} />
       ))}

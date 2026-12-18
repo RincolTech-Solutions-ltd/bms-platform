@@ -448,3 +448,20 @@ describe('a link to a section of Set-up (issue #783)', () => {
     }
   });
 });
+
+describe('Your data (issue #1241, ADR-188)', () => {
+  it('is its own headed section, #your-data, for whoever may make the copy, outside the settings form', async () => {
+    show({ permissions: ['core.settings.manage', 'core.data_export.run'] });
+    const heading = await screen.findByRole('heading', { name: 'Your data', level: 2 });
+    const section = heading.closest('section') as HTMLElement;
+    expect(section.id).toBe('your-data');
+    expect(screen.getByRole('region', { name: 'Your data' })).toBe(section);
+    expect(within(section).getByText('Download all my data')).toBeTruthy();
+  });
+
+  it('is not there without core.data_export.run', async () => {
+    show();
+    await screen.findByRole('heading', { name: 'Business set-up' });
+    expect(screen.queryByRole('heading', { name: 'Your data' })).toBeNull();
+  });
+});

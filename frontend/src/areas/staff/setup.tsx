@@ -463,8 +463,6 @@ export function Setup() {
 
         {hasRetail(me.modules) && permissions.includes('core.settings.manage') && <ShopLocationsCard />}
 
-        {permissions.includes('core.data_export.run') && <DataExportCard modules={me.modules} zone={me.tenant_timezone} />}
-
         {permissions.includes('core.settings.manage') && <PlanCard mfaEnabled={me.mfa_enabled === true} />}
 
         {(me.modules ?? ['lending']).includes('lending') && (
@@ -508,6 +506,15 @@ export function Setup() {
         </BusyButton>
         {message && <p role="status">{message}</p>}
       </div>
+
+      {/* Your data (issue #1241, ADR-188): the full copy of the business is its own section, not an item among the settings, and
+          the More menu's Download all my data, the Reports page and a push all link here (#your-data). */}
+      {permissions.includes('core.data_export.run') && (
+        <section id="your-data" aria-labelledby="your-data-title">
+          <h2 id="your-data-title">Your data</h2>
+          <DataExportCard modules={me.modules} zone={me.tenant_timezone} />
+        </section>
+      )}
 
       <h2>More set-up</h2>
       <TileGrid label="More set-up">

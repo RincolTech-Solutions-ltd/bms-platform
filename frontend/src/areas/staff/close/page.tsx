@@ -24,7 +24,7 @@ export const CLOSURE_QUERY = ['closure'] as const;
 export function whatHappens(coolingOffDays: number): string[] {
   return [
     'The business becomes read only at once. Everyone can still sign in, look at everything and download the data, but nobody can add or change anything.',
-    'A full copy of your data is made for you. Save it from Download my data in Business set-up.',
+    'A full copy of your data is made for you. Save it from Download all my data, in Your data on Business set-up.',
     `After ${coolingOffDays} days Rincol Tech may remove the business. Until then you can cancel the closing and everything works again.`,
     'Removal deletes the names, phone numbers, ID numbers and other personal details of your staff, customers and members, and every stored file.',
     'Money records (sales, payments, invoices, expenses, the journal) are kept read only, without names, for five years after the end of that financial year, then deleted.',
@@ -96,8 +96,8 @@ export function CloseScreen() {
         <section className="rt-card stack" aria-labelledby="close-state" data-tour="close-state">
           <h2 id="close-state">Closing asked for</h2>
           <p>{requestedSentence(c)}</p>
-          <Link className="link-row" to={'/staff/setup' as never}>
-            Save your copy of the data: Download my data in Business set-up
+          <Link className="link-row" to={'/staff/setup' as never} hash="your-data">
+            Save your copy of the data: Download all my data
             <RowChevron />
           </Link>
           {cancel.isError && (
