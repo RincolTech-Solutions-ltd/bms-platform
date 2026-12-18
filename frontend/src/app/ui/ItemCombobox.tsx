@@ -536,6 +536,15 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
   // keys whose row grew past the bottom of the view is scrolled up into it (its top stays in view). A row the person scrolled away
   // from is not pulled back.
   const keyed = useRef(false);
+  // Issue #1166: where the pointer last was over the list. A browser sends a mousemove with the pointer standing still when the
+  // rows move under it (WebKit's hover after a scroll); only a pointer that really moved highlights a row, so a resting mouse
+  // never takes the highlight from the arrow keys or scrolls the list. The first event over the list only sets where it is.
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const pointerMoved = (x: number, y: number): boolean => {
+    const was = pointer.current;
+    pointer.current = { x, y };
+    return was !== null && (was.x !== x || was.y !== y);
+  };
   useLayoutEffect(() => {
     const el = pop.current;
     const p = pin.current;
@@ -725,7 +734,11 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
                   className="cb-option"
                   // The press keeps the cursor in the box, so the list does not close before the tap lands.
                   onMouseDown={(e) => e.preventDefault()}
-                  onMouseMove={() => { keyed.current = false; if (i !== active) setActive(i); }}
+                  onMouseMove={(e) => {
+                    if (!pointerMoved(e.clientX, e.clientY)) return;
+                    keyed.current = false;
+                    if (i !== active) setActive(i);
+                  }}
                   onClick={() => pick(item)}
                 >
                   {renderOption(item, screen)}

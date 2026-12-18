@@ -1373,7 +1373,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   and prints its worst wait. Issue #1236 (slice 2 of #1166): the remaining WebKit jump (5px to 48px) was a real bug: the mouse the opener's click left over
   the list got WebKit's hover after a scroll, which highlighted the row under it, and the highlight effect then scrolled that
   half-hidden top row into full view by its counted offset, between the scroll and the put back. Only an arrow key highlight now
-  moves the whole list (`keyed`); `checkHoverHolds` lays a mouse on the top row after each step, in Chromium and WebKit. The period picker's Cash summary flake was a real bug: Custom tapped before the days loaded, the
+  moves the whole list (`keyed`), and only a pointer that really moved highlights a row (a mousemove at the same place, as
+  WebKit sends when rows move under a still pointer, is ignored); `checkHoverHolds` (after an ArrowDown) and
+  `checkKeysAndTypingMove` run in Chromium and WebKit. The period picker's Cash summary flake was a real bug: Custom tapped before the days loaded, the
   drill-down's arrival levels pushed over the sheet's step and shut it; `useDrillOpen` now waits while an overlay's step is
   current (`overlayOpen` in back.tsx, ADR-159). The slowed offline copy mount is timed on 3 pages: median under 1000ms, worst under 2500ms. Typing clears the arrow key flag; the live floor check answers an
   unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
