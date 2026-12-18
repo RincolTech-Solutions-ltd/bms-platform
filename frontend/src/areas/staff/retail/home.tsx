@@ -3,7 +3,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
 import { RetailDashboard } from './dashboard';
 import { OwnSales } from './own-sales';
-import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
+import { ALL_SELLERS, HOME_GROUPS, PRICES_AND_PACKS, STOCK_WORTH, WHOLESALE_SCREENS, canUse, holds, homeGroupOf, mayAddPacks, screensFor, showRetail } from './permissions';
 import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { FirstItemsCard, useFirstStep } from './first-items';
@@ -46,6 +46,10 @@ export function RetailHome() {
             return (
               <Card title={group.label} key={group.id}>
                 <RowList label={group.label}>
+                  {/* Issue #1248: the owner's question first under Reports, opening Business evaluation's cards. */}
+                  {group.id === 'reports' && rows.some((s) => s.screen === 'evaluation') && (
+                    <ListRow to={STOCK_WORTH.path} title={STOCK_WORTH.label} meta={STOCK_WORTH.hint} tour="retail-stock-worth" />
+                  )}
                   {rows.map((s) => (
                     <ListRow key={s.screen} to={s.path} title={s.label} meta={s.hint} tour={`retail-${s.screen}`} />
                   ))}

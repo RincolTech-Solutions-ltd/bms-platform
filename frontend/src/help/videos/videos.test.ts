@@ -43,7 +43,7 @@ function script(id: string): Script {
 // Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
-const NOT_YET_RECORDED: string[] = [];
+const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {

@@ -16183,6 +16183,7 @@
             "type" : "string"
           },
           "categories" : {
+            "description" : "Absent when the report was asked for with detail=false (issue #1248)",
             "items" : {
               "$ref" : "#/components/schemas/RetailEvaluationCategory"
             },
@@ -16196,6 +16197,9 @@
           },
           "stock" : {
             "$ref" : "#/components/schemas/RetailEvaluationStock"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/RetailEvaluationPeriod"
           }
         }
       },
@@ -16337,6 +16341,9 @@
           },
           "stock" : {
             "$ref" : "#/components/schemas/RetailEvaluationStock"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/RetailEvaluationPeriod"
           }
         }
       },
@@ -51903,6 +51910,13 @@
             "format" : "int32",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "detail",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -51916,7 +51930,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149)",
+        "summary" : "Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248)",
         "tags" : [ "retail-reports" ]
       }
     },

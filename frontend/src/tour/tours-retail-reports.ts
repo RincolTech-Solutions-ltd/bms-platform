@@ -274,15 +274,16 @@ export const creditControlPage: Tour = {
 
 export const evaluationPage: Tour = {
   id: 'page-evaluation',
-  version: 1,
+  // Version 2: the cards first, the detail closed under them (issue #1248).
+  version: 2,
   title: 'This page: business evaluation',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/evaluation',
   steps: [
-    rangeStep('evaluation-range', 'It sets the period for profit to date.'),
-    retail({ id: 'top', target: 'evaluation-top', title: 'How many items', body: 'Choose how many items to list under each category.' }),
-    retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'See profit so far, what your stock is worth beyond its cost, and how long it lasts. This is an estimate, not a promise.' }),
+    rangeStep('evaluation-range', 'It sets the period for the profit made so far.'),
+    retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'A card for each shop and one for all shops together: the profit made so far, then what your stock is worth at cost and at price. This is an estimate, not a promise.' }),
+    retail({ id: 'top', target: 'evaluation-top', title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
   ],
 };
 

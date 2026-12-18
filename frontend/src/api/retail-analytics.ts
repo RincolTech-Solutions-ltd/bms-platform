@@ -87,10 +87,11 @@ export const retailAnalytics = {
       }),
     );
   },
-  async evaluation({ branchId, from, to, top }: { branchId?: string; from: string; to: string; top: number }): Promise<Evaluation> {
+  /** With detail false only the figures of each shop and of the total come, no categories or items (issue #1248). */
+  async evaluation({ branchId, from, to, top, detail }: { branchId?: string; from: string; to: string; top: number; detail?: boolean }): Promise<Evaluation> {
     return unwrap(
       await api.GET('/api/v1/retail/reports/business-evaluation', {
-        params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top } },
+        params: { query: { branch_id: branchId ? [branchId] : undefined, from, to, top, detail } },
       }),
     );
   },

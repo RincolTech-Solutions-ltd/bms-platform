@@ -22,8 +22,8 @@ import { layoutRouter } from './router';
 //   analytics  the Sales analysis and Stock health wrapper (DateRange);
 //   nowrap     an auto-width item of a flex row that never wraps, beside a 160px select;
 //   grid       an item of an auto grid track beside a 1fr column.
-// Where the screens put it today (#971 review), every parent a plain block: All sales, Daily profit, Orders report and the savings
-// statement in the screen's main.rt; Cash summary, Expenses report, Banking report, Stock health, Business evaluation, Past
+// Where the screens put it today (#971 review), every parent a plain block: All sales, Daily profit, Orders report, Business
+// evaluation (#1248) and the savings statement in the screen's main.rt; Cash summary, Expenses report, Banking report, Stock health, Past
 // purchases, Past usage, Controls, Damage share and the item page's filters in a div; Expense, Banking and Savings records and the
 // account statement in a section; the kit page in its section.kit-example. Nothing is fetched from a server; every figure is
 // invented.

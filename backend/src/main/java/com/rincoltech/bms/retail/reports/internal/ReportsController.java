@@ -158,14 +158,16 @@ class ReportsController {
     @GetMapping("/business-evaluation")
     @RequiresPermission("retail.profit.read")
     @Operation(
-            summary = "Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149)",
+            summary =
+                    "Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248)",
             operationId = "getRetailBusinessEvaluation")
     EvaluationApi.Report businessEvaluation(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
             @RequestParam(name = "from", required = false) LocalDate from,
             @RequestParam(name = "to", required = false) LocalDate to,
-            @RequestParam(name = "top", required = false) Integer top) {
-        return evaluation.evaluate(branchIds, from, to, top);
+            @RequestParam(name = "top", required = false) Integer top,
+            @RequestParam(name = "detail", required = false) Boolean detail) {
+        return evaluation.evaluate(branchIds, from, to, top, detail == null || detail);
     }
 
     @GetMapping("/dashboard")

@@ -1,122 +1,222 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
+import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Choice, DateRange, Empty, Section, ToItems, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
+import { PeriodPicker, presetRange, showRange } from '../../../app/ui/PeriodPicker';
+import { Choice, Empty, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
-import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
-import { Hint } from '../../../app/ui/Hint';
+import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
+import { useStaff } from '../context';
+import { LeakageCard } from './leakage-card';
 
-// Business evaluation (issue #149, step 5): profit to date for a period, what the stock on hand is
-// worth at today's prices beyond its cost, and the pace of the last 30 days. Formulas on current prices
-// and recent sales, no forecast. The whole screen needs retail.profit.read.
+// Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-189). The top is one card per shop and one for the
+// shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
+// sell today's stock (at cost, at price, and the profit expected with its % over cost), like the owner's old one-screen Stock
+// valuation. The cards come from one light read (detail=false). The categories and items sit below them, closed: a shop's detail is
+// read only when it is opened, and each category opens on its own, so the first screen is short and fast on a phone. Someone who
+// may see every branch always sees every shop and All shops together, whatever branch the header shows; a person kept to their
+// branches sees only theirs, and the together card says Your shop, so it never reads as the whole business. retail.profit.read.
 
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n} per category` }));
 
-type Position = {
-  period?: { sales_minor?: number; profit_minor?: number; margin_bp?: number };
+type Figures = {
+  period?: { sales_minor?: number; profit_minor?: number };
+  today?: { sales_minor?: number; profit_minor?: number };
   stock?: { at_cost_minor?: number; at_price_minor?: number; expected_profit_minor?: number; over_cost_bp?: number };
   run_rate?: { avg_daily_sales_minor?: number; avg_daily_profit_minor?: number; days_of_stock?: string; days_of_stock_capped?: boolean };
 };
 
-/** The figures of one place (all branches, or one branch) as a two column table. */
-function PositionTable({ p }: { p: Position }) {
-  const run = p.run_rate;
+/** An amount with "(loss)" after a loss, so a minus is never told by colour alone. */
+const profitWords = (minor: number) => `${money(minor)}${minor < 0 ? ' (loss)' : ''}`;
+
+/** One card: Made so far first and largest, then If you sell today's stock (issue #1248). */
+export function PlaceCard({ title, sub, figures, period }: { title: ReactNode; sub?: string; figures: Figures; period: string }) {
+  const id = useId();
+  const stock = figures.stock ?? {};
+  const over = percentOrNone(stock.over_cost_bp);
   return (
-    <div className="table-wrap"><table>
-      <tbody>
-        <tr><td>Profit in the period</td><td className="num">{money(p.period?.profit_minor ?? 0)}</td></tr>
-        <tr><td>Stock at cost</td><td className="num">{money(p.stock?.at_cost_minor ?? 0)}</td></tr>
-        <tr><td>Stock at price</td><td className="num">{money(p.stock?.at_price_minor ?? 0)}</td></tr>
-        <tr><td>Expected profit on the stock</td><td className="num">{money(p.stock?.expected_profit_minor ?? 0)}</td></tr>
-        <tr><td>Expected profit over cost</td><td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td></tr>
-        <tr><td>Sales a day, last 30 days</td><td className="num">{money(run?.avg_daily_sales_minor ?? 0)}</td></tr>
-        <tr><td>Profit a day, last 30 days</td><td className="num">{money(run?.avg_daily_profit_minor ?? 0)}</td></tr>
-        <tr><td>Days the stock lasts at that pace</td><td className="num">{run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}</td></tr>
-      </tbody>
-    </table></div>
+    <section className="ev-card" aria-labelledby={id} data-testid="ev-card">
+      <h2 id={id} className="ev-card-title">{title}</h2>
+      {sub && <p className="hint">{sub}</p>}
+      <div className="ev-block">
+        <h3 className="ev-block-title">Made so far</h3>
+        <p className="hint ev-period">{period}</p>
+        <p className="ev-hero num" aria-label={`Profit ${period}`}>{profitWords(figures.period?.profit_minor ?? 0)}</p>
+        <dl className="ev-rows">
+          <div className="ev-row"><dt>Today</dt><dd className="num">{profitWords(figures.today?.profit_minor ?? 0)}</dd></div>
+          <div className="ev-row"><dt>A day, last 30 days</dt><dd className="num">{profitWords(figures.run_rate?.avg_daily_profit_minor ?? 0)}</dd></div>
+        </dl>
+      </div>
+      <div className="ev-block">
+        <h3 className="ev-block-title">If you sell today's stock</h3>
+        <dl className="ev-figures">
+          <div className="ev-figure"><dt>Stock at cost</dt><dd className="num">{money(stock.at_cost_minor ?? 0)}</dd></div>
+          <div className="ev-figure"><dt>Stock at price</dt><dd className="num">{money(stock.at_price_minor ?? 0)}</dd></div>
+          <div className="ev-figure">
+            <dt>Expected profit</dt>
+            <dd className="num">{profitWords(stock.expected_profit_minor ?? 0)}</dd>
+            <dd className="hint">{over ? `${over} over cost` : 'No cost to compare'}</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
   );
 }
 
-export function EvaluationView({ data, nameOf }: { data: Evaluation; nameOf: (id: string | undefined) => string }) {
+/**
+ * The cards (issue #1248): every shop, then the shops together. A person kept to one shop gets one card, Your shop, with the
+ * shop's name under it; kept to several, Your shops together closes the list.
+ */
+export function EvaluationCards({ data, nameOf, scoped }: { data: Evaluation; nameOf: (id: string | undefined) => string; scoped: boolean }) {
+  const branches = data.branches ?? [];
+  const period = showRange(data.from ?? '', data.to ?? '');
+  if (branches.length === 0) return <Empty>No stock and no sales to evaluate.</Empty>;
+  if (scoped && branches.length === 1) {
+    return <div className="ev-cards"><PlaceCard title="Your shop" sub={nameOf(branches[0]?.branch_id)} figures={data.total ?? {}} period={period} /></div>;
+  }
+  return (
+    <div className="ev-cards">
+      {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} />)}
+      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} />
+    </div>
+  );
+}
+
+/** The category groups' header button (category-groups.tsx): 48px tall, a turning arrow, its state said by aria-expanded. */
+function Opener({ open, onToggle, controls, children }: { open: boolean; onToggle: () => void; controls: string; children: ReactNode }) {
+  return (
+    <button type="button" className="cat-head" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      {children}
+    </button>
+  );
+}
+
+type Category = NonNullable<NonNullable<Evaluation['branches']>[number]['categories']>[number];
+
+/** One category of a shop's detail: closed until tapped, then its items. */
+export function CategoryDetail({ c }: { c: Category }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   const phone = useIsPhone();
   return (
+    <div className="ev-detail-sub">
+      <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
+        <span className="cat-name">{c.category}</span>
+        <span className="cat-meta num">{money(c.stock?.expected_profit_minor ?? 0)} expected profit</span>
+      </Opener>
+      {open && (
+        <div id={id}>
+          <p className="hint">
+            <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period {money(c.period?.profit_minor ?? 0)}; stock at cost {money(c.stock?.at_cost_minor ?? 0)}, at price {money(c.stock?.at_price_minor ?? 0)}; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
+          </p>
+          <div className="table-wrap" tabIndex={0}><table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                {!phone && <th className="num">Profit</th>}
+                {!phone && <th className="num">In stock</th>}
+                <th className="num">Expected profit</th>
+                {!phone && <th className="num">Over buying price</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {(c.products ?? []).map((p) => (
+                <tr key={p.product_id}>
+                  <td>
+                    <ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span>
+                    {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far {money(p.period?.profit_minor ?? 0)}</span></>}
+                  </td>
+                  {!phone && <td className="num">{money(p.period?.profit_minor ?? 0)}</td>}
+                  {!phone && <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>}
+                  <td className="num">{money(p.stock?.expected_profit_minor ?? 0)}</td>
+                  {!phone && <td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {(c.products_total ?? 0) > (c.products ?? []).length && <p className="hint">Showing {(c.products ?? []).length} of {c.products_total} items. Raise the Top number to see more.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A shop's categories and items, read when the shop is opened (issue #1248). */
+function ShopDetailBody({ branchId, from, to, top }: { branchId: string; from: string; to: string; top: number }) {
+  const detail = useQuery({
+    queryKey: ['retail', 'evaluation', 'detail', branchId, from, to, top],
+    queryFn: () => retailAnalytics.evaluation({ branchId, from, to, top }),
+  });
+  const branch = detail.data?.branches?.find((b) => b.branch_id === branchId);
+  const run = branch?.run_rate;
+  return (
     <>
-      <p role="note" className="alert alert-info">{data.note}</p>
-      <Section title="All shops together" hint="Profit is sales less the cost the items had when sold; usage, damage and stock count differences are in Daily profit.">
-        <PositionTable p={data.total ?? {}} />
-      </Section>
-      {(data.branches ?? []).length === 0 && <Empty>No stock and no sales to evaluate.</Empty>}
-      {(data.branches ?? []).map((b) => (
-        <Section key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>}>
-          <PositionTable p={b} />
-          {(b.categories ?? []).map((c) => (
-            <div key={c.category_id} className="an-category">
-              <h3><ToItems category={c.category_id}>{c.category}</ToItems></h3>
-              <p className="hint">
-                Profit {money(c.period?.profit_minor ?? 0)}; stock at cost {money(c.stock?.at_cost_minor ?? 0)}, at price {money(c.stock?.at_price_minor ?? 0)};
-                expected profit {money(c.stock?.expected_profit_minor ?? 0)} ({percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost)
-              </p>
-              <div className="table-wrap" tabIndex={0}><table>
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    {!phone && <th className="num">Profit</th>}
-                    {!phone && <th className="num">In stock</th>}
-                    <th className="num">Expected profit</th>
-                    {!phone && <th className="num">Over buying price</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(c.products ?? []).map((p) => (
-                    <tr key={p.product_id}>
-                      <td>
-                        <ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span>
-                        {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far {money(p.period?.profit_minor ?? 0)}</span></>}
-                      </td>
-                      {!phone && <td className="num">{money(p.period?.profit_minor ?? 0)}</td>}
-                      {!phone && <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>}
-                      <td className="num">{money(p.stock?.expected_profit_minor ?? 0)}</td>
-                      {!phone && <td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table></div>
-              {(c.products_total ?? 0) > (c.products ?? []).length && <p className="hint">Showing {(c.products ?? []).length} of {c.products_total} items. Raise the Top number to see more.</p>}
-            </div>
-          ))}
-        </Section>
-      ))}
-      <p className="hint">{data.note}</p>
+      {detail.isPending && <SkeletonList label="Loading the shop's categories" />}
+      <Problem error={detail.error} />
+      {detail.data && !branch && <Empty>No stock and no sales here.</Empty>}
+      {branch && (
+        <>
+          <p className="hint">
+            Sales a day over the last 30 days {money(run?.avg_daily_sales_minor ?? 0)}; at that pace the stock lasts {run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.
+          </p>
+          {(branch.categories ?? []).map((c) => <CategoryDetail key={c.category_id} c={c} />)}
+        </>
+      )}
     </>
   );
 }
 
+/** One shop under Details: closed by default; its read starts when it is opened. */
+export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchId: string; name: string; from: string; to: string; top: number; atPrice: number }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="ev-detail">
+      <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
+        <span className="cat-name">{name}</span>
+        <span className="cat-meta num">{money(atPrice)} at price</span>
+      </Opener>
+      {open && <div id={id}><ShopDetailBody branchId={branchId} from={from} to={to} top={top} /></div>}
+    </div>
+  );
+}
+
 export function EvaluationPage() {
-  const { all, branchId } = useBranchView();
+  const { me } = useStaff();
   const nameOf = useBranchName();
-  const initial = defaultRange();
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
+  // A person who may choose All branches sees every shop whatever the header shows; the server keeps anyone else to theirs.
+  const scoped = !me.all_branches;
+  const [range, setRange] = useState(() => presetRange('month', businessToday()));
   const [top, setTop] = useState(10);
-  const problem = rangeProblem(from, to);
-  const report = useQuery({
-    queryKey: ['retail', 'evaluation', all ? 'all' : branchId, from, to, top],
-    queryFn: () => retailAnalytics.evaluation({ branchId: all ? undefined : (branchId ?? ''), from, to, top }),
-    enabled: !problem && (all || branchId !== null),
+  const summary = useQuery({
+    queryKey: ['retail', 'evaluation', 'summary', range.from, range.to],
+    queryFn: () => retailAnalytics.evaluation({ from: range.from, to: range.to, top: 1, detail: false }),
   });
+  const branches = summary.data?.branches ?? [];
   return (
     <Gate screen="evaluation" title="Business evaluation" wide>
-      <p role="note" className="alert alert-info">This is an estimate from today's prices and the last 30 days of sales. It is not a forecast or a promise.</p>
-      <Hint>The dates choose the period for profit to date. The stock is as of today and the pace is always the last 30 days.</Hint>
-      <div data-tour="evaluation-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
-      <div className="rt-row" data-tour="evaluation-top"><Choice id="ev-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} /></div>
+      <PeriodPicker from={range.from} to={range.to} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
-      {report.isPending && !problem && <SkeletonList label="Loading business evaluation" />}
-      <Problem error={report.error} />
-      {report.data && <EvaluationView data={report.data} nameOf={nameOf} />}
+        {summary.isPending && <SkeletonList label="Loading business evaluation" />}
+        <Problem error={summary.error} />
+        {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} />}
       </div>
+      {/* The leakage analyzer's place (#1152); nothing until it is built. */}
+      <LeakageCard />
+      {/* Drawn while the cards load too, so the page tour finds Rows to show; left out only when there is nothing to open. */}
+      {!(summary.data && branches.length === 0) && (
+        <section className="an-section" aria-labelledby="ev-detail-heading">
+          <h2 id="ev-detail-heading">By category and item</h2>
+          <p className="hint">Open a shop to see its categories, then a category to see its items.</p>
+          <div className="rt-row" data-tour="evaluation-top"><Choice id="ev-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} /></div>
+          {branches.map((b) => (
+            <ShopDetail key={b.branch_id} branchId={b.branch_id ?? ''} name={nameOf(b.branch_id)} from={range.from} to={range.to} top={top} atPrice={b.stock?.at_price_minor ?? 0} />
+          ))}
+        </section>
+      )}
+      <p className="hint">{summary.data?.note ?? "An estimate from today's prices and the last 30 days of sales. It is not a forecast or a promise."}</p>
     </Gate>
   );
 }

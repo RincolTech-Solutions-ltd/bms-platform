@@ -9,7 +9,7 @@ import { Bars, Sparkline, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent } from './maths';
 import { CreditControlView } from './credit-control';
 import { DashboardView } from './dashboard';
-import { EvaluationView } from './evaluation';
+import { EvaluationCards } from './evaluation';
 import { canUse } from './permissions';
 import { MarginsView } from './margins';
 import { SalesAnalysisView } from './sales-analysis';
@@ -285,16 +285,16 @@ describe('business evaluation', () => {
   };
   const nameOf = (id?: string) => (id === 'b1' ? 'Head office' : 'Branch');
 
-  it('says it is an estimate and shows profit to date, expected profit and the pace', () => {
-    const html = renderToString(<EvaluationView data={data} nameOf={nameOf} />);
-    expect(html).toContain('It is not a forecast or a promise.');
+  it('shows each shop and all shops together: made so far first, then what the stock is worth (issue #1248)', () => {
+    const html = renderToString(<EvaluationCards data={data} nameOf={nameOf} scoped={false} />);
     expect(html).toContain('Head office');
+    expect(html).toContain('All shops together');
+    expect(html.indexOf('Made so far')).toBeLessThan(html.indexOf('If you sell today'));
     expect(html).toContain('UGX 11,900');
-    expect(html).toContain('51.74%');
-    expect(html).toContain('268.5 days');
-    expect(html).toContain('Lighting');
-    expect(html).toContain('Test Product ANA-1');
-    expect(html).toContain('Showing 1 of 2 items');
+    expect(html).toContain('51.74% over cost');
+    expect(html).toContain('8 Sep to 7 Oct 2026');
+    // The categories and items wait below the cards, read when opened.
+    expect(html).not.toContain('Test Product ANA-1');
   });
 
   it('is for retail.profit.read only', () => {

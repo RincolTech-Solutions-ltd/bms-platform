@@ -9,6 +9,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -123,6 +124,27 @@ class RetailEvaluationIT extends IntegrationTest {
         assertThat(old.get("total").get("period").get("sales_minor").asLong()).isZero();
         assertThat(old.get("total").get("stock").get("at_price_minor").asLong()).isEqualTo(48_400);
         assertThat(old.get("total").get("run_rate").get("sales_minor").asLong()).isEqualTo(5_400);
+    }
+
+    @Test
+    void todayIsTheOneDayPeriodAndTheSummaryLeavesOutTheDetail() {
+        // Issue #1248: each card shows today's profit, the same figures as a report of today alone.
+        JsonNode full = evaluate("");
+        JsonNode day = evaluate("?from=" + AnalyticsData.today() + "&to=" + AnalyticsData.today());
+        assertThat(full.get("total").get("today")).isEqualTo(day.get("total").get("period"));
+        for (UUID id : List.of(t.headOffice(), t.secondBranch())) {
+            assertThat(branch(full, id).get("today")).isEqualTo(branch(day, id).get("period"));
+        }
+        // detail=false: the same totals, no categories or items.
+        JsonNode summary = evaluate("?detail=false");
+        assertThat(summary.get("total")).isEqualTo(full.get("total"));
+        for (UUID id : List.of(t.headOffice(), t.secondBranch())) {
+            JsonNode b = branch(summary, id);
+            assertThat(b.has("categories")).isFalse();
+            assertThat(b.get("stock")).isEqualTo(branch(full, id).get("stock"));
+            assertThat(b.get("period")).isEqualTo(branch(full, id).get("period"));
+            assertThat(b.get("today")).isEqualTo(branch(full, id).get("today"));
+        }
     }
 
     @Test

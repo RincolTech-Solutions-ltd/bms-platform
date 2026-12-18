@@ -9,7 +9,7 @@ import { businessToday, type GoodsReceipt, type InFlightTransfer, type Quotation
 import type { Evaluation, StockHealth } from '../src/api/retail-analytics';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
-import { EvaluationView } from '../src/areas/staff/retail/evaluation';
+import { EvaluationCards } from '../src/areas/staff/retail/evaluation';
 import { GoodsReceiptView, ReceiptRow } from '../src/areas/staff/retail/goods-received';
 import { InTransitCard } from '../src/areas/staff/retail/in-transit';
 import { ItemPageView, movementsKey } from '../src/areas/staff/retail/item-page';
@@ -108,7 +108,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <section data-testid="receipt"><GoodsReceiptView receipt={receipt} nameOf={nameOf} /></section>
           <section data-testid="item"><ItemPageView item={item} productId="p1" /></section>
           <section data-testid="health"><StockHealthView data={health} nameOf={nameOf} /></section>
-          <section data-testid="evaluation"><EvaluationView data={evaluation} nameOf={nameOf} /></section>
+          <section data-testid="evaluation"><EvaluationCards data={evaluation} nameOf={nameOf} scoped={false} /></section>
           <section data-testid="buyers">
             <SaleList items={[sale, walkIn]} today={today} onOpen={() => undefined} />
             <ul style={{ listStyle: 'none', padding: 0 }}><QuotationCard q={quotation} branchName={a?.name} /></ul>

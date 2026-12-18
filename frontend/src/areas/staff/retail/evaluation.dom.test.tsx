@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../../../api/client';
+import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
+import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { StaffContext } from '../context';
+import { EvaluationCards, EvaluationPage, ShopDetail } from './evaluation';
+
+// Business evaluation, summary first (issue #1248, ADR-189, FR-RET-58): a card per shop and one for the shops together, Made so
+// far before If you sell today's stock; Your shop for a person kept to one shop; the categories and items closed and read only
+// when a shop is opened; and every shop for an owner whatever branch the header shows. Every name and figure is made up.
+
+const SHOP_A = '00000000-0000-4000-8000-0000000000a1';
+const SHOP_B = '00000000-0000-4000-8000-0000000000a2';
+const nameOf = (id: string | undefined) => (id === SHOP_A ? 'Test Shop A' : id === SHOP_B ? 'Test Shop B' : '');
+const stock = (cost: number, price: number) => ({ at_cost_minor: cost, at_price_minor: price, expected_profit_minor: price - cost, over_cost_bp: Math.round(((price - cost) * 10000) / cost) });
+const figures = (profit: number, today: number, daily: number, cost: number, price: number) => ({
+  period: { sales_minor: profit * 3, profit_minor: profit },
+  today: { sales_minor: today * 3, profit_minor: today },
+  stock: stock(cost, price),
+  run_rate: { sales_minor: 0, profit_minor: 0, avg_daily_sales_minor: daily * 3, avg_daily_profit_minor: daily, days_of_stock_capped: false },
+});
+
+const twoShops: Evaluation = {
+  from: '2026-12-01', to: '2026-12-18', currency: 'UGX', top: 1, run_rate_days: 30, note: 'An estimate.',
+  total: figures(900_000, 70_000, 40_000, 3_000_000, 5_000_000),
+  branches: [{ branch_id: SHOP_A, ...figures(600_000, 50_000, 30_000, 2_000_000, 3_300_000) }, { branch_id: SHOP_B, ...figures(300_000, 20_000, 10_000, 1_000_000, 1_700_000) }],
+};
+const oneShop: Evaluation = { ...twoShops, total: twoShops.branches?.[0], branches: [twoShops.branches?.[0] ?? {}] };
+
+const detail: Evaluation = {
+  ...twoShops, top: 10,
+  branches: [{
+    branch_id: SHOP_A, ...figures(600_000, 50_000, 30_000, 2_000_000, 3_300_000),
+    categories: [{
+      category_id: 'c1', category: 'Test Lamps', period: { sales_minor: 30_000, profit_minor: 10_000 }, stock: stock(20_000, 30_000), products_total: 1,
+      products: [{ product_id: 'p1', code: 'TST-1', description: 'Test Lamp 01', unit: 'piece', qty_on_hand: '2.000', period: { sales_minor: 30_000, profit_minor: 10_000 }, stock: stock(20_000, 30_000) }],
+    }],
+  }],
+};
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function show(ui: ReactElement, me: Me = mockMe('admin'), branch: string | null = SHOP_A) {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+  render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch }}>{ui}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+const cards = () => screen.getAllByTestId('ev-card');
+
+describe('the summary cards of Business evaluation (issue #1248)', () => {
+  it('shows one card per shop and then All shops together, each with three stock figures', () => {
+    show(<EvaluationCards data={twoShops} nameOf={nameOf} scoped={false} />);
+    expect(cards().map((c) => c.querySelector('h2')?.textContent)).toEqual(['Test Shop A', 'Test Shop B', 'All shops together']);
+    const all = within(cards()[2]!);
+    expect(all.getByText('UGX 3,000,000')).toBeTruthy();
+    expect(all.getByText('UGX 5,000,000')).toBeTruthy();
+    expect(all.getByText('UGX 2,000,000')).toBeTruthy();
+    expect(all.getByText('66.67% over cost')).toBeTruthy();
+  });
+
+  it('puts Made so far first and largest, with its period in words, today and a day over the last 30 days', () => {
+    show(<EvaluationCards data={twoShops} nameOf={nameOf} scoped={false} />);
+    const card = cards()[0]!;
+    const text = card.textContent ?? '';
+    expect(text.indexOf('Made so far')).toBeLessThan(text.indexOf("If you sell today's stock"));
+    expect(within(card).getByText('1 Dec to 18 Dec 2026')).toBeTruthy();
+    expect(card.querySelector('.ev-hero')?.textContent).toBe('UGX 600,000');
+    expect(within(card).getByText('UGX 50,000')).toBeTruthy();
+    expect(within(card).getByText('UGX 30,000')).toBeTruthy();
+  });
+
+  it('says a loss in words, not by colour alone', () => {
+    show(<EvaluationCards data={{ ...twoShops, branches: [{ branch_id: SHOP_A, ...figures(-5_000, 0, 0, 1_000, 2_000) }] }} nameOf={nameOf} scoped={false} />);
+    expect(cards()[0]?.querySelector('.ev-hero')?.textContent).toBe('-UGX 5,000 (loss)');
+  });
+
+  it('labels the one card of a person kept to one shop Your shop, never All shops together', () => {
+    show(<EvaluationCards data={oneShop} nameOf={nameOf} scoped />);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.querySelector('h2')?.textContent).toBe('Your shop');
+    expect(within(cards()[0]!).getByText('Test Shop A')).toBeTruthy();
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+
+  it('closes the list of a person kept to several shops with Your shops together', () => {
+    show(<EvaluationCards data={twoShops} nameOf={nameOf} scoped />);
+    expect(cards().at(-1)?.querySelector('h2')?.textContent).toBe('Your shops together');
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+});
+
+describe('the detail under the cards (issue #1248)', () => {
+  it('stays closed and unread until the shop is opened, then a category opens on its own', async () => {
+    const read = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(detail);
+    show(<ShopDetail branchId={SHOP_A} name="Test Shop A" from="2026-12-01" to="2026-12-18" top={10} atPrice={3_300_000} />);
+    const shop = screen.getByRole('button', { name: /Test Shop A/ });
+    expect(shop.getAttribute('aria-expanded')).toBe('false');
+    expect(read).not.toHaveBeenCalled();
+    fireEvent.click(shop);
+    expect(shop.getAttribute('aria-expanded')).toBe('true');
+    expect(read).toHaveBeenCalledWith({ branchId: SHOP_A, from: '2026-12-01', to: '2026-12-18', top: 10 });
+    const category = await screen.findByRole('button', { name: /Test Lamps/ });
+    expect(screen.queryByText('Test Lamp 01')).toBeNull();
+    fireEvent.click(category);
+    expect(category.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Test Lamp 01')).toBeTruthy();
+  });
+});
+
+describe('the page (issue #1248)', () => {
+  it('reads every shop for an owner, light and without a branch, whatever branch the header shows', async () => {
+    const read = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    const me: Me = { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }] };
+    show(<EvaluationPage />, me, SHOP_B);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(read).toHaveBeenCalledTimes(1);
+    const args = read.mock.calls[0]?.[0];
+    expect(args?.branchId).toBeUndefined();
+    expect(args?.detail).toBe(false);
+    expect(screen.getByText('All shops together')).toBeTruthy();
+    // The shops' detail is listed closed under the cards.
+    expect(screen.getByRole('button', { name: /Test Shop B/ }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows a person kept to one shop Your shop', async () => {
+    vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(oneShop);
+    show(<EvaluationPage />, { ...mockMe('admin'), all_branches: false, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }, SHOP_A);
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(screen.getByRole('heading', { name: 'Your shop' })).toBeTruthy();
+  });
+});
