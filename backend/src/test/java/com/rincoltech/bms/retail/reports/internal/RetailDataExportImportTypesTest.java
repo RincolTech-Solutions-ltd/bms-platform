@@ -19,10 +19,19 @@ import org.junit.jupiter.api.Test;
  */
 class RetailDataExportImportTypesTest {
 
-    private static final Path EXPORT =
-            Path.of("src/main/java/com/rincoltech/bms/retail/reports/internal/RetailDataExport.java");
-    private static final Path IMPORTER =
-            Path.of("src/main/java/com/rincoltech/bms/retail/imports/internal/RetailImporter.java");
+    private static final Path EXPORT = source("com/rincoltech/bms/retail/reports/internal/RetailDataExport.java");
+    private static final Path IMPORTER = source("com/rincoltech/bms/retail/imports/internal/RetailImporter.java");
+
+    /** The source file from the backend module or the repository root, whichever the test runs in. */
+    static Path source(String file) {
+        for (String root : new String[] {"src/main/java", "backend/src/main/java"}) {
+            Path p = Path.of(root, file);
+            if (Files.isRegularFile(p)) {
+                return p;
+            }
+        }
+        throw new IllegalStateException("source not found from " + Path.of("").toAbsolutePath() + ": " + file);
+    }
 
     private static final Pattern TYPE = Pattern.compile("\"(retail\\.[a-z_]+)\"");
     private static final Pattern IMPORTED_BY = Pattern.compile("importedBy\\(([^)]*)\\)", Pattern.DOTALL);

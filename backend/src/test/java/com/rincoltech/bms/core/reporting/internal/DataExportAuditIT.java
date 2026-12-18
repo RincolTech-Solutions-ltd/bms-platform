@@ -366,19 +366,27 @@ class DataExportAuditIT extends ReportsItSupport {
     }
 
     /**
-     * Must-fix 1 of the latest review of #1250: an imported row whose moment is only its day never shows the moment the
-     * import ran. An imported sale with no {@code occurred_at} and an imported advance repayment were both recorded at
-     * 14:37 on the import day; neither may print that as its time. FR-RPT-14.
+     * The latest reviews of #1250: an imported row shows the moment the source gave, never one the import made up. The
+     * importer records an imported sale at its {@code sold_at} (its {@code created_at}), so that time is kept; a repayment
+     * has no moment of its own, and an imported opening balance ({@code legacy_balance}) is dated by the importer, one
+     * second before the earliest history or at the run, so both are blank even when stored at 14:37. FR-RPT-14.
      */
     @Test
-    void anImportedSaleOrRepaymentNeverShowsTheTimeTheImportRan() throws Exception {
+    void anImportedRowShowsTheSourceTimeAndNeverOneTheImportMadeUp() throws Exception {
         Shop s = shop("dxit");
         named(s, "Test Cashier 21");
         UUID tenantId = s.t().tenantId();
         UUID bulb = s.api().product("DXI-BULB", 300, 800);
         Instant importRan = Instant.parse("2026-10-07T11:37:00Z");
+        // Sold at 09:15 Kampala time on 5 October, as the source said.
         DataExportIT.sale(
-                s.t(), bulb, UUID.randomUUID(), "IMP-0021", "Test Buyer 21", LocalDate.of(2026, 10, 5), importRan);
+                s.t(),
+                bulb,
+                UUID.randomUUID(),
+                "IMP-0021",
+                "Test Buyer 21",
+                LocalDate.of(2026, 10, 5),
+                Instant.parse("2026-10-05T06:15:00Z"));
         UUID party = UUID.randomUUID();
         TestDatabase.owner()
                 .sql(
@@ -411,15 +419,30 @@ class DataExportAuditIT extends ReportsItSupport {
                         Timestamp.from(importRan),
                         UUID.randomUUID())
                 .update();
+        // An imported opening balance, stored at the moment the import ran.
+        TestDatabase.owner()
+                .sql("""
+                    INSERT INTO retail_stock_movements (id, tenant_id, occurred_at, business_date, branch_id, product_id,
+                        kind, qty, unit_cost_minor, source_type, historical)
+                    VALUES (gen_random_uuid(), ?, ?, DATE '2026-10-04', ?, ?, 'legacy_balance', 7, 300, 'retail.import',
+                        true)
+                    """)
+                .params(tenantId, Timestamp.from(importRan), s.hq(), bulb)
+                .update();
 
         XlsxReader x = export(s, s.api().userId(), PERM);
 
         assertThat(table(x, "Sales"))
                 .filteredOn(r -> "IMP-0021".equals(r.get("Sale no")))
                 .singleElement()
-                .satisfies(r -> assertThat(r.get("Time"))
-                        .as("an imported sale without its own moment")
-                        .isNull());
+                .satisfies(r -> {
+                    assertThat(r.get("Time"))
+                            .as("the source's own time of an imported sale")
+                            .isEqualTo("09:15");
+                    assertThat(r.get("Status"))
+                            .as("plain words, not the stored code")
+                            .isEqualTo("Completed");
+                });
         List<Map<String, String>> cash = table(x, "Cash book");
         assertThat(cash)
                 .filteredOn(r -> "Advance repaid".equals(r.get("Entry")))
@@ -431,6 +454,12 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Owner advance".equals(r.get("Entry")))
                 .singleElement()
                 .satisfies(r -> assertThat(r.get("Time")).isNull());
+        assertThat(table(x, "Stock movements"))
+                .filteredOn(r -> number(r.get("Quantity")).compareTo(new BigDecimal("7")) == 0)
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Time"))
+                        .as("an imported opening balance, not 14:37 of the import")
+                        .isNull());
     }
 
     // JUSTIFICATION-A3: two new tests, one for each must-fix of the review of #1250.

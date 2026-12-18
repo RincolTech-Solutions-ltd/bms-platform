@@ -158,27 +158,13 @@ class DataExportIT extends LendingBookSupport {
     /** One sale of one line, recorded as the importer records history, at {@code at} (UTC) on business date {@code day}. */
     static void sale(
             TestDatabase.Fixture t, UUID product, UUID user, String no, String buyer, LocalDate day, Instant at) {
-        sale(t, product, user, no, buyer, day, at, null);
-    }
-
-    /** An imported sale recorded at {@code at}; {@code occurredAt}, when given, is the moment the source gave for it. */
-    static void sale(
-            TestDatabase.Fixture t,
-            UUID product,
-            UUID user,
-            String no,
-            String buyer,
-            LocalDate day,
-            Instant at,
-            Instant occurredAt) {
         UUID sale = UUID.randomUUID();
         TestDatabase.owner()
                 .sql("""
                         INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, buyer_name,
-                            currency, total_minor, cost_total_minor, paid_minor, status, historical, created_by, created_at,
-                            occurred_at)
+                            currency, total_minor, cost_total_minor, paid_minor, status, historical, created_by, created_at)
                         VALUES (?, ?, ?, ?, ?, 'credit', ?, (SELECT currency FROM tenants WHERE id = ?), 5000, 3000, 0,
-                            'completed', true, ?, ?, CAST(? AS timestamptz))
+                            'completed', true, ?, ?)
                         """)
                 .params(
                         sale,
@@ -189,8 +175,7 @@ class DataExportIT extends LendingBookSupport {
                         buyer,
                         t.tenantId(),
                         user,
-                        Timestamp.from(at),
-                        occurredAt == null ? null : Timestamp.from(occurredAt))
+                        Timestamp.from(at))
                 .update();
         TestDatabase.owner().sql("""
                         INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
@@ -214,9 +199,7 @@ class DataExportIT extends LendingBookSupport {
     @Test
     void aShopGetsItsTablesAsSheetsWithPlainColumnsBusinessTimeAndWholeShillings() throws Exception {
         Shop s = shop("DX1");
-        // 22:30 UTC on 7 October is 01:30 on 8 October in Kampala: the row says 8 October, 01:30. The time is the
-        // moment
-        // the source gave (occurred_at); an imported sale never shows when the import ran (review of #1250).
+        // 22:30 UTC on 7 October is 01:30 on 8 October in Kampala: the row says 8 October, 01:30.
         sale(
                 s.t(),
                 s.product(),
@@ -224,7 +207,6 @@ class DataExportIT extends LendingBookSupport {
                 "IMP-0001",
                 EVIL,
                 LocalDate.of(2026, 10, 8),
-                Instant.parse("2026-10-09T11:37:00Z"),
                 Instant.parse("2026-10-07T22:30:00Z"));
         // A restock of two into the head office.
         ResponseEntity<JsonNode> restocked = s.api()

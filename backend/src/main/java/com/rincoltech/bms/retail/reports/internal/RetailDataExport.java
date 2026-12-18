@@ -132,11 +132,14 @@ class RetailDataExport implements DataExportSection {
     // kind.
     /**
      * The Stock movements sheet; the two {@code %s} are the import record reads of the movement itself and of the document
-     * it came from ({@link #importedBy}).
+     * it came from ({@link #importedBy}). An imported opening balance ({@code legacy_balance}) has no time: the importer
+     * dates it one second before the earliest history, or at the run when there is none ({@code openingInstant}), neither a
+     * business moment (review of #1250). Other imported movements carry the source's own moment, or its day at midnight.
      */
     static final String MOVEMENTS = """
         SELECT coalesce(m.business_date, (m.occurred_at AT TIME ZONE CAST(? AS text))::date) AS d,
-               m.occurred_at, m.historical, b.name AS branch, p.code, p.description, m.kind, m.qty, m.unit_cost_minor,
+               CASE WHEN m.historical AND m.kind = 'legacy_balance' THEN NULL ELSE m.occurred_at END AS occurred_at,
+               m.historical, b.name AS branch, p.code, p.description, m.kind, m.qty, m.unit_cost_minor,
                round(m.qty * m.unit_cost_minor)::bigint AS value_at_cost, m.source_type,
                coalesce(s.sale_no, pu.purchase_no, gr.receipt_no, sr.credit_note_no) AS document_no, m.note,
                coalesce(u.full_name, su.full_name, r.source_user, rs.source_user) AS recorded_by
@@ -450,7 +453,8 @@ class RetailDataExport implements DataExportSection {
     /**
      * Every branch's balance of every item it has held, with the item's category, the reorder level that applies (the
      * branch's own, else the one for every branch) and, at cost, the average cost and the value the app's stock reports use
-     * (quantity times the branch's average cost).
+     * (quantity times the branch's average cost). Each level is a scalar read of one row, so a balance is one row whatever
+     * {@code retail_stock_minimums} holds (review of #1250).
      */
     private void stock(DataExportSheets sheets) {
         Rows rows = sheets.table(
@@ -471,16 +475,21 @@ class RetailDataExport implements DataExportSection {
         each(
                 """
                 SELECT b.name AS branch, p.code, p.description, c.name AS category, sb.qty, sb.reserved_qty,
-                       coalesce(mb.min_qty, ma.min_qty) AS reorder_level, sb.avg_cost_minor,
+                       coalesce(
+                           (SELECT mb.min_qty FROM retail_stock_minimums mb
+                             WHERE mb.tenant_id = sb.tenant_id AND mb.product_id = sb.product_id
+                               AND mb.branch_id = sb.branch_id
+                             LIMIT 1),
+                           (SELECT ma.min_qty FROM retail_stock_minimums ma
+                             WHERE ma.tenant_id = sb.tenant_id AND ma.product_id = sb.product_id
+                               AND ma.branch_id IS NULL
+                             LIMIT 1)) AS reorder_level,
+                       sb.avg_cost_minor,
                        round(sb.qty * sb.avg_cost_minor)::bigint AS value_at_cost
                   FROM retail_stock_balances sb
                   JOIN branches b ON b.tenant_id = sb.tenant_id AND b.id = sb.branch_id
                   JOIN retail_products p ON p.tenant_id = sb.tenant_id AND p.id = sb.product_id
                   LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
-                  LEFT JOIN retail_stock_minimums mb ON mb.tenant_id = sb.tenant_id AND mb.product_id = sb.product_id
-                                                    AND mb.branch_id = sb.branch_id
-                  LEFT JOIN retail_stock_minimums ma ON ma.tenant_id = sb.tenant_id AND ma.product_id = sb.product_id
-                                                    AND ma.branch_id IS NULL
                  ORDER BY b.code, p.code, p.id
                 """,
                 rs -> rows.row(
@@ -499,8 +508,10 @@ class RetailDataExport implements DataExportSection {
 
     /**
      * One row per sale. Its time is when it was made ({@code occurred_at}, which an offline sale carries from the phone),
-     * else when it was recorded; an imported sale has only its {@code occurred_at}, never the moment the import ran (issue
-     * #1246). Sold by is the user who made it, else the old system's user of an imported sale.
+     * else when it was recorded. The importer records an imported sale at the source's {@code sold_at} ({@code
+     * JdbcSaleHistory.importSale}), never when the run happened, so its {@code created_at} is its business moment, and a sale
+     * whose source gave only a day is at midnight, which {@link #clock} leaves blank. Sold by is the user who made it, else
+     * the old system's user of an imported sale.
      */
     private void sales(DataExportSheets sheets) {
         DatedRows rows = sheets.dated(
@@ -528,9 +539,7 @@ class RetailDataExport implements DataExportSection {
                 COSTS);
         each(
                 """
-                SELECT s.sale_date,
-                       CASE WHEN s.historical THEN s.occurred_at ELSE coalesce(s.occurred_at, s.created_at) END AS at,
-                       s.historical, s.sale_no,
+                SELECT s.sale_date, coalesce(s.occurred_at, s.created_at) AS at, s.historical, s.sale_no,
                        b.name AS branch, s.payment_method, coalesce(c.name, s.buyer_name) AS buyer,
                        coalesce(c.contact, s.buyer_contact) AS contact, s.total_minor, s.paid_minor, s.cost_total_minor,
                        s.due_date, s.status, coalesce(u.full_name, r.source_user) AS sold_by, s.voided_at, s.void_reason
@@ -557,7 +566,7 @@ class RetailDataExport implements DataExportSection {
                         money(rs, "cost_total_minor"),
                         less(rs, "total_minor", "cost_total_minor"),
                         day(rs, "due_date"),
-                        rs.getString("status"),
+                        plain(rs.getString("status")),
                         rs.getString("sold_by"),
                         sheets.date(rs.getTimestamp("voided_at")),
                         rs.getString("void_reason")));
@@ -619,7 +628,7 @@ class RetailDataExport implements DataExportSection {
                         money(rs, "unit_cost"),
                         money(rs, "line_cost_minor"),
                         less(rs, "line_total_minor", "line_cost_minor"),
-                        rs.getString("status")));
+                        plain(rs.getString("status"))));
     }
 
     private void salePayments(DataExportSheets sheets) {
@@ -686,7 +695,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("branch"),
                         rs.getString("method"),
                         money(rs, "amount_minor"),
-                        rs.getString("status"),
+                        plain(rs.getString("status")),
                         day(rs, "reversed_on"),
                         rs.getString("reverse_reason")));
     }
@@ -847,7 +856,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getBigDecimal("qty"),
                         money(rs, "cost"),
                         money(rs, "line_total_minor"),
-                        rs.getString("status"),
+                        plain(rs.getString("status")),
                         day(rs, "voided_on"),
                         rs.getString("void_reason"),
                         rs.getString("recorded_by")));
@@ -1215,7 +1224,8 @@ class RetailDataExport implements DataExportSection {
     /**
      * Every entry of the cash book, in one table as the cash book page lists them, each with its own id so the person who
      * recorded it can be found, the old system's user of an imported row included. A repayment has no moment of its own
-     * but when it was recorded, so an imported one has no time: its {@code created_at} is when the import ran (issue #1246).
+     * but when it was recorded, so an imported one has no time: the importer records it at the start of its day, never at a
+     * moment the source gave (issue #1246).
      */
     private static final String CASH_BOOK = """
         SELECT id, tenant_id, business_date AS d, occurred_at AS at, historical, branch_id,
