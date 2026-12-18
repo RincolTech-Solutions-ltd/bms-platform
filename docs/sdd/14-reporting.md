@@ -755,7 +755,9 @@ and no permission.
 
 The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
 FR-RPT-11, FR-RPT-14, FR-RPT-15). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
-sign-in detail); each vertical adds its sheets through `DataExportSection`.
+sign-in detail); each vertical adds its sheets through `DataExportSection`. Staff holds the business's own staff accounts
+only: the query names the tenant as well as relying on row-level security, and member accounts are left out
+(`DataExportAuditIT` proves it beside another business's staff).
 
 **Retail sheets**, in this order: Products, Suppliers, Customers, Credit buyers, Stock balances, Sales, Sale lines, Sale
 payments, Account payments, Returns, Restocks, Goods receipts, Supplier bills, Supplier payments, Supplier credits, Own use
@@ -781,7 +783,8 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 
 **Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in
 a copy made for someone who holds `retail.profit.read` in every branch; the weekly emailed copy keeps them only when the
-Owner ticked `weekly_costs`. The workbook's notes say which applies.
+Owner ticked `weekly_costs`. The workbook's notes say which applies: left out, included for someone who may see buying
+prices, or included because the Owner asked for them in the weekly copy.
 
 ## 14.8 Test datasets
 

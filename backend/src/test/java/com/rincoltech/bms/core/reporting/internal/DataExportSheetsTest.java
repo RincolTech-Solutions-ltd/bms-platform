@@ -23,168 +23,189 @@ import org.junit.jupiter.api.Test;
  */
 class DataExportSheetsTest {
 
-    private static final List<Column> COLUMNS =
-            List.of(new Column("date", "Date", Kind.DATE), new Column("amount", "Amount", Kind.MONEY));
+  private static final List<Column> COLUMNS =
+      List.of(new Column("date", "Date", Kind.DATE), new Column("amount", "Amount", Kind.MONEY));
 
-    /** Records the tables opened and the rows written to each, in order. */
-    static final class Recording implements ReportOutput {
+  /** Records the tables opened and the rows written to each, in order. */
+  static final class Recording implements ReportOutput {
 
-        final Map<String, String> titles = new LinkedHashMap<>();
-        final Map<String, List<Column>> columns = new LinkedHashMap<>();
-        final Map<String, List<Object[]>> rows = new LinkedHashMap<>();
+    final Map<String, String> titles = new LinkedHashMap<>();
+    final Map<String, List<Column>> columns = new LinkedHashMap<>();
+    final Map<String, List<Object[]>> rows = new LinkedHashMap<>();
 
+    @Override
+    public Table table(String key, String title, List<Column> columns) {
+      titles.put(key, title);
+      this.columns.put(key, columns);
+      List<Object[]> list = new ArrayList<>();
+      rows.put(key, list);
+      return new Table() {
         @Override
-        public Table table(String key, String title, List<Column> columns) {
-            titles.put(key, title);
-            this.columns.put(key, columns);
-            List<Object[]> list = new ArrayList<>();
-            rows.put(key, list);
-            return new Table() {
-                @Override
-                public void row(Object... cells) {
-                    list.add(cells);
-                }
-
-                @Override
-                public void total(Object... cells) {
-                    throw new AssertionError("the data export writes no totals");
-                }
-            };
+        public void row(Object... cells) {
+          list.add(cells);
         }
 
         @Override
-        public void note(String text) {}
-
-        @Override
-        public long rows() {
-            return rows.values().stream().mapToLong(List::size).sum();
+        public void total(Object... cells) {
+          throw new AssertionError("the data export writes no totals");
         }
-
-        @Override
-        public void checkpoint() {}
+      };
     }
 
-    private final Recording out = new Recording();
-    private final DataExportReport.Sheets sheets = new DataExportReport.Sheets(out, ZoneId.of("Africa/Kampala"), 3);
+    @Override
+    public void note(String text) {}
 
-    @Test
-    void aDatedTableLongerThanTheSplitGetsASheetPerYearAndAFullYearContinuesInParts() {
-        DataExportSheets.DatedRows sales = sheets.dated("sales", "Sales", COLUMNS, 7);
-        LocalDate[] dates = {
-            LocalDate.of(2024, 12, 30),
-            LocalDate.of(2025, 1, 2),
-            LocalDate.of(2025, 3, 4),
-            LocalDate.of(2025, 5, 6),
-            LocalDate.of(2025, 7, 8),
-            LocalDate.of(2026, 1, 1),
-            LocalDate.of(2026, 10, 8)
-        };
-        for (LocalDate d : dates) {
-            sales.row(d, d, 1000L);
-        }
-        assertThat(out.titles)
-                .containsExactly(
-                        Map.entry("sales_2024", "Sales 2024"),
-                        Map.entry("sales_2025", "Sales 2025"),
-                        Map.entry("sales_2025_2", "Sales 2025 (2)"),
-                        Map.entry("sales_2026", "Sales 2026"));
-        assertThat(out.rows.get("sales_2024")).hasSize(1);
-        assertThat(out.rows.get("sales_2025")).hasSize(3);
-        assertThat(out.rows.get("sales_2025_2")).hasSize(1);
-        assertThat(out.rows.get("sales_2026")).hasSize(2);
+    @Override
+    public long rows() {
+      return rows.values().stream().mapToLong(List::size).sum();
     }
 
-    @Test
-    void aDatedTableWithinTheSplitIsOneSheetWhateverItsYears() {
-        DataExportSheets.DatedRows sales = sheets.dated("sales", "Sales", COLUMNS, 3);
-        sales.row(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 1), 1L);
-        sales.row(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1), 2L);
-        assertThat(out.titles).containsExactly(Map.entry("sales", "Sales"));
-        assertThat(out.rows.get("sales")).hasSize(2);
+    @Override
+    public void checkpoint() {}
+  }
+
+  private final Recording out = new Recording();
+  private final DataExportReport.Sheets sheets =
+      new DataExportReport.Sheets(out, ZoneId.of("Africa/Kampala"), 3);
+
+  @Test
+  void aDatedTableLongerThanTheSplitGetsASheetPerYearAndAFullYearContinuesInParts() {
+    DataExportSheets.DatedRows sales = sheets.dated("sales", "Sales", COLUMNS, 7);
+    LocalDate[] dates = {
+      LocalDate.of(2024, 12, 30),
+      LocalDate.of(2025, 1, 2),
+      LocalDate.of(2025, 3, 4),
+      LocalDate.of(2025, 5, 6),
+      LocalDate.of(2025, 7, 8),
+      LocalDate.of(2026, 1, 1),
+      LocalDate.of(2026, 10, 8)
+    };
+    for (LocalDate d : dates) {
+      sales.row(d, d, 1000L);
     }
+    assertThat(out.titles)
+        .containsExactly(
+            Map.entry("sales_2024", "Sales 2024"),
+            Map.entry("sales_2025", "Sales 2025"),
+            Map.entry("sales_2025_2", "Sales 2025 (2)"),
+            Map.entry("sales_2026", "Sales 2026"));
+    assertThat(out.rows.get("sales_2024")).hasSize(1);
+    assertThat(out.rows.get("sales_2025")).hasSize(3);
+    assertThat(out.rows.get("sales_2025_2")).hasSize(1);
+    assertThat(out.rows.get("sales_2026")).hasSize(2);
+  }
 
-    @Test
-    void anEmptyTableStillHasItsSheetAndAnUndatedOneIsCutIntoNumberedParts() {
-        sheets.dated("repayments", "Repayments", COLUMNS, 0);
-        DataExportSheets.Rows products = sheets.table("products", "Products", COLUMNS);
-        for (int i = 0; i < 4; i++) {
-            products.row(null, (long) i);
-        }
-        assertThat(out.titles)
-                .containsExactly(
-                        Map.entry("repayments", "Repayments"),
-                        Map.entry("products", "Products"),
-                        Map.entry("products_2", "Products (2)"));
-        assertThat(out.rows.get("repayments")).isEmpty();
-        assertThat(out.rows.get("products")).hasSize(3);
-        assertThat(out.rows.get("products_2")).hasSize(1);
+  @Test
+  void aDatedTableWithinTheSplitIsOneSheetWhateverItsYears() {
+    DataExportSheets.DatedRows sales = sheets.dated("sales", "Sales", COLUMNS, 3);
+    sales.row(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 1), 1L);
+    sales.row(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1), 2L);
+    assertThat(out.titles).containsExactly(Map.entry("sales", "Sales"));
+    assertThat(out.rows.get("sales")).hasSize(2);
+  }
+
+  @Test
+  void anEmptyTableStillHasItsSheetAndAnUndatedOneIsCutIntoNumberedParts() {
+    sheets.dated("repayments", "Repayments", COLUMNS, 0);
+    DataExportSheets.Rows products = sheets.table("products", "Products", COLUMNS);
+    for (int i = 0; i < 4; i++) {
+      products.row(null, (long) i);
     }
+    assertThat(out.titles)
+        .containsExactly(
+            Map.entry("repayments", "Repayments"),
+            Map.entry("products", "Products"),
+            Map.entry("products_2", "Products (2)"));
+    assertThat(out.rows.get("repayments")).isEmpty();
+    assertThat(out.rows.get("products")).hasSize(3);
+    assertThat(out.rows.get("products_2")).hasSize(1);
+  }
 
-    @Test
-    void aMomentIsTheBusinessDateAndTimeNotUtc() {
-        // 22:30 UTC on 7 October is 01:30 on 8 October in Kampala (UTC+3).
-        Timestamp late = Timestamp.from(Instant.parse("2026-10-07T22:30:00Z"));
-        assertThat(sheets.date(late)).isEqualTo(LocalDate.of(2026, 10, 8));
-        assertThat(sheets.time(late)).isEqualTo("01:30");
-        assertThat(sheets.date(null)).isNull();
-        assertThat(sheets.time(null)).isNull();
-    }
+  @Test
+  void aMomentIsTheBusinessDateAndTimeNotUtc() {
+    // 22:30 UTC on 7 October is 01:30 on 8 October in Kampala (UTC+3).
+    Timestamp late = Timestamp.from(Instant.parse("2026-10-07T22:30:00Z"));
+    assertThat(sheets.date(late)).isEqualTo(LocalDate.of(2026, 10, 8));
+    assertThat(sheets.time(late)).isEqualTo("01:30");
+    assertThat(sheets.date(null)).isNull();
+    assertThat(sheets.time(null)).isNull();
+  }
 
-    @Test
-    void theEmailedCopyLeavesOutThePersonalColumnsHeaderAndCellsAndTheFullCopyKeepsThem() {
-        List<Column> members = List.of(
-                new Column("member_no", "Member no", Kind.TEXT),
-                new Column("phone", "Phone", Kind.TEXT),
-                new Column("name", "Name", Kind.TEXT),
-                new Column("id_number", "ID number", Kind.TEXT));
-        java.util.Set<String> personal = java.util.Set.of("phone", "id_number");
+  @Test
+  void theEmailedCopyLeavesOutThePersonalColumnsHeaderAndCellsAndTheFullCopyKeepsThem() {
+    List<Column> members = List.of(
+        new Column("member_no", "Member no", Kind.TEXT),
+        new Column("phone", "Phone", Kind.TEXT),
+        new Column("name", "Name", Kind.TEXT),
+        new Column("id_number", "ID number", Kind.TEXT));
+    java.util.Set<String> personal = java.util.Set.of("phone", "id_number");
 
-        Recording emailed = new Recording();
-        DataExportReport.Sheets weekly = new DataExportReport.Sheets(emailed, ZoneId.of("Africa/Kampala"), 3, false);
-        weekly.dated("members", "Members", members, 1, personal)
-                .row(LocalDate.of(2026, 10, 8), "M0001", "+256700000001", "Test Member", "CM00000000TEST");
-        weekly.table("plain", "Plain", COLUMNS, personal).row(LocalDate.of(2026, 10, 8), 5L);
-        assertThat(emailed.columns.get("members")).extracting(Column::key).containsExactly("member_no", "name");
-        assertThat(emailed.rows.get("members").get(0)).containsExactly("M0001", "Test Member");
-        assertThat(emailed.columns.get("plain")).isEqualTo(COLUMNS);
+    Recording emailed = new Recording();
+    DataExportReport.Sheets weekly =
+        new DataExportReport.Sheets(emailed, ZoneId.of("Africa/Kampala"), 3, false);
+    weekly
+        .dated("members", "Members", members, 1, personal)
+        .row(LocalDate.of(2026, 10, 8), "M0001", "+256700000001", "Test Member", "CM00000000TEST");
+    weekly.table("plain", "Plain", COLUMNS, personal).row(LocalDate.of(2026, 10, 8), 5L);
+    assertThat(emailed.columns.get("members"))
+        .extracting(Column::key)
+        .containsExactly("member_no", "name");
+    assertThat(emailed.rows.get("members").get(0)).containsExactly("M0001", "Test Member");
+    assertThat(emailed.columns.get("plain")).isEqualTo(COLUMNS);
 
-        Recording full = new Recording();
-        new DataExportReport.Sheets(full, ZoneId.of("Africa/Kampala"), 3, true)
-                .dated("members", "Members", members, 1, personal)
-                .row(LocalDate.of(2026, 10, 8), "M0001", "+256700000001", "Test Member", "CM00000000TEST");
-        assertThat(full.columns.get("members")).isEqualTo(members);
-        assertThat(full.rows.get("members").get(0)).hasSize(4);
-    }
+    Recording full = new Recording();
+    new DataExportReport.Sheets(full, ZoneId.of("Africa/Kampala"), 3, true)
+        .dated("members", "Members", members, 1, personal)
+        .row(LocalDate.of(2026, 10, 8), "M0001", "+256700000001", "Test Member", "CM00000000TEST");
+    assertThat(full.columns.get("members")).isEqualTo(members);
+    assertThat(full.rows.get("members").get(0)).hasSize(4);
+  }
 
-    // JUSTIFICATION-A3: a new test for the new cost columns rule (issue #1246); no existing test covers it.
-    /** FR-RPT-15 (ADR-191): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
-    @Test
-    void costColumnsAreDroppedUnlessTheCopyMayCarryThem() {
-        List<Column> lines = List.of(
-                new Column("sale_no", "Sale no", Kind.TEXT),
-                new Column("line_total", "Line total", Kind.MONEY),
-                new Column("line_cost", "Line cost", Kind.MONEY),
-                new Column("contact", "Buyer contact", Kind.TEXT));
-        java.util.Set<String> costs = java.util.Set.of("line_cost");
-        java.util.Set<String> personal = java.util.Set.of("contact");
+  // JUSTIFICATION-A3: a new test for the new cost columns rule (issue #1246); no existing test
+  // covers it.
+  /** FR-RPT-15 (ADR-191): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
+  @Test
+  void costColumnsAreDroppedUnlessTheCopyMayCarryThem() {
+    List<Column> lines = List.of(
+        new Column("sale_no", "Sale no", Kind.TEXT),
+        new Column("line_total", "Line total", Kind.MONEY),
+        new Column("line_cost", "Line cost", Kind.MONEY),
+        new Column("contact", "Buyer contact", Kind.TEXT));
+    java.util.Set<String> costs = java.util.Set.of("line_cost");
+    java.util.Set<String> personal = java.util.Set.of("contact");
 
-        Recording plain = new Recording();
-        DataExportReport.Sheets without = new DataExportReport.Sheets(plain, ZoneId.of("Africa/Kampala"), 3, true);
-        assertThat(without.costs()).as("off unless the run says so").isFalse();
-        without.table("lines", "Lines", lines, personal, costs).row("S1", 1000L, 600L, "+256700000001");
-        assertThat(plain.columns.get("lines"))
-                .extracting(Column::key)
-                .containsExactly("sale_no", "line_total", "contact");
-        assertThat(plain.rows.get("lines").get(0)).containsExactly("S1", 1000L, "+256700000001");
+    Recording plain = new Recording();
+    DataExportReport.Sheets without =
+        new DataExportReport.Sheets(plain, ZoneId.of("Africa/Kampala"), 3, true);
+    assertThat(without.costs()).as("off unless the run says so").isFalse();
+    without.table("lines", "Lines", lines, personal, costs).row("S1", 1000L, 600L, "+256700000001");
+    assertThat(plain.columns.get("lines"))
+        .extracting(Column::key)
+        .containsExactly("sale_no", "line_total", "contact");
+    assertThat(plain.rows.get("lines").get(0)).containsExactly("S1", 1000L, "+256700000001");
 
-        Recording weekly = new Recording();
-        DataExportReport.Sheets emailed = new DataExportReport.Sheets(weekly, ZoneId.of("Africa/Kampala"), 3, false);
-        emailed.costs(true);
-        emailed.dated("lines", "Lines", lines, 1, personal, costs)
-                .row(LocalDate.of(2026, 10, 8), "S1", 1000L, 600L, "+256700000001");
-        assertThat(weekly.columns.get("lines"))
-                .extracting(Column::key)
-                .containsExactly("sale_no", "line_total", "line_cost");
-        assertThat(weekly.rows.get("lines").get(0)).containsExactly("S1", 1000L, 600L);
-    }
+    Recording weekly = new Recording();
+    DataExportReport.Sheets emailed =
+        new DataExportReport.Sheets(weekly, ZoneId.of("Africa/Kampala"), 3, false);
+    emailed.costs(true);
+    emailed
+        .dated("lines", "Lines", lines, 1, personal, costs)
+        .row(LocalDate.of(2026, 10, 8), "S1", 1000L, 600L, "+256700000001");
+    assertThat(weekly.columns.get("lines"))
+        .extracting(Column::key)
+        .containsExactly("sale_no", "line_total", "line_cost");
+    assertThat(weekly.rows.get("lines").get(0)).containsExactly("S1", 1000L, 600L);
+  }
+
+  @Test
+  void theCostNoteSaysTheWeeklyCopyHasThemBecauseTheOwnerAskedNotBecauseOfWhoReadsIt() {
+    assertThat(DataExportReport.costNote(false, true))
+        .contains("the Owner asked for them in the weekly copy");
+    assertThat(DataExportReport.costNote(false, false))
+        .contains("made for someone who may see buying prices");
+    assertThat(DataExportReport.costNote(true, true))
+        .startsWith("Cost and profit are left out of this copy")
+        .contains("the Owner asks")
+        .doesNotContain("the owner");
+  }
 }

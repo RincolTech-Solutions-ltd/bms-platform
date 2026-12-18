@@ -29,163 +29,167 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class DataExportService implements DataExports {
 
-    static final String AUDIT_SETTINGS = "core.data_export.settings_changed";
+  static final String AUDIT_SETTINGS = "core.data_export.settings_changed";
 
-    private final RunService runs;
-    private final RunStore store;
-    private final DataExportReport report;
-    private final Idempotency idempotency;
-    private final AuditLog audit;
-    private final JdbcClient jdbc;
-    private final CurrentTenant tenant;
+  private final RunService runs;
+  private final RunStore store;
+  private final DataExportReport report;
+  private final Idempotency idempotency;
+  private final AuditLog audit;
+  private final JdbcClient jdbc;
+  private final CurrentTenant tenant;
 
-    DataExportService(
-            RunService runs,
-            RunStore store,
-            DataExportReport report,
-            Idempotency idempotency,
-            AuditLog audit,
-            JdbcClient jdbc,
-            CurrentTenant tenant) {
-        this.runs = runs;
-        this.store = store;
-        this.report = report;
-        this.idempotency = idempotency;
-        this.audit = audit;
-        this.jdbc = jdbc;
-        this.tenant = tenant;
+  DataExportService(
+      RunService runs,
+      RunStore store,
+      DataExportReport report,
+      Idempotency idempotency,
+      AuditLog audit,
+      JdbcClient jdbc,
+      CurrentTenant tenant) {
+    this.runs = runs;
+    this.store = store;
+    this.report = report;
+    this.idempotency = idempotency;
+    this.audit = audit;
+    this.jdbc = jdbc;
+    this.tenant = tenant;
+  }
+
+  @Transactional(readOnly = true)
+  DataExportApi.Status status() {
+    Principal principal = CurrentPrincipal.require();
+    Instant emailed = jdbc.sql("""
+        SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
+         ORDER BY finished_at DESC LIMIT 1
+        """)
+        .query((rs, n) -> instant(rs.getTimestamp("finished_at")))
+        .optional()
+        .orElse(null);
+    return new DataExportApi.Status(
+        weeklyEmail(),
+        weeklyCosts(),
+        isOwner(principal.userId()),
+        store.lastReadyAt(DataExportReport.KEY),
+        emailed,
+        store.latestOf(principal.userId(), DataExportReport.KEY).map(runs::view).orElse(null),
+        lastWeekly());
+  }
+
+  /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
+  private DataExportApi.WeeklyResult lastWeekly() {
+    return jdbc.sql("""
+        SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
+         WHERE finished_at IS NOT NULL
+         ORDER BY week_of DESC, finished_at DESC LIMIT 1
+        """)
+        .query((rs, n) -> new DataExportApi.WeeklyResult(
+            rs.getObject("week_of", LocalDate.class),
+            rs.getString("status"),
+            rs.getString("reason"),
+            rs.getObject("attached", Boolean.class),
+            instant(rs.getTimestamp("finished_at"))))
+        .optional()
+        .orElse(null);
+  }
+
+  /** Queues a workbook for the caller; an identical one of theirs still queued or running is returned instead. */
+  @Transactional
+  Requested request(String idempotencyKey) {
+    UUID requester = CurrentPrincipal.require().userId();
+    if (idempotencyKey == null || idempotencyKey.isBlank()) {
+      return queue(requester);
     }
+    AtomicBoolean created = new AtomicBoolean();
+    Idempotency.Outcome<ReportsApi.RunView> outcome = idempotency.once(
+        idempotencyKey,
+        "POST",
+        "/api/v1/data-export/runs",
+        Map.of(),
+        ReportsApi.RunView.class,
+        () -> {
+          Requested made = queue(requester);
+          created.set(made.created());
+          return made.run();
+        });
+    return new Requested(outcome.body(), created.get() && !outcome.replayed());
+  }
 
-    @Transactional(readOnly = true)
-    DataExportApi.Status status() {
-        Principal principal = CurrentPrincipal.require();
-        Instant emailed = jdbc.sql("""
-                        SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
-                         ORDER BY finished_at DESC LIMIT 1
-                        """)
-                .query((rs, n) -> instant(rs.getTimestamp("finished_at")))
-                .optional()
-                .orElse(null);
-        return new DataExportApi.Status(
-                weeklyEmail(),
-                weeklyCosts(),
-                isOwner(principal.userId()),
-                store.lastReadyAt(DataExportReport.KEY),
-                emailed,
-                store.latestOf(principal.userId(), DataExportReport.KEY)
-                        .map(runs::view)
-                        .orElse(null),
-                lastWeekly());
-    }
+  @Override
+  @Transactional
+  public UUID requestFullCopy(UUID requester) {
+    return queue(requester).run().id();
+  }
 
-    /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
-    private DataExportApi.WeeklyResult lastWeekly() {
-        return jdbc.sql("""
-                        SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
-                         WHERE finished_at IS NOT NULL
-                         ORDER BY week_of DESC, finished_at DESC LIMIT 1
-                        """)
-                .query((rs, n) -> new DataExportApi.WeeklyResult(
-                        rs.getObject("week_of", LocalDate.class),
-                        rs.getString("status"),
-                        rs.getString("reason"),
-                        rs.getObject("attached", Boolean.class),
-                        instant(rs.getTimestamp("finished_at"))))
-                .optional()
-                .orElse(null);
-    }
+  private Requested queue(UUID requester) {
+    ReportDefinition.Prepared prepared = report.prepare(Map.of());
+    return runs.insert(report, "xlsx", prepared, requester, true);
+  }
 
-    /** Queues a workbook for the caller; an identical one of theirs still queued or running is returned instead. */
-    @Transactional
-    Requested request(String idempotencyKey) {
-        UUID requester = CurrentPrincipal.require().userId();
-        if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return queue(requester);
-        }
-        AtomicBoolean created = new AtomicBoolean();
-        Idempotency.Outcome<ReportsApi.RunView> outcome = idempotency.once(
-                idempotencyKey, "POST", "/api/v1/data-export/runs", Map.of(), ReportsApi.RunView.class, () -> {
-                    Requested made = queue(requester);
-                    created.set(made.created());
-                    return made.run();
-                });
-        return new Requested(outcome.body(), created.get() && !outcome.replayed());
+  /**
+   * Turns the weekly email on or off, and with {@code costs} (null: unchanged) whether it includes cost and profit
+   * (ADR-191); audited with before and after. Only the Owner may (ADR-074 decision 2): the email is theirs, so another
+   * administrator sees the switches but cannot change them (403 {@code owner_only}).
+   */
+  @Transactional
+  DataExportApi.Status setWeeklyEmail(boolean on, Boolean costs) {
+    Principal principal = CurrentPrincipal.require();
+    if (!isOwner(principal.userId())) {
+      throw new ApiException(
+          HttpStatus.FORBIDDEN,
+          "owner_only",
+          "Only the owner",
+          "Only the owner of the business can switch the weekly email on or off.");
     }
+    boolean before = weeklyEmail();
+    boolean costsBefore = weeklyCosts();
+    boolean costsAfter = costs == null ? costsBefore : costs;
+    if (before != on || costsBefore != costsAfter) {
+      jdbc.sql("""
+          INSERT INTO data_export_settings (id, tenant_id, weekly_email, weekly_costs, updated_by)
+          VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?)
+          ON CONFLICT (tenant_id)
+          DO UPDATE SET weekly_email = EXCLUDED.weekly_email, weekly_costs = EXCLUDED.weekly_costs,
+                        updated_by = EXCLUDED.updated_by, updated_at = now()
+          """)
+          .params(UUID.randomUUID(), on, costsAfter, principal.userId())
+          .update();
+      audit.record(new AuditLog.Entry(
+          AUDIT_SETTINGS,
+          "core.data_export_settings",
+          tenant.profile().id(),
+          null,
+          Map.of("weekly_email", before, "weekly_costs", costsBefore),
+          Map.of("weekly_email", on, "weekly_costs", costsAfter)));
+    }
+    return status();
+  }
 
-    @Override
-    @Transactional
-    public UUID requestFullCopy(UUID requester) {
-        return queue(requester).run().id();
-    }
+  /** Whether the weekly copy includes cost and profit: off until the Owner ticks it (ADR-191). */
+  boolean weeklyCosts() {
+    return jdbc.sql("SELECT weekly_costs FROM data_export_settings")
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
+  }
 
-    private Requested queue(UUID requester) {
-        ReportDefinition.Prepared prepared = report.prepare(Map.of());
-        return runs.insert(report, "xlsx", prepared, requester, true);
-    }
+  /** The switch: on until the Owner turns it off. */
+  boolean weeklyEmail() {
+    return jdbc.sql("SELECT weekly_email FROM data_export_settings")
+        .query(Boolean.class)
+        .optional()
+        .orElse(true);
+  }
 
-    /**
-     * Turns the weekly email on or off, and with {@code costs} (null: unchanged) whether it includes cost and profit
-     * (ADR-191); audited with before and after. Only the Owner may (ADR-074 decision 2): the email is theirs, so another
-     * administrator sees the switches but cannot change them (403 {@code owner_only}).
-     */
-    @Transactional
-    DataExportApi.Status setWeeklyEmail(boolean on, Boolean costs) {
-        Principal principal = CurrentPrincipal.require();
-        if (!isOwner(principal.userId())) {
-            throw new ApiException(
-                    HttpStatus.FORBIDDEN,
-                    "owner_only",
-                    "Only the owner",
-                    "Only the owner of the business can switch the weekly email on or off.");
-        }
-        boolean before = weeklyEmail();
-        boolean costsBefore = weeklyCosts();
-        boolean costsAfter = costs == null ? costsBefore : costs;
-        if (before != on || costsBefore != costsAfter) {
-            jdbc.sql("""
-                            INSERT INTO data_export_settings (id, tenant_id, weekly_email, weekly_costs, updated_by)
-                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?)
-                            ON CONFLICT (tenant_id)
-                            DO UPDATE SET weekly_email = EXCLUDED.weekly_email, weekly_costs = EXCLUDED.weekly_costs,
-                                          updated_by = EXCLUDED.updated_by, updated_at = now()
-                            """)
-                    .params(UUID.randomUUID(), on, costsAfter, principal.userId())
-                    .update();
-            audit.record(new AuditLog.Entry(
-                    AUDIT_SETTINGS,
-                    "core.data_export_settings",
-                    tenant.profile().id(),
-                    null,
-                    Map.of("weekly_email", before, "weekly_costs", costsBefore),
-                    Map.of("weekly_email", on, "weekly_costs", costsAfter)));
-        }
-        return status();
-    }
+  private boolean isOwner(UUID userId) {
+    return jdbc.sql(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND is_owner AND status = 'active')")
+        .param(userId)
+        .query(Boolean.class)
+        .single();
+  }
 
-    /** Whether the weekly copy includes cost and profit: off until the Owner ticks it (ADR-191). */
-    boolean weeklyCosts() {
-        return jdbc.sql("SELECT weekly_costs FROM data_export_settings")
-                .query(Boolean.class)
-                .optional()
-                .orElse(false);
-    }
-
-    /** The switch: on until the Owner turns it off. */
-    boolean weeklyEmail() {
-        return jdbc.sql("SELECT weekly_email FROM data_export_settings")
-                .query(Boolean.class)
-                .optional()
-                .orElse(true);
-    }
-
-    private boolean isOwner(UUID userId) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND is_owner AND status = 'active')")
-                .param(userId)
-                .query(Boolean.class)
-                .single();
-    }
-
-    private static Instant instant(Timestamp t) {
-        return t == null ? null : t.toInstant();
-    }
+  private static Instant instant(Timestamp t) {
+    return t == null ? null : t.toInstant();
+  }
 }

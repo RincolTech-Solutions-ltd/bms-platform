@@ -36,444 +36,561 @@ import tools.jackson.databind.JsonNode;
  */
 @Import(TestReports.class)
 @TestPropertySource(
-        properties = {
-            "bms.reports.max-concurrent-runs=1",
-            "bms.reports.timeout=PT10S",
-            "bms.reports.xlsx-row-cap=500",
-            "bms.reports.pdf-row-cap=200",
-            "bms.reports.max-file-bytes=1048576",
-            "bms.reports.cancel-poll=PT0.2S",
-            "bms.reports.heartbeat=PT0.1S",
-            "bms.reports.runner-enabled=false"
-        })
+    properties = {
+      "bms.reports.max-concurrent-runs=1",
+      "bms.reports.timeout=PT10S",
+      "bms.reports.xlsx-row-cap=500",
+      "bms.reports.pdf-row-cap=200",
+      "bms.reports.max-file-bytes=1048576",
+      "bms.reports.cancel-poll=PT0.2S",
+      "bms.reports.heartbeat=PT0.1S",
+      "bms.reports.runner-enabled=false"
+    })
 class DataExportAuditIT extends ReportsItSupport {
 
-    static final String PERM = DataExportIT.PERM;
-    static final String WITH_COSTS = PERM + ",retail.profit.read";
+  static final String PERM = DataExportIT.PERM;
+  static final String WITH_COSTS = PERM + ",retail.profit.read";
 
-    @Autowired
-    DataExportWeekly weekly;
+  @Autowired
+  DataExportWeekly weekly;
 
-    // ---- helpers -----------------------------------------------------------------------------------
+  // ---- helpers
+  // -----------------------------------------------------------------------------------
 
-    record Shop(TestDatabase.Fixture t, RetailTestSupport api) {
-        UUID hq() {
-            return t.headOffice();
-        }
+  record Shop(TestDatabase.Fixture t, RetailTestSupport api) {
+    UUID hq() {
+      return t.headOffice();
+    }
+  }
+
+  Shop shop(String slug) {
+    TestDatabase.Fixture t = TestDatabase.tenant(slug, false, true);
+    return new Shop(t, new RetailTestSupport(http, t));
+  }
+
+  /** A staff account named {@code name} for the API's own user, so "Sold by" and "Recorded by" have a name to show. */
+  static void named(Shop s, String name) {
+    TestDatabase.owner()
+        .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+            + " VALUES (?, ?, 'staff', ?, ?, 'active')")
+        .params(
+            s.api().userId(), s.t().tenantId(), name, "staff-" + s.api().userId() + "@example.test")
+        .update();
+  }
+
+  static void ok(ResponseEntity<JsonNode> r) {
+    assertThat(r.getStatusCode().is2xxSuccessful()).as("%s", r.getBody()).isTrue();
+  }
+
+  static UUID restock(Shop s, UUID product, String qty, long cost) {
+    ResponseEntity<JsonNode> r = s.api()
+        .postKeyed(
+            "/purchases",
+            Map.of(
+                "purchased_on",
+                "2026-10-08",
+                "payment_method",
+                "cash",
+                "lines",
+                List.of(Map.of(
+                    "product_id",
+                    product,
+                    "cost_minor",
+                    cost,
+                    "qty_by_branch",
+                    List.of(Map.of("branch_id", s.hq(), "qty", qty))))),
+            RetailTestSupport.ADMIN,
+            "*",
+            UUID.randomUUID().toString());
+    ok(r);
+    return RetailTestSupport.id(r);
+  }
+
+  /** Asks for the workbook as {@code user} holding {@code permissions}, runs the queue and reads the file back. */
+  XlsxReader export(Shop s, UUID user, String permissions) throws InterruptedException {
+    ResponseEntity<JsonNode> posted = http.exchange(
+        "/api/v1/data-export/runs",
+        HttpMethod.POST,
+        new HttpEntity<>(headers(s.t(), user, permissions)),
+        JsonNode.class);
+    assertThat(posted.getStatusCode().value()).as("%s", posted.getBody()).isEqualTo(202);
+    drain();
+    return XlsxReader.read(downloadBytes(s.t(), user, permissions, document(posted.getBody())));
+  }
+
+  static String document(JsonNode posted) {
+    return TestDatabase.owner()
+        .sql("SELECT document_id::text FROM report_runs WHERE id = ?::uuid")
+        .param(posted.get("id").asString())
+        .query(String.class)
+        .single();
+  }
+
+  /** A sheet as rows of header to value, every column of every row. */
+  static List<Map<String, String>> table(XlsxReader x, String name) {
+    Sheet sheet = x.sheet(name);
+    List<String> head = DataExportIT.header(sheet);
+    List<Map<String, String>> rows = new ArrayList<>();
+    for (Map<String, Cell> r : sheet.rows().subList(1, sheet.rows().size())) {
+      List<Cell> cells = new ArrayList<>(r.values());
+      Map<String, String> row = new LinkedHashMap<>();
+      for (int i = 0; i < head.size(); i++) {
+        row.put(head.get(i), i < cells.size() ? cells.get(i).value() : null);
+      }
+      rows.add(row);
+    }
+    return rows;
+  }
+
+  static BigDecimal number(String v) {
+    return v == null ? BigDecimal.ZERO : new BigDecimal(v);
+  }
+
+  // ---- the reconciliation
+  // ------------------------------------------------------------------------
+
+  @Test
+  void openingBalancesPlusEveryMovementGiveEachStockBalanceAndEachSaleIsTheSumOfItsLines()
+      throws Exception {
+    Shop s = shop("dxau");
+    RetailTestSupport api = s.api();
+    UUID cable = api.product("DXA-CABLE", 600, 1000);
+    UUID plug = api.product("DXA-PLUG", 200, 500);
+    api.stockUp(s.hq(), cable, "12");
+    api.stockUp(s.hq(), plug, "6");
+    restock(s, cable, "5", 600);
+    ok(api.sell(s.hq(), "cash", cable, "3"));
+    ok(api.postKeyed(
+        "/sales",
+        Map.of(
+            "branch_id",
+            s.hq(),
+            "payment_method",
+            "cash",
+            "lines",
+            List.of(
+                Map.of("product_id", cable, "qty", "1"), Map.of("product_id", plug, "qty", "2"))),
+        RetailTestSupport.ADMIN,
+        "*",
+        UUID.randomUUID().toString()));
+    ok(api.postKeyed(
+        "/usage",
+        Map.of(
+            "branch_id",
+            s.hq(),
+            "kind",
+            "damaged",
+            "reason",
+            "Test water damage",
+            "lines",
+            List.of(Map.of("product_id", plug, "qty", "1"))),
+        RetailTestSupport.ADMIN,
+        "*",
+        UUID.randomUUID().toString()));
+    ok(api.postKeyed(
+        "/transfers",
+        Map.of(
+            "from_branch_id",
+            s.hq(),
+            "to_branch_id",
+            s.t().secondBranch(),
+            "lines",
+            List.of(Map.of("product_id", cable, "qty", "2"))),
+        RetailTestSupport.ADMIN,
+        "*",
+        UUID.randomUUID().toString()));
+
+    XlsxReader x = export(s, api.userId(), PERM);
+
+    // Opening balance plus movements equals the balance, for every branch and item.
+    Map<String, BigDecimal> moved = new HashMap<>();
+    for (Map<String, String> m : table(x, "Stock movements")) {
+      moved.merge(
+          m.get("Branch") + "|" + m.get("Product code"),
+          number(m.get("Quantity")),
+          BigDecimal::add);
+    }
+    List<Map<String, String>> balances = table(x, "Stock balances");
+    assertThat(balances).hasSize(3);
+    for (Map<String, String> b : balances) {
+      assertThat(moved.get(b.get("Branch") + "|" + b.get("Product code")))
+          .as("movements of %s at %s", b.get("Product code"), b.get("Branch"))
+          .isEqualByComparingTo(number(b.get("Quantity")));
+    }
+    assertThat(table(x, "Stock movements"))
+        .extracting(m -> m.get("Movement"))
+        .contains(
+            "Restock", "Sale", "Damaged", "Sent to another branch", "Received from another branch");
+    // 12 counted, 5 restocked, 4 sold, 2 sent away: 11 at the head office.
+    assertThat(balances).anySatisfy(b -> {
+      assertThat(b.get("Product code")).isEqualTo("DXA-CABLE");
+      assertThat(b.get("Branch")).isEqualTo("Head Office");
+      assertThat(number(b.get("Quantity"))).isEqualByComparingTo("11");
+    });
+
+    // Each sale's total is the sum of its lines.
+    Map<String, BigDecimal> lines = new HashMap<>();
+    for (Map<String, String> l : table(x, "Sale lines")) {
+      lines.merge(l.get("Sale no"), number(l.get("Line total (UGX)")), BigDecimal::add);
+    }
+    List<Map<String, String>> sales = table(x, "Sales");
+    assertThat(sales).hasSize(2);
+    for (Map<String, String> sale : sales) {
+      assertThat(lines.get(sale.get("Sale no")))
+          .as("lines of %s", sale.get("Sale no"))
+          .isEqualByComparingTo(number(sale.get("Total (UGX)")));
     }
 
-    Shop shop(String slug) {
-        TestDatabase.Fixture t = TestDatabase.tenant(slug, false, true);
-        return new Shop(t, new RetailTestSupport(http, t));
-    }
+    List<Map<String, String>> usage = table(x, "Own use and damaged");
+    assertThat(usage).singleElement().satisfies(u -> {
+      assertThat(u.get("Kind")).isEqualTo("Damaged");
+      assertThat(u.get("Reason")).isEqualTo("Test water damage");
+      assertThat(number(u.get("Quantity"))).isEqualByComparingTo("1");
+      assertThat(u.get("Status")).isEqualTo("Active");
+    });
+    assertThat(table(x, "Transfers")).singleElement().satisfies(t -> {
+      assertThat(t.get("From branch")).isEqualTo("Head Office");
+      assertThat(t.get("To branch")).isEqualTo("Test Branch Two");
+      assertThat(number(t.get("Quantity sent"))).isEqualByComparingTo("2");
+    });
+    assertThat(DataExportIT.header(x.sheet("Staff")))
+        .containsExactly("Name", "Roles", "Branches", "Owner", "Status", "Added on")
+        .doesNotContain("Email", "Phone");
+    assertThat(DataExportIT.names(x))
+        .contains(
+            "Returns",
+            "Supplier bills",
+            "Supplier payments",
+            "Supplier credits",
+            "Stocktakes",
+            "Price lists");
+  }
 
-    /** A staff account named {@code name} for the API's own user, so "Sold by" and "Recorded by" have a name to show. */
-    static void named(Shop s, String name) {
-        TestDatabase.owner()
-                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
-                        + " VALUES (?, ?, 'staff', ?, ?, 'active')")
-                .params(
-                        s.api().userId(),
-                        s.t().tenantId(),
-                        name,
-                        "staff-" + s.api().userId() + "@example.test")
-                .update();
-    }
+  // ---- who did it, voids and times
+  // ---------------------------------------------------------------
 
-    static void ok(ResponseEntity<JsonNode> r) {
-        assertThat(r.getStatusCode().is2xxSuccessful()).as("%s", r.getBody()).isTrue();
-    }
+  @Test
+  void aVoidedRestockIsMarkedAndImportedRowsSayWhoDidThemWithNoMadeUpMidnight() throws Exception {
+    Shop s = shop("dxav");
+    named(s, "Test Cashier 01");
+    RetailTestSupport api = s.api();
+    UUID bulb = api.product("DXV-BULB", 300, 800);
+    UUID kept = restock(s, bulb, "10", 300);
+    UUID mistake = restock(s, bulb, "4", 300);
+    ok(api.postKeyed(
+        "/purchases/" + mistake + "/void",
+        Map.of("reason", "Entered twice"),
+        RetailTestSupport.ADMIN,
+        "*",
+        UUID.randomUUID().toString()));
+    ok(api.sell(s.hq(), "cash", bulb, "1"));
 
-    static UUID restock(Shop s, UUID product, String qty, long cost) {
-        ResponseEntity<JsonNode> r = s.api()
-                .postKeyed(
-                        "/purchases",
-                        Map.of(
-                                "purchased_on",
-                                "2026-10-08",
-                                "payment_method",
-                                "cash",
-                                "lines",
-                                List.of(Map.of(
-                                        "product_id",
-                                        product,
-                                        "cost_minor",
-                                        cost,
-                                        "qty_by_branch",
-                                        List.of(Map.of("branch_id", s.hq(), "qty", qty))))),
-                        RetailTestSupport.ADMIN,
-                        "*",
-                        UUID.randomUUID().toString());
-        ok(r);
-        return RetailTestSupport.id(r);
-    }
+    // An imported sale stored at midnight of its day, made by someone who is not a user of the
+    // business: the import
+    // record keeps the old system's user.
+    DataExportIT.sale(
+        s.t(),
+        bulb,
+        UUID.randomUUID(),
+        "IMP-0007",
+        "Test Buyer 07",
+        LocalDate.of(2026, 10, 7),
+        Instant.parse("2026-10-06T21:00:00Z"));
+    TestDatabase.owner().sql("""
+        INSERT INTO retail_import_refs (tenant_id, source_file, source_ref, target_type, target_id, source_user)
+        SELECT tenant_id, 'sales', 'SAL-0007', 'retail.sale', id, 'Test Seller 07'
+          FROM retail_sales WHERE tenant_id = ? AND sale_no = 'IMP-0007'
+        """).param(s.t().tenantId()).update();
+    // An imported banking, also only its day.
+    UUID banked = UUID.randomUUID();
+    TestDatabase.owner()
+        .sql("""
+            INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                expected_minor, banked_at, reference, recorded_by, historical)
+            VALUES (?, ?, ?, DATE '2026-10-07', 40000, (SELECT currency FROM tenants WHERE id = ?), 40000, ?,
+                'Test deposit', ?, true)
+            """)
+        .params(
+            banked,
+            s.t().tenantId(),
+            s.hq(),
+            s.t().tenantId(),
+            Timestamp.from(Instant.parse("2026-10-06T21:00:00Z")),
+            UUID.randomUUID())
+        .update();
+    TestDatabase.owner().sql("""
+        INSERT INTO retail_import_refs (tenant_id, source_file, source_ref, target_type, target_id, source_user)
+        VALUES (?, 'banking', 'BNK-0001', 'retail.banking', ?, 'Test Clerk 03')
+        """).params(s.t().tenantId(), banked).update();
 
-    /** Asks for the workbook as {@code user} holding {@code permissions}, runs the queue and reads the file back. */
-    XlsxReader export(Shop s, UUID user, String permissions) throws InterruptedException {
-        ResponseEntity<JsonNode> posted = http.exchange(
-                "/api/v1/data-export/runs",
-                HttpMethod.POST,
-                new HttpEntity<>(headers(s.t(), user, permissions)),
-                JsonNode.class);
-        assertThat(posted.getStatusCode().value()).as("%s", posted.getBody()).isEqualTo(202);
-        drain();
-        return XlsxReader.read(downloadBytes(s.t(), user, permissions, document(posted.getBody())));
-    }
+    XlsxReader x = export(s, api.userId(), PERM);
 
-    static String document(JsonNode posted) {
-        return TestDatabase.owner()
-                .sql("SELECT document_id::text FROM report_runs WHERE id = ?::uuid")
-                .param(posted.get("id").asString())
-                .query(String.class)
-                .single();
-    }
+    List<Map<String, String>> restocks = table(x, "Restocks");
+    assertThat(restocks).hasSize(2);
+    assertThat(restocks)
+        .filteredOn(r -> "Voided".equals(r.get("Status")))
+        .singleElement()
+        .satisfies(r -> {
+          assertThat(number(r.get("Quantity"))).isEqualByComparingTo("4");
+          assertThat(r.get("Void reason")).isEqualTo("Entered twice");
+          assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
+        });
+    assertThat(restocks)
+        .filteredOn(r -> "Active".equals(r.get("Status")))
+        .singleElement()
+        .satisfies(r -> {
+          assertThat(number(r.get("Quantity"))).isEqualByComparingTo("10");
+          assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 01");
+        });
+    assertThat(kept).isNotEqualTo(mistake);
 
-    /** A sheet as rows of header to value, every column of every row. */
-    static List<Map<String, String>> table(XlsxReader x, String name) {
-        Sheet sheet = x.sheet(name);
-        List<String> head = DataExportIT.header(sheet);
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (Map<String, Cell> r : sheet.rows().subList(1, sheet.rows().size())) {
-            List<Cell> cells = new ArrayList<>(r.values());
-            Map<String, String> row = new LinkedHashMap<>();
-            for (int i = 0; i < head.size(); i++) {
-                row.put(head.get(i), i < cells.size() ? cells.get(i).value() : null);
-            }
-            rows.add(row);
-        }
-        return rows;
-    }
-
-    static BigDecimal number(String v) {
-        return v == null ? BigDecimal.ZERO : new BigDecimal(v);
-    }
-
-    // ---- the reconciliation ------------------------------------------------------------------------
-
-    @Test
-    void openingBalancesPlusEveryMovementGiveEachStockBalanceAndEachSaleIsTheSumOfItsLines() throws Exception {
-        Shop s = shop("dxau");
-        RetailTestSupport api = s.api();
-        UUID cable = api.product("DXA-CABLE", 600, 1000);
-        UUID plug = api.product("DXA-PLUG", 200, 500);
-        api.stockUp(s.hq(), cable, "12");
-        api.stockUp(s.hq(), plug, "6");
-        restock(s, cable, "5", 600);
-        ok(api.sell(s.hq(), "cash", cable, "3"));
-        ok(api.postKeyed(
-                "/sales",
-                Map.of(
-                        "branch_id",
-                        s.hq(),
-                        "payment_method",
-                        "cash",
-                        "lines",
-                        List.of(Map.of("product_id", cable, "qty", "1"), Map.of("product_id", plug, "qty", "2"))),
-                RetailTestSupport.ADMIN,
-                "*",
-                UUID.randomUUID().toString()));
-        ok(api.postKeyed(
-                "/usage",
-                Map.of(
-                        "branch_id",
-                        s.hq(),
-                        "kind",
-                        "damaged",
-                        "reason",
-                        "Test water damage",
-                        "lines",
-                        List.of(Map.of("product_id", plug, "qty", "1"))),
-                RetailTestSupport.ADMIN,
-                "*",
-                UUID.randomUUID().toString()));
-        ok(api.postKeyed(
-                "/transfers",
-                Map.of(
-                        "from_branch_id",
-                        s.hq(),
-                        "to_branch_id",
-                        s.t().secondBranch(),
-                        "lines",
-                        List.of(Map.of("product_id", cable, "qty", "2"))),
-                RetailTestSupport.ADMIN,
-                "*",
-                UUID.randomUUID().toString()));
-
-        XlsxReader x = export(s, api.userId(), PERM);
-
-        // Opening balance plus movements equals the balance, for every branch and item.
-        Map<String, BigDecimal> moved = new HashMap<>();
-        for (Map<String, String> m : table(x, "Stock movements")) {
-            moved.merge(m.get("Branch") + "|" + m.get("Product code"), number(m.get("Quantity")), BigDecimal::add);
-        }
-        List<Map<String, String>> balances = table(x, "Stock balances");
-        assertThat(balances).hasSize(3);
-        for (Map<String, String> b : balances) {
-            assertThat(moved.get(b.get("Branch") + "|" + b.get("Product code")))
-                    .as("movements of %s at %s", b.get("Product code"), b.get("Branch"))
-                    .isEqualByComparingTo(number(b.get("Quantity")));
-        }
-        assertThat(table(x, "Stock movements"))
-                .extracting(m -> m.get("Movement"))
-                .contains("Restock", "Sale", "Damaged", "Sent to another branch", "Received from another branch");
-        // 12 counted, 5 restocked, 4 sold, 2 sent away: 11 at the head office.
-        assertThat(balances).anySatisfy(b -> {
-            assertThat(b.get("Product code")).isEqualTo("DXA-CABLE");
-            assertThat(b.get("Branch")).isEqualTo("Head Office");
-            assertThat(number(b.get("Quantity"))).isEqualByComparingTo("11");
+    List<Map<String, String>> sales = table(x, "Sales");
+    assertThat(sales)
+        .filteredOn(r -> "IMP-0007".equals(r.get("Sale no")))
+        .singleElement()
+        .satisfies(r -> {
+          assertThat(r.get("Sold by")).isEqualTo("Test Seller 07");
+          assertThat(r.get("Time")).as("an imported day, no made-up 00:00").isNull();
+        });
+    assertThat(sales)
+        .filteredOn(r -> !"IMP-0007".equals(r.get("Sale no")))
+        .singleElement()
+        .satisfies(r -> {
+          assertThat(r.get("Sold by")).isEqualTo("Test Cashier 01");
+          assertThat(r.get("Time")).as("a sale made in the app keeps its time").isNotNull();
         });
 
-        // Each sale's total is the sum of its lines.
-        Map<String, BigDecimal> lines = new HashMap<>();
-        for (Map<String, String> l : table(x, "Sale lines")) {
-            lines.merge(l.get("Sale no"), number(l.get("Line total (UGX)")), BigDecimal::add);
-        }
-        List<Map<String, String>> sales = table(x, "Sales");
-        assertThat(sales).hasSize(2);
-        for (Map<String, String> sale : sales) {
-            assertThat(lines.get(sale.get("Sale no")))
-                    .as("lines of %s", sale.get("Sale no"))
-                    .isEqualByComparingTo(number(sale.get("Total (UGX)")));
-        }
+    assertThat(table(x, "Cash book")).singleElement().satisfies(r -> {
+      assertThat(r.get("Entry")).isEqualTo("Banked");
+      assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 03");
+      assertThat(r.get("Time")).isNull();
+    });
+    assertThat(table(x, "Staff")).extracting(r -> r.get("Name")).contains("Test Cashier 01");
+  }
 
-        List<Map<String, String>> usage = table(x, "Own use and damaged");
-        assertThat(usage).singleElement().satisfies(u -> {
-            assertThat(u.get("Kind")).isEqualTo("Damaged");
-            assertThat(u.get("Reason")).isEqualTo("Test water damage");
-            assertThat(number(u.get("Quantity"))).isEqualByComparingTo("1");
-            assertThat(u.get("Status")).isEqualTo("Active");
-        });
-        assertThat(table(x, "Transfers")).singleElement().satisfies(t -> {
-            assertThat(t.get("From branch")).isEqualTo("Head Office");
-            assertThat(t.get("To branch")).isEqualTo("Test Branch Two");
-            assertThat(number(t.get("Quantity sent"))).isEqualByComparingTo("2");
-        });
-        assertThat(DataExportIT.header(x.sheet("Staff")))
-                .containsExactly("Name", "Roles", "Branches", "Owner", "Status", "Added on")
-                .doesNotContain("Email", "Phone");
-        assertThat(DataExportIT.names(x))
-                .contains(
-                        "Returns",
-                        "Supplier bills",
-                        "Supplier payments",
-                        "Supplier credits",
-                        "Stocktakes",
-                        "Price lists");
+  // JUSTIFICATION-A3: two new tests, one for each must-fix of the review of #1250.
+
+  /**
+   * Must-fix 1 of the review of #1250: the cash book reads {@code voided_at}, {@code void_reason} and {@code historical}
+   * from every cash table, and those reads only run on a row. A voided entry of savings, banking and withdrawal each says
+   * Voided with its reason, and an entry made in the app keeps its time.
+   */
+  @Test
+  void voidedSavingsBankingAndWithdrawalAreMarkedWithTheirReasonAndKeepTheirTime()
+      throws Exception {
+    Shop s = shop("dxcv");
+    named(s, "Test Cashier 11");
+    UUID tenantId = s.t().tenantId();
+    Timestamp at = Timestamp.from(Instant.parse("2026-10-07T07:30:00Z"));
+    Timestamp voided = Timestamp.from(Instant.parse("2026-10-07T12:00:00Z"));
+    UUID by = s.api().userId();
+    TestDatabase.owner()
+        .sql("""
+            INSERT INTO retail_daily_savings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                occurred_at, recorded_by, voided_at, voided_by, void_reason)
+            VALUES (?, ?, ?, DATE '2026-10-07', 10000, (SELECT currency FROM tenants WHERE id = ?), ?, ?, ?, ?,
+                'Test wrong day')
+            """)
+        .params(UUID.randomUUID(), tenantId, s.hq(), tenantId, at, by, voided, by)
+        .update();
+    TestDatabase.owner()
+        .sql("""
+            INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                expected_minor, banked_at, reference, recorded_by, voided_at, voided_by, void_reason)
+            VALUES (?, ?, ?, DATE '2026-10-07', 20000, (SELECT currency FROM tenants WHERE id = ?), 20000, ?,
+                'Test slip', ?, ?, ?, 'Test entered twice')
+            """)
+        .params(UUID.randomUUID(), tenantId, s.hq(), tenantId, at, by, voided, by)
+        .update();
+    TestDatabase.owner()
+        .sql("""
+            INSERT INTO retail_cash_withdrawals (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                withdrawn_at, purpose, recorded_by, voided_at, voided_by, void_reason)
+            VALUES (?, ?, ?, DATE '2026-10-07', 30000, (SELECT currency FROM tenants WHERE id = ?), ?,
+                'Test float', ?, ?, ?, 'Test wrong amount')
+            """)
+        .params(UUID.randomUUID(), tenantId, s.hq(), tenantId, at, by, voided, by)
+        .update();
+
+    XlsxReader x = export(s, by, PERM);
+
+    Map<String, String> reasons = new HashMap<>();
+    for (Map<String, String> r : table(x, "Cash book")) {
+      assertThat(r.get("Voided")).as(r.get("Entry")).isEqualTo("Yes");
+      assertThat(r.get("Time"))
+          .as("%s made in the app keeps its time", r.get("Entry"))
+          .isEqualTo("10:30");
+      assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 11");
+      reasons.put(r.get("Entry"), r.get("Void reason"));
     }
+    assertThat(reasons)
+        .containsExactlyInAnyOrderEntriesOf(Map.of(
+            "Savings set aside", "Test wrong day",
+            "Banked", "Test entered twice",
+            "Withdrawal", "Test wrong amount"));
+  }
 
-    // ---- who did it, voids and times ---------------------------------------------------------------
+  /**
+   * Must-fix 2 of the review of #1250: the Staff sheet holds the business's own staff and nobody else's, with no member
+   * accounts, even with another business's staff in the same database.
+   */
+  @Test
+  void theStaffSheetHoldsOnlyTheBusinessOwnStaff() throws Exception {
+    Shop mine = shop("dxsa");
+    Shop other = shop("dxsb");
+    named(mine, "Test Cashier 21");
+    TestDatabase.owner()
+        .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id,"
+            + " granted_by) VALUES (?, ?, ?, 'cashier', ?, ?)")
+        .params(
+            UUID.randomUUID(),
+            mine.t().tenantId(),
+            mine.api().userId(),
+            mine.hq(),
+            mine.api().userId())
+        .update();
+    TestDatabase.owner()
+        .sql("INSERT INTO users (id, tenant_id, kind, full_name, phone_e164, status)"
+            + " VALUES (?, ?, 'member', 'Test Buyer 23', '+256700000023', 'active')")
+        .params(UUID.randomUUID(), mine.t().tenantId())
+        .update();
+    named(other, "Test Cashier 22");
+    TestDatabase.owner()
+        .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, granted_by)"
+            + " VALUES (?, ?, ?, 'tenant_admin', ?)")
+        .params(
+            UUID.randomUUID(),
+            other.t().tenantId(),
+            other.api().userId(),
+            other.api().userId())
+        .update();
 
-    @Test
-    void aVoidedRestockIsMarkedAndImportedRowsSayWhoDidThemWithNoMadeUpMidnight() throws Exception {
-        Shop s = shop("dxav");
-        named(s, "Test Cashier 01");
-        RetailTestSupport api = s.api();
-        UUID bulb = api.product("DXV-BULB", 300, 800);
-        UUID kept = restock(s, bulb, "10", 300);
-        UUID mistake = restock(s, bulb, "4", 300);
-        ok(api.postKeyed(
-                "/purchases/" + mistake + "/void",
-                Map.of("reason", "Entered twice"),
-                RetailTestSupport.ADMIN,
-                "*",
-                UUID.randomUUID().toString()));
-        ok(api.sell(s.hq(), "cash", bulb, "1"));
+    XlsxReader x = export(mine, mine.api().userId(), PERM);
 
-        // An imported sale stored at midnight of its day, made by someone who is not a user of the business: the import
-        // record keeps the old system's user.
-        DataExportIT.sale(
-                s.t(),
-                bulb,
-                UUID.randomUUID(),
-                "IMP-0007",
-                "Test Buyer 07",
-                LocalDate.of(2026, 10, 7),
-                Instant.parse("2026-10-06T21:00:00Z"));
-        TestDatabase.owner().sql("""
-                        INSERT INTO retail_import_refs (tenant_id, source_file, source_ref, target_type, target_id, source_user)
-                        SELECT tenant_id, 'sales', 'SAL-0007', 'retail.sale', id, 'Test Seller 07'
-                          FROM retail_sales WHERE tenant_id = ? AND sale_no = 'IMP-0007'
-                        """).param(s.t().tenantId()).update();
-        // An imported banking, also only its day.
-        UUID banked = UUID.randomUUID();
-        TestDatabase.owner()
-                .sql("""
-                        INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
-                            expected_minor, banked_at, reference, recorded_by, historical)
-                        VALUES (?, ?, ?, DATE '2026-10-07', 40000, (SELECT currency FROM tenants WHERE id = ?), 40000, ?,
-                            'Test deposit', ?, true)
-                        """)
-                .params(
-                        banked,
-                        s.t().tenantId(),
-                        s.hq(),
-                        s.t().tenantId(),
-                        Timestamp.from(Instant.parse("2026-10-06T21:00:00Z")),
-                        UUID.randomUUID())
-                .update();
-        TestDatabase.owner().sql("""
-                        INSERT INTO retail_import_refs (tenant_id, source_file, source_ref, target_type, target_id, source_user)
-                        VALUES (?, 'banking', 'BNK-0001', 'retail.banking', ?, 'Test Clerk 03')
-                        """).params(s.t().tenantId(), banked).update();
+    assertThat(table(x, "Staff")).singleElement().satisfies(r -> {
+      assertThat(r.get("Name")).isEqualTo("Test Cashier 21");
+      assertThat(r.get("Roles")).isEqualTo("Cashier");
+      assertThat(r.get("Branches")).isEqualTo("Head Office");
+      assertThat(r.get("Owner")).isEqualTo("No");
+      assertThat(r.get("Status")).isEqualTo("Active");
+    });
+  }
 
-        XlsxReader x = export(s, api.userId(), PERM);
+  // ---- cost and profit
+  // ---------------------------------------------------------------------------
 
-        List<Map<String, String>> restocks = table(x, "Restocks");
-        assertThat(restocks).hasSize(2);
-        assertThat(restocks)
-                .filteredOn(r -> "Voided".equals(r.get("Status")))
-                .singleElement()
-                .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("4");
-                    assertThat(r.get("Void reason")).isEqualTo("Entered twice");
-                    assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
-                });
-        assertThat(restocks)
-                .filteredOn(r -> "Active".equals(r.get("Status")))
-                .singleElement()
-                .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("10");
-                    assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 01");
-                });
-        assertThat(kept).isNotEqualTo(mistake);
+  @Test
+  void costAndProfitAreOnlyInACopyMadeForSomeoneWhoSeesBuyingPrices() throws Exception {
+    Shop s = shop("dxac");
+    RetailTestSupport api = s.api();
+    UUID cable = api.product("DXC-CABLE", 600, 1000);
+    api.stockUp(s.hq(), cable, "12");
+    ok(api.sell(s.hq(), "cash", cable, "3"));
 
-        List<Map<String, String>> sales = table(x, "Sales");
-        assertThat(sales)
-                .filteredOn(r -> "IMP-0007".equals(r.get("Sale no")))
-                .singleElement()
-                .satisfies(r -> {
-                    assertThat(r.get("Sold by")).isEqualTo("Test Seller 07");
-                    assertThat(r.get("Time"))
-                            .as("an imported day, no made-up 00:00")
-                            .isNull();
-                });
-        assertThat(sales)
-                .filteredOn(r -> !"IMP-0007".equals(r.get("Sale no")))
-                .singleElement()
-                .satisfies(r -> {
-                    assertThat(r.get("Sold by")).isEqualTo("Test Cashier 01");
-                    assertThat(r.get("Time"))
-                            .as("a sale made in the app keeps its time")
-                            .isNotNull();
-                });
+    UUID owner = UUID.randomUUID();
+    XlsxReader full = export(s, owner, WITH_COSTS);
+    Map<String, String> sale = table(full, "Sales").getFirst();
+    assertThat(sale.get("Total (UGX)")).isEqualTo("3000");
+    assertThat(sale.get("Cost (UGX)")).isEqualTo("1800");
+    assertThat(sale.get("Profit (UGX)")).isEqualTo("1200");
+    Map<String, String> line = table(full, "Sale lines").getFirst();
+    assertThat(line.get("Unit cost (UGX)")).isEqualTo("600");
+    assertThat(line.get("Line cost (UGX)")).isEqualTo("1800");
+    assertThat(line.get("Line profit (UGX)")).isEqualTo("1200");
+    Map<String, String> stock = table(full, "Stock balances").getFirst();
+    assertThat(number(stock.get("Quantity"))).isEqualByComparingTo("9");
+    assertThat(stock.get("Average cost (UGX)")).isEqualTo("600");
+    assertThat(stock.get("Value at cost (UGX)")).isEqualTo("5400");
+    assertThat(DataExportIT.header(full.sheet("Stock movements")))
+        .contains("Unit cost (UGX)", "Value at cost (UGX)");
 
-        assertThat(table(x, "Cash book")).singleElement().satisfies(r -> {
-            assertThat(r.get("Entry")).isEqualTo("Banked");
-            assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 03");
-            assertThat(r.get("Time")).isNull();
-        });
-        assertThat(table(x, "Staff")).extracting(r -> r.get("Name")).contains("Test Cashier 01");
+    UUID clerk = UUID.randomUUID();
+    XlsxReader plain = export(s, clerk, PERM);
+    for (String sheet : List.of(
+        "Sales", "Sale lines", "Stock balances", "Stock movements", "Own use and damaged")) {
+      assertThat(DataExportIT.header(plain.sheet(sheet)))
+          .as(sheet)
+          .doesNotContain(
+              "Cost (UGX)",
+              "Profit (UGX)",
+              "Unit cost (UGX)",
+              "Line cost (UGX)",
+              "Line profit (UGX)",
+              "Average cost (UGX)",
+              "Value at cost (UGX)");
     }
+    String all = plain.parts.values().stream().map(String::new).reduce("", String::concat);
+    assertThat(all).contains("Cost and profit are left out of this copy");
 
-    // ---- cost and profit ---------------------------------------------------------------------------
+    // The file made with cost and profit is not fetched by its maker once they no longer see buying
+    // prices.
+    String document = TestDatabase.owner()
+        .sql("SELECT document_id::text FROM report_runs WHERE tenant_id = ? AND requested_by = ?")
+        .params(s.t().tenantId(), owner)
+        .query(String.class)
+        .single();
+    ResponseEntity<JsonNode> refused = http.exchange(
+        "/api/v1/documents/" + document + "/download-url",
+        HttpMethod.POST,
+        new HttpEntity<>(headers(s.t(), owner, PERM)),
+        JsonNode.class);
+    assertThat(refused.getStatusCode().value()).as("%s", refused.getBody()).isEqualTo(404);
+  }
 
-    @Test
-    void costAndProfitAreOnlyInACopyMadeForSomeoneWhoSeesBuyingPrices() throws Exception {
-        Shop s = shop("dxac");
-        RetailTestSupport api = s.api();
-        UUID cable = api.product("DXC-CABLE", 600, 1000);
-        api.stockUp(s.hq(), cable, "12");
-        ok(api.sell(s.hq(), "cash", cable, "3"));
-
-        UUID owner = UUID.randomUUID();
-        XlsxReader full = export(s, owner, WITH_COSTS);
-        Map<String, String> sale = table(full, "Sales").getFirst();
-        assertThat(sale.get("Total (UGX)")).isEqualTo("3000");
-        assertThat(sale.get("Cost (UGX)")).isEqualTo("1800");
-        assertThat(sale.get("Profit (UGX)")).isEqualTo("1200");
-        Map<String, String> line = table(full, "Sale lines").getFirst();
-        assertThat(line.get("Unit cost (UGX)")).isEqualTo("600");
-        assertThat(line.get("Line cost (UGX)")).isEqualTo("1800");
-        assertThat(line.get("Line profit (UGX)")).isEqualTo("1200");
-        Map<String, String> stock = table(full, "Stock balances").getFirst();
-        assertThat(number(stock.get("Quantity"))).isEqualByComparingTo("9");
-        assertThat(stock.get("Average cost (UGX)")).isEqualTo("600");
-        assertThat(stock.get("Value at cost (UGX)")).isEqualTo("5400");
-        assertThat(DataExportIT.header(full.sheet("Stock movements")))
-                .contains("Unit cost (UGX)", "Value at cost (UGX)");
-
-        UUID clerk = UUID.randomUUID();
-        XlsxReader plain = export(s, clerk, PERM);
-        for (String sheet :
-                List.of("Sales", "Sale lines", "Stock balances", "Stock movements", "Own use and damaged")) {
-            assertThat(DataExportIT.header(plain.sheet(sheet)))
-                    .as(sheet)
-                    .doesNotContain(
-                            "Cost (UGX)",
-                            "Profit (UGX)",
-                            "Unit cost (UGX)",
-                            "Line cost (UGX)",
-                            "Line profit (UGX)",
-                            "Average cost (UGX)",
-                            "Value at cost (UGX)");
-        }
-        String all = plain.parts.values().stream().map(String::new).reduce("", String::concat);
-        assertThat(all).contains("Cost and profit are left out of this copy");
-
-        // The file made with cost and profit is not fetched by its maker once they no longer see buying prices.
-        String document = TestDatabase.owner()
-                .sql("SELECT document_id::text FROM report_runs WHERE tenant_id = ? AND requested_by = ?")
-                .params(s.t().tenantId(), owner)
-                .query(String.class)
-                .single();
-        ResponseEntity<JsonNode> refused = http.exchange(
-                "/api/v1/documents/" + document + "/download-url",
-                HttpMethod.POST,
-                new HttpEntity<>(headers(s.t(), owner, PERM)),
-                JsonNode.class);
-        assertThat(refused.getStatusCode().value()).as("%s", refused.getBody()).isNotEqualTo(200);
+  @Test
+  void theWeeklyCopyLeavesOutCostAndProfitUnlessTheOwnerTicksIt() throws Exception {
+    Shop off = shop("dxwo");
+    Shop on = shop("dxwc");
+    for (Shop s : List.of(off, on)) {
+      UUID cable = s.api().product("DXW-CABLE", 600, 1000);
+      s.api().stockUp(s.hq(), cable, "5");
+      ok(s.api().sell(s.hq(), "cash", cable, "1"));
     }
+    UUID offOwner = DataExportIT.owner(off.t());
+    UUID onOwner = DataExportIT.owner(on.t());
+    JsonNode card = http.exchange(
+            "/api/v1/data-export",
+            HttpMethod.GET,
+            new HttpEntity<>(headers(off.t(), offOwner, PERM)),
+            JsonNode.class)
+        .getBody();
+    assertThat(card.get("weekly_costs").asBoolean()).as("off by default").isFalse();
 
-    @Test
-    void theWeeklyCopyLeavesOutCostAndProfitUnlessTheOwnerTicksIt() throws Exception {
-        Shop off = shop("dxwo");
-        Shop on = shop("dxwc");
-        for (Shop s : List.of(off, on)) {
-            UUID cable = s.api().product("DXW-CABLE", 600, 1000);
-            s.api().stockUp(s.hq(), cable, "5");
-            ok(s.api().sell(s.hq(), "cash", cable, "1"));
-        }
-        UUID offOwner = DataExportIT.owner(off.t());
-        UUID onOwner = DataExportIT.owner(on.t());
-        JsonNode card = http.exchange(
-                        "/api/v1/data-export",
-                        HttpMethod.GET,
-                        new HttpEntity<>(headers(off.t(), offOwner, PERM)),
-                        JsonNode.class)
-                .getBody();
-        assertThat(card.get("weekly_costs").asBoolean()).as("off by default").isFalse();
+    // Only the Owner ticks it.
+    assertThat(settings(on, UUID.randomUUID(), true).getStatusCode().value()).isEqualTo(403);
+    ResponseEntity<JsonNode> ticked = settings(on, onOwner, true);
+    assertThat(ticked.getStatusCode().value()).as("%s", ticked.getBody()).isEqualTo(200);
+    assertThat(ticked.getBody().get("weekly_costs").asBoolean()).isTrue();
+    assertThat(ticked.getBody().get("weekly_email").asBoolean()).isTrue();
 
-        // Only the Owner ticks it.
-        assertThat(settings(on, UUID.randomUUID(), true).getStatusCode().value())
-                .isEqualTo(403);
-        ResponseEntity<JsonNode> ticked = settings(on, onOwner, true);
-        assertThat(ticked.getStatusCode().value()).as("%s", ticked.getBody()).isEqualTo(200);
-        assertThat(ticked.getBody().get("weekly_costs").asBoolean()).isTrue();
-        assertThat(ticked.getBody().get("weekly_email").asBoolean()).isTrue();
+    weekly.tick();
+    drain();
 
-        weekly.tick();
-        drain();
+    XlsxReader without = XlsxReader.read(
+        downloadBytes(off.t(), offOwner, PERM, DataExportIT.weeklyDocument(off.t())));
+    assertThat(DataExportIT.header(without.sheet("Sales")))
+        .doesNotContain("Cost (UGX)", "Profit (UGX)");
+    assertThat(DataExportIT.header(without.sheet("Sale lines"))).doesNotContain("Line cost (UGX)");
 
-        XlsxReader without =
-                XlsxReader.read(downloadBytes(off.t(), offOwner, PERM, DataExportIT.weeklyDocument(off.t())));
-        assertThat(DataExportIT.header(without.sheet("Sales"))).doesNotContain("Cost (UGX)", "Profit (UGX)");
-        assertThat(DataExportIT.header(without.sheet("Sale lines"))).doesNotContain("Line cost (UGX)");
+    XlsxReader with =
+        XlsxReader.read(downloadBytes(on.t(), onOwner, PERM, DataExportIT.weeklyDocument(on.t())));
+    assertThat(DataExportIT.header(with.sheet("Sales"))).contains("Cost (UGX)", "Profit (UGX)");
+    assertThat(table(with, "Sales").getFirst().get("Profit (UGX)")).isEqualTo("400");
+    assertThat(with.parts.values().stream().map(String::new).reduce("", String::concat))
+        .as("the note says why the weekly copy has them")
+        .contains("Cost and profit are included: the Owner asked for them in the weekly copy.");
+    assertThat(DataExportIT.header(with.sheet("Sales")))
+        .as("the weekly copy still leaves out contacts")
+        .doesNotContain("Buyer contact");
+  }
 
-        XlsxReader with = XlsxReader.read(downloadBytes(on.t(), onOwner, PERM, DataExportIT.weeklyDocument(on.t())));
-        assertThat(DataExportIT.header(with.sheet("Sales"))).contains("Cost (UGX)", "Profit (UGX)");
-        assertThat(table(with, "Sales").getFirst().get("Profit (UGX)")).isEqualTo("400");
-        assertThat(DataExportIT.header(with.sheet("Sales")))
-                .as("the weekly copy still leaves out contacts")
-                .doesNotContain("Buyer contact");
-    }
-
-    ResponseEntity<JsonNode> settings(Shop s, UUID user, boolean costs) {
-        HttpHeaders h = headers(s.t(), user, PERM);
-        h.add("Content-Type", "application/json");
-        return http.exchange(
-                "/api/v1/data-export/settings",
-                HttpMethod.PUT,
-                new HttpEntity<>(Map.of("weekly_email", true, "weekly_costs", costs), h),
-                JsonNode.class);
-    }
+  ResponseEntity<JsonNode> settings(Shop s, UUID user, boolean costs) {
+    HttpHeaders h = headers(s.t(), user, PERM);
+    h.add("Content-Type", "application/json");
+    return http.exchange(
+        "/api/v1/data-export/settings",
+        HttpMethod.PUT,
+        new HttpEntity<>(Map.of("weekly_email", true, "weekly_costs", costs), h),
+        JsonNode.class);
+  }
 }
