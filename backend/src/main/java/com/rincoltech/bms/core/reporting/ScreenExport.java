@@ -44,7 +44,8 @@ public interface ScreenExport extends ReportDefinition {
 
     @Override
     default String description() {
-        return "The " + fileReport().toLowerCase(Locale.ENGLISH) + " on screen, at the level and with the filters shown.";
+        return "The " + fileReport().toLowerCase(Locale.ENGLISH)
+                + " on screen, at the level and with the filters shown.";
     }
 
     @Override

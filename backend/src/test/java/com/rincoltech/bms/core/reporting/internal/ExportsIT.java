@@ -12,6 +12,7 @@ import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.testsupport.KeyOwnership;
 import java.net.URI;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -118,27 +119,31 @@ class ExportsIT extends ReportsItSupport {
         }
     }
 
-    private ResponseEntity<JsonNode> export(TestDatabase.Fixture t, UUID user, String format, Map<String, Object> params) {
+    private ResponseEntity<JsonNode> export(
+            TestDatabase.Fixture t, UUID user, String format, Map<String, Object> params, String... idempotencyKey) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("export_key", KEY);
         body.put("format", format);
         body.put("params", params);
-        return http.exchange(
-                "/api/v1/exports", HttpMethod.POST, new HttpEntity<>(body, headers(t, user, PORTFOLIO)), JsonNode.class);
+        HttpHeaders h = headers(t, user, PORTFOLIO);
+        for (String key : idempotencyKey) {
+            h.add("Idempotency-Key", key);
+        }
+        return http.exchange("/api/v1/exports", HttpMethod.POST, new HttpEntity<>(body, h), JsonNode.class);
     }
 
     @Test
     void anExportIsMadeWithTheReportsSwitchOffAndSavedUnderANameForPeople() throws Exception {
         TestDatabase.Fixture t = tenant(false);
         UUID user = UUID.randomUUID();
-        ResponseEntity<JsonNode> posted =
-                export(t, user, "xlsx", Map.of("from", "2026-10-01", "to", "2026-10-08"));
+        ResponseEntity<JsonNode> posted = export(t, user, "xlsx", Map.of("from", "2026-10-01", "to", "2026-10-08"));
         assertThat(posted.getStatusCode().value()).as("%s", posted.getBody()).isEqualTo(202);
         assertThat(posted.getBody().get("status").asString()).isEqualTo("queued");
         String id = posted.getBody().get("id").asString();
 
         drain();
-        JsonNode done = call(HttpMethod.GET, "/api/v1/exports/" + id, t, user, PORTFOLIO).getBody();
+        JsonNode done = call(HttpMethod.GET, "/api/v1/exports/" + id, t, user, PORTFOLIO)
+                .getBody();
         assertThat(done.get("status").asString()).as("%s", done).isEqualTo("ready");
         String name = done.get("file_name").asString();
         // A month that runs to today is named as the month; the exported date is the business day of the request.
@@ -173,13 +178,17 @@ class ExportsIT extends ReportsItSupport {
     void anExportIsNotInTheReportCentreAndItsRouteRefusesIt() {
         TestDatabase.Fixture t = tenant(true);
         UUID user = UUID.randomUUID();
-        JsonNode catalogue = call(HttpMethod.GET, "/api/v1/reports", t, user, PORTFOLIO).getBody();
+        JsonNode catalogue =
+                call(HttpMethod.GET, "/api/v1/reports", t, user, PORTFOLIO).getBody();
         List<String> keys = new java.util.ArrayList<>();
         for (JsonNode entry : catalogue) {
             keys.add(entry.get("key").asString());
         }
         assertThat(keys).contains("test.rows").doesNotContain(KEY);
-        assertThat(post(t, user, PORTFOLIO, KEY, Map.of(), "xlsx").getStatusCode().value()).isEqualTo(404);
+        assertThat(post(t, user, PORTFOLIO, KEY, Map.of(), "xlsx")
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(404);
     }
 
     @Test
@@ -198,8 +207,10 @@ class ExportsIT extends ReportsItSupport {
                         .value())
                 .as("another person cannot read it")
                 .isEqualTo(404);
-        JsonNode done = call(HttpMethod.GET, "/api/v1/exports/" + id, t, user, PORTFOLIO).getBody();
-        assertThat(done.get("file_name").asString()).endsWith(" Test export All shops All days (exported 8 Oct 2026).pdf");
+        JsonNode done = call(HttpMethod.GET, "/api/v1/exports/" + id, t, user, PORTFOLIO)
+                .getBody();
+        assertThat(done.get("file_name").asString())
+                .endsWith(" Test export All shops All days (exported 8 Oct 2026).pdf");
 
         // Without the export's permission the request is refused, as a report's is.
         ResponseEntity<JsonNode> refused = http.exchange(
@@ -210,5 +221,31 @@ class ExportsIT extends ReportsItSupport {
                         headers(t, user, "retail.sale.read")),
                 JsonNode.class);
         assertThat(refused.getStatusCode().value()).isEqualTo(403);
+    }
+
+    // JUSTIFICATION-A3: IdempotencyCallersTest asks each Idempotency.once caller for a cross-person test of its module.
+    @Test
+    void anIdempotencyKeyReplaysTheFirstExportAndRefusesAnotherPerson() {
+        TestDatabase.Fixture t = tenant(false);
+        UUID user = UUID.randomUUID();
+        String key = "export-key-" + UUID.randomUUID();
+        Map<String, Object> month = Map.of("from", "2026-10-01", "to", "2026-10-08");
+
+        ResponseEntity<JsonNode> first = export(t, user, "xlsx", month, key);
+        ResponseEntity<JsonNode> replay = export(t, user, "xlsx", month, key);
+        assertThat(first.getStatusCode().value()).as("%s", first.getBody()).isEqualTo(202);
+        assertThat(replay.getBody().get("id").asString())
+                .isEqualTo(first.getBody().get("id").asString());
+
+        // Issue #852: another person with the key is refused, sees none of the export and queues nothing.
+        ResponseEntity<JsonNode> theirs = export(t, UUID.randomUUID(), "xlsx", month, key);
+        KeyOwnership.refused(theirs, first, Map.of("export_key", KEY, "format", "xlsx", "params", month));
+        assertThat(KeyOwnership.holders(t.tenantId(), key)).containsExactly(user);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*)::int FROM report_runs WHERE tenant_id = ?")
+                        .param(t.tenantId())
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(1);
     }
 }

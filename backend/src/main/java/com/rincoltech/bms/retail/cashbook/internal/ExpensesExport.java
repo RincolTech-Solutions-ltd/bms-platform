@@ -96,7 +96,8 @@ class ExpensesExport implements ScreenExport {
             normal.put(ScreenExports.LEVEL, level);
         }
         if (!asked.isEmpty()) {
-            normal.put(ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
         normal.put(ScreenExports.FROM, range[0].toString());
         normal.put(ScreenExports.TO, range[1].toString());
@@ -108,7 +109,9 @@ class ExpensesExport implements ScreenExport {
                 ScreenExports.periodWords(range[0], range[1], today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        scope.put("branches", filter == null ? null : filter.stream().map(UUID::toString).toList());
+        scope.put(
+                "branches",
+                filter == null ? null : filter.stream().map(UUID::toString).toList());
         Map<String, Object> shops = new LinkedHashMap<>();
         names.names().forEach((id, name) -> shops.put(id.toString(), name));
         scope.put("shops", shops);
@@ -172,9 +175,16 @@ class ExpensesExport implements ScreenExport {
                         .map(x -> new ShopColumns.Shop(x.getKey(), x.getValue()))
                         .toList();
                 ShopColumns byShop = new ShopColumns(
-                        columns, List.of(new Column("group", word, Kind.TEXT)), "Amount", Kind.MONEY, Integer.MAX_VALUE);
-                titles.forEach((key, title) ->
-                        byShop.add(key, java.util.Collections.singletonList(title), columns.getFirst().id(), null));
+                        columns,
+                        List.of(new Column("group", word, Kind.TEXT)),
+                        "Amount",
+                        Kind.MONEY,
+                        Integer.MAX_VALUE);
+                titles.forEach((key, title) -> byShop.add(
+                        key,
+                        java.util.Collections.singletonList(title),
+                        columns.getFirst().id(),
+                        null));
                 for (ExpenseRow e : forShops) {
                     byShop.add(
                             key(level, e),
@@ -283,13 +293,17 @@ class ExpensesExport implements ScreenExport {
     @SuppressWarnings("unchecked")
     private static List<UUID> branches(Prepared run) {
         Object b = run.scope().get("branches");
-        return b == null ? null : ((List<Object>) b).stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+        return b == null
+                ? null
+                : ((List<Object>) b)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
     }
 
     @SuppressWarnings("unchecked")
     private static Map<UUID, String> shops(Prepared run) {
         Map<UUID, String> out = new LinkedHashMap<>();
-        ((Map<String, Object>) run.scope().get("shops")).forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
+        ((Map<String, Object>) run.scope().get("shops"))
+                .forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
         return out;
     }
 

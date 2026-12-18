@@ -16,13 +16,15 @@ final class ExportsApi {
 
     @Schema(name = "ExportRequest")
     record ExportRequest(
-            @Schema(description = "The screen's export, for example retail.export.sales") String exportKey,
+            @Schema(description = "The screen's export, for example retail.export.sales")
+            String exportKey,
 
             @Schema(description = "xlsx or pdf") String format,
 
             @Schema(
-                    description = "The level and the filters on screen: level, branch_id, from, to and the screen's own;"
-                            + " shop, period and exported_on are set by the server")
+                    description =
+                            "The level and the filters on screen: level, branch_id, from, to and the screen's own;"
+                                    + " shop, period and exported_on are set by the server")
             Map<String, Object> params) {}
 
     /**
@@ -47,8 +49,9 @@ final class ExportsApi {
             UUID documentId,
 
             @Schema(
-                    description = "The name the file is saved under, for example HATS Sales Manyangwa 2026 (exported 18 Dec"
-                            + " 2026).xlsx")
+                    description =
+                            "The name the file is saved under, for example HATS Sales Manyangwa 2026 (exported 18 Dec"
+                                    + " 2026).xlsx")
             String fileName,
 
             @Schema(description = "True when the file is told ready by a push notice as well (a large export)")

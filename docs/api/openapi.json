@@ -3377,6 +3377,79 @@
           }
         }
       },
+      "Export" : {
+        "properties" : {
+          "document_id" : {
+            "description" : "Set once ready and until the file expires",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "expired" : {
+            "type" : "boolean"
+          },
+          "expires_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "export_key" : {
+            "type" : "string"
+          },
+          "file_name" : {
+            "description" : "The name the file is saved under, for example HATS Sales Manyangwa 2026 (exported 18 Dec 2026).xlsx",
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "notifies" : {
+            "description" : "True when the file is told ready by a push notice as well (a large export)",
+            "type" : "boolean"
+          },
+          "params" : {
+            "additionalProperties" : {
+              "description" : "The normalised parameters, as printed on the file",
+              "type" : "object"
+            },
+            "description" : "The normalised parameters, as printed on the file",
+            "type" : "object"
+          },
+          "row_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "description" : "queued, running, ready, failed or cancelled",
+            "type" : "string"
+          }
+        }
+      },
+      "ExportRequest" : {
+        "properties" : {
+          "export_key" : {
+            "description" : "The screen's export, for example retail.export.sales",
+            "type" : "string"
+          },
+          "format" : {
+            "description" : "xlsx or pdf",
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : {
+              "description" : "The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server",
+              "type" : "object"
+            },
+            "description" : "The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server",
+            "type" : "object"
+          }
+        }
+      },
       "FeedbackItem" : {
         "properties" : {
           "app_version" : {
@@ -33259,6 +33332,71 @@
         },
         "summary" : "A 5 minute signed download URL (FR-DOC-03)",
         "tags" : [ "documents" ]
+      }
+    },
+    "/api/v1/exports" : {
+      "post" : {
+        "operationId" : "createExport",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Export"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open returns that one (always 202: the file is made by the report runner, at once for a small export)",
+        "tags" : [ "reports" ]
+      }
+    },
+    "/api/v1/exports/{run_id}" : {
+      "get" : {
+        "operationId" : "getExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "run_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Export"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One export of the caller: its status, its file and the name the file is saved under",
+        "tags" : [ "reports" ]
       }
     },
     "/api/v1/feedback" : {

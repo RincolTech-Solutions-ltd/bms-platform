@@ -133,14 +133,17 @@ class SalesExport implements ScreenExport {
             normal.put(ScreenExports.LEVEL, level);
         }
         if (!asked.isEmpty()) {
-            normal.put(ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
         putIf(normal, ScreenExports.FROM, from);
         putIf(normal, ScreenExports.TO, to);
         String buyer = text(params, "buyer");
         putIf(normal, "buyer", buyer);
-        putIf(normal, "payment_method", ReportParams.choice(
-                params, "payment_method", List.of("cash", "mobile_money", "bank", "credit"), null));
+        putIf(
+                normal,
+                "payment_method",
+                ReportParams.choice(params, "payment_method", List.of("cash", "mobile_money", "bank", "credit"), null));
         putIf(normal, "product_id", uuid(params, "product_id"));
         putIf(normal, "seller_id", sellerAsked);
         putIf(normal, "category_id", uuid(params, "category_id"));
@@ -153,7 +156,9 @@ class SalesExport implements ScreenExport {
                 today);
 
         Map<String, Object> scope = new LinkedHashMap<>();
-        scope.put("branches", filter == null ? null : filter.stream().map(UUID::toString).toList());
+        scope.put(
+                "branches",
+                filter == null ? null : filter.stream().map(UUID::toString).toList());
         scope.put("profit", profit);
         scope.put("own_seller", own == null ? null : own.toString());
         return new Prepared(normal, scope, today);
@@ -196,7 +201,8 @@ class SalesExport implements ScreenExport {
 
         if (level != null) {
             String word = ScreenExports.levelWord(level);
-            List<Group> groups = level.equals("branch") ? shopGroups : summaries.groups(spec(run, level, branches, profit));
+            List<Group> groups =
+                    level.equals("branch") ? shopGroups : summaries.groups(spec(run, level, branches, profit));
             List<Column> columns = new ArrayList<>(List.of(
                     new Column("group", word, Kind.TEXT),
                     new Column("sales_count", "Sales", Kind.COUNT),
@@ -205,7 +211,8 @@ class SalesExport implements ScreenExport {
                 columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
             }
             columns.add(new Column("voided_count", "Voided", Kind.COUNT));
-            ReportOutput.Table table = out.table("groups", "Sales by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
+            ReportOutput.Table table =
+                    out.table("groups", "Sales by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
             long count = 0;
             long total = 0;
             long profitSum = 0;
@@ -237,7 +244,8 @@ class SalesExport implements ScreenExport {
                 ShopColumns byShop = new ShopColumns(
                         shops, List.of(new Column("group", word, Kind.TEXT)), "Amount sold", Kind.MONEY, GROUPS);
                 for (Group g : groups) {
-                    byShop.add(g.key(), List.of(title(level, g)), shops.getFirst().id(), null);
+                    byShop.add(
+                            g.key(), List.of(title(level, g)), shops.getFirst().id(), null);
                 }
                 for (ShopColumns.Shop shop : shops) {
                     out.checkpoint();
@@ -252,7 +260,8 @@ class SalesExport implements ScreenExport {
     }
 
     /** Every sale under the screen's filters, oldest first, a page at a time. */
-    private void writeSales(Prepared run, ReportOutput out, List<UUID> branches, boolean profit, Map<UUID, String> shops) {
+    private void writeSales(
+            Prepared run, ReportOutput out, List<UUID> branches, boolean profit, Map<UUID, String> shops) {
         Map<String, Object> p = run.params();
         List<Column> columns = new ArrayList<>(List.of(
                 new Column("sale_date", "Date", Kind.DATE),
@@ -370,7 +379,10 @@ class SalesExport implements ScreenExport {
     @SuppressWarnings("unchecked")
     private static List<UUID> branches(Prepared run) {
         Object b = run.scope().get("branches");
-        return b == null ? null : ((List<Object>) b).stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+        return b == null
+                ? null
+                : ((List<Object>) b)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
     }
 
     private static String statusWord(String status) {
@@ -386,7 +398,9 @@ class SalesExport implements ScreenExport {
 
     private static String text(Map<String, Object> params, String name) {
         Object v = params.get(name);
-        return v == null || String.valueOf(v).isBlank() ? null : String.valueOf(v).trim();
+        return v == null || String.valueOf(v).isBlank()
+                ? null
+                : String.valueOf(v).trim();
     }
 
     private static UUID uuid(Map<String, Object> params, String name) {

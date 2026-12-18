@@ -10,15 +10,10 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * A screen's Export (issue #1243, ADR-196): one endpoint family over the report-run engine. A request is checked as a report
@@ -29,8 +24,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  */
 @Service
 class ExportService {
-
-    private static final Logger log = LoggerFactory.getLogger(ExportService.class);
 
     private final RunService runs;
     private final RunStore store;
@@ -77,9 +70,6 @@ class ExportService {
         ScreenExport def = export(request.exportKey());
         Prepared prepared = runs.checked(principal, def, request.format(), request.params());
         Requested made = runs.insert(def, request.format(), prepared, principal.userId(), true);
-        if (made.created()) {
-            wakeAfterCommit();
-        }
         return view(store.find(made.run().id()).orElseThrow(), def);
     }
 
@@ -124,23 +114,13 @@ class ExportService {
                 v.error());
     }
 
-    /** Starts the runner once the run is committed, off the request's thread, so the request returns at once. */
-    private void wakeAfterCommit() {
-        if (!wake || !TransactionSynchronizationManager.isSynchronizationActive()) {
-            return;
+    /**
+     * Wakes the runner for a queued export. The controller calls it after {@link #request} has returned, so the run is
+     * committed: no after-commit hook, which the import's side-effect guard (V143) could not see.
+     */
+    void wake(ExportsApi.ExportView view) {
+        if (wake && "queued".equals(view.status())) {
+            runner.wake();
         }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                CompletableFuture.runAsync(() -> {
-                    try {
-                        runner.tick();
-                    } catch (RuntimeException e) {
-                        // The runner's own job claims the run at its next tick.
-                        log.warn("export wake-up failed: {}", RunExecutor.describe(e));
-                    }
-                });
-            }
-        });
     }
 }

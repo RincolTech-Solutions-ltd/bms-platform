@@ -43,8 +43,10 @@ public final class ScreenExports {
      */
     public static List<Param> common(List<String> levels, boolean dated, List<Param> own) {
         List<Param> out = new ArrayList<>();
-        out.add(new Param(LEVEL, "enum", false, "The level on screen; absent for the records at the end of the chain.", levels));
-        out.add(new Param(BRANCHES, "uuid_list", false, "The shops on screen; absent for every shop the caller may see."));
+        out.add(new Param(
+                LEVEL, "enum", false, "The level on screen; absent for the records at the end of the chain.", levels));
+        out.add(new Param(
+                BRANCHES, "uuid_list", false, "The shops on screen; absent for every shop the caller may see."));
         if (dated) {
             out.add(new Param(FROM, "date", false, "The first day on screen."));
             out.add(new Param(TO, "date", false, "The last day on screen."));
@@ -98,11 +100,15 @@ public final class ScreenExports {
             return day(from);
         }
         boolean toEnd = to.equals(today);
-        if (from.getDayOfYear() == 1 && to.getYear() == from.getYear() && (to.getDayOfYear() == to.lengthOfYear() || toEnd)) {
+        if (from.getDayOfYear() == 1
+                && to.getYear() == from.getYear()
+                && (to.getDayOfYear() == to.lengthOfYear() || toEnd)) {
             return String.valueOf(from.getYear());
         }
         YearMonth month = YearMonth.from(from);
-        if (from.getDayOfMonth() == 1 && YearMonth.from(to).equals(month) && (to.equals(month.atEndOfMonth()) || toEnd)) {
+        if (from.getDayOfMonth() == 1
+                && YearMonth.from(to).equals(month)
+                && (to.equals(month.atEndOfMonth()) || toEnd)) {
             return from.format(MONTH);
         }
         return day(from) + " to " + day(to);
@@ -115,7 +121,9 @@ public final class ScreenExports {
         }
         try {
             return switch (level) {
-                case "month" -> YearMonth.parse(key.length() > 7 ? key.substring(0, 7) : key).format(MONTH);
+                case "month" ->
+                    YearMonth.parse(key.length() > 7 ? key.substring(0, 7) : key)
+                            .format(MONTH);
                 case "day" -> day(LocalDate.parse(key));
                 case "year" -> key.length() > 4 ? key.substring(0, 4) : key;
                 default -> key;

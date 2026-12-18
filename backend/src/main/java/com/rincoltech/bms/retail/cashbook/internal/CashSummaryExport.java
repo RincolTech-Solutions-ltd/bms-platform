@@ -89,7 +89,8 @@ class CashSummaryExport implements ScreenExport {
             normal.put(ScreenExports.LEVEL, level);
         }
         if (!asked.isEmpty()) {
-            normal.put(ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
         normal.put(ScreenExports.FROM, range[0].toString());
         normal.put(ScreenExports.TO, range[1].toString());
@@ -102,7 +103,9 @@ class CashSummaryExport implements ScreenExport {
         Map<String, Object> shops = new LinkedHashMap<>();
         scope.names().forEach((id, name) -> shops.put(id.toString(), name));
         frozen.put("shops", shops);
-        frozen.put("profit_in", scope.profitIn().stream().map(UUID::toString).sorted().toList());
+        frozen.put(
+                "profit_in",
+                scope.profitIn().stream().map(UUID::toString).sorted().toList());
         return new Prepared(normal, frozen, today);
     }
 
@@ -128,14 +131,16 @@ class CashSummaryExport implements ScreenExport {
         Set<UUID> profitIn = profitIn(run);
         LocalDate from = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.FROM)));
         LocalDate to = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.TO)));
-        List<CashDay> days = reports.dailyOf(List.copyOf(shops.keySet()), profitIn, from, to).items();
+        List<CashDay> days =
+                reports.dailyOf(List.copyOf(shops.keySet()), profitIn, from, to).items();
         String level = (String) run.params().get(ScreenExports.LEVEL);
         if (level != null) {
             writeLevel(out, level, days, shops);
         }
         writeDays(out, days, shops, !profitIn.isEmpty());
         if (profitIn.size() < shops.size() && !profitIn.isEmpty()) {
-            out.note("The figures net of savings and the day's profit are blank for the shops whose profit you may not see.");
+            out.note(
+                    "The figures net of savings and the day's profit are blank for the shops whose profit you may not see.");
         }
     }
 
@@ -147,8 +152,9 @@ class CashSummaryExport implements ScreenExport {
             case "month" -> d.businessDate().toString().substring(0, 7);
             default -> d.businessDate().toString();
         };
-        Function<String, String> titleOf =
-                key -> level.equals("branch") ? shops.getOrDefault(UUID.fromString(key), "") : ScreenExports.periodKey(level, key);
+        Function<String, String> titleOf = key -> level.equals("branch")
+                ? shops.getOrDefault(UUID.fromString(key), "")
+                : ScreenExports.periodKey(level, key);
         Map<String, long[]> sums = new LinkedHashMap<>();
         Map<String, Set<LocalDate>> dates = new LinkedHashMap<>();
         for (CashDay d : days) {
@@ -188,7 +194,11 @@ class CashSummaryExport implements ScreenExport {
                     .map(e -> new ShopColumns.Shop(e.getKey(), e.getValue()))
                     .toList();
             ShopColumns byShop = new ShopColumns(
-                    columns, List.of(new Column("group", word, Kind.TEXT)), "Cash expected", Kind.MONEY, Integer.MAX_VALUE);
+                    columns,
+                    List.of(new Column("group", word, Kind.TEXT)),
+                    "Cash expected",
+                    Kind.MONEY,
+                    Integer.MAX_VALUE);
             for (CashDay d : days) {
                 String key = keyOf.apply(d);
                 byShop.add(key, List.of(titleOf.apply(key)), d.branchId(), d.cashExpectedMinor());
@@ -250,9 +260,10 @@ class CashSummaryExport implements ScreenExport {
             if (profit) {
                 cells.add(d.otherMovementsMinor());
                 // The books' closing, as the screen's day card shows it: the closing plus the ledger's other changes.
-                cells.add(d.closingMinor() == null
-                        ? null
-                        : d.closingMinor() + (d.otherMovementsMinor() == null ? 0 : d.otherMovementsMinor()));
+                cells.add(
+                        d.closingMinor() == null
+                                ? null
+                                : d.closingMinor() + (d.otherMovementsMinor() == null ? 0 : d.otherMovementsMinor()));
             }
             cells.add(d.cashExpectedMinor());
             if (profit) {
@@ -267,7 +278,8 @@ class CashSummaryExport implements ScreenExport {
     @SuppressWarnings("unchecked")
     private static Map<UUID, String> shops(Prepared run) {
         Map<UUID, String> out = new LinkedHashMap<>();
-        ((Map<String, Object>) run.scope().get("shops")).forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
+        ((Map<String, Object>) run.scope().get("shops"))
+                .forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
         return out;
     }
 

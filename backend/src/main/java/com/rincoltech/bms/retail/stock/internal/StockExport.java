@@ -94,7 +94,8 @@ class StockExport implements ScreenExport {
                         new Param("query", "text", false, "The item search on screen."),
                         new Param("category_id", "text", false, "The category opened above."),
                         new Param("negative_only", "enum", false, "Only items below zero.", List.of("yes")),
-                        new Param("stock_level", "enum", false, "Only items running low or out.", List.of("low", "out")),
+                        new Param(
+                                "stock_level", "enum", false, "Only items running low or out.", List.of("low", "out")),
                         new Param("include_inactive", "enum", false, "Items no longer sold too.", List.of("yes"))));
     }
 
@@ -109,14 +110,16 @@ class StockExport implements ScreenExport {
                 shops.put(b.id().toString(), b.name());
             }
         }
-        boolean cost = shops.keySet().stream().allMatch(b -> principal.may(StockService.PROFIT_READ, UUID.fromString(b)));
+        boolean cost =
+                shops.keySet().stream().allMatch(b -> principal.may(StockService.PROFIT_READ, UUID.fromString(b)));
         LocalDate today = clock.today(tenant.profile().timezone());
         Map<String, Object> normal = new LinkedHashMap<>();
         if (level != null) {
             normal.put(ScreenExports.LEVEL, level);
         }
         if (!asked.isEmpty()) {
-            normal.put(ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
         Object query = params.get("query");
         if (query != null && !String.valueOf(query).isBlank()) {
@@ -125,7 +128,9 @@ class StockExport implements ScreenExport {
         Object category = params.get("category_id");
         if (category != null && !String.valueOf(category).isBlank()) {
             try {
-                normal.put("category_id", UUID.fromString(String.valueOf(category).trim()).toString());
+                normal.put(
+                        "category_id",
+                        UUID.fromString(String.valueOf(category).trim()).toString());
             } catch (IllegalArgumentException e) {
                 throw ReportParams.invalid("category_id", "Give an id.");
             }
@@ -180,7 +185,8 @@ class StockExport implements ScreenExport {
                 columns.add(new Column("value_minor", "Value at selling price", Kind.MONEY));
                 columns.add(new Column("cost_minor", "Value at buying price", Kind.MONEY));
             }
-            ReportOutput.Table table = out.table("groups", "Stock by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
+            ReportOutput.Table table =
+                    out.table("groups", "Stock by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
             long items = 0;
             long negative = 0;
             long value = 0;
@@ -284,7 +290,8 @@ class StockExport implements ScreenExport {
     @SuppressWarnings("unchecked")
     private static Map<UUID, String> shops(Prepared run) {
         Map<UUID, String> out = new LinkedHashMap<>();
-        ((Map<String, Object>) run.scope().get("shops")).forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
+        ((Map<String, Object>) run.scope().get("shops"))
+                .forEach((id, name) -> out.put(UUID.fromString(id), String.valueOf(name)));
         return out;
     }
 }

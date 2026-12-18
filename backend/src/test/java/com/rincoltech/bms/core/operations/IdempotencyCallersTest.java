@@ -32,6 +32,7 @@ class IdempotencyCallersTest {
             caller("core/payments/internal/ReceiptService", 2, "core/payments/internal/UnallocatedReceiptsIT"),
             caller("core/reporting/internal/RunService", 1, "core/reporting/internal/ReportRunsIT"),
             caller("core/reporting/internal/DataExportService", 1, "core/reporting/internal/ReportRunsIT"),
+            caller("core/reporting/internal/ExportService", 1, "core/reporting/internal/ExportsIT"),
             caller("core/platform/internal/BusinessService", 1, "core/platform/OperatorScreensIT"),
             caller("core/referrals/internal/ReferralService", 1, "core/referrals/ReferralsIT"),
             caller("lending/investments/internal/InvestmentService", 6, "lending/investments/InvestmentsIT"),

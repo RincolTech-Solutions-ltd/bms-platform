@@ -39,15 +39,19 @@ class ExportController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @AuthenticatedEndpoint(kind = "staff")
     @Operation(
-            summary = "Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open"
-                    + " returns that one (always 202: the file is made by the report runner, at once for a small export)",
+            summary =
+                    "Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open"
+                            + " returns that one (always 202: the file is made by the report runner, at once for a small export)",
             operationId = "createExport")
     ResponseEntity<ExportView> create(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody ExportRequest request,
             HttpServletResponse response) {
         NoStore.apply(response);
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(exports.request(idempotencyKey, request));
+        ExportView view = exports.request(idempotencyKey, request);
+        // The request's transaction has committed: a queued export is started now, not at the runner's next tick.
+        exports.wake(view);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(view);
     }
 
     @GetMapping("/{run_id}")

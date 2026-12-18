@@ -43,8 +43,10 @@ class ScreenExportsTest {
         assertThat(ScreenExports.periodWords(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), TODAY))
                 .isEqualTo("2026");
         // A year or a month that runs to today is the screen's own group, so it is named as one.
-        assertThat(ScreenExports.periodWords(LocalDate.parse("2026-01-01"), TODAY, TODAY)).isEqualTo("2026");
-        assertThat(ScreenExports.periodWords(LocalDate.parse("2026-12-01"), TODAY, TODAY)).isEqualTo("Dec 2026");
+        assertThat(ScreenExports.periodWords(LocalDate.parse("2026-01-01"), TODAY, TODAY))
+                .isEqualTo("2026");
+        assertThat(ScreenExports.periodWords(LocalDate.parse("2026-12-01"), TODAY, TODAY))
+                .isEqualTo("Dec 2026");
         assertThat(ScreenExports.periodWords(LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"), TODAY))
                 .isEqualTo("Nov 2026");
         assertThat(ScreenExports.periodWords(LocalDate.parse("2026-12-14"), LocalDate.parse("2026-12-14"), TODAY))
@@ -56,9 +58,11 @@ class ScreenExportsTest {
 
     @Test
     void theShopIsAllShopsItsOwnNameOrHowMany() {
-        assertThat(ScreenExports.shopWords(List.of("Test Shop A", "Test Shop B"), true)).isEqualTo("All shops");
+        assertThat(ScreenExports.shopWords(List.of("Test Shop A", "Test Shop B"), true))
+                .isEqualTo("All shops");
         assertThat(ScreenExports.shopWords(List.of("Test Shop A"), false)).isEqualTo("Test Shop A");
-        assertThat(ScreenExports.shopWords(List.of("Test Shop A", "Test Shop B"), false)).isEqualTo("2 shops");
+        assertThat(ScreenExports.shopWords(List.of("Test Shop A", "Test Shop B"), false))
+                .isEqualTo("2 shops");
     }
 
     @Test

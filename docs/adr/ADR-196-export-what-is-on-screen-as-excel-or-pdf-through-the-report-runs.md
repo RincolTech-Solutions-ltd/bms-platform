@@ -24,7 +24,9 @@ business's letterhead with its logo, row and size caps, the 30 day expiry and th
    and the screen asks for it through one endpoint family, `POST /api/v1/exports` and `GET /api/v1/exports/{run_id}`.
    The request is checked as a run is (permission, format, parameters, then the export's own prepare, which freezes the
    branches and the cost and profit access), queued as the caller's run, and the runner is woken once the request commits,
-   so a small export is ready while the screen waits. An export is not in the report centre's catalogue and
+   so a small export is ready while the screen waits. The controller wakes it after the service's transaction has returned,
+   and the tick runs on the runner's own thread: no after-commit hook, which the import's side-effect guard (V143) forbids,
+   and no tenant bound twice, since a tick binds each tenant itself. An export is not in the report centre's catalogue and
    `/report-runs` refuses it. It needs no reports switch (`reports_enabled`), when asked, when run and when fetched: the
    person can already read these figures on the screen. Its module must be on and its permission held, and at download
    `stillAllowed` refuses a file made for more shops, or with profit, than the person may now see.

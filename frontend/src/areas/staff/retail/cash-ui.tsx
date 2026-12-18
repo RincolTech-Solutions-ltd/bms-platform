@@ -283,7 +283,7 @@ function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures
  * drawn by `renderRow`; below it come who entered it, an imported or voided label and, for a holder of retail.cashbook.void in
  * that shop, the Void action when `voidWith` is given.
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, exporting }: {
   rows: T[];
   empty: string;
   what: string;

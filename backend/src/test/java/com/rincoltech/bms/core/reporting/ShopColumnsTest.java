@@ -69,8 +69,12 @@ class ShopColumnsTest {
         Recorded out = new Recorded();
         table.write(out, "by_shop", "Amount sold by shop", "Total");
 
-        assertThat(out.columns).extracting(Column::label).containsExactly("Month", "Test Shop A", "Test Shop B", "Total");
-        assertThat(out.rows).containsExactly(List.of("Nov 2026", 8_000L, 12_000L, 20_000L), List.of("Dec 2026", 0L, 6_000L, 6_000L));
+        assertThat(out.columns)
+                .extracting(Column::label)
+                .containsExactly("Month", "Test Shop A", "Test Shop B", "Total");
+        assertThat(out.rows)
+                .containsExactly(
+                        List.of("Nov 2026", 8_000L, 12_000L, 20_000L), List.of("Dec 2026", 0L, 6_000L, 6_000L));
         assertThat(out.total).containsExactly("Total", 8_000L, 18_000L, 26_000L);
     }
 
@@ -90,7 +94,8 @@ class ShopColumnsTest {
 
     @Test
     void moreRowsThanTheCapEndTheRunAsTooLarge() {
-        ShopColumns table = new ShopColumns(List.of(new ShopColumns.Shop(A, "Test Shop A")), LEAD, "Amount", Kind.MONEY, 1);
+        ShopColumns table =
+                new ShopColumns(List.of(new ShopColumns.Shop(A, "Test Shop A")), LEAD, "Amount", Kind.MONEY, 1);
         table.add("one", List.of("One"), A, 1L);
         assertThatThrownBy(() -> table.add("two", List.of("Two"), A, 1L))
                 .isInstanceOfSatisfying(
