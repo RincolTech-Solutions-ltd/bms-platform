@@ -621,7 +621,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   the copy downloaded after sign-in), and emails it through the outbox (attached up to
   `bms.data-export.attach-max-bytes`, else a link) via the `EmailAttachments` port of `core.notifications`; a failed week keeps
   the outbox's own code, an address the `EmailRefusals` port refuses ends the week at once, and the card shows `last_weekly`
-  (ADR-187, migration `V175`). The forensic audit fixes (issue #1246, ADR-189, migration `V177`, FR-RPT-14 and FR-RPT-15):
+  (ADR-187, migration `V175`). The forensic audit fixes (issue #1246, ADR-191, migration `V178`, FR-RPT-14 and FR-RPT-15):
   who did each row from the import record when not a user, voids on every sheet, no made-up midnight, the Staff sheet in the
   core, the Stock movements, Own use and damaged, Transfers, Returns, supplier, Stocktakes and Price lists sheets, and cost and
   profit only for `retail.profit.read` in every branch (`DataExportSheets` `costs`) and in the weekly copy only when the Owner
@@ -2426,8 +2426,8 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
-- ADR-189 The data export says who did it, marks voids, explains stock, and carries cost only for those who may see it
-  (Accepted, #1246, slice 1 of #1245, a #334 follow-up; amends ADR-074 decisions 3 and 6; migration V177): Sold by and Recorded
+- ADR-191 The data export says who did it, marks voids, explains stock, and carries cost only for those who may see it
+  (Accepted, #1246, slice 1 of #1245, a #334 follow-up; amends ADR-074 decisions 3 and 6; migration V178): Sold by and Recorded
   by fall back to `retail_import_refs.source_user`; Restocks gain Status, Voided on and Void reason; an imported midnight is a
   blank time; Stock movements (they add up to each balance), Own use and damaged, Transfers, Returns, supplier bills, payments
   and credits, Stocktakes, Price lists and Staff (no contacts) are exported; cost and profit columns only for a requester with

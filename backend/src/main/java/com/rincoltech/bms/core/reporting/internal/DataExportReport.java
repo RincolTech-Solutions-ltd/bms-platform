@@ -50,7 +50,7 @@ class DataExportReport implements ReportDefinition {
     static final String WEEKLY = "weekly";
 
     /**
-     * The stored scope that lists the modules whose cost and profit columns the copy carries (ADR-189): those whose
+     * The stored scope that lists the modules whose cost and profit columns the copy carries (ADR-191): those whose
      * {@link DataExportSection#costPermission} the requester held in every branch when they asked, or, for the weekly copy,
      * every such module when the Owner ticked "Include cost and profit in the weekly copy". Absent or empty: none.
      */
@@ -152,7 +152,7 @@ class DataExportReport implements ReportDefinition {
 
     /**
      * The weekly copy for the email: the same workbook without the columns of personal data, and with the cost and profit
-     * columns only when the Owner asked for them ({@code costs}, ADR-189).
+     * columns only when the Owner asked for them ({@code costs}, ADR-191).
      */
     Prepared weekly(boolean costs) {
         List<String> modules = costs
@@ -169,7 +169,7 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * A copy made with cost and profit is fetched only by someone who still sees buying prices in every branch (ADR-189);
+     * A copy made with cost and profit is fetched only by someone who still sees buying prices in every branch (ADR-191);
      * the weekly copy is the Owner's choice and is not checked again.
      */
     @Override
@@ -260,7 +260,7 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * Who is who (ADR-189): the business's staff by name with their roles, the branches the roles apply in and whether the
+     * Who is who (ADR-191): the business's staff by name with their roles, the branches the roles apply in and whether the
      * account is active, so a "Sold by" or "Recorded by" can be read. No email, phone or sign-in detail, in any copy.
      */
     private void staff(Sheets sheets) {
@@ -342,7 +342,7 @@ class DataExportReport implements ReportDefinition {
             return costs;
         }
 
-        /** Whether the section about to write may keep its cost and profit columns (ADR-189). */
+        /** Whether the section about to write may keep its cost and profit columns (ADR-191). */
         void costs(boolean on) {
             this.costs = on;
         }

@@ -17,7 +17,7 @@ final class DataExportApi {
 
             @Schema(
                     description =
-                            "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-189)")
+                            "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-191)")
             boolean weeklyCosts,
 
             @Schema(
@@ -59,6 +59,6 @@ final class DataExportApi {
             @NotNull @Schema(description = "Email the Owner a copy every week")
             Boolean weeklyEmail,
 
-            @Schema(description = "Include cost and profit in the weekly copy (ADR-189); left as it is when absent")
+            @Schema(description = "Include cost and profit in the weekly copy (ADR-191); left as it is when absent")
             Boolean weeklyCosts) {}
 }

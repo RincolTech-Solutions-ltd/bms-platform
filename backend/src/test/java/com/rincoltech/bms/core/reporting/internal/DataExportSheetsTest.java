@@ -157,7 +157,7 @@ class DataExportSheetsTest {
     }
 
     // JUSTIFICATION-A3: a new test for the new cost columns rule (issue #1246); no existing test covers it.
-    /** FR-RPT-15 (ADR-189): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
+    /** FR-RPT-15 (ADR-191): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
     @Test
     void costColumnsAreDroppedUnlessTheCopyMayCarryThem() {
         List<Column> lines = List.of(

@@ -561,7 +561,7 @@ Notes:
   The weekly copy emailed to the Owner leaves out the columns of personal data (members' phones, ID numbers, dates of birth
   and villages, the arrears phone, customers' and suppliers' contacts); they are only in the full workbook downloaded after
   sign-in (ADR-074 decision 6).
-  Cost and profit (issue #1246, ADR-189): a workbook carries the sale cost and profit, the stock value at cost and the costs of
+  Cost and profit (issue #1246, ADR-191): a workbook carries the sale cost and profit, the stock value at cost and the costs of
   movements, own use, transfers, returns and stocktakes only when the person who asked held `retail.profit.read` in every branch,
   and its file is fetched only while they still do; the weekly copy carries them only when the Owner ticked
   `weekly_costs` (audited with the weekly email switch). The Staff sheet holds names, roles, branches and status, never an email,

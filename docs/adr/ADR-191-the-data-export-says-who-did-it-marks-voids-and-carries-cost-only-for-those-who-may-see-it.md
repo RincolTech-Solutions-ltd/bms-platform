@@ -1,9 +1,9 @@
-# ADR-189: The data export says who did it, marks voids, explains stock, and carries cost only for those who may see it
+# ADR-191: The data export says who did it, marks voids, explains stock, and carries cost only for those who may see it
 
 ## Status
 
 Accepted (18 Dec 2026; issue #1246, slice 1 of story #1245, a follow-up of issue #334). Amends ADR-074 ("Download my data")
-decisions 3 and 6: the sheets it lists and the columns the weekly copy leaves out. Migration `V177`, directly after `V176`;
+decisions 3 and 6: the sheets it lists and the columns the weekly copy leaves out. Migration `V178`, directly after `V176`;
 renumbered at merge time if the order changes. Expand only: one new column with a constant default.
 
 Decided and reversible: cost and profit in the weekly email are off by default and the Owner turns them on (decision 5). If

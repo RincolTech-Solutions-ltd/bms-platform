@@ -2734,7 +2734,7 @@
       "DataExportSettingsRequest" : {
         "properties" : {
           "weekly_costs" : {
-            "description" : "Include cost and profit in the weekly copy (ADR-189); left as it is when absent",
+            "description" : "Include cost and profit in the weekly copy (ADR-191); left as it is when absent",
             "type" : "boolean"
           },
           "weekly_email" : {
@@ -2767,7 +2767,7 @@
             "type" : "boolean"
           },
           "weekly_costs" : {
-            "description" : "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-189)",
+            "description" : "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-191)",
             "type" : "boolean"
           },
           "weekly_email" : {

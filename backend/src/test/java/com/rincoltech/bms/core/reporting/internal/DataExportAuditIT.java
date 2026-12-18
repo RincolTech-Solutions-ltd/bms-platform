@@ -27,7 +27,7 @@ import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The fixes of the forensic audit of a shop's "Download my data" workbook (issue #1246, ADR-189), reconciled on a shop made
+ * The fixes of the forensic audit of a shop's "Download my data" workbook (issue #1246, ADR-191), reconciled on a shop made
  * up for the test: the opening balances plus every stock movement give each stock balance; each sale's total is the sum of
  * its lines; a voided restock is marked void; an imported sale and an imported cash book row say who did them from the
  * import record, with no made-up midnight time; cost and profit are in a copy made for someone who sees buying prices and
@@ -70,8 +70,13 @@ class DataExportAuditIT extends ReportsItSupport {
     /** A staff account named {@code name} for the API's own user, so "Sold by" and "Recorded by" have a name to show. */
     static void named(Shop s, String name) {
         TestDatabase.owner()
-                .sql("INSERT INTO users (id, tenant_id, kind, full_name, status) VALUES (?, ?, 'staff', ?, 'active')")
-                .params(s.api().userId(), s.t().tenantId(), name)
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+                        + " VALUES (?, ?, 'staff', ?, ?, 'active')")
+                .params(
+                        s.api().userId(),
+                        s.t().tenantId(),
+                        name,
+                        "staff-" + s.api().userId() + "@example.test")
                 .update();
     }
 

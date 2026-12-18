@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
  * use and damaged, Transfers, Stocktakes, Stock movements and the Cash book, then the Price lists. Every branch; a row a
  * person voided or reversed stays, with its status and when.
  *
- * <p>The forensic audit of issue #1246 (ADR-189) added who did it, from the import record when the person is not a user of
+ * <p>The forensic audit of issue #1246 (ADR-191) added who did it, from the import record when the person is not a user of
  * the business (an imported history row keeps the old system's user in {@code retail_import_refs.source_user}); a blank
  * time instead of midnight for an imported row that carries only its day; the stock movements, so the opening balances
  * plus every movement explain each stock balance; and cost and profit, named in {@link #COSTS}, which the sheets keep only
@@ -57,7 +57,7 @@ class RetailDataExport implements DataExportSection {
     private static final Set<String> PERSONAL = Set.of("contact");
 
     /**
-     * The cost and profit columns (ADR-189): kept only in a copy made for someone who holds {@link #COST_READ} in every
+     * The cost and profit columns (ADR-191): kept only in a copy made for someone who holds {@link #COST_READ} in every
      * branch, and in the weekly email only when the Owner asked for them.
      */
     static final Set<String> COSTS =

@@ -11311,7 +11311,7 @@ export interface components {
             tenant?: components["schemas"]["PlatformTenant"];
         };
         DataExportSettingsRequest: {
-            /** @description Include cost and profit in the weekly copy (ADR-189); left as it is when absent */
+            /** @description Include cost and profit in the weekly copy (ADR-191); left as it is when absent */
             weekly_costs?: boolean;
             /** @description Email the Owner a copy every week */
             weekly_email: boolean;
@@ -11331,7 +11331,7 @@ export interface components {
             latest?: components["schemas"]["ReportRun"];
             /** @description Whether the caller is the Owner, who alone may switch the weekly email; others see it only */
             owner?: boolean;
-            /** @description Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-189) */
+            /** @description Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-191) */
             weekly_costs?: boolean;
             /** @description Whether the Owner is emailed a copy every week (on until switched off) */
             weekly_email?: boolean;

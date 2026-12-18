@@ -284,7 +284,7 @@ class DataExportIT extends LendingBookSupport {
         assertThat(sales.cell("H2").value()).isEqualTo("5000");
         assertThat(sales.cell("H2").t()).isEmpty();
         assertThat(sales.cell("I2").value()).isEqualTo("0");
-        // Cost and profit are only for someone who sees buying prices (ADR-189): this caller does not.
+        // Cost and profit are only for someone who sees buying prices (ADR-191): this caller does not.
         assertThat(header(sales)).doesNotContain("Cost (UGX)", "Profit (UGX)");
 
         Sheet lines = x.sheet("Sale lines");

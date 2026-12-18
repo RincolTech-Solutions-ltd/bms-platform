@@ -1,5 +1,5 @@
--- V177: the Owner's choice to include cost and profit in the weekly copy of the business's data (issue #1246, ADR-189).
--- Directly after V176; renumbered at merge time if another migration merges first.
+-- V178: the Owner's choice to include cost and profit in the weekly copy of the business's data (issue #1246, ADR-191).
+-- Directly after V177 (#1251, V177__help_gaps); renumbered at merge time if another migration merges first.
 --
 -- "Download my data" now carries cost and profit (sale cost, profit, stock value at cost) in a copy made for someone who may
 -- see buying prices. The weekly copy goes by email, so it leaves them out unless the Owner ticks "Include cost and profit in
@@ -17,4 +17,4 @@ ALTER TABLE data_export_settings
     ADD COLUMN weekly_costs boolean NOT NULL DEFAULT false;
 
 COMMENT ON COLUMN data_export_settings.weekly_costs IS
-    'Whether the weekly emailed copy includes cost and profit columns (ADR-189); off until the Owner ticks it.';
+    'Whether the weekly emailed copy includes cost and profit columns (ADR-191); off until the Owner ticks it.';

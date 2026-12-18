@@ -17,7 +17,7 @@ import java.util.Set;
  * numbers, ID numbers, date of birth, village, contact details), ADR-074 decision 6: a section names them in {@code
  * personal} and the sheets drop them, header and cells, from that copy. The copy downloaded after signing in keeps them.
  *
- * <p>Cost and profit (ADR-189). A section names its columns of buying prices, cost and profit in {@code costs}; the sheets
+ * <p>Cost and profit (ADR-191). A section names its columns of buying prices, cost and profit in {@code costs}; the sheets
  * drop them, header and cells, from a copy whose reader may not see them ({@link #costs}), the same way.
  *
  * <p>Tables are written one after another, as on a {@link ReportOutput}: open a table, write all of its rows, then open the
@@ -35,7 +35,7 @@ public interface DataExportSheets {
     String time(Timestamp at);
 
     /**
-     * True when this copy carries the cost and profit columns of the section writing now (ADR-189). A section need not ask:
+     * True when this copy carries the cost and profit columns of the section writing now (ADR-191). A section need not ask:
      * the columns it names in {@code costs} are dropped for it. It may, to skip a read only those columns need.
      */
     boolean costs();

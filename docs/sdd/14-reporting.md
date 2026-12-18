@@ -751,7 +751,7 @@ and no permission.
   wrong format; names and phones by branch and both files refused after the name permission is lost; an officer's pack of their own loans;
   a past period end from the snapshot and refused without it; both files deleted after 30 days; the ready email.
 
-## 14.11 Download my data (`core.data_export`, ADR-074, ADR-189)
+## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191)
 
 The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
 FR-RPT-11, FR-RPT-14, FR-RPT-15). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
@@ -779,7 +779,7 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 | Profit | Sales Profit = Total - Cost; Sale lines Line profit = Line total - Line cost |
 | Stock value | Value at cost = Quantity x Average cost of the branch (as the stock reports value it) |
 
-**Cost and profit** (ADR-189): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in
+**Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in
 a copy made for someone who holds `retail.profit.read` in every branch; the weekly emailed copy keeps them only when the
 Owner ticked `weekly_costs`. The workbook's notes say which applies.
 

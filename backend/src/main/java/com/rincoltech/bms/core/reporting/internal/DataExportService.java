@@ -125,7 +125,7 @@ class DataExportService implements DataExports {
 
     /**
      * Turns the weekly email on or off, and with {@code costs} (null: unchanged) whether it includes cost and profit
-     * (ADR-189); audited with before and after. Only the Owner may (ADR-074 decision 2): the email is theirs, so another
+     * (ADR-191); audited with before and after. Only the Owner may (ADR-074 decision 2): the email is theirs, so another
      * administrator sees the switches but cannot change them (403 {@code owner_only}).
      */
     @Transactional
@@ -162,7 +162,7 @@ class DataExportService implements DataExports {
         return status();
     }
 
-    /** Whether the weekly copy includes cost and profit: off until the Owner ticks it (ADR-189). */
+    /** Whether the weekly copy includes cost and profit: off until the Owner ticks it (ADR-191). */
     boolean weeklyCosts() {
         return jdbc.sql("SELECT weekly_costs FROM data_export_settings")
                 .query(Boolean.class)
