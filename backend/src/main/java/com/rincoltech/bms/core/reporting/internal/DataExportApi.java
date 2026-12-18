@@ -30,7 +30,22 @@ final class DataExportApi {
             ReportsApi.RunView latest,
 
             @Schema(description = "The newest week of the weekly email that has ended; null when none has (ADR-187)")
-            WeeklyResult lastWeekly) {}
+            WeeklyResult lastWeekly,
+
+            @Schema(
+                    description = "The caller's newest ready workbook whose file is still kept, for its date and size;"
+                            + " null when none (ADR-188)")
+            ReportsApi.RunView lastFile,
+
+            @Schema(
+                    description = "Whether nothing in the business changed since the last file was asked for, so Save"
+                            + " serves it and no new build is needed; null when there is no file (ADR-188)")
+            Boolean lastFileUpToDate,
+
+            @Schema(
+                    description = "About how many seconds a workbook takes, from the business's last build (30 when"
+                            + " none has finished, ADR-188)")
+            long estimateSeconds) {}
 
     /** The last result of the weekly copy, for the line under the switch (ADR-187). */
     @Schema(name = "DataExportWeeklyResult")

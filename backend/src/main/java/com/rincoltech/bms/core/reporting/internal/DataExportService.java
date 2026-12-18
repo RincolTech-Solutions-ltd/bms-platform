@@ -31,6 +31,9 @@ class DataExportService implements DataExports {
 
     static final String AUDIT_SETTINGS = "core.data_export.settings_changed";
 
+    /** The estimate before any workbook of the business has finished (ADR-188). */
+    static final long DEFAULT_ESTIMATE_SECONDS = 30;
+
     private final RunService runs;
     private final RunStore store;
     private final DataExportReport report;
@@ -59,6 +62,7 @@ class DataExportService implements DataExports {
     @Transactional(readOnly = true)
     DataExportApi.Status status() {
         Principal principal = CurrentPrincipal.require();
+        java.util.Optional<RunStore.Run> lastFile = lastFile(principal.userId());
         Instant emailed = jdbc.sql("""
                         SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
                          ORDER BY finished_at DESC LIMIT 1
@@ -74,7 +78,74 @@ class DataExportService implements DataExports {
                 store.latestOf(principal.userId(), DataExportReport.KEY)
                         .map(runs::view)
                         .orElse(null),
-                lastWeekly());
+                lastWeekly(),
+                lastFile.map(runs::view).orElse(null),
+                lastFile.map(run -> !changedSince(run)).orElse(null),
+                estimateSeconds(store.lastBuildSeconds(DataExportReport.KEY).orElse(null)));
+    }
+
+    /**
+     * Audit actions and subjects that change nothing the workbook holds: signing in and out, report runs (the export's own
+     * request and finish), stored files and their links, devices, feedback, the weekly email switch (ADR-188).
+     */
+    private static final String NOT_DATA = " a.action NOT LIKE 'core.auth.%' AND a.entity_type NOT"
+            + " IN ('core.report_run', 'core.document', 'core.documents', 'core.push_subscription',"
+            + " 'core.feedback', 'core.data_export_settings', 'core.ai', 'core.help')";
+
+    /** How far before its request the change check looks for a write the run's snapshot did not see (ADR-188). */
+    static final String LONGEST_WRITE = "1 day";
+
+    /**
+     * How many data audit rows of the business, apart from {@link #NOT_DATA}, are dated from {@link #LONGEST_WRITE} before
+     * a run's request on, as the reading transaction sees them (ADR-188). Parameters: the run's id, its request time (used
+     * when its request audit row is missing), {@link #LONGEST_WRITE}. The window is taken from the request's own audit row,
+     * so the runner and the check, which both see that row, count over the same rows.
+     */
+    static final String DATA_AUDIT_ROWS = "SELECT count(*) FROM audit_log a WHERE a.created_at >= coalesce((SELECT"
+            + " min(r.created_at) FROM audit_log r WHERE r.entity_type = 'core.report_run' AND r.entity_id = ? AND"
+            + " r.action = 'core.reports.run'), ?) - CAST(? AS interval) AND" + NOT_DATA;
+
+    /**
+     * Whether this workbook can no longer stand for a new one (ADR-188 decisions 5 and 6, as amended): it is dated an
+     * earlier day than the business's today, or the business holds a change it does not.
+     *
+     * <p>An earlier day is enough, because sheets such as the lending arrears (days overdue) and what each credit buyer owes
+     * by age change with the date alone; {@code prepare()} dates a new workbook with the business's today, in its time zone.
+     *
+     * <p>A change it does not hold is a data audit row that its snapshot did not see. The runner counts
+     * {@link #DATA_AUDIT_ROWS} inside the run's own snapshot transaction; the business holds a change the file lacks exactly
+     * when the same count is higher now. Every write of the business is audited in its own transaction (chapter 6 section
+     * 6.5), so the audit row and the data it records commit together, and {@code audit_log} is append-only, so the count
+     * only grows. A write still open at the snapshot, at the top level or inside a savepoint, a PL/pgSQL {@code EXCEPTION}
+     * block or a JDBC {@code autosave}, is invisible to it and counted once it commits. A transaction of another business,
+     * or one that writes no audit row, changes neither count: comparing {@code xmin} against the snapshot's oldest open
+     * transaction called every file of every business changed while any transaction in the database was open. Its time is
+     * no guide on its own: {@code created_at} is when the writing transaction <em>started</em>, so the window opens
+     * {@link #LONGEST_WRITE} before the request, through RLS and the {@code (tenant_id, created_at DESC)} index; no audited
+     * write stays open that long (the connection's idle and statement limits, import batches of minutes). A run made before
+     * the snapshot and its count were kept counts as changed: it may cost a rebuild, never a stale file.
+     */
+    boolean changedSince(RunStore.Run run) {
+        if (!run.asOf().equals(report.prepare(Map.of()).asOf())) {
+            return true;
+        }
+        return jdbc.sql("SELECT coalesce((SELECT (" + DATA_AUDIT_ROWS + ") > x.snapshot_audit_rows FROM report_runs x"
+                        + " WHERE x.id = ? AND x.snapshot_ids IS NOT NULL AND x.snapshot_audit_rows IS NOT NULL),"
+                        + " true)")
+                .params(run.id(), Timestamp.from(run.createdAt()), LONGEST_WRITE, run.id())
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** The caller's newest ready workbook still kept and not expired (ADR-188). */
+    private java.util.Optional<RunStore.Run> lastFile(UUID requester) {
+        return store.latestReadyOf(requester, DataExportReport.KEY)
+                .filter(run -> !runs.view(run).expired());
+    }
+
+    /** ADR-188: the card's "about N seconds", from the last build, kept between 5 and 600; 30 when none has finished. */
+    static long estimateSeconds(Long lastBuild) {
+        return lastBuild == null ? DEFAULT_ESTIMATE_SECONDS : Math.clamp(lastBuild, 5L, 600L);
     }
 
     /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
@@ -94,21 +165,49 @@ class DataExportService implements DataExports {
                 .orElse(null);
     }
 
-    /** Queues a workbook for the caller; an identical one of theirs still queued or running is returned instead. */
+    /**
+     * Queues a workbook for the caller. An identical one of theirs still queued or running is returned instead (the second
+     * tap joins the build), and so is their last ready file while nothing in the business changed since it was asked for,
+     * unless {@code fresh} asks for a new one anyway (ADR-188): both answer 200 with the run, no new job.
+     */
     @Transactional
-    Requested request(String idempotencyKey) {
+    Requested request(String idempotencyKey, boolean fresh) {
         UUID requester = CurrentPrincipal.require().userId();
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return queue(requester);
+            return reuseOrQueue(requester, fresh);
         }
         AtomicBoolean created = new AtomicBoolean();
         Idempotency.Outcome<ReportsApi.RunView> outcome = idempotency.once(
-                idempotencyKey, "POST", "/api/v1/data-export/runs", Map.of(), ReportsApi.RunView.class, () -> {
-                    Requested made = queue(requester);
+                idempotencyKey,
+                "POST",
+                "/api/v1/data-export/runs",
+                Map.of("fresh", fresh),
+                ReportsApi.RunView.class,
+                () -> {
+                    Requested made = reuseOrQueue(requester, fresh);
                     created.set(made.created());
                     return made.run();
                 });
         return new Requested(outcome.body(), created.get() && !outcome.replayed());
+    }
+
+    private Requested reuseOrQueue(UUID requester, boolean fresh) {
+        if (!fresh) {
+            // A build of the caller's still queued or running (a Make a fresh one from another tab) is joined before an
+            // older file is handed back (ADR-188 decision 7), under the per-requester lock RunService.insert takes
+            // again.
+            store.lockRequester(requester);
+            java.util.Optional<RunStore.Run> open = store.findOpenByHash(
+                    requester, RunService.hash(DataExportReport.KEY, "xlsx", report.prepare(Map.of())));
+            if (open.isPresent()) {
+                return new Requested(runs.view(open.get()), false);
+            }
+            java.util.Optional<RunStore.Run> file = lastFile(requester);
+            if (file.isPresent() && !changedSince(file.get())) {
+                return new Requested(runs.view(file.get()), false);
+            }
+        }
+        return queue(requester);
     }
 
     @Override

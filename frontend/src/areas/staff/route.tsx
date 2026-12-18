@@ -36,6 +36,7 @@ import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
 import { AskButton, HowDoILink, ScreenAsk } from './help/how-do-i';
 import { TwoStepNotices } from './two-step/notices';
+import { ExportReadyNotice } from './export-notice';
 import { OwnTwoStep } from './two-step/own';
 import { mustSetUp } from './two-step/state';
 import { useFirstStep } from './retail/first-items';
@@ -360,6 +361,8 @@ function StaffLayout() {
                 </p>
               )}
               <TwoStepNotices me={profile} pathname={pathname} />
+              {/* Download all my data is ready while the person is on another screen (issue #1241, ADR-188). */}
+              <ExportReadyNotice me={profile} pathname={pathname} />
               {!mock && <BillingBanner canOpenBilling={(profile.permissions ?? []).includes('core.billing.read')} />}
               {!mock && <PlanNotice />}
               <div className="crumb-row">

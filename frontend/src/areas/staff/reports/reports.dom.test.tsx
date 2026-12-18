@@ -75,6 +75,19 @@ describe('the Reports page otherwise', () => {
     expect(screen.queryByText(NO_ACCESS)).toBeNull();
   });
 
+  it('links Download all my data, the Your data section of Business set-up, for the data export holder only (issue #1241)', async () => {
+    vi.spyOn(reports, 'catalogue').mockResolvedValue([]);
+    vi.spyOn(reports, 'runs').mockResolvedValue([]);
+    shell(meWith([...HOLDER, 'core.data_export.run'], true));
+    const link = await screen.findByTestId('reports-your-data');
+    expect(link.getAttribute('href')).toBe('/staff/setup#your-data');
+    expect(link.textContent).toContain('Download all my data');
+    cleanup();
+    shell(meWith(HOLDER, true));
+    expect(await screen.findByText(/Each report is prepared in the background/)).toBeTruthy();
+    expect(screen.queryByTestId('reports-your-data')).toBeNull();
+  });
+
   it('keeps the no access message for a user without any report permission, whether runs are on or off', () => {
     for (const on of [true, false]) {
       shell(meWith(['lending.members.read', 'core.settings.manage'], on));

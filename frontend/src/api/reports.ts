@@ -166,6 +166,12 @@ export interface DataExportStatus {
   latest: ReportRun | null;
   /** The newest week of the weekly email that has ended (ADR-187); null or absent when none has. */
   last_weekly?: DataExportWeeklyResult | null;
+  /** The caller's newest ready workbook still kept, for its date and size (ADR-188); null when none. */
+  last_file?: ReportRun | null;
+  /** Whether nothing in the business changed since the last file was asked for (ADR-188); null when there is no file. */
+  last_file_up_to_date?: boolean | null;
+  /** About how many seconds a workbook takes, from the business's last build; 30 when none has finished (ADR-188). */
+  estimate_seconds?: number;
 }
 
 /** One ended week of the weekly email (ADR-187): emailed, failed with a short reason code, or skipped. */
@@ -184,10 +190,16 @@ export const dataExport = {
     return unwrap(await api.GET('/api/v1/data-export'), 'Could not load the data export.') as DataExportStatus;
   },
 
-  async request(): Promise<ReportRun> {
+  /**
+   * Asks for the workbook. The answer is the build already running, or the last file while nothing changed since it was asked
+   * for (status ready, saved at once), unless `fresh` asks for a new one anyway (ADR-188).
+   */
+  async request(fresh = false): Promise<ReportRun> {
     const key = `data-export-${crypto.randomUUID()}`;
     return unwrap(
-      await api.POST('/api/v1/data-export/runs', { params: { header: { 'Idempotency-Key': key } } }),
+      await api.POST('/api/v1/data-export/runs', {
+        params: { header: { 'Idempotency-Key': key }, ...(fresh ? { query: { fresh: true } } : {}) },
+      }),
       'Could not start the export.',
     ) as ReportRun;
   },
