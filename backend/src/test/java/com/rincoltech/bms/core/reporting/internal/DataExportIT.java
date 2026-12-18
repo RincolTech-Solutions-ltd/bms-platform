@@ -151,6 +151,13 @@ class DataExportIT extends LendingBookSupport {
         return sheet.rows().get(0).values().stream().map(Cell::value).toList();
     }
 
+    /** The column letter of the heading {@code label} on the sheet. */
+    static String col(Sheet sheet, String label) {
+        int i = header(sheet).indexOf(label);
+        assertThat(i).as("heading %s on %s", label, sheet.name()).isNotNegative();
+        return XlsxWriter.ref(i);
+    }
+
     static List<String> names(XlsxReader x) {
         return x.sheets.stream().map(Sheet::name).toList();
     }
@@ -252,28 +259,25 @@ class DataExportIT extends LendingBookSupport {
                 .doesNotContain("Members", "Loans", "Repayments", "Arrears");
 
         Sheet sales = x.sheet("Sales");
+        // One sheet per table with Year and Month after the date; columns empty for this shop are left out (ADR-192).
         assertThat(header(sales))
-                .containsExactly(
-                        "Date",
-                        "Time",
-                        "Sale no",
-                        "Branch",
-                        "Payment",
-                        "Buyer",
-                        "Buyer contact",
-                        "Total (UGX)",
-                        "Paid (UGX)",
-                        "Due date",
-                        "Status",
-                        "Sold by",
-                        "Voided on",
-                        "Void reason");
+                .startsWith("Date", "Year", "Month", "Time", "Sale no", "Branch", "Payment", "Buyer")
+                .contains("Total (UGX)", "Paid (UGX)", "Status")
+                .doesNotContain("Buyer contact", "Due date", "Voided on", "Void reason");
         assertThat(sales.cell("A2").value()).isEqualTo(OCT_8);
-        assertThat(sales.text("B2")).isEqualTo("01:30");
-        assertThat(sales.text("C2")).isEqualTo("IMP-0001");
-        assertThat(sales.text("D2")).isEqualTo("Head Office");
+        assertThat(sales.text(col(sales, "Year") + "2")).isEqualTo("2026");
+        assertThat(sales.text(col(sales, "Month") + "2")).isEqualTo("10");
+        // 01:30 is a real time: the fraction of a day, in the hh:mm format.
+        Cell time = sales.cell(col(sales, "Time") + "2");
+        assertThat(time.t()).as("a number, not text").isEmpty();
+        assertThat(new java.math.BigDecimal(time.value())).isEqualByComparingTo("0.0625");
+        assertThat(x.numFmts.get(x.styles.get(time.style()).numFmt())).isEqualTo("hh:mm");
+        assertThat(sales.text(col(sales, "Sale no") + "2")).isEqualTo("IMP-0001");
+        assertThat(sales.text(col(sales, "Branch") + "2")).isEqualTo("Head Office");
+        assertThat(sales.text(col(sales, "Payment") + "2")).as("plain words").isEqualTo("On credit");
+        assertThat(sales.text(col(sales, "Status") + "2")).isEqualTo("Completed");
         // Formula injection: the buyer is a string cell with the quote prefix, never a formula.
-        Cell buyer = sales.cell("F2");
+        Cell buyer = sales.cell(col(sales, "Buyer") + "2");
         assertThat(buyer.isText()).isTrue();
         assertThat(buyer.value()).isEqualTo(EVIL);
         assertThat(x.styles.get(buyer.style()).quotePrefix()).isTrue();
@@ -281,11 +285,17 @@ class DataExportIT extends LendingBookSupport {
                 .asString()
                 .doesNotContain("<f>");
         // Money: UGX 5,000 is the number 5000, a numeric cell, not text and not 500000.
-        assertThat(sales.cell("H2").value()).isEqualTo("5000");
-        assertThat(sales.cell("H2").t()).isEmpty();
-        assertThat(sales.cell("I2").value()).isEqualTo("0");
+        Cell total = sales.cell(col(sales, "Total (UGX)") + "2");
+        assertThat(total.value()).isEqualTo("5000");
+        assertThat(total.t()).isEmpty();
+        assertThat(sales.text(col(sales, "Paid (UGX)") + "2")).isEqualTo("0");
         // Cost and profit are only for someone who sees buying prices (ADR-191): this caller does not.
         assertThat(header(sales)).doesNotContain("Cost (UGX)", "Profit (UGX)");
+        // Every table sheet: the heading frozen and a filter over the heading and the rows.
+        assertThat(sales.frozenHeader()).isTrue();
+        assertThat(sales.autoFilter())
+                .isEqualTo("A1:" + col(sales, header(sales).getLast()) + "2");
+        assertThat(names(x).get(1)).as("Read me comes before the data").isEqualTo("Read me");
 
         Sheet lines = x.sheet("Sale lines");
         assertThat(header(lines))
@@ -300,16 +310,12 @@ class DataExportIT extends LendingBookSupport {
 
         Sheet stock = x.sheet("Stock balances");
         assertThat(header(stock))
-                .containsExactly(
-                        "Branch",
-                        "Product code",
-                        "Product",
-                        "Category",
-                        "Quantity",
-                        "Kept for orders",
-                        "Reorder level");
+                .startsWith("Branch", "Product code", "Product")
+                .contains("Quantity");
         assertThat(stock.text("B2")).isEqualTo("DX1");
-        assertThat(stock.cell("E2").value()).as("12 counted, 2 restocked").isEqualTo("14");
+        assertThat(stock.cell(col(stock, "Quantity") + "2").value())
+                .as("12 counted, 2 restocked")
+                .isEqualTo("14");
 
         assertThat(header(x.sheet("Credit buyers")))
                 .containsExactly(
@@ -320,13 +326,18 @@ class DataExportIT extends LendingBookSupport {
                         "Oldest due date",
                         "Credit limit (UGX)");
         Sheet restocks = x.sheet("Restocks");
-        assertThat(header(restocks)).startsWith("Date", "Restock no", "Branch", "Supplier");
-        assertThat(restocks.text("C2"))
+        assertThat(header(restocks)).startsWith("Date", "Year", "Month", "Restock no", "Branch");
+        assertThat(restocks.text(col(restocks, "Branch") + "2"))
                 .as("the branch the line was stocked into")
                 .isEqualTo("Head Office");
-        assertThat(header(x.sheet("Cash book"))).startsWith("Date", "Time");
-        assertThat(header(x.sheet("Branches")))
-                .containsExactly("Code", "Name", "Location", "Head office", "Status", "Added to BMS on");
+        assertThat(header(x.sheet("Cash book")))
+                .as("an empty sheet keeps every heading")
+                .startsWith("Date", "Year", "Month", "Time", "Branch", "Entry", "In or out");
+        Sheet branches = x.sheet("Branches");
+        assertThat(header(branches))
+                .containsExactly("Code", "Name", "Head office", "Status", "Added to BMS on")
+                .as("Location is empty for every branch here, so it is left out");
+        assertThat(branches.text(col(branches, "Status") + "2")).isEqualTo("Open");
     }
 
     @Test
@@ -348,7 +359,7 @@ class DataExportIT extends LendingBookSupport {
         XlsxReader x = workbook(t, api.userId(), export(t, api.userId()));
         Sheet sales = x.sheet("Sales");
         for (int i = 0; i < buyers.size(); i++) {
-            Cell buyer = sales.cell("F" + (i + 2));
+            Cell buyer = sales.cell(col(sales, "Buyer") + (i + 2));
             assertThat(buyer.isText()).as(buyers.get(i)).isTrue();
             assertThat(buyer.value()).as("kept exactly").isEqualTo(buyers.get(i));
             assertThat(x.styles.get(buyer.style()).quotePrefix())

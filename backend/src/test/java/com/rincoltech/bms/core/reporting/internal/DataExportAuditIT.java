@@ -249,8 +249,8 @@ class DataExportAuditIT extends ReportsItSupport {
             assertThat(number(t.get("Quantity sent"))).isEqualByComparingTo("2");
         });
         assertThat(DataExportIT.header(x.sheet("Staff")))
-                .containsExactly("Name", "Roles", "Branches", "Owner", "Status", "Added on")
-                .doesNotContain("Email", "Phone");
+                .contains("Name", "Status")
+                .doesNotContain("Email", "Phone", "Contact");
         assertThat(DataExportIT.names(x))
                 .contains(
                         "Returns",
@@ -465,6 +465,108 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(DataExportIT.header(with.sheet("Sales")))
                 .as("the weekly copy still leaves out contacts")
                 .doesNotContain("Buyer contact");
+    }
+
+    // ---- readable and pivot-ready (issue #1247, ADR-192) -------------------------------------------
+
+    /**
+     * FR-RPT-16, FR-RPT-17: a restock split across two branches is a row per branch whose amounts add up to the line; the
+     * cash book says In or Out with a signed amount and a running balance per branch; Sale lines carry the seller, payment
+     * and category; Read me lists the sheets; every sheet has its heading frozen and a filter.
+     */
+    @Test
+    void theWorkbookIsOneTablePerSheetWithPlainWordsFiltersAndAReadMe() throws Exception {
+        Shop s = shop("dxrd");
+        named(s, "Test Cashier 02");
+        RetailTestSupport api = s.api();
+        UUID lamp = api.product("DXR-LAMP", 700, 1200);
+        ResponseEntity<JsonNode> split = api.postKeyed(
+                "/purchases",
+                Map.of(
+                        "purchased_on",
+                        "2026-10-08",
+                        "payment_method",
+                        "cash",
+                        "lines",
+                        List.of(Map.of(
+                                "product_id",
+                                lamp,
+                                "cost_minor",
+                                700,
+                                "qty_by_branch",
+                                List.of(
+                                        Map.of("branch_id", s.hq(), "qty", "8"),
+                                        Map.of("branch_id", s.t().secondBranch(), "qty", "12"))))),
+                RetailTestSupport.ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        ok(split);
+        ok(api.sell(s.hq(), "cash", lamp, "2"));
+        // A withdrawal in and a banking out, at the head office, written as the importer writes them.
+        for (Object[] row : List.<Object[]>of(
+                new Object[] {"retail_cash_withdrawals", "withdrawn_at", "purpose", 50000L},
+                new Object[] {"retail_cash_bankings", "banked_at", "reference", 20000L})) {
+            String extra = row[0].equals("retail_cash_bankings") ? ", expected_minor" : "";
+            String extraValue = row[0].equals("retail_cash_bankings") ? ", 0" : "";
+            TestDatabase.owner()
+                    .sql("INSERT INTO " + row[0] + " (id, tenant_id, branch_id, business_date, amount_minor, currency, "
+                            + row[1] + ", " + row[2] + ", recorded_by" + extra + ") VALUES (gen_random_uuid(), ?, ?,"
+                            + " DATE '2026-10-08', ?, (SELECT currency FROM tenants WHERE id = ?), now(), 'Test', ?"
+                            + extraValue + ")")
+                    .params(
+                            s.t().tenantId(),
+                            s.hq(),
+                            row[3],
+                            s.t().tenantId(),
+                            s.api().userId())
+                    .update();
+        }
+
+        XlsxReader x = export(s, api.userId(), PERM);
+
+        assertThat(DataExportIT.names(x)).startsWith("Parameters", "Read me", "Branches", "Staff");
+        assertThat(table(x, "Read me"))
+                .extracting(r -> r.get("Sheet"))
+                .contains("Sales", "Sale lines", "Restocks", "Stock movements", "Cash book");
+
+        List<Map<String, String>> restocks = table(x, "Restocks");
+        // A row per branch, in branch code order (BR2 before HQ).
+        assertThat(restocks).extracting(r -> r.get("Branch")).containsExactly("Test Branch Two", "Head Office");
+        assertThat(restocks)
+                .extracting(r -> number(r.get("Quantity")).stripTrailingZeros().toPlainString())
+                .containsExactly("12", "8");
+        assertThat(restocks.stream().map(r -> number(r.get("Amount (UGX)"))).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .as("the branch rows add up to the line: 20 at 700")
+                .isEqualByComparingTo("14000");
+        assertThat(restocks).allSatisfy(r -> assertThat(r.get("Year")).isEqualTo("2026"));
+
+        List<Map<String, String>> cash = table(x, "Cash book");
+        assertThat(cash).extracting(r -> r.get("In or out")).containsExactlyInAnyOrder("In", "Out");
+        assertThat(cash).anySatisfy(r -> {
+            assertThat(r.get("Entry")).isEqualTo("Banked");
+            assertThat(r.get("Signed amount (UGX)")).isEqualTo("-20000");
+        });
+        assertThat(cash.getLast().get("Running balance (UGX)"))
+                .as("50,000 in less 20,000 out")
+                .isEqualTo("30000");
+
+        Map<String, String> line = table(x, "Sale lines").getFirst();
+        assertThat(line.get("Payment")).as("plain words, not the code").isEqualTo("Cash");
+        assertThat(line.get("Sold by")).isEqualTo("Test Cashier 02");
+        assertThat(line.get("Category")).isNotBlank();
+        assertThat(line.get("Time")).isNotNull();
+
+        for (Sheet sheet : x.sheets.subList(1, x.sheets.size())) {
+            assertThat(sheet.frozenHeader())
+                    .as("%s frozen heading", sheet.name())
+                    .isTrue();
+            assertThat(sheet.autoFilter()).as("%s filter", sheet.name()).startsWith("A1:");
+        }
+        Sheet sales = x.sheet("Sales");
+        assertThat(sales.cell(DataExportIT.col(sales, "Total (UGX)") + "2").t())
+                .as("money is a number")
+                .isEmpty();
+        assertThat(sales.cell("A2").t()).as("a date is a number").isEmpty();
     }
 
     ResponseEntity<JsonNode> settings(Shop s, UUID user, boolean costs) {
