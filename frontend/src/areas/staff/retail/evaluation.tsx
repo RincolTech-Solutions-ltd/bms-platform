@@ -76,9 +76,10 @@ export function EvaluationCards({ data, nameOf, scoped }: { data: Evaluation; na
   const period = showRange(data.from ?? '', data.to ?? '');
   if (branches.length === 0) return <Empty>No stock and no sales to evaluate.</Empty>;
   if (branches.length === 1) {
-    const only = branches[0]?.branch_id;
-    const title = scoped ? 'Your shop' : <ToStock branch={only}>{nameOf(only)}</ToStock>;
-    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(only) : undefined} figures={data.total ?? {}} period={period} /></div>;
+    // The card is that shop's, so it shows the shop's own figures.
+    const shop = branches[0] ?? {};
+    const title = scoped ? 'Your shop' : <ToStock branch={shop.branch_id}>{nameOf(shop.branch_id)}</ToStock>;
+    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(shop.branch_id) : undefined} figures={shop} period={period} /></div>;
   }
   return (
     <div className="ev-cards">
