@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { askBms, type AskAnswer } from '../../../api/help';
+import { askBms, type AskAnswer, type AskScreen } from '../../../api/help';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -35,6 +35,19 @@ export function useAskEnabled(): boolean {
 
 const row = (a: { id: string; title: string }) => <ListRow key={a.id} title={a.title} to={`/staff/help/${a.id}`} />;
 
+/** An app map address as a link: its path, its search (`?packs=yes`) and its section (`#your-data`). */
+export function linkOf(address: string): { to: string; search?: Record<string, string>; hash?: string } {
+  const [beforeHash = '', hash] = address.split('#');
+  const [to = '', query] = beforeHash.split('?');
+  const search = query ? Object.fromEntries(new URLSearchParams(query)) : undefined;
+  return { to, ...(search ? { search } : {}), ...(hash ? { hash } : {}) };
+}
+
+const screenRow = (s: AskScreen) => {
+  const link = linkOf(s.path);
+  return <ListRow key={s.path} title={s.label} meta={s.hint ?? undefined} to={link.to} search={link.search} hash={link.hash} />;
+};
+
 /** Whether the help has no answer to the question, rather than no model to write one (issue #609). */
 export function notFound(result: AskAnswer): boolean {
   return result.source === 'no_match' || (result.source === 'articles' && (result.reason === 'not_in_articles' || result.reason === 'all_failed'));
@@ -49,6 +62,21 @@ function Answer({ result, question }: { result: AskAnswer; question: string }) {
         </p>
         <p className="hint">Written from the article below, which has the pictures.</p>
         <RowList label="From the article">{row(result.cited)}</RowList>
+      </Card>
+    );
+  }
+  // Issue #1242 (ADR-189): no article answers it, but the app has the screen. The one line when the assistant wrote it, then the
+  // screens to open; the articles that matched, if any, after them. No Ask us here: it shows only when nothing matches.
+  if (result.source === 'app_map' && (result.screens ?? []).length > 0) {
+    return (
+      <Card title="Open this screen">
+        {result.answer && (
+          <p className="help-answer" data-testid="ask-app-map-answer">
+            {result.answer}
+          </p>
+        )}
+        <RowList label="Screens that may answer it">{(result.screens ?? []).map(screenRow)}</RowList>
+        {result.articles.length > 0 && <RowList label="Articles that may help">{result.articles.map(row)}</RowList>}
       </Card>
     );
   }
@@ -101,11 +129,23 @@ function Answer({ result, question }: { result: AskAnswer; question: string }) {
  * shown says the help has none, with its own Ask us. It is told `false` when the box leaves the page, and an answer that arrives
  * after that is not passed on, so the page never hides its own Ask us for a box that is gone (issue #611).
  */
-export function AskBms({ onAsked, onNotFound }: { onAsked?: (question: string) => void; onNotFound?: (shown: boolean) => void }) {
-  const [question, setQuestion] = useState('');
+export function AskBms({
+  onAsked,
+  onNotFound,
+  initialQuestion = '',
+  screen = null,
+}: {
+  onAsked?: (question: string) => void;
+  onNotFound?: (shown: boolean) => void;
+  /** The question the box starts with: the ? of a screen's header fills in that screen's name (issue #1242). */
+  initialQuestion?: string;
+  /** The address of the screen the question is about, sent with it so that screen comes first. */
+  screen?: string | null;
+}) {
+  const [question, setQuestion] = useState(initialQuestion);
   const [tried, setTried] = useState(false);
   // toast-exempt: saves nothing: asking a question saves nothing, the answer shows in the box
-  const ask = useMutation({ mutationFn: (q: string) => askBms.ask(q) });
+  const ask = useMutation({ mutationFn: (q: string) => (screen ? askBms.ask(q, screen) : askBms.ask(q)) });
   const tellNotFound = useRef(onNotFound);
   useEffect(() => {
     tellNotFound.current = onNotFound;
