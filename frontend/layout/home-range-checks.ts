@@ -20,8 +20,8 @@ function stacked(what: string, width: number, days: Awaited<ReturnType<typeof me
   }
 }
 
-/** At a phone `width`: the chips inside the screen, then Choose days opens the sheet, both fields empty, then From filled and To
-    left empty, as on the owner's phone. `drawn` runs once the page has drawn, before anything is measured. */
+/** At a phone `width`: the chips inside the screen, then Choose days opens the sheet, both fields on today (issue #1249), then
+    From filled and To emptied, as on the owner's phone. `drawn` runs once the page has drawn, before anything is measured. */
 export async function checkHome(page: Page, width: number, drawn?: (page: Page) => Promise<void>) {
   await openLayout(page, 'layout/home-range.html', page.locator('.rc-picker'));
   await page.getByText('Last 30 days').first().waitFor();
@@ -38,10 +38,11 @@ export async function checkHome(page: Page, width: number, drawn?: (page: Page) 
   await page.getByRole('button', { name: 'Choose days' }).click();
   const sheet = page.getByRole('dialog', { name: 'Choose the days' });
   await sheet.waitFor();
-  stacked('both empty', width, await measureDays(page));
+  stacked('both on today', width, await measureDays(page));
 
-  // From chosen, To left empty: the empty field must keep its full box and stay clear of From.
+  // From chosen, To emptied: the empty field must keep its full box and stay clear of From.
   await sheet.getByLabel('From', { exact: true }).fill('2026-11-01');
+  await sheet.getByLabel('To', { exact: true }).fill('');
   expect(await sheet.getByLabel('To', { exact: true }).inputValue(), 'To is empty').toBe('');
   const empty = await measureDays(page);
   stacked('To empty', width, empty);

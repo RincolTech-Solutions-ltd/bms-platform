@@ -111,7 +111,7 @@ describe('the owner dashboard range', () => {
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-10-10' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-01' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show these days' }));
-    expect((await within(screen.getByRole('dialog')).findByText('The first day must not be after the last.')).getAttribute('role')).toBe('alert');
+    expect((await within(screen.getByRole('dialog')).findByText('From must not be after To.')).getAttribute('role')).toBe('alert');
     expect(dashboard).not.toHaveBeenCalledWith(expect.objectContaining({ period: 'custom' }));
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-10-12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Show these days' }));

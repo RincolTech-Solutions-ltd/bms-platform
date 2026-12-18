@@ -3122,6 +3122,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and risky patterns, ranked by the money at risk */
+        get: operations["getLoanWatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -4109,6 +4126,23 @@ export interface paths {
         put?: never;
         /** Email the sign-in page of every business where this address is an active staff user; the answer never says whether any matched (issue #383) */
         post: operations["findStaffSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/help-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The questions the help could not answer from an article, every business together, most asked first */
+        get: operations["platformListHelpGaps"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10590,7 +10624,7 @@ export interface components {
             promised_date?: string;
         };
         AskAnswer: {
-            /** @description The answer to show; null for articles and no_match */
+            /** @description The answer to show; null for articles and no_match, and for app_map with no line */
             answer?: string;
             /** @description The matching articles the asker may read, best first */
             articles?: components["schemas"]["AskArticle"][];
@@ -10598,7 +10632,9 @@ export interface components {
             /** @description Why no answer was written, for source articles only: not_in_articles (the model found none in the articles), all_failed (every provider failed), no_provider (none is set) or daily_cap (the business's questions for the day are used up); null otherwise */
             reason?: string;
             revision?: string;
-            /** @description model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; no_match: no article matches */
+            /** @description For app_map: the screens the asker may open that the question names, best first */
+            screens?: components["schemas"]["AskScreen"][];
+            /** @description model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; app_map: no article matches, the screens to open are listed, with a line when the assistant phrased one (issue #1242); no_match: nothing matches */
             source?: string;
         };
         /** @description The matching articles the asker may read, best first */
@@ -10616,6 +10652,17 @@ export interface components {
             /** @description The asker's language, for example en; the articles' language is used when there is none */
             locale?: string;
             question: string;
+            /** @description The screen the question was asked from (the ? of a screen's header, issue #1242), as its address; null otherwise. When no article answers, that screen comes first if the asker may open it */
+            screen?: string;
+        };
+        /** @description For app_map: the screens the asker may open that the question names, best first */
+        AskScreen: {
+            /** @description What it is for, in one line; null when it has none */
+            hint?: string;
+            /** @description The screen's name */
+            label?: string;
+            /** @description The screen's address, with its search or section when it has one */
+            path?: string;
         };
         AskStatus: {
             /** @description Ask BMS is on for this business; while false the box is not shown */
@@ -14144,6 +14191,41 @@ export interface components {
         LoanTransactionList: {
             items?: components["schemas"]["LoanTransaction"][];
         };
+        LoanWatch: {
+            /** Format: date */
+            as_of?: string;
+            currency?: string;
+            findings?: components["schemas"]["LoanWatchFinding"][];
+            /** Format: int32 */
+            more?: number;
+            note?: components["schemas"]["LoanWatchNote"];
+        };
+        LoanWatchFinding: {
+            /** Format: int64 */
+            at_risk_minor?: number;
+            check?: string;
+            /** Format: int32 */
+            count?: number;
+            kind?: string;
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            sentence?: string;
+            severity?: string;
+        };
+        LoanWatchLine: {
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            text?: string;
+        };
+        LoanWatchNote: {
+            lines?: components["schemas"]["LoanWatchLine"][];
+            /** Format: date */
+            week_of?: string;
+            /** Format: date-time */
+            written_at?: string;
+        };
         Me: {
             all_branches?: boolean;
             branches?: components["schemas"]["MeBranch"][];
@@ -14956,6 +15038,38 @@ export interface components {
             /** @description A reply the sender sees; null keeps the one there, an empty string clears it */
             reply_note?: string;
             status: string;
+        };
+        PlatformHelpGap: {
+            /**
+             * Format: int64
+             * @description How many of those times the app map suggested a screen
+             */
+            app_map?: number;
+            /**
+             * Format: int64
+             * @description How many times it was asked in the window
+             */
+            asked?: number;
+            /**
+             * Format: int64
+             * @description In how many businesses
+             */
+            businesses?: number;
+            /** @description The question as asked, with every word the app does not use shown as _ */
+            words?: string;
+        };
+        PlatformHelpGaps: {
+            /**
+             * Format: date-time
+             * @description The start of the window
+             */
+            from?: string;
+            items?: components["schemas"]["PlatformHelpGap"][];
+            /**
+             * Format: date-time
+             * @description The end of the window
+             */
+            to?: string;
         };
         /** @description The check of the dump: pg_restore --list and the hash */
         PlatformImportDumpCheckRequest: {
@@ -31367,6 +31481,28 @@ export interface operations {
             };
         };
     };
+    getLoanWatch: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanWatch"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -32883,6 +33019,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindSignInAccepted"];
+                };
+            };
+        };
+    };
+    platformListHelpGaps: {
+        parameters: {
+            query?: {
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformHelpGaps"];
                 };
             };
         };

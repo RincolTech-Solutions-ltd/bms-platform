@@ -954,7 +954,7 @@ never by a tenant role:
 
 | Permission | Grants |
 |---|---|
-| `platform.tenants.read` | List plans and tenants, read one tenant |
+| `platform.tenants.read` | List plans and tenants, read one tenant; the week's Ask BMS questions with no answer, every business together, no business or person named (`/platform/help-gaps`, ADR-189) |
 | `platform.tenants.read` (also) | The applications queue and one application with its possible repeats; the outbox counts and failed rows (ADR-024) |
 | `platform.tenants.read` (also) | The platform report of every business's import runs and its CSV (`/platform/imports/report`, issue #140): each business by its slug, never its name; the JSON (`platform.imports.report_read`, issue #894) and the CSV (`platform.imports.report_exported`) each recorded in the platform audit log |
 | `platform.tenants.manage` | Create tenants, switch modules, move subscriptions, suspend and resume, reset a tenant admin's second factor |

@@ -1,0 +1,115 @@
+package com.rincoltech.bms.lending.watch.internal;
+
+import com.rincoltech.bms.core.ai.AiGateway;
+import com.rincoltech.bms.core.ai.AiGateway.AiResult;
+import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.kernel.BusinessClock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * The weekly note for the bound business (ADR-193 decision 4): once a week, over every branch, the top three findings
+ * written in plain words by the AI assistant through the ADR-037 gate (purpose {@code loan_watch}, at most
+ * {@link WatchWriter#CALLS_PER_DAY} calls a day, counted with the reservation). It runs outside a transaction, since the
+ * gateway opens its own; the checks run in a short read-only one before it.
+ *
+ * <p>Nothing is read or sent unless the assistant is on for the business. A refusal that sent nothing and cost nothing
+ * (the switch, the operator's list, no provider, an open breaker, our own failure) stores nothing, so a later run tries
+ * again; a paid call that gave no usable answer, a cap, or a week with nothing to say stores a row with no lines, so the
+ * week is never paid for twice and the card shows the deterministic sentences.
+ */
+@Service
+class WeeklyNotes {
+
+    enum Outcome {
+        OFF,
+        EXISTS,
+        STORED_MODEL,
+        STORED_FACTS,
+        NOT_STORED
+    }
+
+    private static final Set<AiGateway.Reason> STATE_REFUSALS = Set.of(
+            AiGateway.Reason.NOT_ENABLED,
+            AiGateway.Reason.NOT_ALLOWED,
+            AiGateway.Reason.PROVIDER_OFF,
+            AiGateway.Reason.BREAKER_OPEN,
+            AiGateway.Reason.INTERNAL_ERROR);
+
+    private static final Logger log = LoggerFactory.getLogger(WeeklyNotes.class);
+
+    private final AiSettings settings;
+    private final AiGateway gateway;
+    private final WatchService watch;
+    private final WatchNotes notes;
+    private final BusinessClock clock;
+    private final TransactionTemplate readOnly;
+
+    WeeklyNotes(
+            AiSettings settings,
+            AiGateway gateway,
+            WatchService watch,
+            WatchNotes notes,
+            BusinessClock clock,
+            PlatformTransactionManager transactions) {
+        this.settings = settings;
+        this.gateway = gateway;
+        this.watch = watch;
+        this.notes = notes;
+        this.clock = clock;
+        this.readOnly = new TransactionTemplate(transactions);
+        this.readOnly.setReadOnly(true);
+    }
+
+    /** Makes and stores this week's note for the bound business, once. Call outside a transaction. */
+    Outcome generate() {
+        // The cheap read first: this runs for every lending business on every tick.
+        if (!settings.active()) {
+            return Outcome.OFF;
+        }
+        WatchScope s = readOnly.execute(st -> watch.scope(null));
+        LocalDate week = WatchService.weekOf(s.today());
+        if (notes.exists(week)) {
+            return Outcome.EXISTS;
+        }
+        List<Finding> ranked = readOnly.execute(st -> watch.findings(s));
+        if (ranked.isEmpty()) {
+            notes.insertOnce(week, "facts", "nothing_found", List.of(), Map.of(), clock.now(), null);
+            return Outcome.STORED_FACTS;
+        }
+        WatchWriter.Coded coded = WatchWriter.code(ranked.subList(0, Math.min(WatchWriter.TOP, ranked.size())));
+        AiResult result =
+                gateway.complete(WatchWriter.PURPOSE, null, WatchWriter.request(coded), WatchWriter.CALLS_PER_DAY);
+        if (result.callId() == null || (result.reason() != null && STATE_REFUSALS.contains(result.reason()))) {
+            log.info("loan watch note not stored week={} reason={}", week, result.reason());
+            return Outcome.NOT_STORED;
+        }
+        Optional<List<WatchWriter.Line>> lines =
+                result.answered() ? WatchWriter.read(result.text(), coded) : Optional.empty();
+        String reason = lines.isPresent()
+                ? null
+                : result.answered() ? "validation" : result.reason().code();
+        notes.insertOnce(
+                week,
+                lines.isPresent() ? "model" : "facts",
+                reason,
+                lines.orElse(List.of()),
+                lines.isPresent() ? coded.codes() : Map.of(),
+                clock.now(),
+                result.callId());
+        log.info(
+                "loan watch note stored week={} source={} reason={}",
+                week,
+                lines.isPresent() ? "model" : "facts",
+                reason);
+        return lines.isPresent() ? Outcome.STORED_MODEL : Outcome.STORED_FACTS;
+    }
+}

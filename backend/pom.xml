@@ -238,6 +238,8 @@
                 <targetPath>words</targetPath>
                 <includes>
                     <include>unit-words.json</include>
+                    <!-- The app map Ask BMS answers from when no article does (issue #1242, ADR-189), made by app-map.test.ts. -->
+                    <include>app-map.json</include>
                     <include>standard-units.json</include>
                 </includes>
             </resource>

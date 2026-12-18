@@ -234,6 +234,16 @@ the differences from the text above listed in section 14.10.
 Parameters: date range, branches, officer, status. Promises with their outcome
 (FR-CLN-05).
 
+### Loans to watch (`lending.reports.portfolio`, not a report run; ADR-193, FR-INS-10)
+
+Not a queued report: a card read live from `GET /lending/watch` (chapter 7 section 7.11.22a) for the caller's branches. It
+complements `lending.officer_performance` and `lending.par` with deterministic checks against the business's own record:
+borrowers starting to slip, missed-payment trends by product, branch and month given out, officer facts over four weeks, cash
+receipts reversed or back dated by the person who recorded them, and risky patterns (rescheduled twice or more, several active
+loans, above the product's limit, no guarantor where asked). Each finding is a plain sentence with its amounts, a severity, the
+money at risk and a link; findings are ranked by money at risk. The weekly plain-words note of FR-INS-11 is shown above them to a
+caller who sees every branch.
+
 ## 14.5 Member, savings, investment and collateral reports (`lending.reports.members`)
 
 ### `lending.member_register`
