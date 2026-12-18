@@ -7,6 +7,7 @@ import { Choice, DateRange, Empty, Section, ToItems, ToStock, defaultRange, perc
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { LeakageCard } from './leakage-card';
 
 // Business evaluation (issue #149, step 5): profit to date for a period, what the stock on hand is
 // worth at today's prices beyond its cost, and the pace of the last 30 days. Formulas on current prices
@@ -117,6 +118,7 @@ export function EvaluationPage() {
       <Problem error={report.error} />
       {report.data && <EvaluationView data={report.data} nameOf={nameOf} />}
       </div>
+      <LeakageCard branchId={all ? undefined : (branchId ?? undefined)} />
     </Gate>
   );
 }
