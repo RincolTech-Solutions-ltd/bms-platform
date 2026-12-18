@@ -62,6 +62,21 @@ export const TIP_SCREENS: Record<HelpTipKey, string> = {
   portfolioAtRisk: '/staff/insights',
   postedLinesOnly: '/staff/insights',
   reconciliation: '/staff/setup',
+  // How my lending is doing (issue #1256).
+  lendingPrincipalOut: '/staff/lending/performance',
+  lendingToCollect: '/staff/lending/performance',
+  lendingInterestExpected: '/staff/lending/performance',
+  lendingPar30: '/staff/lending/performance',
+  lendingInterestCollected: '/staff/lending/performance',
+  lendingFeesCollected: '/staff/lending/performance',
+  lendingPenaltiesCollected: '/staff/lending/performance',
+  lendingGrossIncome: '/staff/lending/performance',
+  lendingRecovered: '/staff/lending/performance',
+  lendingWrittenOff: '/staff/lending/performance',
+  lendingExpenses: '/staff/lending/performance',
+  lendingNetIncome: '/staff/lending/performance',
+  lendingArrearsNow: '/staff/lending/performance',
+  lendingDisbursed: '/staff/lending/performance',
 };
 
 const MODULES = ['retail', 'lending'];

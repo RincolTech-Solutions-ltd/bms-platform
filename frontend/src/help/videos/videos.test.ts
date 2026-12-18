@@ -249,7 +249,8 @@ describe('the recorder', () => {
   it('gives the record job time for every video, two minutes each and ten to set up, since a pull request records them all', () => {
     // 31 videos at about a minute and a half each ran past the old 45 minutes on #1267 and the last one was never recorded.
     const workflow = readFileSync(new URL('../../../../.github/workflows/help-videos.yml', import.meta.url), 'utf8');
-    const record = workflow.slice(workflow.indexOf('  record:'), workflow.indexOf('  publish:'));
+    // The jobs sit at two spaces exactly; the dispatch inputs (one is also called publish) sit deeper.
+    const record = workflow.slice(workflow.indexOf('\n  record:'), workflow.indexOf('\n  publish:'));
     const minutes = Number(/timeout-minutes: (\d+)/.exec(record)?.[1]);
     expect(minutes, `${scripts.length} videos`).toBeGreaterThanOrEqual(scripts.length * 2 + 10);
   });
