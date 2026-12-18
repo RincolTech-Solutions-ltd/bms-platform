@@ -365,6 +365,74 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(table(x, "Staff")).extracting(r -> r.get("Name")).contains("Test Cashier 01");
     }
 
+    /**
+     * Must-fix 1 of the latest review of #1250: an imported row whose moment is only its day never shows the moment the
+     * import ran. An imported sale with no {@code occurred_at} and an imported advance repayment were both recorded at
+     * 14:37 on the import day; neither may print that as its time. FR-RPT-14.
+     */
+    @Test
+    void anImportedSaleOrRepaymentNeverShowsTheTimeTheImportRan() throws Exception {
+        Shop s = shop("dxit");
+        named(s, "Test Cashier 21");
+        UUID tenantId = s.t().tenantId();
+        UUID bulb = s.api().product("DXI-BULB", 300, 800);
+        Instant importRan = Instant.parse("2026-10-07T11:37:00Z");
+        DataExportIT.sale(
+                s.t(), bulb, UUID.randomUUID(), "IMP-0021", "Test Buyer 21", LocalDate.of(2026, 10, 5), importRan);
+        UUID party = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql(
+                        "INSERT INTO retail_cash_parties (id, tenant_id, name, kind) VALUES (?, ?, 'Test Owner 21', 'owner')")
+                .params(party, tenantId)
+                .update();
+        // The advance and its repayment in one statement, so the repaid total matches when the deferred check runs.
+        TestDatabase.owner()
+                .sql("""
+                    WITH a AS (
+                        INSERT INTO retail_advances (id, tenant_id, advance_no, branch_id, party_id, principal_minor,
+                            currency, business_date, repaid_minor, occurred_at, recorded_by, historical)
+                        VALUES (?, ?, 'ADV-0021', ?, ?, 50000, (SELECT currency FROM tenants WHERE id = ?),
+                            DATE '2026-10-01', 20000, ?, ?, true)
+                        RETURNING id, tenant_id, branch_id, currency)
+                    INSERT INTO retail_advance_repayments (id, tenant_id, created_at, advance_id, branch_id, amount_minor,
+                        currency, method, paid_on, recorded_by, historical)
+                    SELECT ?, a.tenant_id, ?, a.id, a.branch_id, 20000, a.currency, 'cash', DATE '2026-10-05', ?, true
+                      FROM a
+                    """)
+                .params(
+                        UUID.randomUUID(),
+                        tenantId,
+                        s.hq(),
+                        party,
+                        tenantId,
+                        Timestamp.from(Instant.parse("2026-09-30T21:00:00Z")),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        Timestamp.from(importRan),
+                        UUID.randomUUID())
+                .update();
+
+        XlsxReader x = export(s, s.api().userId(), PERM);
+
+        assertThat(table(x, "Sales"))
+                .filteredOn(r -> "IMP-0021".equals(r.get("Sale no")))
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Time"))
+                        .as("an imported sale without its own moment")
+                        .isNull());
+        List<Map<String, String>> cash = table(x, "Cash book");
+        assertThat(cash)
+                .filteredOn(r -> "Advance repaid".equals(r.get("Entry")))
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Time"))
+                        .as("an imported repayment, not 14:37 of the import")
+                        .isNull());
+        assertThat(cash)
+                .filteredOn(r -> "Owner advance".equals(r.get("Entry")))
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Time")).isNull());
+    }
+
     // JUSTIFICATION-A3: two new tests, one for each must-fix of the review of #1250.
 
     /**

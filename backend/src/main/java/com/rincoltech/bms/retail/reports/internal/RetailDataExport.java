@@ -499,7 +499,8 @@ class RetailDataExport implements DataExportSection {
 
     /**
      * One row per sale. Its time is when it was made ({@code occurred_at}, which an offline sale carries from the phone),
-     * else when it was recorded; Sold by is the user who made it, else the old system's user of an imported sale.
+     * else when it was recorded; an imported sale has only its {@code occurred_at}, never the moment the import ran (issue
+     * #1246). Sold by is the user who made it, else the old system's user of an imported sale.
      */
     private void sales(DataExportSheets sheets) {
         DatedRows rows = sheets.dated(
@@ -527,7 +528,9 @@ class RetailDataExport implements DataExportSection {
                 COSTS);
         each(
                 """
-                SELECT s.sale_date, coalesce(s.occurred_at, s.created_at) AS at, s.historical, s.sale_no,
+                SELECT s.sale_date,
+                       CASE WHEN s.historical THEN s.occurred_at ELSE coalesce(s.occurred_at, s.created_at) END AS at,
+                       s.historical, s.sale_no,
                        b.name AS branch, s.payment_method, coalesce(c.name, s.buyer_name) AS buyer,
                        coalesce(c.contact, s.buyer_contact) AS contact, s.total_minor, s.paid_minor, s.cost_total_minor,
                        s.due_date, s.status, coalesce(u.full_name, r.source_user) AS sold_by, s.voided_at, s.void_reason
@@ -1211,7 +1214,8 @@ class RetailDataExport implements DataExportSection {
 
     /**
      * Every entry of the cash book, in one table as the cash book page lists them, each with its own id so the person who
-     * recorded it can be found, the old system's user of an imported row included.
+     * recorded it can be found, the old system's user of an imported row included. A repayment has no moment of its own
+     * but when it was recorded, so an imported one has no time: its {@code created_at} is when the import ran (issue #1246).
      */
     private static final String CASH_BOOK = """
         SELECT id, tenant_id, business_date AS d, occurred_at AS at, historical, branch_id,
@@ -1240,8 +1244,8 @@ class RetailDataExport implements DataExportSection {
           FROM retail_advances a
           LEFT JOIN retail_cash_parties cp ON cp.tenant_id = a.tenant_id AND cp.id = a.party_id
         UNION ALL
-        SELECT r.id, r.tenant_id, r.paid_on, r.created_at, r.historical, r.branch_id, 'Advance repaid', NULL, NULL,
-               NULL, cp.name, r.method, r.amount_minor, r.voided_at, r.void_reason, r.recorded_by
+        SELECT r.id, r.tenant_id, r.paid_on, CASE WHEN r.historical THEN NULL ELSE r.created_at END, r.historical,
+               r.branch_id, 'Advance repaid', NULL, NULL, NULL, cp.name, r.method, r.amount_minor, r.voided_at, r.void_reason, r.recorded_by
           FROM retail_advance_repayments r
           LEFT JOIN retail_advances a ON a.tenant_id = r.tenant_id AND a.id = r.advance_id
           LEFT JOIN retail_cash_parties cp ON cp.tenant_id = a.tenant_id AND cp.id = a.party_id

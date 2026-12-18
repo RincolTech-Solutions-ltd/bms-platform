@@ -38,7 +38,8 @@ there, the totals agreed to the shilling and the stock balances equalled the sum
    Voided and gains the reason; Own use and damaged says Undone, with the day.
 3. **No made-up time.** A moment is written in the business's time zone. An imported row (`historical`) whose moment is exactly
    midnight there has a blank time, because the source gave only a day. A sale's time is `occurred_at`, when it was made,
-   else when it was recorded.
+   else when it was recorded. An imported row never falls back to when it was recorded, which is when the import ran: an
+   imported sale without `occurred_at` and an imported advance repayment (which has no moment of its own) have a blank time.
 4. **Cost and profit for those who may see buying prices.** Sales gain Cost and Profit, Sale lines Unit cost, Line cost and
    Line profit, Stock balances Average cost and Value at cost (quantity times the branch's average cost, as the stock reports
    value it), and Stock movements, Own use and damaged, Transfers, Returns and Stocktakes their cost. A section names these
