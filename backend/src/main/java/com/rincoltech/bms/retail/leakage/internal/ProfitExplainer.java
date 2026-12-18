@@ -30,8 +30,8 @@ import tools.jackson.databind.ObjectMapper;
  * facts last. What is sent is business totals, dates and category names only: never a shop's or a person's name, a phone
  * number or a customer. Each line comes back checked as the leakage lines are ({@link LeakageWriter#passes}): its numbers
  * are its fact's, no dash, no word of blame; a line that fails is replaced by its fixed sentence. An answer is kept per
- * business by the hash of exactly what was sent, so a period is paid for once until its figures change. Call it outside a
- * transaction.
+ * business by the hash of exactly what was sent, so a period is paid for once until its figures change, even by two
+ * requests at once. Call it outside a transaction.
  */
 @Component
 class ProfitExplainer {
@@ -74,6 +74,8 @@ class ProfitExplainer {
     private final ObjectMapper mapper;
     private final Map<String, List<Line>> kept = new ConcurrentHashMap<>();
 
+    private final LeakageWriter.Once<Asked> asking = new LeakageWriter.Once<>();
+
     ProfitExplainer(AiGateway gateway, AiSettings settings, ObjectMapper mapper) {
         this.gateway = gateway;
         this.settings = settings;
@@ -91,28 +93,40 @@ class ProfitExplainer {
         }
         LlmClient.Request request = request(fixed);
         String key = TenantContext.require() + ":" + LeakageWriter.hash(request);
-        List<Line> lines = kept.get(key);
-        if (lines == null) {
-            AiGateway.AiResult result = gateway.complete(PURPOSE, askedBy, request, CALLS_PER_DAY);
-            if (!result.answered()) {
-                return explanation(f, "rules", LeakageWriter.status(result.reason()), fixed);
-            }
-            List<String> texts = fixed.stream().map(Line::text).toList();
-            Map<Integer, String> written = LeakageWriter.checked(mapper, result.text(), "fact", texts);
-            if (written == null) {
-                return explanation(f, "rules", "unavailable", fixed);
-            }
-            lines = new ArrayList<>();
-            for (int i = 0; i < fixed.size(); i++) {
-                Line l = fixed.get(i);
-                lines.add(new Line(written.getOrDefault(i, l.text()), l.link(), l.kind()));
-            }
-            if (kept.size() >= KEPT) {
-                kept.clear();
-            }
-            kept.put(key, lines);
+        Asked asked = asking.once(key, () -> ask(key, request, fixed, askedBy));
+        if (asked.lines() == null) {
+            return explanation(f, "rules", asked.status(), fixed);
         }
-        return explanation(f, "ai", null, lines);
+        return explanation(f, "ai", null, asked.lines());
+    }
+
+    /** What one call gave: the lines, or none and the reason. */
+    record Asked(List<Line> lines, String status) {}
+
+    private Asked ask(String key, LlmClient.Request request, List<Line> fixed, UUID askedBy) {
+        List<Line> lines = kept.get(key);
+        if (lines != null) {
+            return new Asked(lines, null);
+        }
+        AiGateway.AiResult result = gateway.complete(PURPOSE, askedBy, request, CALLS_PER_DAY);
+        if (!result.answered()) {
+            return new Asked(null, LeakageWriter.status(result.reason()));
+        }
+        List<String> texts = fixed.stream().map(Line::text).toList();
+        Map<Integer, String> written = LeakageWriter.checked(mapper, result.text(), "fact", texts);
+        if (written == null) {
+            return new Asked(null, "unavailable");
+        }
+        lines = new ArrayList<>();
+        for (int i = 0; i < fixed.size(); i++) {
+            Line l = fixed.get(i);
+            lines.add(new Line(written.getOrDefault(i, l.text()), l.link(), l.kind()));
+        }
+        if (kept.size() >= KEPT) {
+            kept.clear();
+        }
+        kept.put(key, lines);
+        return new Asked(lines, null);
     }
 
     private static Explanation explanation(Facts f, String source, String status, List<Line> lines) {

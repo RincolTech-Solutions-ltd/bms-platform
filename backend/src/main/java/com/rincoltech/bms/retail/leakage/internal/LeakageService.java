@@ -76,13 +76,17 @@ class LeakageService {
 
     /**
      * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
-     * month to today), the period of the same length just before it, and the category whose profit moved most. Read in
-     * this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
+     * month to today, never ending after today, so the period before is never set against days still to come), the
+     * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
      */
     @Transactional(readOnly = true)
     ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
         List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
-        LocalDate end = to == null ? clock.today(tenant.profile().timezone()) : to;
+        LocalDate today = clock.today(tenant.profile().timezone());
+        if (to != null && to.isAfter(today)) {
+            throw ApiException.validation(List.of(new FieldProblem("to", "invalid", "to must be on or before today.")));
+        }
+        LocalDate end = to == null ? today : to;
         LocalDate start = from == null ? end.withDayOfMonth(1) : from;
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= EXPLAIN_MAX_DAYS) {
             throw ApiException.validation(List.of(

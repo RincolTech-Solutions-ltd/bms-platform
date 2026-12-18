@@ -519,6 +519,9 @@ class LeakageIT extends IntegrationTest {
         assertThat(get(LEAKY, backwards, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         String tooLong = "/explain-profit?from=" + today.minusDays(400) + "&to=" + today;
         assertThat(get(LEAKY, tooLong, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        // A period that ends after today would set real days against empty ones.
+        String future = "/explain-profit?from=" + today.minusDays(27) + "&to=" + today.plusDays(1);
+        assertThat(get(LEAKY, future, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test

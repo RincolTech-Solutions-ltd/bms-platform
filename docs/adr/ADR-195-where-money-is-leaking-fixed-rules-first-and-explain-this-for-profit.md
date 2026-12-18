@@ -33,7 +33,8 @@ call log every caller uses.
 1. **Fixed rules find everything, and our code writes every figure.** `retail.leakage` (a new module that depends on the
    kernel, `core.ai`, `core.jobs`, `core.notifications`, `core.tenancy` and `retail.catalogue` only) runs one read-only
    aggregate per check over the last 4 weeks and the 8 weeks before (counts and items below zero over all 12), leaving out
-   imported history, which nobody did in this system. The rules (`LeakageRules`) are a pure function of those aggregates:
+   imported history, which nobody did in this system. The two credit checks of what is owed now (overdue, and buyers over
+   their limit) are the exception: they count imported credit sales too, because an imported debt is still owed. The rules (`LeakageRules`) are a pure function of those aggregates:
    - **Expenses:** a category growing at least 25 points faster than the shop's sales; one expense at least 3 times its
      category's usual size (the median of at least 5 earlier ones); at least 8 small repeats of one category, twice the
      usual count.
@@ -58,12 +59,16 @@ call log every caller uses.
    `AiGateway.complete` (purpose `leakage`, at most 12 calls a business a day, counted with the reservation). The fixed
    instructions are the system message, first, so a provider's prompt cache serves the prefix (D111); only the top three
    sentences follow, worded with codes (`Shop 1`, `Seller A`), with item and category names and figures. The model answers
-   one JSON object naming each finding; a line is shown only when every number in it is a number of its finding, every shop
-   or seller code in it is a code of its finding (so a swapped `Seller B` never puts a finding on another person), and it
-   holds no dash and no word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our
-   code. Any other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off
+   one JSON object naming each finding; a line is shown only when every number in it is a number of its finding (a code's
+   digits do not count, so `Shop 1` never lets an invented "1 customer" through), every shop or seller code in it is
+   exactly a code of its finding (so a swapped `Seller B` never puts a finding on another person, and a near code in
+   another case or spacing such as `seller a` or `Shop1` fails rather than showing unmapped), and it holds no dash and no
+   word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our code in one pass over
+   the line, so a real name that holds a code (a shop named "Shop 2 Annex") is never rewritten. Any other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off
    shows the rules' words with the reason (`unavailable`, `refused`, `daily_cap`, `off`). An answer is kept per business by
-   the hash of exactly what was sent, so the same findings are never paid for twice. What is kept is the coded lines only:
+   the hash of exactly what was sent, so the same findings are never paid for twice; a request that misses while the same
+   hash is already being asked waits for that call instead of making its own, so two tabs opened at once use one of the
+   day's calls (logged under the first asker). What is kept is the coded lines only:
    they are mapped back to the real names on every request with that request's own codes and today's names, so two callers
    of different shops whose coded findings happen to match each read their own shop and people, and a renamed shop or
    person shows the new name at once.
@@ -74,7 +79,7 @@ call log every caller uses.
    WhatsApp text to its numbers, with the shops by name and a person never ("one seller"), once per week by idempotency key.
 
 5. **Explain this.** Under a period's profit, one tap asks `GET /retail/leakage/explain-profit` for the period (this month
-   to today by default, at most 366 days) against the period of the same length just before it. Our code reads the figures
+   to today by default, at most 366 days, never ending after today) against the period of the same length just before it. Our code reads the figures
    as Business evaluation counts profit (sales less the cost the items had when sold, imported history included), with the
    expenses, own use and damage, credit sold and collected on credit sales, and the category whose profit moved most, and
    writes at most five fixed sentences (`ProfitExplainer`): profit, sales and margin, expenses and what is left, cash against

@@ -22,7 +22,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
@@ -36,9 +38,10 @@ import tools.jackson.databind.ObjectMapper;
  * provider's prompt cache serves the prefix (D111). What is sent is the rules' own sentences worded with codes: a shop is
  * {@code Shop 1}, a person {@code Seller A}, mapped back to the names here; categories, items and figures as they are;
  * never a name of a person, a phone number or a customer. Every line is checked before it is shown: it names one of the
- * findings, every number in it is a number of that finding, every shop or seller code in it is a code of that finding,
- * and it holds no dash and no word of blame; a line that fails is replaced by the rules' own sentence. An answer is kept
- * per business by the hash of exactly what was sent, so the same findings are never paid for twice; a change in the
+ * findings, every number in it is a number of that finding (a code's digits are not numbers), every shop or seller code
+ * in it, in any case or spacing, is exactly a code of that finding, and it holds no dash and no word of blame; a line
+ * that fails is replaced by the rules' own sentence. An answer is kept per business by the hash of exactly what was
+ * sent, so the same findings are never paid for twice, not even by two requests at once ({@link Once}); a change in the
  * figures changes the hash. Only the coded lines are kept: they are mapped back to the real names on every request,
  * with that request's own codes and today's names, so a kept answer never shows a shop or person outside the caller's
  * scope or a name from before a rename. Call it outside a transaction.
@@ -75,11 +78,20 @@ class LeakageWriter {
     /** A shop or seller code as {@link Codes} writes it: {@code Shop 1}, {@code Seller A}, {@code Seller A1}. */
     private static final Pattern CODE = Pattern.compile("\\b(?:Shop \\d+|Seller [A-Z]\\d*)\\b");
 
+    /**
+     * Anything that reads as a code in any case or spacing ({@code Shop1}, {@code seller a}, {@code SHOP 2}): a line
+     * passes only when each of these is exactly a code of its finding, so a near code is never shown unmapped.
+     */
+    private static final Pattern NEAR_CODE =
+            Pattern.compile("\\b(?:shop[\\s\\h]*\\d+|seller[\\s\\h]*[a-z]\\d*)\\b", Pattern.CASE_INSENSITIVE);
+
     private final AiGateway gateway;
     private final AiSettings settings;
     private final ObjectMapper mapper;
     /** The checked coded lines by finding index, never the real names: those are put in on each request. */
     private final Map<String, Map<Integer, String>> kept = new ConcurrentHashMap<>();
+
+    private final Once<Asked> asking = new Once<>();
 
     LeakageWriter(AiGateway gateway, AiSettings settings, ObjectMapper mapper) {
         this.gateway = gateway;
@@ -110,18 +122,26 @@ class LeakageWriter {
             return i < 26 ? String.valueOf((char) ('A' + i)) : "A" + (i - 25);
         }
 
-        /** The text with every code replaced by the real name, longest code first so Shop 10 is never read as Shop 1. */
+        /**
+         * The text with every code replaced by the real name in one pass over the text, longest code first so Shop 10
+         * is never read as Shop 1. A real name is never read again, so a shop named "Shop 2 Annex" stays as it is.
+         */
         String back(String text, Names real) {
             Map<String, String> swap = new LinkedHashMap<>();
             shops.forEach((id, code) -> swap.put(code, real.shop(id)));
             sellers.forEach((id, code) -> swap.put(code, real.seller(id)));
+            if (swap.isEmpty()) {
+                return text;
+            }
             List<String> codes = new ArrayList<>(swap.keySet());
             codes.sort(Comparator.comparingInt(String::length).reversed());
-            String out = text;
+            StringBuilder any = new StringBuilder();
             for (String code : codes) {
-                out = out.replaceAll("\\b" + Pattern.quote(code) + "\\b", Matcher.quoteReplacement(swap.get(code)));
+                any.append(any.isEmpty() ? "" : "|").append(Pattern.quote(code));
             }
-            return out;
+            return Pattern.compile("\\b(?:" + any + ")\\b")
+                    .matcher(text)
+                    .replaceAll(m -> Matcher.quoteReplacement(swap.get(m.group())));
         }
     }
 
@@ -158,22 +178,62 @@ class LeakageWriter {
         Prompt prompt = prompt(top);
         String key = TenantContext.require() + ":" + hash(prompt.request());
         Names real = LeakageService.real(computed.shops(), computed.sellers());
-        Map<Integer, String> written = kept.get(key);
-        if (written == null) {
-            AiGateway.AiResult result = gateway.complete(PURPOSE, askedBy, prompt.request(), CALLS_PER_DAY);
-            if (!result.answered()) {
-                return LeakageService.rules(findings, status(result.reason()));
-            }
-            written = checked(mapper, result.text(), "finding", prompt.coded());
-            if (written == null) {
-                return LeakageService.rules(findings, "unavailable");
-            }
-            if (kept.size() >= KEPT) {
-                kept.clear();
-            }
-            kept.put(key, Map.copyOf(written));
+        Asked asked = asking.once(key, () -> ask(key, prompt, askedBy));
+        if (asked.written() == null) {
+            return LeakageService.rules(findings, asked.status());
         }
-        return new WriteUp("ai", null, lines(written, prompt, top, real));
+        return new WriteUp("ai", null, lines(asked.written(), prompt, top, real));
+    }
+
+    /** What one call gave: the checked coded lines, or none and the reason. */
+    record Asked(Map<Integer, String> written, String status) {}
+
+    private Asked ask(String key, Prompt prompt, UUID askedBy) {
+        Map<Integer, String> written = kept.get(key);
+        if (written != null) {
+            return new Asked(written, null);
+        }
+        AiGateway.AiResult result = gateway.complete(PURPOSE, askedBy, prompt.request(), CALLS_PER_DAY);
+        if (!result.answered()) {
+            return new Asked(null, status(result.reason()));
+        }
+        written = checked(mapper, result.text(), "finding", prompt.coded());
+        if (written == null) {
+            return new Asked(null, "unavailable");
+        }
+        if (kept.size() >= KEPT) {
+            kept.clear();
+        }
+        kept.put(key, Map.copyOf(written));
+        return new Asked(written, null);
+    }
+
+    /**
+     * One call at a time per key: a request that finds the same key already being asked waits for that answer instead of
+     * paying for a second call, so two tabs opened at once use one of the day's calls. The call is logged under the
+     * first asker. Shared with the profit explainer (ADR-195).
+     */
+    static final class Once<T> {
+
+        private final Map<String, CompletableFuture<T>> running = new ConcurrentHashMap<>();
+
+        T once(String key, Supplier<T> call) {
+            CompletableFuture<T> mine = new CompletableFuture<>();
+            CompletableFuture<T> theirs = running.putIfAbsent(key, mine);
+            if (theirs != null) {
+                return theirs.join();
+            }
+            try {
+                T answer = call.get();
+                mine.complete(answer);
+                return answer;
+            } catch (RuntimeException e) {
+                mine.completeExceptionally(e);
+                throw e;
+            } finally {
+                running.remove(key, mine);
+            }
+        }
     }
 
     /**
@@ -241,18 +301,19 @@ class LeakageWriter {
         while (c.find()) {
             codes.add(c.group());
         }
-        Matcher lc = CODE.matcher(line);
+        Matcher lc = NEAR_CODE.matcher(line);
         while (lc.find()) {
             if (!codes.contains(lc.group())) {
                 return false;
             }
         }
+        // A code's digits are not figures: Shop 1 never lets an invented "1 customer" through.
         Set<String> allowed = new HashSet<>();
-        Matcher f = NUMBER.matcher(finding);
+        Matcher f = NUMBER.matcher(NEAR_CODE.matcher(finding).replaceAll(" "));
         while (f.find()) {
             allowed.add(plain(f.group()));
         }
-        Matcher m = NUMBER.matcher(line);
+        Matcher m = NUMBER.matcher(NEAR_CODE.matcher(line).replaceAll(" "));
         while (m.find()) {
             if (!allowed.contains(plain(m.group()))) {
                 return false;

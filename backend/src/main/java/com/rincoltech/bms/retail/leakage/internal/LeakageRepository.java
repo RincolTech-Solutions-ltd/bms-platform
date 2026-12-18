@@ -17,7 +17,9 @@ import org.springframework.stereotype.Repository;
  * ({@code recent}) and the 8 weeks before them ({@code base}), per branch where the record has one. Every statement names
  * the bound tenant itself ({@code tenant_id = current_setting('app.tenant_id')::uuid}) on top of row-level security, is
  * bounded by the 12 week window (counts and stock going below zero look back 12 weeks too), and leaves out imported history
- * ({@code historical}), which no member of staff did in this system. The rules live in {@link LeakageRules}.
+ * ({@code historical}), which no member of staff did in this system. The two exceptions are what is owed now: {@link
+ * #overdue} and {@link #overLimit} count imported credit sales too, because an imported debt is still money the business
+ * is owed. The rules live in {@link LeakageRules}.
  */
 @Repository
 class LeakageRepository {
@@ -464,6 +466,7 @@ class LeakageRepository {
 
     record Overdue(UUID branchId, int sales, long overdue, long over30) {}
 
+    /** Credit sales past their due date and not fully paid, imported ones included: an imported debt is still owed. */
     List<Overdue> overdue(Window w) {
         return sql(
                         "SELECT s.branch_id, count(*) AS sales, sum(s.total_minor - s.paid_minor) AS overdue,"
@@ -522,7 +525,10 @@ class LeakageRepository {
 
     record OverLimit(int buyers, long overMinor) {}
 
-    /** Credit buyers who owe more than their limit, over the whole business: how many and by how much in all. */
+    /**
+     * Credit buyers who owe more than their limit, over the whole business: how many and by how much in all. What they
+     * owe counts imported credit sales too, as {@link #overdue} does.
+     */
     OverLimit overLimit() {
         return jdbc.sql("SELECT count(*) AS buyers, coalesce(sum(owed - limit_minor), 0) AS over_minor FROM ("
                         + " SELECT c.id, c.credit_limit_minor AS limit_minor, sum(s.total_minor -"

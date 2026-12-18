@@ -7,14 +7,22 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
  * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195, FR-RET-134, FR-AIA-14), without a database:
  * what is sent carries codes and figures only, the fixed instructions come first, a line passes only with its own
  * finding's numbers and codes and no dash or word of blame, a mixed answer keeps the line that passes and replaces the
- * other, and a kept answer maps its codes back to the asker's own real names on every request, Shop 10 never read as
- * Shop 1. Every name here is fabricated.
+ * other, and a kept answer maps its codes back to the asker's own real names on every request, in one pass, Shop 10
+ * never read as Shop 1 and a real name never read again. A near code in any case or spacing fails a line, a code's
+ * digits are not numbers a line may use, and two requests at once for the same answer make one call. Every name here is
+ * fabricated.
  */
 class LeakageWriterTest {
 
@@ -73,6 +81,17 @@ class LeakageWriterTest {
     }
 
     @Test
+    void aCodesDigitsAreNotNumbersTheLineMayUse() {
+        String finding = "Shop 1: sales by Seller A1 had UGX 200,000 off on 10 lines, 7% of their sales.";
+        assertThat(LeakageWriter.passes("Seller A1 gave UGX 200,000 off at Shop 1.", finding))
+                .isTrue();
+        // 1 is only in the codes, so an invented "1 customer" or "UGX 1" fails.
+        assertThat(LeakageWriter.passes("At Shop 1, 1 customer had UGX 200,000 off.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A1 gave UGX 1 off.", finding)).isFalse();
+    }
+
+    @Test
     void aLinePassesOnlyWithItsOwnFindingsCodes() {
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
         assertThat(LeakageWriter.passes("At Shop 1, Seller A gave UGX 200,000 off.", finding))
@@ -88,6 +107,22 @@ class LeakageWriterTest {
                 .isFalse();
         // A line need not name every code of its finding, only none of another's.
         assertThat(LeakageWriter.passes("UGX 200,000 went off on 10 lines.", finding))
+                .isTrue();
+    }
+
+    @Test
+    void nearCodesInAnyCaseOrSpacingFailTheLine() {
+        String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
+        assertThat(LeakageWriter.passes("seller a gave UGX 200,000 off at Shop 1.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A gave UGX 200,000 off at Shop1.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A gave UGX 200,000 off at SHOP 1.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("SellerA gave UGX 200,000 off at Shop 1.", finding))
+                .isFalse();
+        // Words that only begin like a code still pass.
+        assertThat(LeakageWriter.passes("The seller and the shop gave UGX 200,000 off.", finding))
                 .isTrue();
     }
 
@@ -163,6 +198,21 @@ class LeakageWriterTest {
     }
 
     @Test
+    void codesMapBackInOnePassSoARealNameIsNeverRewritten() {
+        LeakageWriter.Codes codes = new LeakageWriter.Codes();
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        codes.shop(first);
+        codes.shop(second);
+        codes.seller(SELLER);
+        // An imported shop whose real name holds another shop's code.
+        Names real = LeakageService.real(
+                Map.of(first, "Shop 2 Annex", second, "Test Shop South"), Map.of(SELLER, "Seller A Test"));
+        assertThat(codes.back("Shop 1 and Shop 2; Seller A.", real))
+                .isEqualTo("Shop 2 Annex and Test Shop South; Seller A Test.");
+    }
+
+    @Test
     void theRulesWordsAreFactsWithNoDash() {
         assertThat(LeakageRules.percent(0.256)).isEqualTo("26%");
         assertThat(LeakageRules.change(-0.12)).isEqualTo("fell 12%");
@@ -173,5 +223,30 @@ class LeakageWriterTest {
         assertThat(LeakageRules.severity(30_000, 10_000_000)).isEqualTo("low");
         assertThat(LeakageWeekly.countWords(1)).isEqualTo("1 thing");
         assertThat(LeakageWeekly.countWords(4)).isEqualTo("4 things");
+    }
+
+    @Test
+    void twoRequestsAtOnceForTheSameKeyMakeOneCall() throws Exception {
+        LeakageWriter.Once<String> once = new LeakageWriter.Once<>();
+        AtomicInteger calls = new AtomicInteger();
+        CompletableFuture<Void> inCall = new CompletableFuture<>();
+        CompletableFuture<String> answer = new CompletableFuture<>();
+        Supplier<String> call = () -> {
+            calls.incrementAndGet();
+            inCall.complete(null);
+            return answer.join();
+        };
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> once.once("t:k", call), pool);
+            inCall.get(5, TimeUnit.SECONDS);
+            CompletableFuture<String> second = CompletableFuture.supplyAsync(() -> once.once("t:k", call), pool);
+            // The second request waits on the first one's call instead of making its own.
+            Thread.sleep(100);
+            assertThat(second).isNotDone();
+            answer.complete("the answer");
+            assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("the answer");
+            assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("the answer");
+        }
+        assertThat(calls).hasValue(1);
     }
 }
