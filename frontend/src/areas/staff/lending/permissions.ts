@@ -43,6 +43,15 @@ export function showLending(me: Pick<Me, 'permissions'> & { modules?: string[] }
   return held(me).includes(LOANS_READ);
 }
 
+/** The permission of How my lending is doing (issue #1256, ADR-194): the owner and the readers of the lending reports. */
+export const PERFORMANCE_READ = 'lending.reports.portfolio';
+
+/** How my lending is doing: the business has lending and the person reads the lending reports. */
+export function showPerformance(me: Pick<Me, 'permissions'> & { modules?: string[] }): boolean {
+  if (me.modules && !me.modules.includes('lending')) return false;
+  return held(me).includes(PERFORMANCE_READ);
+}
+
 /** The session holds the permission for the action (whatever the loan's status). */
 export function mayDo(me: Pick<Me, 'permissions'>, action: LoanAction): boolean {
   const p = held(me);

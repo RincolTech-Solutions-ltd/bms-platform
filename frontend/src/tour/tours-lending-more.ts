@@ -29,6 +29,7 @@ const USERS_MANAGE = 'core.users.manage';
 const NOTIFICATIONS_READ = 'core.notifications.read';
 const TEMPLATES_MANAGE = 'core.notification_templates.manage';
 const BRING_IN = 'lending.loans.bring_in';
+const PERFORMANCE_READ_REPORTS = 'lending.reports.portfolio';
 const REPORT_PERMISSIONS = ['lending.reports.portfolio', 'lending.reports.collections', 'lending.reports.members', 'lending.reports.compliance'];
 
 /** The tenant has the lending module (a /me without a module list counts as having it, as member-permissions.ts reads it). */
@@ -785,12 +786,21 @@ export const inviteUserPage: Tour = {
 
 export const reportsPage: Tour = {
   id: 'page-reports',
-  version: 2,
+  version: 3,
   title: 'This page: reports',
   audience: (me) => me.reports_enabled === true && heldAny(me, REPORT_PERMISSIONS),
   autoStart: false,
   page: '/staff/reports',
   steps: [
+    {
+      id: 'performance',
+      target: 'reports-lending-performance',
+      module: 'lending',
+      needs: [PERFORMANCE_READ_REPORTS],
+      optional: true,
+      title: 'How my lending is doing',
+      body: 'Tap it to see the loan book today and what the lending has made, by year, month, week and day.',
+    },
     {
       id: 'pack',
       target: 'reports-pack',
@@ -1030,9 +1040,58 @@ export const existingLoansImportPage: Tour = {
   ],
 };
 
+// Issue #1256 (ADR-194): How my lending is doing, for the owner and the readers of the lending reports.
+const PERFORMANCE_READ = 'lending.reports.portfolio';
+
+export const lendingPerformancePage: Tour = {
+  id: 'page-lending-performance',
+  version: 1,
+  title: 'This page: how my lending is doing',
+  audience: (me) => lendingTenant(me) && held(me, PERFORMANCE_READ),
+  autoStart: false,
+  page: '/staff/lending/performance',
+  steps: [
+    {
+      id: 'cards',
+      target: 'lending-perf-cards',
+      module: 'lending',
+      title: 'Your loan book today',
+      body: 'A card per branch and one for all: money out on loan, still to collect, loans over 30 days late. Tap a card\'s name to see that branch below.',
+    },
+    {
+      id: 'drill',
+      target: 'lending-perf-drill',
+      module: 'lending',
+      title: 'Made so far',
+      body: 'What the lending earned, year by year. Tap a year, or its bar, to see its months, then a month for its weeks and a week for its days. Back goes up one level.',
+    },
+    {
+      id: 'basis',
+      target: 'lending-perf-basis',
+      module: 'lending',
+      title: 'Gross or net',
+      body: 'Gross is the interest, fees and penalties collected. Net takes off the loans written off and the expenses: what the lending really made.',
+    },
+    {
+      id: 'statement',
+      target: 'lending-perf-statement',
+      module: 'lending',
+      title: 'The statement',
+      body: 'For the period you are on: income, less write-offs and expenses, gives net income. Tap a question mark to see what a line means.',
+    },
+    {
+      id: 'explain',
+      target: 'lending-perf-explain',
+      module: 'lending',
+      title: 'Explain this',
+      body: 'Tap Explain this for a few plain sentences on what changed against the period before.',
+    },
+  ],
+};
+
 export const LENDING_MORE_TOURS: readonly Tour[] = [
   savingsPage, savingsProductsPage, savingsAccountPage, savingsStatementPage, memberSavingsPage, memberEditPage, collateralEditPage,
   investmentsPage, investmentNewPage, investmentNewForMemberPage, maturitiesPage, investmentProductsPage, memberInvestmentsPage,
   investmentPage, certificatePage, staffHomePage, approvalsPage, insightsPage, paymentsPage, unallocatedPage, reconciliationPage, inviteUserPage, reportsPage,
-  smsSettingsPage, smsWordingPage, smsOptOutsPage, ownTwoStepPage, existingLoansPage, existingLoansImportPage,
+  smsSettingsPage, smsWordingPage, smsOptOutsPage, ownTwoStepPage, existingLoansPage, existingLoansImportPage, lendingPerformancePage,
 ];

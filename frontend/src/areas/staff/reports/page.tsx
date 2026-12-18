@@ -19,6 +19,9 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { holdsReports, maySwitchReportsOn, showReports } from './permissions';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { showPerformance } from '../lending/permissions';
+import type { Me } from '../../../api/client';
 
 // The report centre (extras slices D1 and D5, issues #214 and #229; ADR-038): the monthly pack first, then every report this
 // user may run, grouped by what it is about, each with its own form; then the user's own runs with their status, a filter, a
@@ -122,20 +125,36 @@ export function Reports() {
       </main>
     );
   }
-  if (!showReports(me)) return <ReportsOff canSwitch={maySwitchReportsOn(me)} />;
+  if (!showReports(me)) return <ReportsOff canSwitch={maySwitchReportsOn(me)} me={me} />;
   return <ReportsPage />;
+}
+
+/**
+ * The tile of How my lending is doing (issue #1256, ADR-194) at the top of Reports: it reads live figures, so it shows whether
+ * report runs are switched on or not, for whoever may read the lending reports' loan book.
+ */
+export function PerformanceTile({ me }: { me: Me & { modules?: string[] } }) {
+  if (!showPerformance(me)) return null;
+  return (
+    <Card>
+      <RowList label="At a glance">
+        <ListRow to="/staff/lending/performance" title="How my lending is doing" meta="The loan book, what it has made, and why" tour="reports-lending-performance" />
+      </RowList>
+    </Card>
+  );
 }
 
 /**
  * Report runs switched off for the business (issue #764): never "no access", since Staff users cannot fix it. Someone who may
  * change the business settings gets a link to the switch in Business set-up; anyone else is told who can switch it on.
  */
-export function ReportsOff({ canSwitch }: { canSwitch: boolean }) {
+export function ReportsOff({ canSwitch, me }: { canSwitch: boolean; me?: Me & { modules?: string[] } }) {
   const router = useRouter({ warn: false });
   const label = 'Switch them on in Business set-up';
   return (
     <main className="rt ln">
       <h1>Reports</h1>
+      {me && <PerformanceTile me={me} />}
       <p className="alert alert-info" role="status">Reports are switched off for this business.</p>
       {canSwitch ? (
         router ? (
@@ -190,7 +209,7 @@ function ReportsPage() {
       </main>
     );
   }
-  if (off) return <ReportsOff canSwitch={maySwitchReportsOn(me)} />;
+  if (off) return <ReportsOff canSwitch={maySwitchReportsOn(me)} me={me} />;
   if (catalogue.isError || !catalogue.data) {
     return (
       <main className="rt ln">
@@ -209,6 +228,7 @@ function ReportsPage() {
         Branch: the one chosen at the top of the page.
       </p>
       <p role="status" aria-live="polite" className={notice ? 'alert alert-success' : 'sr-only'}>{notice}</p>
+      <PerformanceTile me={me} />
       {entries.filter(isPack).map((p) => (
         <PackCard key={p.key} entry={p} branchIds={branchFilter(branch)} onQueued={refresh} />
       ))}

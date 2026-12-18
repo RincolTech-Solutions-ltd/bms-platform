@@ -228,3 +228,17 @@ A checked answer is kept per business in `retail_naming_answers` for 30 days, so
 no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala time) deletes older ones for every business. To
 make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
 role; nothing else reads them.
+
+## 13. Explain this on How my lending is doing (issue #1256, ADR-194)
+
+The same gate, switch and caps serve Explain this on `/staff/lending/performance`: one call per tap on a period whose figures
+were not explained before, at most 60 calls of purpose `lending_explain` for a business in 24 hours (past it the reason is
+`purpose_daily_limit` and the screen shows the app's own words). Only figures in display form, dates in words, expense account
+names and officers as letters are sent. An answer whose numbers or officers were not sent is not shown (the template is, and
+the server logs `lending explanation refused by its check`, without the text). Accepted answers are kept in the API's memory per
+business and per exact figures, at most 500, and forgotten at a restart; there is nothing to purge.
+
+```sql
+SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, estimated_cost_micro
+  FROM ai_calls WHERE purpose = 'lending_explain' AND created_at > now() - interval '1 day' ORDER BY created_at DESC;
+```

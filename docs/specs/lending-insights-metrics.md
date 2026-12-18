@@ -206,6 +206,27 @@ Off by default (`lending_insights_digest_settings`). When on, at or after the te
 sentences and two portfolio lines (principal outstanding on active loans and PAR 30) for the whole tenant, as plain
 text: to each email recipient (at most five) and to the named Telegram chat. The WhatsApp relay is a later slice.
 
+## How my lending is doing (issue #1256, ADR-194)
+
+The screen `/staff/lending/performance` (`lending.reports.portfolio`) reads these figures; they are not metrics of the
+Insights page and have no metric keys.
+
+| Figure | Definition | Source |
+|---|---|---|
+| Principal out on loan | Sum of principal due less principal paid on the schedule items of active loans | `Positions.live` |
+| Interest expected | Sum of interest due less paid and waived on the schedule items of active loans, due or not | `Positions.live` |
+| Still to collect | Principal out on loan plus interest expected | the two above |
+| PAR30 | Principal out on loan of active loans more than 30 days past due; basis points of principal out, half up | `Positions.live` |
+| Active borrowers | Distinct members of the active loans (a member with loans in two branches counted once together) | `Positions.live` |
+| Collected this month | Repayments and recoveries valued from the first of the month to today, reversed ones excluded | `lending_loan_transactions` |
+| Interest, fees, penalties collected | Allocation rows of repayments by the repayment's value date (`applies_to_txn_id`); fees add `fee_upfront` | `lending_repayment_allocations`, `lending_loan_transactions` |
+| Gross income | Interest, fees and penalties collected | the above |
+| Recovered, written off | `recovery` and `write_off` transactions, reversed ones excluded | `lending_loan_transactions` |
+| Expenses | Debits less credits on expense accounts other than `loan_write_off_expense`, entries whose `source_module` is not `retail`, by the entry's branch | `journal_lines` |
+| Net income | Gross plus recovered less written off and expenses | the above |
+| In arrears now | Overdue principal, interest and fees of active loans today, and their count | `Positions.live` |
+| Disbursed in the period | Disbursements valued in the period, reversed ones excluded, and their loans | `lending_loan_transactions` |
+
 ## Performance
 
 Target: the page renders in under a second on the staging stack with the fabricated seed scaled up 20 times. The

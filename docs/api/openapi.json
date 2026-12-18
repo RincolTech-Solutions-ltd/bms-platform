@@ -7021,6 +7021,169 @@
         },
         "required" : [ "decision" ]
       },
+      "LendingExpenseKind" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LendingExplainRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "description" : "Narrows to these branches, within those the person may see",
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        },
+        "required" : [ "from", "to" ]
+      },
+      "LendingExplanation" : {
+        "properties" : {
+          "compared_from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "compared_to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "kept" : {
+            "description" : "True when the answer was kept from an earlier ask of the same figures",
+            "type" : "boolean"
+          },
+          "reason" : {
+            "description" : "Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer",
+            "type" : "string"
+          },
+          "sentences" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "source" : {
+            "description" : "ai (written by the assistant from the figures) or template (the fixed wording)",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "LendingIncomePeriod" : {
+        "properties" : {
+          "collected_minor" : {
+            "description" : "Repayments and recoveries, principal included: the cash in, not income",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "disbursed_loans" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "disbursed_minor" : {
+            "description" : "Principal lent out in the period: context, not income",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "end" : {
+            "description" : "The last day of the period, clipped to the range asked and to today",
+            "format" : "date",
+            "type" : "string"
+          },
+          "expenses_minor" : {
+            "description" : "Expenses posted for the lending in the period (not the shop's, not write-offs)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "fees_minor" : {
+            "description" : "Fees collected with repayments and upfront fees taken at disbursement",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_minor" : {
+            "description" : "Interest, fees and penalties collected",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "interest_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_minor" : {
+            "description" : "Gross plus recovered, less written off and expenses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "penalties_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "recovered_minor" : {
+            "description" : "Money that came back on loans written off earlier",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "start" : {
+            "description" : "The first day of the period, clipped to the range asked",
+            "format" : "date",
+            "type" : "string"
+          },
+          "written_off_minor" : {
+            "description" : "Loans written off in the period",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "LendingIncomePeriods" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "grain" : {
+            "type" : "string"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LendingIncomePeriod"
+            },
+            "type" : "array"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/LendingIncomePeriod"
+          }
+        }
+      },
       "LendingMomoLine" : {
         "description" : "One payment into the mobile money line, read from the statement",
         "properties" : {
@@ -7191,6 +7354,122 @@
           },
           "reason" : {
             "enum" : [ "not_money_in", "not_completed", "unreadable", "no_date", "future_date", "duplicate" ],
+            "type" : "string"
+          }
+        }
+      },
+      "LendingPortfolioCard" : {
+        "properties" : {
+          "active_borrowers" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "active_loans" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "arrears_loans" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "arrears_minor" : {
+            "description" : "What is overdue on the active loans today",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "collected_this_month_minor" : {
+            "description" : "Repayments and recoveries from the first of this month to today, a reversed one left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "interest_expected_minor" : {
+            "description" : "Interest still to come on the schedules of the active loans, due or not",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "par30_bp" : {
+            "description" : "PAR30 over principal outstanding, in basis points; null with nothing outstanding",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "par30_minor" : {
+            "description" : "Principal outstanding of the loans more than 30 days late",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "principal_outstanding_minor" : {
+            "description" : "Principal still out on loan",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to_collect_minor" : {
+            "description" : "Principal outstanding plus interest expected",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "LendingPortfolioCards" : {
+        "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "branches" : {
+            "description" : "One card per branch, only when there is more than one",
+            "items" : {
+              "$ref" : "#/components/schemas/LendingPortfolioCard"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "together" : {
+            "$ref" : "#/components/schemas/LendingPortfolioCard"
+          },
+          "together_label" : {
+            "description" : "all (the person sees every branch: All branches together) or yours (a person who sees some branches only: Your branch)",
+            "type" : "string"
+          }
+        }
+      },
+      "LendingStatement" : {
+        "properties" : {
+          "arrears_now_loans" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "arrears_now_minor" : {
+            "description" : "What is overdue on the active loans today, whatever the period",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "expense_kinds" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LendingExpenseKind"
+            },
+            "type" : "array"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/LendingIncomePeriod"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
             "type" : "string"
           }
         }
@@ -39140,6 +39419,170 @@
         },
         "summary" : "Confirm or reject a suggested link (FR-MEM-07)",
         "tags" : [ "lending-members" ]
+      }
+    },
+    "/api/v1/lending/performance/cards" : {
+      "get" : {
+        "operationId" : "getLendingPortfolioCards",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LendingPortfolioCards"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The portfolio cards: per branch and all together, principal out, to collect, PAR30, borrowers, collected this month",
+        "tags" : [ "lending-performance" ]
+      }
+    },
+    "/api/v1/lending/performance/explain" : {
+      "post" : {
+        "operationId" : "explainLendingPeriod",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LendingExplainRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LendingExplanation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off",
+        "tags" : [ "lending-performance" ]
+      }
+    },
+    "/api/v1/lending/performance/periods" : {
+      "get" : {
+        "operationId" : "getLendingIncomePeriods",
+        "parameters" : [ {
+          "description" : "year, month, week (from Monday) or day",
+          "in" : "query",
+          "name" : "grain",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The first day; absent: the year of the first thing recorded",
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "description" : "The last day; absent or after today: today",
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LendingIncomePeriods"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One level of the income drill: interest, fees, penalties, write-offs, expenses, gross and net per year, month, week or day",
+        "tags" : [ "lending-performance" ]
+      }
+    },
+    "/api/v1/lending/performance/statement" : {
+      "get" : {
+        "operationId" : "getLendingStatement",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LendingStatement"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The statement of a period: interest, fees, penalties, less write-offs and expenses, net; arrears now and disbursed as context",
+        "tags" : [ "lending-performance" ]
       }
     },
     "/api/v1/lending/renewal-fees/held" : {
