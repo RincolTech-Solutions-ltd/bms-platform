@@ -2847,6 +2847,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/performance/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The portfolio cards: per branch and all together, principal out, to collect, PAR30, borrowers, collected this month */
+        get: operations["getLendingPortfolioCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off */
+        post: operations["explainLendingPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One level of the income drill: interest, fees, penalties, write-offs, expenses, gross and net per year, month, week or day */
+        get: operations["getLendingIncomePeriods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statement of a period: interest, fees, penalties, less write-offs and expenses, net; arrears now and disbursed as context */
+        get: operations["getLendingStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/renewal-fees/held": {
         parameters: {
             query?: never;
@@ -13276,6 +13344,104 @@ export interface components {
             /** @description Required when rejected */
             note?: string;
         };
+        LendingExpenseKind: {
+            /** Format: int64 */
+            amount_minor?: number;
+            name?: string;
+        };
+        LendingExplainRequest: {
+            /** @description Narrows to these branches, within those the person may see */
+            branch_id?: string[];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        LendingExplanation: {
+            /** Format: date */
+            compared_from?: string;
+            /** Format: date */
+            compared_to?: string;
+            /** Format: date */
+            from?: string;
+            /** @description True when the answer was kept from an earlier ask of the same figures */
+            kept?: boolean;
+            /** @description Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer */
+            reason?: string;
+            sentences?: string[];
+            /** @description ai (written by the assistant from the figures) or template (the fixed wording) */
+            source?: string;
+            /** Format: date */
+            to?: string;
+        };
+        LendingIncomePeriod: {
+            /**
+             * Format: int64
+             * @description Repayments and recoveries, principal included: the cash in, not income
+             */
+            collected_minor?: number;
+            /** Format: int64 */
+            disbursed_loans?: number;
+            /**
+             * Format: int64
+             * @description Principal lent out in the period: context, not income
+             */
+            disbursed_minor?: number;
+            /**
+             * Format: date
+             * @description The last day of the period, clipped to the range asked and to today
+             */
+            end?: string;
+            /**
+             * Format: int64
+             * @description Expenses posted for the lending in the period (not the shop's, not write-offs)
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Fees collected with repayments and upfront fees taken at disbursement
+             */
+            fees_minor?: number;
+            /**
+             * Format: int64
+             * @description Interest, fees and penalties collected
+             */
+            gross_minor?: number;
+            /** Format: int64 */
+            interest_minor?: number;
+            /**
+             * Format: int64
+             * @description Gross plus recovered, less written off and expenses
+             */
+            net_minor?: number;
+            /** Format: int64 */
+            penalties_minor?: number;
+            /**
+             * Format: int64
+             * @description Money that came back on loans written off earlier
+             */
+            recovered_minor?: number;
+            /**
+             * Format: date
+             * @description The first day of the period, clipped to the range asked
+             */
+            start?: string;
+            /**
+             * Format: int64
+             * @description Loans written off in the period
+             */
+            written_off_minor?: number;
+        };
+        LendingIncomePeriods: {
+            currency?: string;
+            /** Format: date */
+            from?: string;
+            grain?: string;
+            rows?: components["schemas"]["LendingIncomePeriod"][];
+            /** Format: date */
+            to?: string;
+            total?: components["schemas"]["LendingIncomePeriod"];
+        };
         /** @description One payment into the mobile money line, read from the statement */
         LendingMomoLine: {
             /** Format: int64 */
@@ -13365,6 +13531,79 @@ export interface components {
             line?: number;
             /** @enum {string} */
             reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
+        };
+        /** @description Every branch the person may see, together */
+        LendingPortfolioCard: {
+            /** Format: int64 */
+            active_borrowers?: number;
+            /** Format: int64 */
+            active_loans?: number;
+            /** Format: int64 */
+            arrears_loans?: number;
+            /**
+             * Format: int64
+             * @description What is overdue on the active loans today
+             */
+            arrears_minor?: number;
+            /** Format: uuid */
+            branch_id?: string;
+            /**
+             * Format: int64
+             * @description Repayments and recoveries from the first of this month to today, a reversed one left out
+             */
+            collected_this_month_minor?: number;
+            /**
+             * Format: int64
+             * @description Interest still to come on the schedules of the active loans, due or not
+             */
+            interest_expected_minor?: number;
+            name?: string;
+            /**
+             * Format: int64
+             * @description PAR30 over principal outstanding, in basis points; null with nothing outstanding
+             */
+            par30_bp?: number;
+            /**
+             * Format: int64
+             * @description Principal outstanding of the loans more than 30 days late
+             */
+            par30_minor?: number;
+            /**
+             * Format: int64
+             * @description Principal still out on loan
+             */
+            principal_outstanding_minor?: number;
+            /**
+             * Format: int64
+             * @description Principal outstanding plus interest expected
+             */
+            to_collect_minor?: number;
+        };
+        LendingPortfolioCards: {
+            /** Format: date */
+            as_of?: string;
+            /** @description One card per branch, only when there is more than one */
+            branches?: components["schemas"]["LendingPortfolioCard"][];
+            currency?: string;
+            together?: components["schemas"]["LendingPortfolioCard"];
+            /** @description all (the person sees every branch: All branches together) or yours (a person who sees some branches only: Your branch) */
+            together_label?: string;
+        };
+        LendingStatement: {
+            /** Format: int64 */
+            arrears_now_loans?: number;
+            /**
+             * Format: int64
+             * @description What is overdue on the active loans today, whatever the period
+             */
+            arrears_now_minor?: number;
+            currency?: string;
+            expense_kinds?: components["schemas"]["LendingExpenseKind"][];
+            figures?: components["schemas"]["LendingIncomePeriod"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
         };
         LiftMemberSmsOptOutRequest: {
             /** @description Why it is lifted, 3 to 200 characters, kept in the audit row. Not for names or numbers */
@@ -31009,6 +31248,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NextOfKin"];
+                };
+            };
+        };
+    };
+    getLendingPortfolioCards: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPortfolioCards"];
+                };
+            };
+        };
+    };
+    explainLendingPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LendingExplainRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingExplanation"];
+                };
+            };
+        };
+    };
+    getLendingIncomePeriods: {
+        parameters: {
+            query: {
+                /** @description year, month, week (from Monday) or day */
+                grain: string;
+                /** @description The first day; absent: the year of the first thing recorded */
+                from?: string;
+                /** @description The last day; absent or after today: today */
+                to?: string;
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingIncomePeriods"];
+                };
+            };
+        };
+    };
+    getLendingStatement: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingStatement"];
                 };
             };
         };

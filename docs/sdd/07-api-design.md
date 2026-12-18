@@ -1855,6 +1855,19 @@ The weekly job `lending.loan-watch-weekly-note` is not a route: every 30 minutes
 time) it makes, for each active lending business with the AI assistant on and no note for the week, the note of FR-INS-11
 (`lending_watch_notes`, V180).
 
+### 7.11.22b Lending: how my lending is doing (`/lending/performance`, issue #1256, ADR-199)
+
+Read-only, for the owner and the readers of the loan book reports (`lending.reports.portfolio`, narrowed to that permission's
+branches; `branch_id`, repeatable, narrows further). Dates are business dates; a `to` after today is today. Money is integer
+minor units in the business's currency. `Cache-Control: no-store`. No new permission and no migration.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/lending/performance/cards` | `lending.reports.portfolio` | `LendingPortfolioCards` `{as_of, currency, branches, together, together_label}`: a `LendingPortfolioCard` per branch (only with two or more) and together, from the live positions (ADR-030): `principal_outstanding_minor`, `interest_expected_minor`, `to_collect_minor`, `par30_minor`, `par30_bp` (null with nothing outstanding), `active_loans`, `active_borrowers`, `collected_this_month_minor`, `arrears_minor`, `arrears_loans`. `together_label` is `all` for a person who sees every branch, else `yours` (FR-INS-12) |
+| GET | `/lending/performance/periods` | `lending.reports.portfolio` | `grain` (`year`, `month`, `week` from Monday, `day`; 422 `invalid_grain`), `from` (absent: the year of the first thing recorded), `to`. `LendingIncomePeriods` `{grain, from, to, currency, rows, total}`, every period of the range clipped to it, zeros where nothing happened (422 `range_too_long` over 400 periods, `invalid_range`). A `LendingIncomePeriod`: `start`, `end`, `interest_minor`, `fees_minor` (with upfront fees), `penalties_minor`, `gross_minor`, `recovered_minor`, `written_off_minor`, `expenses_minor`, `net_minor`, `collected_minor`, `disbursed_minor`, `disbursed_loans` (FR-INS-13) |
+| GET | `/lending/performance/statement` | `lending.reports.portfolio` | `from`, `to`. `LendingStatement` `{from, to, currency, figures, expense_kinds: [{name, amount_minor}], arrears_now_minor, arrears_now_loans}` (FR-INS-14) |
+| POST | `/lending/performance/explain` | `lending.reports.portfolio` | In `lending.advisor`. `LendingExplainRequest` `{from, to, branch_id?}`; no `Idempotency-Key` (it moves no money). `LendingExplanation` `{from, to, compared_from, compared_to, sentences (3 to 5), source: ai or template, reason (off, daily_cap, refused, unavailable; null for an answer), kept}`. Through `AiGateway` with purpose `lending_explain` (at most 60 calls a day besides the caps); the fixed template when the assistant is off or an answer does not pass (FR-INS-15, FR-AIA-13) |
+
 ### 7.11.24 Lending: AI assistant (`/lending/advisor`, ADR-037, off by default)
 
 Built in #220 (the gateway, the call log and the settings group), #223 (the facts, the aliases, the structured validator and

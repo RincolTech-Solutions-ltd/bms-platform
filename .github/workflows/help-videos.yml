@@ -43,7 +43,9 @@ jobs:
     # The weekly run is on a GitHub-hosted runner (free while the repository is public): no one starts it, so it must neither fail
     # nor wait in the queue every Monday when the self-hosted machine is off or has no ffmpeg (issue #1105).
     runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    timeout-minutes: 45
+    # Every video is recorded one after another, about a minute and a half each: 31 videos ran past the old 45 minutes on #1267, so
+    # the limit leaves room for the whole set and some more (docs/runbooks/help-videos.md).
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: frontend
