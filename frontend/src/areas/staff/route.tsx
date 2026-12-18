@@ -34,7 +34,7 @@ import { canSeeProfit, showRetail } from './retail/permissions';
 import { LAYOUT_HOME, currentLayout, layoutOfPath, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
-import { AskButton, HowDoILink } from './help/how-do-i';
+import { AskButton, HowDoILink, ScreenAsk } from './help/how-do-i';
 import { TwoStepNotices } from './two-step/notices';
 import { OwnTwoStep } from './two-step/own';
 import { mustSetUp } from './two-step/state';
@@ -365,6 +365,7 @@ function StaffLayout() {
               <div className="crumb-row">
                 <StaffBreadcrumbs besideArrow={!isHome(pathname, LAYOUT_HOME[currentLayout(profile)])} />
                 {!mustSetUp(profile) && <HowDoILink pathname={pathname} me={profile} />}
+                {!mustSetUp(profile) && <ScreenAsk pathname={pathname} me={profile} />}
               </div>
               {!mustSetUp(profile) && !guarded && <ShopHere me={profile} branch={branch} onChoose={choose} />}
               {mustSetUp(profile) ? (

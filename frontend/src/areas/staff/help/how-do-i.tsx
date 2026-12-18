@@ -5,6 +5,8 @@ import { icons } from '../../../components/icons';
 import { articleForScreen } from '../../../help/corpus';
 import { HELP_FEATURE } from '../menu';
 import { useAskEnabled } from './ask';
+import { useSells } from '../retail/nav';
+import { featuresFor } from '../feature-search-state';
 
 // The small How do I? link of a screen (issue #598): drawn by the staff layout under the breadcrumbs when an article this person
 // may read names the page among its screens, and opening that article. Nothing shows on a page with no article.
@@ -43,3 +45,40 @@ export function AskButton() {
     </Link>
   );
 }
+
+/**
+ * The name feature search gives the screen at this address (Sell, My stock, Margins), when the person may open it; null for a
+ * page that is not a screen of its own (a record, a form inside a screen) or one they may not open.
+ */
+export function screenNameOf(pathname: string, me: Me, sells: boolean): string | null {
+  const path = pathname.replace(/\/$/, '') || '/staff';
+  return featuresFor(me, { sells, ask: true }).find((f) => f.to === path && !f.search)?.label ?? null;
+}
+
+/**
+ * The ? of a staff screen's header (issue #1242, ADR-189, FR-HLP-26): while Ask BMS is on, a small question mark beside the How
+ * do I? link opens Ask with "How do I use <screen>?" in the box and the screen sent with the question, so the answer is about
+ * that screen (its article first, else the screen itself). 48px, quiet, no glow; named "Ask about <screen>". Not drawn on the
+ * help page itself, nor on a page that is not a screen of feature search.
+ */
+export function ScreenAsk({ pathname, me }: { pathname: string; me: Me }) {
+  const ask = useAskEnabled();
+  const sells = useSells(me);
+  if (!ask || pathname.startsWith('/staff/help')) return null;
+  const name = screenNameOf(pathname, me, sells);
+  if (!name) return null;
+  const path = pathname.replace(/\/$/, '') || '/staff';
+  return (
+    <Link
+      to="/staff/help"
+      search={{ about: name, screen: path } as never}
+      hash="ask"
+      className="btn btn-ghost btn-icon screen-ask"
+      aria-label={`Ask about ${name}`}
+      data-testid="screen-ask"
+    >
+      <span aria-hidden="true">?</span>
+    </Link>
+  );
+}
+
