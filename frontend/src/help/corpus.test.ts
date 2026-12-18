@@ -55,7 +55,9 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
   // Business evaluation's cards (issue #1248) come with their how-to video first.
-  'how-much-is-my-stock-worth'];
+  'how-much-is-my-stock-worth',
+  // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
+  'see-my-profit-by-year-month-and-day'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

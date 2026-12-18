@@ -751,6 +751,26 @@ and no permission.
   wrong format; names and phones by branch and both files refused after the name permission is lost; an officer's pack of their own loans;
   a past period end from the snapshot and refused without it; both files deleted after 30 days; the ready email.
 
+## 14.11 Retail: the profit drill of Business evaluation (issue #1255, ADR-194)
+
+Not a report run of the catalogue: a read of the Business evaluation page (`GET /retail/reports/business-evaluation/profit`,
+`retail.profit.read`, chapter 7 section 7.11.20, FR-RET-133). It groups the profit made so far by year, month, ISO week or day on
+the business's own dates, with no day limit, and answers the statement of the range:
+
+| Line | Source | Day it counts |
+|---|---|---|
+| Sales | completed sale lines less customer returns (`SalesAnalysisRepository.NET_LINES`, as the cards and the sales analysis) | the sale's date, a return's own date; a credit sale when sold |
+| Cost of goods | the cost snapshots of those lines, less the cost of goods back on the shelf | the same |
+| Gross profit | Sales less Cost of goods | |
+| Own use and damage | `retail_usage_reports.cost_total_minor`, an undone report left out | the day it happened |
+| Bad debts | `retail_sale_writeoffs.unpaid_minor - fee_minor` | the day written off |
+| Expenses | `retail_expenses.amount_minor`, a voided one left out (withdrawals, banking and advances are not expenses) | the day it is for |
+| Net profit | Gross profit less the three lines above | |
+| Customers still owe | the range's completed credit sales, total less paid now; said apart, never taken off | |
+
+The net profit is a management figure: stock-take differences and landed costs, which the daily profit report (FR-RET-10) and the
+books hold, are not in it, and a business counting credit when paid (ADR-043) still sees credit counted when sold here.
+
 ## 14.8 Test datasets
 
 Each report has a fabricated dataset (a handful of loans, repayments and journals) with a

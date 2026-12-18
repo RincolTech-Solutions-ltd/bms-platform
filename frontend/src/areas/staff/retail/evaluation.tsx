@@ -10,6 +10,8 @@ import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
 import { LeakageCard } from './leakage-card';
+import { useAddressText } from '../../../app/back';
+import { ProfitDrill, isBasis, type Basis } from './profit-drill';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-193). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
@@ -18,6 +20,8 @@ import { LeakageCard } from './leakage-card';
 // read only when it is opened, and each category opens on its own, so the first screen is short and fast on a phone. Someone who
 // may see every branch always sees every shop and All shops together, whatever branch the header shows; a person kept to their
 // branches sees only theirs, and the together card says Your shop, so it never reads as the whole business. retail.profit.read.
+// Issue #1255 (ADR-194): under the cards, the profit drill (profit-drill.tsx), by year, month, week and day, gross or net, with
+// its statement; each card's See it by year, month and day opens it on that card's shop (`?shop=`), the together card on all.
 
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n} per category` }));
 
@@ -32,7 +36,7 @@ type Figures = {
 const profitWords = (minor: number) => `${money(minor)}${minor < 0 ? ' (loss)' : ''}`;
 
 /** One card: Made so far first and largest, then If you sell today's stock (issue #1248). */
-export function PlaceCard({ title, sub, figures, period }: { title: ReactNode; sub?: string; figures: Figures; period: string }) {
+export function PlaceCard({ title, sub, figures, period, onDrill }: { title: ReactNode; sub?: string; figures: Figures; period: string; onDrill?: () => void }) {
   const id = useId();
   const stock = figures.stock ?? {};
   const over = percentOrNone(stock.over_cost_bp);
@@ -48,6 +52,7 @@ export function PlaceCard({ title, sub, figures, period }: { title: ReactNode; s
           <div className="ev-row"><dt>Today</dt><dd className="num">{profitWords(figures.today?.profit_minor ?? 0)}</dd></div>
           <div className="ev-row"><dt>A day, last 30 days</dt><dd className="num">{profitWords(figures.run_rate?.avg_daily_profit_minor ?? 0)}</dd></div>
         </dl>
+        {onDrill && <button type="button" className="btn ev-drill" onClick={onDrill}>See it by year, month and day</button>}
       </div>
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
@@ -69,17 +74,17 @@ export function PlaceCard({ title, sub, figures, period }: { title: ReactNode; s
  * The cards (issue #1248): every shop, then the shops together. A person kept to one shop gets one card, Your shop, with the
  * shop's name under it; kept to several, Your shops together closes the list.
  */
-export function EvaluationCards({ data, nameOf, scoped }: { data: Evaluation; nameOf: (id: string | undefined) => string; scoped: boolean }) {
+export function EvaluationCards({ data, nameOf, scoped, onDrill }: { data: Evaluation; nameOf: (id: string | undefined) => string; scoped: boolean; /** Opens the profit drill on a shop, or on all of them with ''. */ onDrill?: (shop: string) => void }) {
   const branches = data.branches ?? [];
   const period = showRange(data.from ?? '', data.to ?? '');
   if (branches.length === 0) return <Empty>No stock and no sales to evaluate.</Empty>;
   if (scoped && branches.length === 1) {
-    return <div className="ev-cards"><PlaceCard title="Your shop" sub={nameOf(branches[0]?.branch_id)} figures={data.total ?? {}} period={period} /></div>;
+    return <div className="ev-cards"><PlaceCard title="Your shop" sub={nameOf(branches[0]?.branch_id)} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} /></div>;
   }
   return (
     <div className="ev-cards">
-      {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} />)}
-      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} />
+      {branches.map((b) => <PlaceCard key={b.branch_id} title={<ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>} figures={b} period={period} onDrill={onDrill && (() => onDrill(b.branch_id ?? ''))} />)}
+      <PlaceCard title={scoped ? 'Your shops together' : 'All shops together'} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} />
     </div>
   );
 }
@@ -195,16 +200,28 @@ export function EvaluationPage() {
     queryFn: () => retailAnalytics.evaluation({ from: range.from, to: range.to, top: 1, detail: false }),
   });
   const branches = summary.data?.branches ?? [];
+  // The profit drill's shop and Gross | Net, in the address (ADR-159): Back undoes each, a reload keeps them.
+  const [shop, setShop] = useAddressText<string>('shop', '');
+  const [basis, setBasis] = useAddressText<Basis>('profit', 'net', isBasis);
+  const together = scoped ? (branches.length === 1 ? 'Your shop' : 'Your shops together') : 'All shops together';
+  const drillShop = shop !== '' && branches.some((b) => b.branch_id === shop) ? shop : undefined;
+  const openDrill = (next: string) => {
+    setShop(next);
+    document.getElementById('profit-drill')?.scrollIntoView?.({ block: 'start' });
+  };
   return (
     <Gate screen="evaluation" title="Business evaluation" wide>
       <PeriodPicker from={range.from} to={range.to} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
         {summary.isPending && <SkeletonList label="Loading business evaluation" />}
         <Problem error={summary.error} />
-        {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} />}
+        {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} onDrill={openDrill} />}
       </div>
       {/* The leakage analyzer's place (#1152); nothing until it is built. */}
       <LeakageCard />
+      {!(summary.data && branches.length === 0) && (
+        <ProfitDrill shop={drillShop} shopName={drillShop ? nameOf(drillShop) : together} basis={basis} onBasis={setBasis} />
+      )}
       {/* Drawn while the cards load too, so the page tour finds Rows to show; left out only when there is nothing to open. */}
       {!(summary.data && branches.length === 0) && (
         <section className="an-section" aria-labelledby="ev-detail-heading">
