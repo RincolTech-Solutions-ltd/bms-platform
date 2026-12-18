@@ -223,6 +223,10 @@ class DataExportReadyIT extends ReportsItSupport {
     void frRpt12_aChangeInTheBusinessOrMakeAFreshOneBuildsANewFile() throws Exception {
         Shop s = shop();
         String first = exportReady(s);
+        // The test clock is pinned, so without a step both files would finish at the same instant and the card's last
+        // file (newest finished_at, then id) would be either one, by the order of two random ids (issue #1283). Time
+        // passes between two builds, as it does in a real business; the business day stays the same.
+        clock.set(TestReports.START.plus(Duration.ofMinutes(1)));
 
         // A change of the business's data, made through its own route (audited like every write).
         s.api().product("DXR-02", 700, 1200);
@@ -232,8 +236,11 @@ class DataExportReadyIT extends ReportsItSupport {
         assertThat(changed.getStatusCode().value()).as("%s", changed.getBody()).isEqualTo(202);
         assertThat(changed.getBody().get("id").asString()).isNotEqualTo(first);
         drain();
-        assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
-                .isTrue();
+        JsonNode rebuilt = card(s.t(), s.owner());
+        assertThat(rebuilt.get("last_file").get("id").asString())
+                .as("the card's last file is the new build")
+                .isEqualTo(changed.getBody().get("id").asString());
+        assertThat(rebuilt.get("last_file_up_to_date").asBoolean()).isTrue();
 
         // Make a fresh one: a new build although nothing changed.
         ResponseEntity<JsonNode> fresh = ask(s.t(), s.owner(), true);
