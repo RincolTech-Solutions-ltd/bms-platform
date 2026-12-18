@@ -13473,6 +13473,7 @@ export interface components {
             /** @enum {string} */
             reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
         };
+        /** @description Every branch the person may see, together */
         LendingPortfolioCard: {
             /** Format: int64 */
             active_borrowers?: number;
