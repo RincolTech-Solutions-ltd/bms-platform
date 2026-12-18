@@ -361,7 +361,7 @@ class ExplainLendingService {
                 return null;
             }
             String lower = s.toLowerCase(Locale.ROOT);
-            if (lower.contains("http") || lower.contains("www.") || s.contains("–") || s.contains("—")) {
+            if (lower.contains("http") || lower.contains("www.") || s.contains("\u2013") || s.contains("\u2014")) {
                 return null;
             }
             for (String number : numbers(s)) {

@@ -7037,6 +7037,7 @@
           "branch_id" : {
             "description" : "Narrows to these branches, within those the person may see",
             "items" : {
+              "description" : "Narrows to these branches, within those the person may see",
               "format" : "uuid",
               "type" : "string"
             },
@@ -7359,6 +7360,7 @@
         }
       },
       "LendingPortfolioCard" : {
+        "description" : "Every branch the person may see, together",
         "properties" : {
           "active_borrowers" : {
             "format" : "int64",

@@ -94,7 +94,7 @@ class ExplainLendingServiceTest {
         assertThat(t.get(1))
                 .isEqualTo("After UGX 200,000 written off and UGX 150,000 of expenses, net income is UGX 1,250,000.");
         assertThat(t.get(2)).contains("up from UGX 700,000");
-        assertThat(String.join(" ", t)).doesNotContain("–").doesNotContain("—");
+        assertThat(String.join(" ", t)).doesNotContain("\u2013").doesNotContain("\u2014");
         // Every number of the template is one of the figures, so the template passes the answer's own check.
         assertThat(SERVICE.read(
                         "{\"sentences\": " + JsonMapper.builder().build().writeValueAsString(t) + "}",
