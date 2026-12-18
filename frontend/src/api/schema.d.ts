@@ -3122,6 +3122,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and risky patterns, ranked by the money at risk */
+        get: operations["getLoanWatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -14139,6 +14156,41 @@ export interface components {
         };
         LoanTransactionList: {
             items?: components["schemas"]["LoanTransaction"][];
+        };
+        LoanWatch: {
+            /** Format: date */
+            as_of?: string;
+            currency?: string;
+            findings?: components["schemas"]["LoanWatchFinding"][];
+            /** Format: int32 */
+            more?: number;
+            note?: components["schemas"]["LoanWatchNote"];
+        };
+        LoanWatchFinding: {
+            /** Format: int64 */
+            at_risk_minor?: number;
+            check?: string;
+            /** Format: int32 */
+            count?: number;
+            kind?: string;
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            sentence?: string;
+            severity?: string;
+        };
+        LoanWatchLine: {
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            text?: string;
+        };
+        LoanWatchNote: {
+            lines?: components["schemas"]["LoanWatchLine"][];
+            /** Format: date */
+            week_of?: string;
+            /** Format: date-time */
+            written_at?: string;
         };
         Me: {
             all_branches?: boolean;
@@ -31359,6 +31411,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavingsMovementsReport"];
+                };
+            };
+        };
+    };
+    getLoanWatch: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanWatch"];
                 };
             };
         };

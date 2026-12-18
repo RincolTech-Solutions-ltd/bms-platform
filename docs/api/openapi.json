@@ -8886,6 +8886,93 @@
           }
         }
       },
+      "LoanWatch" : {
+        "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "findings" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanWatchFinding"
+            },
+            "type" : "array"
+          },
+          "more" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "note" : {
+            "$ref" : "#/components/schemas/LoanWatchNote"
+          }
+        }
+      },
+      "LoanWatchFinding" : {
+        "properties" : {
+          "at_risk_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "check" : {
+            "type" : "string"
+          },
+          "count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "link_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "link_kind" : {
+            "type" : "string"
+          },
+          "sentence" : {
+            "type" : "string"
+          },
+          "severity" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanWatchLine" : {
+        "properties" : {
+          "link_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "link_kind" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanWatchNote" : {
+        "properties" : {
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanWatchLine"
+            },
+            "type" : "array"
+          },
+          "week_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "written_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
       "Me" : {
         "properties" : {
           "all_branches" : {
@@ -39913,6 +40000,37 @@
         },
         "summary" : "Savings movements by value date (this month by default): opening, deposits, withdrawals, interest, fees, reversals, closing",
         "tags" : [ "lending-savings" ]
+      }
+    },
+    "/api/v1/lending/watch" : {
+      "get" : {
+        "operationId" : "getLoanWatch",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanWatch"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and risky patterns, ranked by the money at risk",
+        "tags" : [ "lending-watch" ]
       }
     },
     "/api/v1/me" : {

@@ -1842,6 +1842,18 @@ in `docs/specs/lending-insights-metrics.md`.
 | GET | `/lending/insights/digest/preview` | `core.settings.manage` | `{as_of, subject, text}`: the text the digest would send now |
 | POST | `/lending/momo-match` | `lending.loans.read` | **Built (#1147, ADR-175, FR-SAV-08).** A read of the insights read model, no `Idempotency-Key`, `Cache-Control: no-store`. `{branch_id?, text}` (at most 500,000 characters: the MTN MoMo or Airtel Money CSV export as text or the SMS lines). `{currency, format (csv, sms), from?, to?, matched, wrong_method, unmatched, lines: [{line, provider?, transaction_id?, amount_minor, paid_at, sender_name?, sender_phone? (last four digits), status (matched, wrong_method, unmatched), record?: {kind (loan_repayment, savings_deposit), id, parent_id (the loan or the savings account), ref, payment_method_key, amount_minor, value_date, member_no, member_name}, reasons, possible_duplicate}], not_on_statement: [record], skipped: [{line, reason}]}`, the statement read by the same rules as `/retail/momo-match`. Repayments from the branches of `lending.loans.read`, deposits from those of `lending.savings.read` (none without it); a record one day either side, the exact amount, the same network when both say. 404 for a `branch_id` outside the scope; 422 `statement_empty`, `statement_too_large`, `statement_too_long` (more than 62 days) |
 
+### 7.11.22a Lending: Loans to watch (`/lending/watch`, ADR-193, issue #1154)
+
+Read-only, `Cache-Control: no-store`. The checks of FR-INS-10 over the caller's branches of `lending.reports.portfolio`.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/lending/watch` | `lending.reports.portfolio` | `branch_id` (repeatable, narrowed to the caller's scope). `{as_of, currency, findings: [{kind, check, severity, sentence, at_risk_minor, count, link_kind, link_id}], more, note}`: the first ten findings by money at risk, one per loan or member, `more` the rest; `kind` one of `first_miss`, `paying_later`, `ending_with_balance`, `vintage_arrears`, `officer_facts`, `receipts_reversed`, `back_dated_receipts`, `repeat_reschedules`, `several_loans`, `above_limit`, `no_guarantor`; `check` the family (`slipping`, `trend`, `officer`, `cash`, `risk`); `severity` `high`, `medium` or `low`; `link_kind` `loan`, `member` or `insights` with `link_id` the loan or member. `note` is the week's AI write-up `{week_of, written_at, lines: [{text, link_kind, link_id}]}` with today's names, only without `branch_id` for a caller whose scope is every branch, else null (FR-INS-11) |
+
+The weekly job `lending.loan-watch-weekly-note` is not a route: every 30 minutes (nothing on a Monday before 07:00 Kampala
+time) it makes, for each active lending business with the AI assistant on and no note for the week, the note of FR-INS-11
+(`lending_watch_notes`, V180).
+
 ### 7.11.24 Lending: AI assistant (`/lending/advisor`, ADR-037, off by default)
 
 Built in #220 (the gateway, the call log and the settings group), #223 (the facts, the aliases, the structured validator and
