@@ -497,7 +497,8 @@ class DataExportIT extends LendingBookSupport {
                 PERM);
         assertThat(link.getStatusCode().value()).as("%s", link.getBody()).isEqualTo(200);
         XlsxReader x = workbook(s.t(), user, run);
-        assertThat(x.sheet("Sales").text("C2")).isEqualTo("S-0001");
+        Sheet sales = x.sheet("Sales");
+        assertThat(sales.text(col(sales, "Sale no") + "2")).isEqualTo("S-0001");
         // Only the data export's own file gets a signed address: a member's upload or another report's file stays
         // refused.
         for (String[] doc :

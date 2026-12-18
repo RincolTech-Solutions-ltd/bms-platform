@@ -100,13 +100,13 @@ class RetailDataExport implements DataExportSection {
                    l.line_no, p.code, p.description, c.name AS category,
                    coalesce(round(x.qty / coalesce(l.unit_factor, 1), 3), l.unit_qty_total, l.qty_total) AS qty,
                    coalesce(l.unit_cost_minor, l.cost_minor) AS cost, l.sell_minor,
-                   CASE WHEN x.qty IS NULL OR l.qty_total = 0 THEN l.line_total_minor
+                   (CASE WHEN x.qty IS NULL OR l.qty_total = 0 THEN l.line_total_minor
                         ELSE floor(l.line_total_minor * x.qty / NULLIF(l.qty_total, 0))::bigint
                              + CASE WHEN row_number() OVER (PARTITION BY l.id ORDER BY b.code, b.id) = 1
                                     THEN l.line_total_minor
                                          - sum(floor(l.line_total_minor * x.qty / NULLIF(l.qty_total, 0))::bigint)
                                                OVER (PARTITION BY l.id)
-                                    ELSE 0 END END AS amount,
+                                    ELSE 0 END END)::bigint AS amount,
                    v.voided_on, v.reason AS void_reason, coalesce(u.full_name, r.source_user) AS recorded_by
               FROM retail_purchase_lines l
               JOIN retail_purchases pu ON pu.tenant_id = l.tenant_id AND pu.id = l.purchase_id
@@ -1344,7 +1344,7 @@ class RetailDataExport implements DataExportSection {
         each(
                 "SELECT y.*, sum(CASE WHEN y.voided_at IS NULL THEN y.signed ELSE 0 END)"
                         + " OVER (PARTITION BY y.branch_code, y.branch_id ORDER BY y.d, y.at, y.entry, y.id"
-                        + " ROWS UNBOUNDED PRECEDING) AS balance"
+                        + " ROWS UNBOUNDED PRECEDING)::bigint AS balance"
                         + " FROM (SELECT x.id, x.d, x.at, x.historical, x.branch_id, b.code AS branch_code,"
                         + " b.name AS branch, x.entry, x.category, x.item, x.detail, x.party, x.paid_from,"
                         + " x.amount_minor, x.voided_at, x.void_reason,"
