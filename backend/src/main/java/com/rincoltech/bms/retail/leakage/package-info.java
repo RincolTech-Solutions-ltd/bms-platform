@@ -13,16 +13,16 @@
  * {@code retail.profit.read} only.
  */
 @ApplicationModule(
-    id = "retail.leakage",
-    displayName = "Retail: Where money is leaking",
-    allowedDependencies = {
-      "kernel",
-      "core.ai",
-      "core.jobs",
-      "core.notifications",
-      "core.tenancy",
-      "retail.catalogue"
-    })
+        id = "retail.leakage",
+        displayName = "Retail: Where money is leaking",
+        allowedDependencies = {
+            "kernel",
+            "core.ai",
+            "core.jobs",
+            "core.notifications",
+            "core.tenancy",
+            "retail.catalogue"
+        })
 package com.rincoltech.bms.retail.leakage;
 
 import org.springframework.modulith.ApplicationModule;

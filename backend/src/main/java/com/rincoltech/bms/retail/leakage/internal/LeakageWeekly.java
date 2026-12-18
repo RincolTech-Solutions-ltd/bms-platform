@@ -35,111 +35,112 @@ import org.springframework.stereotype.Component;
 @Component
 class LeakageWeekly {
 
-  static final String TEMPLATE = "retail.leakage_weekly";
-  static final String ADMINS = "core.settings.manage";
+    static final String TEMPLATE = "retail.leakage_weekly";
+    static final String ADMINS = "core.settings.manage";
 
-  private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
 
-  private final LeakageService service;
-  private final LeakageRepository repo;
-  private final ApplicationEventPublisher events;
-  private final Outbox outbox;
-  private final CurrentTenant tenant;
-  private final BusinessClock clock;
+    private final LeakageService service;
+    private final LeakageRepository repo;
+    private final ApplicationEventPublisher events;
+    private final Outbox outbox;
+    private final CurrentTenant tenant;
+    private final BusinessClock clock;
 
-  LeakageWeekly(
-      LeakageService service,
-      LeakageRepository repo,
-      ApplicationEventPublisher events,
-      Outbox outbox,
-      CurrentTenant tenant,
-      BusinessClock clock) {
-    this.service = service;
-    this.repo = repo;
-    this.events = events;
-    this.outbox = outbox;
-    this.tenant = tenant;
-    this.clock = clock;
-  }
-
-  /** The note of the bound business, in the caller's transaction; returns the number of findings. */
-  int send() {
-    LeakageService.Computed computed = service.forBusiness();
-    List<Draft> drafts = computed.drafts();
-    if (drafts.isEmpty()) {
-      return 0;
+    LeakageWeekly(
+            LeakageService service,
+            LeakageRepository repo,
+            ApplicationEventPublisher events,
+            Outbox outbox,
+            CurrentTenant tenant,
+            BusinessClock clock) {
+        this.service = service;
+        this.repo = repo;
+        this.events = events;
+        this.outbox = outbox;
+        this.tenant = tenant;
+        this.clock = clock;
     }
-    LocalDate today = clock.today(tenant.profile().timezone());
-    String week =
-        today.get(IsoFields.WEEK_BASED_YEAR) + "-W" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
-    UUID owner = repo.owner();
-    PushNotice.Audience audience = owner != null
-        ? new PushNotice.Users(Set.of(owner))
-        : new PushNotice.Holders(ADMINS, null, null, Set.of(LeakageService.PROFIT_READ));
-    events.publishEvent(new PushNotice(
-        TEMPLATE,
-        week,
-        audience,
-        Map.of("count_words", countWords(drafts.size()), "path", "/staff/retail/evaluation")));
-    List<String> phones = repo.eveningPhones();
-    if (!phones.isEmpty()) {
-      String text = text(drafts, computed.shops(), today);
-      String base = "retail.leakage:" + tenant.profile().id() + ":" + week + ":";
-      for (String phone : phones) {
-        outbox.enqueue(new Outbox.Message(
-            Outbox.WHATSAPP,
-            phone,
-            TEMPLATE,
-            Map.of("text", text),
-            base + phone.replaceAll("\\D", ""),
-            null,
-            clock.now().plus(Duration.ofHours(36))));
-      }
+
+    /** The note of the bound business, in the caller's transaction; returns the number of findings. */
+    int send() {
+        LeakageService.Computed computed = service.forBusiness();
+        List<Draft> drafts = computed.drafts();
+        if (drafts.isEmpty()) {
+            return 0;
+        }
+        LocalDate today = clock.today(tenant.profile().timezone());
+        String week = today.get(IsoFields.WEEK_BASED_YEAR) + "-W" + today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR);
+        UUID owner = repo.owner();
+        PushNotice.Audience audience = owner != null
+                ? new PushNotice.Users(Set.of(owner))
+                : new PushNotice.Holders(ADMINS, null, null, Set.of(LeakageService.PROFIT_READ));
+        events.publishEvent(new PushNotice(
+                TEMPLATE,
+                week,
+                audience,
+                Map.of("count_words", countWords(drafts.size()), "path", "/staff/retail/evaluation")));
+        List<String> phones = repo.eveningPhones();
+        if (!phones.isEmpty()) {
+            String text = text(drafts, computed.shops(), today);
+            String base = "retail.leakage:" + tenant.profile().id() + ":" + week + ":";
+            for (String phone : phones) {
+                outbox.enqueue(new Outbox.Message(
+                        Outbox.WHATSAPP,
+                        phone,
+                        TEMPLATE,
+                        Map.of("text", text),
+                        base + phone.replaceAll("\\D", ""),
+                        null,
+                        clock.now().plus(Duration.ofHours(36))));
+            }
+        }
+        return drafts.size();
     }
-    return drafts.size();
-  }
 
-  /** "1 thing", "4 things". */
-  static String countWords(int n) {
-    return n == 1 ? "1 thing" : n + " things";
-  }
-
-  /** The WhatsApp text: the shops by name, a person never (the message leaves the app). */
-  static String text(List<Draft> drafts, Map<UUID, String> shops, LocalDate today) {
-    Names names = new Names() {
-      @Override
-      public String shop(UUID branchId) {
-        return branchId == null ? "All shops" : shops.getOrDefault(branchId, "A shop");
-      }
-
-      @Override
-      public String seller(UUID userId) {
-        return "one seller";
-      }
-    };
-    StringBuilder out =
-        new StringBuilder("Where money is leaking, the 4 weeks to " + DAY.format(today) + ":\n");
-    for (int i = 0; i < Math.min(LeakageService.TOP, drafts.size()); i++) {
-      out.append(i + 1).append(". ").append(drafts.get(i).words().apply(names)).append('\n');
+    /** "1 thing", "4 things". */
+    static String countWords(int n) {
+        return n == 1 ? "1 thing" : n + " things";
     }
-    if (drafts.size() > LeakageService.TOP) {
-      out.append("And ").append(drafts.size() - LeakageService.TOP).append(" more. ");
+
+    /** The WhatsApp text: the shops by name, a person never (the message leaves the app). */
+    static String text(List<Draft> drafts, Map<UUID, String> shops, LocalDate today) {
+        Names names = new Names() {
+            @Override
+            public String shop(UUID branchId) {
+                return branchId == null ? "All shops" : shops.getOrDefault(branchId, "A shop");
+            }
+
+            @Override
+            public String seller(UUID userId) {
+                return "one seller";
+            }
+        };
+        StringBuilder out = new StringBuilder("Where money is leaking, the 4 weeks to " + DAY.format(today) + ":\n");
+        for (int i = 0; i < Math.min(LeakageService.TOP, drafts.size()); i++) {
+            out.append(i + 1)
+                    .append(". ")
+                    .append(drafts.get(i).words().apply(names))
+                    .append('\n');
+        }
+        if (drafts.size() > LeakageService.TOP) {
+            out.append("And ").append(drafts.size() - LeakageService.TOP).append(" more. ");
+        }
+        return out.append("Open Business evaluation in the app to see who and the records behind each.")
+                .toString();
     }
-    return out.append("Open Business evaluation in the app to see who and the records behind each.")
-        .toString();
-  }
 
-  @Configuration(proxyBeanMethods = false)
-  static class Jobs {
+    @Configuration(proxyBeanMethods = false)
+    static class Jobs {
 
-    static final String NAME = "retail.leakage-weekly";
+        static final String NAME = "retail.leakage-weekly";
 
-    @Bean
-    RecurringTask<Void> retailLeakageWeekly(TenantJobs tenantJobs, LeakageWeekly weekly) {
-      // Sunday 18:00 on the Kampala clock, after most shops close.
-      return Tasks.recurring(NAME, Schedules.cron("0 0 18 * * SUN", BusinessClock.DEFAULT_ZONE))
-          .execute((instance, context) ->
-              tenantJobs.forEachActiveTenantWithModule(NAME, "retail", tenantId -> weekly.send()));
+        @Bean
+        RecurringTask<Void> retailLeakageWeekly(TenantJobs tenantJobs, LeakageWeekly weekly) {
+            // Sunday 18:00 on the Kampala clock, after most shops close.
+            return Tasks.recurring(NAME, Schedules.cron("0 0 18 * * SUN", BusinessClock.DEFAULT_ZONE))
+                    .execute((instance, context) ->
+                            tenantJobs.forEachActiveTenantWithModule(NAME, "retail", tenantId -> weekly.send()));
+        }
     }
-  }
 }

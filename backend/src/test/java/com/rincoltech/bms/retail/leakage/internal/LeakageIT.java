@@ -50,850 +50,823 @@ import tools.jackson.databind.JsonNode;
  * Every name, number and amount here is fabricated.
  */
 @TestPropertySource(
-    properties = {
-      "spring.datasource.hikari.maximum-pool-size=3",
-      "db-scheduler.enabled=false",
-      "bms.ai.provider=recording",
-      "bms.ai.model=leakage-test-model",
-      "bms.ai.platform-daily-tokens=1000000",
-      "bms.ai.platform-daily-cost-micro=100000000",
-      "bms.ai.tenant-daily-tokens=500000",
-      "bms.ai.tenant-daily-cost-micro=50000000"
-    })
+        properties = {
+            "spring.datasource.hikari.maximum-pool-size=3",
+            "db-scheduler.enabled=false",
+            "bms.ai.provider=recording",
+            "bms.ai.model=leakage-test-model",
+            "bms.ai.platform-daily-tokens=1000000",
+            "bms.ai.platform-daily-cost-micro=100000000",
+            "bms.ai.tenant-daily-tokens=500000",
+            "bms.ai.tenant-daily-cost-micro=50000000"
+        })
 @TestMethodOrder(MethodOrderer.MethodName.class)
 class LeakageIT extends IntegrationTest {
 
-  static final TestDatabase.Fixture LEAKY = TestDatabase.tenant("leak-a", false, true);
-  static final TestDatabase.Fixture NORMAL = TestDatabase.tenant("leak-b", false, true);
+    static final TestDatabase.Fixture LEAKY = TestDatabase.tenant("leak-a", false, true);
+    static final TestDatabase.Fixture NORMAL = TestDatabase.tenant("leak-b", false, true);
 
-  static final String PROFIT = "retail.profit.read,retail.stock.read,retail.sale.read";
+    static final String PROFIT = "retail.profit.read,retail.stock.read,retail.sale.read";
 
-  /** Fabricated people: a name each test looks for in what is sent and what is shown. */
-  static final String SELLER_ONE = "Zawadi Testseller";
+    /** Fabricated people: a name each test looks for in what is sent and what is shown. */
+    static final String SELLER_ONE = "Zawadi Testseller";
 
-  static final String SELLER_TWO = "Okello Testseller";
-  static final String SELLER_THREE = "Nakato Testseller";
-  static final String CUSTOMER = "Kasozi Testbuyer";
-  static final String PHONE = "+256700000123";
+    static final String SELLER_TWO = "Okello Testseller";
+    static final String SELLER_THREE = "Nakato Testseller";
+    static final String CUSTOMER = "Kasozi Testbuyer";
+    static final String PHONE = "+256700000123";
 
-  @DynamicPropertySource
-  static void allowList(DynamicPropertyRegistry registry) {
-    registry.add("bms.ai.enabled-tenants", () -> LEAKY.tenantId() + "," + NORMAL.tenantId());
-  }
-
-  @Autowired
-  TestRestTemplate http;
-
-  @Autowired
-  LlmClient llm;
-
-  @Autowired
-  AiSettings ai;
-
-  @Autowired
-  BusinessClock clock;
-
-  @Autowired
-  PlatformTransactionManager transactions;
-
-  @Autowired
-  LeakageWeekly weekly;
-
-  RecordingLlmClient recording;
-
-  static boolean ready;
-  static JsonNode leaky;
-  static JsonNode normal;
-
-  @BeforeEach
-  void ready() {
-    recording = (RecordingLlmClient) llm;
-    recording.reset();
-    if (ready) {
-      return;
-    }
-    // Once, even when it fails: a second seed would only fail on the first one's rows.
-    ready = true;
-    LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-    new Shop(LEAKY, today, true).seed();
-    new Shop(NORMAL, today, false).seed();
-    leaky = get(LEAKY, "", PROFIT, "*").getBody();
-    normal = get(NORMAL, "", PROFIT, "*").getBody();
-  }
-
-  /** One caller per business, a staff user of it, so the AI call log names a real person (never sent). */
-  static final Map<UUID, RetailTestSupport> CALLERS = new java.util.HashMap<>();
-
-  RetailTestSupport caller(TestDatabase.Fixture t) {
-    return CALLERS.computeIfAbsent(t.tenantId(), k -> {
-      RetailTestSupport api = new RetailTestSupport(http, t);
-      user(t, api.userId(), "Test Owner " + t.slug());
-      return api;
-    });
-  }
-
-  ResponseEntity<JsonNode> get(
-      TestDatabase.Fixture t, String path, String permissions, String branches) {
-    RetailTestSupport api = caller(t);
-    return api.call(HttpMethod.GET, "/leakage" + path, null, permissions, branches, Map.of());
-  }
-
-  static List<String> kinds(JsonNode report) {
-    List<String> out = new ArrayList<>();
-    report.get("findings").forEach(f -> out.add(f.get("kind").asString()));
-    return out;
-  }
-
-  static JsonNode finding(JsonNode report, String kind) {
-    for (JsonNode f : report.get("findings")) {
-      if (f.get("kind").asString().equals(kind)) {
-        return f;
-      }
-    }
-    throw new AssertionError("no finding " + kind + " in " + kinds(report));
-  }
-
-  void fires(String kind, String... words) {
-    JsonNode f = finding(leaky, kind);
-    assertThat(f.get("impact_minor").asLong()).isPositive();
-    assertThat(f.get("severity").asString()).isIn("high", "medium", "low");
-    assertThat(f.get("link").asString()).startsWith("/staff/retail/");
-    assertThat(f.get("sentence").asString())
-        .contains("UGX")
-        .contains(words)
-        .doesNotContainPattern("[\\u2013\\u2014]");
-    assertThat(kinds(normal)).doesNotContain(kind);
-  }
-
-  // ------------------------------------------------------------------------------------------------------------
-  // checks
-
-  @Test
-  void a01_expenseGrowingFasterThanSales() {
-    fires("expense_growth", "Head Office", "Transport");
-  }
-
-  @Test
-  void a02_expenseFarAboveItsUsualSize() {
-    fires("expense_outlier", "Repairs", "UGX 900,000");
-  }
-
-  @Test
-  void a03_manySmallRepeats() {
-    fires("expense_small_repeats", "Airtime", "24 small");
-  }
-
-  @Test
-  void a04_sellerDiscounts() {
-    fires("seller_discounts", SELLER_ONE, "UGX 200,000");
-  }
-
-  @Test
-  void a05_sellerLateVoids() {
-    fires("seller_late_voids", SELLER_ONE, "5 sales");
-  }
-
-  @Test
-  void a06_sellerReturns() {
-    fires("seller_returns", SELLER_ONE, "4 returns");
-  }
-
-  @Test
-  void a07_sellerMargin() {
-    fires("seller_margin", SELLER_ONE, "made a margin of");
-  }
-
-  @Test
-  void a08_cashShortOnASellersDays() {
-    fires("seller_cash_short", SELLER_ONE, "short by");
-  }
-
-  @Test
-  void a09_damageRising() {
-    fires("stock_damaged_rising", "Damaged stock");
-  }
-
-  @Test
-  void a10_countShortAgainAndAgain() {
-    fires("stock_count_short", "Test Product LKCOUNT", "3 counts");
-  }
-
-  @Test
-  void a11_itemGoesBelowZero() {
-    fires("stock_below_zero", "Test Product LKNEG", "3 times");
-  }
-
-  @Test
-  void a12_creditOverdue() {
-    fires("credit_overdue", "UGX 600,000", "more than 30 days");
-  }
-
-  @Test
-  void a13_creditOverLimit() {
-    fires("credit_over_limit", "1 customer owes", "more than their credit limit.");
-    assertThat(leaky.toString()).doesNotContain(CUSTOMER);
-  }
-
-  @Test
-  void a14_creditGrowingFasterThanCollections() {
-    fires("credit_outpacing_collections", "UGX 1,000,000");
-  }
-
-  @Test
-  void a15_soldBelowCostOrMinimumProfit() {
-    fires("price_below_floor_sales", "Test Branch Two", "Test Product LKLOW");
-  }
-
-  @Test
-  void a16_priceNotRaisedAfterCostRise() {
-    fires("price_not_raised", "Test Product LKRISE");
-  }
-
-  @Test
-  void a17_rankedByMoneyAndNothingUnusualOnNormalData() {
-    List<Long> impacts = new ArrayList<>();
-    leaky.get("findings").forEach(f -> impacts.add(f.get("impact_minor").asLong()));
-    assertThat(impacts).isSortedAccordingTo((x, y) -> Long.compare(y, x));
-    assertThat(normal.get("findings")).isEmpty();
-    assertThat(normal.get("write_up").get("lines")).isEmpty();
-    assertThat(leaky.get("write_up").get("source").asString()).isEqualTo("rules");
-    assertThat(leaky.get("write_up").get("lines")).hasSize(3);
-  }
-
-  // ------------------------------------------------------------------------------------------------- access and
-  // scope
-
-  @Test
-  void b01_onlyProfitReadersAndTheirShops() {
-    assertThat(get(LEAKY, "", "retail.stock.read,retail.sale.read", "*").getStatusCode())
-        .isEqualTo(HttpStatus.FORBIDDEN);
-    JsonNode one = get(LEAKY, "", PROFIT, LEAKY.secondBranch().toString()).getBody();
-    assertThat(one.get("findings")).isNotEmpty();
-    one.get("findings")
-        .forEach(f -> assertThat(f.get("branch_id").asString())
-            .isEqualTo(LEAKY.secondBranch().toString()));
-  }
-
-  @Test
-  void b02_oneBusinessNeverSeesAnothers() {
-    assertThat(normal.toString()).doesNotContain(SELLER_ONE + " L").doesNotContain("LKCOUNT");
-    // The other business's shop asked for by id reads nothing of it.
-    JsonNode asked =
-        get(NORMAL, "?branch_id=" + LEAKY.headOffice(), PROFIT, "*").getBody();
-    assertThat(asked.get("findings")).isEmpty();
-  }
-
-  // -------------------------------------------------------------------------------------------------------- the AI
-
-  @Test
-  void c01_offShowsTheRulesWords() {
-    JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-    assertThat(w.get("source").asString()).isEqualTo("rules");
-    assertThat(w.get("status").asString()).isEqualTo("off");
-    assertThat(w.get("lines")).hasSize(3);
-    assertThat(recording.requests()).isEmpty();
-  }
-
-  // FR-RET-135: before the assistant is switched on for this business (c02), Explain this gives the
-  // fixed sentences.
-  @Test
-  void c01b_explainProfitOffGivesTheFixedSentences() {
-    JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
-    assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
-    assertThat(e.get("status").asString()).isEqualTo("off");
-    LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-    assertThat(e.get("from").asString()).isEqualTo(today.minusDays(27).toString());
-    assertThat(e.get("previous_to").asString()).isEqualTo(today.minusDays(28).toString());
-    assertThat(e.get("previous_from").asString()).isEqualTo(today.minusDays(55).toString());
-    assertThat(e.get("lines").size()).isBetween(3, 5);
-    List<String> kinds = new ArrayList<>();
-    e.get("lines").forEach(l -> {
-      kinds.add(l.get("kind").asString());
-      assertThat(l.get("link").asString()).startsWith("/staff/retail/");
-      assertThat(l.get("text").asString())
-          .contains("UGX")
-          .doesNotContainPattern("[\\u2013\\u2014]");
-    });
-    // The planted credit sales of the last 4 weeks show as cash that has not come in.
-    assertThat(kinds).startsWith("profit", "sales").contains("credit");
-    assertThat(e.toString()).doesNotContain(SELLER_ONE).doesNotContain(CUSTOMER);
-    assertThat(recording.requests()).isEmpty();
-  }
-
-  @Test
-  void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
-    assistantOn(LEAKY);
-    long before = calls(LEAKY);
-    recording.thenAnswer(new LlmClient.Result(
-        "{\"lines\": [{\"finding\": 1, \"text\": \"In plain words, finding one again.\"}]}",
-        900,
-        60,
-        "stop"));
-    JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-    assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
-    assertThat(w.get("lines")).hasSize(3);
-    assertThat(w.get("lines").get(0).get("text").asString())
-        .isEqualTo("In plain words, finding one again.");
-    assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
-    // Counted under the caps, as purpose leakage.
-    assertThat(calls(LEAKY)).isEqualTo(before + 1);
-    assertThat(TestDatabase.owner()
-            .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'"
-                + " AND input_tokens = 900")
-            .param(LEAKY.tenantId())
-            .query(Long.class)
-            .single())
-        .isEqualTo(1);
-    // What was sent: the fixed instructions first, then codes and figures only.
-    assertThat(recording.requests()).hasSize(1);
-    LlmClient.Request sent = recording.requests().getFirst();
-    assertThat(sent.messages().get(0).role()).isEqualTo("system");
-    assertThat(sent.messages().get(0).content())
-        .doesNotContain("UGX 1")
-        .doesNotContain("Head Office");
-    String all =
-        sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
-    assertThat(all)
-        .doesNotContain(SELLER_ONE)
-        .doesNotContain(SELLER_TWO)
-        .doesNotContain(SELLER_THREE)
-        .doesNotContain(CUSTOMER)
-        .doesNotContain(PHONE)
-        .doesNotContain("Head Office")
-        .doesNotContain("Test Branch Two")
-        .contains("UGX")
-        .containsPattern("Shop \\d");
-    // The same findings are never paid for twice.
-    JsonNode again = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-    assertThat(again.get("source").asString()).isEqualTo("ai");
-    assertThat(calls(LEAKY)).isEqualTo(before + 1);
-  }
-
-  @Test
-  void c03_nothingFoundAsksNothing() {
-    assistantOn(NORMAL);
-    // The normal business has no findings: nothing is asked at all.
-    JsonNode none = get(NORMAL, "/write-up", PROFIT, "*").getBody();
-    assertThat(none.get("lines")).isEmpty();
-    assertThat(recording.requests()).isEmpty();
-  }
-
-  @Test
-  void c03b_aLineWithANumberNotInItsFindingIsReplaced() {
-    assistantOn(LEAKY);
-    // Scoped to the second shop: findings of their own, so the kept answers do not serve it.
-    recording.thenAnswer(new LlmClient.Result(
-        "{\"lines\": [{\"finding\": 1, \"text\": \"Something cost UGX 123,456,789.\"}]}",
-        400,
-        30,
-        "stop"));
-    JsonNode w =
-        get(LEAKY, "/write-up", PROFIT, LEAKY.secondBranch().toString()).getBody();
-    assertThat(w.get("source").asString()).isEqualTo("rules");
-    assertThat(w.get("status").asString()).isEqualTo("unavailable");
-    assertThat(w.get("lines").toString()).doesNotContain("123,456,789");
-    assertThat(recording.requests()).hasSize(1);
-  }
-
-  @Test
-  void c04_sellerNamesMapBackFromCodes() {
-    assistantOn(LEAKY);
-    // A fresh question: a scoped caller's findings are different, so the cache does not answer.
-    recording.thenAnswer(new LlmClient.Result(
-        "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at.\"}]}",
-        500,
-        40,
-        "stop"));
-    JsonNode w = get(LEAKY, "/write-up", PROFIT, LEAKY.headOffice().toString()).getBody();
-    assertThat(w.get("source").asString()).isEqualTo("ai");
-    assertThat(w.get("lines").get(0).get("text").asString())
-        .isEqualTo("At Head Office there is something to look at.");
-  }
-
-  // ------------------------------------------------------------------------------------------------ the weekly note
-
-  @Test
-  void d01_weeklyNoteToTheEveningNumbersOnceAWeekWithNoPersonNamed() {
-    TestDatabase.owner()
-        .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones) VALUES (?, ?,"
-            + " true, ?::text[]) ON CONFLICT (tenant_id) DO UPDATE SET enabled = true, phones"
-            + " = EXCLUDED.phones")
-        .params(UUID.randomUUID(), LEAKY.tenantId(), "{" + PHONE + "}")
-        .update();
-    assertThat(sendFor(LEAKY)).isPositive();
-    assertThat(sendFor(LEAKY)).isPositive();
-    List<String> texts = TestDatabase.owner()
-        .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel ="
-            + " 'whatsapp' AND template_key = 'retail.leakage_weekly'")
-        .param(LEAKY.tenantId())
-        .query(String.class)
-        .list();
-    assertThat(texts).hasSize(1);
-    assertThat(texts.getFirst())
-        .contains("Where money is leaking")
-        .contains("UGX")
-        .doesNotContain(SELLER_ONE)
-        .doesNotContain(CUSTOMER);
-    // A business with nothing to report gets nothing.
-    assertThat(sendFor(NORMAL)).isZero();
-  }
-
-  // ------------------------------------------------------------------------------------------------- Explain this
-  // FR-RET-135 and FR-AIA-14: the profit explainer.
-
-  /** The explain route for the last {@code daysAgo + 1} days to today. */
-  String explain(int daysAgo) {
-    LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-    return "/explain-profit?from=" + today.minusDays(daysAgo) + "&to=" + today;
-  }
-
-  long explainCalls(TestDatabase.Fixture t) {
-    return TestDatabase.owner()
-        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'profit_explain'")
-        .param(t.tenantId())
-        .query(Long.class)
-        .single();
-  }
-
-  @Test
-  void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
-    assistantOn(LEAKY);
-    long before = explainCalls(LEAKY);
-    recording.thenAnswer(new LlmClient.Result(
-        "{\"lines\": [{\"fact\": 1, \"text\": \"Profit from sales moved this period; see the"
-            + " figures.\"}]}",
-        700,
-        50,
-        "stop"));
-    JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
-    assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("ai");
-    assertThat(e.get("lines").get(0).get("text").asString())
-        .isEqualTo("Profit from sales moved this period; see the figures.");
-    assertThat(e.get("lines").get(0).get("link").asString()).isEqualTo("/staff/retail/profit");
-    // The lines the model did not write keep the fixed sentences.
-    assertThat(e.get("lines").get(1).get("text").asString()).startsWith("Sales were UGX");
-    // Counted under the caps, as purpose profit_explain.
-    assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
-    // What was sent: the fixed instructions first, then business totals, dates and categories only.
-    assertThat(recording.requests()).hasSize(1);
-    LlmClient.Request sent = recording.requests().getFirst();
-    assertThat(sent.messages().get(0).role()).isEqualTo("system");
-    assertThat(sent.messages().get(0).content()).isEqualTo(ProfitExplainer.INSTRUCTIONS);
-    String all =
-        sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
-    assertThat(all)
-        .doesNotContain(SELLER_ONE)
-        .doesNotContain(SELLER_TWO)
-        .doesNotContain(SELLER_THREE)
-        .doesNotContain(CUSTOMER)
-        .doesNotContain(PHONE)
-        .doesNotContain("Head Office")
-        .doesNotContain("Test Branch Two")
-        .contains("UGX");
-    // The same period with the same figures is never paid for twice.
-    JsonNode again = get(LEAKY, explain(27), PROFIT, "*").getBody();
-    assertThat(again.get("source").asString()).isEqualTo("ai");
-    assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
-    assertThat(recording.requests()).hasSize(1);
-  }
-
-  @Test
-  void e02_aLineWithANumberNotInItsFactFallsBackToTheFixedSentences() {
-    assistantOn(LEAKY);
-    long before = explainCalls(LEAKY);
-    recording.thenAnswer(new LlmClient.Result(
-        "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 987,654,321.\"}]}",
-        600,
-        30,
-        "stop"));
-    // Another period: other figures, so the kept answer does not serve it.
-    JsonNode e = get(LEAKY, explain(13), PROFIT, "*").getBody();
-    assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
-    assertThat(e.get("status").asString()).isEqualTo("unavailable");
-    assertThat(e.toString()).doesNotContain("987,654,321");
-    assertThat(e.get("lines").get(0).get("text").asString()).startsWith("Profit from sales was");
-    // A refused answer was still paid for, so it still counts.
-    assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
-  }
-
-  @Test
-  void e03_explainProfitIsForProfitReadersWithAValidPeriod() {
-    assertThat(
-            get(LEAKY, explain(27), "retail.stock.read,retail.sale.read", "*").getStatusCode())
-        .isEqualTo(HttpStatus.FORBIDDEN);
-    LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-    String backwards = "/explain-profit?from=" + today + "&to=" + today.minusDays(1);
-    assertThat(get(LEAKY, backwards, PROFIT, "*").getStatusCode())
-        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-    String tooLong = "/explain-profit?from=" + today.minusDays(400) + "&to=" + today;
-    assertThat(get(LEAKY, tooLong, PROFIT, "*").getStatusCode())
-        .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-  }
-
-  @Test
-  void e04_oneBusinessNeverExplainsAnothersShop() {
-    // The other business's shop asked for by id: nothing of it is read, so there is nothing to
-    // explain.
-    JsonNode e = get(NORMAL, explain(27) + "&branch_id=" + LEAKY.headOffice(), PROFIT, "*")
-        .getBody();
-    assertThat(e.get("lines")).hasSize(1);
-    assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
-  }
-
-  int sendFor(TestDatabase.Fixture t) {
-    TransactionTemplate tx = new TransactionTemplate(transactions);
-    return TenantContext.callAs(t.tenantId(), () -> tx.execute(s -> weekly.send()));
-  }
-
-  long calls(TestDatabase.Fixture t) {
-    return TestDatabase.owner()
-        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'")
-        .param(t.tenantId())
-        .query(Long.class)
-        .single();
-  }
-
-  void assistantOn(TestDatabase.Fixture t) {
-    UUID admin = UUID.randomUUID();
-    user(t, admin, "Test Admin " + admin.toString().substring(0, 6));
-    CurrentPrincipal.set(
-        Principal.uniform(admin, "staff", Set.of("core.settings.manage"), true, Set.of()));
-    try {
-      if (TenantContext.callAs(t.tenantId(), () -> ai.status().enabled())) {
-        return;
-      }
-      int version = TenantContext.callAs(t.tenantId(), () -> ai.status().version());
-      TenantContext.callAs(t.tenantId(), () -> ai.enable("ack-v1", version));
-    } finally {
-      CurrentPrincipal.clear();
-    }
-  }
-
-  static void user(TestDatabase.Fixture t, UUID id, String name) {
-    TestDatabase.owner()
-        .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
-            + " VALUES (?, ?, 'staff', ?, ?, 'active') ON CONFLICT DO NOTHING")
-        .params(id, t.tenantId(), name, "staff-" + id + "@example.test")
-        .update();
-  }
-
-  // ----------------------------------------------------------------------------------------------------------- seed
-
-  /**
-   * Twelve weeks of a shop at Head Office: three sellers, two sales each a day at UGX 100,000 with cost 70,000 (seller
-   * one on even days only), the cash banked as expected, weekly expenses and a little damage. With {@code leaky}, the
-   * last 4 weeks also get every pattern.
-   */
-  final class Shop {
-
-    final TestDatabase.Fixture t;
-    final LocalDate today;
-    final boolean leaky;
-    final JdbcClient db = TestDatabase.owner();
-    final AtomicInteger no = new AtomicInteger();
-    final String suffix;
-    final UUID s1 = UUID.randomUUID();
-    final UUID s2 = UUID.randomUUID();
-    final UUID s3 = UUID.randomUUID();
-    final RetailTestSupport api;
-
-    Shop(TestDatabase.Fixture t, LocalDate today, boolean leaky) {
-      this.t = t;
-      this.today = today;
-      this.leaky = leaky;
-      this.suffix = leaky ? " L" : " N";
-      this.api = caller(t);
+    @DynamicPropertySource
+    static void allowList(DynamicPropertyRegistry registry) {
+        registry.add("bms.ai.enabled-tenants", () -> LEAKY.tenantId() + "," + NORMAL.tenantId());
     }
 
-    LocalDate day(int daysAgo) {
-      return today.minusDays(daysAgo);
-    }
+    @Autowired
+    TestRestTemplate http;
 
-    Timestamp at(LocalDate d, int hour) {
-      return Timestamp.from(
-          ZonedDateTime.of(d.atTime(hour, 0), BusinessClock.DEFAULT_ZONE).toInstant());
-    }
+    @Autowired
+    LlmClient llm;
 
-    void seed() {
-      user(t, s1, SELLER_ONE + suffix);
-      user(t, s2, SELLER_TWO + suffix);
-      user(t, s3, SELLER_THREE + suffix);
-      UUID transport = expenseCategory("Transport");
-      UUID repairs = expenseCategory("Repairs");
-      UUID airtime = expenseCategory("Airtime");
-      for (int ago = 83; ago >= 0; ago--) {
-        LocalDate d = day(ago);
-        boolean recent = ago <= 27;
-        long cash = 0;
-        for (UUID s : List.of(s2, s3)) {
-          for (int k = 0; k < 2; k++) {
-            cash += sale(t.headOffice(), s, d, 100_000, 70_000);
-          }
+    @Autowired
+    AiSettings ai;
+
+    @Autowired
+    BusinessClock clock;
+
+    @Autowired
+    PlatformTransactionManager transactions;
+
+    @Autowired
+    LeakageWeekly weekly;
+
+    RecordingLlmClient recording;
+
+    static boolean ready;
+    static JsonNode leaky;
+    static JsonNode normal;
+
+    @BeforeEach
+    void ready() {
+        recording = (RecordingLlmClient) llm;
+        recording.reset();
+        if (ready) {
+            return;
         }
-        if (ago % 2 == 0) {
-          for (int k = 0; k < 2; k++) {
-            long cost = leaky && recent ? 90_000 : 70_000;
-            cash += sale(t.headOffice(), s1, d, 100_000, cost);
-          }
+        // Once, even when it fails: a second seed would only fail on the first one's rows.
+        ready = true;
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        new Shop(LEAKY, today, true).seed();
+        new Shop(NORMAL, today, false).seed();
+        leaky = get(LEAKY, "", PROFIT, "*").getBody();
+        normal = get(NORMAL, "", PROFIT, "*").getBody();
+    }
+
+    /** One caller per business, a staff user of it, so the AI call log names a real person (never sent). */
+    static final Map<UUID, RetailTestSupport> CALLERS = new java.util.HashMap<>();
+
+    RetailTestSupport caller(TestDatabase.Fixture t) {
+        return CALLERS.computeIfAbsent(t.tenantId(), k -> {
+            RetailTestSupport api = new RetailTestSupport(http, t);
+            user(t, api.userId(), "Test Owner " + t.slug());
+            return api;
+        });
+    }
+
+    ResponseEntity<JsonNode> get(TestDatabase.Fixture t, String path, String permissions, String branches) {
+        RetailTestSupport api = caller(t);
+        return api.call(HttpMethod.GET, "/leakage" + path, null, permissions, branches, Map.of());
+    }
+
+    static List<String> kinds(JsonNode report) {
+        List<String> out = new ArrayList<>();
+        report.get("findings").forEach(f -> out.add(f.get("kind").asString()));
+        return out;
+    }
+
+    static JsonNode finding(JsonNode report, String kind) {
+        for (JsonNode f : report.get("findings")) {
+            if (f.get("kind").asString().equals(kind)) {
+                return f;
+            }
         }
-        // The cash banked; in the leaky shop, short on 12 of seller one's days, 9 of them recent.
-        boolean shortDay = leaky && ago % 2 == 0 && ago <= 46 && ago % 4 == 0;
-        banking(t.headOffice(), d, cash, shortDay ? cash - 30_000 : cash);
-        if (ago % 7 == 0) {
-          expense(t.headOffice(), transport, "Transport", d, leaky && recent ? 150_000 : 50_000);
-          expense(t.headOffice(), airtime, "Airtime", d, 10_000);
-          usage(t.headOffice(), "damaged", d, leaky && recent ? 60_000 : 10_000);
+        throw new AssertionError("no finding " + kind + " in " + kinds(report));
+    }
+
+    void fires(String kind, String... words) {
+        JsonNode f = finding(leaky, kind);
+        assertThat(f.get("impact_minor").asLong()).isPositive();
+        assertThat(f.get("severity").asString()).isIn("high", "medium", "low");
+        assertThat(f.get("link").asString()).startsWith("/staff/retail/");
+        assertThat(f.get("sentence").asString())
+                .contains("UGX")
+                .contains(words)
+                .doesNotContainPattern("[\\u2013\\u2014]");
+        assertThat(kinds(normal)).doesNotContain(kind);
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // checks
+
+    @Test
+    void a01_expenseGrowingFasterThanSales() {
+        fires("expense_growth", "Head Office", "Transport");
+    }
+
+    @Test
+    void a02_expenseFarAboveItsUsualSize() {
+        fires("expense_outlier", "Repairs", "UGX 900,000");
+    }
+
+    @Test
+    void a03_manySmallRepeats() {
+        fires("expense_small_repeats", "Airtime", "24 small");
+    }
+
+    @Test
+    void a04_sellerDiscounts() {
+        fires("seller_discounts", SELLER_ONE, "UGX 200,000");
+    }
+
+    @Test
+    void a05_sellerLateVoids() {
+        fires("seller_late_voids", SELLER_ONE, "5 sales");
+    }
+
+    @Test
+    void a06_sellerReturns() {
+        fires("seller_returns", SELLER_ONE, "4 returns");
+    }
+
+    @Test
+    void a07_sellerMargin() {
+        fires("seller_margin", SELLER_ONE, "made a margin of");
+    }
+
+    @Test
+    void a08_cashShortOnASellersDays() {
+        fires("seller_cash_short", SELLER_ONE, "short by");
+    }
+
+    @Test
+    void a09_damageRising() {
+        fires("stock_damaged_rising", "Damaged stock");
+    }
+
+    @Test
+    void a10_countShortAgainAndAgain() {
+        fires("stock_count_short", "Test Product LKCOUNT", "3 counts");
+    }
+
+    @Test
+    void a11_itemGoesBelowZero() {
+        fires("stock_below_zero", "Test Product LKNEG", "3 times");
+    }
+
+    @Test
+    void a12_creditOverdue() {
+        fires("credit_overdue", "UGX 600,000", "more than 30 days");
+    }
+
+    @Test
+    void a13_creditOverLimit() {
+        fires("credit_over_limit", "1 customer owes", "more than their credit limit.");
+        assertThat(leaky.toString()).doesNotContain(CUSTOMER);
+    }
+
+    @Test
+    void a14_creditGrowingFasterThanCollections() {
+        fires("credit_outpacing_collections", "UGX 1,000,000");
+    }
+
+    @Test
+    void a15_soldBelowCostOrMinimumProfit() {
+        fires("price_below_floor_sales", "Test Branch Two", "Test Product LKLOW");
+    }
+
+    @Test
+    void a16_priceNotRaisedAfterCostRise() {
+        fires("price_not_raised", "Test Product LKRISE");
+    }
+
+    @Test
+    void a17_rankedByMoneyAndNothingUnusualOnNormalData() {
+        List<Long> impacts = new ArrayList<>();
+        leaky.get("findings").forEach(f -> impacts.add(f.get("impact_minor").asLong()));
+        assertThat(impacts).isSortedAccordingTo((x, y) -> Long.compare(y, x));
+        assertThat(normal.get("findings")).isEmpty();
+        assertThat(normal.get("write_up").get("lines")).isEmpty();
+        assertThat(leaky.get("write_up").get("source").asString()).isEqualTo("rules");
+        assertThat(leaky.get("write_up").get("lines")).hasSize(3);
+    }
+
+    // ------------------------------------------------------------------------------------------------- access and
+    // scope
+
+    @Test
+    void b01_onlyProfitReadersAndTheirShops() {
+        assertThat(get(LEAKY, "", "retail.stock.read,retail.sale.read", "*").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        JsonNode one = get(LEAKY, "", PROFIT, LEAKY.secondBranch().toString()).getBody();
+        assertThat(one.get("findings")).isNotEmpty();
+        one.get("findings")
+                .forEach(f -> assertThat(f.get("branch_id").asString())
+                        .isEqualTo(LEAKY.secondBranch().toString()));
+    }
+
+    @Test
+    void b02_oneBusinessNeverSeesAnothers() {
+        assertThat(normal.toString()).doesNotContain(SELLER_ONE + " L").doesNotContain("LKCOUNT");
+        // The other business's shop asked for by id reads nothing of it.
+        JsonNode asked =
+                get(NORMAL, "?branch_id=" + LEAKY.headOffice(), PROFIT, "*").getBody();
+        assertThat(asked.get("findings")).isEmpty();
+    }
+
+    // -------------------------------------------------------------------------------------------------------- the AI
+
+    @Test
+    void c01_offShowsTheRulesWords() {
+        JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
+        assertThat(w.get("source").asString()).isEqualTo("rules");
+        assertThat(w.get("status").asString()).isEqualTo("off");
+        assertThat(w.get("lines")).hasSize(3);
+        assertThat(recording.requests()).isEmpty();
+    }
+
+    // FR-RET-135: before the assistant is switched on for this business (c02), Explain this gives the
+    // fixed sentences.
+    @Test
+    void c01b_explainProfitOffGivesTheFixedSentences() {
+        JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
+        assertThat(e.get("status").asString()).isEqualTo("off");
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        assertThat(e.get("from").asString()).isEqualTo(today.minusDays(27).toString());
+        assertThat(e.get("previous_to").asString())
+                .isEqualTo(today.minusDays(28).toString());
+        assertThat(e.get("previous_from").asString())
+                .isEqualTo(today.minusDays(55).toString());
+        assertThat(e.get("lines").size()).isBetween(3, 5);
+        List<String> kinds = new ArrayList<>();
+        e.get("lines").forEach(l -> {
+            kinds.add(l.get("kind").asString());
+            assertThat(l.get("link").asString()).startsWith("/staff/retail/");
+            assertThat(l.get("text").asString()).contains("UGX").doesNotContainPattern("[\\u2013\\u2014]");
+        });
+        // The planted credit sales of the last 4 weeks show as cash that has not come in.
+        assertThat(kinds).startsWith("profit", "sales").contains("credit");
+        assertThat(e.toString()).doesNotContain(SELLER_ONE).doesNotContain(CUSTOMER);
+        assertThat(recording.requests()).isEmpty();
+    }
+
+    @Test
+    void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
+        assistantOn(LEAKY);
+        long before = calls(LEAKY);
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"In plain words, finding one again.\"}]}", 900, 60, "stop"));
+        JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
+        assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
+        assertThat(w.get("lines")).hasSize(3);
+        assertThat(w.get("lines").get(0).get("text").asString()).isEqualTo("In plain words, finding one again.");
+        assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
+        // Counted under the caps, as purpose leakage.
+        assertThat(calls(LEAKY)).isEqualTo(before + 1);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'"
+                                + " AND input_tokens = 900")
+                        .param(LEAKY.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        // What was sent: the fixed instructions first, then codes and figures only.
+        assertThat(recording.requests()).hasSize(1);
+        LlmClient.Request sent = recording.requests().getFirst();
+        assertThat(sent.messages().get(0).role()).isEqualTo("system");
+        assertThat(sent.messages().get(0).content()).doesNotContain("UGX 1").doesNotContain("Head Office");
+        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
+        assertThat(all)
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(SELLER_TWO)
+                .doesNotContain(SELLER_THREE)
+                .doesNotContain(CUSTOMER)
+                .doesNotContain(PHONE)
+                .doesNotContain("Head Office")
+                .doesNotContain("Test Branch Two")
+                .contains("UGX")
+                .containsPattern("Shop \\d");
+        // The same findings are never paid for twice.
+        JsonNode again = get(LEAKY, "/write-up", PROFIT, "*").getBody();
+        assertThat(again.get("source").asString()).isEqualTo("ai");
+        assertThat(calls(LEAKY)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void c03_nothingFoundAsksNothing() {
+        assistantOn(NORMAL);
+        // The normal business has no findings: nothing is asked at all.
+        JsonNode none = get(NORMAL, "/write-up", PROFIT, "*").getBody();
+        assertThat(none.get("lines")).isEmpty();
+        assertThat(recording.requests()).isEmpty();
+    }
+
+    @Test
+    void c03b_aLineWithANumberNotInItsFindingIsReplaced() {
+        assistantOn(LEAKY);
+        // Scoped to the second shop: findings of their own, so the kept answers do not serve it.
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"Something cost UGX 123,456,789.\"}]}", 400, 30, "stop"));
+        JsonNode w =
+                get(LEAKY, "/write-up", PROFIT, LEAKY.secondBranch().toString()).getBody();
+        assertThat(w.get("source").asString()).isEqualTo("rules");
+        assertThat(w.get("status").asString()).isEqualTo("unavailable");
+        assertThat(w.get("lines").toString()).doesNotContain("123,456,789");
+        assertThat(recording.requests()).hasSize(1);
+    }
+
+    @Test
+    void c04_sellerNamesMapBackFromCodes() {
+        assistantOn(LEAKY);
+        // A fresh question: a scoped caller's findings are different, so the cache does not answer.
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at.\"}]}",
+                500,
+                40,
+                "stop"));
+        JsonNode w =
+                get(LEAKY, "/write-up", PROFIT, LEAKY.headOffice().toString()).getBody();
+        assertThat(w.get("source").asString()).isEqualTo("ai");
+        assertThat(w.get("lines").get(0).get("text").asString())
+                .isEqualTo("At Head Office there is something to look at.");
+    }
+
+    // ------------------------------------------------------------------------------------------------ the weekly note
+
+    @Test
+    void d01_weeklyNoteToTheEveningNumbersOnceAWeekWithNoPersonNamed() {
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones) VALUES (?, ?,"
+                        + " true, ?::text[]) ON CONFLICT (tenant_id) DO UPDATE SET enabled = true, phones"
+                        + " = EXCLUDED.phones")
+                .params(UUID.randomUUID(), LEAKY.tenantId(), "{" + PHONE + "}")
+                .update();
+        assertThat(sendFor(LEAKY)).isPositive();
+        assertThat(sendFor(LEAKY)).isPositive();
+        List<String> texts = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel ="
+                        + " 'whatsapp' AND template_key = 'retail.leakage_weekly'")
+                .param(LEAKY.tenantId())
+                .query(String.class)
+                .list();
+        assertThat(texts).hasSize(1);
+        assertThat(texts.getFirst())
+                .contains("Where money is leaking")
+                .contains("UGX")
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(CUSTOMER);
+        // A business with nothing to report gets nothing.
+        assertThat(sendFor(NORMAL)).isZero();
+    }
+
+    // ------------------------------------------------------------------------------------------------- Explain this
+    // FR-RET-135 and FR-AIA-14: the profit explainer.
+
+    /** The explain route for the last {@code daysAgo + 1} days to today. */
+    String explain(int daysAgo) {
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        return "/explain-profit?from=" + today.minusDays(daysAgo) + "&to=" + today;
+    }
+
+    long explainCalls(TestDatabase.Fixture t) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'profit_explain'")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
+        assistantOn(LEAKY);
+        long before = explainCalls(LEAKY);
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit from sales moved this period; see the"
+                        + " figures.\"}]}",
+                700,
+                50,
+                "stop"));
+        JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("ai");
+        assertThat(e.get("lines").get(0).get("text").asString())
+                .isEqualTo("Profit from sales moved this period; see the figures.");
+        assertThat(e.get("lines").get(0).get("link").asString()).isEqualTo("/staff/retail/profit");
+        // The lines the model did not write keep the fixed sentences.
+        assertThat(e.get("lines").get(1).get("text").asString()).startsWith("Sales were UGX");
+        // Counted under the caps, as purpose profit_explain.
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+        // What was sent: the fixed instructions first, then business totals, dates and categories only.
+        assertThat(recording.requests()).hasSize(1);
+        LlmClient.Request sent = recording.requests().getFirst();
+        assertThat(sent.messages().get(0).role()).isEqualTo("system");
+        assertThat(sent.messages().get(0).content()).isEqualTo(ProfitExplainer.INSTRUCTIONS);
+        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
+        assertThat(all)
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(SELLER_TWO)
+                .doesNotContain(SELLER_THREE)
+                .doesNotContain(CUSTOMER)
+                .doesNotContain(PHONE)
+                .doesNotContain("Head Office")
+                .doesNotContain("Test Branch Two")
+                .contains("UGX");
+        // The same period with the same figures is never paid for twice.
+        JsonNode again = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(again.get("source").asString()).isEqualTo("ai");
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+        assertThat(recording.requests()).hasSize(1);
+    }
+
+    @Test
+    void e02_aLineWithANumberNotInItsFactFallsBackToTheFixedSentences() {
+        assistantOn(LEAKY);
+        long before = explainCalls(LEAKY);
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 987,654,321.\"}]}", 600, 30, "stop"));
+        // Another period: other figures, so the kept answer does not serve it.
+        JsonNode e = get(LEAKY, explain(13), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
+        assertThat(e.get("status").asString()).isEqualTo("unavailable");
+        assertThat(e.toString()).doesNotContain("987,654,321");
+        assertThat(e.get("lines").get(0).get("text").asString()).startsWith("Profit from sales was");
+        // A refused answer was still paid for, so it still counts.
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void e03_explainProfitIsForProfitReadersWithAValidPeriod() {
+        assertThat(get(LEAKY, explain(27), "retail.stock.read,retail.sale.read", "*")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        String backwards = "/explain-profit?from=" + today + "&to=" + today.minusDays(1);
+        assertThat(get(LEAKY, backwards, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        String tooLong = "/explain-profit?from=" + today.minusDays(400) + "&to=" + today;
+        assertThat(get(LEAKY, tooLong, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void e04_oneBusinessNeverExplainsAnothersShop() {
+        // The other business's shop asked for by id: nothing of it is read, so there is nothing to
+        // explain.
+        JsonNode e = get(NORMAL, explain(27) + "&branch_id=" + LEAKY.headOffice(), PROFIT, "*")
+                .getBody();
+        assertThat(e.get("lines")).hasSize(1);
+        assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
+    }
+
+    int sendFor(TestDatabase.Fixture t) {
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        return TenantContext.callAs(t.tenantId(), () -> tx.execute(s -> weekly.send()));
+    }
+
+    long calls(TestDatabase.Fixture t) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    void assistantOn(TestDatabase.Fixture t) {
+        UUID admin = UUID.randomUUID();
+        user(t, admin, "Test Admin " + admin.toString().substring(0, 6));
+        CurrentPrincipal.set(Principal.uniform(admin, "staff", Set.of("core.settings.manage"), true, Set.of()));
+        try {
+            if (TenantContext.callAs(t.tenantId(), () -> ai.status().enabled())) {
+                return;
+            }
+            int version = TenantContext.callAs(t.tenantId(), () -> ai.status().version());
+            TenantContext.callAs(t.tenantId(), () -> ai.enable("ack-v1", version));
+        } finally {
+            CurrentPrincipal.clear();
         }
-        if (ago % 14 == 0 && !recent) {
-          expense(t.headOffice(), repairs, "Repairs", d, 100_000);
+    }
+
+    static void user(TestDatabase.Fixture t, UUID id, String name) {
+        TestDatabase.owner()
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+                        + " VALUES (?, ?, 'staff', ?, ?, 'active') ON CONFLICT DO NOTHING")
+                .params(id, t.tenantId(), name, "staff-" + id + "@example.test")
+                .update();
+    }
+
+    // ----------------------------------------------------------------------------------------------------------- seed
+
+    /**
+     * Twelve weeks of a shop at Head Office: three sellers, two sales each a day at UGX 100,000 with cost 70,000 (seller
+     * one on even days only), the cash banked as expected, weekly expenses and a little damage. With {@code leaky}, the
+     * last 4 weeks also get every pattern.
+     */
+    final class Shop {
+
+        final TestDatabase.Fixture t;
+        final LocalDate today;
+        final boolean leaky;
+        final JdbcClient db = TestDatabase.owner();
+        final AtomicInteger no = new AtomicInteger();
+        final String suffix;
+        final UUID s1 = UUID.randomUUID();
+        final UUID s2 = UUID.randomUUID();
+        final UUID s3 = UUID.randomUUID();
+        final RetailTestSupport api;
+
+        Shop(TestDatabase.Fixture t, LocalDate today, boolean leaky) {
+            this.t = t;
+            this.today = today;
+            this.leaky = leaky;
+            this.suffix = leaky ? " L" : " N";
+            this.api = caller(t);
         }
-        if (ago % 9 == 0 && !recent) {
-          expense(t.headOffice(), repairs, "Repairs", d, 100_000);
+
+        LocalDate day(int daysAgo) {
+            return today.minusDays(daysAgo);
         }
-      }
-      if (!leaky) {
-        return;
-      }
-      expense(t.headOffice(), repairs, "Repairs", day(5), 900_000);
-      for (int i = 0; i < 20; i++) {
-        expense(t.headOffice(), airtime, "Airtime", day(i), 8_000);
-      }
-      // Seller one: discounts on 10 recent sales, 5 late voids, 4 returns.
-      for (int i = 0; i < 10; i++) {
-        UUID sale = saleId(t.headOffice(), s1, day(2 * i), 100_000, 70_000, null);
-        db.sql("""
-            INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
-                unit_cost_minor, line_total_minor, line_cost_minor, price_source, resolved_unit_price_minor,
-                price_override_reason)
-            VALUES (gen_random_uuid(), ?, ?, 1, ?, 1, 100000, 70000, 100000, 70000, 'override', 120000,
-                'Test reason')
-            """)
-            .params(t.tenantId(), sale, product("LKDISC", 70_000, 120_000))
-            .update();
-      }
-      for (int i = 0; i < 5; i++) {
-        saleId(t.headOffice(), s1, day(2 * i + 1), 100_000, 70_000, 120);
-      }
-      for (int i = 0; i < 4; i++) {
-        UUID sale = saleId(t.headOffice(), s1, day(2 * i + 2), 100_000, 70_000, null);
-        db.sql("""
-            INSERT INTO retail_sale_returns (id, tenant_id, credit_note_no, branch_seq, sale_id, branch_id,
-                returned_on, currency, refund_branch_id, total_minor, cost_minor, refund_minor,
-                refund_method, refund_choice, created_by)
-            VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, 'UGX', ?, 50000, 35000, 50000, 'cash', 'cash', ?)
-            """)
-            .params(
-                t.tenantId(),
-                "CNLK" + i,
-                i + 1,
-                sale,
-                t.headOffice(),
-                Date.valueOf(day(2 * i + 1)),
-                t.headOffice(),
-                s1)
-            .update();
-      }
-      // An item counted short in 3 counts; another that went below zero 3 times.
-      UUID counted = product("LKCOUNT", 4_000, 6_000);
-      for (int i = 0; i < 3; i++) {
-        UUID take = UUID.randomUUID();
-        db.sql("""
-            INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, created_by, committed_by,
-                committed_at)
-            VALUES (?, ?, ?, 'committed', ?, ?, ?)
-            """)
-            .params(take, t.tenantId(), t.headOffice(), s2, s2, at(day(10 + 20 * i), 18))
-            .update();
-        db.sql("""
-            INSERT INTO retail_stocktake_lines (id, tenant_id, stocktake_id, product_id, counted_qty,
-                expected_qty, committed_variance_qty, unit_cost_minor)
-            VALUES (gen_random_uuid(), ?, ?, ?, 15, 20, -5, 4000)
-            """).params(t.tenantId(), take, counted).update();
-      }
-      UUID negative = product("LKNEG", 2_000, 3_000);
-      int[] moves = {3, -5, 6, -5, 6, -8, 4};
-      for (int i = 0; i < moves.length; i++) {
-        db.sql("""
-            INSERT INTO retail_stock_movements (id, tenant_id, occurred_at, business_date, branch_id,
-                product_id, kind, qty, unit_cost_minor, source_type)
-            VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, 2000, 'test.seed')
-            """)
-            .params(
-                t.tenantId(),
-                at(day(60 - 8 * i), 12),
-                Date.valueOf(day(60 - 8 * i)),
-                t.headOffice(),
-                negative,
-                moves[i] > 0 ? "purchase" : "sale",
-                moves[i])
-            .update();
-      }
-      db.sql("""
-          INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, qty) VALUES (?, ?, ?, 1)
-          ON CONFLICT (tenant_id, branch_id, product_id) DO UPDATE SET qty = 1
-          """).params(t.tenantId(), t.headOffice(), negative).update();
-      // Credit: a buyer with a limit of 100,000 who owes 1,600,000; 600,000 of it overdue more than
-      // 30 days.
-      UUID buyer = UUID.randomUUID();
-      db.sql("INSERT INTO retail_customers (id, tenant_id, name, contact, credit_limit_minor)"
-              + " VALUES (?, ?, ?, ?, 100000)")
-          .params(buyer, t.tenantId(), CUSTOMER, PHONE)
-          .update();
-      for (int i = 0; i < 2; i++) {
-        credit(buyer, day(60), day(45), 300_000);
-      }
-      for (int i = 0; i < 4; i++) {
-        credit(buyer, day(10), today.plusDays(20), 250_000);
-      }
-      // Test Branch Two: an item sold below cost; an item whose cost went up and still sells at the
-      // old price.
-      UUID low = product("LKLOW", 6_000, 7_000);
-      UUID rise = product("LKRISE", 8_000, 9_000);
-      for (int i = 0; i < 3; i++) {
-        line(
-            saleId(t.secondBranch(), s3, day(3 + i), 50_000, 60_000, null),
-            low,
-            10,
-            50_000,
-            60_000);
-        line(
-            saleId(t.secondBranch(), s3, day(4 + i), 90_000, 80_000, null),
-            rise,
-            10,
-            90_000,
-            80_000);
-      }
-      db.sql("UPDATE retail_products SET cost_minor = 12000 WHERE tenant_id = ? AND id = ?")
-          .params(t.tenantId(), rise)
-          .update();
-    }
 
-    UUID product(String code, long cost, long sell) {
-      UUID existing = db.sql("SELECT id FROM retail_products WHERE tenant_id = ? AND code = ?")
-          .params(t.tenantId(), code)
-          .query(UUID.class)
-          .optional()
-          .orElse(null);
-      return existing != null ? existing : api.product(code, cost, sell);
-    }
+        Timestamp at(LocalDate d, int hour) {
+            return Timestamp.from(ZonedDateTime.of(d.atTime(hour, 0), BusinessClock.DEFAULT_ZONE)
+                    .toInstant());
+        }
 
-    long sale(UUID branch, UUID seller, LocalDate d, long total, long cost) {
-      saleId(branch, seller, d, total, cost, null);
-      return total;
-    }
+        void seed() {
+            user(t, s1, SELLER_ONE + suffix);
+            user(t, s2, SELLER_TWO + suffix);
+            user(t, s3, SELLER_THREE + suffix);
+            UUID transport = expenseCategory("Transport");
+            UUID repairs = expenseCategory("Repairs");
+            UUID airtime = expenseCategory("Airtime");
+            for (int ago = 83; ago >= 0; ago--) {
+                LocalDate d = day(ago);
+                boolean recent = ago <= 27;
+                long cash = 0;
+                for (UUID s : List.of(s2, s3)) {
+                    for (int k = 0; k < 2; k++) {
+                        cash += sale(t.headOffice(), s, d, 100_000, 70_000);
+                    }
+                }
+                if (ago % 2 == 0) {
+                    for (int k = 0; k < 2; k++) {
+                        long cost = leaky && recent ? 90_000 : 70_000;
+                        cash += sale(t.headOffice(), s1, d, 100_000, cost);
+                    }
+                }
+                // The cash banked; in the leaky shop, short on 12 of seller one's days, 9 of them recent.
+                boolean shortDay = leaky && ago % 2 == 0 && ago <= 46 && ago % 4 == 0;
+                banking(t.headOffice(), d, cash, shortDay ? cash - 30_000 : cash);
+                if (ago % 7 == 0) {
+                    expense(t.headOffice(), transport, "Transport", d, leaky && recent ? 150_000 : 50_000);
+                    expense(t.headOffice(), airtime, "Airtime", d, 10_000);
+                    usage(t.headOffice(), "damaged", d, leaky && recent ? 60_000 : 10_000);
+                }
+                if (ago % 14 == 0 && !recent) {
+                    expense(t.headOffice(), repairs, "Repairs", d, 100_000);
+                }
+                if (ago % 9 == 0 && !recent) {
+                    expense(t.headOffice(), repairs, "Repairs", d, 100_000);
+                }
+            }
+            if (!leaky) {
+                return;
+            }
+            expense(t.headOffice(), repairs, "Repairs", day(5), 900_000);
+            for (int i = 0; i < 20; i++) {
+                expense(t.headOffice(), airtime, "Airtime", day(i), 8_000);
+            }
+            // Seller one: discounts on 10 recent sales, 5 late voids, 4 returns.
+            for (int i = 0; i < 10; i++) {
+                UUID sale = saleId(t.headOffice(), s1, day(2 * i), 100_000, 70_000, null);
+                db.sql("""
+                    INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                        unit_cost_minor, line_total_minor, line_cost_minor, price_source, resolved_unit_price_minor,
+                        price_override_reason)
+                    VALUES (gen_random_uuid(), ?, ?, 1, ?, 1, 100000, 70000, 100000, 70000, 'override', 120000,
+                        'Test reason')
+                    """)
+                        .params(t.tenantId(), sale, product("LKDISC", 70_000, 120_000))
+                        .update();
+            }
+            for (int i = 0; i < 5; i++) {
+                saleId(t.headOffice(), s1, day(2 * i + 1), 100_000, 70_000, 120);
+            }
+            for (int i = 0; i < 4; i++) {
+                UUID sale = saleId(t.headOffice(), s1, day(2 * i + 2), 100_000, 70_000, null);
+                db.sql("""
+                    INSERT INTO retail_sale_returns (id, tenant_id, credit_note_no, branch_seq, sale_id, branch_id,
+                        returned_on, currency, refund_branch_id, total_minor, cost_minor, refund_minor,
+                        refund_method, refund_choice, created_by)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, 'UGX', ?, 50000, 35000, 50000, 'cash', 'cash', ?)
+                    """)
+                        .params(
+                                t.tenantId(),
+                                "CNLK" + i,
+                                i + 1,
+                                sale,
+                                t.headOffice(),
+                                Date.valueOf(day(2 * i + 1)),
+                                t.headOffice(),
+                                s1)
+                        .update();
+            }
+            // An item counted short in 3 counts; another that went below zero 3 times.
+            UUID counted = product("LKCOUNT", 4_000, 6_000);
+            for (int i = 0; i < 3; i++) {
+                UUID take = UUID.randomUUID();
+                db.sql("""
+                    INSERT INTO retail_stocktakes (id, tenant_id, branch_id, status, created_by, committed_by,
+                        committed_at)
+                    VALUES (?, ?, ?, 'committed', ?, ?, ?)
+                    """)
+                        .params(take, t.tenantId(), t.headOffice(), s2, s2, at(day(10 + 20 * i), 18))
+                        .update();
+                db.sql("""
+                    INSERT INTO retail_stocktake_lines (id, tenant_id, stocktake_id, product_id, counted_qty,
+                        expected_qty, committed_variance_qty, unit_cost_minor)
+                    VALUES (gen_random_uuid(), ?, ?, ?, 15, 20, -5, 4000)
+                    """).params(t.tenantId(), take, counted).update();
+            }
+            UUID negative = product("LKNEG", 2_000, 3_000);
+            int[] moves = {3, -5, 6, -5, 6, -8, 4};
+            for (int i = 0; i < moves.length; i++) {
+                db.sql("""
+                    INSERT INTO retail_stock_movements (id, tenant_id, occurred_at, business_date, branch_id,
+                        product_id, kind, qty, unit_cost_minor, source_type)
+                    VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, 2000, 'test.seed')
+                    """)
+                        .params(
+                                t.tenantId(),
+                                at(day(60 - 8 * i), 12),
+                                Date.valueOf(day(60 - 8 * i)),
+                                t.headOffice(),
+                                negative,
+                                moves[i] > 0 ? "purchase" : "sale",
+                                moves[i])
+                        .update();
+            }
+            db.sql("""
+                INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, qty) VALUES (?, ?, ?, 1)
+                ON CONFLICT (tenant_id, branch_id, product_id) DO UPDATE SET qty = 1
+                """).params(t.tenantId(), t.headOffice(), negative).update();
+            // Credit: a buyer with a limit of 100,000 who owes 1,600,000; 600,000 of it overdue more than
+            // 30 days.
+            UUID buyer = UUID.randomUUID();
+            db.sql("INSERT INTO retail_customers (id, tenant_id, name, contact, credit_limit_minor)"
+                            + " VALUES (?, ?, ?, ?, 100000)")
+                    .params(buyer, t.tenantId(), CUSTOMER, PHONE)
+                    .update();
+            for (int i = 0; i < 2; i++) {
+                credit(buyer, day(60), day(45), 300_000);
+            }
+            for (int i = 0; i < 4; i++) {
+                credit(buyer, day(10), today.plusDays(20), 250_000);
+            }
+            // Test Branch Two: an item sold below cost; an item whose cost went up and still sells at the
+            // old price.
+            UUID low = product("LKLOW", 6_000, 7_000);
+            UUID rise = product("LKRISE", 8_000, 9_000);
+            for (int i = 0; i < 3; i++) {
+                line(saleId(t.secondBranch(), s3, day(3 + i), 50_000, 60_000, null), low, 10, 50_000, 60_000);
+                line(saleId(t.secondBranch(), s3, day(4 + i), 90_000, 80_000, null), rise, 10, 90_000, 80_000);
+            }
+            db.sql("UPDATE retail_products SET cost_minor = 12000 WHERE tenant_id = ? AND id = ?")
+                    .params(t.tenantId(), rise)
+                    .update();
+        }
 
-    UUID saleId(
-        UUID branch, UUID seller, LocalDate d, long total, long cost, Integer voidAfterMinutes) {
-      UUID id = UUID.randomUUID();
-      Timestamp created = at(d, 10);
-      Timestamp voided = voidAfterMinutes == null
-          ? null
-          : Timestamp.from(created.toInstant().plusSeconds(60L * voidAfterMinutes));
-      db.sql("""
-          INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
-              total_minor, cost_total_minor, paid_minor, status, created_by, created_at, voided_at, voided_by,
-              void_reason)
-          VALUES (?, ?, ?, ?, ?, 'cash', 'UGX', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          """)
-          .params(
-              id,
-              t.tenantId(),
-              branch,
-              "LK" + no.incrementAndGet(),
-              Date.valueOf(d),
-              total,
-              cost,
-              total,
-              voided == null ? "completed" : "voided",
-              seller,
-              created,
-              voided,
-              voided == null ? null : seller,
-              voided == null ? null : "Test reason")
-          .update();
-      return id;
-    }
+        UUID product(String code, long cost, long sell) {
+            UUID existing = db.sql("SELECT id FROM retail_products WHERE tenant_id = ? AND code = ?")
+                    .params(t.tenantId(), code)
+                    .query(UUID.class)
+                    .optional()
+                    .orElse(null);
+            return existing != null ? existing : api.product(code, cost, sell);
+        }
 
-    void line(UUID sale, UUID product, int qty, long total, long cost) {
-      db.sql("""
-          INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
-              unit_cost_minor, line_total_minor, line_cost_minor)
-          VALUES (gen_random_uuid(), ?, ?, 1, ?, ?, ?, ?, ?, ?)
-          """)
-          .params(t.tenantId(), sale, product, qty, total / qty, cost / qty, total, cost)
-          .update();
-    }
+        long sale(UUID branch, UUID seller, LocalDate d, long total, long cost) {
+            saleId(branch, seller, d, total, cost, null);
+            return total;
+        }
 
-    void credit(UUID buyer, LocalDate d, LocalDate due, long total) {
-      db.sql("""
-          INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
-              due_date, currency, total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
-          VALUES (gen_random_uuid(), ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
-          """)
-          .params(
-              t.tenantId(),
-              t.headOffice(),
-              "LK" + no.incrementAndGet(),
-              Date.valueOf(d),
-              buyer,
-              Date.valueOf(due),
-              total,
-              total * 7 / 10,
-              s2,
-              at(d, 11))
-          .update();
-    }
+        UUID saleId(UUID branch, UUID seller, LocalDate d, long total, long cost, Integer voidAfterMinutes) {
+            UUID id = UUID.randomUUID();
+            Timestamp created = at(d, 10);
+            Timestamp voided = voidAfterMinutes == null
+                    ? null
+                    : Timestamp.from(created.toInstant().plusSeconds(60L * voidAfterMinutes));
+            db.sql("""
+                INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
+                    total_minor, cost_total_minor, paid_minor, status, created_by, created_at, voided_at, voided_by,
+                    void_reason)
+                VALUES (?, ?, ?, ?, ?, 'cash', 'UGX', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """)
+                    .params(
+                            id,
+                            t.tenantId(),
+                            branch,
+                            "LK" + no.incrementAndGet(),
+                            Date.valueOf(d),
+                            total,
+                            cost,
+                            total,
+                            voided == null ? "completed" : "voided",
+                            seller,
+                            created,
+                            voided,
+                            voided == null ? null : seller,
+                            voided == null ? null : "Test reason")
+                    .update();
+            return id;
+        }
 
-    void banking(UUID branch, LocalDate d, long expected, long banked) {
-      db.sql("""
-          INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
-              expected_minor, banked_at, recorded_by)
-          VALUES (gen_random_uuid(), ?, ?, ?, ?, 'UGX', ?, ?, ?)
-          """)
-          .params(t.tenantId(), branch, Date.valueOf(d), banked, expected, at(d, 19), s2)
-          .update();
-    }
+        void line(UUID sale, UUID product, int qty, long total, long cost) {
+            db.sql("""
+                INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                    unit_cost_minor, line_total_minor, line_cost_minor)
+                VALUES (gen_random_uuid(), ?, ?, 1, ?, ?, ?, ?, ?, ?)
+                """)
+                    .params(t.tenantId(), sale, product, qty, total / qty, cost / qty, total, cost)
+                    .update();
+        }
 
-    UUID expenseCategory(String name) {
-      UUID category = UUID.randomUUID();
-      db.sql("INSERT INTO retail_expense_categories (id, tenant_id, name) VALUES (?, ?, ?)")
-          .params(category, t.tenantId(), name)
-          .update();
-      db.sql("INSERT INTO retail_expense_items (id, tenant_id, category_id, name) VALUES (?, ?,"
-              + " ?, ?)")
-          .params(UUID.randomUUID(), t.tenantId(), category, name)
-          .update();
-      return category;
-    }
+        void credit(UUID buyer, LocalDate d, LocalDate due, long total) {
+            db.sql("""
+                INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
+                    due_date, currency, total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
+                """)
+                    .params(
+                            t.tenantId(),
+                            t.headOffice(),
+                            "LK" + no.incrementAndGet(),
+                            Date.valueOf(d),
+                            buyer,
+                            Date.valueOf(due),
+                            total,
+                            total * 7 / 10,
+                            s2,
+                            at(d, 11))
+                    .update();
+        }
 
-    void expense(UUID branch, UUID category, String name, LocalDate d, long amount) {
-      db.sql("""
-          INSERT INTO retail_expenses (id, tenant_id, branch_id, business_date, category_id, item_id,
-              category_name, item_name, amount_minor, currency, occurred_at, recorded_by)
-          VALUES (gen_random_uuid(), ?, ?, ?, ?,
-              (SELECT id FROM retail_expense_items WHERE tenant_id = ? AND category_id = ?), ?, ?, ?, 'UGX', ?, ?)
-          """)
-          .params(
-              t.tenantId(),
-              branch,
-              Date.valueOf(d),
-              category,
-              t.tenantId(),
-              category,
-              name,
-              name,
-              amount,
-              at(d, 9),
-              s2)
-          .update();
-    }
+        void banking(UUID branch, LocalDate d, long expected, long banked) {
+            db.sql("""
+                INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                    expected_minor, banked_at, recorded_by)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'UGX', ?, ?, ?)
+                """)
+                    .params(t.tenantId(), branch, Date.valueOf(d), banked, expected, at(d, 19), s2)
+                    .update();
+        }
 
-    void usage(UUID branch, String kind, LocalDate d, long cost) {
-      db.sql("""
-          INSERT INTO retail_usage_reports (id, tenant_id, branch_id, kind, reason, occurred_on, currency,
-              cost_total_minor, created_by)
-          VALUES (gen_random_uuid(), ?, ?, ?, 'Test reason', ?, 'UGX', ?, ?)
-          """).params(t.tenantId(), branch, kind, Date.valueOf(d), cost, s2).update();
+        UUID expenseCategory(String name) {
+            UUID category = UUID.randomUUID();
+            db.sql("INSERT INTO retail_expense_categories (id, tenant_id, name) VALUES (?, ?, ?)")
+                    .params(category, t.tenantId(), name)
+                    .update();
+            db.sql("INSERT INTO retail_expense_items (id, tenant_id, category_id, name) VALUES (?, ?," + " ?, ?)")
+                    .params(UUID.randomUUID(), t.tenantId(), category, name)
+                    .update();
+            return category;
+        }
+
+        void expense(UUID branch, UUID category, String name, LocalDate d, long amount) {
+            db.sql("""
+                INSERT INTO retail_expenses (id, tenant_id, branch_id, business_date, category_id, item_id,
+                    category_name, item_name, amount_minor, currency, occurred_at, recorded_by)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?,
+                    (SELECT id FROM retail_expense_items WHERE tenant_id = ? AND category_id = ?), ?, ?, ?, 'UGX', ?, ?)
+                """)
+                    .params(
+                            t.tenantId(),
+                            branch,
+                            Date.valueOf(d),
+                            category,
+                            t.tenantId(),
+                            category,
+                            name,
+                            name,
+                            amount,
+                            at(d, 9),
+                            s2)
+                    .update();
+        }
+
+        void usage(UUID branch, String kind, LocalDate d, long cost) {
+            db.sql("""
+                INSERT INTO retail_usage_reports (id, tenant_id, branch_id, kind, reason, occurred_on, currency,
+                    cost_total_minor, created_by)
+                VALUES (gen_random_uuid(), ?, ?, ?, 'Test reason', ?, 'UGX', ?, ?)
+                """)
+                    .params(t.tenantId(), branch, kind, Date.valueOf(d), cost, s2)
+                    .update();
+        }
     }
-  }
 }

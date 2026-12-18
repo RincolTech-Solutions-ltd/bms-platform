@@ -35,185 +35,169 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class LeakageService {
 
-  static final String PROFIT_READ = "retail.profit.read";
+    static final String PROFIT_READ = "retail.profit.read";
 
-  /** At most this many findings are listed; the rest are smaller than every one shown. */
-  static final int MAX_FINDINGS = 20;
+    /** At most this many findings are listed; the rest are smaller than every one shown. */
+    static final int MAX_FINDINGS = 20;
 
-  /** The write-up covers the top three. */
-  static final int TOP = 3;
+    /** The write-up covers the top three. */
+    static final int TOP = 3;
 
-  private final LeakageRepository repo;
-  private final PricesToCheck prices;
-  private final CurrentTenant tenant;
-  private final BusinessClock clock;
+    private final LeakageRepository repo;
+    private final PricesToCheck prices;
+    private final CurrentTenant tenant;
+    private final BusinessClock clock;
 
-  LeakageService(
-      LeakageRepository repo, PricesToCheck prices, CurrentTenant tenant, BusinessClock clock) {
-    this.repo = repo;
-    this.prices = prices;
-    this.tenant = tenant;
-    this.clock = clock;
-  }
-
-  /** The findings worded for the owner, with everything a write-up needs to word them again with codes. */
-  record Computed(
-      Report report, List<Draft> drafts, Map<UUID, String> shops, Map<UUID, String> sellers) {}
-
-  /** For a request: the caller's own scope of {@code retail.profit.read} (ADR-017). */
-  @Transactional(readOnly = true)
-  Computed forCaller(List<UUID> branchIds) {
-    List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
-    return compute(filter);
-  }
-
-  /** For the weekly note: the whole business, in the job's own transaction for the bound tenant. */
-  Computed forBusiness() {
-    return compute(null);
-  }
-
-  /** Explain this asks for at most this many days, both ends counted, as the analytics reports do. */
-  static final int EXPLAIN_MAX_DAYS = 366;
-
-  /**
-   * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
-   * month to today), the period of the same length just before it, and the category whose profit moved most. Read in
-   * this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
-   */
-  @Transactional(readOnly = true)
-  ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
-    List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
-    LocalDate end = to == null ? clock.today(tenant.profile().timezone()) : to;
-    LocalDate start = from == null ? end.withDayOfMonth(1) : from;
-    if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= EXPLAIN_MAX_DAYS) {
-      throw ApiException.validation(List.of(new FieldProblem(
-          "from", "invalid", "from must be on or before to, at most 366 days apart.")));
+    LeakageService(LeakageRepository repo, PricesToCheck prices, CurrentTenant tenant, BusinessClock clock) {
+        this.repo = repo;
+        this.prices = prices;
+        this.tenant = tenant;
+        this.clock = clock;
     }
-    long days = ChronoUnit.DAYS.between(start, end) + 1;
-    LocalDate previousFrom = start.minusDays(days);
-    LocalDate previousTo = start.minusDays(1);
-    String currency = tenant.profile().currency();
-    if (filter != null && filter.isEmpty()) {
-      return new ProfitExplainer.Facts(
-          start,
-          end,
-          previousFrom,
-          previousTo,
-          currency,
-          ProfitPeriod.NONE,
-          ProfitPeriod.NONE,
-          null);
+
+    /** The findings worded for the owner, with everything a write-up needs to word them again with codes. */
+    record Computed(Report report, List<Draft> drafts, Map<UUID, String> shops, Map<UUID, String> sellers) {}
+
+    /** For a request: the caller's own scope of {@code retail.profit.read} (ADR-017). */
+    @Transactional(readOnly = true)
+    Computed forCaller(List<UUID> branchIds) {
+        List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
+        return compute(filter);
     }
-    CategoryProfit mover =
-        repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
-            .filter(c -> c.now() != c.before())
-            .findFirst()
-            .orElse(null);
-    return new ProfitExplainer.Facts(
-        start,
-        end,
-        previousFrom,
-        previousTo,
-        currency,
-        repo.profitPeriod(start, end, filter),
-        repo.profitPeriod(previousFrom, previousTo, filter),
-        mover);
-  }
 
-  private Computed compute(List<UUID> filter) {
-    LocalDate today = clock.today(tenant.profile().timezone());
-    LocalDate recentFrom = today.minusDays(27);
-    Window w = new Window(recentFrom.minusDays(56), recentFrom, today, filter);
-    String currency = tenant.profile().currency();
-    if (filter != null && filter.isEmpty()) {
-      return new Computed(
-          new Report(
-              recentFrom,
-              today,
-              w.baseFrom(),
-              w.baseTo(),
-              currency,
-              List.of(),
-              rules(List.of(), null)),
-          List.of(),
-          Map.of(),
-          Map.of());
+    /** For the weekly note: the whole business, in the job's own transaction for the bound tenant. */
+    Computed forBusiness() {
+        return compute(null);
     }
-    List<ShopSales> sales = repo.shopSales(w);
-    // Credit buyers and item prices are the whole business's, not a shop's: only a caller over
-    // every shop sees
-    // them.
-    Map<UUID, BigDecimal> qty = filter == null ? repo.recentQty(w) : Map.of();
-    List<PriceGap> gaps = (filter == null ? prices.list() : List.<PricesToCheck.Item>of())
-        .stream()
-            .filter(i -> qty.containsKey(i.productId()))
-            .map(i -> new PriceGap(
-                i.description(), i.reason(), i.sellMinor(), i.floorMinor(), qty.get(i.productId())))
-            .toList();
-    Input in = new Input(
-        currency,
-        sales,
-        repo.expenseCategories(w),
-        repo.largeExpenses(w, LeakageRules.OUTLIER_TIMES, LeakageRules.OUTLIER_FEWEST),
-        repo.smallExpenses(w),
-        repo.sellers(w, LeakageRules.LATE_VOID_MINUTES),
-        repo.bankedDays(w),
-        repo.sellerDays(w),
-        recentFrom,
-        repo.usage(w),
-        repo.countShorts(w, LeakageRules.COUNT_FEWEST),
-        repo.belowZero(w, LeakageRules.BELOW_ZERO_FEWEST),
-        repo.overdue(w),
-        repo.creditFlow(w),
-        filter == null ? repo.overLimit() : null,
-        repo.belowFloor(w),
-        gaps);
-    List<Draft> drafts = LeakageRules.findings(in);
-    if (drafts.size() > MAX_FINDINGS) {
-      drafts = drafts.subList(0, MAX_FINDINGS);
+
+    /** Explain this asks for at most this many days, both ends counted, as the analytics reports do. */
+    static final int EXPLAIN_MAX_DAYS = 366;
+
+    /**
+     * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
+     * month to today), the period of the same length just before it, and the category whose profit moved most. Read in
+     * this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
+     */
+    @Transactional(readOnly = true)
+    ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
+        List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
+        LocalDate end = to == null ? clock.today(tenant.profile().timezone()) : to;
+        LocalDate start = from == null ? end.withDayOfMonth(1) : from;
+        if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= EXPLAIN_MAX_DAYS) {
+            throw ApiException.validation(List.of(
+                    new FieldProblem("from", "invalid", "from must be on or before to, at most 366 days apart.")));
+        }
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        LocalDate previousFrom = start.minusDays(days);
+        LocalDate previousTo = start.minusDays(1);
+        String currency = tenant.profile().currency();
+        if (filter != null && filter.isEmpty()) {
+            return new ProfitExplainer.Facts(
+                    start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
+        }
+        CategoryProfit mover = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
+                .filter(c -> c.now() != c.before())
+                .findFirst()
+                .orElse(null);
+        return new ProfitExplainer.Facts(
+                start,
+                end,
+                previousFrom,
+                previousTo,
+                currency,
+                repo.profitPeriod(start, end, filter),
+                repo.profitPeriod(previousFrom, previousTo, filter),
+                mover);
     }
-    Map<UUID, String> shops = repo.branchNames();
-    Map<UUID, String> sellers = repo.staffNames();
-    Names names = real(shops, sellers);
-    long recentSales = sales.stream().mapToLong(ShopSales::recent).sum();
-    List<Finding> findings = drafts.stream()
-        .map(d -> new Finding(
-            d.kind(),
-            d.area(),
-            LeakageRules.severity(d.impactMinor(), recentSales),
-            d.impactMinor(),
-            d.words().apply(names),
-            d.link(),
-            d.branchId()))
-        .toList();
-    Report report = new Report(
-        recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings, null));
-    return new Computed(report, drafts, shops, sellers);
-  }
 
-  /** The top findings in the rules' own words: what shows with the AI assistant off. */
-  static WriteUp rules(List<Finding> findings, String status) {
-    return new WriteUp(
-        "rules",
-        status,
-        findings.stream()
-            .limit(TOP)
-            .map(f -> new Line(f.sentence(), f.link(), f.kind()))
-            .toList());
-  }
+    private Computed compute(List<UUID> filter) {
+        LocalDate today = clock.today(tenant.profile().timezone());
+        LocalDate recentFrom = today.minusDays(27);
+        Window w = new Window(recentFrom.minusDays(56), recentFrom, today, filter);
+        String currency = tenant.profile().currency();
+        if (filter != null && filter.isEmpty()) {
+            return new Computed(
+                    new Report(
+                            recentFrom, today, w.baseFrom(), w.baseTo(), currency, List.of(), rules(List.of(), null)),
+                    List.of(),
+                    Map.of(),
+                    Map.of());
+        }
+        List<ShopSales> sales = repo.shopSales(w);
+        // Credit buyers and item prices are the whole business's, not a shop's: only a caller over
+        // every shop sees
+        // them.
+        Map<UUID, BigDecimal> qty = filter == null ? repo.recentQty(w) : Map.of();
+        List<PriceGap> gaps = (filter == null ? prices.list() : List.<PricesToCheck.Item>of())
+                .stream()
+                        .filter(i -> qty.containsKey(i.productId()))
+                        .map(i -> new PriceGap(
+                                i.description(), i.reason(), i.sellMinor(), i.floorMinor(), qty.get(i.productId())))
+                        .toList();
+        Input in = new Input(
+                currency,
+                sales,
+                repo.expenseCategories(w),
+                repo.largeExpenses(w, LeakageRules.OUTLIER_TIMES, LeakageRules.OUTLIER_FEWEST),
+                repo.smallExpenses(w),
+                repo.sellers(w, LeakageRules.LATE_VOID_MINUTES),
+                repo.bankedDays(w),
+                repo.sellerDays(w),
+                recentFrom,
+                repo.usage(w),
+                repo.countShorts(w, LeakageRules.COUNT_FEWEST),
+                repo.belowZero(w, LeakageRules.BELOW_ZERO_FEWEST),
+                repo.overdue(w),
+                repo.creditFlow(w),
+                filter == null ? repo.overLimit() : null,
+                repo.belowFloor(w),
+                gaps);
+        List<Draft> drafts = LeakageRules.findings(in);
+        if (drafts.size() > MAX_FINDINGS) {
+            drafts = drafts.subList(0, MAX_FINDINGS);
+        }
+        Map<UUID, String> shops = repo.branchNames();
+        Map<UUID, String> sellers = repo.staffNames();
+        Names names = real(shops, sellers);
+        long recentSales = sales.stream().mapToLong(ShopSales::recent).sum();
+        List<Finding> findings = drafts.stream()
+                .map(d -> new Finding(
+                        d.kind(),
+                        d.area(),
+                        LeakageRules.severity(d.impactMinor(), recentSales),
+                        d.impactMinor(),
+                        d.words().apply(names),
+                        d.link(),
+                        d.branchId()))
+                .toList();
+        Report report =
+                new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings, null));
+        return new Computed(report, drafts, shops, sellers);
+    }
 
-  /** The names an owner reads: the shop's and the person's own. */
-  static Names real(Map<UUID, String> shops, Map<UUID, String> sellers) {
-    return new Names() {
-      @Override
-      public String shop(UUID branchId) {
-        return branchId == null ? "All shops" : shops.getOrDefault(branchId, "A shop");
-      }
+    /** The top findings in the rules' own words: what shows with the AI assistant off. */
+    static WriteUp rules(List<Finding> findings, String status) {
+        return new WriteUp(
+                "rules",
+                status,
+                findings.stream()
+                        .limit(TOP)
+                        .map(f -> new Line(f.sentence(), f.link(), f.kind()))
+                        .toList());
+    }
 
-      @Override
-      public String seller(UUID userId) {
-        return sellers.getOrDefault(userId, "a seller");
-      }
-    };
-  }
+    /** The names an owner reads: the shop's and the person's own. */
+    static Names real(Map<UUID, String> shops, Map<UUID, String> sellers) {
+        return new Names() {
+            @Override
+            public String shop(UUID branchId) {
+                return branchId == null ? "All shops" : shops.getOrDefault(branchId, "A shop");
+            }
+
+            @Override
+            public String seller(UUID userId) {
+                return sellers.getOrDefault(userId, "a seller");
+            }
+        };
+    }
 }
