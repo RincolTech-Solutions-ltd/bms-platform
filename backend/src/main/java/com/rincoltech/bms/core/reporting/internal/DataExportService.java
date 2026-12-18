@@ -64,9 +64,9 @@ class DataExportService implements DataExports {
         Principal principal = CurrentPrincipal.require();
         java.util.Optional<RunStore.Run> lastFile = lastFile(principal.userId());
         Instant emailed = jdbc.sql("""
-            SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
-             ORDER BY finished_at DESC LIMIT 1
-            """)
+                        SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
+                         ORDER BY finished_at DESC LIMIT 1
+                        """)
                 .query((rs, n) -> instant(rs.getTimestamp("finished_at")))
                 .optional()
                 .orElse(null);
@@ -146,10 +146,10 @@ class DataExportService implements DataExports {
     /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
     private DataExportApi.WeeklyResult lastWeekly() {
         return jdbc.sql("""
-            SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
-             WHERE finished_at IS NOT NULL
-             ORDER BY week_of DESC, finished_at DESC LIMIT 1
-            """)
+                        SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
+                         WHERE finished_at IS NOT NULL
+                         ORDER BY week_of DESC, finished_at DESC LIMIT 1
+                        """)
                 .query((rs, n) -> new DataExportApi.WeeklyResult(
                         rs.getObject("week_of", LocalDate.class),
                         rs.getString("status"),
@@ -235,12 +235,12 @@ class DataExportService implements DataExports {
         boolean before = weeklyEmail();
         if (before != on) {
             jdbc.sql("""
-                INSERT INTO data_export_settings (id, tenant_id, weekly_email, updated_by)
-                VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?)
-                ON CONFLICT (tenant_id)
-                DO UPDATE SET weekly_email = EXCLUDED.weekly_email, updated_by = EXCLUDED.updated_by,
-                              updated_at = now()
-                """).params(UUID.randomUUID(), on, principal.userId()).update();
+                            INSERT INTO data_export_settings (id, tenant_id, weekly_email, updated_by)
+                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?)
+                            ON CONFLICT (tenant_id)
+                            DO UPDATE SET weekly_email = EXCLUDED.weekly_email, updated_by = EXCLUDED.updated_by,
+                                          updated_at = now()
+                            """).params(UUID.randomUUID(), on, principal.userId()).update();
             audit.record(new AuditLog.Entry(
                     AUDIT_SETTINGS,
                     "core.data_export_settings",

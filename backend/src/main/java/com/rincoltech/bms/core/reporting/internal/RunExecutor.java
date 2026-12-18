@@ -226,8 +226,7 @@ class RunExecutor {
         } catch (ReportFailure f) {
             end(run, f.code(), false);
         } catch (ApiException e) {
-            // A rule the report states in its own words and with a stable code; the code is all that is
-            // kept.
+            // A rule the report states in its own words and with a stable code; the code is all that is kept.
             end(run, e.code().matches("^[a-z][a-z0-9_]{2,60}$") ? e.code() : "run_failed", false);
         } catch (Throwable t) {
             // A thread that was interrupted (the process is stopping) did not fail by its own fault.
@@ -266,12 +265,9 @@ class RunExecutor {
         long sizeCap = Math.min(run.sizeCapBytes(), limits.maxFileBytes);
         TransactionTemplate read = def.timeout() == null ? snapshotRead : snapshotRead(timeout(def));
         return read.execute(status -> {
-            // The connection's defaults (60 s statement, 60 s idle in transaction) suit a request, not a
-            // run that
-            // reads a book and writes rows between statements: lift both to the run's remaining time, for
-            // this
-            // transaction only. A margin keeps the server's limits behind the run's own deadline, so a
-            // run that is
+            // The connection's defaults (60 s statement, 60 s idle in transaction) suit a request, not a run that
+            // reads a book and writes rows between statements: lift both to the run's remaining time, for this
+            // transaction only. A margin keeps the server's limits behind the run's own deadline, so a run that is
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
             // The same first statement takes the transaction's snapshot and returns which transactions it
@@ -286,16 +282,14 @@ class RunExecutor {
                             remaining.plusSeconds(30).toMillis() + "ms")
                     .query((rs, n) -> rs.getString("ids"))
                     .single();
-            // The business clock, like every other timestamp of a run, so a test that pins the clock pins
-            // this too.
+            // The business clock, like every other timestamp of a run, so a test that pins the clock pins this too.
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
             return queryInto(def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, snapshotIds, currency);
         });
     }
 
-    // JUSTIFICATION-A3: the pack path of issue #229 (one snapshot over every part, two files, the
-    // ready notice) is new.
+    // JUSTIFICATION-A3: the pack path of issue #229 (one snapshot over every part, two files, the ready notice) is new.
     /** One report's query into its spool, inside the caller's snapshot transaction. */
     private static Queried queryInto(
             ReportDefinition def,
@@ -314,8 +308,7 @@ class RunExecutor {
         }
     }
 
-    // ---- a pack (ADR-038 decision 4, issue #229)
-    // ------------------------------------------------------------
+    // ---- a pack (ADR-038 decision 4, issue #229) ------------------------------------------------------------
 
     /** One part of a pack after the query phase: its definition and request, its spool and what it wrote. */
     private record PartQueried(Packs.Part part, Spool spool, Queried queried) {}
@@ -374,9 +367,9 @@ class RunExecutor {
 
         Instant made = clock.now();
         List<String> notes = List.of(
-                "Every report in this pack was read from the books at the same moment, so their figures" + " agree.",
-                "Each report keeps its own scope and notes; a report on dates in the month covers the"
-                        + " month up to the period end.");
+                "Every report in this pack was read from the books at the same moment, so their figures agree.",
+                "Each report keeps its own scope and notes; a report on dates in the month covers the month up to the"
+                        + " period end.");
         Header header =
                 new Header(pack.key(), pack.title(), run.params(), run.asOf(), snapshotAt, made, currency, notes);
         Presentation p = presentation(run.requestedBy(), pack, Packs.own(stored));
@@ -395,8 +388,7 @@ class RunExecutor {
                     made,
                     currency,
                     q.queried().notes());
-            // A missing figure prints blank in every report of a pack, as the register and the summary
-            // print it alone
+            // A missing figure prints blank in every report of a pack, as the register and the summary print it alone
             // (ADR-038 amendment for #225): a board pack reads a dash as a figure.
             Presentation pp = presentation(run.requestedBy(), def, prepared).blankingMissing();
             sections.add(new PackPdf.Section(h, pp, q.queried().tables(), q.spool()));
@@ -480,9 +472,9 @@ class RunExecutor {
                 new PushNotice.Users(java.util.Set.of(run.requestedBy())),
                 Map.of("report_title", pack.title(), "as_of", asOf, "path", "/staff/reports")));
         jdbc.sql("""
-            SELECT coalesce(full_name, 'there') AS full_name, email FROM users
-             WHERE id = ? AND status = 'active' AND email IS NOT NULL
-            """)
+                        SELECT coalesce(full_name, 'there') AS full_name, email FROM users
+                         WHERE id = ? AND status = 'active' AND email IS NOT NULL
+                        """)
                 .param(run.requestedBy())
                 .query((rs, n) -> Map.of("name", rs.getString("full_name"), "email", rs.getString("email")))
                 .optional()
@@ -552,8 +544,7 @@ class RunExecutor {
                 yield new Rendered(target, "text/csv", "csv", null);
             }
             case "xlsx" -> {
-                // Everything the file says around the figures is read first, in one short transaction; the
-                // rendering
+                // Everything the file says around the figures is read first, in one short transaction; the rendering
                 // that follows holds no connection (decision 2).
                 Presentation p = presentation(run, def);
                 XlsxWriter.write(target, sizeCap, header, p, q.tables(), spool, guard);
@@ -581,8 +572,7 @@ class RunExecutor {
         return rendered;
     }
 
-    // JUSTIFICATION-A3: the PDF and Excel renderers (issue #217) need the letterhead and the
-    // requester's name; nothing
+    // JUSTIFICATION-A3: the PDF and Excel renderers (issue #217) need the letterhead and the requester's name; nothing
     // here read them.
     /** The letterhead, the requester's name and the time zone, read in one short transaction before rendering. */
     private Presentation presentation(Run run, ReportDefinition def) {
@@ -605,8 +595,7 @@ class RunExecutor {
 
     /** Stores the file with no transaction open, then records it and marks the run ready in one short one. */
     private void finish(Run run, ReportDefinition def, Queried q, Rendered rendered) {
-        // Uploaded from the file: the output is never held in memory (the size cap bounds the disk, not
-        // the heap).
+        // Uploaded from the file: the output is never held in memory (the size cap bounds the disk, not the heap).
         long size;
         try {
             size = Files.size(rendered.file());
@@ -654,8 +643,7 @@ class RunExecutor {
 
     /** Ends a run that did not finish: failed with a code, or cancelled; audited. */
     private void end(Run run, String errorCode, boolean cancelled) {
-        // A worker stopped by an interrupt still has its flag set, and a pooled connection cannot be
-        // taken with it set.
+        // A worker stopped by an interrupt still has its flag set, and a pooled connection cannot be taken with it set.
         boolean interrupted = Thread.interrupted();
         try {
             plain.executeWithoutResult(s -> {

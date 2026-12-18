@@ -55,11 +55,11 @@ class RunStore {
     record Expired(UUID runId, UUID documentId) {}
 
     private static final String COLUMNS = """
-        id, report_key, params::text AS params, scope::text AS scope, format, status, requested_by, as_of,
-        snapshot_at, created_at, started_at, finished_at, cancel_requested_at, owner, heartbeat_at, document_id,
-        row_count, size_bytes,
-        row_cap, size_cap_bytes, error, expires_at, files_deleted_at
-        """;
+            id, report_key, params::text AS params, scope::text AS scope, format, status, requested_by, as_of,
+            snapshot_at, created_at, started_at, finished_at, cancel_requested_at, owner, heartbeat_at, document_id,
+            row_count, size_bytes,
+            row_cap, size_cap_bytes, error, expires_at, files_deleted_at
+            """;
 
     private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
 
@@ -126,13 +126,13 @@ class RunStore {
             int rowCap,
             long sizeCapBytes) {
         return jdbc.sql("""
-            INSERT INTO report_runs (id, tenant_id, created_at, report_key, params, params_hash, scope,
-                                     format, status, requested_by, as_of, row_cap, size_cap_bytes)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, CAST(? AS jsonb), ?,
-                    CAST(? AS jsonb), ?, 'queued', ?, ?, ?, ?)
-            ON CONFLICT (tenant_id, requested_by, params_hash) WHERE status IN ('queued', 'running')
-            DO NOTHING
-            """)
+                        INSERT INTO report_runs (id, tenant_id, created_at, report_key, params, params_hash, scope,
+                                                 format, status, requested_by, as_of, row_cap, size_cap_bytes)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, CAST(? AS jsonb), ?,
+                                CAST(? AS jsonb), ?, 'queued', ?, ?, ?, ?)
+                        ON CONFLICT (tenant_id, requested_by, params_hash) WHERE status IN ('queued', 'running')
+                        DO NOTHING
+                        """)
                         .params(
                                 id,
                                 ts(now),
@@ -151,7 +151,7 @@ class RunStore {
 
     /** Serialises the requests of one requester until the transaction ends (the tenant is part of the key). */
     void lockRequester(UUID requestedBy) {
-        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ?," + " 0))")
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ?, 0))")
                 .param(requestedBy.toString())
                 .query((rs, n) -> 1)
                 .single();
@@ -233,9 +233,9 @@ class RunStore {
     /** When a run of this report last finished ready, by anyone in the business; null when none has. */
     Instant lastReadyAt(String reportKey) {
         return jdbc.sql("""
-            SELECT finished_at FROM report_runs WHERE report_key = ? AND status = 'ready'
-             ORDER BY finished_at DESC LIMIT 1
-            """)
+                        SELECT finished_at FROM report_runs WHERE report_key = ? AND status = 'ready'
+                         ORDER BY finished_at DESC LIMIT 1
+                        """)
                 .param(reportKey)
                 .query((rs, n) -> instant(rs, "finished_at"))
                 .optional()
@@ -259,19 +259,19 @@ class RunStore {
      */
     Optional<Run> claimNext(Instant now, String owner) {
         Optional<UUID> id = jdbc.sql("""
-            SELECT r.id FROM report_runs r
-             WHERE r.status = 'queued'
-               AND NOT EXISTS (SELECT 1 FROM report_runs x WHERE x.status = 'running')
-             ORDER BY r.created_at, r.id
-             LIMIT 1 FOR UPDATE SKIP LOCKED
-            """).query(UUID.class).optional();
+                        SELECT r.id FROM report_runs r
+                         WHERE r.status = 'queued'
+                           AND NOT EXISTS (SELECT 1 FROM report_runs x WHERE x.status = 'running')
+                         ORDER BY r.created_at, r.id
+                         LIMIT 1 FOR UPDATE SKIP LOCKED
+                        """).query(UUID.class).optional();
         if (id.isEmpty()) {
             return Optional.empty();
         }
         jdbc.sql("""
-            UPDATE report_runs SET status = 'running', started_at = ?, heartbeat_at = ?, owner = ?,
-                                   updated_at = ? WHERE id = ?
-            """).params(ts(now), ts(now), owner, ts(now), id.get()).update();
+                        UPDATE report_runs SET status = 'running', started_at = ?, heartbeat_at = ?, owner = ?,
+                                               updated_at = ? WHERE id = ?
+                        """).params(ts(now), ts(now), owner, ts(now), id.get()).update();
         return find(id.get());
     }
 
@@ -285,11 +285,11 @@ class RunStore {
     /** True when the run was still running and is now ready; false when it was cancelled in the meantime. */
     boolean markReady(UUID id, UUID documentId, int rowCount, long sizeBytes, Instant now, Instant expiresAt) {
         return jdbc.sql("""
-            UPDATE report_runs
-               SET status = 'ready', document_id = ?, row_count = ?, size_bytes = ?, finished_at = ?,
-                   updated_at = ?, expires_at = ?
-             WHERE id = ? AND status = 'running' AND cancel_requested_at IS NULL
-            """)
+                        UPDATE report_runs
+                           SET status = 'ready', document_id = ?, row_count = ?, size_bytes = ?, finished_at = ?,
+                               updated_at = ?, expires_at = ?
+                         WHERE id = ? AND status = 'running' AND cancel_requested_at IS NULL
+                        """)
                         .params(documentId, rowCount, sizeBytes, ts(now), ts(now), ts(expiresAt), id)
                         .update()
                 == 1;
@@ -298,30 +298,29 @@ class RunStore {
     /** Fails a run that is queued or running; returns whether it changed. */
     boolean markFailed(UUID id, String error, Instant now) {
         return jdbc.sql("""
-            UPDATE report_runs SET status = 'failed', error = ?, finished_at = ?, updated_at = ?
-             WHERE id = ? AND status IN ('queued', 'running')
-            """).params(error, ts(now), ts(now), id).update() == 1;
+                        UPDATE report_runs SET status = 'failed', error = ?, finished_at = ?, updated_at = ?
+                         WHERE id = ? AND status IN ('queued', 'running')
+                        """).params(error, ts(now), ts(now), id).update() == 1;
     }
 
     boolean markCancelled(UUID id, Instant now) {
         return jdbc.sql("""
-            UPDATE report_runs SET status = 'cancelled', finished_at = ?, updated_at = ?
-             WHERE id = ? AND status IN ('queued', 'running')
-            """).params(ts(now), ts(now), id).update() == 1;
+                        UPDATE report_runs SET status = 'cancelled', finished_at = ?, updated_at = ?
+                         WHERE id = ? AND status IN ('queued', 'running')
+                        """).params(ts(now), ts(now), id).update() == 1;
     }
 
     /** Asks a running run to stop; the worker sees it at its next checkpoint. */
     boolean requestCancel(UUID id, Instant now) {
         return jdbc.sql("""
-            UPDATE report_runs SET cancel_requested_at = ?, updated_at = ?
-             WHERE id = ? AND status = 'running' AND cancel_requested_at IS NULL
-            """).params(ts(now), ts(now), id).update() == 1;
+                        UPDATE report_runs SET cancel_requested_at = ?, updated_at = ?
+                         WHERE id = ? AND status = 'running' AND cancel_requested_at IS NULL
+                        """).params(ts(now), ts(now), id).update() == 1;
     }
 
     /** True when the run should stop: it was cancelled or failed from outside, or a cancel was requested. */
     boolean shouldStop(UUID id) {
-        return jdbc.sql("SELECT status <> 'running' OR cancel_requested_at IS NOT NULL FROM report_runs WHERE"
-                        + " id = ?")
+        return jdbc.sql("SELECT status <> 'running' OR cancel_requested_at IS NOT NULL FROM report_runs WHERE id = ?")
                 .param(id)
                 .query(Boolean.class)
                 .optional()
@@ -339,10 +338,10 @@ class RunStore {
     /** Fails every run of this tenant whose process is gone: no heartbeat since the cutoff; returns their ids. */
     List<UUID> failStale(Instant cutoff, Instant now) {
         return jdbc.sql("""
-            UPDATE report_runs SET status = 'failed', error = 'interrupted', finished_at = ?, updated_at = ?
-             WHERE status = 'running' AND coalesce(heartbeat_at, started_at) < ?
-            RETURNING id
-            """)
+                        UPDATE report_runs SET status = 'failed', error = 'interrupted', finished_at = ?, updated_at = ?
+                         WHERE status = 'running' AND coalesce(heartbeat_at, started_at) < ?
+                        RETURNING id
+                        """)
                 .params(ts(now), ts(now), ts(cutoff))
                 .query(UUID.class)
                 .list();
@@ -357,10 +356,10 @@ class RunStore {
 
     List<Expired> expired(Instant now, int limit) {
         return jdbc.sql("""
-            SELECT id, document_id FROM report_runs
-             WHERE status = 'ready' AND files_deleted_at IS NULL AND expires_at <= ?
-             ORDER BY expires_at, id LIMIT ?
-            """)
+                        SELECT id, document_id FROM report_runs
+                         WHERE status = 'ready' AND files_deleted_at IS NULL AND expires_at <= ?
+                         ORDER BY expires_at, id LIMIT ?
+                        """)
                 .params(ts(now), limit)
                 .query((rs, n) -> new Expired(rs.getObject("id", UUID.class), rs.getObject("document_id", UUID.class)))
                 .list();

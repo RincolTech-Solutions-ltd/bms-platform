@@ -16,8 +16,8 @@ final class DataExportApi {
             boolean weeklyEmail,
 
             @Schema(
-                    description = "Whether the caller is the Owner, who alone may switch the weekly email; others see"
-                            + " it only")
+                    description =
+                            "Whether the caller is the Owner, who alone may switch the weekly email; others see it only")
             boolean owner,
 
             @Schema(description = "When a workbook of the business's data was last made, by anyone; null when never")

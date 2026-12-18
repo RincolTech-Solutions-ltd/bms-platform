@@ -41,8 +41,8 @@ class DataExportController {
     @GetMapping
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary = "The data export card: the weekly email switch, the last export and email, the caller's"
-                    + " newest workbook",
+            summary =
+                    "The data export card: the weekly email switch, the last export and email, the caller's newest workbook",
             operationId = "getDataExport")
     DataExportApi.Status status(HttpServletResponse response) {
         NoStore.apply(response);
@@ -69,8 +69,8 @@ class DataExportController {
     @PutMapping(path = "/settings", consumes = MediaType.APPLICATION_JSON_VALUE)
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary = "Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only"
-                    + " (403 owner_only)",
+            summary =
+                    "Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only (403 owner_only)",
             operationId = "updateDataExportSettings")
     DataExportApi.Status settings(
             @Valid @RequestBody DataExportApi.SettingsRequest request, HttpServletResponse response) {
