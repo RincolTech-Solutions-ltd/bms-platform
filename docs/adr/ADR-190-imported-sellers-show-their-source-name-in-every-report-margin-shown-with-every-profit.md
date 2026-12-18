@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted (18 Dec 2026; issue #1252, the owner's ask on the All sales report). FR-RET-131. No migration, no new route or
+Accepted (18 Dec 2026; issue #1252, the owner's ask on the All sales report). FR-RET-132. No migration, no new route or
 field. Builds on ADR-020 decision 9 (imported history is made by the import, and the source system's user is kept with the
-source reference), ADR-055 (who sees every seller's sales) and ADR-140 (the All row of a level). Sits beside pending ADR-189 (PR #1250), which
+source reference), ADR-055 (who sees every seller's sales) and ADR-140 (the All row of a level). Sits beside pending ADR-191 (PR #1250), which
 gives the data export's Sold by the same fallback.
 
 ## Context
@@ -31,7 +31,7 @@ shop, a month or a seller sells at a good margin.
    It is used by the salesperson level of the sales summary (All sales and Credit sales), by `seller_id` of the sales list and
    the summary (`SalesRepository.appendFilters`), and by the sales analysis's seller dimension, which feeds By seller, the
    dashboard's top salesperson, the AI brief's own-seller figures and the evening report's seller lines. Every client reads the
-   same names. The data export (pending ADR-189, PR #1250) has its own `importedBy` fragment of the same rule; it can switch to this one
+   same names. The data export (pending ADR-191, PR #1250) has its own `importedBy` fragment of the same rule; it can switch to this one
    once both are on `main`.
 3. **An old seller's key is made from the name.** The group's `key` is `md5('import-seller:' || name)::uuid`, so the
    `seller_id` the client sends back to drill down stays a uuid, the API does not change, and the filter finds exactly the
@@ -60,9 +60,9 @@ Worse: the seller of a sale is no longer a plain column: the grouped queries joi
 import records, and the `seller_id` filter is a condition with two uncorrelated subqueries. `retail_import_refs` has no index on
 its target, so the derived table is one scan of the business's import records per statement (about 30,000 rows for HATS),
 hash-joined; cheap next to the sales it groups, but measured only on a small local copy. An index `(tenant_id, target_id)` is the
-follow-up if a plan on staging shows otherwise.
+follow-up (#1262), once #1250 (V178) has merged.
 
 Watch for: `retail_import_refs` is being replaced by `import_refs` (V145, expand and contract), which has no `source_user`; the
-contract step must carry the name across before it drops the table, or the names go back to Unknown. A business whose old
+contract step must carry the name across before it drops the table, or the names go back to Unknown (#1263). A business whose old
 seller has the same name as a current user sees two rows for that person. The sort is applied to the rows on screen: on a level
 with more pages ("Show more"), a row not loaded yet is not in the order until it is.
