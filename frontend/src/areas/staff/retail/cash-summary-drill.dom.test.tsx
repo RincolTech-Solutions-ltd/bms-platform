@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stepBack } from '../../../app/back';
-import { retail, type CashDailyRow } from '../../../api/retail';
+import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -210,5 +210,31 @@ describe('the Cash summary page (issue #1164)', () => {
     const page = document.body.innerHTML;
     expect(page.indexOf('data-tour="cash-window"')).toBeLessThan(page.indexOf('data-tour="cash-days"'));
     expect(trailNames().at(-1)).toBe('Monday 5 October 2026');
+  });
+
+  // Issue #1166: Custom tapped while the days are still loading. The days used to push their newest levels over the sheet's own
+  // history step when they arrived, which took the step's place and shut the sheet under the person's finger.
+  // JUSTIFICATION-A3: a new regression test for the sheet that shut itself; no existing test covers a sheet open on arrival.
+  it('keeps the Choose the days sheet open when the days arrive under it, and writes the newest level once it is closed', async () => {
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/cash-summary');
+    let answer: (value: Awaited<ReturnType<typeof retail.cashDaily>>) => void = () => {};
+    vi.spyOn(retail, 'cashDaily').mockReturnValue(new Promise((done) => { answer = done; }));
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}><CashSummary /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Loading')).toBeTruthy();
+    fireEvent.click([...document.querySelectorAll('.period-picker .segmented > button')].find((el) => el.textContent === 'Custom') as HTMLElement);
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    const today = businessToday();
+    await act(async () => answer({ currency: 'UGX', from: today, to: today, items: [day(a, today)] }));
+    await waitFor(() => expect(screen.queryByText('Loading')).toBeNull());
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.queryByRole('dialog'), 'the sheet is still open').toBeTruthy();
+    expect(new URLSearchParams(window.location.search).has('drill'), 'no level written over the sheet').toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length, 'the newest month is in the address').toBeGreaterThan(0));
   });
 });

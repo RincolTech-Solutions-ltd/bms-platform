@@ -88,7 +88,10 @@ same on "all screens and pages and views". Four things in our app worked against
    so Back closes the card first there too and leaves no step behind that reopens the screen before (review of 3b52dde).
    A view that takes an overlay step's place gets the router index after the step under it. A drawer link replaces the drawer's
    step with the page it opens, and a drill-down level opened while an overlay's step is current takes that step's place and
-   closes the overlay, so no step that goes nowhere is left behind.
+   closes the overlay, so no step that goes nowhere is left behind. That is for a level the person opens. The levels a list
+   opens by itself on arrival (the cash book's newest month, a remembered place) are not: issue #1166 found Choose the days,
+   tapped on Cash summary before its days had loaded, shut by itself when they arrived and pushed their levels over its step.
+   Such a seed waits while an overlay's step is current and is written once the history is back on the screen's own step.
 
 ## Consequences
 
