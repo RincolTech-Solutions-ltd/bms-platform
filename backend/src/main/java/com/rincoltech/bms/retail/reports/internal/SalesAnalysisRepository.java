@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.retail.stock.ImportedSellers;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -58,20 +59,21 @@ class SalesAnalysisRepository {
      * The lines of completed sales, and the lines of customer returns that were not voided (issue #201) as negative lines on
      * the day of the return, in the shape of {@code retail_sales s} joined to {@code retail_sale_lines l}, so a statement
      * written for sales reads net of returns without another change. A return line has no sale id (it is not a sale, so
-     * {@code count(DISTINCT s.id)} still counts sales) and belongs to the seller of its sale. A line written off as damaged
-     * gives back its credit and not its cost: the goods are gone, so the cost of the sale stands. The planner pushes the date filter into both halves, but the plans are
+     * {@code count(DISTINCT s.id)} still counts sales) and belongs to the seller of its sale ({@code origin_id} is the sale's
+     * id on both halves, issue #1252). A line written off as damaged gives back its credit and not its cost: the goods are gone, so the cost of the sale stands. The planner pushes the date filter into both halves, but the plans are
      * NOT the plans of the sales alone: the returns half adds scans of two small tables and an index scan of retail_sales, and the
      * lateral join is one more node. Measured on a HATS-sized scratch database (21,600 sales, 43,200 lines): +0 to +4 percent with no
      * returns, +7 to +24 percent with 3,000 returns (ADR-033, the amendment on returns).
      */
     static final String NET_LINES = """
-              (SELECT s0.tenant_id, s0.id, s0.sale_date, s0.branch_id, s0.created_by, s0.status, s0.payment_method,
+              (SELECT s0.tenant_id, s0.id, s0.id AS origin_id, s0.sale_date, s0.branch_id, s0.created_by, s0.status,
+                      s0.payment_method,
                       s0.historical, s0.sale_date AS origin_date, s0.created_at AS origin_created_at, l0.product_id, l0.qty, l0.line_total_minor, l0.line_cost_minor
                  FROM retail_sales s0
                  JOIN retail_sale_lines l0 ON l0.tenant_id = s0.tenant_id AND l0.sale_id = s0.id
                 WHERE s0.status = 'completed'
                UNION ALL
-               SELECT s0.tenant_id, CAST(NULL AS uuid), r0.returned_on, r0.branch_id, s0.created_by, s0.status,
+               SELECT s0.tenant_id, CAST(NULL AS uuid), s0.id, r0.returned_on, r0.branch_id, s0.created_by, s0.status,
                       s0.payment_method, s0.historical, s0.sale_date, s0.created_at, rl0.product_id, -rl0.qty, -rl0.line_total_minor,
                       CASE WHEN rl0.disposition = 'write_off' THEN 0 ELSE -rl0.line_cost_minor END
                  FROM retail_sale_returns r0
@@ -219,9 +221,11 @@ class SalesAnalysisRepository {
                 unit = "u.name";
             }
             default -> {
-                join = " LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.created_by";
-                key = "s.created_by";
-                label = "max(u.full_name)";
+                // Issue #1252 (ADR-190): an imported sale's seller is its source name when no user made it;
+                // a return line belongs to the seller of the sale it returns (origin_id).
+                join = ImportedSellers.join("se", "s.tenant_id", "s.origin_id", "s.created_by");
+                key = ImportedSellers.key("se", "s.created_by");
+                label = "max(" + ImportedSellers.name("se") + ")";
             }
         }
         String groupBy = switch (dimension) {
@@ -229,7 +233,7 @@ class SalesAnalysisRepository {
             case CATEGORY -> "c.id, c.name";
             case ITEM ->
                 "coalesce(p.family_id, p.id), coalesce(f.base_code, p.code), coalesce(f.name, p.description), u.name";
-            default -> "s.created_by";
+            default -> key;
         };
         String orderBy = switch (order) {
             case QTY -> "sum(l.qty) DESC, sum(l.line_total_minor) DESC";
