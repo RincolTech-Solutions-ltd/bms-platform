@@ -1684,6 +1684,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `plan_limit_reached` the head office is renamed into the first shop (`branches.update`), still stocking and selling, and the
   form says the plan has one shop. The first shop becomes the branch in use and the page asked for opens. Tests:
   `name-your-shop.dom.test.tsx`, `name-your-shop-guard.dom.test.tsx`, `shop-names.test.ts`, `ShopFirstRenameIT`.
+- **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
+  `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
+  each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying
+  later each time, ending in 30 days with half or more owed), missed-payment trends by product, branch and month given out,
+  officer facts over four weeks (collected against due, fallen behind, write-offs, reschedules, early defaults; facts, never
+  blame), cash receipts reversed or back dated by the person who recorded them, and risky patterns (rescheduled twice or more,
+  several active loans, above the product's limit, no guarantor where asked); ranked by money at risk, one finding per loan or
+  member, ten returned. The weekly note (`WeeklyNotes`, job `lending.loan-watch-weekly-note`, Monday from 07:00 Kampala) sends the
+  top three with codes only (Officer A, Loan L1) through `AiGateway.complete`, purpose `loan_watch`, two calls a day; `WatchWriter`
+  keeps a line only when its numbers and codes are its finding's; stored with codes, shown with names to a caller who sees every
+  branch. The card `lending/loan-watch-card.tsx` is on Home until the lending performance page holds it. Not built: collections
+  against banking (#1264), the note on WhatsApp (#1265). Help: `what-is-loans-to-watch.md`. Tests: `LoanWatchIT`,
+  `WatchChecksTest`, `WatchWriterTest`, `loan-watch-card.dom.test.tsx`.
 
 ## Reading order
 
@@ -1763,6 +1776,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending.investments` | Investment products, investments, returns job, maturity, rollover, early withdrawal, maturity ladder (ADR-031) | INV; 3.25.1 R-INV | 6.7 | 7.11.16 |
 | `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038) and `PortfolioFacts` (ADR-037) | INS | 6.7 | 7.11.22 |
 | `lending.advisor` (ADR-037; facts, aliases, structured output and harness built in #223; the daily brief job, the stored brief `lending_ai_briefs`, the brief and settings routes in #226) | The advisory AI brief and question box over insights facts; aggregates and aliases only; the model returns structured JSON and our code renders every sentence from a reviewed catalogue; the stored all-branches brief goes only to users who may see every branch | FR-AIA | 6.13 `lending_ai_briefs` | 7.11.24 |
+| `lending.watch` (ADR-193, issue #1154, migration `V180`) | Loans to watch: the deterministic checks over the loan book against the business's own record, ranked by money at risk, the route behind `lending.reports.portfolio`, and the weekly plain-words note through `core.ai` with codes only (`lending_watch_notes`); reads the loan tables with SQL, read only, as `lending.insights` does | INS-10, INS-11 | 6.13 `lending_watch_notes` | 7.11.22a |
 | `lending.reports` (ADR-038; `lending.par` built in #214, `lending.portfolio_outstanding` in #217) | The definitions of the seven formal reports and the monthly pack, built on the insights figures through the public `InsightsFigures` port | RPT; chapter 14 section 14.10 | 6.5 `report_runs` | 7.11.8 |
 | `lending` collections | Due lists, arrears, actions | CLN | 6.7 | 7.11.17 |
 | Member area | Member self-service | MSS; chapter 11 | none | 7.11.18 |
@@ -2422,6 +2436,13 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
+- ADR-193 Loans to watch: deterministic checks against the business's own record, ranked by money at risk, and a weekly note
+  in plain words through the AI gate (Accepted, #1154; FR-INS-10, FR-INS-11, migration V180): module `lending.watch`,
+  `GET /lending/watch` behind `lending.reports.portfolio`; slipping borrowers, vintages by product, branch and month, officer
+  facts, cash receipts reversed or back dated, risky patterns; one finding per loan or member, ranked by money at risk; the top
+  three written weekly by the model (purpose `loan_watch`, codes only, every number and code checked, two calls a day), stored
+  with codes and shown with names only to a caller over every branch; banking checks wait for #1264, WhatsApp for #1265; the
+  numbers 191 and 192 are left to #1152 and the lending performance page
 - ADR-189 Ask BMS answers from the app map when no article does, keeps the gaps, and every screen has a ? (Accepted, #1242,
   slice B of #1240, extends #1205; amends ADR-096 and FR-HLP-12; FR-HLP-24 to FR-HLP-26; migration V177): the app map
   `frontend/src/words/app-map.json` made from feature search and the help tips by `app-map.test.ts` (`npm run help:app-map`),

@@ -228,3 +228,19 @@ A checked answer is kept per business in `retail_naming_answers` for 30 days, so
 no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala time) deletes older ones for every business. To
 make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
 role; nothing else reads them.
+
+## 13. Loans to watch, the weekly note (issue #1154, ADR-193)
+
+The job `lending.loan-watch-weekly-note` runs every 30 minutes and does nothing on a Monday before 07:00 Kampala time. For each
+active lending business with the assistant on and no note for the week, it runs the Loans to watch checks over every branch and
+sends the top three findings, with officers, loans, members, products and branches as codes only, through the gateway with
+purpose `loan_watch` (at most two calls a business a day). The answer is kept only when every number and code in each line is in
+the finding it rewrites; the week's row in `lending_watch_notes` is then `model`, else `facts` with the reason (`validation`,
+`nothing_found` or the gateway's reason word). A refusal that sent nothing (switch, list, provider, breaker) stores nothing and
+the next tick tries again.
+
+- How many calls this week: `SELECT count(*), sum(tokens_counted) FROM ai_calls WHERE purpose = 'loan_watch' AND created_at > now() - interval '7 days';`
+  (as the owner role, for the platform; a business sees only its own rows).
+- Why a business has no note: `SELECT week_of, source, reason FROM lending_watch_notes ORDER BY week_of DESC LIMIT 4;` bound to
+  the business. No row this week and the assistant on means every tick was refused before a call; look at `ai_calls.reason`.
+- The list on Home does not need the assistant: with it off, or the note refused, the card shows the checks' own sentences.

@@ -1036,6 +1036,13 @@ public class RlsIsolationIT {
                         VALUES (?, current_date, 'fallback', 'validation', 'Summary for a fabricated day.', '[]'::jsonb,
                                 '[]'::jsonb, current_date, now())
                         """).params(t.tenantId()).update();
+        // The stored weekly note of Loans to watch (migration V180, #1154): a week with nothing found,
+        // no lines. JUSTIFICATION-A3: one factory row per tenant table.
+        owner.sql("""
+                        INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
+                        VALUES (?, date_trunc('week', current_date)::date, 'facts', 'nothing_found', '[]'::jsonb,
+                                '{}'::jsonb, now())
+                        """).params(t.tenantId()).update();
         // A payment intent and the notification that named it (migration V54, #213). JUSTIFICATION-A3: one factory row
         // per tenant table.
         UUID intent = UUID.randomUUID();
