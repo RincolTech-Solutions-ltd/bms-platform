@@ -813,10 +813,11 @@ Each report has a fabricated dataset (a handful of loans, repayments and journal
 hand-computed expected output committed next to its test (chapter 15 section 15.7). The
 PAR worked example above is one of them.
 
-## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191)
+## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191, ADR-192)
 
 The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
-FR-RPT-11, FR-RPT-14, FR-RPT-15). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
+FR-RPT-11, FR-RPT-14 to FR-RPT-17). The first sheet after Parameters is Read me (how the file is laid out, then a line per
+sheet: what it holds and its key columns). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
 sign-in detail); each vertical adds its sheets through `DataExportSection`. Staff holds the business's own staff accounts
 only: the query names the tenant as well as relying on row-level security, and member accounts are left out
 (`DataExportAuditIT` proves it beside another business's staff).
@@ -832,7 +833,15 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 - Voids and reversals stay as rows, with their status, the date and the reason (a voided restock is Voided, not live).
 - Times are in the business's time zone; an imported row whose moment is midnight there has a blank time (the source gave
   only a day); a sale's time is when it was made (`occurred_at`), else when it was recorded.
-- Money is a number in whole currency units; dates are real dates; quantities are exact numbers.
+- Money is a number in whole currency units; dates are real dates; times are real times (`hh:mm`); quantities are exact
+  numbers; codes are plain words (Completed, Cash, Mobile money, On credit, Open, Closed, Yes, No).
+- One sheet per table, cut by year only past the run's row cap; a dated table has Year and Month after its date.
+- Every table sheet has a frozen heading and a filter over its heading and rows (never a total row).
+- A retail or core column empty on every row of a table with rows is left out; an empty sheet keeps every heading.
+- Restocks: a row per branch of each line, with the branch's quantity and its share of the line amount.
+- Cash book: In or out, Signed amount and Running balance per branch (voided rows count nothing). Sales are not in it, so
+  the balance is the movement of these entries, not the cash at hand.
+- Sale lines carry the sale's time, branch, payment and seller and the item's category, so a pivot needs no lookups.
 
 **Reconciliations the workbook carries** (proved by `DataExportAuditIT`):
 
@@ -841,6 +850,7 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 | Stock | For every branch and item, the sum of Stock movements quantities equals the Stock balances quantity (opening and imported opening balances are movements) |
 | Sales | Each sale's Total equals the sum of its Sale lines' Line total |
 | Profit | Sales Profit = Total - Cost; Sale lines Line profit = Line total - Line cost |
+| Restocks | The rows of a restock line add up to its line total |
 | Stock value | Value at cost = Quantity x Average cost of the branch (as the stock reports value it) |
 
 **Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in

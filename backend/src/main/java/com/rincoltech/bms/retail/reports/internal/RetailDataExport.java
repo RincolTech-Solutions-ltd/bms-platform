@@ -43,6 +43,7 @@ class RetailDataExport implements DataExportSection {
     private static final Column CODE = new Column("product_code", "Product code", Kind.TEXT);
     private static final Column PRODUCT = new Column("product", "Product", Kind.TEXT);
     private static final Column QUANTITY = new Column("quantity", "Quantity", Kind.QUANTITY);
+    private static final Column CATEGORY = new Column("category", "Category", Kind.TEXT);
     private static final Column STATUS = new Column("status", "Status", Kind.TEXT);
     private static final Column VOIDED_ON = new Column("voided_on", "Voided on", Kind.DATE);
     private static final Column VOID_REASON = new Column("void_reason", "Void reason", Kind.TEXT);
@@ -96,36 +97,43 @@ class RetailDataExport implements DataExportSection {
     }
 
     /**
-     * The Restocks sheet. The Branch column reads the line's purchase movements by their purchase ({@code source_id}) as well
-     * as their line, so the {@code retail_stock_movements_source} index finds them; by the line alone it scanned every
-     * purchase movement of the business once per line ({@code RetailDataExportPlanIT}). A voided restock keeps its rows,
-     * marked with the void (issue #1246).
+     * The Restocks sheet: a row per branch of each line (ADR-192), with the quantity that went into that branch and its
+     * share of the line's amount (the line total split by quantity, whole shillings, the remainder on the first branch, so
+     * the rows of a line add up to it). The branches come from the line's purchase movements, read by their purchase
+     * ({@code source_id}) as well as their line, so the {@code retail_stock_movements_source} index finds them; by the line
+     * alone it scanned every purchase movement of the business once per line ({@code RetailDataExportPlanIT}). A voided
+     * restock keeps its rows, marked with the void (issue #1246).
      */
     static final String RESTOCKS = """
-        SELECT pu.purchased_on, pu.purchase_no,
-               (SELECT string_agg(CASE WHEN x.branches = 1 THEN x.name
-                                       ELSE x.name || ' (' || trim_scale(x.qty)::text || ')' END,
-                                  ', ' ORDER BY x.code)
-                  FROM (SELECT b.name, b.code, sum(m.qty) AS qty, count(*) OVER () AS branches
-                          FROM retail_stock_movements m
-                          JOIN branches b ON b.tenant_id = m.tenant_id AND b.id = m.branch_id
-                         WHERE m.tenant_id = l.tenant_id AND m.source_type = 'retail.purchase'
-                           AND m.source_id = l.purchase_id AND m.kind = 'purchase' AND m.source_line_id = l.id
-                         GROUP BY b.name, b.code) x) AS branch,
-               sup.name AS supplier, pu.payment_method, l.line_no, p.code,
-               p.description, coalesce(l.unit_qty_total, l.qty_total) AS qty,
-               coalesce(l.unit_cost_minor, l.cost_minor) AS cost, l.sell_minor, l.line_total_minor,
+        SELECT pu.purchased_on, pu.purchase_no, b.name AS branch, sup.name AS supplier, pu.payment_method,
+               l.line_no, p.code, p.description, c.name AS category,
+               coalesce(round(x.qty / coalesce(l.unit_factor, 1), 3), l.unit_qty_total, l.qty_total) AS qty,
+               coalesce(l.unit_cost_minor, l.cost_minor) AS cost, l.sell_minor,
+               (CASE WHEN x.qty IS NULL OR l.qty_total = 0 THEN l.line_total_minor
+                    ELSE floor(l.line_total_minor * x.qty / NULLIF(l.qty_total, 0))::bigint
+                         + CASE WHEN row_number() OVER (PARTITION BY l.id ORDER BY b.code, b.id) = 1
+                                THEN l.line_total_minor
+                                     - sum(floor(l.line_total_minor * x.qty / NULLIF(l.qty_total, 0))::bigint)
+                                           OVER (PARTITION BY l.id)
+                                ELSE 0 END END)::bigint AS amount,
                v.voided_on, v.reason AS void_reason, coalesce(u.full_name, r.source_user) AS recorded_by
           FROM retail_purchase_lines l
           JOIN retail_purchases pu ON pu.tenant_id = l.tenant_id AND pu.id = l.purchase_id
           JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
+          LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
+          LEFT JOIN LATERAL (SELECT m.branch_id, sum(m.qty) AS qty
+                               FROM retail_stock_movements m
+                              WHERE m.tenant_id = l.tenant_id AND m.source_type = 'retail.purchase'
+                                AND m.source_id = l.purchase_id AND m.kind = 'purchase' AND m.source_line_id = l.id
+                              GROUP BY m.branch_id) x ON true
+          LEFT JOIN branches b ON b.tenant_id = l.tenant_id AND b.id = x.branch_id
           LEFT JOIN retail_suppliers sup ON sup.tenant_id = pu.tenant_id AND sup.id = pu.supplier_id
           LEFT JOIN retail_purchase_voids v ON v.tenant_id = pu.tenant_id AND v.purchase_id = pu.id
           LEFT JOIN users u ON u.tenant_id = pu.tenant_id AND u.id = pu.created_by
           LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
                       WHERE target_type = 'retail.purchase' AND source_user IS NOT NULL
                       GROUP BY target_id) r ON r.target_id = pu.id
-         ORDER BY pu.purchased_on, pu.created_at, pu.id, l.line_no
+         ORDER BY pu.purchased_on, pu.created_at, pu.id, l.line_no, b.code, b.id
         """;
 
     // JUSTIFICATION-A3: the movements SQL moved out of the method unchanged, so the import ref reads are filtered by
@@ -148,8 +156,8 @@ class RetailDataExport implements DataExportSection {
           JOIN retail_products p ON p.tenant_id = m.tenant_id AND p.id = m.product_id
           LEFT JOIN retail_sales s ON m.source_type = 'retail.sale' AND s.tenant_id = m.tenant_id
                                   AND s.id = m.source_id
-          LEFT JOIN retail_purchases pu ON m.source_type = 'retail.purchase' AND pu.tenant_id = m.tenant_id
-                                       AND pu.id = m.source_id
+          LEFT JOIN retail_purchases pu ON m.source_type IN ('retail.purchase', 'retail.purchase_void')
+                                       AND pu.tenant_id = m.tenant_id AND pu.id = m.source_id
           LEFT JOIN retail_goods_receipts gr ON m.source_type = 'retail.goods_receipt'
                                             AND gr.tenant_id = m.tenant_id AND gr.id = m.source_id
           LEFT JOIN retail_sale_returns sr ON m.source_type = 'retail.sale_return' AND sr.tenant_id = m.tenant_id
@@ -187,6 +195,56 @@ class RetailDataExport implements DataExportSection {
     @Override
     public String costPermission() {
         return COST_READ;
+    }
+
+    @Override
+    public boolean dropEmptyColumns() {
+        return true;
+    }
+
+    @Override
+    public List<ReadMe> readMe() {
+        return List.of(
+                new ReadMe("Products", "Every item with its category, unit and prices.", "Product code"),
+                new ReadMe("Suppliers", "Who the shop buys from.", "Name"),
+                new ReadMe("Customers", "Named buyers and their credit terms.", "Name"),
+                new ReadMe("Credit buyers", "What each credit buyer still owes.", "Name"),
+                new ReadMe(
+                        "Stock balances",
+                        "Stock now, per branch and item, with the reorder level and, for those who may see buying"
+                                + " prices, the value at cost.",
+                        "Branch, Product code"),
+                new ReadMe("Sales", "One row per sale: total, paid, who sold it and its status.", "Sale no"),
+                new ReadMe(
+                        "Sale lines",
+                        "One row per item sold, with the sale's date, time, branch, payment and seller, so a pivot needs"
+                                + " no lookups.",
+                        "Sale no, Product code"),
+                new ReadMe("Sale payments", "Payments received on credit sales.", "Sale no"),
+                new ReadMe("Account payments", "Payments received on customer accounts.", "Receipt no"),
+                new ReadMe("Returns", "Goods brought back by buyers, a row per item of each credit note.", "Sale no"),
+                new ReadMe(
+                        "Restocks",
+                        "Stock bought, a row per branch of each line: the quantity that branch got and its share of the"
+                                + " amount. A voided restock stays, marked Voided.",
+                        "Restock no, Product code, Branch"),
+                new ReadMe("Goods receipts", "Deliveries received against purchase orders.", "Receipt no"),
+                new ReadMe("Supplier bills", "Suppliers' invoices and what is matched to goods.", "Bill no"),
+                new ReadMe("Supplier payments", "Money paid to suppliers.", "Payment no"),
+                new ReadMe("Supplier credits", "Credit notes from suppliers.", "Credit no, Bill no"),
+                new ReadMe("Own use and damaged", "Stock that left without a sale.", "Product code"),
+                new ReadMe("Transfers", "Goods moved between branches.", "Product code"),
+                new ReadMe("Stocktakes", "Stock counts: expected, counted and the difference booked.", "Product code"),
+                new ReadMe(
+                        "Stock movements",
+                        "Every change to stock. For each branch and item the quantities add up to Stock balances.",
+                        "Branch, Product code, Document no"),
+                new ReadMe(
+                        "Cash book",
+                        "Savings, banking, withdrawals, expenses and advances, with In or out, a signed amount and a"
+                                + " running balance per branch. Sales are not in it.",
+                        "Branch, Category, Item"),
+                new ReadMe("Price lists", "The prices of each price list.", "Price list, Product code"));
     }
 
     @Override
@@ -254,7 +312,7 @@ class RetailDataExport implements DataExportSection {
      * The time of a moment in the business's time zone, or null when it is not known: an imported history row that carries
      * only its day was stored at midnight, and a midnight printed as 00:00 would look like a real time (issue #1246).
      */
-    static String clock(DataExportSheets sheets, Timestamp at, boolean historical) {
+    static LocalTime clock(DataExportSheets sheets, Timestamp at, boolean historical) {
         if (at == null
                 || (historical
                         && at.toInstant().atZone(sheets.zone()).toLocalTime().equals(LocalTime.MIDNIGHT))) {
@@ -323,6 +381,7 @@ class RetailDataExport implements DataExportSection {
         return switch (sourceType) {
             case "retail.sale" -> "Sale";
             case "retail.purchase" -> "Restock";
+            case "retail.purchase_void" -> "Restock voided";
             case "retail.goods_receipt" -> "Goods receipt";
             case "retail.usage" -> "Own use or damage report";
             case "retail.usage_undo" -> "Own use or damage undone";
@@ -519,7 +578,7 @@ class RetailDataExport implements DataExportSection {
                 "Sales",
                 List.of(
                         new Column("date", "Date", Kind.DATE),
-                        new Column("time", "Time", Kind.TEXT),
+                        new Column("time", "Time", Kind.TIME),
                         new Column("sale_no", "Sale no", Kind.TEXT),
                         BRANCH,
                         new Column("payment", "Payment", Kind.TEXT),
@@ -558,7 +617,7 @@ class RetailDataExport implements DataExportSection {
                         clock(sheets, rs.getTimestamp("at"), rs.getBoolean("historical")),
                         rs.getString("sale_no"),
                         rs.getString("branch"),
-                        rs.getString("payment_method"),
+                        plain(rs.getString("payment_method")),
                         rs.getString("buyer"),
                         rs.getString("contact"),
                         money(rs, "total_minor"),
@@ -582,11 +641,13 @@ class RetailDataExport implements DataExportSection {
                 "Sale lines",
                 List.of(
                         new Column("date", "Date", Kind.DATE),
+                        new Column("time", "Time", Kind.TIME),
                         new Column("sale_no", "Sale no", Kind.TEXT),
                         BRANCH,
                         new Column("line", "Line", Kind.COUNT),
                         CODE,
                         PRODUCT,
+                        CATEGORY,
                         QUANTITY,
                         new Column("unit", "Unit", Kind.TEXT),
                         new Column("unit_price", "Selling price", Kind.MONEY),
@@ -594,33 +655,45 @@ class RetailDataExport implements DataExportSection {
                         UNIT_COST,
                         new Column("line_cost", "Line cost", Kind.MONEY),
                         new Column("line_profit", "Line profit", Kind.MONEY),
+                        new Column("price_note", "Price changed because", Kind.TEXT),
+                        new Column("payment", "Payment", Kind.TEXT),
+                        new Column("sold_by", "Sold by", Kind.TEXT),
                         new Column("sale_status", "Sale status", Kind.TEXT)),
                 count("SELECT count(*) FROM retail_sale_lines"),
                 Set.of(),
                 COSTS);
         each(
                 """
-                SELECT s.sale_date, s.sale_no, b.name AS branch, l.line_no, p.code, p.description,
+                SELECT s.sale_date, coalesce(s.occurred_at, s.created_at) AS at, s.historical, s.sale_no,
+                       b.name AS branch, l.line_no, p.code, p.description, c.name AS category,
                        coalesce(l.sale_qty, l.qty) AS qty, coalesce(su.name, pu.name) AS unit,
                        coalesce(l.sale_unit_price_minor, l.unit_price_minor) AS unit_price, l.line_total_minor,
                        round(l.unit_cost_minor * coalesce(l.unit_factor, 1))::bigint AS unit_cost, l.line_cost_minor,
+                       l.price_override_reason, s.payment_method, coalesce(u.full_name, r.source_user) AS sold_by,
                        s.status
                   FROM retail_sale_lines l
                   JOIN retail_sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
                   JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id
                   JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
+                  LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
                   LEFT JOIN retail_units su ON su.tenant_id = l.tenant_id AND su.id = l.sale_unit_id
                   LEFT JOIN retail_units pu ON pu.tenant_id = p.tenant_id AND pu.id = p.unit_id
+                  LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.created_by
+                  LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
+                              WHERE target_type = 'retail.sale' AND source_user IS NOT NULL
+                              GROUP BY target_id) r ON r.target_id = s.id
                  ORDER BY s.sale_date, s.created_at, s.id, l.line_no
                 """,
                 rs -> rows.row(
                         day(rs, "sale_date"),
                         day(rs, "sale_date"),
+                        clock(sheets, rs.getTimestamp("at"), rs.getBoolean("historical")),
                         rs.getString("sale_no"),
                         rs.getString("branch"),
                         rs.getInt("line_no"),
                         rs.getString("code"),
                         rs.getString("description"),
+                        rs.getString("category"),
                         rs.getBigDecimal("qty"),
                         rs.getString("unit"),
                         money(rs, "unit_price"),
@@ -628,6 +701,9 @@ class RetailDataExport implements DataExportSection {
                         money(rs, "unit_cost"),
                         money(rs, "line_cost_minor"),
                         less(rs, "line_total_minor", "line_cost_minor"),
+                        rs.getString("price_override_reason"),
+                        plain(rs.getString("payment_method")),
+                        rs.getString("sold_by"),
                         plain(rs.getString("status"))));
     }
 
@@ -659,7 +735,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("sale_no"),
                         rs.getString("branch"),
                         rs.getString("buyer"),
-                        rs.getString("method"),
+                        plain(rs.getString("method")),
                         money(rs, "amount_minor")));
     }
 
@@ -693,7 +769,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("receipt_no"),
                         rs.getString("buyer"),
                         rs.getString("branch"),
-                        rs.getString("method"),
+                        plain(rs.getString("method")),
                         money(rs, "amount_minor"),
                         plain(rs.getString("status")),
                         day(rs, "reversed_on"),
@@ -780,15 +856,22 @@ class RetailDataExport implements DataExportSection {
                         new Column("line", "Line", Kind.COUNT),
                         CODE,
                         PRODUCT,
+                        CATEGORY,
                         QUANTITY,
                         new Column("cost_price", "Buying price", Kind.MONEY),
                         new Column("selling_price", "Selling price", Kind.MONEY),
-                        new Column("line_total", "Line total", Kind.MONEY),
+                        new Column("amount", "Amount", Kind.MONEY),
                         STATUS,
                         VOIDED_ON,
                         VOID_REASON,
                         RECORDED_BY),
-                count("SELECT count(*) FROM retail_purchase_lines"));
+                count("""
+                        SELECT count(*) FROM retail_purchase_lines l
+                          LEFT JOIN LATERAL (SELECT DISTINCT m.branch_id FROM retail_stock_movements m
+                                              WHERE m.tenant_id = l.tenant_id AND m.source_type = 'retail.purchase'
+                                                AND m.source_id = l.purchase_id AND m.kind = 'purchase'
+                                                AND m.source_line_id = l.id) x ON true
+                        """));
         each(
                 RESTOCKS,
                 rs -> rows.row(
@@ -797,14 +880,15 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("purchase_no"),
                         rs.getString("branch"),
                         rs.getString("supplier"),
-                        rs.getString("payment_method"),
+                        plain(rs.getString("payment_method")),
                         rs.getInt("line_no"),
                         rs.getString("code"),
                         rs.getString("description"),
+                        rs.getString("category"),
                         rs.getBigDecimal("qty"),
                         money(rs, "cost"),
                         money(rs, "sell_minor"),
-                        money(rs, "line_total_minor"),
+                        money(rs, "amount"),
                         day(rs, "voided_on") == null ? "Active" : "Voided",
                         day(rs, "voided_on"),
                         rs.getString("void_reason"),
@@ -1180,7 +1264,7 @@ class RetailDataExport implements DataExportSection {
                 "Stock movements",
                 List.of(
                         new Column("date", "Date", Kind.DATE),
-                        new Column("time", "Time", Kind.TEXT),
+                        new Column("time", "Time", Kind.TIME),
                         BRANCH,
                         CODE,
                         PRODUCT,
@@ -1261,29 +1345,45 @@ class RetailDataExport implements DataExportSection {
           LEFT JOIN retail_cash_parties cp ON cp.tenant_id = a.tenant_id AND cp.id = a.party_id
         """;
 
+    /**
+     * The cash book with a direction (ADR-192): In for cash that came into the branch's drawer (a withdrawal from the bank,
+     * an advance repaid), Out for cash that left it (savings set aside, banked, an expense, an advance). The signed amount is
+     * plus for In and minus for Out, and the running balance adds the signed amounts of the branch's rows that are not voided,
+     * in date order. Sales are not in this sheet, so the balance is the movement of these entries, not the cash at hand.
+     */
     private void cashBook(DataExportSheets sheets) {
         DatedRows rows = sheets.dated(
                 "cash_book",
                 "Cash book",
                 List.of(
                         new Column("date", "Date", Kind.DATE),
-                        new Column("time", "Time", Kind.TEXT),
+                        new Column("time", "Time", Kind.TIME),
                         BRANCH,
                         new Column("entry", "Entry", Kind.TEXT),
-                        new Column("category", "Category", Kind.TEXT),
+                        new Column("direction", "In or out", Kind.TEXT),
+                        CATEGORY,
                         new Column("item", "Item", Kind.TEXT),
                         new Column("detail", "Detail", Kind.TEXT),
                         new Column("party", "Party", Kind.TEXT),
                         new Column("paid_from", "Paid from", Kind.TEXT),
                         new Column("amount", "Amount", Kind.MONEY),
+                        new Column("signed_amount", "Signed amount", Kind.MONEY),
+                        new Column("running_balance", "Running balance", Kind.MONEY),
                         new Column("voided", "Voided", Kind.TEXT),
                         VOID_REASON,
                         RECORDED_BY),
                 count("SELECT count(*) FROM (" + CASH_BOOK + ") x"));
         each(
-                "SELECT x.d, x.at, x.historical, b.name AS branch, x.entry, x.category, x.item, x.detail,"
-                        + " x.party, x.paid_from, x.amount_minor, x.voided_at, x.void_reason,"
-                        + " coalesce(u.full_name, r.source_user) AS recorded_by FROM (" + CASH_BOOK + ") x"
+                "SELECT y.*, sum(CASE WHEN y.voided_at IS NULL THEN y.signed ELSE 0 END)"
+                        + " OVER (PARTITION BY y.branch_code, y.branch_id ORDER BY y.d, y.at, y.entry, y.id"
+                        + " ROWS UNBOUNDED PRECEDING)::bigint AS balance"
+                        + " FROM (SELECT x.id, x.d, x.at, x.historical, x.branch_id, b.code AS branch_code,"
+                        + " b.name AS branch, x.entry, x.category, x.item, x.detail, x.party, x.paid_from,"
+                        + " x.amount_minor, x.voided_at, x.void_reason,"
+                        + " CASE WHEN x.entry IN ('Withdrawal', 'Advance repaid') THEN x.amount_minor"
+                        + " ELSE -x.amount_minor END AS signed,"
+                        + " coalesce(u.full_name, r.source_user) AS recorded_by"
+                        + " FROM (" + CASH_BOOK + ") x"
                         + " JOIN branches b ON b.tenant_id = x.tenant_id AND b.id = x.branch_id"
                         + " LEFT JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.recorded_by"
                         + " LEFT JOIN "
@@ -1294,20 +1394,23 @@ class RetailDataExport implements DataExportSection {
                                 "retail.expense",
                                 "retail.advance",
                                 "retail.advance_repayment")
-                        + " r ON r.target_id = x.id"
-                        + " ORDER BY x.d, x.at, x.entry, x.id",
+                        + " r ON r.target_id = x.id) y"
+                        + " ORDER BY y.d, y.at, y.entry, y.id",
                 rs -> rows.row(
                         day(rs, "d"),
                         day(rs, "d"),
                         clock(sheets, rs.getTimestamp("at"), rs.getBoolean("historical")),
                         rs.getString("branch"),
                         rs.getString("entry"),
+                        rs.getLong("signed") > 0 || "Withdrawal".equals(rs.getString("entry")) ? "In" : "Out",
                         rs.getString("category"),
                         rs.getString("item"),
                         rs.getString("detail"),
                         rs.getString("party"),
                         plain(rs.getString("paid_from")),
                         money(rs, "amount_minor"),
+                        money(rs, "signed"),
+                        money(rs, "balance"),
                         yesNo(rs.getTimestamp("voided_at") != null),
                         rs.getString("void_reason"),
                         rs.getString("recorded_by")));

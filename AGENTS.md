@@ -625,7 +625,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   who did each row from the import record when not a user, voids on every sheet, no made-up midnight, the Staff sheet in the
   core, the Stock movements, Own use and damaged, Transfers, Returns, supplier, Stocktakes and Price lists sheets, and cost and
   profit only for `retail.profit.read` in every branch (`DataExportSheets` `costs`) and in the weekly copy only when the Owner
-  ticks `weekly_costs`; `DataExportAuditIT` reconciles them; the integration tests
+  ticks `weekly_costs`; `DataExportAuditIT` reconciles them. Readable and pivot-ready (issue #1247, ADR-192, FR-RPT-16 and
+  FR-RPT-17, no migration): one sheet per table (`split-rows` 1,000,000, so the row cap rules), Year and Month after the date,
+  Restocks a row per branch, the Cash book In or out with a running balance, plain words, the `TIME` column kind, a filter on
+  every workbook table (`XlsxWriter`), `ReportOutput.compactTable` (empty columns left out where a section opts in with
+  `DataExportSection.dropEmptyColumns`) and the Read me sheet (`DataExportSection.readMe`); the integration tests
   switch it off (`bms.data-export.weekly-enabled=false`) and call `DataExportWeekly.tick`. The card is in Business set-up.
 - **Built (client extras C1, issue #220, ADR-037):** migration `V51` (`ai_calls`, `ai_platform_usage`); `core.ai`, the
   language model gateway: nothing is sent unless `BMS_AI_PROVIDER=openai_compatible` with a base URL, key and model, the tenant
@@ -2540,6 +2544,12 @@ Accepted (this list is the ADR index):
   seller; the `seller_id` filter follows the same rule, so a drill-down finds exactly that name's sales; in the Profit view of
   All sales every row at every level says its margin as a whole percent of its sales with a neutral labelled meter, the best and
   lowest tagged in words, a Sort by profit or margin, and a hyphen where it has no sales
+- ADR-192 The data export is one table per sheet, in plain words, ready for pivots (Accepted, #1247, slice 2 of #1245;
+  amends ADR-074 decision 4; no migration): one sheet per table cut by year only past the row cap, Year and Month after the
+  date, Restocks a row per branch with shares that add up to the line, the Cash book In or out with a signed amount and a
+  running balance per branch, codes in plain words, a real `TIME` cell kind, a filter on every workbook table, columns empty
+  for the business left out (`ReportOutput.compactTable`, opted in per section), a Read me sheet first and Sale lines with
+  time, branch, payment, seller and category
 - ADR-198 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
   slice #1254, FR-RET-131): a card per shop and one together, Made so far (period, today, a day over 30 days) before If you sell
   today's stock (at cost, at price, expected profit and % over cost); every shop for someone whose `retail.profit.read` covers every

@@ -27,4 +27,23 @@ public interface DataExportSection {
     default String costPermission() {
         return null;
     }
+
+    /**
+     * The lines of the workbook's Read me sheet for this section's sheets, in the order the sheets are written (ADR-192):
+     * each sheet's title, what it holds in plain words and the columns that link it to other sheets. Empty by default.
+     */
+    default java.util.List<ReadMe> readMe() {
+        return java.util.List.of();
+    }
+
+    /**
+     * True when the section's sheets leave out a column that is empty on every row (ADR-192), so a business sees only the
+     * columns it uses. False by default: the sheet keeps every column.
+     */
+    default boolean dropEmptyColumns() {
+        return false;
+    }
+
+    /** One line of the Read me sheet. */
+    record ReadMe(String sheet, String holds, String keys) {}
 }
