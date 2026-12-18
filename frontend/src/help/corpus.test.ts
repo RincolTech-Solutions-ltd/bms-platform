@@ -54,6 +54,8 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
+  // Business evaluation's cards (issue #1248) come with their how-to video first.
+  'how-much-is-my-stock-worth',
   // All sales, with the margin of the Profit view and imported sellers by name (issue #1252), is text first.
   'read-all-sales',
   // Download all my data (issue #1241) comes with its how-to video first.
@@ -76,7 +78,8 @@ describe('the help corpus', () => {
     for (const a of ARTICLES) {
       // The lost phone's title, set by issue #647, says what happened before it asks; every other title asks at once.
       if (a.id === 'lost-phone') expect(a.title).toBe('My phone was lost. How do I sign it out?');
-      else expect(a.title, a.id).toMatch(/^(How do I|What|Why) .+\?$/);
+      // Issue #1248: "How much is my stock worth?" is the owner's own question, so How much asks at once too.
+      else expect(a.title, a.id).toMatch(/^(How do I|How much|What|Why) .+\?$/);
       expect(a.intro.length, a.id).toBeGreaterThan(0);
       expect(a.steps.length, a.id).toBeGreaterThanOrEqual(2);
       if (PICTURES_PENDING.includes(a.id)) expect(a.steps.some((s) => s.picture), a.id).toBe(false);
