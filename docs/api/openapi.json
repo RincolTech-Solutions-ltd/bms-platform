@@ -16183,7 +16183,6 @@
             "type" : "string"
           },
           "categories" : {
-            "description" : "Absent when the report was asked for with detail=false (issue #1248)",
             "items" : {
               "$ref" : "#/components/schemas/RetailEvaluationCategory"
             },

@@ -97,7 +97,7 @@ final class EvaluationApi {
             Stock stock,
             RunRate runRate,
 
-            @Schema(description = "Absent when the report was asked for with detail=false (issue #1248)")
+            // Absent when the report was asked for with detail=false (issue #1248).
             List<Category> categories) {}
 
     @Schema(name = "RetailEvaluationTotal")

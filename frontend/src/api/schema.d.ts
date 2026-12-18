@@ -17908,7 +17908,6 @@ export interface components {
         RetailEvaluationBranch: {
             /** Format: uuid */
             branch_id?: string;
-            /** @description Absent when the report was asked for with detail=false (issue #1248) */
             categories?: components["schemas"]["RetailEvaluationCategory"][];
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
