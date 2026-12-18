@@ -343,7 +343,15 @@ class AskBmsIT extends IntegrationTest {
                         .param(t.tenantId())
                         .query(String.class)
                         .single();
-        assertThat(stored).doesNotContain("Zorvex", "0772", "CM900", "example.test", "How do I invite");
+        // Timestamps, uuids and hashes are generated, and their digits can hold "0772" by chance
+        // (an asked_at of 05:40:25.607726 did); only the rest of each row can carry the question.
+        String storedText = stored.replaceAll(
+                "\\d{4}-\\d{2}-\\d{2}T[0-9:.]+[+-]\\d{2}:\\d{2}"
+                        + "|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+                        + "|\"[0-9a-f]{16,}\"",
+                "<generated>");
+        assertThat(storedText).contains("<generated>", "invite-someone");
+        assertThat(storedText).doesNotContain("Zorvex", "0772", "CM900", "example.test", "How do I invite");
     }
 
     @Test
