@@ -132,8 +132,8 @@ class OutboxIT extends IntegrationTest {
 
     Map<String, Object> row(String key) {
         return TestDatabase.owner()
-                .sql("SELECT status, attempts, params::text AS params, last_error FROM notification_outbox"
-                        + " WHERE idempotency_key = ?")
+                .sql(
+                        "SELECT status, attempts, params::text AS params, last_error FROM notification_outbox WHERE idempotency_key = ?")
                 .param(key)
                 .query()
                 .singleRow();
@@ -243,8 +243,7 @@ class OutboxIT extends IntegrationTest {
             assertThat(row(key).get("status")).isEqualTo("sent");
 
             // JUSTIFICATION-A3: the second provider of the routing test, as the #759 lead asked.
-            // With smtp chosen, Resend is off and the row goes to the SMTP sender, whichever is listed
-            // first. Port 1 on
+            // With smtp chosen, Resend is off and the row goes to the SMTP sender, whichever is listed first. Port 1 on
             // this machine refuses at once, so the try fails as SMTP's (a mail class), never as Resend's.
             NotificationProperties smtpChosen = new NotificationProperties(
                     new NotificationProperties.Smtp("127.0.0.1", 1, "u", "fabricated-01", "no-reply@example.test"),
@@ -336,16 +335,16 @@ class OutboxIT extends IntegrationTest {
             assertThat(waiting.get("status")).isEqualTo("pending");
             assertThat(waiting.get("attempts")).isEqualTo(0);
             Boolean later = TestDatabase.owner()
-                    .sql("SELECT next_attempt_at > now() + interval '30 seconds' FROM notification_outbox"
-                            + " WHERE idempotency_key = ?")
+                    .sql(
+                            "SELECT next_attempt_at > now() + interval '30 seconds' FROM notification_outbox WHERE idempotency_key = ?")
                     .param(key)
                     .query(Boolean.class)
                     .single();
             assertThat(later).isTrue();
 
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
             dispatcher.dispatch(List.of(resend), 1000);
@@ -368,12 +367,11 @@ class OutboxIT extends IntegrationTest {
      */
     @Test
     void aSuppressedAddressIsRefusedAndShownAsNotSentUntilAnOperatorClearsIt() throws Exception {
-        // JUSTIFICATION-A3: the refusal and clear through the dispatcher, the third #759 review's
-        // must-fix 2.
+        // JUSTIFICATION-A3: the refusal and clear through the dispatcher, the third #759 review's must-fix 2.
         String to = "test-suppressed-" + UUID.randomUUID().toString().substring(0, 6) + "@example.test";
         TestDatabase.owner()
-                .sql("INSERT INTO platform_audit_log (id, action, data) VALUES (?,"
-                        + " 'platform.email.complained', jsonb_build_object('recipient_hash', ?::text))")
+                .sql("INSERT INTO platform_audit_log (id, action, data) VALUES (?, 'platform.email.complained', "
+                        + "jsonb_build_object('recipient_hash', ?::text))")
                 .params(UUID.randomUUID(), suppressions.hash(to))
                 .update();
         List<String> keys = Collections.synchronizedList(new ArrayList<>());
@@ -468,8 +466,7 @@ class OutboxIT extends IntegrationTest {
      */
     @Test
     void aRowThatCannotReachResendGoesBySmtpAndTheSenderIsRecorded() throws Exception {
-        // JUSTIFICATION-A3: the dispatcher-level proof of the fallback and of which sender sent (third
-        // #759 review, 3).
+        // JUSTIFICATION-A3: the dispatcher-level proof of the fallback and of which sender sent (third #759 review, 3).
         int closed;
         try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
             closed = probe.getLocalPort();
@@ -508,8 +505,7 @@ class OutboxIT extends IntegrationTest {
         String key = key();
         enqueue("email", "test-fallback@example.test", key);
 
-        // Inside a request, so the row shows it went through the PlatformAuditLog port (issue #777):
-        // the port stores
+        // Inside a request, so the row shows it went through the PlatformAuditLog port (issue #777): the port stores
         // the request id and the client address, which the raw insert it replaced left empty.
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(RequestContext.HEADER, "fabricated-request-0777");
@@ -528,9 +524,9 @@ class OutboxIT extends IntegrationTest {
                 .query(String.class)
                 .single();
         Map<String, Object> sentVia = TestDatabase.owner()
-                .sql("SELECT data ->> 'via' AS via, data ->> 'channel' AS channel, request_id, host(ip) AS"
-                        + " ip FROM platform_audit_log WHERE action = 'platform.outbox.sent_via' AND data"
-                        + " ->> 'outbox_id' = ?")
+                .sql("SELECT data ->> 'via' AS via, data ->> 'channel' AS channel, request_id, host(ip) AS ip"
+                        + " FROM platform_audit_log"
+                        + " WHERE action = 'platform.outbox.sent_via' AND data ->> 'outbox_id' = ?")
                 .param(id)
                 .query()
                 .singleRow();
@@ -579,8 +575,8 @@ class OutboxIT extends IntegrationTest {
             assertThat((String) row.get("last_error")).isEqualTo("SendFailure: fake provider down");
             // The backoff holds the row back: make it due again for the next attempt.
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
         }
@@ -626,8 +622,8 @@ class OutboxIT extends IntegrationTest {
         dispatchUntilTried(recovered, key, 1);
         assertThat(row(key).get("status")).isEqualTo("sent");
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM platform_audit_log WHERE action = 'platform.outbox.retried'"
-                                + " AND data->>'outbox_id' = ?")
+                        .sql(
+                                "SELECT count(*) FROM platform_audit_log WHERE action = 'platform.outbox.retried' AND data->>'outbox_id' = ?")
                         .param(id)
                         .query(Long.class)
                         .single())
@@ -717,8 +713,8 @@ class OutboxIT extends IntegrationTest {
         // and the next claim marks the row failed instead of offering it a fourth time.
         for (int death = 2; death <= 3; death++) {
             TestDatabase.owner()
-                    .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                            + " idempotency_key = ?")
+                    .sql(
+                            "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                     .param(key)
                     .update();
             assertThatThrownBy(() -> {
@@ -732,8 +728,8 @@ class OutboxIT extends IntegrationTest {
             assertThat(row(key).get("attempts")).isEqualTo(death);
         }
         TestDatabase.owner()
-                .sql("UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE"
-                        + " idempotency_key = ?")
+                .sql(
+                        "UPDATE notification_outbox SET next_attempt_at = now() - interval '1 second' WHERE idempotency_key = ?")
                 .param(key)
                 .update();
         for (int i = 0; i < 10_000; i++) {
@@ -806,16 +802,16 @@ class OutboxIT extends IntegrationTest {
         String sent = key();
         enqueue("email", "test-old@example.test", sent);
         var owner = TestDatabase.owner();
-        owner.sql("UPDATE notification_outbox SET created_at = now() - interval '8 days' WHERE"
-                        + " idempotency_key IN (?, ?)")
+        owner.sql(
+                        "UPDATE notification_outbox SET created_at = now() - interval '8 days' WHERE idempotency_key IN (?, ?)")
                 .params(pending, failed)
                 .update();
-        owner.sql("UPDATE notification_outbox SET status = 'failed', attempts = 3, failed_at = now()"
-                        + " WHERE idempotency_key = ?")
+        owner.sql(
+                        "UPDATE notification_outbox SET status = 'failed', attempts = 3, failed_at = now() WHERE idempotency_key = ?")
                 .param(failed)
                 .update();
-        owner.sql("UPDATE notification_outbox SET status = 'sent', sent_at = now() - interval '31 days'"
-                        + " WHERE idempotency_key = ?")
+        owner.sql(
+                        "UPDATE notification_outbox SET status = 'sent', sent_at = now() - interval '31 days' WHERE idempotency_key = ?")
                 .param(sent)
                 .update();
 
@@ -941,8 +937,7 @@ class OutboxIT extends IntegrationTest {
                 Map.entry("business", "test-shop"),
                 // A background import commit stopped by itself (issue #896).
                 Map.entry("time", "14:32 Africa/Kampala"),
-                // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the
-                // numbers.
+                // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the numbers.
                 Map.entry("count", "two numbers"),
                 Map.entry("links", "Test Shop\nhttps://test-bms-staging.rincoltech.test/sign-in"));
         for (String channel : List.of("email", "telegram", "sms")) {
@@ -954,8 +949,7 @@ class OutboxIT extends IntegrationTest {
                 }
             }
         }
-        // ADR-046: the warning to the administrators when two-step sign-in is relaxed names the
-        // business, who and when.
+        // ADR-046: the warning to the administrators when two-step sign-in is relaxed names the business, who and when.
         OutboxTemplates.Rendered relaxed = templates.render("email", "identity.two_step_policy_weakened", params);
         assertThat(relaxed.subject()).contains("Test Shop");
         assertThat(relaxed.text())
@@ -964,8 +958,7 @@ class OutboxIT extends IntegrationTest {
                 .contains("saved");
         assertThat(OutboxTemplates.placeholders("email", "identity.two_step_policy_weakened"))
                 .containsExactlyInAnyOrder("business_name", "who", "when", "change");
-        // ADR-170: the evening numbers email names who changed them and how many there are, never
-        // which.
+        // ADR-170: the evening numbers email names who changed them and how many there are, never which.
         assertThat(templates
                         .render("email", "retail.evening_numbers_changed", params)
                         .text())
