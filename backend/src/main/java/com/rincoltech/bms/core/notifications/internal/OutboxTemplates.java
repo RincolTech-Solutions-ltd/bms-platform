@@ -963,20 +963,18 @@ class OutboxTemplates {
                     "savings.deposit",
                     new Template(
                             null,
-                            "{tenant_name}: Deposit of {currency} {amount} on account {account_no}. Receipt"
-                                    + " {receipt_no}.")),
+                            "{tenant_name}: Deposit of {currency} {amount} on account {account_no}. Receipt {receipt_no}.")),
             Map.entry(
                     "savings.deposit.with_balance",
                     new Template(
                             null,
-                            "{tenant_name}: Deposit of {currency} {amount} on account {account_no}. Receipt"
-                                    + " {receipt_no}. Balance {currency} {balance}.")),
+                            "{tenant_name}: Deposit of {currency} {amount} on account {account_no}. Receipt {receipt_no}."
+                                    + " Balance {currency} {balance}.")),
             Map.entry(
                     "savings.withdrawal",
                     new Template(
                             null,
-                            "{tenant_name}: Withdrawal of {currency} {amount} from account {account_no}. Voucher"
-                                    + " {receipt_no}.")),
+                            "{tenant_name}: Withdrawal of {currency} {amount} from account {account_no}. Voucher {receipt_no}.")),
             Map.entry(
                     "savings.withdrawal.with_balance",
                     new Template(
@@ -996,14 +994,13 @@ class OutboxTemplates {
                     "loan.repayment_received",
                     new Template(
                             null,
-                            "{tenant_name}: Received {currency} {amount} on {date} for loan {loan_no}. Receipt"
-                                    + " {receipt_no}.")),
+                            "{tenant_name}: Received {currency} {amount} on {date} for loan {loan_no}. Receipt {receipt_no}.")),
             Map.entry(
                     "loan.repayment_received.with_balance",
                     new Template(
                             null,
-                            "{tenant_name}: Received {currency} {amount} on {date} for loan {loan_no}. Receipt"
-                                    + " {receipt_no}. Balance {currency} {balance}.")),
+                            "{tenant_name}: Received {currency} {amount} on {date} for loan {loan_no}. Receipt {receipt_no}."
+                                    + " Balance {currency} {balance}.")),
             Map.entry("loan.closed", new Template(null, "{tenant_name}: Loan {loan_no} is fully paid. Thank you.")),
             // The payment link of issue #231 (spec 4.13), sent from the collection screen to the payer's number: the
             // business, the amount, what it is for (a loan or savings account number) and the provider's hosted page.
@@ -1048,14 +1045,14 @@ class OutboxTemplates {
                     "loan.overdue_7",
                     new Template(
                             null,
-                            "{tenant_name}: Loan {loan_no} is {dpd} days overdue. Amount in arrears {currency}"
-                                    + " {arrears}. Please pay or contact us.")),
+                            "{tenant_name}: Loan {loan_no} is {dpd} days overdue. Amount in arrears {currency} {arrears}."
+                                    + " Please pay or contact us.")),
             Map.entry(
                     "loan.overdue_30",
                     new Template(
                             null,
-                            "{tenant_name}: Loan {loan_no} is {dpd} days overdue. Amount in arrears {currency}"
-                                    + " {arrears}. Please pay or contact us.")),
+                            "{tenant_name}: Loan {loan_no} is {dpd} days overdue. Amount in arrears {currency} {arrears}."
+                                    + " Please pay or contact us.")),
             Map.entry(
                     "investment.paid_out",
                     new Template(

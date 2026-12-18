@@ -84,8 +84,7 @@ class LeakageRulesTest {
 
     @Test
     void aSellerInAShopOfOneIsSetAgainstTheirOwnWeeksBefore() {
-        SellerFigures only =
-                new SellerFigures(SHOP, SELLER, sold(12, 600_000, 500_000), sold(30, 1_000_000, 600_000));
+        SellerFigures only = new SellerFigures(SHOP, SELLER, sold(12, 600_000, 500_000), sold(30, 1_000_000, 600_000));
         List<Draft> found = LeakageRules.findings(input(List.of(only)));
         assertThat(found).extracting(Draft::kind).containsExactly("seller_margin");
         assertThat(found.get(0).impactMinor()).isEqualTo(140_000);
