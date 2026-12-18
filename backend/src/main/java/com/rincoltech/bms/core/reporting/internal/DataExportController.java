@@ -31,49 +31,47 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "reports")
 class DataExportController {
 
-  private final DataExportService exports;
+    private final DataExportService exports;
 
-  DataExportController(DataExportService exports) {
-    this.exports = exports;
-  }
+    DataExportController(DataExportService exports) {
+        this.exports = exports;
+    }
 
-  @GetMapping
-  @RequiresPermission(DataExportReport.PERMISSION)
-  @Operation(
-      summary =
-          "The data export card: the weekly email switch, the last export and email, the caller's"
-              + " newest workbook",
-      operationId = "getDataExport")
-  DataExportApi.Status status(HttpServletResponse response) {
-    NoStore.apply(response);
-    return exports.status();
-  }
+    @GetMapping
+    @RequiresPermission(DataExportReport.PERMISSION)
+    @Operation(
+            summary = "The data export card: the weekly email switch, the last export and email, the caller's"
+                    + " newest workbook",
+            operationId = "getDataExport")
+    DataExportApi.Status status(HttpServletResponse response) {
+        NoStore.apply(response);
+        return exports.status();
+    }
 
-  @PostMapping("/runs")
-  @RequiresPermission(DataExportReport.PERMISSION)
-  @Operation(
-      summary = "Ask for a workbook of the whole business, made in the background; an identical one"
-          + " still queued or running is returned (202 new, 200 existing)",
-      operationId = "createDataExport")
-  ResponseEntity<RunView> request(
-      @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
-      HttpServletResponse response) {
-    NoStore.apply(response);
-    Requested made = exports.request(idempotencyKey);
-    return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
-        .body(made.run());
-  }
+    @PostMapping("/runs")
+    @RequiresPermission(DataExportReport.PERMISSION)
+    @Operation(
+            summary = "Ask for a workbook of the whole business, made in the background; an identical one"
+                    + " still queued or running is returned (202 new, 200 existing)",
+            operationId = "createDataExport")
+    ResponseEntity<RunView> request(
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletResponse response) {
+        NoStore.apply(response);
+        Requested made = exports.request(idempotencyKey);
+        return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
+                .body(made.run());
+    }
 
-  @PutMapping(path = "/settings", consumes = MediaType.APPLICATION_JSON_VALUE)
-  @RequiresPermission(DataExportReport.PERMISSION)
-  @Operation(
-      summary =
-          "Switch the weekly email of the workbook to the Owner on or off, and whether it includes"
-              + " cost and profit, audited; the Owner only (403 owner_only)",
-      operationId = "updateDataExportSettings")
-  DataExportApi.Status settings(
-      @Valid @RequestBody DataExportApi.SettingsRequest request, HttpServletResponse response) {
-    NoStore.apply(response);
-    return exports.setWeeklyEmail(request.weeklyEmail(), request.weeklyCosts());
-  }
+    @PutMapping(path = "/settings", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @RequiresPermission(DataExportReport.PERMISSION)
+    @Operation(
+            summary = "Switch the weekly email of the workbook to the Owner on or off, and whether it includes"
+                    + " cost and profit, audited; the Owner only (403 owner_only)",
+            operationId = "updateDataExportSettings")
+    DataExportApi.Status settings(
+            @Valid @RequestBody DataExportApi.SettingsRequest request, HttpServletResponse response) {
+        NoStore.apply(response);
+        return exports.setWeeklyEmail(request.weeklyEmail(), request.weeklyCosts());
+    }
 }

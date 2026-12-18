@@ -25,79 +25,72 @@ import java.util.Set;
  */
 public interface DataExportSheets {
 
-  /** The business's time zone: every date and time of the workbook is in it. */
-  ZoneId zone();
+    /** The business's time zone: every date and time of the workbook is in it. */
+    ZoneId zone();
 
-  /** The business date of a moment, or null. */
-  LocalDate date(Timestamp at);
+    /** The business date of a moment, or null. */
+    LocalDate date(Timestamp at);
 
-  /** The time of day of a moment, {@code HH:mm} in the business's time zone, or null. */
-  String time(Timestamp at);
+    /** The time of day of a moment, {@code HH:mm} in the business's time zone, or null. */
+    String time(Timestamp at);
 
-  /**
-   * True when this copy carries the cost and profit columns of the section writing now (ADR-191). A section need not ask:
-   * the columns it names in {@code costs} are dropped for it. It may, to skip a read only those columns need.
-   */
-  boolean costs();
+    /**
+     * True when this copy carries the cost and profit columns of the section writing now (ADR-191). A section need not ask:
+     * the columns it names in {@code costs} are dropped for it. It may, to skip a read only those columns need.
+     */
+    boolean costs();
 
-  /** Throws when the run was cancelled or is over time; call it between long reads. */
-  void checkpoint();
+    /** Throws when the run was cancelled or is over time; call it between long reads. */
+    void checkpoint();
 
-  /**
-   * A table whose rows have no date to split on (products, customers): one sheet, cut into numbered parts only past the
-   * split size.
-   */
-  default Rows table(String key, String title, List<Column> columns) {
-    return table(key, title, columns, Set.of(), Set.of());
-  }
+    /**
+     * A table whose rows have no date to split on (products, customers): one sheet, cut into numbered parts only past the
+     * split size.
+     */
+    default Rows table(String key, String title, List<Column> columns) {
+        return table(key, title, columns, Set.of(), Set.of());
+    }
 
-  /** As {@link #table(String, String, List)}, with the keys of the columns that hold personal data. */
-  default Rows table(String key, String title, List<Column> columns, Set<String> personal) {
-    return table(key, title, columns, personal, Set.of());
-  }
+    /** As {@link #table(String, String, List)}, with the keys of the columns that hold personal data. */
+    default Rows table(String key, String title, List<Column> columns, Set<String> personal) {
+        return table(key, title, columns, personal, Set.of());
+    }
 
-  /**
-   * As {@link #table(String, String, List)}, with the keys of the columns that hold personal data and of those that
-   * hold cost and profit.
-   */
-  Rows table(
-      String key, String title, List<Column> columns, Set<String> personal, Set<String> costs);
+    /**
+     * As {@link #table(String, String, List)}, with the keys of the columns that hold personal data and of those that
+     * hold cost and profit.
+     */
+    Rows table(String key, String title, List<Column> columns, Set<String> personal, Set<String> costs);
 
-  /**
-   * A table of dated rows written in date order (sales, repayments). When it holds more than the split size, each year
-   * gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
-   *
-   * @param rowCount how many rows will be written, counted in the same snapshot
-   */
-  default DatedRows dated(String key, String title, List<Column> columns, long rowCount) {
-    return dated(key, title, columns, rowCount, Set.of(), Set.of());
-  }
+    /**
+     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size, each year
+     * gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
+     *
+     * @param rowCount how many rows will be written, counted in the same snapshot
+     */
+    default DatedRows dated(String key, String title, List<Column> columns, long rowCount) {
+        return dated(key, title, columns, rowCount, Set.of(), Set.of());
+    }
 
-  /** As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data. */
-  default DatedRows dated(
-      String key, String title, List<Column> columns, long rowCount, Set<String> personal) {
-    return dated(key, title, columns, rowCount, personal, Set.of());
-  }
+    /** As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data. */
+    default DatedRows dated(String key, String title, List<Column> columns, long rowCount, Set<String> personal) {
+        return dated(key, title, columns, rowCount, personal, Set.of());
+    }
 
-  /**
-   * As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data and of those
-   * that hold cost and profit.
-   */
-  DatedRows dated(
-      String key,
-      String title,
-      List<Column> columns,
-      long rowCount,
-      Set<String> personal,
-      Set<String> costs);
+    /**
+     * As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data and of those
+     * that hold cost and profit.
+     */
+    DatedRows dated(
+            String key, String title, List<Column> columns, long rowCount, Set<String> personal, Set<String> costs);
 
-  interface Rows {
-    /** One row, a cell per column, typed as {@link ReportOutput.Table#row} says. */
-    void row(Object... cells);
-  }
+    interface Rows {
+        /** One row, a cell per column, typed as {@link ReportOutput.Table#row} says. */
+        void row(Object... cells);
+    }
 
-  interface DatedRows {
-    /** One row on its date, which decides the year sheet; rows must come in date order. */
-    void row(LocalDate date, Object... cells);
-  }
+    interface DatedRows {
+        /** One row on its date, which decides the year sheet; rows must come in date order. */
+        void row(LocalDate date, Object... cells);
+    }
 }
