@@ -22,72 +22,72 @@ import tools.jackson.databind.json.JsonMapper;
 @Repository
 class WatchNotes {
 
-    /** A stored note. {@code source} is {@code model} or {@code facts}; {@code reason} says why a facts row has no lines. */
-    record Note(
-            LocalDate weekOf,
-            String source,
-            String reason,
-            List<WatchWriter.Line> lines,
-            Map<String, String> codes,
-            Instant generatedAt) {}
+  /** A stored note. {@code source} is {@code model} or {@code facts}; {@code reason} says why a facts row has no lines. */
+  record Note(
+      LocalDate weekOf,
+      String source,
+      String reason,
+      List<WatchWriter.Line> lines,
+      Map<String, String> codes,
+      Instant generatedAt) {}
 
-    private static final JsonMapper JSON = JsonMapper.builder().build();
+  private static final JsonMapper JSON = JsonMapper.builder().build();
 
-    private final JdbcClient jdbc;
+  private final JdbcClient jdbc;
 
-    WatchNotes(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
+  WatchNotes(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
 
-    @Transactional(readOnly = true)
-    boolean exists(LocalDate weekOf) {
-        return jdbc.sql("""
-            SELECT count(*) FROM lending_watch_notes
-             WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
-            """).param(Date.valueOf(weekOf)).query(Long.class).single() > 0;
-    }
+  @Transactional(readOnly = true)
+  boolean exists(LocalDate weekOf) {
+    return jdbc.sql("""
+        SELECT count(*) FROM lending_watch_notes
+         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
+        """).param(Date.valueOf(weekOf)).query(Long.class).single() > 0;
+  }
 
-    @Transactional(readOnly = true)
-    Optional<Note> find(LocalDate weekOf) {
-        return jdbc.sql("""
-            SELECT week_of, source, reason, lines, codes, generated_at FROM lending_watch_notes
-             WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
-            """)
-                .param(Date.valueOf(weekOf))
-                .query((rs, n) -> new Note(
-                        rs.getDate("week_of").toLocalDate(),
-                        rs.getString("source"),
-                        rs.getString("reason"),
-                        JSON.readValue(rs.getString("lines"), new TypeReference<List<WatchWriter.Line>>() {}),
-                        JSON.readValue(rs.getString("codes"), new TypeReference<Map<String, String>>() {}),
-                        rs.getTimestamp("generated_at").toInstant()))
-                .optional();
-    }
+  @Transactional(readOnly = true)
+  Optional<Note> find(LocalDate weekOf) {
+    return jdbc.sql("""
+        SELECT week_of, source, reason, lines, codes, generated_at FROM lending_watch_notes
+         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
+        """)
+        .param(Date.valueOf(weekOf))
+        .query((rs, n) -> new Note(
+            rs.getDate("week_of").toLocalDate(),
+            rs.getString("source"),
+            rs.getString("reason"),
+            JSON.readValue(rs.getString("lines"), new TypeReference<List<WatchWriter.Line>>() {}),
+            JSON.readValue(rs.getString("codes"), new TypeReference<Map<String, String>>() {}),
+            rs.getTimestamp("generated_at").toInstant()))
+        .optional();
+  }
 
-    /** Inserts the week once; false when it was already there. */
-    @Transactional
-    boolean insertOnce(
-            LocalDate weekOf,
-            String source,
-            String reason,
-            List<WatchWriter.Line> lines,
-            Map<String, String> codes,
-            Instant generatedAt,
-            UUID callId) {
-        return jdbc.sql("""
-            INSERT INTO lending_watch_notes
-                (tenant_id, week_of, source, reason, lines, codes, generated_at, call_id)
-            VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?)
-            ON CONFLICT (tenant_id, week_of) DO NOTHING
-            """)
-                        .param(Date.valueOf(weekOf))
-                        .param(source)
-                        .param(reason)
-                        .param(JSON.writeValueAsString(lines))
-                        .param(JSON.writeValueAsString(codes))
-                        .param(Timestamp.from(generatedAt))
-                        .param(callId)
-                        .update()
-                == 1;
-    }
+  /** Inserts the week once; false when it was already there. */
+  @Transactional
+  boolean insertOnce(
+      LocalDate weekOf,
+      String source,
+      String reason,
+      List<WatchWriter.Line> lines,
+      Map<String, String> codes,
+      Instant generatedAt,
+      UUID callId) {
+    return jdbc.sql("""
+        INSERT INTO lending_watch_notes
+            (tenant_id, week_of, source, reason, lines, codes, generated_at, call_id)
+        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?)
+        ON CONFLICT (tenant_id, week_of) DO NOTHING
+        """)
+            .param(Date.valueOf(weekOf))
+            .param(source)
+            .param(reason)
+            .param(JSON.writeValueAsString(lines))
+            .param(JSON.writeValueAsString(codes))
+            .param(Timestamp.from(generatedAt))
+            .param(callId)
+            .update()
+        == 1;
+  }
 }

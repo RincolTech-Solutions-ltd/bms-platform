@@ -25,19 +25,20 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "lending-watch")
 class WatchController {
 
-    private final WatchService service;
+  private final WatchService service;
 
-    WatchController(WatchService service) {
-        this.service = service;
-    }
+  WatchController(WatchService service) {
+    this.service = service;
+  }
 
-    @GetMapping
-    @RequiresPermission(WatchService.PERMISSION)
-    @Operation(
-            summary = "Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and"
-                    + " risky patterns, ranked by the money at risk",
-            operationId = "getLoanWatch")
-    ResponseEntity<LoanWatch> watch(@RequestParam(name = "branch_id", required = false) List<UUID> branchIds) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.read(branchIds));
-    }
+  @GetMapping
+  @RequiresPermission(WatchService.PERMISSION)
+  @Operation(
+      summary = "Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash"
+          + " discipline and risky patterns, ranked by the money at risk",
+      operationId = "getLoanWatch")
+  ResponseEntity<LoanWatch> watch(
+      @RequestParam(name = "branch_id", required = false) List<UUID> branchIds) {
+    return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.read(branchIds));
+  }
 }

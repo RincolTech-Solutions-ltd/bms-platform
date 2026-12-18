@@ -15,9 +15,9 @@
  * answer refused, the card shows the deterministic sentences only.
  */
 @ApplicationModule(
-        id = "lending.watch",
-        displayName = "Lending: Loans to watch",
-        allowedDependencies = {"kernel", "core.ai", "core.jobs", "core.tenancy"})
+    id = "lending.watch",
+    displayName = "Lending: Loans to watch",
+    allowedDependencies = {"kernel", "core.ai", "core.jobs", "core.tenancy"})
 package com.rincoltech.bms.lending.watch;
 
 import org.springframework.modulith.ApplicationModule;

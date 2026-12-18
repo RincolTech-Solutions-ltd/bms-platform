@@ -15,126 +15,135 @@ import org.junit.jupiter.api.Test;
  */
 class WatchWriterTest {
 
-    static final UUID OFFICER = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
-    static final UUID OTHER_OFFICER = UUID.fromString("00000000-0000-4000-8000-0000000000a2");
-    static final UUID LOAN = UUID.fromString("00000000-0000-4000-8000-0000000000b1");
-    static final UUID PRODUCT = UUID.fromString("00000000-0000-4000-8000-0000000000c1");
-    static final UUID BRANCH = UUID.fromString("00000000-0000-4000-8000-0000000000d1");
+  static final UUID OFFICER = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
+  static final UUID OTHER_OFFICER = UUID.fromString("00000000-0000-4000-8000-0000000000a2");
+  static final UUID LOAN = UUID.fromString("00000000-0000-4000-8000-0000000000b1");
+  static final UUID PRODUCT = UUID.fromString("00000000-0000-4000-8000-0000000000c1");
+  static final UUID BRANCH = UUID.fromString("00000000-0000-4000-8000-0000000000d1");
 
-    static List<Finding> top() {
-        return List.of(
-                new Finding(
-                        "first_miss",
-                        "slipping",
-                        "medium",
-                        Finding.loan(LOAN)
-                                + " missed the one due 12 Dec: UGX 100,000 unpaid. UGX 400,000 is still owed.",
-                        400_000,
-                        1,
-                        "loan",
-                        LOAN),
-                new Finding(
-                        "officer_facts",
-                        "officer",
-                        "medium",
-                        Finding.officer(OFFICER) + " collected UGX 100,000 of UGX 400,000 due (25%; the business 67%).",
-                        300_000,
-                        3,
-                        "insights",
-                        null),
-                new Finding(
-                        "vintage_arrears",
-                        "trend",
-                        "high",
-                        "Loans of " + Finding.product(PRODUCT) + " at " + Finding.branch(BRANCH) + " given out in Aug"
-                                + " 2026: 3 of 4 are behind (75%); " + Finding.officer(OTHER_OFFICER) + " and "
-                                + Finding.officer(OFFICER) + " gave them out.",
-                        300_000,
-                        3,
-                        "insights",
-                        null));
-    }
+  static List<Finding> top() {
+    return List.of(
+        new Finding(
+            "first_miss",
+            "slipping",
+            "medium",
+            Finding.loan(LOAN)
+                + " missed the one due 12 Dec: UGX 100,000 unpaid. UGX 400,000 is still owed.",
+            400_000,
+            1,
+            "loan",
+            LOAN),
+        new Finding(
+            "officer_facts",
+            "officer",
+            "medium",
+            Finding.officer(OFFICER)
+                + " collected UGX 100,000 of UGX 400,000 due (25%; the business 67%).",
+            300_000,
+            3,
+            "insights",
+            null),
+        new Finding(
+            "vintage_arrears",
+            "trend",
+            "high",
+            "Loans of " + Finding.product(PRODUCT) + " at " + Finding.branch(BRANCH)
+                + " given out in Aug"
+                + " 2026: 3 of 4 are behind (75%); " + Finding.officer(OTHER_OFFICER) + " and "
+                + Finding.officer(OFFICER) + " gave them out.",
+            300_000,
+            3,
+            "insights",
+            null));
+  }
 
-    @Test
-    void codesFollowTheOrderTheyAppearAndTheSameThingKeepsItsCode() {
-        WatchWriter.Coded coded = WatchWriter.code(top());
-        assertThat(coded.sentences())
-                .containsExactly(
-                        "Loan L1 missed the one due 12 Dec: UGX 100,000 unpaid. UGX 400,000 is still owed.",
-                        "Officer A collected UGX 100,000 of UGX 400,000 due (25%; the business 67%).",
-                        "Loans of Product A at Branch 1 given out in Aug 2026: 3 of 4 are behind (75%); Officer B and"
-                                + " Officer A gave them out.");
-        assertThat(coded.codes())
-                .containsExactly(
-                        Map.entry("Loan L1", "l:" + LOAN),
-                        Map.entry("Officer A", "o:" + OFFICER),
-                        Map.entry("Product A", "p:" + PRODUCT),
-                        Map.entry("Branch 1", "b:" + BRANCH),
-                        Map.entry("Officer B", "o:" + OTHER_OFFICER));
-        assertThat(WatchWriter.letters(0)).isEqualTo("A");
-        assertThat(WatchWriter.letters(25)).isEqualTo("Z");
-        assertThat(WatchWriter.letters(26)).isEqualTo("AA");
-    }
+  @Test
+  void codesFollowTheOrderTheyAppearAndTheSameThingKeepsItsCode() {
+    WatchWriter.Coded coded = WatchWriter.code(top());
+    assertThat(coded.sentences())
+        .containsExactly(
+            "Loan L1 missed the one due 12 Dec: UGX 100,000 unpaid. UGX 400,000 is still owed.",
+            "Officer A collected UGX 100,000 of UGX 400,000 due (25%; the business 67%).",
+            "Loans of Product A at Branch 1 given out in Aug 2026: 3 of 4 are behind (75%);"
+                + " Officer B and Officer A gave them out.");
+    assertThat(coded.codes())
+        .containsExactly(
+            Map.entry("Loan L1", "l:" + LOAN),
+            Map.entry("Officer A", "o:" + OFFICER),
+            Map.entry("Product A", "p:" + PRODUCT),
+            Map.entry("Branch 1", "b:" + BRANCH),
+            Map.entry("Officer B", "o:" + OTHER_OFFICER));
+    assertThat(WatchWriter.letters(0)).isEqualTo("A");
+    assertThat(WatchWriter.letters(25)).isEqualTo("Z");
+    assertThat(WatchWriter.letters(26)).isEqualTo("AA");
+  }
 
-    @Test
-    void theRequestPutsTheFixedInstructionsFirstAndOnlyCodedSentencesAfter() {
-        LlmClient.Request request = WatchWriter.request(WatchWriter.code(top()));
-        assertThat(request.messages()).hasSize(2);
-        assertThat(request.messages().get(0).role()).isEqualTo("system");
-        assertThat(request.messages().get(0).content()).isEqualTo(WatchWriter.INSTRUCTIONS);
-        String user = request.messages().get(1).content();
-        assertThat(user).startsWith("Findings:\n1. Loan L1 missed");
-        assertThat(user)
-                .doesNotContain(LOAN.toString())
-                .doesNotContain(OFFICER.toString())
-                .doesNotContain("{");
-        assertThat(request.json()).isTrue();
-    }
+  @Test
+  void theRequestPutsTheFixedInstructionsFirstAndOnlyCodedSentencesAfter() {
+    LlmClient.Request request = WatchWriter.request(WatchWriter.code(top()));
+    assertThat(request.messages()).hasSize(2);
+    assertThat(request.messages().get(0).role()).isEqualTo("system");
+    assertThat(request.messages().get(0).content()).isEqualTo(WatchWriter.INSTRUCTIONS);
+    String user = request.messages().get(1).content();
+    assertThat(user).startsWith("Findings:\n1. Loan L1 missed");
+    assertThat(user)
+        .doesNotContain(LOAN.toString())
+        .doesNotContain(OFFICER.toString())
+        .doesNotContain("{");
+    assertThat(request.json()).isTrue();
+  }
 
-    @Test
-    void anAnswerIsKeptWhenEveryNumberAndCodeIsInItsFinding() {
-        WatchWriter.Coded coded = WatchWriter.code(top());
-        var lines = WatchWriter.read("""
+  @Test
+  void anAnswerIsKeptWhenEveryNumberAndCodeIsInItsFinding() {
+    WatchWriter.Coded coded = WatchWriter.code(top());
+    var lines = WatchWriter.read("""
                 {"lines": [
                   {"finding": 1, "text": "Loan L1 missed its 12 Dec payment of UGX 100,000; UGX 400,000 is still owed."},
                   {"finding": 2, "text": "Officer A collected 25% of what was due, against 67% for the business."}
-                ]}""", coded);
-        assertThat(lines).isPresent();
-        assertThat(lines.get()).extracting(WatchWriter.Line::linkKind).containsExactly("loan", "insights");
-        assertThat(lines.get().get(0).linkId()).isEqualTo(LOAN);
-    }
+                ]}\
+                """, coded);
+    assertThat(lines).isPresent();
+    assertThat(lines.get())
+        .extracting(WatchWriter.Line::linkKind)
+        .containsExactly("loan", "insights");
+    assertThat(lines.get().get(0).linkId()).isEqualTo(LOAN);
+  }
 
-    @Test
-    void anInventedNumberAWrongCodeBlameOrABadShapeDropsTheWholeAnswer() {
-        WatchWriter.Coded coded = WatchWriter.code(top());
-        for (String answer : List.of(
-                // A number that is not in the finding.
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 owes UGX 450,000.\"}]}",
-                // A rounded number.
-                "{\"lines\": [{\"finding\": 2, \"text\": \"Officer A collected about 30% of what was due.\"}]}",
-                // A code from another finding.
-                "{\"lines\": [{\"finding\": 2, \"text\": \"Officer B collected UGX 100,000.\"}]}",
-                // Blame.
-                "{\"lines\": [{\"finding\": 2, \"text\": \"Officer A is lazy: UGX 100,000 of UGX 400,000.\"}]}",
-                // A finding it was not given, or twice.
-                "{\"lines\": [{\"finding\": 4, \"text\": \"Loan L1.\"}]}",
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1.\"}, {\"finding\": 1, \"text\": \"Loan L1.\"}]}",
-                // A token, text that is not JSON, no lines.
-                "{\"lines\": [{\"finding\": 1, \"text\": \"{l:" + LOAN + "} missed.\"}]}",
-                "Loan L1 missed a payment.",
-                "{\"lines\": []}")) {
-            assertThat(WatchWriter.read(answer, coded)).as(answer).isEmpty();
-        }
+  @Test
+  void anInventedNumberAWrongCodeBlameOrABadShapeDropsTheWholeAnswer() {
+    WatchWriter.Coded coded = WatchWriter.code(top());
+    for (String answer : List.of(
+        // A number that is not in the finding.
+        "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 owes UGX 450,000.\"}]}",
+        // A rounded number.
+        "{\"lines\": [{\"finding\": 2, \"text\": \"Officer A collected about 30% of what was"
+            + " due.\"}]}",
+        // A code from another finding.
+        "{\"lines\": [{\"finding\": 2, \"text\": \"Officer B collected UGX 100,000.\"}]}",
+        // Blame.
+        "{\"lines\": [{\"finding\": 2, \"text\": \"Officer A is lazy: UGX 100,000 of UGX"
+            + " 400,000.\"}]}",
+        // A finding it was not given, or twice.
+        "{\"lines\": [{\"finding\": 4, \"text\": \"Loan L1.\"}]}",
+        "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1.\"}, {\"finding\": 1, \"text\": \"Loan"
+            + " L1.\"}]}",
+        // A token, text that is not JSON, no lines.
+        "{\"lines\": [{\"finding\": 1, \"text\": \"{l:" + LOAN + "} missed.\"}]}",
+        "Loan L1 missed a payment.",
+        "{\"lines\": []}")) {
+      assertThat(WatchWriter.read(answer, coded)).as(answer).isEmpty();
     }
+  }
 
-    @Test
-    void aKeptLineIsShownWithNamesTheLongestCodeFirst() {
-        Map<String, String> codes = new java.util.LinkedHashMap<>();
-        codes.put("Loan L1", "l:" + LOAN);
-        codes.put("Loan L10", "l:" + OTHER_OFFICER);
-        codes.put("Officer A", "o:" + OFFICER);
-        Map<String, String> names = Map.of("l:" + LOAN, "Loan LN0001", "o:" + OFFICER, "Test Officer 01");
-        assertThat(WatchWriter.forOwner("Loan L10 and Loan L1 are with Officer A.", codes, names))
-                .isEqualTo("A loan and Loan LN0001 are with Test Officer 01.");
-    }
+  @Test
+  void aKeptLineIsShownWithNamesTheLongestCodeFirst() {
+    Map<String, String> codes = new java.util.LinkedHashMap<>();
+    codes.put("Loan L1", "l:" + LOAN);
+    codes.put("Loan L10", "l:" + OTHER_OFFICER);
+    codes.put("Officer A", "o:" + OFFICER);
+    Map<String, String> names =
+        Map.of("l:" + LOAN, "Loan LN0001", "o:" + OFFICER, "Test Officer 01");
+    assertThat(WatchWriter.forOwner("Loan L10 and Loan L1 are with Officer A.", codes, names))
+        .isEqualTo("A loan and Loan LN0001 are with Test Officer 01.");
+  }
 }
