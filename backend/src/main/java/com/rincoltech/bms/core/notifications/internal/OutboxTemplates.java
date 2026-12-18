@@ -816,8 +816,8 @@ class OutboxTemplates {
                     "lending.arrears_loan_failing",
                     new Template(
                             "A loan was not updated overnight",
-                            "Loan {loan_no} failed the nightly arrears run two nights in a row. Its arrears may be out"
-                                    + " of date: tell support.")),
+                            "Loan {loan_no} failed the nightly arrears run two nights in a row. Its arrears may be out of"
+                                    + " date: tell support.")),
             Map.entry(
                     "retail.low_stock",
                     new Template("Stock is running low", "{item_name} at {branch_name} is {reason}. Buy more soon.")),
@@ -918,8 +918,8 @@ class OutboxTemplates {
                     "identity.contact_changed",
                     new Template(
                             null,
-                            "{tenant_name}: the phone or email of the BMS owner sign-in was changed. Not you? Call"
-                                    + " Rincol Tech support at once.")),
+                            "{tenant_name}: the phone or email of the BMS owner sign-in was changed. Not you? Call Rincol Tech"
+                                    + " support at once.")),
             // Subscription reminders to the Owner of a business (issue #480, ADR-075), only when the platform's billing
             // SMS is
             // switched on: no amount and no link, the email carries them.
@@ -927,8 +927,8 @@ class OutboxTemplates {
                     "billing.due_in_7",
                     new Template(
                             null,
-                            "{tenant_name}: your BMS subscription is paid until {due_date}. Pay before then to keep"
-                                    + " using BMS. Rincol Tech")),
+                            "{tenant_name}: your BMS subscription is paid until {due_date}. Pay before then to keep using"
+                                    + " BMS. Rincol Tech")),
             Map.entry(
                     "billing.due_in_1",
                     new Template(
@@ -957,8 +957,8 @@ class OutboxTemplates {
                     "billing.trial_today",
                     new Template(
                             null,
-                            "{tenant_name}: your free month of BMS ends today, {due_date}. Pay for your plan to keep"
-                                    + " using BMS. Rincol Tech")),
+                            "{tenant_name}: your free month of BMS ends today, {due_date}. Pay for your plan to keep using"
+                                    + " BMS. Rincol Tech")),
             Map.entry(
                     "savings.deposit",
                     new Template(
@@ -979,8 +979,8 @@ class OutboxTemplates {
                     "savings.withdrawal.with_balance",
                     new Template(
                             null,
-                            "{tenant_name}: Withdrawal of {currency} {amount} from account {account_no}. Voucher"
-                                    + " {receipt_no}. Balance {currency} {balance}.")),
+                            "{tenant_name}: Withdrawal of {currency} {amount} from account {account_no}. Voucher {receipt_no}."
+                                    + " Balance {currency} {balance}.")),
             // The loan and investment events of FR-NTF-02 (issue #221). Same rules as the savings receipts: no name
             // of the member, only the business, the loan or account number and the amounts; the repayment receipt
             // omits the balance unless the tenant asked for it. Dates are dd/MM/yyyy.
@@ -1039,8 +1039,8 @@ class OutboxTemplates {
                     "loan.overdue_1",
                     new Template(
                             null,
-                            "{tenant_name}: Loan {loan_no} is overdue. Amount in arrears {currency} {arrears}. Please"
-                                    + " pay or contact us.")),
+                            "{tenant_name}: Loan {loan_no} is overdue. Amount in arrears {currency} {arrears}. Please pay or"
+                                    + " contact us.")),
             Map.entry(
                     "loan.overdue_7",
                     new Template(
