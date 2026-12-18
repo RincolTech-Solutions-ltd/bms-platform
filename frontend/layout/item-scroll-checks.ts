@@ -201,8 +201,11 @@ export async function checkHoverHolds(page: Page): Promise<void> {
   await opener.click();
   await page.getByRole('option').first().waitFor();
   // Review of #1237: an arrow key first, so the flag a key leaves is set; the pointer's highlight must clear it.
+  // The screen's box takes focus on open, but WebKit's iPhone does not always give it to an autofocus: a keyboard user taps it.
+  await page.getByRole('combobox').focus();
   await page.keyboard.press('ArrowDown');
   await frames(page, 3);
+  expect(await page.locator('.cb-pop.ip-local [role=option][aria-selected=true]').count(), 'ArrowDown highlighted a row').toBe(1);
   await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
   await frames(page, 6);
   for (let k = 0; k < 4; k++) {
@@ -232,6 +235,7 @@ export async function checkKeysAndTypingMove(page: Page): Promise<void> {
   const scrollTop = () => page.evaluate(() => (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop);
   await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
   await frames(page, 6);
+  await page.getByRole('combobox').focus();
   await page.keyboard.press('ArrowDown');
   await frames(page, 6);
   expect(await scrollTop(), 'ArrowDown far down brings the first row, now highlighted, into view').toBeLessThanOrEqual(1);
