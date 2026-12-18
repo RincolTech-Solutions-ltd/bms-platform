@@ -22,6 +22,8 @@ export interface Feature {
   hint?: string;
   /** Issue #1083: the address's search the screen opens with, as the menu row's own (Cartons and boxes opens Items with packs=yes). */
   search?: Record<string, string>;
+  /** Issue #1241: the section of the page it opens (Business set-up's #your-data). */
+  hash?: string;
   /** Words that find it but never show. */
   synonyms: readonly string[];
 }
@@ -47,6 +49,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/feedback': ['feedback', 'idea', 'problem', 'question', 'complain', 'support'],
   '/staff/help': ['help', 'ask', 'ask bms', 'question', 'how do i', 'how to', 'guide', 'instructions', 'answers'],
   '/staff/setup': ['setup', 'set up', 'settings', 'business name', 'logo', 'colour', 'color'],
+  // Issue #1241: Download all my data, the Your data section of Business set-up.
+  '/staff/setup#your-data': ['export', 'excel', 'backup', 'back up', 'download data', 'download my data', 'sheets', 'spreadsheet', 'copy of my data', 'workbook'],
   '/staff/retail/sale': ['sell', 'sale', 'till', 'checkout', 'receipt', 'tunda', 'okutunda'],
   '/staff/retail/credit-sales': ['credit', 'owe', 'debt', 'debtor', 'unpaid', 'pay later', 'bbanja', 'ebbanja'],
   '/staff/retail/sales': ['sales', 'history', 'sold', 'receipts', 'void', 'cancel a sale'],
@@ -155,7 +159,7 @@ export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; as
     ...screens.map((s) => ({ to: s.path, label: s.label, hint: s.hint })),
     ...catalogue.map((l) => ({ to: l.path, label: l.label, hint: l.hint })),
     ...moneyLinks(me).map((l) => ({ to: l.to, label: l.label, hint: l.hint })),
-    ...staffAreas(me, { sells, ask }).map((a) => ({ to: a.to, label: a.label, hint: a.hint, search: a.search })),
+    ...staffAreas(me, { sells, ask }).map((a) => ({ to: a.to, label: a.label, hint: a.hint, search: a.search, hash: a.hash })),
   ];
   const seen = new Set<string>();
   const features: Feature[] = [];
@@ -170,10 +174,13 @@ export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; as
   return features;
 }
 
-/** The path of a feature with its search, `/staff/retail/catalogue/products?packs=yes`: what makes it one entry, and its SYNONYMS key. */
-export function featureKey({ to, search }: Pick<Feature, 'to' | 'search'>): string {
+/**
+ * The path of a feature with its search and section, `/staff/retail/catalogue/products?packs=yes` or `/staff/setup#your-data`:
+ * what makes it one entry, and its SYNONYMS key.
+ */
+export function featureKey({ to, search, hash }: Pick<Feature, 'to' | 'search' | 'hash'>): string {
   const query = new URLSearchParams(search).toString();
-  return query === '' ? to : `${to}?${query}`;
+  return `${query === '' ? to : `${to}?${query}`}${hash ? `#${hash}` : ''}`;
 }
 
 /** The words of a text, folded (no case, no accents), split at anything that is not a letter or a digit. */

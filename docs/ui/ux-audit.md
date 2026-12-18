@@ -385,6 +385,21 @@ lead, 17 Dec 2026: a first time user must name her shop(s) the right name.
 3. With room on the plan each shop is added and Head Office keeps no goods; on a one-branch plan Head Office becomes the shop and
    the form says the plan has one shop. The first shop is the branch in use and the page asked for opens.
 
+## Download all my data (issue #1241, slice A of #1240)
+
+Found by the dev lead on a live business on 18 Dec 2026 (ADR-188):
+
+1. Download my data did not download: it started a build of about 30 seconds and a second button, Save the workbook, came
+   later with no explanation. Now one primary action at a time in one place: Get my data in Excel, then "Preparing your Excel
+   file, about N seconds" (from the last build, no button, no spinner over the page), then Save to my phone, which starts by
+   itself when the page that asked is still open. The last file shows with its date and size.
+2. Nobody was told when the file was ready after leaving the page. Now an information notice on every other screen and a push
+   both say "Your Excel file is ready. Tap to save." and open the card.
+3. A second tap rebuilt the same file. Now an up-to-date file is saved at once ("Your Excel file from <time> is up to date",
+   Make a fresh one as a quiet link); after a change the card says "Your data changed since <time>".
+4. The card was lost among the settings. Now it is its own section, Your data, in the menu and on More as Download all my data,
+   linked from Reports, and found by search and Ask (export, excel, backup, sheets).
+5. Rules touched: one primary action per view, no glow, no full-screen spinner over content, information never red, plain words.
 ## Ask that answers from the app itself (issue #1242, slice B of #1240)
 
 Found by the dev lead on a live business on 18 Dec 2026 (ADR-189): "How do I download my app data to excel" got "I could not

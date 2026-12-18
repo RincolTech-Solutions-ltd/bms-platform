@@ -56,6 +56,8 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
   // Business evaluation's cards (issue #1248) come with their how-to video first.
   'how-much-is-my-stock-worth',
+  // Download all my data (issue #1241) comes with its how-to video first.
+  'download-my-data',
   // Loans to watch (issue #1154) ships as text first, like the evening report.
   'what-is-loans-to-watch'];
 
@@ -714,3 +716,13 @@ describe('the lost phone article (issue #647)', () => {
     expect(articleText(a)).not.toMatch(/[\u2013\u2014]| - /);
   });
 });
+
+describe('How do I download my data to Excel? (issue #1241, FR-HLP-23)', () => {
+  const article = () => ARTICLES.find((a) => a.id === 'download-my-data');
+  it('is for whoever may make the copy, opens from Business set-up, and is found by the words people type', () => {
+    expect(article()?.needs).toContain('core.data_export.run');
+    expect(article()?.screens).toContain('/staff/setup');
+    for (const word of ['excel', 'export', 'backup', 'download']) expect(article()?.words, word).toContain(word);
+  });
+});
+

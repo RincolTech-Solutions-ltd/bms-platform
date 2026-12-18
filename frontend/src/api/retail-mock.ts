@@ -69,7 +69,8 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
   const held = role === 'sales' ? SALES_PERMISSIONS : role === 'cashier' ? CASHIER_PERMISSIONS : ADMIN_PERMISSIONS;
   // The Demo Shop's owner may invite staff and name the shop, which the invite someone and name your shop videos show (issue
   // #1098, ADR-182); their staff and branch APIs are the videos' own.
-  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage', 'core.branches.manage'] : held;
+  // Issue #1241: and download all the business's data to Excel (the download my data video).
+  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage', 'core.branches.manage', 'core.data_export.run'] : held;
   const scope = role === 'sales' || role === 'cashier' ? { all_branches: false, branch_ids: [BRANCH_A, BRANCH_B] } : { all_branches: true, branch_ids: [] };
   return {
     user_id: '00000000-0000-4000-8000-0000000000f1',

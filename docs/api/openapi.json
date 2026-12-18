@@ -2772,6 +2772,11 @@
       },
       "DataExportStatus" : {
         "properties" : {
+          "estimate_seconds" : {
+            "description" : "About how many seconds a workbook takes, from the business's last build (30 when none has finished, ADR-188)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "last_emailed_at" : {
             "description" : "When the weekly email last went to the Owner; null when never",
             "format" : "date-time",
@@ -2781,6 +2786,13 @@
             "description" : "When a workbook of the business's data was last made, by anyone; null when never",
             "format" : "date-time",
             "type" : "string"
+          },
+          "last_file" : {
+            "$ref" : "#/components/schemas/ReportRun"
+          },
+          "last_file_up_to_date" : {
+            "description" : "Whether nothing in the business changed since the last file was asked for, so Save serves it and no new build is needed; null when there is no file (ADR-188)",
+            "type" : "boolean"
           },
           "last_weekly" : {
             "$ref" : "#/components/schemas/DataExportWeeklyResult"
@@ -12089,7 +12101,7 @@
         }
       },
       "ReportRun" : {
-        "description" : "The caller's newest workbook, in any state; null when they never asked for one",
+        "description" : "The caller's newest ready workbook whose file is still kept, for its date and size; null when none (ADR-188)",
         "properties" : {
           "as_of" : {
             "format" : "date",
@@ -33325,6 +33337,14 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "fresh",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -33338,7 +33358,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing)",
+        "summary" : "Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing)",
         "tags" : [ "reports" ]
       }
     },

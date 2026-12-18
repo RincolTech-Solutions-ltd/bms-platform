@@ -356,6 +356,13 @@ export const icons = {
       <path d="M7 13l2 2M10 10l2 2M13 7l2 2" />
     </Svg>
   ),
+  // A tray with an arrow down: Download all my data (issue #1241), the import's arrow turned the other way.
+  download: (
+    <Svg>
+      <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+      <path d="M12 3v12M7 10l5 5 5-5" />
+    </Svg>
+  ),
   importer: (
     <Svg>
       <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
