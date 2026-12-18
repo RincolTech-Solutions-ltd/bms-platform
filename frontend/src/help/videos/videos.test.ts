@@ -246,6 +246,14 @@ describe('the recorder', () => {
     expect(workflow).toMatch(/hashFiles\('frontend\/src\/help\/videos\/kokoro-model\.json'\)/);
   });
 
+  it('gives the record job time for every video, two minutes each and ten to set up, since a pull request records them all', () => {
+    // 31 videos at about a minute and a half each ran past the old 45 minutes on #1267 and the last one was never recorded.
+    const workflow = readFileSync(new URL('../../../../.github/workflows/help-videos.yml', import.meta.url), 'utf8');
+    const record = workflow.slice(workflow.indexOf('  record:'), workflow.indexOf('  publish:'));
+    const minutes = Number(/timeout-minutes: (\d+)/.exec(record)?.[1]);
+    expect(minutes, `${scripts.length} videos`).toBeGreaterThanOrEqual(scripts.length * 2 + 10);
+  });
+
   it('draws its overlay with inline styles and the Web Animations API only, since the app blocks an injected style sheet', () => {
     expect(OVERLAY).not.toMatch(/createElement\(['"]style['"]\)|<style|insertRule|adoptedStyleSheets/);
     expect(OVERLAY).toMatch(/\.animate\(/);
