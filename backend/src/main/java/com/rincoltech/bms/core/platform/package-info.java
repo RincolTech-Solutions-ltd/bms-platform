@@ -24,23 +24,23 @@
  * path, which onboarding's Activate uses (ADR-024).
  */
 @ApplicationModule(
-    id = "core.platform",
-    displayName = "Core: Platform Console",
-    allowedDependencies = {
-      "kernel",
-      "core.tenancy",
-      "core.identity",
-      "core.audit",
-      "core.operations",
-      "core.feedback",
-      "core.help",
-      "core.notifications",
-      "core.documents",
-      "core.jobs",
-      "core.referrals",
-      "core.reporting",
-      "core.imports"
-    })
+        id = "core.platform",
+        displayName = "Core: Platform Console",
+        allowedDependencies = {
+            "kernel",
+            "core.tenancy",
+            "core.identity",
+            "core.audit",
+            "core.operations",
+            "core.feedback",
+            "core.help",
+            "core.notifications",
+            "core.documents",
+            "core.jobs",
+            "core.referrals",
+            "core.reporting",
+            "core.imports"
+        })
 package com.rincoltech.bms.core.platform;
 
 import org.springframework.modulith.ApplicationModule;

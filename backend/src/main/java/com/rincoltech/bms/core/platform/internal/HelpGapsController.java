@@ -25,32 +25,31 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "platform")
 class HelpGapsController {
 
-  private final HelpGaps gaps;
-  private final BusinessClock clock;
+    private final HelpGaps gaps;
+    private final BusinessClock clock;
 
-  HelpGapsController(HelpGaps gaps, BusinessClock clock) {
-    this.gaps = gaps;
-    this.clock = clock;
-  }
+    HelpGapsController(HelpGaps gaps, BusinessClock clock) {
+        this.gaps = gaps;
+        this.clock = clock;
+    }
 
-  @Schema(name = "PlatformHelpGaps")
-  record GapList(
-      @Schema(description = "The start of the window") Instant from,
-      @Schema(description = "The end of the window") Instant to,
-      List<HelpGaps.Gap> items) {}
+    @Schema(name = "PlatformHelpGaps")
+    record GapList(
+            @Schema(description = "The start of the window") Instant from,
+            @Schema(description = "The end of the window") Instant to,
+            List<HelpGaps.Gap> items) {}
 
-  @GetMapping
-  @RequiresPermission("platform.tenants.read")
-  @Operation(
-      summary =
-          "The questions the help could not answer from an article, every business together, most"
-              + " asked first",
-      operationId = "platformListHelpGaps")
-  GapList list(
-      @RequestParam(name = "days", required = false) Integer days,
-      @RequestParam(name = "limit", required = false) Integer limit) {
-    Instant to = clock.now();
-    Instant from = to.minus(Duration.ofDays(days == null ? 7 : Math.max(1, Math.min(90, days))));
-    return new GapList(from, to, gaps.top(from, to, limit == null ? 50 : limit));
-  }
+    @GetMapping
+    @RequiresPermission("platform.tenants.read")
+    @Operation(
+            summary = "The questions the help could not answer from an article, every business together, most"
+                    + " asked first",
+            operationId = "platformListHelpGaps")
+    GapList list(
+            @RequestParam(name = "days", required = false) Integer days,
+            @RequestParam(name = "limit", required = false) Integer limit) {
+        Instant to = clock.now();
+        Instant from = to.minus(Duration.ofDays(days == null ? 7 : Math.max(1, Math.min(90, days))));
+        return new GapList(from, to, gaps.top(from, to, limit == null ? 50 : limit));
+    }
 }

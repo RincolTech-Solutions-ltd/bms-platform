@@ -27,9 +27,9 @@
  * {@link com.rincoltech.bms.core.help.HelpGaps} gives the platform operator the week's most asked.
  */
 @ApplicationModule(
-    id = "core.help",
-    displayName = "Core: Ask BMS",
-    allowedDependencies = {"kernel", "core.tenancy", "core.ai"})
+        id = "core.help",
+        displayName = "Core: Ask BMS",
+        allowedDependencies = {"kernel", "core.tenancy", "core.ai"})
 package com.rincoltech.bms.core.help;
 
 import org.springframework.modulith.ApplicationModule;
