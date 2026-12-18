@@ -28,7 +28,9 @@ words, and the help tips) was not used, and nothing told the team which articles
 2. **The order of answers.** An article first, as before. When no article matches, when the model found no answer in the
    articles, or when no model could be asked and the best article is a weak match, the app map is searched among the screens
    the asker may open (their permissions, the business's modules and capabilities): a question word that starts a word of a
-   screen's name counts 3, of its search words 2, of its hint or a tip on it 1; at most three screens. Only when none fits is
+   screen's name counts 3, of its search words 2, of its hint or a tip on it 1, and one less (at least 1) when only a word
+   of the screen starts the question's word instead, so "invite a cashier" finds Invite someone before Cash summary; at most
+   three screens. Only when none fits is
    the answer `no_match`, with Ask us. A strong article whose model call failed or was capped still shows its articles.
 3. **One line through Ask BMS's chain, held to the assistant's caps.** The screens are phrased in one plain sentence with the
    screen to open by Ask BMS's own providers (ADR-096: Gemini, Groq, DeepSeek, never Claude), as the figure questions of ADR-176

@@ -12,19 +12,20 @@ import java.util.List;
  */
 public interface HelpGaps {
 
-    /** The most asked gaps from {@code from} (inclusive) to {@code to} (exclusive), at most {@code limit} (1 to 200). */
-    List<Gap> top(Instant from, Instant to, int limit);
+  /** The most asked gaps from {@code from} (inclusive) to {@code to} (exclusive), at most {@code limit} (1 to 200). */
+  List<Gap> top(Instant from, Instant to, int limit);
 
-    @Schema(name = "PlatformHelpGap")
-    record Gap(
-            @Schema(description = "The question as asked, with every word the app does not use shown as _")
-            String words,
+  @Schema(name = "PlatformHelpGap")
+  record Gap(
+      @Schema(
+          description = "The question as asked, with every word the app does not use shown as _")
+      String words,
 
-            @Schema(description = "How many times it was asked in the window")
-            long asked,
+      @Schema(description = "How many times it was asked in the window")
+      long asked,
 
-            @Schema(description = "In how many businesses") long businesses,
+      @Schema(description = "In how many businesses") long businesses,
 
-            @Schema(description = "How many of those times the app map suggested a screen")
-            long appMap) {}
+      @Schema(description = "How many of those times the app map suggested a screen")
+      long appMap) {}
 }

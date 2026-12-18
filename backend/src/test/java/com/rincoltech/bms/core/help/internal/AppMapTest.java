@@ -15,51 +15,66 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class AppMapTest {
 
-    static final AppMap MAP = new AppMap(JsonMapper.builder().build());
+  static final AppMap MAP = new AppMap(JsonMapper.builder().build());
 
-    static final Set<String> SHOP = Set.of("retail");
+  static final Set<String> SHOP = Set.of("retail");
 
-    @Test
-    void theAppMapOfThePwaIsOnTheClasspath() {
-        assertThat(MAP.screens()).hasSizeGreaterThan(40);
-        assertThat(MAP.screens())
-                .extracting(AppMap.Screen::path)
-                .contains("/staff/retail/sale", "/staff/retail/margins");
-        assertThat(MAP.vocabulary()).contains("margins", "sell");
-    }
+  @Test
+  void theAppMapOfThePwaIsOnTheClasspath() {
+    assertThat(MAP.screens()).hasSizeGreaterThan(40);
+    assertThat(MAP.screens())
+        .extracting(AppMap.Screen::path)
+        .contains("/staff/retail/sale", "/staff/retail/margins");
+    assertThat(MAP.vocabulary()).contains("margins", "sell");
+  }
 
-    @Test
-    void findsAScreenByItsNameOnlyForWhoeverMayOpenIt() {
-        List<AppMap.Match> owner =
-                MAP.search("where are my margins", null, Set.of("retail.profit.read"), SHOP, Map.of(), 3);
-        assertThat(owner).first().extracting(m -> m.screen().path()).isEqualTo("/staff/retail/margins");
-        assertThat(MAP.search("where are my margins", null, Set.of("retail.sale.create"), SHOP, Map.of(), 3))
-                .extracting(m -> m.screen().path())
-                .doesNotContain("/staff/retail/margins");
-        // The module must be on too.
-        assertThat(MAP.search("where are my margins", null, Set.of("retail.profit.read"), Set.of(), Map.of(), 3))
-                .isEmpty();
-    }
+  @Test
+  void findsAScreenByItsNameOnlyForWhoeverMayOpenIt() {
+    List<AppMap.Match> owner =
+        MAP.search("where are my margins", null, Set.of("retail.profit.read"), SHOP, Map.of(), 3);
+    assertThat(owner).first().extracting(m -> m.screen().path()).isEqualTo("/staff/retail/margins");
+    assertThat(MAP.search(
+            "where are my margins", null, Set.of("retail.sale.create"), SHOP, Map.of(), 3))
+        .extracting(m -> m.screen().path())
+        .doesNotContain("/staff/retail/margins");
+    // The module must be on too.
+    assertThat(MAP.search(
+            "where are my margins", null, Set.of("retail.profit.read"), Set.of(), Map.of(), 3))
+        .isEmpty();
+  }
 
-    @Test
-    void aScreenOfACapabilityNeedsItSwitchedOn() {
-        Set<String> buyer = Set.of("retail.purchase.create");
-        assertThat(MAP.search("purchase order", null, buyer, SHOP, Map.of(), 3))
-                .extracting(m -> m.screen().path())
-                .doesNotContain("/staff/retail/purchase-orders");
-        assertThat(MAP.search("purchase order", null, buyer, SHOP, Map.of("retail", List.of("purchasing")), 3))
-                .extracting(m -> m.screen().path())
-                .contains("/staff/retail/purchase-orders");
-    }
+  /** A word of the question that only starts with a screen's word ("cashier" on "Cash") counts less than a whole one. */
+  @Test
+  void aWholeWordOfTheNameComesBeforeAWordThatOnlyBeginsWithOne() {
+    Set<String> admin = Set.of("core.users.manage", "retail.cashbook.read", "retail.till.close");
+    List<AppMap.Match> found =
+        MAP.search("how do i invite a cashier", null, admin, SHOP, Map.of(), 3);
+    assertThat(found).first().extracting(m -> m.screen().path()).isEqualTo("/staff/users/new");
+    assertThat(found)
+        .filteredOn(m -> m.screen().path().equals("/staff/retail/cash-summary"))
+        .singleElement()
+        .satisfies(m -> assertThat(m.score()).isLessThan(found.getFirst().score()));
+  }
 
-    @Test
-    void theScreenAskedFromComesFirstAndStopWordsFindNothing() {
-        Set<String> owner = Set.of("retail.profit.read", "retail.stock.read");
-        assertThat(MAP.search("what is this for", null, owner, SHOP, Map.of(), 3))
-                .isEmpty();
-        assertThat(MAP.search("what is this for", "/staff/retail/valuation", owner, SHOP, Map.of(), 3))
-                .first()
-                .extracting(m -> m.screen().path())
-                .isEqualTo("/staff/retail/valuation");
-    }
+  @Test
+  void aScreenOfACapabilityNeedsItSwitchedOn() {
+    Set<String> buyer = Set.of("retail.purchase.create");
+    assertThat(MAP.search("purchase order", null, buyer, SHOP, Map.of(), 3))
+        .extracting(m -> m.screen().path())
+        .doesNotContain("/staff/retail/purchase-orders");
+    assertThat(MAP.search(
+            "purchase order", null, buyer, SHOP, Map.of("retail", List.of("purchasing")), 3))
+        .extracting(m -> m.screen().path())
+        .contains("/staff/retail/purchase-orders");
+  }
+
+  @Test
+  void theScreenAskedFromComesFirstAndStopWordsFindNothing() {
+    Set<String> owner = Set.of("retail.profit.read", "retail.stock.read");
+    assertThat(MAP.search("what is this for", null, owner, SHOP, Map.of(), 3)).isEmpty();
+    assertThat(MAP.search("what is this for", "/staff/retail/valuation", owner, SHOP, Map.of(), 3))
+        .first()
+        .extracting(m -> m.screen().path())
+        .isEqualTo("/staff/retail/valuation");
+  }
 }
