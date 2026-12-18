@@ -22,10 +22,12 @@ so the owner asked whether it showed the profit already made at all.
    2026"; today's profit; the profit a day over the last 30 days), then **If you sell today's stock** (stock at cost, stock at
    price, and the expected profit with its % over cost). Profit already made comes first and is the bigger number. The period is
    the shared PeriodPicker (Today, Week, Month, Custom), this month by default.
-2. **Who sees which shops.** Someone who may choose All branches (`all_branches` on `/me`) always sees every shop and All shops
-   together, whatever branch the header shows. A person kept to some branches sees only theirs (the server's `retail.profit.read`
-   scope, ADR-017); with one shop it is a single card titled Your shop with the shop's name under it, with several the last card
-   is Your shops together. The word All is never shown to a person who cannot see all.
+2. **Who sees which shops.** The report follows the `retail.profit.read` scope (ADR-017), not the header's `all_branches`: a
+   Supervisor may choose All branches for sales and stock yet read profit in one shop only. Someone whose `retail.profit.read`
+   scope on `/me` (`permission_scopes`) covers every branch always sees every shop and All shops together, whatever branch the
+   header shows. A person whose profit read is kept to some branches sees only theirs; with one shop it is a single card titled
+   Your shop with the shop's name under it, with several the last card is Your shops together. The word All is never shown to a
+   person who cannot see all. A business with one shop gets one card, titled with the shop's name, not that card twice.
 3. **A light read for the cards.** `GET /retail/reports/business-evaluation` takes `detail` (default true, as before). With
    `detail=false` it reads one item a category and leaves `categories` out of every branch; the shop and total figures are the
    same, since the category sums come from every row. Each branch and the total carry `today`, the period shape for the business's
@@ -51,6 +53,6 @@ evaluation are two rows to one page; a person who may see all branches can no lo
 (they read that shop's card instead).
 
 **Watch for:** the stock figures still use the moving average cost and the current selling price, so they will not equal a
-spreadsheet that values stock at another cost or holds other quantities (the PR of #1254 measures one such gap); the profit in
+spreadsheet that values stock at another cost or holds other quantities; the profit in
 the cards is gross (sales less the cost of the goods), so expenses, own use and bad debts are not in it until slice 2 (#1255)
 adds the statement.

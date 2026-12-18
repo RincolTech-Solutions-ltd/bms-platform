@@ -1680,7 +1680,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (Business evaluation summary first, issue #1248 slice 1, #1254, ADR-193, FR-RET-131):** no migration, no permission.
   `GET /retail/reports/business-evaluation` takes `detail` (default true; false leaves `categories` out and reads one item a
   category) and returns `today` on each branch and the total. The page (`retail/evaluation.tsx`) opens with one card per shop and
-  one together (All shops together, or Your shop / Your shops together for a person without `all_branches`), each with Made so
+  one together (All shops together, or Your shop / Your shops together for a person whose `retail.profit.read` scope does not
+  cover every branch, whatever `all_branches` says; one card for a one-shop business), each with Made so
   far (period profit, today, a day over 30 days) over If you sell today's stock (at cost, at price, expected profit and % over
   cost); an owner always reads every shop whatever the header branch. By category and item lists each shop closed (`cat-head`),
   read when opened, each category opened on its own. The Retail page's Reports starts with What my stock is worth
@@ -2427,8 +2428,8 @@ Accepted (this list is the ADR index):
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
 - ADR-193 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
   slice #1254, FR-RET-131): a card per shop and one together, Made so far (period, today, a day over 30 days) before If you sell
-  today's stock (at cost, at price, expected profit and % over cost); every shop for someone with `all_branches` whatever the
-  header shows, Your shop or Your shops together for a person kept to some; `detail=false` for the cards and `today` on each
+  today's stock (at cost, at price, expected profit and % over cost); every shop for someone whose `retail.profit.read` covers every
+  branch, whatever the header shows, Your shop or Your shops together for a person whose profit read is kept to some; `detail=false` for the cards and `today` on each
   branch and the total; categories and items closed below, each shop read when opened; What my stock is worth on the Retail
   page's Reports
 

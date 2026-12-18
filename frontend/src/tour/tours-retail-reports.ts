@@ -283,7 +283,8 @@ export const evaluationPage: Tour = {
   steps: [
     rangeStep('evaluation-range', 'It sets the period for the profit made so far.'),
     retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'Each shop has a card, and the last card adds them up. First the profit made so far, then what your stock is worth. It is an estimate, not a promise.' }),
-    retail({ id: 'top', target: 'evaluation-top', title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
+    // Optional: a business with no stock and no sales has no detail to open, so Rows to show is not drawn (issue #1248).
+    retail({ id: 'top', target: 'evaluation-top', optional: true, title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
   ],
 };
 

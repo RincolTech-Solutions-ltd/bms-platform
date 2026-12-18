@@ -5,19 +5,21 @@ import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { PeriodPicker, presetRange, showRange } from '../../../app/ui/PeriodPicker';
-import { Choice, Empty, ToItems, ToStock, percentOrNone } from './analytics-ui';
+import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
 import { LeakageCard } from './leakage-card';
+import { profitInEveryShop } from './permissions';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-193). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
 // sell today's stock (at cost, at price, and the profit expected with its % over cost), like the owner's old one-screen Stock
 // valuation. The cards come from one light read (detail=false). The categories and items sit below them, closed: a shop's detail is
 // read only when it is opened, and each category opens on its own, so the first screen is short and fast on a phone. Someone who
-// may see every branch always sees every shop and All shops together, whatever branch the header shows; a person kept to their
-// branches sees only theirs, and the together card says Your shop, so it never reads as the whole business. retail.profit.read.
+// reads profit in every shop always sees every shop and All shops together, whatever branch the header shows; a person whose
+// retail.profit.read is kept to some branches sees only theirs, and the together card says Your shop, so it never reads as the
+// whole business. A business of one shop gets one card.
 
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n} per category` }));
 
@@ -67,14 +69,16 @@ export function PlaceCard({ title, sub, figures, period }: { title: ReactNode; s
 
 /**
  * The cards (issue #1248): every shop, then the shops together. A person kept to one shop gets one card, Your shop, with the
- * shop's name under it; kept to several, Your shops together closes the list.
+ * shop's name under it; kept to several, Your shops together closes the list. A business of one shop gets that shop's card alone.
  */
 export function EvaluationCards({ data, nameOf, scoped }: { data: Evaluation; nameOf: (id: string | undefined) => string; scoped: boolean }) {
   const branches = data.branches ?? [];
   const period = showRange(data.from ?? '', data.to ?? '');
   if (branches.length === 0) return <Empty>No stock and no sales to evaluate.</Empty>;
-  if (scoped && branches.length === 1) {
-    return <div className="ev-cards"><PlaceCard title="Your shop" sub={nameOf(branches[0]?.branch_id)} figures={data.total ?? {}} period={period} /></div>;
+  if (branches.length === 1) {
+    const only = branches[0]?.branch_id;
+    const title = scoped ? 'Your shop' : <ToStock branch={only}>{nameOf(only)}</ToStock>;
+    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(only) : undefined} figures={data.total ?? {}} period={period} /></div>;
   }
   return (
     <div className="ev-cards">
@@ -186,8 +190,9 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
 export function EvaluationPage() {
   const { me } = useStaff();
   const nameOf = useBranchName();
-  // A person who may choose All branches sees every shop whatever the header shows; the server keeps anyone else to theirs.
-  const scoped = !me.all_branches;
+  // The server keeps the report to the retail.profit.read scope, not the header's All branches, so only profit read in every
+  // shop earns the word All (ADR-193 decision 2).
+  const scoped = !profitInEveryShop(me);
   const [range, setRange] = useState(() => presetRange('month', businessToday()));
   const [top, setTop] = useState(10);
   const summary = useQuery({
@@ -197,7 +202,7 @@ export function EvaluationPage() {
   const branches = summary.data?.branches ?? [];
   return (
     <Gate screen="evaluation" title="Business evaluation" wide>
-      <PeriodPicker from={range.from} to={range.to} tour="evaluation-range" onChange={setRange} />
+      <PeriodPicker from={range.from} to={range.to} maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
         {summary.isPending && <SkeletonList label="Loading business evaluation" />}
         <Problem error={summary.error} />
