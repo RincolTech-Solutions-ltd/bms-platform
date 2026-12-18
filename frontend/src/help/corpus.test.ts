@@ -60,6 +60,8 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   'download-my-data',
   // Loans to watch (issue #1154) ships as text first, like the evening report.
   'what-is-loans-to-watch',
+  // How my lending is doing (issue #1256) comes with its how-to video first, on the lending-group seed.
+  'see-how-my-lending-is-doing',
   // Where money is leaking and Explain this (issue #1152, ADR-195) ship as text first.
   'where-money-is-leaking'];
 
