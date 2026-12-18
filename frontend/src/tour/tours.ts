@@ -200,7 +200,8 @@ export const adminWelcome: Tour = {
   // Version 31 says on the members step that a member is checked only once the ID photo is added too (issue #155).
   // Version 32 adds Edit this sale to the fix a sale step (issue #1010): a wrong price or quantity is corrected on the same date.
   // Version 33 says Retail instead of Buy on the bottom tabs step (issue #1026).
-  version: 33,
+  // Version 34 names the data step Download all my data, the Your data section's one button Get my data in Excel (issue #1241).
+  version: 34,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -245,8 +246,8 @@ export const adminWelcome: Tour = {
       target: 'setup-data-export',
       needs: ['core.data_export.run'],
       optional: true,
-      title: 'Download my data',
-      body: 'Get every table of your business in one Excel workbook, a sheet each, like your old spreadsheet. The Owner also gets a copy by email every week; you can switch that off here.',
+      title: 'Download all my data',
+      body: 'Tap Get my data in Excel for every table of your business in one file, a sheet each, like your old spreadsheet. We tell you when it is ready. The Owner also gets a copy by email every week; you can switch that off here.',
     },
     {
       id: 'staff',

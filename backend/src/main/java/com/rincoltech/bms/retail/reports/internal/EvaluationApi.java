@@ -87,11 +87,29 @@ final class EvaluationApi {
 
     @Schema(name = "RetailEvaluationBranch")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Branch(UUID branchId, Period period, Stock stock, RunRate runRate, List<Category> categories) {}
+    record Branch(
+            UUID branchId,
+            Period period,
+
+            // What was sold today, the business's date, from the sale line snapshots (issue #1248).
+            Period today,
+
+            Stock stock,
+            RunRate runRate,
+
+            // Absent when the report was asked for with detail=false (issue #1248).
+            List<Category> categories) {}
 
     @Schema(name = "RetailEvaluationTotal")
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Total(Period period, Stock stock, RunRate runRate) {}
+    record Total(
+            Period period,
+
+            // What was sold today over every branch of the report (issue #1248).
+            Period today,
+
+            Stock stock,
+            RunRate runRate) {}
 
     @Schema(name = "RetailBusinessEvaluation")
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -21,8 +21,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The Restocks sheet of "Download my data" (ADR-074) at the size of a busy shop: 4,000 restock lines, each stocked into
- * the head office and every tenth split across both branches. The Branch column is a subquery per line over the purchase
- * movements; it must find them through the {@code retail_stock_movements_source} index by the line's purchase, not walk
+ * the head office and every tenth split across both branches, a row per branch of each line (ADR-192). The branches come
+ * from a lateral read per line over the purchase movements; it must find them through the {@code retail_stock_movements_source} index by the line's purchase, not walk
  * every purchase movement of the business once per line (which ran a shop with tens of thousands of lines into the 30
  * minute limit). Read as {@code bms_app} under row-level security, as the runner reads it. Names and figures are
  * fabricated.
@@ -106,11 +106,32 @@ class RetailDataExportPlanIT extends IntegrationTest {
             }
             return n;
         });
-        assertThat(lines).isEqualTo(2 * PURCHASES);
+        // A row per branch of each line (ADR-192): every line went to the head office, every tenth also to branch two.
+        assertThat(lines).isEqualTo(2 * PURCHASES + 2 * PURCHASES / 10);
         assertThat(branches)
                 .containsOnly(
-                        Map.entry("Head Office", 2 * PURCHASES - 2 * PURCHASES / 10),
-                        Map.entry("Test Branch Two (6), Head Office (4)", 2 * PURCHASES / 10));
+                        Map.entry("Head Office", 2 * PURCHASES), Map.entry("Test Branch Two", 2 * PURCHASES / 10));
+    }
+
+    // JUSTIFICATION-A3: item 10 of the review of #1250; the import ref read is built into the SQL text.
+    /**
+     * The import record read of the data export takes only plain kind names, and at least one, since each is written into
+     * the SQL and an unfiltered read aggregates the whole of {@code retail_import_refs} (review of #1250, items 7 and 10).
+     */
+    @Test
+    void theImportRecordReadTakesOnlyPlainKindNamesAndAtLeastOne() {
+        assertThat(RetailDataExport.importedBy("retail.sale", "retail.advance_repayment"))
+                .contains("target_type IN ('retail.sale', 'retail.advance_repayment')");
+        for (String[] bad : List.of(
+                new String[] {},
+                new String[] {"retail.sale') OR ('1' = '1"},
+                new String[] {"Retail.Sale"},
+                new String[] {"sale"},
+                new String[] {(String) null})) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> RetailDataExport.importedBy(bad))
+                    .as(java.util.Arrays.toString(bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     /** Every node of the plan, at any depth. */

@@ -53,7 +53,19 @@ const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'i
   // The clothes and bedding shop's articles (walkthrough suite slice 1, issue #1198) come with their how-to videos first.
   'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.
-  'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit'];
+  'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
+  // Business evaluation's cards (issue #1248) come with their how-to video first.
+  'how-much-is-my-stock-worth',
+  // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
+  'see-my-profit-by-year-month-and-day',
+  // All sales, with the margin of the Profit view and imported sellers by name (issue #1252), is text first.
+  'read-all-sales',
+  // Download all my data (issue #1241) comes with its how-to video first.
+  'download-my-data',
+  // Loans to watch (issue #1154) ships as text first, like the evening report.
+  'what-is-loans-to-watch',
+  // How my lending is doing (issue #1256) comes with its how-to video first, on the lending-group seed.
+  'see-how-my-lending-is-doing'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.
@@ -68,7 +80,8 @@ describe('the help corpus', () => {
     for (const a of ARTICLES) {
       // The lost phone's title, set by issue #647, says what happened before it asks; every other title asks at once.
       if (a.id === 'lost-phone') expect(a.title).toBe('My phone was lost. How do I sign it out?');
-      else expect(a.title, a.id).toMatch(/^(How do I|What|Why) .+\?$/);
+      // Issue #1248: "How much is my stock worth?" is the owner's own question, so How much asks at once too.
+      else expect(a.title, a.id).toMatch(/^(How do I|How much|What|Why) .+\?$/);
       expect(a.intro.length, a.id).toBeGreaterThan(0);
       expect(a.steps.length, a.id).toBeGreaterThanOrEqual(2);
       if (PICTURES_PENDING.includes(a.id)) expect(a.steps.some((s) => s.picture), a.id).toBe(false);
@@ -709,3 +722,13 @@ describe('the lost phone article (issue #647)', () => {
     expect(articleText(a)).not.toMatch(/[\u2013\u2014]| - /);
   });
 });
+
+describe('How do I download my data to Excel? (issue #1241, FR-HLP-23)', () => {
+  const article = () => ARTICLES.find((a) => a.id === 'download-my-data');
+  it('is for whoever may make the copy, opens from Business set-up, and is found by the words people type', () => {
+    expect(article()?.needs).toContain('core.data_export.run');
+    expect(article()?.screens).toContain('/staff/setup');
+    for (const word of ['excel', 'export', 'backup', 'download']) expect(article()?.words, word).toContain(word);
+  });
+});
+

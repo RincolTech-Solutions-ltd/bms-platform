@@ -156,11 +156,11 @@ describe('reading offline from the kept figures', () => {
     await readOffline(<UsageHistoryPage />, 'Test paint offline');
   });
 
-  it('shows the workbook already made (Download my data) with no network', async () => {
+  it('shows the workbook already made (Download all my data) with no network', async () => {
     const { DataExportCard } = await import('../areas/staff/data-export');
     const run = { id: 'r-1', report_key: 'core.data_export', title: 'Test workbook', format: 'xlsx', status: 'ready', params: {}, as_of: TODAY, snapshot_at: null, requested_at: `${TODAY}T07:00:00Z`, started_at: null, finished_at: `${TODAY}T07:01:00Z`, row_count: 12, size_bytes: 2048, document_id: 'd-1', expires_at: null, expired: false, cancel_requested: false, error: null };
     routes['/api/v1/data-export'] = { weekly_email: true, owner: true, last_export_at: `${TODAY}T07:01:00Z`, last_emailed_at: null, latest: run };
-    await readOffline(<DataExportCard modules={['retail']} zone="Africa/Kampala" />, 'Your workbook is ready');
+    await readOffline(<DataExportCard modules={['retail']} zone="Africa/Kampala" />, 'Save to my phone');
   });
 });
 

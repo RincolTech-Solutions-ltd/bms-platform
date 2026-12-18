@@ -74,7 +74,8 @@ make help-videos VIDEOS=record-a-sale    # one or more, by article id
 # or: cd frontend && npm run help:videos -- buy-stock
 ```
 
-Each video takes about two minutes. The recorder prints the length, size and encoding of each one and fails (exit 1) if a video
+Each video takes about two minutes, so the whole set takes about an hour; the workflow's record job allows 90 minutes, raised
+from 45 when the 31st video ran past it, and needs raising again as the set grows. The recorder prints the length, size and encoding of each one and fails (exit 1) if a video
 is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. Then:
 
 1. Watch every video you re-recorded, start to end, with sound: every tap lands on the right place, the caption bar shows the

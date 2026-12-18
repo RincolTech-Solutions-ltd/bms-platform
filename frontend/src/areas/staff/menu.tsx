@@ -5,6 +5,7 @@ import { NewBadge } from '../../app/ui/NewBadge';
 import { icons } from '../../components/icons';
 import type { MenuGroup, MenuLink, MenuSection } from '../../components/side-menu';
 import { useOptionalStaff } from './context';
+import { YOUR_DATA } from './export-notice';
 import { homeParts, homeSummaryQuery } from './home-cards';
 import { canConfigureAdvisor, showInsights } from './insights/permissions';
 import { canConfigureRetailAdvisor } from './retail/advisor-card';
@@ -163,6 +164,16 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         showSms(me) && { to: '/staff/sms', label: 'SMS', icon: icons.phone },
         (canConfigureAdvisor(me) || canConfigureRetailAdvisor(me)) && { to: '/staff/assistant', label: 'AI assistant', icon: icons.assistant },
         permissions.includes('core.settings.manage') && { to: '/staff/setup', label: 'Business set-up', icon: icons.settings },
+        // Issue #1241 (ADR-188): the full copy of the business, easy to find, for whoever may make it (the Owner is always an
+        // administrator, who holds core.data_export.run); it opens the Your data section of Business set-up.
+        permissions.includes('core.data_export.run') && {
+          to: YOUR_DATA.to,
+          hash: YOUR_DATA.hash,
+          label: 'Download all my data',
+          icon: icons.download,
+          hint: 'Every table of the business in one Excel file',
+          tour: 'nav-your-data',
+        },
       ],
     },
   ];

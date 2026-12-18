@@ -64,12 +64,45 @@ const ADMIN_PERMISSIONS = [
   'retail.till.close', 'retail.entry.backdate',
 ];
 
+/**
+ * The owner of the made-up savings and loans group of the lending walkthroughs (VITE_RETAIL_MOCK_SEED "lending-group", issue
+ * #1256, ADR-185 slice 3): a lending business with two branches, whose screens the video scripts answer with their own made-up
+ * figures (src/help/videos/lending.mjs), since this mock holds no loans. Names are invented.
+ */
+function lendingGroupMe(): Me & { modules: string[] } {
+  const permissions = [
+    'lending.loans.read', 'lending.members.read', 'lending.reports.portfolio', 'lending.reports.collections', 'lending.insights.read',
+    'lending.insights.all_officers', 'core.approvals.read', 'core.settings.read',
+  ];
+  const scope = { all_branches: true, branch_ids: [] };
+  return {
+    user_id: '00000000-0000-4000-8000-0000000000f1',
+    full_name: 'Grace Owner',
+    kind: 'staff',
+    permissions,
+    permission_scopes: Object.fromEntries(permissions.map((p) => [p, scope])),
+    all_branches: true,
+    default_branch_id: BRANCH_A,
+    branches: [
+      { id: BRANCH_A, code: 'HS', name: 'Hillside', is_head_office: true },
+      { id: BRANCH_B, code: 'LS', name: 'Lakeside', is_head_office: false },
+    ],
+    mfa_enabled: false,
+    unused_recovery_codes: 8,
+    modules: ['lending'],
+    tours: { 'tours-off': { status: 'dismissed' as const, version: 1 } },
+    roles: [{ role_key: 'tenant_admin', role_name: 'Administrator' }],
+  };
+}
+
 /** A fake signed-in user for the mock session, so the app runs without a backend. */
 export function mockMe(role: string | undefined): Me & { modules: string[] } {
+  if (import.meta.env.VITE_RETAIL_MOCK_SEED === 'lending-group') return lendingGroupMe();
   const held = role === 'sales' ? SALES_PERMISSIONS : role === 'cashier' ? CASHIER_PERMISSIONS : ADMIN_PERMISSIONS;
   // The Demo Shop's owner may invite staff and name the shop, which the invite someone and name your shop videos show (issue
   // #1098, ADR-182); their staff and branch APIs are the videos' own.
-  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage', 'core.branches.manage'] : held;
+  // Issue #1241: and download all the business's data to Excel (the download my data video).
+  const permissions = SEED && held === ADMIN_PERMISSIONS ? [...held, 'core.users.read', 'core.users.manage', 'core.branches.manage', 'core.data_export.run'] : held;
   const scope = role === 'sales' || role === 'cashier' ? { all_branches: false, branch_ids: [BRANCH_A, BRANCH_B] } : { all_branches: true, branch_ids: [] };
   return {
     user_id: '00000000-0000-4000-8000-0000000000f1',

@@ -9,7 +9,7 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { RetailHome } from './home';
 import { staffMenu } from '../menu';
-import { HOME_GROUPS, WHOLESALE_SCREENS, canUse, mayAddPacks, screensFor } from './permissions';
+import { HOME_GROUPS, STOCK_WORTH, WHOLESALE_SCREENS, canUse, mayAddPacks, screensFor } from './permissions';
 
 // The Retail page's groups (issue #1026, ADR-143): a plain list under headings that match the staff menu, Buy stock
 // still the first row a buyer finds, and a session with no purchasing or controls permission sees neither group at
@@ -71,11 +71,23 @@ describe('the Retail page groups (issue #1026)', () => {
     expect(sellAndSales.compareDocumentPosition(dashboard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('puts What my stock is worth first under Reports for a reader of profit, leading to Business evaluation (issue #1248)', () => {
+    show(admin);
+    const reports = within(screen.getByRole('list', { name: 'Reports' })).getAllByRole('link');
+    expect(reports[0]?.textContent).toContain('What my stock is worth');
+    expect(reports[0]?.getAttribute('href')).toBe('/staff/retail/evaluation');
+    cleanup();
+    show(seller);
+    expect(canUse(seller, 'evaluation')).toBe(false);
+    expect(screen.queryByText('What my stock is worth')).toBeNull();
+  });
+
   it('renders every non-wholesale screen the administrator may use exactly once, under one of the named headings', () => {
     show(admin);
     const rows = HOME_GROUPS.flatMap((group) => {
       const list = screen.queryByRole('list', { name: group.label });
-      return list ? within(list).getAllByRole('link').map((a) => a.getAttribute('href')) : [];
+      // What my stock is worth (issue #1248) is a second way into Business evaluation, so it is left out of the count.
+      return list ? within(list).getAllByRole('link').filter((a) => !a.textContent?.includes(STOCK_WORTH.label)).map((a) => a.getAttribute('href')) : [];
     });
     const expected = screensFor(admin, { sells: true }).filter((s) => !WHOLESALE_SCREENS.includes(s.screen));
     expect(expected.length).toBeGreaterThan(0);
@@ -119,5 +131,17 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     expect(labels).toContain('Items and categories');
     expect(labels).not.toContain('Cartons and boxes');
     expect(staffMenu(tools(['units']), { sells: false }).flatMap((g) => g.links.map((l) => l.label))).toContain('Cartons and boxes');
+  });
+});
+
+describe('Download all my data from the Reports group (issue #1241)', () => {
+  it('links the Your data section of Business set-up for whoever may make the copy, and not for a seller', () => {
+    show({ ...admin, permissions: [...new Set([...(admin.permissions ?? []), 'core.data_export.run'])] });
+    const reports = screen.getByRole('list', { name: 'Reports' });
+    const row = within(reports).getByRole('link', { name: /Download all my data/ });
+    expect(row.getAttribute('href')).toBe('/staff/setup#your-data');
+    cleanup();
+    show(seller);
+    expect(screen.queryByRole('link', { name: /Download all my data/ })).toBeNull();
   });
 });
