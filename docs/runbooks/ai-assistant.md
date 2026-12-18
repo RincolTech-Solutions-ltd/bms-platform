@@ -249,8 +249,9 @@ the next tick tries again.
 
 The same gate, switch and caps serve Explain this on `/staff/lending/performance`: one call per tap on a period whose figures
 were not explained before, at most 60 calls of purpose `lending_explain` for a business in 24 hours (past it the reason is
-`purpose_daily_limit` and the screen shows the app's own words). Only figures in display form, dates in words, expense account
-names and officers as letters are sent. An answer whose numbers or officers were not sent is not shown (the template is, and
+`purpose_daily_limit` and the screen shows the app's own words). Only figures in display form, dates in words, expense kinds by
+a fixed label of their system account (any account the business named itself goes as "Other expenses", never by its name) and
+officers as letters are sent. An answer whose numbers or officers were not sent is not shown (the template is, and
 the server logs `lending explanation refused by its check`, without the text). Accepted answers are kept in the API's memory per
 business and per exact figures, at most 500, and forgotten at a restart; there is nothing to purge.
 

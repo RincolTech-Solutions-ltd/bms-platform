@@ -63,8 +63,11 @@ public interface LendingPerformance {
         }
     }
 
-    /** One kind of expense (the ledger account's own name), largest first. */
-    record ExpenseKind(String name, long amountMinor) {}
+    /**
+     * One kind of expense, largest first: the ledger account's own name (free text the business typed, for the screen and the
+     * template only) and its {@code system_key}, null for an account the business made itself.
+     */
+    record ExpenseKind(String name, String systemKey, long amountMinor) {}
 
     /**
      * One responsible officer: the cash collected on their loans in the period and the period before, and their arrears and

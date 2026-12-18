@@ -164,15 +164,18 @@ class PerformanceQueries {
           AND je.entry_date BETWEEN :from AND :to\
         """;
 
-    /** The expense of the period by account name, largest first; an account whose lines cancel is left out. */
+    /**
+     * The expense of the period by account name and system key (null for an account the business made), largest first;
+     * an account whose lines cancel is left out.
+     */
     List<Object[]> expenseKinds(LocalDate from, LocalDate to, List<UUID> branchIds) {
         Map<String, Object> p = range(from, to);
-        String sql = "SELECT ga.name, sum(jl.debit - jl.credit) AS amount" + EXPENSE_FROM
+        String sql = "SELECT ga.name, ga.system_key, sum(jl.debit - jl.credit) AS amount" + EXPENSE_FROM
                 + branchFilter("je.branch_id", branchIds, p)
-                + " GROUP BY ga.name HAVING sum(jl.debit - jl.credit) <> 0 ORDER BY 2 DESC, 1";
+                + " GROUP BY ga.name, ga.system_key HAVING sum(jl.debit - jl.credit) <> 0 ORDER BY 3 DESC, 1";
         return jdbc.sql(sql)
                 .params(p)
-                .query((rs, n) -> new Object[] {rs.getString("name"), rs.getLong("amount")})
+                .query((rs, n) -> new Object[] {rs.getString("name"), rs.getString("system_key"), rs.getLong("amount")})
                 .list();
     }
 

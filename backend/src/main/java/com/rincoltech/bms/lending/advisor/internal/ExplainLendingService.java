@@ -44,8 +44,10 @@ import tools.jackson.databind.ObjectMapper;
  *       {@code ai_calls} by its counts and hash only.
  *   <li>The fixed instructions go first, as the system message, the same text on every call, so a provider's prompt cache
  *       serves the prefix (D111); the figures of the period follow as the user message.
- *   <li>Only figures in their display form, dates in words, expense kinds by their account's name and officers as Officer
- *       A, B: never a member, a borrower, a phone, an ID number, a loan number or a staff name.
+ *   <li>Only figures in their display form, dates in words, expense kinds by a fixed label of their account's system key
+ *       ({@link #EXPENSE_LABELS}; an account the business named itself is only ever "Other expenses", since its name is free
+ *       text that may name a person) and officers as Officer A, B: never a member, a borrower, a phone, an ID number, a loan
+ *       number or a staff name.
  *   <li>The answer is JSON; every number in it must be one of the numbers sent and every officer one that was named, else
  *       the template is shown. Our code adds the links; the model writes none.
  *   <li>An answer is kept in memory per business and per exact facts (their hash), so the same period is asked once until
@@ -84,6 +86,21 @@ class ExplainLendingService {
         a person, and never name anyone: officers are Officer A, Officer B and so on. No links, no lists, no headings, \
         no dashes. Reply with one JSON object only: {"sentences": ["", "", ""]}
         """;
+
+    /**
+     * The label sent for each expense account the system made, by its {@code system_key}. Every other account, one the
+     * business made and named (perhaps "Salary - Grace"), goes as {@value #OTHER_EXPENSES}: its name stays on the screen and
+     * in the template, never in the facts.
+     */
+    static final Map<String, String> EXPENSE_LABELS = Map.of(
+            "operating_expenses", "Operating expenses",
+            "savings_interest_expense", "Savings interest",
+            "investment_return_expense", "Investment returns",
+            "gateway_charges", "Payment charges",
+            "cost_of_goods_sold", "Cost of goods sold",
+            "stock_shrinkage", "Stock shrinkage");
+
+    static final String OTHER_EXPENSES = "Other expenses";
 
     /** A number as the facts and the answers write it: digits, with thousands commas and one decimal part. */
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*(?:\\.\\d+)?");
@@ -291,12 +308,12 @@ class ExplainLendingService {
                 .append(f.arrearsLoansNow())
                 .append(f.arrearsLoansNow() == 1 ? " loan" : " loans")
                 .append(".\n");
-        if (!f.expenseKinds().isEmpty()) {
+        List<Map.Entry<String, Long>> byLabel = expensesByLabel(f.expenseKinds());
+        if (!byLabel.isEmpty()) {
             t.append("Expenses by kind: ");
             List<String> kinds = new ArrayList<>();
-            for (ExpenseKind k :
-                    f.expenseKinds().subList(0, Math.min(3, f.expenseKinds().size()))) {
-                kinds.add(k.name() + " " + Money.display(k.amountMinor(), c));
+            for (Map.Entry<String, Long> k : byLabel.subList(0, Math.min(3, byLabel.size()))) {
+                kinds.add(k.getKey() + " " + Money.display(k.getValue(), c));
             }
             t.append(String.join("; ", kinds)).append(".\n");
         }
@@ -318,6 +335,27 @@ class ExplainLendingService {
         }
         String text = t.toString();
         return new Facts(text, numbers(text), officers);
+    }
+
+    /**
+     * The expenses by the label they are sent under, largest first: a system account by its fixed label, every other account
+     * added into {@value #OTHER_EXPENSES}. No account name the business typed comes out of here.
+     */
+    static List<Map.Entry<String, Long>> expensesByLabel(List<ExpenseKind> kinds) {
+        Map<String, Long> sums = new LinkedHashMap<>();
+        for (ExpenseKind k : kinds) {
+            String label =
+                    k.systemKey() == null ? OTHER_EXPENSES : EXPENSE_LABELS.getOrDefault(k.systemKey(), OTHER_EXPENSES);
+            sums.merge(label, k.amountMinor(), Long::sum);
+        }
+        List<Map.Entry<String, Long>> out = new ArrayList<>();
+        for (Map.Entry<String, Long> e : sums.entrySet()) {
+            if (e.getValue() != 0) {
+                out.add(Map.entry(e.getKey(), e.getValue()));
+            }
+        }
+        out.sort(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.<String, Long>comparingByKey()));
+        return out;
     }
 
     /** Every number of a text without its thousands commas, so "1,250,000" and "1250000" are the same number. */

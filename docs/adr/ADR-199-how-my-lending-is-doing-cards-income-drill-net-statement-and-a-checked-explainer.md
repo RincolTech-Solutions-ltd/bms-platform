@@ -58,7 +58,10 @@ expense accounts, beside the write-off expense that the write-offs themselves al
    (in `lending.advisor`) builds the facts of the period and of the one before it (a whole month against the whole month
    before, the first days of a month or a year against the same days before, anything else against as many days just before):
    the money lines with their change, arrears at both ends (the nightly snapshot, or live for today), loans in arrears now, the
-   three largest expense kinds and the officers with at least five active loans as Officer A, B. Money is in its display form
+   three largest expense kinds and the officers with at least five active loans as Officer A, B. An expense kind is sent by a
+   fixed label of its account's `system_key` ("Operating expenses", "Savings interest", "Payment charges" and so on); every
+   account the business made and named itself is added into "Other expenses", because its name is free text that may name a
+   person ("Salary - Grace"); the real names stay on the screen and in the template. Money is in its display form
    (`UGX 1,250,000`), dates in words; no member, borrower, phone, ID number, loan number or staff name is ever in the request.
    The fixed instructions are the system message, the same on every call (prompt caching, D111), the facts the user message.
    The call is `AiGateway.complete`, purpose `lending_explain`, held against the business's and the platform's caps and at most

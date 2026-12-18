@@ -412,7 +412,11 @@ class LendingPerformanceIT extends IntegrationTest {
 
     /** Posts a fabricated expense from cash, as the module named would. */
     void post(TestDatabase.Fixture t, String module, String key, long amount, LocalDate on) {
-        UUID expense = account(t, key);
+        post(t, module, account(t, key), amount, on);
+    }
+
+    /** Posts a fabricated expense from cash to the expense account given, as the module named would. */
+    void post(TestDatabase.Fixture t, String module, UUID expense, long amount, LocalDate on) {
         UUID cash = account(t, "cash_on_hand");
         tenantJobs.callAs(
                 t.tenantId(),
@@ -570,6 +574,40 @@ class LendingPerformanceIT extends IntegrationTest {
         assertThat(again.getBody().get("sentences")).isEqualTo(first.getBody().get("sentences"));
         assertThat(calls(A)).isEqualTo(before + 1);
         assertThat(recording.requests()).hasSize(1);
+    }
+
+    @Test
+    void frAia13_anExpenseAccountNamedLikeAPersonNeverReachesTheProvider() {
+        // The business names its own accounts: a name like this one is free text and may name a member of staff.
+        String name = "Salary - Grace Nakato";
+        UUID account = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO gl_accounts (id, tenant_id, code, name, account_type, normal_balance, currency, is_postable)
+                        VALUES (?, ?, ?, ?, 'expense', 'debit', 'UGX', true)
+                        """)
+                .params(account, A.tenantId(), "T" + account.toString().substring(0, 8), name)
+                .update();
+        post(A, "core", account, 50_000_000, LocalDate.of(2026, 7, 10));
+        assistantOn();
+        RecordingLlmClient recording = (RecordingLlmClient) llm;
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"sentences\": [\"Interest and fees collected changed on the month before.\","
+                        + " \"Expenses took part of it.\", \"Cash collected is not income.\"]}",
+                400,
+                60,
+                "stop"));
+
+        ResponseEntity<JsonNode> r = explain(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
+
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(recording.requests()).hasSize(1);
+        String sent = sent();
+        assertThat(sent).contains("Expenses by kind: Other expenses UGX 50,000,000");
+        assertThat(sent).doesNotContain(name).doesNotContain("Grace").doesNotContain("Nakato");
+        // The screen still names the account by its own name.
+        JsonNode statement = get("/statement?from=2026-07-01&to=2026-07-31");
+        assertThat(statement.get("expense_kinds").toString()).contains(name);
     }
 
     @Test

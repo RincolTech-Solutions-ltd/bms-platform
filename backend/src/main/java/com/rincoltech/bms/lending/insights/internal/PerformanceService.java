@@ -294,7 +294,7 @@ class PerformanceService implements LendingPerformance {
         if (!none(branchIds)) {
             if (!w[0].isAfter(w[1])) {
                 for (Object[] k : queries.expenseKinds(w[0], w[1], branchIds)) {
-                    kinds.add(new PerformanceApi.ExpenseKind((String) k[0], (Long) k[1]));
+                    kinds.add(new PerformanceApi.ExpenseKind((String) k[0], (Long) k[2]));
                 }
             }
             for (Position p : positions.live(live(branchIds))) {
@@ -364,7 +364,7 @@ class PerformanceService implements LendingPerformance {
         long arrearsLoans = 0;
         if (!none(branchIds)) {
             for (Object[] k : queries.expenseKinds(w[0], w[1], branchIds)) {
-                kinds.add(new ExpenseKind((String) k[0], (Long) k[1]));
+                kinds.add(new ExpenseKind((String) k[0], (String) k[1], (Long) k[2]));
             }
             List<Position> live = positions.live(live(branchIds));
             Map<UUID, long[]> byOfficer = new HashMap<>();
