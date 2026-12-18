@@ -118,16 +118,14 @@ class CashReportsService {
         LocalDate[] range = {first, last};
         long tolerance = support.toleranceMinor();
         List<CashDay> rows = new ArrayList<>();
-        record Shop(UUID id) {}
         for (UUID id : branchIds) {
-            Shop b = new Shop(id);
-            LocalDate firstLive = repo.firstLiveDay(b.id());
+            LocalDate firstLive = repo.firstLiveDay(id);
             LocalDate start = firstLive != null && firstLive.isBefore(range[0]) ? firstLive : range[0];
-            NavigableMap<LocalDate, Day> days = figures.days(b.id(), start, range[1]);
-            Map<LocalDate, Position> positions = figures.positions(b.id(), days, range[0], range[1]);
-            Map<LocalDate, Long> running = figures.unbankedRunning(b.id(), firstLive, days);
-            boolean profit = profitIn.contains(b.id());
-            Map<LocalDate, Long> dailyProfit = profit ? profits.profitByDay(b.id(), range[0], range[1]) : Map.of();
+            NavigableMap<LocalDate, Day> days = figures.days(id, start, range[1]);
+            Map<LocalDate, Position> positions = figures.positions(id, days, range[0], range[1]);
+            Map<LocalDate, Long> running = figures.unbankedRunning(id, firstLive, days);
+            boolean profit = profitIn.contains(id);
+            Map<LocalDate, Long> dailyProfit = profit ? profits.profitByDay(id, range[0], range[1]) : Map.of();
             // Issue #1146 (ADR-172): read once per branch; each day's signals are then lookups, however long the range.
             CashGapRules.Book book =
                     profit ? CashGapRules.Book.of(firstLive, days, positions, running, tolerance) : null;
@@ -135,7 +133,7 @@ class CashReportsService {
                 Position p = positions.get(d.date());
                 boolean ledger = !d.historical();
                 rows.add(new CashDay(
-                        b.id(),
+                        id,
                         d.date(),
                         ledger,
                         d.historical(),

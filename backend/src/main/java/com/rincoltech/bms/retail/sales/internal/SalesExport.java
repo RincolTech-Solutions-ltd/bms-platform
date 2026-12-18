@@ -184,9 +184,8 @@ class SalesExport implements ScreenExport {
         if (branches == null ? now != null : !now.containsAll(branches)) {
             return false;
         }
-        // A file of every seller's sales (or another seller's, opened above) is refused once the downloader is cut to
-        // their
-        // own sales (ADR-055; review of #1280).
+        // A file of every seller's sales (or another's, opened above) is refused once
+        // the downloader sees their own sales only (ADR-055; review of #1280).
         if (run.scope().get("own_seller") == null
                 && SalesSummaryService.ownSellerOnly(principal, branches, null) != null) {
             return false;

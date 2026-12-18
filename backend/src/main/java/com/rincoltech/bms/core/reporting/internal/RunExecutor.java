@@ -638,9 +638,9 @@ class RunExecutor {
                         AuditLog.Entry.created(AUDIT_FINISHED, RunService.ENTITY, run.id(), null, after),
                         run.requestedBy(),
                         "system");
-                // ADR-196 decision 6: a large Export tells its requester when it is ready, in the transaction that
-                // marks
-                // it ready; the notice opens the screen it was asked from, where the file is offered.
+                // ADR-196 decision 6: a large Export tells its requester when it is ready,
+                // in the transaction that marks it ready; the notice opens the screen it
+                // was asked from, where the file is offered.
                 if (def instanceof ScreenExport export && limits.notifies(run.createdAt(), now, q.rows())) {
                     events.publishEvent(new PushNotice(
                             EXPORT_READY,

@@ -55,7 +55,7 @@ business's letterhead with its logo, row and size caps, the 30 day expiry and th
    An export counts towards the report runs' rate limit of 10 new runs a minute per person. A sales file of every seller's
    sales is refused at download once the person sees their own sales only (ADR-055). A level is written whole or the run
    ends `report_too_large`, never a short table with a short Total; a table of shops as columns holds at most
-   `ShopColumns.HELD_ROWS` rows. The documents module makes a module's download name quote-safe itself.
+   `ShopColumns.HELD_ROWS` rows. The runner is woken only once the export's run is committed. The documents module makes a module's download name quote-safe itself.
 8. **Slices.** This decision is built for All sales, the Cash summary, Expenses (and the Expenses report) and My stock
    (grouped). The other drill-down reports and main lists, the lending registers, and the evening WhatsApp report's signed
    owner-only link and its "excel" or "pdf" reply are the next slices of #1243 on the same component.
@@ -71,6 +71,4 @@ the runner is woken at once, but a busy platform makes the screen wait longer, a
 its way. A table with the shops as columns is held in memory until it is whole, bounded by the row cap. The PDF's
 parameters box shows the raw parameters the export declares (level, from, to) as well as the shop and period words.
 
-**Watch for:** `docs/api/openapi.json` and `frontend/src/api/schema.d.ts` must be regenerated with `make openapi` after
-this change (the schema entries for the two routes were written by hand). The WhatsApp link must carry no figures and
-must expire and be the owner's only; it is not built here.
+**Watch for:** the WhatsApp link must carry no figures and must expire and be the owner's only; it is not built here.

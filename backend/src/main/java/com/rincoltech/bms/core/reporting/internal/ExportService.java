@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * A screen's Export (issue #1243, ADR-196): one endpoint family over the report-run engine. A request is checked as a report
@@ -115,12 +117,27 @@ class ExportService {
     }
 
     /**
-     * Wakes the runner for a queued export. The controller calls it after {@link #request} has returned, so the run is
-     * committed: no after-commit hook, which the import's side-effect guard (V143) could not see.
+     * Wakes the runner for a queued export, only once the run is committed: the controller calls it after {@link #request}
+     * has returned, and no filter wraps a request in a transaction, so it wakes the runner at once; should a caller still hold
+     * a transaction, the wake waits for its commit (review of #1280), so the runner's tick never misses the new run.
      */
     void wake(ExportsApi.ExportView view) {
         if (wake && "queued".equals(view.status())) {
-            runner.wake();
+            afterCommit(runner::wake);
         }
+    }
+
+    /** Runs {@code action} now when no transaction is open on this thread, else after that transaction commits. */
+    static void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 }

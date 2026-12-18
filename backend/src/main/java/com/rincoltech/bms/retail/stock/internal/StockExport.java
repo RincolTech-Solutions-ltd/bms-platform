@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.stock.internal;
 
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
+import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
@@ -191,7 +192,7 @@ class StockExport implements ScreenExport {
             long negative = 0;
             long value = 0;
             long costSum = 0;
-            for (Group g : summaries.groups(spec(p, level, cost, List.copyOf(shops.keySet())))) {
+            for (Group g : whole(summaries.groups(spec(p, level, cost, List.copyOf(shops.keySet()))))) {
                 List<Object> cells = new ArrayList<>(java.util.Arrays.asList(
                         g.label() != null ? g.label() : g.key(), g.itemsCount(), g.negativeCount()));
                 if (cost) {
@@ -284,7 +285,18 @@ class StockExport implements ScreenExport {
                 "yes".equals(p.get("include_inactive")),
                 StockService.levelOf((String) p.get("stock_level")),
                 0,
-                GROUPS);
+                GROUPS + 1);
+    }
+
+    /**
+     * The groups of a level, whole or not at all (review of #1280): past {@link #GROUPS} rows the run ends
+     * {@code report_too_large}, never a short table.
+     */
+    static <T> List<T> whole(List<T> groups) {
+        if (groups.size() > GROUPS) {
+            throw new ReportFailure("report_too_large", "The level has more rows than an export holds.");
+        }
+        return groups;
     }
 
     @SuppressWarnings("unchecked")
