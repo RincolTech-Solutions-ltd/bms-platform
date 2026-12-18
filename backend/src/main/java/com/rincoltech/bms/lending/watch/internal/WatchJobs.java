@@ -28,55 +28,53 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Configuration(proxyBeanMethods = false)
 class WatchJobs {
 
-  static final String WEEKLY_NOTE = "lending.loan-watch-weekly-note";
+    static final String WEEKLY_NOTE = "lending.loan-watch-weekly-note";
 
-  static final LocalTime EARLIEST = LocalTime.of(7, 0);
+    static final LocalTime EARLIEST = LocalTime.of(7, 0);
 
-  private static final Logger log = LoggerFactory.getLogger(WatchJobs.class);
+    private static final Logger log = LoggerFactory.getLogger(WatchJobs.class);
 
-  @Bean
-  RecurringTask<Void> loanWatchWeeklyNote(
-      TenantJobs tenantJobs, WeeklyNotes notes, JdbcClient jdbc) {
-    return Tasks.recurring(WEEKLY_NOTE, Schedules.fixedDelay(Duration.ofMinutes(30)))
-        .execute((instance, context) -> runFor(
-            context.getExecution().executionTime, () -> lendingTenants(jdbc), tenantJobs, notes));
-  }
-
-  static List<UUID> lendingTenants(JdbcClient jdbc) {
-    return jdbc.sql("SELECT app_list_active_tenants_with_module(?)")
-        .param("lending")
-        .query(UUID.class)
-        .list();
-  }
-
-  /** False on a Monday before {@link #EARLIEST} on the Kampala clock. */
-  static boolean due(Instant at) {
-    ZonedDateTime local = at.atZone(BusinessClock.DEFAULT_ZONE);
-    return local.getDayOfWeek() != DayOfWeek.MONDAY || !local.toLocalTime().isBefore(EARLIEST);
-  }
-
-  /** One run over the businesses the lister names; package visible so a test can drive it. */
-  static void runFor(
-      Instant dueAt, Supplier<List<UUID>> tenants, TenantJobs tenantJobs, WeeklyNotes notes) {
-    if (!due(dueAt)) {
-      return;
+    @Bean
+    RecurringTask<Void> loanWatchWeeklyNote(TenantJobs tenantJobs, WeeklyNotes notes, JdbcClient jdbc) {
+        return Tasks.recurring(WEEKLY_NOTE, Schedules.fixedDelay(Duration.ofMinutes(30)))
+                .execute((instance, context) ->
+                        runFor(context.getExecution().executionTime, () -> lendingTenants(jdbc), tenantJobs, notes));
     }
-    int failures = 0;
-    // Not forEachActiveTenant: that wraps each business in one transaction and the gateway must run
-    // outside one.
-    for (UUID tenantId : tenants.get()) {
-      try {
-        tenantJobs.callAs(tenantId, notes::generate);
-      } catch (RuntimeException e) {
-        failures++;
-        log.error(
-            "loan watch note failed for tenant {} error={}",
-            tenantId,
-            e.getClass().getSimpleName());
-      }
+
+    static List<UUID> lendingTenants(JdbcClient jdbc) {
+        return jdbc.sql("SELECT app_list_active_tenants_with_module(?)")
+                .param("lending")
+                .query(UUID.class)
+                .list();
     }
-    if (failures > 0) {
-      throw new IllegalStateException("loan watch note failed for " + failures + " tenant(s)");
+
+    /** False on a Monday before {@link #EARLIEST} on the Kampala clock. */
+    static boolean due(Instant at) {
+        ZonedDateTime local = at.atZone(BusinessClock.DEFAULT_ZONE);
+        return local.getDayOfWeek() != DayOfWeek.MONDAY || !local.toLocalTime().isBefore(EARLIEST);
     }
-  }
+
+    /** One run over the businesses the lister names; package visible so a test can drive it. */
+    static void runFor(Instant dueAt, Supplier<List<UUID>> tenants, TenantJobs tenantJobs, WeeklyNotes notes) {
+        if (!due(dueAt)) {
+            return;
+        }
+        int failures = 0;
+        // Not forEachActiveTenant: that wraps each business in one transaction and the gateway must run
+        // outside one.
+        for (UUID tenantId : tenants.get()) {
+            try {
+                tenantJobs.callAs(tenantId, notes::generate);
+            } catch (RuntimeException e) {
+                failures++;
+                log.error(
+                        "loan watch note failed for tenant {} error={}",
+                        tenantId,
+                        e.getClass().getSimpleName());
+            }
+        }
+        if (failures > 0) {
+            throw new IllegalStateException("loan watch note failed for " + failures + " tenant(s)");
+        }
+    }
 }

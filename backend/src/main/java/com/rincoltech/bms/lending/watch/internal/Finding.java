@@ -25,90 +25,90 @@ import java.util.regex.Pattern;
  * @param linkId the loan or member, null for the insights page
  */
 record Finding(
-    String kind,
-    String check,
-    String severity,
-    String template,
-    long atRiskMinor,
-    int count,
-    String linkKind,
-    UUID linkId) {
+        String kind,
+        String check,
+        String severity,
+        String template,
+        long atRiskMinor,
+        int count,
+        String linkKind,
+        UUID linkId) {
 
-  /** A token: o officer (a staff user), l loan, m member, p product, b branch. */
-  static final Pattern TOKEN = Pattern.compile(
-      "\\{([olmpb]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\}");
+    /** A token: o officer (a staff user), l loan, m member, p product, b branch. */
+    static final Pattern TOKEN =
+            Pattern.compile("\\{([olmpb]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\}");
 
-  /** Highest money at risk first; then high before medium before low; then the kind, so the order is stable. */
-  static final Comparator<Finding> RANK = Comparator.comparingLong(Finding::atRiskMinor)
-      .reversed()
-      .thenComparingInt(f -> severityOrder(f.severity()))
-      .thenComparing(Finding::kind)
-      .thenComparing(Finding::template);
+    /** Highest money at risk first; then high before medium before low; then the kind, so the order is stable. */
+    static final Comparator<Finding> RANK = Comparator.comparingLong(Finding::atRiskMinor)
+            .reversed()
+            .thenComparingInt(f -> severityOrder(f.severity()))
+            .thenComparing(Finding::kind)
+            .thenComparing(Finding::template);
 
-  static String officer(UUID id) {
-    return token('o', id);
-  }
-
-  static String loan(UUID id) {
-    return token('l', id);
-  }
-
-  static String member(UUID id) {
-    return token('m', id);
-  }
-
-  static String product(UUID id) {
-    return token('p', id);
-  }
-
-  static String branch(UUID id) {
-    return token('b', id);
-  }
-
-  private static String token(char kind, UUID id) {
-    return id == null ? "an unknown " + noun(kind) : "{" + kind + ":" + id + "}";
-  }
-
-  private static String noun(char kind) {
-    return switch (kind) {
-      case 'o' -> "officer";
-      case 'l' -> "loan";
-      case 'm' -> "member";
-      case 'p' -> "product";
-      default -> "branch";
-    };
-  }
-
-  static int severityOrder(String severity) {
-    return switch (severity) {
-      case "high" -> 0;
-      case "medium" -> 1;
-      default -> 2;
-    };
-  }
-
-  /** The tokens of the template, in the order they appear. */
-  Set<String> tokens() {
-    Set<String> out = new LinkedHashSet<>();
-    Matcher m = TOKEN.matcher(template);
-    while (m.find()) {
-      out.add(m.group(1) + ":" + m.group(2));
+    static String officer(UUID id) {
+        return token('o', id);
     }
-    return out;
-  }
 
-  /** The template with each token, {@code o:<uuid>}, replaced by what {@code as} gives for it. */
-  String render(Function<String, String> as) {
-    return render(template, as);
-  }
-
-  static String render(String text, Function<String, String> as) {
-    Matcher m = TOKEN.matcher(text);
-    StringBuilder out = new StringBuilder();
-    while (m.find()) {
-      m.appendReplacement(out, Matcher.quoteReplacement(as.apply(m.group(1) + ":" + m.group(2))));
+    static String loan(UUID id) {
+        return token('l', id);
     }
-    m.appendTail(out);
-    return out.toString();
-  }
+
+    static String member(UUID id) {
+        return token('m', id);
+    }
+
+    static String product(UUID id) {
+        return token('p', id);
+    }
+
+    static String branch(UUID id) {
+        return token('b', id);
+    }
+
+    private static String token(char kind, UUID id) {
+        return id == null ? "an unknown " + noun(kind) : "{" + kind + ":" + id + "}";
+    }
+
+    private static String noun(char kind) {
+        return switch (kind) {
+            case 'o' -> "officer";
+            case 'l' -> "loan";
+            case 'm' -> "member";
+            case 'p' -> "product";
+            default -> "branch";
+        };
+    }
+
+    static int severityOrder(String severity) {
+        return switch (severity) {
+            case "high" -> 0;
+            case "medium" -> 1;
+            default -> 2;
+        };
+    }
+
+    /** The tokens of the template, in the order they appear. */
+    Set<String> tokens() {
+        Set<String> out = new LinkedHashSet<>();
+        Matcher m = TOKEN.matcher(template);
+        while (m.find()) {
+            out.add(m.group(1) + ":" + m.group(2));
+        }
+        return out;
+    }
+
+    /** The template with each token, {@code o:<uuid>}, replaced by what {@code as} gives for it. */
+    String render(Function<String, String> as) {
+        return render(template, as);
+    }
+
+    static String render(String text, Function<String, String> as) {
+        Matcher m = TOKEN.matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(out, Matcher.quoteReplacement(as.apply(m.group(1) + ":" + m.group(2))));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
 }
