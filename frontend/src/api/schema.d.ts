@@ -15546,7 +15546,7 @@ export interface components {
             /** @description The allowed values of an enum */
             values?: string[];
         };
-        /** @description The caller's newest workbook, in any state; null when they never asked for one */
+        /** @description The caller's newest ready workbook whose file is still kept, for its date and size; null when none (ADR-188) */
         ReportRun: {
             /** Format: date */
             as_of?: string;
