@@ -157,7 +157,13 @@ class RunExecutor {
 
     /** What the query phase leaves behind. */
     private record Queried(
-            List<TableMeta> tables, List<String> notes, long rows, Instant snapshotAt, String currency) {}
+            List<TableMeta> tables,
+            List<String> notes,
+            long rows,
+            Instant snapshotAt,
+            String snapshotIds,
+            Long auditRows,
+            String currency) {}
 
     /** A rendered file waiting to be stored. */
     private record Rendered(Path file, String contentType, String extension, String docNumber) {}
@@ -213,7 +219,8 @@ class RunExecutor {
                 return;
             }
             Queried queried = query(run, def, spool, guard);
-            plain.executeWithoutResult(s -> store.recordSnapshot(runId, queried.snapshotAt(), clock.now()));
+            plain.executeWithoutResult(s -> store.recordSnapshot(
+                    runId, queried.snapshotAt(), queried.snapshotIds(), queried.auditRows(), clock.now()));
             Rendered rendered = render(run, def, spool, queried, guard);
             guard.checkpoint();
             finish(run, def, queried, rendered);
@@ -268,17 +275,30 @@ class RunExecutor {
             // transaction only. A margin keeps the server's limits behind the run's own deadline, so a run that is
             // over time ends with "timeout" from the application, not with a dropped connection.
             Duration remaining = guard.remaining();
-            jdbc.sql(
-                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true)")
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188), kept on the run with snapshot_at.
+            String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
+                            + " set_config('idle_in_transaction_session_timeout', ?, true),"
+                            + " pg_current_snapshot()::text AS ids")
                     .params(
                             remaining.plusSeconds(1).toMillis() + "ms",
                             remaining.plusSeconds(30).toMillis() + "ms")
-                    .query((rs, n) -> 1)
+                    .query((rs, n) -> rs.getString("ids"))
                     .single();
+            // The data export also counts, in this same snapshot, the business's data audit rows it holds (ADR-188): a
+            // later count above it is a change the file misses.
+            Long auditRows = null;
+            if (DataExportReport.KEY.equals(def.key())) {
+                auditRows = jdbc.sql(DataExportService.DATA_AUDIT_ROWS)
+                        .params(run.id(), java.sql.Timestamp.from(run.createdAt()), DataExportService.LONGEST_WRITE)
+                        .query(Long.class)
+                        .single();
+            }
             // The business clock, like every other timestamp of a run, so a test that pins the clock pins this too.
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
-            return queryInto(def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, currency);
+            return queryInto(
+                    def, prepared, spool, rowCap, sizeCap, guard, snapshotAt, snapshotIds, auditRows, currency);
         });
     }
 
@@ -292,11 +312,13 @@ class RunExecutor {
             long sizeCap,
             RunGuard guard,
             Instant snapshotAt,
+            String snapshotIds,
+            Long auditRows,
             String currency) {
         try (Spool.Writer out = spool.writer(rowCap, sizeCap, guard)) {
             def.query(prepared, out);
             List<TableMeta> tables = out.finish();
-            return new Queried(tables, out.notes(), out.rows(), snapshotAt, currency);
+            return new Queried(tables, out.notes(), out.rows(), snapshotAt, snapshotIds, auditRows, currency);
         }
     }
 
@@ -318,12 +340,15 @@ class RunExecutor {
         TransactionTemplate read = pack.timeout() == null ? snapshotRead : snapshotRead(timeout(pack));
         List<PartQueried> queried = read.execute(status -> {
             Duration remaining = guard.remaining();
-            jdbc.sql(
-                            "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true)")
+            // The same first statement takes the transaction's snapshot and returns which transactions it sees
+            // (ADR-188), kept on the run with snapshot_at.
+            String snapshotIds = jdbc.sql("SELECT set_config('statement_timeout', ?, true),"
+                            + " set_config('idle_in_transaction_session_timeout', ?, true),"
+                            + " pg_current_snapshot()::text AS ids")
                     .params(
                             remaining.plusSeconds(1).toMillis() + "ms",
                             remaining.plusSeconds(30).toMillis() + "ms")
-                    .query((rs, n) -> 1)
+                    .query((rs, n) -> rs.getString("ids"))
                     .single();
             Instant snapshotAt = clock.now();
             String currency = tenant.profile().currency();
@@ -333,14 +358,25 @@ class RunExecutor {
                 out.add(new PartQueried(
                         part,
                         own,
-                        queryInto(part.def(), part.prepared(), own, rowCap, sizeCap, guard, snapshotAt, currency)));
+                        queryInto(
+                                part.def(),
+                                part.prepared(),
+                                own,
+                                rowCap,
+                                sizeCap,
+                                guard,
+                                snapshotAt,
+                                snapshotIds,
+                                null,
+                                currency)));
             }
             return out;
         });
         Instant snapshotAt = queried.getFirst().queried().snapshotAt();
+        String snapshotIds = queried.getFirst().queried().snapshotIds();
         String currency = queried.getFirst().queried().currency();
         long rows = queried.stream().mapToLong(q -> q.queried().rows()).sum();
-        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, clock.now()));
+        plain.executeWithoutResult(s -> store.recordSnapshot(run.id(), snapshotAt, snapshotIds, null, clock.now()));
 
         Instant made = clock.now();
         List<String> notes = List.of(
@@ -473,6 +509,26 @@ class RunExecutor {
                         null)));
     }
 
+    /**
+     * Download all my data is ready (issue #1241, ADR-188): a push to the requester's own devices, written in the transaction
+     * that marks the run ready, so it exists exactly when the file does. The person who asked only (the run's requester, in
+     * this business: the outbox row and the device are both under RLS); the weekly copy made for the email is not announced.
+     * The text names no business, no person and no figure; a tap opens the card, the Your data section of Business set-up.
+     * The page itself, when the person is in the app, raises its own notice from the card's status (the PWA's
+     * {@code ExportReadyNotice}).
+     */
+    private void tellExportReady(Run run) {
+        if (!DataExportReport.KEY.equals(run.reportKey())
+                || "weekly".equals(run.params().get("copy"))) {
+            return;
+        }
+        events.publishEvent(new PushNotice(
+                "core.data_export_ready",
+                run.id().toString(),
+                new PushNotice.Users(java.util.Set.of(run.requestedBy())),
+                Map.of("path", "/staff/setup#your-data")));
+    }
+
     static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     /** The format of a stored report file, from its content type. */
@@ -583,8 +639,7 @@ class RunExecutor {
                         AuditLog.Entry.created(AUDIT_FINISHED, RunService.ENTITY, run.id(), null, after),
                         run.requestedBy(),
                         "system");
-                // ADR-196 decision 6: a large Export tells its requester when it is ready, in the transaction that
-                // marks
+                // ADR-196 decision 6: a large Export tells its requester when it is ready, in the transaction that marks
                 // it ready; the notice opens the screen it was asked from, where the file is offered.
                 if (def instanceof ScreenExport export && limits.notifies(run.createdAt(), now, q.rows())) {
                     events.publishEvent(new PushNotice(
@@ -597,6 +652,7 @@ class RunExecutor {
                                     "path",
                                     export.screenPath() + "?export=" + run.id())));
                 }
+                tellExportReady(run);
                 return true;
             });
             recorded = Boolean.TRUE.equals(ready);

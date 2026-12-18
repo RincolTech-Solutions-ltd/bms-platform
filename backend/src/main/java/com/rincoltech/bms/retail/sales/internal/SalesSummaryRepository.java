@@ -4,6 +4,7 @@ import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Group;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.MethodFigures;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Methods;
+import com.rincoltech.bms.retail.stock.ImportedSellers;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.ResultSet;
@@ -23,7 +24,8 @@ import org.springframework.stereotype.Repository;
  * and it ranges on {@code sale_date}, which {@code retail_sales_list} and {@code retail_sales_by_date} index. A level
  * under a category or an item (or the category and item levels themselves) is summed over the sale lines, so the
  * figures of a category are the figures of its own lines; every other level is summed over whole sales, exactly as
- * the list shows them. Row-level security supplies the tenant predicate (ADR-003).
+ * the list shows them. Row-level security supplies the tenant predicate (ADR-003). The salesperson level groups an imported
+ * sale under its source name when no user made it ({@link ImportedSellers}, ADR-190).
  */
 @Repository
 class SalesSummaryRepository {
@@ -113,7 +115,8 @@ class SalesSummaryRepository {
         // The level is one of LEVELS (checked by the service), never caller text.
         String key = switch (level) {
             case "branch" -> "retail_sales.branch_id";
-            case "seller" -> "retail_sales.created_by";
+            // Issue #1252 (ADR-190): an imported sale's seller is its source name when no user made it.
+            case "seller" -> ImportedSellers.key("se", "retail_sales.created_by");
             case "category" -> "pr.category_id";
             // Issue #384: an item with sizes and colours is one group of all its variants; an item without is its own.
             case "item" -> "coalesce(pr.family_id, sl.product_id)";
@@ -144,6 +147,10 @@ class SalesSummaryRepository {
                         ? " coalesce(sum(" + profit + ") FILTER (WHERE " + done + "), 0) AS profit_minor,"
                         : " 0 AS profit_minor,");
         sql.append(
+                level.equals("seller")
+                        ? " max(" + ImportedSellers.name("se") + ") AS seller_name,"
+                        : " NULL::text AS seller_name,");
+        sql.append(
                 level.equals("item") || level.equals("variant")
                         ? " coalesce(sum(sl.qty) FILTER (WHERE " + done + "), 0) AS quantity,"
                         : " NULL::numeric AS quantity,");
@@ -160,6 +167,10 @@ class SalesSummaryRepository {
                         : " FROM retail_sales");
         if (lines) {
             sql.append(" JOIN retail_products pr ON pr.tenant_id = sl.tenant_id AND pr.id = sl.product_id");
+        }
+        if (level.equals("seller")) {
+            sql.append(
+                    ImportedSellers.join("se", "retail_sales.tenant_id", "retail_sales.id", "retail_sales.created_by"));
         }
         sql.append(" WHERE true");
         Map<String, Object> params = new LinkedHashMap<>();
@@ -194,7 +205,6 @@ class SalesSummaryRepository {
         sql.append(" GROUP BY 1");
         String names = switch (level) {
             case "branch" -> " LEFT JOIN branches x ON x.id = g.grp";
-            case "seller" -> " LEFT JOIN users x ON x.id = g.grp";
             case "category" -> " LEFT JOIN retail_categories x ON x.id = g.grp";
             case "item" ->
                 " LEFT JOIN retail_products x ON x.id = g.grp LEFT JOIN retail_product_families f ON f.id = g.grp";
@@ -202,7 +212,7 @@ class SalesSummaryRepository {
             default -> "";
         };
         String label = switch (level) {
-            case "seller" -> "x.full_name";
+            case "seller" -> "g.seller_name";
             case "item" -> "coalesce(f.name, x.description)";
             case "variant" -> "x.description";
             case "branch", "category" -> "x.name";

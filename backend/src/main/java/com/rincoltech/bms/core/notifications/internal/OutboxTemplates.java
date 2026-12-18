@@ -790,13 +790,18 @@ class OutboxTemplates {
                     new Template(
                             "Your report pack is ready",
                             "{report_title} as at {as_of} is ready. Open Reports to download it.")),
-            // Issue #1243, ADR-196: a large Export of a screen is made in the background; the notice names the report
-            // only.
+            // Issue #1243, ADR-196: a large Export of a screen is made in the background; the notice names the
+            // report only.
             Map.entry(
                     "core.export_ready",
                     new Template(
                             "Your export is ready",
-                            "Your {report_title} export is ready. Tap to open it and download it.")),
+                            "Your {report_title} export is ready. Open it in the app to download it.")),
+            // Issue #1241, ADR-188: the workbook of Download all my data is ready. Words only: no
+            // business, no figure.
+            Map.entry(
+                    "core.data_export_ready",
+                    new Template("Your Excel file is ready", "Your Excel file is ready. Tap to save.")),
             Map.entry(
                     "core.approval_waiting",
                     new Template(

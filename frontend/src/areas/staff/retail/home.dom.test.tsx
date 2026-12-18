@@ -121,3 +121,15 @@ describe('the Prices and packs heading of the Retail page (issue #1080)', () => 
     expect(staffMenu(tools(['units']), { sells: false }).flatMap((g) => g.links.map((l) => l.label))).toContain('Cartons and boxes');
   });
 });
+
+describe('Download all my data from the Reports group (issue #1241)', () => {
+  it('links the Your data section of Business set-up for whoever may make the copy, and not for a seller', () => {
+    show({ ...admin, permissions: [...new Set([...(admin.permissions ?? []), 'core.data_export.run'])] });
+    const reports = screen.getByRole('list', { name: 'Reports' });
+    const row = within(reports).getByRole('link', { name: /Download all my data/ });
+    expect(row.getAttribute('href')).toBe('/staff/setup#your-data');
+    cleanup();
+    show(seller);
+    expect(screen.queryByRole('link', { name: /Download all my data/ })).toBeNull();
+  });
+});

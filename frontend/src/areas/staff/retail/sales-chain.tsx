@@ -13,6 +13,7 @@ import {
 } from './drill-ui';
 import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
+import { TAG_WORDS, marginPercent, marginTags, marginWords, sortByMargin, type MarginFigures, type MarginSort } from './sales-margin-state';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 
 // The All sales and Credit sales lists, one level at a time (issue #1019, and issue #341 for the chain itself): shop,
@@ -85,6 +86,8 @@ interface Shared {
   renderSales: (sel: Selection) => ReactNode;
   /** Issue #975: the profit view of All sales, where each row's one amount is its profit (issue #1060). */
   profitView?: boolean;
+  /** Issue #1252: in the profit view, the rows of every level by their profit or by their margin. */
+  marginSort?: MarginSort;
   /**
    * Issue #1060: the end of a chain that ends on the items, as the sale lines instead of the sale cards: what tapping
    * an item (or All at the item level) opens onto. `products` is the set of product ids the lines are narrowed to under a
@@ -192,19 +195,53 @@ function rowMeta(group: SalesSummaryGroup, lines: boolean, levelTotal?: number):
 const rowAmount = (group: SalesSummaryGroup, profitView: boolean): number | undefined =>
   profitView ? group.profit_minor : (group.total_minor ?? 0);
 
+/** A row's sales and profit, as the margin helper reads them: total_minor is the row's sales. */
+const marginOf = (group: SalesSummaryGroup): MarginFigures => ({ salesMinor: group.total_minor, profitMinor: group.profit_minor });
+
+/**
+ * The margin under a row's profit (issue #1252): "28% of sales" beside the count, the best or lowest tag in words, and a thin
+ * neutral meter filled to the margin. The percent is text; the meter only repeats it, with its own label. No sales is a hyphen
+ * and no meter.
+ */
+function MarginLine({ group, tag }: { group: SalesSummaryGroup; tag?: 'best' | 'lowest' }) {
+  const percent = marginPercent(marginOf(group));
+  const filled = percent === null ? 0 : Math.min(100, Math.max(0, percent));
+  return (
+    <>
+      {', '}<span className="rt-margin">{marginWords(marginOf(group))}</span>
+      {percent === null && <span className="visually-hidden"> no sales, so no margin</span>}
+      {tag && <>{', '}<span className="rt-margin-tag">{TAG_WORDS[tag]}</span></>}
+      {percent !== null && (
+        <span className="rt-margin-meter" role="meter" aria-label={`Margin ${percent}% of sales`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={filled}>
+          <svg viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <rect className="rt-margin-track" x="0" y="0" width="100" height="4" rx="2" />
+            <rect className="rt-margin-fill" x="0" y="0" width={filled} height="4" rx="2" />
+          </svg>
+        </span>
+      )}
+    </>
+  );
+}
+
 /** One row of a level, drawn as the catalogue draws an item (issue #1062, ListRow): the name in full on its own line,
- * wrapping when long, the count in small grey text under it, one amount on the right and a chevron, at least 56px. */
-function Row({ title, group, lines, levelTotal, profitView = false, onClick }: {
+ * wrapping when long, the count in small grey text under it, one amount on the right and a chevron, at least 56px. In the
+ * profit view a row whose profit the server sent also says its margin (issue #1252). */
+function Row({ title, group, lines, levelTotal, profitView = false, tag, onClick }: {
   title: string;
   /** Absent: the figure is not whole yet (a later page, a parent still loading), so the row shows the name alone. */
   group?: SalesSummaryGroup;
   lines: boolean;
   levelTotal?: number;
   profitView?: boolean;
+  /** The best or lowest margin of the level's rows. */
+  tag?: 'best' | 'lowest';
   onClick?: () => void;
 }) {
   const amount = group && rowAmount(group, profitView);
-  return <ListRow title={title} meta={group && rowMeta(group, lines, levelTotal)} amount={amount !== undefined ? money(amount) : undefined} onClick={onClick} />;
+  const meta = group && (profitView && group.profit_minor !== undefined
+    ? <>{rowMeta(group, lines, levelTotal)}<MarginLine group={group} tag={tag} /></>
+    : rowMeta(group, lines, levelTotal));
+  return <ListRow title={title} meta={meta} amount={amount !== undefined ? money(amount) : undefined} onClick={onClick} />;
 }
 
 const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
@@ -284,7 +321,7 @@ function summed(items: SalesSummaryGroup[]): SalesSummaryGroup {
 }
 
 function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared & { index: number; sel: Selection; parent: string; root?: boolean; empty?: ReactNode; above?: Above }) {
-  const { filter, chain, credit, enabled, view, renderSales, profitView, renderLines } = shared;
+  const { filter, chain, credit, enabled, view, renderSales, profitView, marginSort, renderLines } = shared;
   const level = chain[index] ?? 'year';
   const { query, items } = useLevel(level, chain, filter, sel, enabled);
   const offline = useReportOffline();
@@ -373,7 +410,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       <Here onHere={shared.onHere} level={level} sel={sel} />
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
-        levelTotal={levelTotal} profitView={profitView} above={above} allGroup={allGroup} offersAll={offersAll}
+        levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll}
       />
     </>
   );
@@ -381,7 +418,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
 /** The picker of one level: a search box on a long level, All first (issue #1019), then the rows of this level only,
  * each tapped to go one level down, and Today and Yesterday under a day level's rows. */
-function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profitView, above, allGroup, offersAll }: {
+function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profitView, marginSort = 'profit', above, allGroup, offersAll }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
   sel: Selection;
@@ -390,6 +427,7 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   view: ChainView;
   levelTotal?: number;
   profitView?: boolean;
+  marginSort?: MarginSort;
   above?: Above;
   /** All's own figures; absent while they are not whole (a parent not in hand, a first screen with pages to come). */
   allGroup?: SalesSummaryGroup;
@@ -397,7 +435,13 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
 }) {
   const search = useLiveSearch();
   const title = (g: SalesSummaryGroup) => titleOf(level, g);
-  const shown = filterByTitle(items, title, search.term);
+  const found = filterByTitle(items, title, search.term);
+  // Issue #1252: in the profit view the rows go by their profit or their margin, the best and lowest margin tagged among them
+  // (All, the sum of them all, stays first and untagged). The periods (newest first, earlier ones loaded after them) and Paid
+  // by (its fixed order) keep their own order under the default Sort by profit; only Sort by margin, asked for, reorders them.
+  const keepsOrder = isTimeLevel(level) || level === 'method';
+  const shown = profitView && !(keepsOrder && marginSort === 'profit') ? sortByMargin(found, marginSort, marginOf) : found;
+  const tags = profitView ? marginTags(shown, (g) => g.key ?? '', marginOf) : new Map<string, 'best' | 'lowest'>();
   const lines = overLines(level, sel);
   return (
     <>
@@ -414,7 +458,7 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
             />
           )}
           {shown.map((g) => (
-            <Row key={g.key} title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
+            <Row key={g.key} title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} tag={tags.get(g.key ?? '')} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
           ))}
         </ul>
       )}

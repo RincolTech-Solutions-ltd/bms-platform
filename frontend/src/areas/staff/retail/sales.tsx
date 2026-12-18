@@ -35,6 +35,8 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { Segmented } from '../../../app/ui/Segmented';
+import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -526,7 +528,7 @@ export function CreditSales() {
  * the sale page's See all sales (`adopt`). Never past the business day it was left on. In memory only: this tab, this person,
  * this branch choice and this chain of levels; the history entry carries no part of it.
  */
-interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView; byAmount: boolean }
+interface AllSalesKept { entry: string; index: number; page?: string; adopt?: boolean; sale: string; day: string; user: string; key: string; chain: string; from: string; to: string; buyer: string; method: SalePayment | ''; item: string; productId: string; open: OpenGroups; shop: string | null; view: ReportView; byAmount: boolean; sort?: MarginSort }
 let allSalesKept: AllSalesKept | null = null;
 
 /**
@@ -579,7 +581,7 @@ export function AllSales() {
   }, true, stale, { from: '', to: '' });
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null }, false);
+    if (stale) writeParams({ days: null, paid: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
   }, [stale]);
   const from = days.from;
   const to = days.to || today;
@@ -604,6 +606,8 @@ export function AllSales() {
   const shop = railShown ? chosenUnder(shopPick, key) : null;
   const canProfit = useProfitAccess();
   const [chosenView, setView] = useAddressText<ReportView>('view', kept?.view ?? 'cash', (raw) => raw === 'cash' || raw === 'profit', true, stale, 'cash');
+  // Issue #1252: in the Profit view every level's rows go by profit or by margin, a view switch of its own in the address.
+  const [marginSort, setMarginSort] = useAddressText<MarginSort>('sort', kept?.sort ?? 'profit', (raw) => (MARGIN_SORTS as readonly string[]).includes(raw), true, stale, 'profit');
   // Issue #983: the sales under a group, grouped by their amount (cash view) or their profit (profit view).
   const [byAmount, setByAmount] = useAddressValue<boolean>('amounts', kept?.byAmount ?? false, (on) => (on ? 'yes' : null), (raw) => raw === 'yes', true, stale, false);
   // A new item search clears the item chosen; the one kept from before a sale was opened stays.
@@ -623,7 +627,7 @@ export function AllSales() {
   const openSale = (id: string) => {
     if (!router) return setOpen(id);
     const { __TSR_key: here, __TSR_index: index } = router.state.location.state;
-    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to: days.to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount };
+    const kept: AllSalesKept | null = here === undefined ? null : { entry: here, index, sale: id, day: today, user, key, chain: JSON.stringify(groups.chain), from, to: days.to, buyer: search.text, method, item: itemBox.text, productId, open: groups.open, shop, view: chosenView, byAmount, sort: marginSort };
     allSalesKept = kept;
     // The sale page's own entry, once it is there: only from that entry does its way back go Back to this list.
     void router.navigate({ to: '/staff/retail/sales/$saleId', params: { saleId: id } }).then(() => {
@@ -660,6 +664,7 @@ export function AllSales() {
           product_id: filter.productId || undefined, seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
         }),
       }}
+      marginSort={marginSort}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
       renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}
@@ -708,6 +713,7 @@ export function AllSales() {
           </details>
           {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
           {offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />}
+          {view === 'profit' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />}
           {railShown ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
               // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.
@@ -719,6 +725,21 @@ export function AllSales() {
         </>
       )}
     </Gate>
+  );
+}
+
+/** Issue #1252: the order of the rows in the Profit view, a small segmented control beside the Cash and Profit switch. */
+export function MarginSortSwitch({ sort, onChange }: { sort: MarginSort; onChange: (sort: MarginSort) => void }) {
+  return (
+    <div className="rt-margin-sort">
+      <span className="rt-margin-sort-label" aria-hidden="true">Sort</span>
+      <Segmented
+        label="Sort"
+        value={sort}
+        onChange={onChange}
+        options={[{ value: 'profit', label: 'Profit', ariaLabel: 'Sort by profit' }, { value: 'margin', label: 'Margin', ariaLabel: 'Sort by margin' }]}
+      />
+    </div>
   );
 }
 

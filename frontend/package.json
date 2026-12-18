@@ -16,6 +16,7 @@
     "gen:api": "openapi-typescript ../docs/api/openapi.json -o src/api/schema.d.ts",
     "help:videos": "node src/help/videos/record.mjs",
     "walkthrough": "node src/help/videos/walkthrough.mjs",
+    "help:app-map": "UPDATE_APP_MAP=1 vitest run src/help/app-map.test.ts",
     "help:videos:fetch": "node scripts/help-videos.mjs fetch",
     "help:videos:publish": "node scripts/help-videos.mjs publish"
   },

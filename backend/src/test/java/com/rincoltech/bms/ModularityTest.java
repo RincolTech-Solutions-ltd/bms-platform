@@ -63,6 +63,7 @@ class ModularityTest {
                         "retail.evening",
                         "lending.savings",
                         "lending.seed",
+                        "lending.watch",
                         "retail.catalogue",
                         "retail.imports",
                         "retail.manifest",

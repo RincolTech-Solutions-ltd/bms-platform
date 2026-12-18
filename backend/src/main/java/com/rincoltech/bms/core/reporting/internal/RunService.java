@@ -201,7 +201,7 @@ class RunService {
      * the requester and the system. Runs in the caller's transaction.
      */
     Requested insert(ReportDefinition def, String format, Prepared prepared, UUID requester, boolean byRequest) {
-        String hash = hash(def.key(), format, prepared);
+        String hash = hash(def.key(), format, prepared, def.dedupeScope(prepared));
         // One request at a time per requester from here: the repeat check, the rate count and the insert below see each
         // other, so ten runs a minute is ten and not "about ten" when requests arrive together.
         store.lockRequester(requester);
@@ -351,8 +351,11 @@ class RunService {
 
     // ---- the dedupe key -----------------------------------------------------------------------
 
-    /** SHA-256 of the report, format, date and normalised parameters: equal requests give equal hashes. */
-    static String hash(String key, String format, Prepared prepared) {
+    /**
+     * SHA-256 of the report, format, date and normalised parameters, and of the part of the frozen scope that changes the
+     * file ({@code ReportDefinition.dedupeScope}, left out when empty): equal requests give equal hashes.
+     */
+    static String hash(String key, String format, Prepared prepared, Map<String, Object> dedupeScope) {
         StringBuilder sb = new StringBuilder();
         sb.append(key)
                 .append('\n')
@@ -361,6 +364,10 @@ class RunService {
                 .append(prepared.asOf())
                 .append('\n');
         canonical(prepared.params(), sb);
+        if (!dedupeScope.isEmpty()) {
+            sb.append('\n');
+            canonical(dedupeScope, sb);
+        }
         try {
             return HexFormat.of()
                     .formatHex(MessageDigest.getInstance("SHA-256")

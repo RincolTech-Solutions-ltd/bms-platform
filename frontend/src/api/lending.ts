@@ -28,6 +28,8 @@ export type LoanRenewalQuote = S['LoanRenewalQuote'];
 export type LoanRenewalRequest = S['LoanRenewalRequest'];
 export type LoanRenewalLinks = S['LoanRenewalLinks'];
 export type LoanHomeSummary = S['LoanHomeSummary'];
+export type LoanWatch = S['LoanWatch'];
+export type LoanWatchFinding = S['LoanWatchFinding'];
 
 /** The payment methods the server maps to an account (payment_method_key). */
 export const PAYMENT_METHODS = [
@@ -191,6 +193,11 @@ export const lending = {
     });
     const outcome = unwrap(result);
     return { executed: executed(outcome, result.response.status), outcome };
+  },
+
+  /** Issue #1154: Loans to watch for the caller's branches, ranked by the money at risk, with the week's note in plain words. */
+  async loanWatch(branchIds?: string[]): Promise<LoanWatch> {
+    return unwrap(await api.GET('/api/v1/lending/watch', { params: { query: { branch_id: branchIds } } }));
   },
 
   /** Review of #919: the cashier's list of loans holding a renewal fee to hand back, oldest first. */

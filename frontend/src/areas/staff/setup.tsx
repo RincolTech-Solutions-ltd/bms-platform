@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { type ChangeEvent, useEffect, useRef, useState } from 'react';
-import { api, fetchSettings, problemOf, type TenantSettings } from '../../api/client';
+import { api, fetchSettings, problemOf, type Me, type TenantSettings } from '../../api/client';
 import { BRANDING_QUERY, appTitle, brandOf, useShellBrand } from '../../app/branding';
 import { checkColour, colourMessage, suggestColour } from '../../app/contrast';
 import { BusyButton } from '../../app/ui/BusyButton';
@@ -71,12 +71,25 @@ export function brandDone(settings: TenantSettings): { name: boolean; logo: bool
   };
 }
 
+/** Your data (issue #1241, ADR-188): the full copy of the business, its own section, for whoever may make it. */
+function YourData({ me }: { me: Me }) {
+  if (!(me.permissions ?? []).includes('core.data_export.run')) return null;
+  return (
+    <section id="your-data" aria-labelledby="your-data-title">
+      <h2 id="your-data-title">Your data</h2>
+      <DataExportCard modules={me.modules} zone={me.tenant_timezone} />
+    </section>
+  );
+}
+
 export function Setup() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const brand = useShellBrand();
   const permissions = me.permissions ?? [];
-  const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings });
+  // Download all my data opens here for whoever holds core.data_export.run (issue #1241), who may not read the settings.
+  const readsSettings = permissions.includes('core.settings.read') || permissions.includes('core.settings.manage');
+  const settings = useQuery({ queryKey: ['settings'], queryFn: fetchSettings, enabled: readsSettings });
   const branches = useQuery({
     queryKey: ['setup-branches'],
     enabled: permissions.includes('core.branches.read'),
@@ -109,8 +122,16 @@ export function Setup() {
     setColour(loaded.theme_primary ?? '');
   }, [loaded]);
   // A link to a section (the Reports page's switch them on goes to #reports, issue #783) lands on it once the settings load.
-  useHashSection(loaded !== undefined);
+  useHashSection(loaded !== undefined || !readsSettings);
 
+  if (!readsSettings) {
+    return (
+      <main>
+        <h1>Business set-up</h1>
+        <YourData me={me} />
+      </main>
+    );
+  }
   if (settings.isError) return <p>Could not load the settings.</p>;
   if (!loaded) return <p>Loading</p>;
   const current: TenantSettings = loaded;
@@ -463,8 +484,6 @@ export function Setup() {
 
         {hasRetail(me.modules) && permissions.includes('core.settings.manage') && <ShopLocationsCard />}
 
-        {permissions.includes('core.data_export.run') && <DataExportCard modules={me.modules} zone={me.tenant_timezone} />}
-
         {permissions.includes('core.settings.manage') && <PlanCard mfaEnabled={me.mfa_enabled === true} />}
 
         {(me.modules ?? ['lending']).includes('lending') && (
@@ -508,6 +527,10 @@ export function Setup() {
         </BusyButton>
         {message && <p role="status">{message}</p>}
       </div>
+
+      {/* Your data (issue #1241, ADR-188): the full copy of the business is its own section, not an item among the settings, and
+          the More menu's Download all my data, the Reports page and a push all link here (#your-data). */}
+      <YourData me={me} />
 
       <h2>More set-up</h2>
       <TileGrid label="More set-up">

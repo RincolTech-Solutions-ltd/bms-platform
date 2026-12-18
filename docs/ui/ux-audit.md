@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 164 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 165 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -187,6 +187,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/lending/members/$memberId/edit` | Change details | `page-member-edit` v1 | meets: one form | meets | meets |
 | `/staff/lending/members/$memberId/savings` | Member savings | `page-member-savings` v1 | meets | meets: member and investments links | meets |
 | `/staff/lending/members/new` | New member | `page-member-new` v1 | meets: one form | meets | meets |
+| `/staff/lending/performance` | How my lending is doing | `page-lending-performance` v1 | meets: one level of the drill at a time, a card per branch (#1256) | meets: each row and bar opens its period; the statement links to Insights and Reports | meets: a ? on every card word and statement line, What these mean closed (#1256) |
 | `/staff/lending/savings` | Savings | `page-lending-savings` v1 | meets: paged | meets: each account opens | meets (#798) |
 | `/staff/lending/savings/accounts/$accountId` | Account | `page-savings-account` v1 | meets: one record | meets | meets |
 | `/staff/lending/savings/accounts/$accountId/statement` | Statement | `page-savings-statement` v1 | meets: bounded by dates | meets: account number opens the account | meets |
@@ -197,7 +198,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/payments` | Receive payments | `page-payments` v1 | meets | meets | meets: one primary per state (#798) |
 | `/staff/payments/reconciliation` | Payment reconciliation | `page-reconciliation` v2 | meets: one closed row per kind of difference with its full count, 20 differences at a time when opened; statement lines 50 at a time, past statements 10 at a time (#941) | meets: no sale, item or branch shown | meets: Run it now is the one brand button (Upload and Save are plain); the empty lines say what to upload and that it runs every night; the opening line says what it compares (#941) |
 | `/staff/payments/unallocated` | Unallocated payments | `page-unallocated` v2 | meets: the receipts under one header per month with how many and how much, open only while short; the server's next page behind Show more (#941) | meets: no sale, item or branch shown | meets: the row buttons are plain and one form opens at a time, so its Ask for approval is the one brand button; the empty line says where a payment comes from (#941) |
-| `/staff/reports` | Reports | `page-reports` v2 | meets: a list of reports | meets: each report opens | meets |
+| `/staff/reports` | Reports | `page-reports` v3 | meets: a list of reports | meets: each report opens | meets |
 | `/staff/retail` | Retail | `page-retail-home` v5 | meets: summary cards | meets: each shop row opens the branch page (this change) | meets: no paragraph under the title; a new shop opens on its one next step, Add your first item then Record your first sale, and the figures wait for the first item (#1153, ADR-180) |
 | `/staff/retail/accounts` | Customer accounts | `page-accounts` v1 | meets: paged | meets: each buyer opens the account | meets |
 | `/staff/retail/accounts/$customerId` | Account | `page-account` v1 | meets: payments paged by month (#798) | meets: sales and delivery fees open the sale; the branch of a payment opens the branch (this change) | meets |
@@ -384,3 +385,31 @@ lead, 17 Dec 2026: a first time user must name her shop(s) the right name.
    under three letters and the same name twice are refused under the field.
 3. With room on the plan each shop is added and Head Office keeps no goods; on a one-branch plan Head Office becomes the shop and
    the form says the plan has one shop. The first shop is the branch in use and the page asked for opens.
+
+## Download all my data (issue #1241, slice A of #1240)
+
+Found by the dev lead on a live business on 18 Dec 2026 (ADR-188):
+
+1. Download my data did not download: it started a build of about 30 seconds and a second button, Save the workbook, came
+   later with no explanation. Now one primary action at a time in one place: Get my data in Excel, then "Preparing your Excel
+   file, about N seconds" (from the last build, no button, no spinner over the page), then Save to my phone, which starts by
+   itself when the page that asked is still open. The last file shows with its date and size.
+2. Nobody was told when the file was ready after leaving the page. Now an information notice on every other screen and a push
+   both say "Your Excel file is ready. Tap to save." and open the card.
+3. A second tap rebuilt the same file. Now an up-to-date file is saved at once ("Your Excel file from <time> is up to date",
+   Make a fresh one as a quiet link); after a change the card says "Your data changed since <time>".
+4. The card was lost among the settings. Now it is its own section, Your data, in the menu and on More as Download all my data,
+   linked from Reports, and found by search and Ask (export, excel, backup, sheets).
+5. Rules touched: one primary action per view, no glow, no full-screen spinner over content, information never red, plain words.
+## Ask that answers from the app itself (issue #1242, slice B of #1240)
+
+Found by the dev lead on a live business on 18 Dec 2026 (ADR-189): "How do I download my app data to excel" got "I could not
+find this in the help yet. Tap Ask us", while Find a screen knew the screen.
+
+1. When no article answers, Ask now shows the screens to open, from the app map (feature search's names, hints and words, and
+   the help tips), only those the person may open, with one plain line when the assistant is on. Ask us shows only when nothing
+   fits.
+2. Every miss is kept with the app's own words only, and the operator portal lists the week's most asked, so the team writes
+   the missing articles first.
+3. A small ? after How do I? on each screen opens Ask about that screen, its name filled in. 48px, the link colour, no glow.
+4. Rules touched: one primary action per view (Ask stays the one button), no glow, information never red, plain words.

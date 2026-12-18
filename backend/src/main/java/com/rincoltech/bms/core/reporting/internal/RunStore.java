@@ -201,6 +201,35 @@ class RunStore {
                 .optional();
     }
 
+    // JUSTIFICATION-A3: #1241 needs the last kept file and the last build time; no query here reads
+    // either.
+    /**
+     * The requester's newest ready run of one report whose file is still kept (the data export card's last file, issue
+     * #1241), never the weekly copy made for the email.
+     */
+    Optional<Run> latestReadyOf(UUID requestedBy, String reportKey) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM report_runs WHERE requested_by = ? AND report_key = ?"
+                        + " AND params->>'copy' IS DISTINCT FROM 'weekly' AND status = 'ready'"
+                        + " AND files_deleted_at IS NULL"
+                        + " ORDER BY finished_at DESC, id LIMIT 1")
+                .params(requestedBy, reportKey)
+                .query(this::map)
+                .optional();
+    }
+
+    /**
+     * How many seconds the business's newest ready run of this report took from start to finish, rounded up; empty when
+     * none has finished (the data export card's estimate, issue #1241). Rows of this business only (RLS).
+     */
+    Optional<Long> lastBuildSeconds(String reportKey) {
+        return jdbc.sql("""
+            SELECT ceil(extract(epoch FROM finished_at - started_at))::bigint FROM report_runs
+             WHERE report_key = ? AND status = 'ready' AND started_at IS NOT NULL
+               AND finished_at IS NOT NULL
+             ORDER BY finished_at DESC LIMIT 1
+            """).param(reportKey).query(Long.class).optional();
+    }
+
     /** When a run of this report last finished ready, by anyone in the business; null when none has. */
     Instant lastReadyAt(String reportKey) {
         return jdbc.sql("""
@@ -246,9 +275,10 @@ class RunStore {
         return find(id.get());
     }
 
-    void recordSnapshot(UUID id, Instant snapshotAt, Instant now) {
-        jdbc.sql("UPDATE report_runs SET snapshot_at = ?, updated_at = ? WHERE id = ? AND status = 'running'")
-                .params(ts(snapshotAt), ts(now), id)
+    void recordSnapshot(UUID id, Instant snapshotAt, String snapshotIds, Long auditRows, Instant now) {
+        jdbc.sql("UPDATE report_runs SET snapshot_at = ?, snapshot_ids = ?::pg_snapshot, snapshot_audit_rows = ?,"
+                        + " updated_at = ? WHERE id = ? AND status = 'running'")
+                .params(ts(snapshotAt), snapshotIds, auditRows, ts(now), id)
                 .update();
     }
 

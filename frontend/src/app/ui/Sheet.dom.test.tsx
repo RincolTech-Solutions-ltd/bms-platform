@@ -168,4 +168,16 @@ describe('Sheet', () => {
     expect(dialog()).toBeNull();
     expect(document.querySelector('.sheet-layer')).toBeNull();
   });
+
+  // Issue #1249: iOS opens its calendar over the sheet the moment a date input is focused, so the first focus skips one.
+  it('never puts its first focus in a native date field', () => {
+    render(
+      <Sheet open onClose={() => undefined} title="Pick a day">
+        <label htmlFor="d">Day</label>
+        <input id="d" type="date" defaultValue="2026-12-01" />
+        <button type="button">Keep</button>
+      </Sheet>,
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep' }));
+  });
 });

@@ -82,6 +82,7 @@ const AREA_LABELS = [
   'Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances',
   'Loans', 'Members', 'Savings', 'Investments', 'Insights', 'Loan reports',
   'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'SMS', 'AI assistant', 'Business set-up',
+  'Download all my data',
   'Notifications', 'Feedback',
 ];
 

@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import { businessToday, daysBefore } from '../../api/retail';
 import { Segmented } from './Segmented';
 import { DaysSheet } from './DaysSheet';
+import { showDate } from './DateField';
+
+export { showDate };
 
 // The one period picker of a list or report (issue #526, docs/ui-rules.md rule 11): a Segmented of Today, This week, This month
 // and Custom, and under it the days in force in words ("17 Oct to 24 Oct 2026"). Custom opens the kit's Sheet with the two
@@ -21,14 +24,6 @@ const PERIODS: readonly { value: Period; label: string; ariaLabel?: string }[] =
   { value: 'month', label: 'Month', ariaLabel: 'This month' },
   { value: 'custom', label: 'Custom' },
 ];
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** The one date formatter: "6 Oct 2026" from "2026-10-06", with no hyphen for a narrow row to break at and no timezone shift. */
-export function showDate(iso: string | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : (iso ?? '');
-}
 
 /** The days in words: "24 Oct 2026", "17 Oct to 24 Oct 2026", both years when they differ, or "Every day up to 24 Oct 2026"
     for an open start (a list that shows every year until days are chosen). */

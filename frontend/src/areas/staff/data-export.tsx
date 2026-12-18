@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   dataExport,
   OPEN_STATUSES,
@@ -7,14 +7,22 @@ import {
   runErrorText,
   type DataExportStatus,
   type DataExportWeeklyResult,
+  type ReportRun,
 } from '../../api/reports';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpen } from './export-notice';
 
-// "Download my data" in Business set-up (issue #334 step 1, ADR-074): the whole business as one Excel workbook, a sheet per
-// table, made in the background and kept for 30 days; and the weekly copy emailed to the Owner, which can be switched off.
-// Read only: it changes none of the business's data, so it works while the subscription has ended.
+// "Download all my data", the Your data section of Business set-up (issue #334 step 1, ADR-074; one button, issue #1241,
+// ADR-188): the whole business as one Excel workbook, a sheet per table, made in the background and kept for 30 days; and the
+// weekly copy emailed to the Owner, which can be switched off. Read only: it changes none of the business's data, so it works
+// while the subscription has ended.
+//
+// ADR-188: one primary action at a time in one place. Idle, Get my data in Excel. While it builds, "Preparing your Excel file,
+// about N seconds" (N from the business's last build) and no button. Ready, Save to my phone, and the save starts by itself
+// when the person watched it build on this page (a browser may still ask). The last file shows with its date and size. A person
+// who left the page is told by the layout's ExportReadyNotice and by a push.
 
-const QUERY = ['data-export'];
+const QUERY = DATA_EXPORT_QUERY;
 
 /** A moment as the business's own date and time (its time zone, not the device's), or "never". */
 export function when(at: string | null, zone?: string | null): string {
@@ -74,6 +82,25 @@ export function exportWording(modules: string[] | null | undefined): string {
   return tables.length === 0 ? 'your branches' : tables.join('; ');
 }
 
+/** A file size in plain words: "850 KB", "2.4 MB". */
+export function sizeText(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || bytes < 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** "about 30 seconds", or "about 3 minutes" from two minutes up (ADR-188). */
+export function estimateText(seconds: number | null | undefined): string {
+  const s = seconds && seconds > 0 ? Math.round(seconds) : 30;
+  if (s < 120) return `about ${s} seconds`;
+  return `about ${Math.round(s / 60)} minutes`;
+}
+
+/** The file a person can save: the newest ready workbook that is still kept, else none. */
+function savable(run: ReportRun | null | undefined): ReportRun | null {
+  return run && run.status === 'ready' && !run.expired && run.document_id ? run : null;
+}
+
 export function DataExportCard({ modules, zone }: { modules?: string[] | null; zone?: string | null }) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
@@ -84,12 +111,31 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
   });
   const set = (next: DataExportStatus) => queryClient.setQueryData(QUERY, next);
   const fail = (e: unknown) => setMessage(e instanceof Error ? e.message : 'Something went wrong. Try again.');
-  const ask = useMutation({
-    mutationFn: dataExport.request,
+  // Set when this page saw the file being built, so the save starts by itself once it is ready (ADR-188).
+  const watched = useRef<string | null>(null);
+  // toast-exempt: saves nothing: it only fetches a link and opens the file download, nothing is saved
+  const download = useMutation({
+    mutationFn: (documentId: string) => reports.downloadUrl(documentId),
     onMutate: () => setMessage(null),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: QUERY }),
+    onSuccess: (url) => window.location.assign(url),
     onError: fail,
-    meta: { success: 'Data download requested' },
+  });
+  // `fresh` asks for a new file even while the last one is up to date (Make a fresh one). The answer may be the build already
+  // running (joined, no second job) or the last file while nothing changed (saved at once, no build), ADR-188.
+  const ask = useMutation({
+    mutationFn: (fresh: boolean) => dataExport.request(fresh),
+    onMutate: () => setMessage(null),
+    onSuccess: (run) => {
+      const ready = savable(run);
+      if (ready) download.mutate(ready.document_id as string);
+      else {
+        watched.current = run.id;
+        markExportPending(run.id);
+      }
+      return queryClient.invalidateQueries({ queryKey: QUERY });
+    },
+    onError: fail,
+    meta: { success: (run: ReportRun) => (savable(run) ? 'Saving your Excel file' : 'Preparing your Excel file') },
   });
   // busy-exempt: a checkbox, disabled while the change saves
   const weekly = useMutation({
@@ -99,52 +145,92 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
     onError: fail,
     meta: { success: (next: DataExportStatus) => (next.weekly_email ? 'Weekly email on' : 'Weekly email off') },
   });
-  // toast-exempt: saves nothing: it only fetches a link and opens the file download, nothing is saved
-  const download = useMutation({
-    mutationFn: (documentId: string) => reports.downloadUrl(documentId),
-    onMutate: () => setMessage(null),
-    onSuccess: (url) => window.location.assign(url),
-    onError: fail,
-  });
 
   const data = status.data;
   const latest = data?.latest ?? null;
   const open = latest !== null && OPEN_STATUSES.includes(latest.status);
-  const ready = latest?.status === 'ready' && !latest.expired && latest.document_id;
+  const failed = latest !== null && (latest.status === 'failed' || latest.status === 'cancelled');
+  // The file Save serves: the last one still kept (none while a build runs or after one failed, when the line says so).
+  const file = open || failed ? null : (savable(data?.last_file) ?? savable(latest));
+  // Up to date: nothing in the business changed since it was asked for, so Save is the one primary action (ADR-188).
+  const upToDate = file !== null && data?.last_file_up_to_date !== false;
+  // A build this page watched: start the save once it is ready, and say nothing more in the layout (it is on screen here).
+  const run = latest?.id ?? null;
+  const readyId = savable(latest)?.id ?? null;
+  const readyDoc = savable(latest)?.document_id ?? null;
+  useEffect(() => {
+    if (run !== null && open && watched.current === null) watched.current = run;
+    if (readyId === null || readyDoc === null) return;
+    // Seen here, so the layout's notice has nothing left to say about it.
+    clearExportPending(readyId);
+    // Watched on this page, or opened by the tap of the notice: the save starts by itself.
+    if (watched.current !== readyId && !takeSaveOnOpen(readyId)) return;
+    watched.current = null;
+    download.mutate(readyDoc);
+    // Only the change of state starts it; the mutation object is new on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run, open, readyId, readyDoc]);
+  useEffect(() => {
+    if (failed && run !== null) clearExportPending(run);
+  }, [failed, run]);
 
   return (
-    <fieldset data-tour="setup-data-export">
-      <legend>Download my data</legend>
+    <fieldset data-tour="setup-data-export" className="stack">
+      <legend>Download all my data</legend>
       <p>
-        Every table of the business in one Excel workbook, a sheet each: {exportWording(modules)}. It changes nothing and is kept
-        for 30 days.
+        Every table of the business in one Excel file, a sheet each: {exportWording(modules)}. It changes nothing and is kept for
+        30 days.
       </p>
       {status.isError && <p role="alert">Could not load the data export.</p>}
       {data && (
         <>
-          <p>
-            Last export: <strong>{when(data.last_export_at, zone)}</strong>.
-          </p>
-          <p data-testid="data-export-last-weekly">
-            Last weekly copy: <strong>{weeklyResultText(data.last_weekly, zone)}</strong>
-            {data.last_weekly && data.last_weekly.status !== 'emailed' ? '. Use Download my data below to get a copy.' : '.'}
-          </p>
-          <BusyButton busy={ask.isPending || open} onClick={() => ask.mutate()}>
-            Download my data
-          </BusyButton>
-          {open && <p role="status">Preparing your workbook. It takes a minute or two; you can leave this page.</p>}
-          {ready && (
-            <p>
-              Your workbook is ready{latest.expires_at ? ` until ${when(latest.expires_at, zone)}` : ''}.{' '}
-              <BusyButton busy={download.isPending} onClick={() => download.mutate(latest.document_id as string)}>
-                Save the workbook
+          {open ? (
+            <p role="status" data-testid="data-export-preparing">
+              Preparing your Excel file, {estimateText(data.estimate_seconds)}. You can leave this page: we tell you when it is ready.
+            </p>
+          ) : file && upToDate ? (
+            <>
+              <p data-testid="data-export-state">
+                Your Excel file from <strong>{when(file.finished_at, zone)}</strong> is up to date.
+              </p>
+              <BusyButton className="btn-primary" busy={download.isPending} onClick={() => download.mutate(file.document_id as string)}>
+                Save to my phone
               </BusyButton>
+            </>
+          ) : (
+            <>
+              {file && (
+                <p data-testid="data-export-state">
+                  Your data changed since <strong>{when(file.finished_at, zone)}</strong>.
+                </p>
+              )}
+              <BusyButton className="btn-primary" busy={ask.isPending} onClick={() => ask.mutate(false)}>
+                Get my data in Excel
+              </BusyButton>
+            </>
+          )}
+          {failed && <p role="alert">{runErrorText(latest.error) || 'The Excel file was not made. Try again.'}</p>}
+          {file && (
+            <p data-testid="data-export-last-file">
+              Last file: <strong>{when(file.finished_at, zone)}</strong>
+              {file.size_bytes ? `, ${sizeText(file.size_bytes)}` : ''}
+              {file.expires_at ? `, kept until ${when(file.expires_at, zone)}` : ''}.{' '}
+              {upToDate ? (
+                <BusyButton className="btn-ghost btn-sm" busy={ask.isPending} onClick={() => ask.mutate(true)}>
+                  Make a fresh one
+                </BusyButton>
+              ) : (
+                <BusyButton className="btn-ghost btn-sm" busy={download.isPending} onClick={() => download.mutate(file.document_id as string)}>
+                  Save this older file
+                </BusyButton>
+              )}
             </p>
           )}
-          {latest && (latest.status === 'failed' || latest.status === 'cancelled') && (
-            <p role="alert">{runErrorText(latest.error) || 'The workbook was not made. Try again.'}</p>
-          )}
-          <label style={{ display: 'block', marginTop: 8 }}>
+          <p data-testid="data-export-last-weekly">
+            Last weekly copy: <strong>{weeklyResultText(data.last_weekly, zone)}</strong>
+            {data.last_weekly && data.last_weekly.status !== 'emailed' ? '. Use Get my data in Excel above to get a copy.' : '.'}
+          </p>
+          <label style={{ display: 'block' }}>
             <input
               type="checkbox"
               checked={data.weekly_email}
