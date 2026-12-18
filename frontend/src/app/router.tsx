@@ -490,6 +490,10 @@ const platformNoOwnerRoute = createRoute({ getParentRoute: () => platformRoute, 
 const platformFeedbackRoute = createRoute({ getParentRoute: () => platformRoute, path: '/feedback' }).lazy(() =>
   screenFile(import('../areas/platform/feedback')).then((m) => m.Route),
 );
+// The questions Ask BMS could not answer from an article, every business together (issue #1242, ADR-189).
+const platformHelpGapsRoute = createRoute({ getParentRoute: () => platformRoute, path: '/help-gaps' }).lazy(() =>
+  screenFile(import('../areas/platform/help-gaps')).then((m) => m.Route),
+);
 // The import run queue and one run's stop, resume, start, trading override and dump record (issue #141, spec section 11).
 const platformImportsRoute = createRoute({ getParentRoute: () => platformRoute, path: '/imports' }).lazy(() =>
   screenFile(import('../areas/platform/imports')).then((m) => m.Route),
@@ -665,6 +669,7 @@ export const router = createRouter({
       platformNoOwnerRoute,
       platformFeedbackRoute,
       platformImportsRoute,
+      platformHelpGapsRoute,
       platformImportRunRoute,
     ]),
   ]),

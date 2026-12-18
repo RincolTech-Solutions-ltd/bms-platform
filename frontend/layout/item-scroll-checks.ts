@@ -188,3 +188,71 @@ export async function checkBigStepsHold(page: Page, width: number): Promise<void
   const end = await scrollAndRead(page, 0);
   expect(end.scrollTop, 'the list really scrolled up').toBeLessThan(start.scrollTop);
 }
+
+/**
+ * Issue #1166: a pointer resting over the list (a mouse, or WebKit's hover after a scroll, which the big steps above hit now and
+ * then with the mouse left over the list by the opener's click) highlights the row under it. That highlight must not move the
+ * list: it used to scroll the half-hidden top row into full view by its counted offset, between a scroll and its put back, so the
+ * top row settled 18px to 63px off. Four times, the list is moved up and the pointer laid on the top row, which is partly hidden.
+ */
+export async function checkHoverHolds(page: Page): Promise<void> {
+  const opener = page.getByRole('button', { name: /by name, code or category/ });
+  await openLayout(page, 'layout/item-screen.html?wrap=1', opener);
+  await opener.click();
+  await page.getByRole('option').first().waitFor();
+  // Review of #1237: an arrow key first, so the flag a key leaves is set; the pointer's highlight must clear it.
+  // The screen's box takes focus on open, but WebKit's iPhone does not always give it to an autofocus: a keyboard user taps it.
+  await page.getByRole('combobox').focus();
+  await page.keyboard.press('ArrowDown');
+  await frames(page, 3);
+  expect(await page.locator('.cb-pop.ip-local [role=option][aria-selected=true]').count(), 'ArrowDown highlighted a row').toBe(1);
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  for (let k = 0; k < 4; k++) {
+    const before = await scrollAndRead(page, -150);
+    await settledOffsetOf(page, before.id);
+    const at = await page.evaluate(() => {
+      const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+      const view = pop.getBoundingClientRect();
+      return { x: view.left + 40, y: view.top + 2, scrollTop: pop.scrollTop };
+    });
+    await page.mouse.move(at.x, at.y);
+    await frames(page, 6);
+    const after = await page.evaluate(() => (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop);
+    expect(Math.abs(after - at.scrollTop), `hover ${k + 1}: the list moved from ${at.scrollTop} to ${after} for a row under the pointer`).toBeLessThanOrEqual(1);
+  }
+}
+
+/**
+ * Review of #1237: what still moves the list after #1166. Far down, an arrow key's highlight (the first row) brings its row into
+ * view; typing starts the list again at its top, whatever was scrolled or highlighted before.
+ */
+export async function checkKeysAndTypingMove(page: Page): Promise<void> {
+  const opener = page.getByRole('button', { name: /by name, code or category/ });
+  await openLayout(page, 'layout/item-screen.html?wrap=1', opener);
+  await opener.click();
+  await page.getByRole('option').first().waitFor();
+  const scrollTop = () => page.evaluate(() => (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop);
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  await page.getByRole('combobox').focus();
+  await page.keyboard.press('ArrowDown');
+  await frames(page, 6);
+  expect(await scrollTop(), 'ArrowDown far down brings the first row, now highlighted, into view').toBeLessThanOrEqual(1);
+  const first = await page.evaluate(() => {
+    const pop = document.querySelector('.cb-pop.ip-local') as HTMLElement;
+    const row = pop.querySelector('[role=option][aria-selected=true]');
+    return row ? row.getBoundingClientRect().top - pop.getBoundingClientRect().top : null;
+  });
+  expect(first, 'the highlighted row is drawn at the top of the view').not.toBeNull();
+  expect(Math.abs(first ?? 99), 'the highlighted row is at the top of the view').toBeLessThanOrEqual(1);
+  // The mouse then rests on a row and the list is scrolled far down again; typing starts it at the top.
+  const box = await page.locator('.cb-pop.ip-local').boundingBox();
+  await page.mouse.move((box?.x ?? 0) + 40, (box?.y ?? 0) + 80);
+  await page.evaluate(() => { (document.querySelector('.cb-pop.ip-local') as HTMLElement).scrollTop = 120_000; });
+  await frames(page, 6);
+  await page.keyboard.type('test');
+  await page.getByRole('option').first().waitFor();
+  await frames(page, 6);
+  expect(await scrollTop(), 'typing starts the list again at its top').toBeLessThanOrEqual(1);
+}
