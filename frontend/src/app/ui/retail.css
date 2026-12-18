@@ -1108,6 +1108,46 @@ th[scope='rowgroup'] .cat-head {
   font-size: var(--text-sm);
 }
 
+/* The margin of a row of All sales in the Profit view (issue #1252, ADR-190): the percent and the tag are text in the row's
+   muted line; a thin neutral meter under it repeats the margin. No status colour and no edge stripe. */
+.rt-margin,
+.rt-margin-tag {
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-margin-meter {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 160px;
+  margin-block-start: var(--space-1);
+}
+
+.rt-margin-meter svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 4px;
+}
+
+.rt-margin-track {
+  fill: var(--color-neutral-tint);
+}
+
+.rt-margin-fill {
+  fill: var(--color-text-muted);
+}
+
+.rt-margin-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.rt-margin-sort-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* The Controls page (issue #357): cards that are buttons, the day choice, the records under a group, the patterns. */
 .rt-periods {
   display: flex;
@@ -1281,6 +1321,25 @@ th[scope='rowgroup'] .cat-head {
   fill: var(--color-surface);
   stroke: var(--color-text-muted);
   stroke-width: 1.5;
+}
+
+/* The bars of the profit drill (issue #1255, ADR-194): the brand colour, a loss in the muted ink below the zero line (and said in
+   words under the chart, never by colour alone), the picked bar darker. No glow, no motion. */
+.rc-bar {
+  fill: var(--color-primary);
+  opacity: 0.72;
+}
+
+.rc-bar-loss {
+  fill: var(--color-text-muted);
+}
+
+.rc-bar-on {
+  opacity: 1;
+}
+
+.rc-chart svg.rc-opens {
+  cursor: pointer;
 }
 
 .rc-axis {
@@ -2675,4 +2734,237 @@ main:has(.add-fab) {
 .pic-choose-photo {
   max-width: 240px;
   margin: 0 auto var(--space-3);
+}
+
+/* Business evaluation, summary first (issue #1248, ADR-198): a card per shop and one for the shops together, each with Made so
+   far (the profit at the display size, as on the key figure) over If you sell today's stock (three figures). Tinted surface, a
+   1px border, no stripe; two weights (regular and semibold); every amount in tabular figures. */
+.ev-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.ev-card {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.ev-card-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.ev-block {
+  margin-top: var(--space-4);
+}
+
+.ev-block + .ev-block {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.ev-block-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ev-period {
+  margin: 0;
+}
+
+.ev-hero {
+  margin: var(--space-1) 0 0;
+  text-align: left;
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ev-rows,
+.ev-figures {
+  margin: var(--space-2) 0 0;
+}
+
+.ev-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.ev-row dd,
+.ev-figure dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+/* On a phone each stock figure is one row, the label left and the amount right, so a card fits about one screen. */
+.ev-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.ev-figure dd.num {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ev-figure dd.hint {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.ev-detail,
+.ev-detail-sub {
+  margin-top: var(--space-2);
+}
+
+.ev-detail-sub {
+  margin-left: var(--space-3);
+}
+
+@media (min-width: 720px) {
+  .ev-cards {
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  }
+
+  .ev-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .ev-figure {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ev-figure dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .ev-figure dd.num,
+  .ev-figure dd.hint {
+    text-align: left;
+  }
+}
+
+/* The profit drill under Business evaluation's cards (issue #1255, ADR-194): the drill pattern of the other reports, the Home
+   chart as bars, the statement as label and amount rows on the surface with a 1px border (no stripe), totals in the semibold
+   weight, every amount in tabular figures; What these mean folds under its own 48px line and keeps the browser's triangle. */
+.ev-drill {
+  margin-top: var(--space-3);
+  min-height: var(--tap);
+}
+
+.pd-controls {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.pd-meta > span + span::before {
+  content: " ";
+}
+
+.pd-statement {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.pd-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.pd-lines {
+  margin: 0;
+}
+
+.pd-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.pd-line dt {
+  display: flex;
+  align-items: center;
+}
+
+.pd-line dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pd-line-total {
+  border-top: 1px solid var(--color-border);
+  font-weight: var(--weight-semibold);
+}
+
+.pd-line dd.pd-categories,
+.pd-line dd.hint {
+  flex-basis: 100%;
+}
+
+.pd-categories ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.pd-categories li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pd-owed {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.pd-meanings {
+  margin-top: var(--space-4);
+}
+
+.pd-meanings > summary {
+  display: list-item;
+  min-height: var(--tap);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+}
+
+.pd-meanings dd {
+  margin: 0 0 var(--space-2);
 }

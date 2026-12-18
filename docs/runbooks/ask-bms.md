@@ -20,6 +20,16 @@ a placeholder.**
 **Claude is never used.** There is no setting that adds a provider: the three names are in the code and in a CHECK of the
 database, and `NeverClaudeTest` fails the build if an Anthropic endpoint, SDK or model id appears in this feature.
 
+### When no article answers (issue #1242, ADR-189)
+
+The screens of the app map (`frontend/src/words/app-map.json`) the person may open are shown instead of Ask us. The one line
+above them comes from Ask BMS's own providers held to the AI assistant's caps (purpose `help_fallback`, a row of `ai_calls`),
+so it needs an Ask BMS provider key, the assistant switched on and acknowledged for the business, the assistant's daily caps
+free and a question left of the business's daily Ask BMS cap. Only the app's own words of the question are sent; a line that
+does not name its screen, or names a screen that was not offered, is dropped. Without it the screens are listed as links. After a change to feature search, run `npm run help:app-map` in `frontend/` and commit the map:
+`app-map.test.ts` fails until it is. Each miss is a row of `help_gaps` (the UTC day, no person, no hash); the operator reads the week's most asked at
+**Questions with no answer** in the operator portal.
+
 ## 2. Environment names
 
 | Name | Default | Notes |

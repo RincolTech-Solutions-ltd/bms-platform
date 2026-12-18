@@ -9,7 +9,7 @@ import { Bars, Sparkline, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent } from './maths';
 import { CreditControlView } from './credit-control';
 import { DashboardView } from './dashboard';
-import { EvaluationView } from './evaluation';
+import { EvaluationCards } from './evaluation';
 import { canUse } from './permissions';
 import { MarginsView } from './margins';
 import { SalesAnalysisView } from './sales-analysis';
@@ -281,20 +281,21 @@ describe('business evaluation', () => {
         category_id: 'c1', category: 'Lighting', period: { sales_minor: 3000, profit_minor: 1000 }, stock: stockOf, products_total: 2,
         products: [{ product_id: 'p1', code: 'ANA-1', description: 'Test Product ANA-1', unit: 'piece', qty_on_hand: '18.000', period: { sales_minor: 3000, profit_minor: 1000 }, stock: { at_cost_minor: 18000, at_price_minor: 27000, expected_profit_minor: 9000, over_cost_bp: 5000 } }],
       }],
-    }],
+    }, { branch_id: 'b2', period: { sales_minor: 1500, profit_minor: 500 }, stock: { ...stockOf, at_price_minor: 13500 }, run_rate: run }],
   };
   const nameOf = (id?: string) => (id === 'b1' ? 'Head office' : 'Branch');
 
-  it('says it is an estimate and shows profit to date, expected profit and the pace', () => {
-    const html = renderToString(<EvaluationView data={data} nameOf={nameOf} />);
-    expect(html).toContain('It is not a forecast or a promise.');
+  it('shows each shop and all shops together: made so far first, then what the stock is worth (issue #1248)', () => {
+    const html = renderToString(<EvaluationCards data={data} nameOf={nameOf} scoped={false} />);
     expect(html).toContain('Head office');
+    expect(html).toContain('Branch');
+    expect(html).toContain('All shops together');
+    expect(html.indexOf('Made so far')).toBeLessThan(html.indexOf('If you sell today'));
     expect(html).toContain('UGX 11,900');
-    expect(html).toContain('51.74%');
-    expect(html).toContain('268.5 days');
-    expect(html).toContain('Lighting');
-    expect(html).toContain('Test Product ANA-1');
-    expect(html).toContain('Showing 1 of 2 items');
+    expect(html).toContain('51.74% over cost');
+    expect(html).toContain('8 Sep to 7 Oct 2026');
+    // The categories and items wait below the cards, read when opened.
+    expect(html).not.toContain('Test Product ANA-1');
   });
 
   it('is for retail.profit.read only', () => {

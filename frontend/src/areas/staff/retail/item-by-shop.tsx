@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { retailAnalytics, type ItemByShop, type ItemByShopCell } from '../../../api/retail-analytics';
+import { RetailError } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { SkeletonList } from '../../../components/states';
 import { Hint } from '../../../app/ui/Hint';
@@ -11,18 +12,22 @@ import { Problem, money, useIsPhone } from './ui';
 // Item by shop (issue #1275, ADR-197): each item a row, each shop its own column and a Total column last, as the old master
 // sheet showed them. The layout is the AllBranchesTable of My stock (a `stock-matrix` table on a wide screen, a card per item
 // with a Show shops button on a phone). Sales analysis shows it as its Shops as columns view, Business evaluation under its
-// figures. Money other than sales comes only for retail.profit.read, the stock only for retail.stock.read: a figure the
-// server left out is never shown as 0.
+// figures. Money other than sales, and what was bought in or used or spoilt, come only for retail.profit.read, the stock only
+// for retail.stock.read: a figure the server left out is never shown as 0. Profit is ADR-194's: gross, then after damage on
+// every cell; bad debts, expenses and the net profit only on a shop's total and the grand total. A total over every item has
+// no quantities, since units do not add up.
 
-export type Figure = 'all' | 'sold' | 'sales' | 'purchases' | 'lost' | 'profit' | 'stock' | 'atCost' | 'atPrice';
+export type Figure = 'all' | 'sold' | 'sales' | 'purchases' | 'lost' | 'gross' | 'profit' | 'net' | 'stock' | 'atCost' | 'atPrice';
 
 const FIGURES: { value: Figure; label: string; profit?: boolean; stock?: boolean }[] = [
   { value: 'all', label: 'Every figure' },
   { value: 'sold', label: 'Quantity sold' },
   { value: 'sales', label: 'Sales' },
-  { value: 'purchases', label: 'Bought in' },
-  { value: 'lost', label: 'Used or spoilt' },
+  { value: 'purchases', label: 'Bought in', profit: true },
+  { value: 'lost', label: 'Used or spoilt', profit: true },
+  { value: 'gross', label: 'Gross profit', profit: true },
   { value: 'profit', label: 'Profit after damage', profit: true },
+  { value: 'net', label: 'Net profit (shop totals)', profit: true },
   { value: 'stock', label: 'In stock', stock: true },
   { value: 'atCost', label: 'Stock at cost', profit: true, stock: true },
   { value: 'atPrice', label: 'Stock at selling price', profit: true, stock: true },
@@ -33,13 +38,22 @@ const TOPS = [20, 50, 100, 200, 500].map((n) => ({ value: n, label: `Top ${n} it
 /** The lines of one cell, in the order of the figure list; only the figures the server sent. */
 export function cellLines(c: ItemByShopCell | undefined, unit: string | undefined, figure: Figure): { key: Figure; label: string; text: string }[] {
   if (!c) return [];
-  const withMoney = (qty: string | undefined, minor: number | undefined) => `${qtyWords(qty ?? '0', unit)}${minor !== undefined ? `, ${money(minor)}` : ''}`;
+  // A quantity and its money, each only when the server sent it: a total over every item has money and no quantity.
+  const withMoney = (qty: string | undefined, minor: number | undefined) => {
+    const parts = [qty !== undefined ? qtyWords(qty, unit) : null, minor !== undefined ? money(minor) : null].filter((p) => p !== null);
+    return parts.length > 0 ? parts.join(', ') : null;
+  };
+  const amount = (minor: number | undefined) => (minor !== undefined ? `${money(minor)}${minor < 0 ? ' (loss)' : ''}` : null);
   const all: { key: Figure; label: string; text: string | null }[] = [
-    { key: 'sold', label: 'Sold', text: qtyWords(c.qty_sold ?? '0', unit) },
+    { key: 'sold', label: 'Sold', text: c.qty_sold !== undefined ? qtyWords(c.qty_sold, unit) : null },
     { key: 'sales', label: 'Sales', text: money(c.sales_minor ?? 0) },
     { key: 'purchases', label: 'Bought in', text: withMoney(c.qty_purchased, c.purchases_minor) },
     { key: 'lost', label: 'Used or spoilt', text: withMoney(c.qty_used_or_spoilt, c.used_or_spoilt_cost_minor) },
-    { key: 'profit', label: 'Profit after damage', text: c.profit_minor !== undefined ? money(c.profit_minor) : null },
+    { key: 'gross', label: 'Gross profit', text: amount(c.gross_profit_minor) },
+    { key: 'profit', label: 'Profit after damage', text: amount(c.profit_after_damage_minor) },
+    { key: 'net', label: 'Bad debts', text: c.bad_debts_minor !== undefined ? money(c.bad_debts_minor) : null },
+    { key: 'net', label: 'Expenses', text: c.expenses_minor !== undefined ? money(c.expenses_minor) : null },
+    { key: 'net', label: 'Net profit', text: amount(c.net_profit_minor) },
     { key: 'stock', label: 'In stock', text: c.qty_in_stock !== undefined ? qtyWords(c.qty_in_stock, unit) : null },
     { key: 'atCost', label: 'Stock at cost', text: c.stock_at_cost_minor !== undefined ? money(c.stock_at_cost_minor) : null },
     { key: 'atPrice', label: 'Stock at selling price', text: c.stock_at_price_minor !== undefined ? money(c.stock_at_price_minor) : null },
@@ -47,12 +61,18 @@ export function cellLines(c: ItemByShopCell | undefined, unit: string | undefine
   return all.filter((l): l is { key: Figure; label: string; text: string } => l.text !== null && (figure === 'all' || l.key === figure));
 }
 
+/** One figure alone in a cell: the net profit's line when the Net profit is chosen, else the figure's only line. */
+function single(lines: { label: string; text: string }[], figure: Figure): string {
+  if (figure === 'net') return lines.find((l) => l.label === 'Net profit')?.text ?? '';
+  return lines[0]?.text ?? '';
+}
+
 function Cell({ cell, unit, figure }: { cell: ItemByShopCell | undefined; unit?: string; figure: Figure }) {
   const lines = cellLines(cell, unit, figure);
-  if (figure !== 'all') return <>{lines[0]?.text ?? ''}</>;
+  if (figure !== 'all') return <>{single(lines, figure)}</>;
   return (
     <ul className="shop-qtys">
-      {lines.map((l) => <li key={l.key}>{l.label}: <span className="num">{l.text}</span></li>)}
+      {lines.map((l) => <li key={l.label}>{l.label}: <span className="num">{l.text}</span></li>)}
     </ul>
   );
 }
@@ -98,7 +118,7 @@ export function ItemByShopList({ data, figure }: { data: ItemByShop; figure: Fig
   const rows = data.by_product_branch ?? [];
   if (rows.length === 0) return <Empty />;
   const lines = (c: ItemByShopCell | undefined, unit?: string) => cellLines(c, unit, figure).map((l) => (
-    <div key={l.key} className="rt-row"><span>{l.label}</span><span className="num">{l.text}</span></div>
+    <div key={l.label} className="rt-row"><span>{l.label}</span><span className="num">{l.text}</span></div>
   ));
   return (
     <ul className="an-cards" data-testid="item-by-shop">
@@ -132,7 +152,7 @@ export function ItemByShopList({ data, figure }: { data: ItemByShop; figure: Fig
 }
 
 /** The matrix with its own choice of figure and rows, for the period and shop of the report it sits in. */
-export function ItemByShopReport({ from, to, branchId }: { from: string; to: string; /** One shop; absent for every shop the person may read. */ branchId?: string }) {
+export function ItemByShopReport({ from, to, branchId, quietOnForbidden = false }: { from: string; to: string; /** One shop; absent for every shop the person may read. */ branchId?: string; /** Draw nothing on a 403, for a section that is extra to its page. */ quietOnForbidden?: boolean }) {
   const phone = useIsPhone();
   const [figure, setFigure] = useState<Figure>(phone ? 'sales' : 'all');
   const [top, setTop] = useState(50);
@@ -144,13 +164,14 @@ export function ItemByShopReport({ from, to, branchId }: { from: string; to: str
   // A figure the person may not see is not offered (ADR-055).
   const figures = FIGURES.filter((f) => (!f.profit || data?.profit_visible === true) && (!f.stock || data?.stock_visible === true));
   const shown = figures.some((f) => f.value === figure) ? figure : 'all';
+  if (quietOnForbidden && report.error instanceof RetailError && report.error.status === 403) return null;
   return (
     <div data-testid="item-by-shop-report">
       <div className="rt-row">
         <Choice id="ibs-figure" label="Show" value={shown} options={figures} onChange={setFigure} />
         <Choice id="ibs-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
-      {data?.profit_visible === true && <Hint>Profit after damage is sales, less what the items cost, less the cost of what was used or spoilt. Stock is as of today.</Hint>}
+      {data?.profit_visible === true && <Hint>Gross profit is sales less what the items cost. Profit after damage also takes off the cost of what was used or spoilt. Net profit, on each shop's total, also takes off bad debts and expenses, as on the profit drill. Stock is as of today.</Hint>}
       {report.isPending && <SkeletonList label="Loading items by shop" />}
       <Problem error={report.error} />
       {data && (phone ? <ItemByShopList data={data} figure={shown} /> : <ItemByShopTable data={data} figure={shown} />)}

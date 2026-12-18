@@ -56,7 +56,7 @@ class EvaluationService {
     }
 
     @Transactional(readOnly = true)
-    Report evaluate(List<UUID> branchIds, LocalDate from, LocalDate to, Integer topParam) {
+    Report evaluate(List<UUID> branchIds, LocalDate from, LocalDate to, Integer topParam, boolean detail) {
         // Every figure is profit or cost: the scope is that of retail.profit.read (ADR-017).
         List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
@@ -65,7 +65,8 @@ class EvaluationService {
 
         // Branch, then category, then items, as the statement returns them.
         Map<UUID, Map<UUID, List<Row>>> tree = new LinkedHashMap<>();
-        for (Row r : repo.rows(filter, w.from(), w.to(), top)) {
+        // Without detail (the cards of issue #1248) one item a category is enough: the sums come from every row.
+        for (Row r : repo.rows(filter, w.from(), w.to(), detail ? top : 1)) {
             tree.computeIfAbsent(r.branchId(), b -> new LinkedHashMap<>())
                     .computeIfAbsent(r.categoryId(), c -> new ArrayList<>())
                     .add(r);
@@ -74,6 +75,10 @@ class EvaluationService {
         Map<UUID, Agg> pace = new LinkedHashMap<>();
         sales.grouped(Dimension.BRANCH, filter, since, today, Order.SALES, null, 500)
                 .forEach(a -> pace.put(a.id(), a));
+        // Today's sales per branch (issue #1248): inside the last 30 days, so every branch with one has a pace too.
+        Map<UUID, Agg> sold = new LinkedHashMap<>();
+        sales.grouped(Dimension.BRANCH, filter, today, today, Order.SALES, null, 500)
+                .forEach(a -> sold.put(a.id(), a));
 
         List<Branch> branches = new ArrayList<>();
         long[] all = new long[4]; // period sales, period cost, stock at price, stock at cost
@@ -101,9 +106,10 @@ class EvaluationService {
             branches.add(new Branch(
                     b.getKey(),
                     period(sum[0], sum[1]),
+                    todayOf(sold.get(b.getKey())),
                     stock(sum[2], sum[3]),
                     runRate(a == null ? 0 : a.sales(), a == null ? 0 : a.cost(), sum[2]),
-                    categories));
+                    detail ? categories : null));
         }
         // A branch with recent sales but no stock and nothing in the chosen period still has a run rate.
         for (Map.Entry<UUID, Agg> e : pace.entrySet()) {
@@ -111,19 +117,30 @@ class EvaluationService {
                 branches.add(new Branch(
                         e.getKey(),
                         period(0, 0),
+                        todayOf(sold.get(e.getKey())),
                         stock(0, 0),
                         runRate(e.getValue().sales(), e.getValue().cost(), 0),
-                        List.of()));
+                        detail ? List.of() : null));
             }
         }
         long paceSales = pace.values().stream().mapToLong(Agg::sales).sum();
         long paceCost = pace.values().stream().mapToLong(Agg::cost).sum();
-        Total total = new Total(period(all[0], all[1]), stock(all[2], all[3]), runRate(paceSales, paceCost, all[2]));
+        long todaySales = sold.values().stream().mapToLong(Agg::sales).sum();
+        long todayCost = sold.values().stream().mapToLong(Agg::cost).sum();
+        Total total = new Total(
+                period(all[0], all[1]),
+                period(todaySales, todayCost),
+                stock(all[2], all[3]),
+                runRate(paceSales, paceCost, all[2]));
         return new Report(w.from(), w.to(), tenant.profile().currency(), top, RUN_RATE_DAYS, NOTE, total, branches);
     }
 
     private static Period period(long sales, long cost) {
         return new Period(sales, sales - cost, AnalyticsSupport.marginBp(sales - cost, sales));
+    }
+
+    private static Period todayOf(Agg a) {
+        return a == null ? period(0, 0) : period(a.sales(), a.cost());
     }
 
     private static Stock stock(long atPrice, long atCost) {

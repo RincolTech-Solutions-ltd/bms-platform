@@ -398,6 +398,10 @@ const savingsStatementRoute = lendingScreen('/savings/accounts/$accountId/statem
 );
 const memberSavingsRoute = lendingScreen('/members/$memberId/savings', 'Member savings').lazy(() => screenFile(import('../areas/staff/lending/member-savings')).then((m) => m.Route));
 // Members, next of kin, KYC documents and the collateral register (issue #280).
+// How my lending is doing (issue #1256, ADR-199): the portfolio cards, the income drill, the statement and Explain this.
+const lendingPerformanceRoute = lendingScreen('/performance', 'How my lending is doing').lazy(() =>
+  screenFile(import('../areas/staff/lending/performance')).then((m) => m.Route),
+);
 const existingLoansRoute = lendingScreen('/existing-loans', 'Existing loans').lazy(() => screenFile(import('../areas/staff/lending/existing-loans')).then((m) => m.Route));
 const existingLoansImportRoute = lendingScreen('/existing-loans/import', 'Import').lazy(() =>
   screenFile(import('../areas/staff/lending/existing-loans-import')).then((m) => m.Route),
@@ -489,6 +493,10 @@ const platformNoOwnerRoute = createRoute({ getParentRoute: () => platformRoute, 
 // Feedback from every business (issue #447, ADR-065).
 const platformFeedbackRoute = createRoute({ getParentRoute: () => platformRoute, path: '/feedback' }).lazy(() =>
   screenFile(import('../areas/platform/feedback')).then((m) => m.Route),
+);
+// The questions Ask BMS could not answer from an article, every business together (issue #1242, ADR-189).
+const platformHelpGapsRoute = createRoute({ getParentRoute: () => platformRoute, path: '/help-gaps' }).lazy(() =>
+  screenFile(import('../areas/platform/help-gaps')).then((m) => m.Route),
 );
 // The import run queue and one run's stop, resume, start, trading override and dump record (issue #141, spec section 11).
 const platformImportsRoute = createRoute({ getParentRoute: () => platformRoute, path: '/imports' }).lazy(() =>
@@ -616,6 +624,7 @@ export const router = createRouter({
       ]), staffLendingRoute.addChildren([
         lendingLoansRoute,
         lendingLoanRoute,
+        lendingPerformanceRoute,
         applicationNewRoute,
         applicationEditRoute,
         appraiseRoute,
@@ -665,6 +674,7 @@ export const router = createRouter({
       platformNoOwnerRoute,
       platformFeedbackRoute,
       platformImportsRoute,
+      platformHelpGapsRoute,
       platformImportRunRoute,
     ]),
   ]),

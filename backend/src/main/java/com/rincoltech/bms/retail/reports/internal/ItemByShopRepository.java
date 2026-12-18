@@ -15,6 +15,9 @@ import org.springframework.stereotype.Repository;
  * Read-only SQL of the item by shop matrix (issue #1275, ADR-197). One statement per call, bounded by the date range, the branch
  * scope and the row limit: the sale lines net of returns ({@link SalesAnalysisRepository#NET_LINES}), the deliveries, the usage
  * and damage entries of the period and the stock balances of today, summed per shop and item (an item with sizes is one item).
+ * The sales, cost of goods, own use and damage, bad debts and expenses are the rows of the profit drill (ADR-194 decision 2), so
+ * the gross and net profit here equal the drill's for the same days and shops. Each statement reads the bound tenant's rows by
+ * name as well as by row-level security, as the drill does.
  */
 @Repository
 class ItemByShopRepository {
@@ -50,6 +53,9 @@ class ItemByShopRepository {
 
     record Branch(UUID id, String code, String name, boolean closed) {}
 
+    /** What a shop lost in the period beyond its goods (ADR-194 decision 2): debts written off and expenses. */
+    record ShopCosts(long badDebts, long expenses) {}
+
     /**
      * The cells of the {@code limit} items with the largest sales (then the largest stock at cost), and the total of every shop
      * over every item. A delivery counts on its day unless a void dated by {@code to} reversed it, as in the damage share
@@ -77,12 +83,14 @@ class ItemByShopRepository {
         return jdbc.sql("WITH sold AS (SELECT s.branch_id, l.product_id, sum(l.qty) AS qty,"
                         + " sum(l.line_total_minor) AS sales, sum(l.line_cost_minor) AS cost"
                         + "  FROM " + SalesAnalysisRepository.NET_LINES
-                        + " WHERE s.status = 'completed' AND s.sale_date BETWEEN :from AND :to" + soldBranch
+                        + " WHERE s.tenant_id = " + ProfitDrillRepository.TENANT
+                        + " AND s.status = 'completed' AND s.sale_date BETWEEN :from AND :to" + soldBranch
                         + " GROUP BY s.branch_id, l.product_id),"
                         + " bought AS (SELECT m.branch_id, m.product_id, sum(m.qty) AS qty,"
                         + " sum(round(m.qty * m.unit_cost_minor)) AS cost"
                         + "  FROM retail_stock_movements m"
-                        + " WHERE m.kind = 'purchase' AND m.reverses_movement_id IS NULL"
+                        + " WHERE m.tenant_id = " + ProfitDrillRepository.TENANT
+                        + "   AND m.kind = 'purchase' AND m.reverses_movement_id IS NULL"
                         + "   AND m.business_date BETWEEN :from AND :to" + movedBranch
                         + "   AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v WHERE v.tenant_id = m.tenant_id"
                         + "       AND v.reverses_movement_id = m.id AND v.business_date <= :to)"
@@ -90,15 +98,18 @@ class ItemByShopRepository {
                         + " lost AS (SELECT r.branch_id, l.product_id, sum(l.qty) AS qty, sum(l.line_cost_minor) AS cost"
                         + "  FROM retail_usage_reports r"
                         + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
-                        + " WHERE r.occurred_on BETWEEN :from AND :to" + lostBranch
-                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d WHERE d.report_id = r.id)"
+                        + " WHERE r.tenant_id = " + ProfitDrillRepository.TENANT
+                        + "   AND r.occurred_on BETWEEN :from AND :to" + lostBranch
+                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d"
+                        + "       WHERE d.tenant_id = r.tenant_id AND d.report_id = r.id)"
                         + " GROUP BY r.branch_id, l.product_id),"
                         + " stock AS (SELECT b.branch_id, b.product_id, b.qty,"
                         + " CASE WHEN b.qty > 0 THEN round(b.qty * b.avg_cost_minor) ELSE 0 END AS at_cost,"
                         + " CASE WHEN b.qty > 0 THEN round(b.qty * p.sell_minor) ELSE 0 END AS at_price"
                         + "  FROM retail_stock_balances b JOIN retail_products p"
                         + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
-                        + " WHERE b.qty <> 0" + stockBranch + "),"
+                        + " WHERE b.tenant_id = " + ProfitDrillRepository.TENANT + " AND b.qty <> 0" + stockBranch
+                        + "),"
                         + " merged AS (SELECT branch_id, product_id,"
                         + " coalesce(sold.qty, 0) AS sold_qty, coalesce(sold.sales, 0) AS sales, coalesce(sold.cost, 0) AS cost,"
                         + " coalesce(bought.qty, 0) AS bought_qty, coalesce(bought.cost, 0) AS bought,"
@@ -173,8 +184,10 @@ class ItemByShopRepository {
             params.put("seen", List.copyOf(withFigures));
             seen = " OR id IN (:seen)";
         }
-        return jdbc.sql("SELECT id, code, name, closed_at IS NOT NULL AS closed FROM branches"
-                        + " WHERE ((status = 'active' AND stocks_goods AND closed_at IS NULL)" + seen + ")" + scope
+        // A shop that is closed or no longer active is marked, so a column with figures never passes for an open shop.
+        return jdbc.sql("SELECT id, code, name, (closed_at IS NOT NULL OR status <> 'active') AS closed FROM branches"
+                        + " WHERE tenant_id = " + ProfitDrillRepository.TENANT
+                        + " AND ((status = 'active' AND stocks_goods AND closed_at IS NULL)" + seen + ")" + scope
                         + " ORDER BY code, name, id")
                 .params(params)
                 .query((rs, n) -> new Branch(
@@ -183,5 +196,45 @@ class ItemByShopRepository {
                         rs.getString("name"),
                         rs.getBoolean("closed")))
                 .list();
+    }
+
+    /**
+     * Per shop: the debts of credit sales written off in the period, at what the buyer still owed less any delivery fee written
+     * off with it, and the expenses of the period, voided ones left out; the same rows and dates as the profit drill (ADR-194
+     * decision 2). A shop with neither is absent.
+     */
+    Map<UUID, ShopCosts> shopCosts(List<UUID> branchIds, LocalDate from, LocalDate to) {
+        Map<UUID, ShopCosts> out = new LinkedHashMap<>();
+        if (branchIds != null && branchIds.isEmpty()) {
+            return out;
+        }
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("from", Date.valueOf(from));
+        params.put("to", Date.valueOf(to));
+        String debtBranch = "";
+        String spentBranch = "";
+        if (branchIds != null) {
+            params.put("branchIds", branchIds);
+            debtBranch = " AND w.branch_id IN (:branchIds)";
+            spentBranch = " AND e.branch_id IN (:branchIds)";
+        }
+        jdbc.sql("SELECT branch_id, sum(bad_debts) AS bad_debts, sum(expenses) AS expenses FROM ("
+                        + " SELECT w.branch_id, sum(w.unpaid_minor - w.fee_minor) AS bad_debts, 0 AS expenses"
+                        + "  FROM retail_sale_writeoffs w"
+                        + " WHERE w.tenant_id = " + ProfitDrillRepository.TENANT
+                        + "   AND w.written_off_on BETWEEN :from AND :to" + debtBranch
+                        + " GROUP BY w.branch_id"
+                        + " UNION ALL"
+                        + " SELECT e.branch_id, 0, sum(e.amount_minor) FROM retail_expenses e"
+                        + " WHERE e.tenant_id = " + ProfitDrillRepository.TENANT + " AND e.voided_at IS NULL"
+                        + "   AND e.business_date BETWEEN :from AND :to" + spentBranch
+                        + " GROUP BY e.branch_id) x GROUP BY branch_id")
+                .params(params)
+                .query(rs -> {
+                    out.put(
+                            rs.getObject("branch_id", UUID.class),
+                            new ShopCosts(rs.getLong("bad_debts"), rs.getLong("expenses")));
+                });
+        return out;
     }
 }

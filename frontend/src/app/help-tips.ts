@@ -97,6 +97,97 @@ export const HELP_TIPS = {
     label: 'reconciliation',
     text: 'Your own figures set beside what BMS now holds after the import. Every difference must be explained before you can sign.',
   },
+  // Issue #1255 (ADR-194): the lines of the profit statement under Business evaluation, the same words as its What these mean.
+  profitSales: {
+    label: 'Sales',
+    text: 'Everything sold in the period, less what customers returned. A credit sale counts on the day it is sold, not when it is paid.',
+  },
+  profitCostOfGoods: {
+    label: 'Cost of goods',
+    text: 'What the goods you sold cost you to buy.',
+  },
+  grossProfit: {
+    label: 'Gross profit',
+    text: 'Sales less the cost of goods: what the goods themselves earned you.',
+  },
+  ownUseDamage: {
+    label: 'Own use and damage',
+    text: 'Goods taken for your own use or the shop\'s use, or damaged, at what they cost you.',
+  },
+  badDebts: {
+    label: 'Bad debts',
+    text: 'Money customers owed on credit that you wrote off because they will never pay.',
+  },
+  profitExpenses: {
+    label: 'Expenses',
+    text: 'Rent, transport, wages and other costs recorded in the period. Money the owner takes out and money banked are not expenses.',
+  },
+  netProfit: {
+    label: 'Net profit',
+    text: 'Gross profit less own use and damage, bad debts and expenses: what the business really made.',
+  },
+  stillOwed: {
+    label: 'Customers still owe',
+    text: 'Credit sales of the period not paid yet. They are already in Sales, so they are not taken off again.',
+  },
+  // Issue #1256 (ADR-199): How my lending is doing, its cards and each line of the period's statement. The same sentences
+  // are the folded What these mean panel under the statement.
+  lendingPrincipalOut: {
+    label: 'Principal out on loan',
+    text: 'The money you lent that borrowers have not paid back yet, without the interest.',
+  },
+  lendingToCollect: {
+    label: 'Still to collect',
+    text: 'Principal out on loan plus the interest still to come on the loans running now.',
+  },
+  lendingInterestExpected: {
+    label: 'Interest expected',
+    text: 'The interest still to come on the loans running now, due or not yet due. It is income only once it is paid.',
+  },
+  lendingPar30: {
+    label: 'PAR30',
+    text: 'The principal of loans with a payment more than 30 days late, and its share of all principal out on loan. Lower is better.',
+  },
+  lendingInterestCollected: {
+    label: 'Interest collected',
+    text: 'The interest part of the repayments made in the period. A repayment that was reversed does not count.',
+  },
+  lendingFeesCollected: {
+    label: 'Fees collected',
+    text: 'Fees paid with repayments in the period, and the fees taken when a loan was paid out.',
+  },
+  lendingPenaltiesCollected: {
+    label: 'Penalties collected',
+    text: 'Late payment penalties paid in the period.',
+  },
+  lendingGrossIncome: {
+    label: 'Gross income',
+    text: 'Interest, fees and penalties collected: what the lending earned before loans written off and expenses.',
+  },
+  lendingRecovered: {
+    label: 'Recovered on loans written off',
+    text: 'Money paid in the period on loans you had already written off. It makes up for part of that loss.',
+  },
+  lendingWrittenOff: {
+    label: 'Written off',
+    text: 'Loans you gave up on in the period: the principal you will not get back. It is taken off your income.',
+  },
+  lendingExpenses: {
+    label: 'Expenses',
+    text: 'Costs recorded for the lending in the period, such as interest paid on savings and payment charges. The shop\'s own costs are not here.',
+  },
+  lendingNetIncome: {
+    label: 'Net income',
+    text: 'Gross income, plus what came back on loans written off before, less loans written off and expenses: what the lending really made.',
+  },
+  lendingArrearsNow: {
+    label: 'In arrears now',
+    text: 'What borrowers should have paid by today and have not, on the loans running now, whatever period you are looking at.',
+  },
+  lendingDisbursed: {
+    label: 'Disbursed in the period',
+    text: 'The money you lent out in the period. It is not income: it comes back as repayments.',
+  },
 } as const satisfies Record<string, HelpTipWords>;
 
 export type HelpTipKey = keyof typeof HELP_TIPS;

@@ -72,7 +72,7 @@ class MarginService {
                 total.sales() - total.cost(),
                 AnalyticsSupport.marginBp(total.sales() - total.cost(), total.sales()),
                 lostTotal,
-                total.sales() - total.cost() - lostTotal);
+                ItemByShopService.afterDamage(total.sales(), total.cost(), lostTotal));
         List<Row> byProduct = repo.grouped(Dimension.ITEM, filter, w.from(), w.to(), Order.PROFIT, null, top).stream()
                 .map(a -> row(a, lost.getOrDefault(a.id(), 0L)))
                 .toList();
@@ -130,7 +130,7 @@ class MarginService {
                 a.sales() - a.cost(),
                 AnalyticsSupport.marginBp(a.sales() - a.cost(), a.sales()),
                 lost,
-                lost == null ? null : a.sales() - a.cost() - lost);
+                lost == null ? null : ItemByShopService.afterDamage(a.sales(), a.cost(), lost));
     }
 
     private static PriceChange change(Impact i, Window w) {

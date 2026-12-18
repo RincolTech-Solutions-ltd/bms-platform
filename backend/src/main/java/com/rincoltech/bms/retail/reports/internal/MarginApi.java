@@ -13,8 +13,9 @@ final class MarginApi {
             "Issue #1275: the cost of what was used or spoilt in the range (usage and damage"
                     + " entries not undone), at the cost each entry recorded";
 
-    static final String PROFIT_NET =
-            "Profit less damage and use, the profit net of damage of pending ADR-194 (ADR-197); may be below zero";
+    static final String PROFIT_AFTER_DAMAGE =
+            "Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197);"
+                    + " not the net profit, which also takes off bad debts and expenses; may be below zero";
 
     private MarginApi() {}
 
@@ -30,7 +31,7 @@ final class MarginApi {
 
             @Schema(description = DAMAGE_AND_USE) long damageAndUseMinor,
 
-            @Schema(description = PROFIT_NET) long profitNetMinor) {}
+            @Schema(description = PROFIT_AFTER_DAMAGE) long profitAfterDamageMinor) {}
 
     @Schema(
             name = "RetailMarginRow",
@@ -54,8 +55,8 @@ final class MarginApi {
             @Schema(description = DAMAGE_AND_USE + "; an item row only")
             Long damageAndUseMinor,
 
-            @Schema(description = PROFIT_NET + "; an item row only")
-            Long profitNetMinor) {}
+            @Schema(description = PROFIT_AFTER_DAMAGE + "; an item row only")
+            Long profitAfterDamageMinor) {}
 
     @Schema(name = "RetailMarginBelowTarget")
     @JsonInclude(JsonInclude.Include.NON_NULL)

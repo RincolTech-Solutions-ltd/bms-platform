@@ -27,19 +27,27 @@ final class ItemByShopApi {
             @Schema(description = "The shop; absent on a total cell")
             UUID branchId,
 
-            @Schema(description = "Units sold in the period, net of customer returns")
+            @Schema(
+                    description =
+                            "Units sold in the period, net of customer returns; absent on a total over every item")
             String qtySold,
 
             @Schema(description = "Sales in the period, net of customer returns")
             long salesMinor,
 
-            @Schema(description = "Units delivered in the period by a restock that was not voided by its last day")
+            @Schema(
+                    description = PROFIT_ONLY
+                            + "; units delivered in the period by a restock that was not voided by its last day; absent on a"
+                            + " total over every item")
             String qtyPurchased,
 
             @Schema(description = PROFIT_ONLY + "; the delivered units at their buying price")
             Long purchasesMinor,
 
-            @Schema(description = "Units used or spoilt in the period (usage and damage entries not undone)")
+            @Schema(
+                    description = PROFIT_ONLY
+                            + "; units used or spoilt in the period (usage and damage entries not undone), as the damage"
+                            + " share (ADR-127); absent on a total over every item")
             String qtyUsedOrSpoilt,
 
             @Schema(description = PROFIT_ONLY + "; the used or spoilt units at the cost each entry recorded")
@@ -47,11 +55,37 @@ final class ItemByShopApi {
 
             @Schema(
                     description = PROFIT_ONLY
-                            + "; profit net of damage: sales less the cost snapshots of the sale lines less the cost of"
-                            + " what was used or spoilt (pending ADR-194, ADR-197)")
-            Long profitMinor,
+                            + "; gross profit (ADR-194 decision 3): sales less the cost snapshots of the sale lines")
+            Long grossProfitMinor,
 
-            @Schema(description = STOCK_ONLY + "; on hand today, whatever the period")
+            @Schema(
+                    description = PROFIT_ONLY
+                            + "; profit after damage: the gross profit less the cost of what was used or spoilt, the own"
+                            + " use and damage of ADR-194; may be below zero")
+            Long profitAfterDamageMinor,
+
+            @Schema(
+                    description = PROFIT_ONLY
+                            + "; a shop's total or the grand total only: credit sales written off in the period, as in the"
+                            + " profit drill (ADR-194)")
+            Long badDebtsMinor,
+
+            @Schema(
+                    description = PROFIT_ONLY
+                            + "; a shop's total or the grand total only: the expenses of the period, voided ones left out,"
+                            + " as in the profit drill (ADR-194)")
+            Long expensesMinor,
+
+            @Schema(
+                    description =
+                            PROFIT_ONLY
+                                    + "; a shop's total or the grand total only: net profit (ADR-194 decision 3), the profit after"
+                                    + " damage less bad debts and expenses; equals the profit drill's for the same days and shops")
+            Long netProfitMinor,
+
+            @Schema(
+                    description =
+                            STOCK_ONLY + "; on hand today, whatever the period; absent on a total over every item")
             String qtyInStock,
 
             @Schema(

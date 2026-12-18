@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
  * today. ITB-1 costs 100 and sells at 150, ITB-2 costs 200 and sells at 300.
  *
  * <p>Head office: 10 ITB-1 delivered (1,000) and 4 more delivered and voided; 3 sold (450, cost 300); 1 damaged (100), and 1
- * used and then undone. Stock left: 6, at cost 600, at price 900. Profit net of damage 450 - 300 - 100 = 50.
+ * used and then undone. Stock left: 6, at cost 600, at price 900. Gross profit 150; after damage 450 - 300 - 100 = 50.
  *
  * <p>Branch two: 6 ITB-1 delivered (600); 1 sold (150, cost 100); 5 left (500, 750); profit 50. 5 ITB-2 counted in (a count,
  * not a delivery); 2 sold (600, cost 400); 3 left (600, 900); profit 200.
@@ -173,13 +173,17 @@ class RetailItemByShopIT extends IntegrationTest {
         // The undone entry counts nowhere.
         assertThat(atHq.get("qty_used_or_spoilt").asString()).isEqualTo("1.000");
         assertThat(atHq.get("used_or_spoilt_cost_minor").asLong()).isEqualTo(100);
-        assertThat(atHq.get("profit_minor").asLong()).isEqualTo(50);
+        assertThat(atHq.get("gross_profit_minor").asLong()).isEqualTo(150);
+        assertThat(atHq.get("profit_after_damage_minor").asLong()).isEqualTo(50);
+        // Bad debts and expenses belong to a shop, not an item: an item cell has no net profit.
+        assertThat(atHq.has("net_profit_minor")).isFalse();
+        assertThat(atHq.has("expenses_minor")).isFalse();
         assertThat(atHq.get("qty_in_stock").asString()).isEqualTo("6.000");
         assertThat(atHq.get("stock_at_cost_minor").asLong()).isEqualTo(600);
         assertThat(atHq.get("stock_at_price_minor").asLong()).isEqualTo(900);
         JsonNode atTwo = a.get("shops").get(two);
         assertThat(atTwo.get("sales_minor").asLong()).isEqualTo(150);
-        assertThat(atTwo.get("profit_minor").asLong()).isEqualTo(50);
+        assertThat(atTwo.get("profit_after_damage_minor").asLong()).isEqualTo(50);
         assertThat(atTwo.get("qty_in_stock").asString()).isEqualTo("5.000");
         JsonNode aTotal = a.get("total");
         assertThat(aTotal.get("qty_sold").asString()).isEqualTo("4.000");
@@ -187,7 +191,8 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(aTotal.get("qty_purchased").asString()).isEqualTo("16.000");
         assertThat(aTotal.get("purchases_minor").asLong()).isEqualTo(1_600);
         assertThat(aTotal.get("used_or_spoilt_cost_minor").asLong()).isEqualTo(100);
-        assertThat(aTotal.get("profit_minor").asLong()).isEqualTo(100);
+        assertThat(aTotal.get("gross_profit_minor").asLong()).isEqualTo(200);
+        assertThat(aTotal.get("profit_after_damage_minor").asLong()).isEqualTo(100);
         assertThat(aTotal.get("qty_in_stock").asString()).isEqualTo("11.000");
         assertThat(aTotal.get("stock_at_cost_minor").asLong()).isEqualTo(1_100);
         assertThat(aTotal.get("stock_at_price_minor").asLong()).isEqualTo(1_650);
@@ -197,34 +202,41 @@ class RetailItemByShopIT extends IntegrationTest {
         JsonNode bAtHq = b.get("shops").get(hq);
         assertThat(bAtHq.get("sales_minor").asLong()).isZero();
         assertThat(bAtHq.get("qty_in_stock").asString()).isEqualTo("0.000");
-        assertThat(bAtHq.get("profit_minor").asLong()).isZero();
+        assertThat(bAtHq.get("profit_after_damage_minor").asLong()).isZero();
         JsonNode bAtTwo = b.get("shops").get(two);
         // A count is not a delivery.
         assertThat(bAtTwo.get("qty_purchased").asString()).isEqualTo("0.000");
         assertThat(bAtTwo.get("sales_minor").asLong()).isEqualTo(600);
-        assertThat(bAtTwo.get("profit_minor").asLong()).isEqualTo(200);
+        assertThat(bAtTwo.get("profit_after_damage_minor").asLong()).isEqualTo(200);
         assertThat(bAtTwo.get("stock_at_cost_minor").asLong()).isEqualTo(600);
         assertThat(bAtTwo.get("stock_at_price_minor").asLong()).isEqualTo(900);
 
         // The shops' totals and the grand total.
         JsonNode hqTotal = r.get("shop_totals").get(hq);
         assertThat(hqTotal.get("sales_minor").asLong()).isEqualTo(450);
-        assertThat(hqTotal.get("profit_minor").asLong()).isEqualTo(50);
+        assertThat(hqTotal.get("profit_after_damage_minor").asLong()).isEqualTo(50);
+        // No bad debts or expenses here, so the shop's net profit is its profit after damage.
+        assertThat(hqTotal.get("bad_debts_minor").asLong()).isZero();
+        assertThat(hqTotal.get("expenses_minor").asLong()).isZero();
+        assertThat(hqTotal.get("net_profit_minor").asLong()).isEqualTo(50);
         assertThat(hqTotal.get("stock_at_cost_minor").asLong()).isEqualTo(600);
         JsonNode twoTotal = r.get("shop_totals").get(two);
-        assertThat(twoTotal.get("qty_sold").asString()).isEqualTo("3.000");
+        // Pieces, kilograms and litres do not add up: a total over every item carries money only.
+        for (String key : List.of("qty_sold", "qty_purchased", "qty_used_or_spoilt", "qty_in_stock")) {
+            assertThat(twoTotal.has(key)).as(key).isFalse();
+            assertThat(r.get("total").has(key)).as(key).isFalse();
+        }
         assertThat(twoTotal.get("sales_minor").asLong()).isEqualTo(750);
         assertThat(twoTotal.get("purchases_minor").asLong()).isEqualTo(600);
-        assertThat(twoTotal.get("profit_minor").asLong()).isEqualTo(250);
-        assertThat(twoTotal.get("qty_in_stock").asString()).isEqualTo("8.000");
+        assertThat(twoTotal.get("profit_after_damage_minor").asLong()).isEqualTo(250);
         assertThat(twoTotal.get("stock_at_price_minor").asLong()).isEqualTo(1_650);
         JsonNode total = r.get("total");
-        assertThat(total.get("qty_sold").asString()).isEqualTo("6.000");
         assertThat(total.get("sales_minor").asLong()).isEqualTo(1_200);
         assertThat(total.get("purchases_minor").asLong()).isEqualTo(1_600);
         assertThat(total.get("used_or_spoilt_cost_minor").asLong()).isEqualTo(100);
-        assertThat(total.get("profit_minor").asLong()).isEqualTo(300);
-        assertThat(total.get("qty_in_stock").asString()).isEqualTo("14.000");
+        assertThat(total.get("gross_profit_minor").asLong()).isEqualTo(400);
+        assertThat(total.get("profit_after_damage_minor").asLong()).isEqualTo(300);
+        assertThat(total.get("net_profit_minor").asLong()).isEqualTo(300);
         assertThat(total.get("stock_at_cost_minor").asLong()).isEqualTo(1_700);
         assertThat(total.get("stock_at_price_minor").asLong()).isEqualTo(2_550);
     }
@@ -249,7 +261,8 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(r.get("total").get("sales_minor").asLong()).isZero();
         assertThat(r.get("total").get("purchases_minor").asLong()).isZero();
         assertThat(r.get("total").get("used_or_spoilt_cost_minor").asLong()).isZero();
-        assertThat(r.get("total").get("qty_in_stock").asString()).isEqualTo("14.000");
+        assertThat(r.get("total").get("stock_at_cost_minor").asLong()).isEqualTo(1_700);
+        assertThat(item(r, "ITB-1").get("total").get("qty_in_stock").asString()).isEqualTo("11.000");
         assertThat(r.get("items_total").asInt()).isEqualTo(2);
     }
 
@@ -269,11 +282,18 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(r.get("profit_visible").asBoolean()).isFalse();
         assertThat(r.get("stock_visible").asBoolean()).isFalse();
         assertThat(r.get("total").get("sales_minor").asLong()).isEqualTo(1_200);
-        assertThat(r.get("total").get("qty_purchased").asString()).isEqualTo("16.000");
+        assertThat(item(r, "ITB-1").get("total").get("qty_sold").asString()).isEqualTo("4.000");
+        // What was delivered and what was used or spoilt are restock and damage figures: profit readers only (ADR-127).
         for (String key : List.of(
+                "qty_purchased",
+                "qty_used_or_spoilt",
                 "purchases_minor",
                 "used_or_spoilt_cost_minor",
-                "profit_minor",
+                "gross_profit_minor",
+                "profit_after_damage_minor",
+                "bad_debts_minor",
+                "expenses_minor",
+                "net_profit_minor",
                 "qty_in_stock",
                 "stock_at_cost_minor",
                 "stock_at_price_minor")) {
@@ -284,8 +304,11 @@ class RetailItemByShopIT extends IntegrationTest {
         // Stock read without profit: the quantities on hand and no value.
         JsonNode stock = report(todayOnly(), "retail.sale.read,retail.sale.all_sellers,retail.stock.read", "*");
         assertThat(stock.get("stock_visible").asBoolean()).isTrue();
-        assertThat(stock.get("total").get("qty_in_stock").asString()).isEqualTo("14.000");
+        assertThat(item(stock, "ITB-1").get("total").get("qty_in_stock").asString())
+                .isEqualTo("11.000");
         assertThat(AnalyticsData.hasKey(stock, "stock_at_cost_minor")).isFalse();
+        assertThat(AnalyticsData.hasKey(stock, "qty_purchased")).isFalse();
+        assertThat(AnalyticsData.hasKey(stock, "qty_used_or_spoilt")).isFalse();
     }
 
     @Test
@@ -299,5 +322,28 @@ class RetailItemByShopIT extends IntegrationTest {
         assertThat(api.get(PATH + "?from=" + today.minusDays(366) + "&to=" + today, ADMIN)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void anotherBusinessSeesNoneOfTheseFigures() {
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-ibs2", false, true);
+        RetailTestSupport otherApi = new RetailTestSupport(http, other);
+        ResponseEntity<JsonNode> theirs = otherApi.call(HttpMethod.GET, PATH + todayOnly(), null, ADMIN, "*", Map.of());
+        assertThat(theirs.getStatusCode()).as("%s", theirs.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode body = theirs.getBody();
+        assertThat(body.get("by_product_branch")).isEmpty();
+        assertThat(body.get("items_total").asInt()).isZero();
+        assertThat(body.get("total").get("sales_minor").asLong()).isZero();
+        assertThat(body.get("total").get("purchases_minor").asLong()).isZero();
+        assertThat(body.get("total").get("stock_at_cost_minor").asLong()).isZero();
+        assertThat(body.toString())
+                .doesNotContain("ITB-")
+                .doesNotContain(t.headOffice().toString())
+                .doesNotContain(t.secondBranch().toString());
+        // Naming this business's shop from the other one reads nothing of it.
+        ResponseEntity<JsonNode> asked = otherApi.call(
+                HttpMethod.GET, PATH + todayOnly() + "&branch_id=" + t.headOffice(), null, ADMIN, "*", Map.of());
+        assertThat(asked.getBody().toString()).doesNotContain("ITB-");
+        assertThat(AnalyticsData.figures(asked.getBody())).doesNotContain("1200", "1600", "2550");
     }
 }

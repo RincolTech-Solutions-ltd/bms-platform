@@ -57,7 +57,7 @@ export const VOICE = {
 };
 
 /** The business name each fabricated seed shows (the seeds in src/api/retail-mock-*.ts); a seed not named here is the Demo Shop's. */
-export const BUSINESS = { 'demo-shop': 'Mango Tree Shop', 'clothes-shop': 'Sunbird Kids and Home', wholesaler: 'Riverside Wholesale Traders' };
+export const BUSINESS = { 'demo-shop': 'Mango Tree Shop', 'clothes-shop': 'Sunbird Kids and Home', wholesaler: 'Riverside Wholesale Traders', 'lending-group': 'Hillside Savings Group' };
 
 /** Words that never go in a caption or the voice: the viewer is shown a shop, not told it is made up (ADR-183). */
 export const UNSAID = /\b(demo|fabricated|fake|mock)\b/i;
@@ -230,7 +230,9 @@ export async function openContext(browser, script, { mock = true, overlay = true
   // An item's stock level is the server's alone; the seed sets none, so the item page shows no error box in a video.
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
-  await context.route('**/api/v1/branding', (route) => route.fulfill({ json: { display_name: BUSINESS[script.seed] ?? BUSINESS['demo-shop'], modules: ['retail'] } }));
+  // The lending-group seed is a lending business (issue #1256): its branding names the lending module, every other seed's retail.
+  await context.route('**/api/v1/branding', (route) =>
+    route.fulfill({ json: { display_name: BUSINESS[script.seed] ?? BUSINESS['demo-shop'], modules: script.seed === 'lending-group' ? ['lending'] : ['retail'] } }));
   // A screen whose data is not the retail mock's (the staff list) is answered by the script's own fabricated routes.
   if (script.routes) await script.routes(context);
   return context;

@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
@@ -17,6 +18,9 @@ import java.util.Set;
  * numbers, ID numbers, date of birth, village, contact details), ADR-074 decision 6: a section names them in {@code
  * personal} and the sheets drop them, header and cells, from that copy. The copy downloaded after signing in keeps them.
  *
+ * <p>Cost and profit (ADR-191). A section names its columns of buying prices, cost and profit in {@code costs}; the sheets
+ * drop them, header and cells, from a copy whose reader may not see them ({@link #costs}), the same way.
+ *
  * <p>Tables are written one after another, as on a {@link ReportOutput}: open a table, write all of its rows, then open the
  * next. Opening a table ends the one before it.
  */
@@ -28,8 +32,14 @@ public interface DataExportSheets {
     /** The business date of a moment, or null. */
     LocalDate date(Timestamp at);
 
-    /** The time of day of a moment, {@code HH:mm} in the business's time zone, or null. */
-    String time(Timestamp at);
+    /** The time of day of a moment in the business's time zone, to the minute, for a {@code TIME} column; or null. */
+    LocalTime time(Timestamp at);
+
+    /**
+     * True when this copy carries the cost and profit columns of the section writing now (ADR-191). A section need not ask:
+     * the columns it names in {@code costs} are dropped for it. It may, to skip a read only those columns need.
+     */
+    boolean costs();
 
     /** Throws when the run was cancelled or is over time; call it between long reads. */
     void checkpoint();
@@ -39,24 +49,43 @@ public interface DataExportSheets {
      * split size.
      */
     default Rows table(String key, String title, List<Column> columns) {
-        return table(key, title, columns, Set.of());
+        return table(key, title, columns, Set.of(), Set.of());
     }
 
     /** As {@link #table(String, String, List)}, with the keys of the columns that hold personal data. */
-    Rows table(String key, String title, List<Column> columns, Set<String> personal);
+    default Rows table(String key, String title, List<Column> columns, Set<String> personal) {
+        return table(key, title, columns, personal, Set.of());
+    }
 
     /**
-     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size, each year
-     * gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
+     * As {@link #table(String, String, List)}, with the keys of the columns that hold personal data and of those that
+     * hold cost and profit.
+     */
+    Rows table(String key, String title, List<Column> columns, Set<String> personal, Set<String> costs);
+
+    /**
+     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size (the run's
+     * row cap by default), each year gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
+     * Year and Month columns, from each row's date, are added after its first date column so a pivot needs no formula
+     * (ADR-192).
      *
      * @param rowCount how many rows will be written, counted in the same snapshot
      */
     default DatedRows dated(String key, String title, List<Column> columns, long rowCount) {
-        return dated(key, title, columns, rowCount, Set.of());
+        return dated(key, title, columns, rowCount, Set.of(), Set.of());
     }
 
     /** As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data. */
-    DatedRows dated(String key, String title, List<Column> columns, long rowCount, Set<String> personal);
+    default DatedRows dated(String key, String title, List<Column> columns, long rowCount, Set<String> personal) {
+        return dated(key, title, columns, rowCount, personal, Set.of());
+    }
+
+    /**
+     * As {@link #dated(String, String, List, long)}, with the keys of the columns that hold personal data and of those
+     * that hold cost and profit.
+     */
+    DatedRows dated(
+            String key, String title, List<Column> columns, long rowCount, Set<String> personal, Set<String> costs);
 
     interface Rows {
         /** One row, a cell per column, typed as {@link ReportOutput.Table#row} says. */

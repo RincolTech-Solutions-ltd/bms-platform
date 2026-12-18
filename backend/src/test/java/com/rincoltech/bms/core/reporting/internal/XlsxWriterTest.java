@@ -380,4 +380,26 @@ class XlsxWriterTest {
             assertThat(sh.text("A1")).isEqualTo("Id");
         }
     }
+
+    // JUSTIFICATION-A3: the TIME kind and the filter range are new in issue #1247 (ADR-192); no test covered them.
+    /** FR-RPT-17: a time is the fraction of a day; a filter covers the heading and rows, never a total. */
+    @Test
+    void aTimeIsAFractionOfADayAndAFilterLeavesOutTheTotal() {
+        assertThat(XlsxWriter.dayFraction("12:00")).isEqualTo("0.5");
+        assertThat(XlsxWriter.dayFraction("01:30")).isEqualTo("0.0625");
+        assertThat(XlsxWriter.dayFraction("00:00")).isEqualTo("0");
+        java.util.List<com.rincoltech.bms.core.reporting.ReportOutput.Column> three = java.util.List.of(
+                new com.rincoltech.bms.core.reporting.ReportOutput.Column(
+                        "a", "A", com.rincoltech.bms.core.reporting.ReportOutput.Kind.TEXT),
+                new com.rincoltech.bms.core.reporting.ReportOutput.Column(
+                        "b", "B", com.rincoltech.bms.core.reporting.ReportOutput.Kind.TIME),
+                new com.rincoltech.bms.core.reporting.ReportOutput.Column(
+                        "c", "C", com.rincoltech.bms.core.reporting.ReportOutput.Kind.MONEY));
+        assertThat(XlsxWriter.filterRange(new Spool.TableMeta("t", "T", three, 4, null, false)))
+                .isEqualTo("A1:C5");
+        assertThat(XlsxWriter.filterRange(new Spool.TableMeta("t", "T", three, 4, null, true)))
+                .isEqualTo("A1:C4");
+        assertThat(XlsxWriter.filterRange(new Spool.TableMeta("t", "T", three, 0, null, false)))
+                .isEqualTo("A1:C1");
+    }
 }

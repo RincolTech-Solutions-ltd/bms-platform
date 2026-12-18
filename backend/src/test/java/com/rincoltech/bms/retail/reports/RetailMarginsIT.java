@@ -163,7 +163,8 @@ class RetailMarginsIT extends IntegrationTest {
     void lessDamageAndUseTakesWhatWasUsedOrSpoiltOffEachItem() {
         // Issue #1275: 2 ANA-2 damaged at head office (cost 200 each, 400), 1 ANA-3 used (400, never sold) and 1 more
         // ANA-2
-        // damaged and then undone. ANA-2 made 300 on its sales, so 300 - 400 = -100 net; the business 1,900 - 800 =
+        // damaged and then undone. ANA-2 made 300 on its sales, so 300 - 400 = -100 after damage; the business 1,900 -
+        // 800 =
         // 1,100.
         usage("damaged", d.p2, "2");
         usage("used", d.p3, "1");
@@ -174,10 +175,14 @@ class RetailMarginsIT extends IntegrationTest {
 
         JsonNode m = margins("");
         assertThat(m.get("totals").get("damage_and_use_minor").asLong()).isEqualTo(800);
-        assertThat(m.get("totals").get("profit_net_minor").asLong()).isEqualTo(1_100);
+        assertThat(m.get("totals").get("profit_after_damage_minor").asLong()).isEqualTo(1_100);
         assertThat(m.get("totals").get("profit_minor").asLong()).isEqualTo(1_900);
+        JsonNode ana1 = null;
         JsonNode ana2 = null;
         for (JsonNode row : m.get("by_product")) {
+            if (row.get("code").asString().equals("ANA-1")) {
+                ana1 = row;
+            }
             if (row.get("code").asString().equals("ANA-2")) {
                 ana2 = row;
             }
@@ -187,9 +192,12 @@ class RetailMarginsIT extends IntegrationTest {
         assertThat(ana2).isNotNull();
         assertThat(ana2.get("profit_minor").asLong()).isEqualTo(300);
         assertThat(ana2.get("damage_and_use_minor").asLong()).isEqualTo(400);
-        assertThat(ana2.get("profit_net_minor").asLong()).isEqualTo(-100);
-        assertThat(m.get("by_product").get(0).get("damage_and_use_minor").asLong())
-                .isZero();
+        assertThat(ana2.get("profit_after_damage_minor").asLong()).isEqualTo(-100);
+        // An item with nothing used or spoilt, found by its code whatever the profit order: zero.
+        assertThat(ana1).isNotNull();
+        assertThat(ana1.get("damage_and_use_minor").asLong()).isZero();
+        assertThat(ana1.get("profit_after_damage_minor").asLong())
+                .isEqualTo(ana1.get("profit_minor").asLong());
         // A category row has no such column: damage is kept per item.
         assertThat(m.get("by_category").get(0).has("damage_and_use_minor")).isFalse();
         // A range before the entries has none.

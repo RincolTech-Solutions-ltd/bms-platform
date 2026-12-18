@@ -100,9 +100,10 @@ class ReportsController {
             description =
                     "The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up"
                             + " every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else"
-                            + " 403 permission_denied. Money other than sales needs retail.profit.read in every branch covered, and the"
-                            + " stock needs retail.stock.read there; otherwise those fields are left out. At most 366 days; top is 1"
-                            + " to 500 items, 50 by default")
+                            + " 403 permission_denied. Money other than sales, and the quantities bought in and used or spoilt, need"
+                            + " retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise"
+                            + " those fields are left out. Profit follows ADR-194: gross, after damage, and net on the totals. At"
+                            + " most 366 days; top is 1 to 500 items, 50 by default")
     ItemByShopApi.Report itemByShop(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
             @RequestParam(name = "from", required = false) LocalDate from,
@@ -183,14 +184,16 @@ class ReportsController {
     @GetMapping("/business-evaluation")
     @RequiresPermission("retail.profit.read")
     @Operation(
-            summary = "Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149)",
+            summary =
+                    "Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248)",
             operationId = "getRetailBusinessEvaluation")
     EvaluationApi.Report businessEvaluation(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
             @RequestParam(name = "from", required = false) LocalDate from,
             @RequestParam(name = "to", required = false) LocalDate to,
-            @RequestParam(name = "top", required = false) Integer top) {
-        return evaluation.evaluate(branchIds, from, to, top);
+            @RequestParam(name = "top", required = false) Integer top,
+            @RequestParam(name = "detail", required = false) Boolean detail) {
+        return evaluation.evaluate(branchIds, from, to, top, detail == null || detail);
     }
 
     @GetMapping("/dashboard")

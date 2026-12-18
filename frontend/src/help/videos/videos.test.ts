@@ -43,7 +43,8 @@ function script(id: string): Script {
 // Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
-const NOT_YET_RECORDED: string[] = [];
+// How my lending is doing (issue #1256) waits to be recorded on the lending-group seed.
+const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit-by-year-month-and-day', 'download-my-data', 'see-how-my-lending-is-doing'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
@@ -243,6 +244,15 @@ describe('the recorder', () => {
     expect(workflow).toMatch(/--require-hashes -r src\/help\/videos\/tts-requirements\.txt/);
     expect(workflow).toMatch(/pip" check/);
     expect(workflow).toMatch(/hashFiles\('frontend\/src\/help\/videos\/kokoro-model\.json'\)/);
+  });
+
+  it('gives the record job time for every video, two minutes each and ten to set up, since a pull request records them all', () => {
+    // 31 videos at about a minute and a half each ran past the old 45 minutes on #1267 and the last one was never recorded.
+    const workflow = readFileSync(new URL('../../../../.github/workflows/help-videos.yml', import.meta.url), 'utf8');
+    // The jobs sit at two spaces exactly; the dispatch inputs (one is also called publish) sit deeper.
+    const record = workflow.slice(workflow.indexOf('\n  record:'), workflow.indexOf('\n  publish:'));
+    const minutes = Number(/timeout-minutes: (\d+)/.exec(record)?.[1]);
+    expect(minutes, `${scripts.length} videos`).toBeGreaterThanOrEqual(scripts.length * 2 + 10);
   });
 
   it('draws its overlay with inline styles and the Web Animations API only, since the app blocks an injected style sheet', () => {

@@ -253,6 +253,7 @@ class RetailSellerFiguresIT extends IntegrationTest {
                 "/reports/profit/daily?from=" + today() + "&to=" + today(),
                 "/reports/margins",
                 "/reports/business-evaluation",
+                "/reports/business-evaluation/profit",
                 "/controls/summary")) {
             ResponseEntity<JsonNode> r = get(path, tokenA);
             assertThat(r.getStatusCode()).as("%s %s", path, r.getBody()).isEqualTo(HttpStatus.FORBIDDEN);

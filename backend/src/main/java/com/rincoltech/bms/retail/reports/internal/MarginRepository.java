@@ -65,8 +65,10 @@ class MarginRepository {
                         + "  FROM retail_usage_reports r"
                         + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
                         + "  JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id"
-                        + " WHERE r.occurred_on BETWEEN :from AND :to" + branch
-                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d WHERE d.report_id = r.id)"
+                        + " WHERE r.tenant_id = " + ProfitDrillRepository.TENANT
+                        + "   AND r.occurred_on BETWEEN :from AND :to" + branch
+                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d"
+                        + "       WHERE d.tenant_id = r.tenant_id AND d.report_id = r.id)"
                         + " GROUP BY coalesce(p.family_id, p.id)")
                 .params(params)
                 .query((rs, n) -> Map.entry(rs.getObject("item", UUID.class), rs.getLong("cost")))

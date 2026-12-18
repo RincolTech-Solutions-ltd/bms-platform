@@ -561,6 +561,16 @@ Notes:
   The weekly copy emailed to the Owner leaves out the columns of personal data (members' phones, ID numbers, dates of birth
   and villages, the arrears phone, customers' and suppliers' contacts); they are only in the full workbook downloaded after
   sign-in (ADR-074 decision 6).
+  Cost and profit (issue #1246, ADR-191): a workbook carries the sale cost and profit, the stock value at cost and the costs of
+  movements, own use, transfers, returns and stocktakes only when the person who asked held `retail.profit.read` in every branch,
+  and its file is fetched only while they still do; the weekly copy carries them only when the Owner ticked
+  `weekly_costs` (audited with the weekly email switch). The Staff sheet holds names, roles, branches and status, never an email,
+  phone or sign-in detail.
+  When the file is ready (issue #1241, ADR-188) only its requester is told: the push `core.data_export_ready` goes to
+  `PushNotice.Users({requester})` (outbox row and devices under RLS) and names no business, person or figure; the in-app notice
+  keeps only the run's id in the browser and shows only when the status route, which answers with the caller's own runs, says
+  that very run is ready. A reused file (nothing changed since it was asked for) is the caller's own, so reuse never hands one
+  person another's file; the change check reads the business's own audit rows through RLS.
   Built (issue #134, ADR-027 decision 8, migration `V144`): `core.imports.sign_off`, the tenant admin's alone, reads the
   reconciliation of an imported run and signs it for the business (spec section 3.10): every section ticked, the typed name and
   today's date. It moves no money and is not a maker-checker action: the sign-off is the customer's own statement that the
@@ -626,9 +636,13 @@ Notes:
   by `retail.profit.read`: anyone else gets 403 and no figures, and it answers only the branches where the caller holds it
   (a branch outside them, or of another business, is 404). The item by shop matrix (issue #1275, ADR-197,
   `GET /retail/reports/item-by-shop`) adds up every seller's sales, so it declares `retail.sale.read` and is refused (403, no
-  figures) without `retail.sale.all_sellers` in every branch it covers, as the sales analysis (ADR-055); its purchase, used or
-  spoilt cost, profit and stock values come only with `retail.profit.read` in every branch covered, its stock quantities only
-  with `retail.stock.read` there, and the stock values need both. The item page
+  figures) without `retail.sale.all_sellers` in every branch it covers, as the sales analysis (ADR-055); its purchases, used or
+  spoilt cost, gross profit, profit after damage, bad debts, expenses, net profit and stock values, and the quantities bought in
+  and used or spoilt (restock and damage figures, as the damage share), come only with `retail.profit.read` in every branch
+  covered, its stock quantities only with `retail.stock.read` there, and the stock values need both; each statement reads the
+  bound tenant's rows by name as well as by row-level security. My stock's Show value (the worth of each shop's stock at the
+  selling price) is offered and drawn only for a reader of costs, since a seller receives prices to sell but the stock's worth
+  is the owner's figure (ADR-055). The item page
   (issue #813, ADR-121: `GET /retail/stock/items/{product_id}` and its `/movements`) declares `retail.stock.read` and shows
   every quantity and running balance to whoever holds it, in the branches it covers; a shop's average buying price, a
   movement's cost and a sale's `profit_minor` follow the same per-branch `retail.profit.read` rule, and a `branch_id` outside
@@ -953,7 +967,7 @@ never by a tenant role:
 
 | Permission | Grants |
 |---|---|
-| `platform.tenants.read` | List plans and tenants, read one tenant |
+| `platform.tenants.read` | List plans and tenants, read one tenant; the week's Ask BMS questions with no answer, every business together, no business or person named (`/platform/help-gaps`, ADR-189) |
 | `platform.tenants.read` (also) | The applications queue and one application with its possible repeats; the outbox counts and failed rows (ADR-024) |
 | `platform.tenants.read` (also) | The platform report of every business's import runs and its CSV (`/platform/imports/report`, issue #140): each business by its slug, never its name; the JSON (`platform.imports.report_read`, issue #894) and the CSV (`platform.imports.report_exported`) each recorded in the platform audit log |
 | `platform.tenants.manage` | Create tenants, switch modules, move subscriptions, suspend and resume, reset a tenant admin's second factor |

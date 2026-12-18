@@ -17,7 +17,7 @@ import { StaffContext } from '../context';
 import { AccountSummary, ReceiptList } from './account';
 import { StockOf } from './catalogue-family';
 import { DashboardView } from './dashboard';
-import { EvaluationView } from './evaluation';
+import { EvaluationCards } from './evaluation';
 import { GoodsReceiptView } from './goods-received';
 import { InTransitCard } from './in-transit';
 import { AllocationTable, LandedCostView } from './landed-costs';
@@ -202,8 +202,8 @@ describe('branch names open the branch page (#336)', () => {
     expect(hrefs('Test Branch B')).toContain(BRANCH_PAGE);
   });
 
-  it('Business evaluation: each branch heading', () => {
-    show(<EvaluationView data={as<Evaluation>({ from: '2026-10-01', to: '2026-10-31', branches: [{ branch_id: BRANCH_B, categories: [] }] })} nameOf={nameOf} />);
+  it('Business evaluation: each shop card heading', () => {
+    show(<EvaluationCards data={as<Evaluation>({ from: '2026-10-01', to: '2026-10-31', branches: [{ branch_id: BRANCH_B }] })} nameOf={nameOf} scoped={false} />);
     expect(hrefs('Test Branch B')).toContain(BRANCH_PAGE);
   });
 

@@ -597,7 +597,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing) */
+        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing) */
         post: operations["createDataExport"];
         delete?: never;
         options?: never;
@@ -613,7 +613,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only (403 owner_only) */
+        /** Switch the weekly email of the workbook to the Owner on or off, and whether it includes cost and profit, audited; the Owner only (403 owner_only) */
         put: operations["updateDataExportSettings"];
         post?: never;
         delete?: never;
@@ -2847,6 +2847,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/performance/cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The portfolio cards: per branch and all together, principal out, to collect, PAR30, borrowers, collected this month */
+        get: operations["getLendingPortfolioCards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/explain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off */
+        post: operations["explainLendingPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One level of the income drill: interest, fees, penalties, write-offs, expenses, gross and net per year, month, week or day */
+        get: operations["getLendingIncomePeriods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/performance/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The statement of a period: interest, fees, penalties, less write-offs and expenses, net; arrears now and disbursed as context */
+        get: operations["getLendingStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/renewal-fees/held": {
         parameters: {
             query?: never;
@@ -3114,6 +3182,23 @@ export interface paths {
         };
         /** Savings movements by value date (this month by default): opening, deposits, withdrawals, interest, fees, reversals, closing */
         get: operations["getSavingsMovementsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Loans to watch: slipping borrowers, missed-payment trends, officer facts, cash discipline and risky patterns, ranked by the money at risk */
+        get: operations["getLoanWatch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4109,6 +4194,23 @@ export interface paths {
         put?: never;
         /** Email the sign-in page of every business where this address is an active staff user; the answer never says whether any matched (issue #383) */
         post: operations["findStaffSignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/help-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The questions the help could not answer from an article, every business together, most asked first */
+        get: operations["platformListHelpGaps"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7966,8 +8068,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149) */
+        /** Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248) */
         get: operations["getRetailBusinessEvaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reports/business-evaluation/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit made so far by year, month, week or day, gross and net, with the statement of the range (issue #1255, ADR-194) */
+        get: operations["getRetailProfitDrill"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8199,7 +8318,7 @@ export interface paths {
         };
         /**
          * Per item and shop: sold, sales, purchases, used or spoilt, profit net of damage and stock value (issue #1275)
-         * @description The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied. Money other than sales needs retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise those fields are left out. At most 366 days; top is 1 to 500 items, 50 by default
+         * @description The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied. Money other than sales, and the quantities bought in and used or spoilt, need retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise those fields are left out. Profit follows ADR-194: gross, after damage, and net on the totals. At most 366 days; top is 1 to 500 items, 50 by default
          */
         get: operations["getRetailItemByShop"];
         put?: never;
@@ -10610,7 +10729,7 @@ export interface components {
             promised_date?: string;
         };
         AskAnswer: {
-            /** @description The answer to show; null for articles and no_match */
+            /** @description The answer to show; null for articles and no_match, and for app_map with no line */
             answer?: string;
             /** @description The matching articles the asker may read, best first */
             articles?: components["schemas"]["AskArticle"][];
@@ -10618,7 +10737,9 @@ export interface components {
             /** @description Why no answer was written, for source articles only: not_in_articles (the model found none in the articles), all_failed (every provider failed), no_provider (none is set) or daily_cap (the business's questions for the day are used up); null otherwise */
             reason?: string;
             revision?: string;
-            /** @description model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; no_match: no article matches */
+            /** @description For app_map: the screens the asker may open that the question names, best first */
+            screens?: components["schemas"]["AskScreen"][];
+            /** @description model: phrased from the cited article; cache: the same answer as before; articles: no answer was phrased, the matching articles are listed; other_role: the best match is a job for another role; app_map: no article matches, the screens to open are listed, with a line when the assistant phrased one (issue #1242); no_match: nothing matches */
             source?: string;
         };
         /** @description The matching articles the asker may read, best first */
@@ -10636,6 +10757,17 @@ export interface components {
             /** @description The asker's language, for example en; the articles' language is used when there is none */
             locale?: string;
             question: string;
+            /** @description The screen the question was asked from (the ? of a screen's header, issue #1242), as its address; null otherwise. When no article answers, that screen comes first if the asker may open it */
+            screen?: string;
+        };
+        /** @description For app_map: the screens the asker may open that the question names, best first */
+        AskScreen: {
+            /** @description What it is for, in one line; null when it has none */
+            hint?: string;
+            /** @description The screen's name */
+            label?: string;
+            /** @description The screen's address, with its search or section when it has one */
+            path?: string;
         };
         AskStatus: {
             /** @description Ask BMS is on for this business; while false the box is not shown */
@@ -11331,10 +11463,17 @@ export interface components {
             tenant?: components["schemas"]["PlatformTenant"];
         };
         DataExportSettingsRequest: {
+            /** @description Include cost and profit in the weekly copy (ADR-191); left as it is when absent */
+            weekly_costs?: boolean;
             /** @description Email the Owner a copy every week */
             weekly_email: boolean;
         };
         DataExportStatus: {
+            /**
+             * Format: int64
+             * @description About how many seconds a workbook takes, from the business's last build (30 when none has finished, ADR-188)
+             */
+            estimate_seconds?: number;
             /**
              * Format: date-time
              * @description When the weekly email last went to the Owner; null when never
@@ -11345,10 +11484,15 @@ export interface components {
              * @description When a workbook of the business's data was last made, by anyone; null when never
              */
             last_export_at?: string;
+            last_file?: components["schemas"]["ReportRun"];
+            /** @description Whether nothing in the business changed since the last file was asked for, so Save serves it and no new build is needed; null when there is no file (ADR-188) */
+            last_file_up_to_date?: boolean;
             last_weekly?: components["schemas"]["DataExportWeeklyResult"];
             latest?: components["schemas"]["ReportRun"];
             /** @description Whether the caller is the Owner, who alone may switch the weekly email; others see it only */
             owner?: boolean;
+            /** @description Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-191) */
+            weekly_costs?: boolean;
             /** @description Whether the Owner is emailed a copy every week (on until switched off) */
             weekly_email?: boolean;
         };
@@ -13237,6 +13381,104 @@ export interface components {
             /** @description Required when rejected */
             note?: string;
         };
+        LendingExpenseKind: {
+            /** Format: int64 */
+            amount_minor?: number;
+            name?: string;
+        };
+        LendingExplainRequest: {
+            /** @description Narrows to these branches, within those the person may see */
+            branch_id?: string[];
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+        };
+        LendingExplanation: {
+            /** Format: date */
+            compared_from?: string;
+            /** Format: date */
+            compared_to?: string;
+            /** Format: date */
+            from?: string;
+            /** @description True when the answer was kept from an earlier ask of the same figures */
+            kept?: boolean;
+            /** @description Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer */
+            reason?: string;
+            sentences?: string[];
+            /** @description ai (written by the assistant from the figures) or template (the fixed wording) */
+            source?: string;
+            /** Format: date */
+            to?: string;
+        };
+        LendingIncomePeriod: {
+            /**
+             * Format: int64
+             * @description Repayments and recoveries, principal included: the cash in, not income
+             */
+            collected_minor?: number;
+            /** Format: int64 */
+            disbursed_loans?: number;
+            /**
+             * Format: int64
+             * @description Principal lent out in the period: context, not income
+             */
+            disbursed_minor?: number;
+            /**
+             * Format: date
+             * @description The last day of the period, clipped to the range asked and to today
+             */
+            end?: string;
+            /**
+             * Format: int64
+             * @description Expenses posted for the lending in the period (not the shop's, not write-offs)
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Fees collected with repayments and upfront fees taken at disbursement
+             */
+            fees_minor?: number;
+            /**
+             * Format: int64
+             * @description Interest, fees and penalties collected
+             */
+            gross_minor?: number;
+            /** Format: int64 */
+            interest_minor?: number;
+            /**
+             * Format: int64
+             * @description Gross plus recovered, less written off and expenses
+             */
+            net_minor?: number;
+            /** Format: int64 */
+            penalties_minor?: number;
+            /**
+             * Format: int64
+             * @description Money that came back on loans written off earlier
+             */
+            recovered_minor?: number;
+            /**
+             * Format: date
+             * @description The first day of the period, clipped to the range asked
+             */
+            start?: string;
+            /**
+             * Format: int64
+             * @description Loans written off in the period
+             */
+            written_off_minor?: number;
+        };
+        LendingIncomePeriods: {
+            currency?: string;
+            /** Format: date */
+            from?: string;
+            grain?: string;
+            rows?: components["schemas"]["LendingIncomePeriod"][];
+            /** Format: date */
+            to?: string;
+            total?: components["schemas"]["LendingIncomePeriod"];
+        };
         /** @description One payment into the mobile money line, read from the statement */
         LendingMomoLine: {
             /** Format: int64 */
@@ -13326,6 +13568,79 @@ export interface components {
             line?: number;
             /** @enum {string} */
             reason?: "not_money_in" | "not_completed" | "unreadable" | "no_date" | "future_date" | "duplicate";
+        };
+        /** @description Every branch the person may see, together */
+        LendingPortfolioCard: {
+            /** Format: int64 */
+            active_borrowers?: number;
+            /** Format: int64 */
+            active_loans?: number;
+            /** Format: int64 */
+            arrears_loans?: number;
+            /**
+             * Format: int64
+             * @description What is overdue on the active loans today
+             */
+            arrears_minor?: number;
+            /** Format: uuid */
+            branch_id?: string;
+            /**
+             * Format: int64
+             * @description Repayments and recoveries from the first of this month to today, a reversed one left out
+             */
+            collected_this_month_minor?: number;
+            /**
+             * Format: int64
+             * @description Interest still to come on the schedules of the active loans, due or not
+             */
+            interest_expected_minor?: number;
+            name?: string;
+            /**
+             * Format: int64
+             * @description PAR30 over principal outstanding, in basis points; null with nothing outstanding
+             */
+            par30_bp?: number;
+            /**
+             * Format: int64
+             * @description Principal outstanding of the loans more than 30 days late
+             */
+            par30_minor?: number;
+            /**
+             * Format: int64
+             * @description Principal still out on loan
+             */
+            principal_outstanding_minor?: number;
+            /**
+             * Format: int64
+             * @description Principal outstanding plus interest expected
+             */
+            to_collect_minor?: number;
+        };
+        LendingPortfolioCards: {
+            /** Format: date */
+            as_of?: string;
+            /** @description One card per branch, only when there is more than one */
+            branches?: components["schemas"]["LendingPortfolioCard"][];
+            currency?: string;
+            together?: components["schemas"]["LendingPortfolioCard"];
+            /** @description all (the person sees every branch: All branches together) or yours (a person who sees some branches only: Your branch) */
+            together_label?: string;
+        };
+        LendingStatement: {
+            /** Format: int64 */
+            arrears_now_loans?: number;
+            /**
+             * Format: int64
+             * @description What is overdue on the active loans today, whatever the period
+             */
+            arrears_now_minor?: number;
+            currency?: string;
+            expense_kinds?: components["schemas"]["LendingExpenseKind"][];
+            figures?: components["schemas"]["LendingIncomePeriod"];
+            /** Format: date */
+            from?: string;
+            /** Format: date */
+            to?: string;
         };
         LiftMemberSmsOptOutRequest: {
             /** @description Why it is lifted, 3 to 200 characters, kept in the audit row. Not for names or numbers */
@@ -14160,6 +14475,41 @@ export interface components {
         LoanTransactionList: {
             items?: components["schemas"]["LoanTransaction"][];
         };
+        LoanWatch: {
+            /** Format: date */
+            as_of?: string;
+            currency?: string;
+            findings?: components["schemas"]["LoanWatchFinding"][];
+            /** Format: int32 */
+            more?: number;
+            note?: components["schemas"]["LoanWatchNote"];
+        };
+        LoanWatchFinding: {
+            /** Format: int64 */
+            at_risk_minor?: number;
+            check?: string;
+            /** Format: int32 */
+            count?: number;
+            kind?: string;
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            sentence?: string;
+            severity?: string;
+        };
+        LoanWatchLine: {
+            /** Format: uuid */
+            link_id?: string;
+            link_kind?: string;
+            text?: string;
+        };
+        LoanWatchNote: {
+            lines?: components["schemas"]["LoanWatchLine"][];
+            /** Format: date */
+            week_of?: string;
+            /** Format: date-time */
+            written_at?: string;
+        };
         Me: {
             all_branches?: boolean;
             branches?: components["schemas"]["MeBranch"][];
@@ -14973,6 +15323,38 @@ export interface components {
             reply_note?: string;
             status: string;
         };
+        PlatformHelpGap: {
+            /**
+             * Format: int64
+             * @description How many of those times the app map suggested a screen
+             */
+            app_map?: number;
+            /**
+             * Format: int64
+             * @description How many times it was asked in the window
+             */
+            asked?: number;
+            /**
+             * Format: int64
+             * @description In how many businesses
+             */
+            businesses?: number;
+            /** @description The question as asked, with every word the app does not use shown as _ */
+            words?: string;
+        };
+        PlatformHelpGaps: {
+            /**
+             * Format: date-time
+             * @description The start of the window
+             */
+            from?: string;
+            items?: components["schemas"]["PlatformHelpGap"][];
+            /**
+             * Format: date-time
+             * @description The end of the window
+             */
+            to?: string;
+        };
         /** @description The check of the dump: pg_restore --list and the hash */
         PlatformImportDumpCheckRequest: {
             /**
@@ -15558,7 +15940,7 @@ export interface components {
             /** @description The allowed values of an enum */
             values?: string[];
         };
-        /** @description The caller's newest workbook, in any state; null when they never asked for one */
+        /** @description The caller's newest ready workbook whose file is still kept, for its date and size; null when none (ADR-188) */
         ReportRun: {
             /** Format: date */
             as_of?: string;
@@ -17932,6 +18314,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         RetailEvaluationCategory: {
             category?: string;
@@ -18012,6 +18395,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         /** @description Sales cancelled and goods taken back that day, newest first */
         RetailEveningCancel: {
@@ -18669,27 +19053,47 @@ export interface components {
         /** @description The figures of one item (or of every item) in one shop, or in every shop for a total cell */
         RetailItemByShopCell: {
             /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: credit sales written off in the period, as in the profit drill (ADR-194)
+             */
+            bad_debts_minor?: number;
+            /**
              * Format: uuid
              * @description The shop; absent on a total cell
              */
             branch_id?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch the report covers; profit net of damage: sales less the cost snapshots of the sale lines less the cost of what was used or spoilt (pending ADR-194, ADR-197)
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: the expenses of the period, voided ones left out, as in the profit drill (ADR-194)
              */
-            profit_minor?: number;
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; gross profit (ADR-194 decision 3): sales less the cost snapshots of the sale lines
+             */
+            gross_profit_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: net profit (ADR-194 decision 3), the profit after damage less bad debts and expenses; equals the profit drill's for the same days and shops
+             */
+            net_profit_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; profit after damage: the gross profit less the cost of what was used or spoilt, the own use and damage of ADR-194; may be below zero
+             */
+            profit_after_damage_minor?: number;
             /**
              * Format: int64
              * @description Present only with retail.profit.read in every branch the report covers; the delivered units at their buying price
              */
             purchases_minor?: number;
-            /** @description Present only with retail.stock.read in every branch the report covers; on hand today, whatever the period */
+            /** @description Present only with retail.stock.read in every branch the report covers; on hand today, whatever the period; absent on a total over every item */
             qty_in_stock?: string;
-            /** @description Units delivered in the period by a restock that was not voided by its last day */
+            /** @description Present only with retail.profit.read in every branch the report covers; units delivered in the period by a restock that was not voided by its last day; absent on a total over every item */
             qty_purchased?: string;
-            /** @description Units sold in the period, net of customer returns */
+            /** @description Units sold in the period, net of customer returns; absent on a total over every item */
             qty_sold?: string;
-            /** @description Units used or spoilt in the period (usage and damage entries not undone) */
+            /** @description Present only with retail.profit.read in every branch the report covers; units used or spoilt in the period (usage and damage entries not undone), as the damage share (ADR-127); absent on a total over every item */
             qty_used_or_spoilt?: string;
             /**
              * Format: int64
@@ -19184,13 +19588,13 @@ export interface components {
              * @description Absent when the item sold for nothing
              */
             margin_bp?: number;
-            /** Format: int64 */
-            profit_minor?: number;
             /**
              * Format: int64
-             * @description Profit less damage and use, the profit net of damage of pending ADR-194 (ADR-197); may be below zero; an item row only
+             * @description Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero; an item row only
              */
-            profit_net_minor?: number;
+            profit_after_damage_minor?: number;
+            /** Format: int64 */
+            profit_minor?: number;
             qty?: string;
             /** Format: int64 */
             sales_minor?: number;
@@ -19209,13 +19613,13 @@ export interface components {
              * @description Profit over sales in basis points, half up; absent when sales are not above zero
              */
             margin_bp?: number;
-            /** Format: int64 */
-            profit_minor?: number;
             /**
              * Format: int64
-             * @description Profit less damage and use, the profit net of damage of pending ADR-194 (ADR-197); may be below zero
+             * @description Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero
              */
-            profit_net_minor?: number;
+            profit_after_damage_minor?: number;
+            /** Format: int64 */
+            profit_minor?: number;
             /** Format: int64 */
             sales_minor?: number;
         };
@@ -20594,6 +20998,106 @@ export interface components {
             bands?: components["schemas"]["RetailProfitBand"][];
             /** @description Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working */
             sets?: components["schemas"]["RetailProfitBandSetUpdate"][];
+        };
+        RetailProfitDrill: {
+            currency?: string;
+            /**
+             * Format: date
+             * @description As asked; absent when the drill covers every year
+             */
+            from?: string;
+            /** @description year, month, week (ISO, Monday first) or day, by the business's own dates */
+            group?: string;
+            periods?: components["schemas"]["RetailProfitDrillPeriod"][];
+            statement?: components["schemas"]["RetailProfitDrillStatement"];
+            /**
+             * Format: date
+             * @description As asked, or the business's today
+             */
+            to?: string;
+        };
+        /** @description Expenses of one category over the whole period */
+        RetailProfitDrillExpenseCategory: {
+            /** Format: int64 */
+            amount_minor?: number;
+            category?: string;
+        };
+        /** @description Sales less cost of goods is gross profit; gross profit less own use and damage, bad debts and expenses is net profit */
+        RetailProfitDrillFigures: {
+            /**
+             * Format: int64
+             * @description What buyers still owed on credit sales written off as bad debts, by the day written off; a delivery fee written off with a sale is not a sale, so it is left out
+             */
+            bad_debts_minor?: number;
+            /**
+             * Format: int64
+             * @description The cost snapshots of the sale lines, less the cost of goods returned to the shelf
+             */
+            cost_minor?: number;
+            /**
+             * Format: int64
+             * @description Expenses recorded for the period, by their day; voided ones left out; withdrawals, banking and advances to the owner are not expenses
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Gross profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            gross_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Sales less cost of goods
+             */
+            gross_minor?: number;
+            /**
+             * Format: int64
+             * @description Net profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            net_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Gross profit less own use and damage, bad debts and expenses
+             */
+            net_minor?: number;
+            /**
+             * Format: int64
+             * @description Own use and damage at their cost, by the day they happened; undone entries left out
+             */
+            own_use_minor?: number;
+            /**
+             * Format: int64
+             * @description Completed sales less customer returns, by the day of the sale (or of the return); credit sales count on the day they are sold, not when they are paid
+             */
+            sales_minor?: number;
+        };
+        /** @description One year, month, week or day of the drill */
+        RetailProfitDrillPeriod: {
+            /**
+             * Format: date
+             * @description The last day of the period, cut to the to asked for
+             */
+            end?: string;
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: date
+             * @description The first day of the period, cut to the from asked for (a week starts on a Monday)
+             */
+            start?: string;
+        };
+        /** @description The statement of the whole period asked for */
+        RetailProfitDrillStatement: {
+            expense_categories?: components["schemas"]["RetailProfitDrillExpenseCategory"][];
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: int64
+             * @description Expenses of the other categories, together
+             */
+            other_expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold
+             */
+            still_owed_minor?: number;
         };
         RetailPurchase: {
             /** Format: date-time */
@@ -27014,7 +27518,9 @@ export interface operations {
     };
     createDataExport: {
         parameters: {
-            query?: never;
+            query?: {
+                fresh?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string;
             };
@@ -31014,6 +31520,104 @@ export interface operations {
             };
         };
     };
+    getLendingPortfolioCards: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingPortfolioCards"];
+                };
+            };
+        };
+    };
+    explainLendingPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LendingExplainRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingExplanation"];
+                };
+            };
+        };
+    };
+    getLendingIncomePeriods: {
+        parameters: {
+            query: {
+                /** @description year, month, week (from Monday) or day */
+                grain: string;
+                /** @description The first day; absent: the year of the first thing recorded */
+                from?: string;
+                /** @description The last day; absent or after today: today */
+                to?: string;
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingIncomePeriods"];
+                };
+            };
+        };
+    };
+    getLendingStatement: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LendingStatement"];
+                };
+            };
+        };
+    };
     listHeldRenewalFees: {
         parameters: {
             query?: {
@@ -31490,6 +32094,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavingsMovementsReport"];
+                };
+            };
+        };
+    };
+    getLoanWatch: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanWatch"];
                 };
             };
         };
@@ -33010,6 +33636,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindSignInAccepted"];
+                };
+            };
+        };
+    };
+    platformListHelpGaps: {
+        parameters: {
+            query?: {
+                days?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformHelpGaps"];
                 };
             };
         };
@@ -39659,6 +40308,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 top?: number;
+                detail?: boolean;
             };
             header?: never;
             path?: never;
@@ -39673,6 +40323,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailBusinessEvaluation"];
+                };
+            };
+        };
+    };
+    getRetailProfitDrill: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                group?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitDrill"];
                 };
             };
         };

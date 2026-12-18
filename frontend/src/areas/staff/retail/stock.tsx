@@ -199,8 +199,9 @@ const totalsSubtotal = (rows: AllBranchesStock['items']) => stockSubtotal(rows.m
 const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `${branchLabel(b)}${b.closed ? ' (closed)' : ''}`;
 
 /**
- * Issue #1275: Show value. What a quantity is worth at the selling price and, for a reader of costs, at the average buying
- * price; nothing for none or less than none, and nothing without a price (ADR-055: a storekeeper gets no price).
+ * Issue #1275: Show value. What a quantity is worth at the selling price and at the average buying price; nothing for none or
+ * less than none, and nothing without a price. ADR-055: the worth of the stock at the selling price is the owner's figure, so
+ * it is drawn only for a reader of costs (`showCost`), never for a seller who receives prices to sell.
  */
 function ValueLine({ qty, sell, cost }: { qty?: string; sell?: number; cost?: number }) {
   const milli = milliOf(qty ?? '0');
@@ -209,8 +210,10 @@ function ValueLine({ qty, sell, cost }: { qty?: string; sell?: number; cost?: nu
 }
 
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
-export function AllBranchesTable({ data, showCost: mayCost, showValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
+export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
+  // Only a reader of costs sees what the stock is worth (ADR-055).
+  const showValue = askedValue && mayCost;
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (data.items.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
@@ -245,7 +248,9 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue = false, s
 }
 
 /** All branches on a phone: one card per product with the total, and a button that opens its branches. */
-export function AllBranchesList({ data, showCost, showValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
+export function AllBranchesList({ data, showCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
+  // Only a reader of costs sees what the stock is worth (ADR-055).
+  const showValue = askedValue && showCost;
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
@@ -464,7 +469,7 @@ export function StockPage() {
         <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
         Show inactive items
       </label>
-      {all && !grouped && (
+      {all && !grouped && canProfit && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
           Show value
@@ -509,7 +514,7 @@ export function StockPage() {
       <div data-tour="stock-list">
       <SearchResults fetching={finding}>
         {!all && oneRows && <StockTable rows={oneRows} showCost={canProfit} correctable={mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined} elsewhere={elsewhere} {...narrowing} />}
-        {all && manyData && (phone ? <AllBranchesList data={manyData} showCost={canProfit} showValue={showValue} {...narrowing} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue} {...narrowing} />)}
+        {all && manyData && (phone ? <AllBranchesList data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} />)}
       </SearchResults>
       </div>
       )}
