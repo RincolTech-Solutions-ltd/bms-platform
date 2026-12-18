@@ -400,3 +400,15 @@ Found by the dev lead on a live business on 18 Dec 2026 (ADR-188):
 4. The card was lost among the settings. Now it is its own section, Your data, in the menu and on More as Download all my data,
    linked from Reports, and found by search and Ask (export, excel, backup, sheets).
 5. Rules touched: one primary action per view, no glow, no full-screen spinner over content, information never red, plain words.
+## Ask that answers from the app itself (issue #1242, slice B of #1240)
+
+Found by the dev lead on a live business on 18 Dec 2026 (ADR-189): "How do I download my app data to excel" got "I could not
+find this in the help yet. Tap Ask us", while Find a screen knew the screen.
+
+1. When no article answers, Ask now shows the screens to open, from the app map (feature search's names, hints and words, and
+   the help tips), only those the person may open, with one plain line when the assistant is on. Ask us shows only when nothing
+   fits.
+2. Every miss is kept with the app's own words only, and the operator portal lists the week's most asked, so the team writes
+   the missing articles first.
+3. A small ? after How do I? on each screen opens Ask about that screen, its name filled in. 48px, the link colour, no glow.
+4. Rules touched: one primary action per view (Ask stays the one button), no glow, information never red, plain words.

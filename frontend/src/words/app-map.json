@@ -1,0 +1,1826 @@
+{
+  "screens": [
+    {
+      "path": "/staff",
+      "label": "Home",
+      "hint": "",
+      "words": [
+        "home",
+        "dashboard",
+        "start",
+        "today"
+      ],
+      "needs": [],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/approvals",
+      "label": "Approvals",
+      "hint": "",
+      "words": [
+        "approve",
+        "approval",
+        "inbox",
+        "pending",
+        "second person"
+      ],
+      "needs": [
+        "core.approvals.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/assistant",
+      "label": "AI assistant",
+      "hint": "",
+      "words": [
+        "ai",
+        "assistant",
+        "advisor",
+        "brief"
+      ],
+      "needs": [
+        "lending.advisor.configure"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/feedback",
+      "label": "Feedback",
+      "hint": "",
+      "words": [
+        "feedback",
+        "idea",
+        "problem",
+        "question",
+        "complain",
+        "support"
+      ],
+      "needs": [],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/help",
+      "label": "Ask BMS",
+      "hint": "",
+      "words": [
+        "help",
+        "ask",
+        "ask bms",
+        "question",
+        "how do i",
+        "how to",
+        "guide",
+        "instructions",
+        "answers"
+      ],
+      "needs": [],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/insights",
+      "label": "Insights",
+      "hint": "",
+      "words": [
+        "insights",
+        "charts",
+        "trends",
+        "performance"
+      ],
+      "needs": [
+        "lending.insights.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending",
+      "label": "Loans",
+      "hint": "",
+      "words": [
+        "loan",
+        "borrow",
+        "borrower",
+        "application",
+        "repayment",
+        "disburse"
+      ],
+      "needs": [
+        "lending.loans.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending/applications/new",
+      "label": "New loan application",
+      "hint": "Start a loan for a member",
+      "words": [
+        "apply",
+        "new loan",
+        "loan application",
+        "borrow"
+      ],
+      "needs": [
+        "lending.loans.create",
+        "lending.loans.read",
+        "lending.members.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending/investments",
+      "label": "Investments",
+      "hint": "",
+      "words": [
+        "invest",
+        "investment",
+        "investor"
+      ],
+      "needs": [
+        "lending.investments.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending/members",
+      "label": "Members",
+      "hint": "",
+      "words": [
+        "member",
+        "client",
+        "borrower",
+        "register"
+      ],
+      "needs": [
+        "lending.members.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending/members/new",
+      "label": "Add a member",
+      "hint": "Register a new member",
+      "words": [
+        "new member",
+        "register",
+        "join"
+      ],
+      "needs": [
+        "lending.members.create",
+        "lending.members.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/lending/savings",
+      "label": "Member savings",
+      "hint": "Deposits and withdrawals of lending members",
+      "words": [
+        "save",
+        "savings",
+        "deposit",
+        "tereka",
+        "okutereka"
+      ],
+      "needs": [
+        "lending.savings.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/notifications",
+      "label": "Notifications",
+      "hint": "",
+      "words": [
+        "notification",
+        "alert",
+        "install",
+        "app"
+      ],
+      "needs": [],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/payments",
+      "label": "Receive payments",
+      "hint": "Mobile money and card payments into the business",
+      "words": [
+        "mobile money",
+        "momo",
+        "airtel",
+        "mtn",
+        "card",
+        "payment",
+        "ssente"
+      ],
+      "needs": [
+        "core.settings.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/payments/reconciliation",
+      "label": "Payment reconciliation",
+      "hint": "",
+      "words": [],
+      "needs": [
+        "core.payments.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/payments/unallocated",
+      "label": "Unallocated payments",
+      "hint": "",
+      "words": [],
+      "needs": [
+        "core.payments.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail",
+      "label": "Retail",
+      "hint": "",
+      "words": [
+        "retail",
+        "shop",
+        "dduuka"
+      ],
+      "needs": [
+        "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/accounts",
+      "label": "Customer accounts",
+      "hint": "Credit limits, statements and payments from customers",
+      "words": [
+        "account",
+        "credit limit",
+        "statement",
+        "terms",
+        "owe",
+        "credit to shops",
+        "wholesale"
+      ],
+      "needs": [
+        "retail.credit.manage",
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:customer_accounts"
+      ]
+    },
+    {
+      "path": "/staff/retail/advances",
+      "label": "Advances",
+      "hint": "Money advanced, and repaid",
+      "words": [
+        "advance",
+        "salary advance",
+        "repay"
+      ],
+      "needs": [
+        "retail.advance.repay"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/advances/new",
+      "label": "New advance",
+      "hint": "Pay out an advance",
+      "words": [
+        "new advance",
+        "add advance",
+        "record advance",
+        "salary advance"
+      ],
+      "needs": [
+        "retail.advance.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/advances/repay",
+      "label": "Repay an advance",
+      "hint": "Take money back on an advance",
+      "words": [
+        "repay",
+        "repayment",
+        "pay back"
+      ],
+      "needs": [
+        "retail.advance.repay"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/banking",
+      "label": "Banking",
+      "hint": "Cash banked, and what to expect",
+      "words": [
+        "bank",
+        "deposit",
+        "banked"
+      ],
+      "needs": [
+        "retail.banking.record",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/banking-report",
+      "label": "Banking report",
+      "hint": "Expected, banked and unbanked",
+      "words": [
+        "bank",
+        "unbanked",
+        "expected"
+      ],
+      "needs": [
+        "retail.cashbook.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/banking/new",
+      "label": "Add banking",
+      "hint": "Record cash taken to the bank",
+      "words": [
+        "add banking",
+        "record banking",
+        "bank cash",
+        "deposit"
+      ],
+      "needs": [
+        "retail.banking.record",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/branch-roles",
+      "label": "Branch roles",
+      "hint": "Which branches are stores and which are shops",
+      "words": [
+        "store",
+        "shop",
+        "branch",
+        "warehouse"
+      ],
+      "needs": [
+        "retail.branch_role.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:branch_roles"
+      ]
+    },
+    {
+      "path": "/staff/retail/cash-summary",
+      "label": "Cash summary",
+      "hint": "Each shop, each day",
+      "words": [
+        "cash",
+        "till",
+        "close the day",
+        "end of day",
+        "takings",
+        "ssente",
+        "sente"
+      ],
+      "needs": [
+        "retail.cashbook.read",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/cash-summary/momo",
+      "label": "Check mobile money",
+      "hint": "Match the MoMo or Airtel statement to sales",
+      "words": [
+        "momo",
+        "mobile money",
+        "airtel money",
+        "mtn",
+        "momo statement",
+        "sms",
+        "payments received"
+      ],
+      "needs": [
+        "retail.cashbook.read",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue",
+      "label": "Catalogue",
+      "hint": "Items, categories, units, suppliers and customers who owe",
+      "words": [
+        "catalogue",
+        "catalog",
+        "item",
+        "product",
+        "list"
+      ],
+      "needs": [
+        "retail.customer.manage",
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/buyers",
+      "label": "Customers who owe",
+      "hint": "Who buys on credit",
+      "words": [
+        "customer",
+        "credit",
+        "owe",
+        "debt",
+        "debtor",
+        "bbanja"
+      ],
+      "needs": [
+        "retail.customer.manage",
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/categories",
+      "label": "Add an item",
+      "hint": "Open a category, then tap Add an item",
+      "words": [
+        "new item",
+        "add product",
+        "new product",
+        "create item"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/labels",
+      "label": "Barcode labels",
+      "hint": "Print labels with a barcode for your items",
+      "words": [
+        "barcode",
+        "label",
+        "sticker",
+        "print"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/products",
+      "label": "Items",
+      "hint": "Add or change an item, change its price",
+      "words": [
+        "item",
+        "product",
+        "price",
+        "change price",
+        "ebintu"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/suppliers",
+      "label": "Suppliers",
+      "hint": "Who you buy from",
+      "words": [
+        "supplier",
+        "vendor",
+        "wholesaler"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.purchase.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/tidy-names",
+      "label": "Tidy my names",
+      "hint": "Merge duplicate categories and tidy item names",
+      "words": [
+        "tidy names",
+        "duplicate category",
+        "merge categories",
+        "spelling",
+        "rename items",
+        "clean up names"
+      ],
+      "needs": [
+        "core.settings.manage",
+        "retail.catalogue.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/catalogue/units",
+      "label": "Units",
+      "hint": "Piece, roll, kilogram and so on",
+      "words": [
+        "unit",
+        "piece",
+        "kg",
+        "kilogram",
+        "measure"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/controls",
+      "label": "Controls",
+      "hint": "Sales cancelled, goods taken back, credit written off and prices changed, by shop and person",
+      "words": [
+        "controls",
+        "void",
+        "fraud",
+        "theft",
+        "cancelled",
+        "price changed",
+        "written off"
+      ],
+      "needs": [
+        "retail.controls.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/credit-collector",
+      "label": "Collect credit",
+      "hint": "Remind buyers who owe and track their promises",
+      "words": [
+        "remind",
+        "reminder",
+        "chase",
+        "promise to pay",
+        "debtors",
+        "collect debt"
+      ],
+      "needs": [
+        "retail.credit.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/credit-control",
+      "label": "Credit control",
+      "hint": "Who owes, how late, payments received",
+      "words": [
+        "credit",
+        "owe",
+        "late",
+        "overdue",
+        "debt",
+        "collect",
+        "bbanja"
+      ],
+      "needs": [
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/credit-sales",
+      "label": "Credit sales",
+      "hint": "Who owes, how much, and by when",
+      "words": [
+        "credit",
+        "owe",
+        "debt",
+        "debtor",
+        "unpaid",
+        "pay later",
+        "bbanja",
+        "ebbanja"
+      ],
+      "needs": [
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/customer-ageing",
+      "label": "Customer ageing",
+      "hint": "What each customer who owes has to pay, by how late it is",
+      "words": [
+        "ageing",
+        "aging",
+        "late",
+        "overdue",
+        "owe",
+        "debt"
+      ],
+      "needs": [
+        "retail.credit.manage",
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:customer_accounts"
+      ]
+    },
+    {
+      "path": "/staff/retail/customer-groups",
+      "label": "Customer groups",
+      "hint": "Group customers that share a price list",
+      "words": [
+        "group",
+        "wholesale",
+        "customer type"
+      ],
+      "needs": [
+        "retail.pricelist.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:price_lists"
+      ]
+    },
+    {
+      "path": "/staff/retail/documents",
+      "label": "Documents",
+      "hint": "Invoices, delivery notes and quotations, with their numbers",
+      "words": [
+        "invoice",
+        "delivery note",
+        "print",
+        "pdf"
+      ],
+      "needs": [
+        "retail.document.issue"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:documents"
+      ]
+    },
+    {
+      "path": "/staff/retail/evaluation",
+      "label": "Business evaluation",
+      "hint": "Profit to date and what the stock is worth",
+      "words": [
+        "evaluation",
+        "worth",
+        "net worth"
+      ],
+      "needs": [
+        "retail.profit.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/evening-report",
+      "label": "Evening report",
+      "hint": "Every shop's day in one look, as sent to WhatsApp",
+      "words": [
+        "evening",
+        "close",
+        "end of day",
+        "whatsapp",
+        "daily report",
+        "all shops",
+        "summary"
+      ],
+      "needs": [
+        "retail.profit.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:evening_report"
+      ]
+    },
+    {
+      "path": "/staff/retail/expense-lists",
+      "label": "Expense lists",
+      "hint": "Categories and items",
+      "words": [
+        "expense",
+        "category",
+        "setup"
+      ],
+      "needs": [
+        "retail.cashbook.read",
+        "retail.expense.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/expenses",
+      "label": "Expenses",
+      "hint": "Money spent, by category",
+      "words": [
+        "expense",
+        "spend",
+        "spent",
+        "spending",
+        "costs",
+        "bills",
+        "rent",
+        "transport"
+      ],
+      "needs": [
+        "retail.expense.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/expenses-report",
+      "label": "Expenses report",
+      "hint": "Spending by category and item",
+      "words": [
+        "expense",
+        "spending",
+        "spend"
+      ],
+      "needs": [
+        "retail.cashbook.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/expenses/new",
+      "label": "Add expense",
+      "hint": "Record money spent",
+      "words": [
+        "add expense",
+        "record expense",
+        "new expense",
+        "spend"
+      ],
+      "needs": [
+        "retail.expense.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/goods-received",
+      "label": "Goods received",
+      "hint": "Deliveries from suppliers, with or without an order",
+      "words": [
+        "received",
+        "delivery",
+        "goods in",
+        "grn"
+      ],
+      "needs": [
+        "retail.purchase.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/in-transit",
+      "label": "On the way",
+      "hint": "Stock sent and not yet received",
+      "words": [
+        "transit",
+        "dispatch",
+        "receive",
+        "arriving"
+      ],
+      "needs": [
+        "retail.stock.read",
+        "retail.stock.transfer"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:transfer_receipt"
+      ]
+    },
+    {
+      "path": "/staff/retail/landed-costs",
+      "label": "Landed costs",
+      "hint": "Freight, duty and clearing, added to what the goods cost",
+      "words": [
+        "freight",
+        "duty",
+        "clearing",
+        "transport",
+        "import"
+      ],
+      "needs": [
+        "retail.payable.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/margins",
+      "label": "Margins",
+      "hint": "Profit by item, low margins, price changes",
+      "words": [
+        "margin",
+        "markup",
+        "price change",
+        "profit"
+      ],
+      "needs": [
+        "retail.profit.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/orders",
+      "label": "Orders",
+      "hint": "Orders by WhatsApp, Instagram, Facebook or phone, packed, delivered and paid",
+      "words": [
+        "order",
+        "whatsapp",
+        "instagram",
+        "facebook",
+        "delivery",
+        "deliver",
+        "phone order"
+      ],
+      "needs": [
+        "retail.order.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/orders-report",
+      "label": "Delivery fees and cancellations",
+      "hint": "Delivery fees taken, and orders cancelled and why",
+      "words": [
+        "delivery",
+        "fee",
+        "cancelled",
+        "cancellation"
+      ],
+      "needs": [
+        "retail.order.manage",
+        "retail.sale.all_sellers"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/price-lists",
+      "label": "Price lists",
+      "hint": "Different prices for different customers, with quantity discounts",
+      "words": [
+        "price",
+        "wholesale",
+        "discount"
+      ],
+      "needs": [
+        "retail.pricelist.manage",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:price_lists"
+      ]
+    },
+    {
+      "path": "/staff/retail/prices-to-check",
+      "label": "Prices to check",
+      "hint": "Items selling below cost or the minimum profit",
+      "words": [
+        "below cost",
+        "loss",
+        "cost went up",
+        "new price",
+        "minimum profit"
+      ],
+      "needs": [
+        "retail.price.edit",
+        "retail.profit.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/profit",
+      "label": "Daily profit",
+      "hint": "Profit per day",
+      "words": [
+        "profit",
+        "gain",
+        "earnings",
+        "amagoba",
+        "magoba"
+      ],
+      "needs": [
+        "retail.profit.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/purchase-orders",
+      "label": "Purchase orders",
+      "hint": "Order from a supplier, then receive what arrives",
+      "words": [
+        "order from supplier",
+        "purchase order",
+        "buy"
+      ],
+      "needs": [
+        "retail.purchase.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/quick-add",
+      "label": "Quick add",
+      "hint": "An item, its prices and how many you have, in one tap",
+      "words": [
+        "quick add",
+        "add item",
+        "new item",
+        "add stock",
+        "how many i have",
+        "quick",
+        "yongera"
+      ],
+      "needs": [
+        "retail.catalogue.manage",
+        "retail.profit.read",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/quotations",
+      "label": "Quotations",
+      "hint": "Prices offered to a buyer until a date",
+      "words": [
+        "quote",
+        "quotation",
+        "estimate",
+        "proforma"
+      ],
+      "needs": [
+        "retail.document.issue"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:documents"
+      ]
+    },
+    {
+      "path": "/staff/retail/reorder",
+      "label": "Running out",
+      "hint": "Items that run out before the next delivery, and the orders to send",
+      "words": [
+        "reorder",
+        "running out",
+        "order more",
+        "supplier order",
+        "whatsapp order"
+      ],
+      "needs": [
+        "retail.purchase.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/restock",
+      "label": "Buy stock",
+      "hint": "Record stock bought from a supplier",
+      "words": [
+        "buy",
+        "purchase",
+        "restock",
+        "supplier",
+        "goods in",
+        "new stock",
+        "gula",
+        "okugula"
+      ],
+      "needs": [
+        "retail.purchase.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/returns",
+      "label": "Customer returns",
+      "hint": "Goods taken back from customers, and their credit notes",
+      "words": [
+        "return",
+        "refund",
+        "take back",
+        "credit note",
+        "exchange"
+      ],
+      "needs": [
+        "retail.sale.read",
+        "retail.sale.return"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:returns"
+      ]
+    },
+    {
+      "path": "/staff/retail/sale",
+      "label": "Record a sale",
+      "hint": "Sell items and take payment",
+      "words": [
+        "sell",
+        "sale",
+        "till",
+        "checkout",
+        "receipt",
+        "tunda",
+        "okutunda"
+      ],
+      "needs": [
+        "retail.sale.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/sales",
+      "label": "All sales",
+      "hint": "Every sale, with filters",
+      "words": [
+        "sales",
+        "history",
+        "sold",
+        "receipts",
+        "void",
+        "cancel a sale"
+      ],
+      "needs": [
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/sales-analysis",
+      "label": "Sales analysis",
+      "hint": "Sales by day, shop, item and seller",
+      "words": [
+        "analysis",
+        "best sellers",
+        "report",
+        "seller"
+      ],
+      "needs": [
+        "retail.sale.all_sellers",
+        "retail.sale.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/savings",
+      "label": "Savings",
+      "hint": "Set money aside for the day",
+      "words": [
+        "save",
+        "savings",
+        "set aside",
+        "tereka",
+        "okutereka"
+      ],
+      "needs": [
+        "retail.savings.record",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/savings/new",
+      "label": "Add savings",
+      "hint": "Set money aside for a day",
+      "words": [
+        "add savings",
+        "record savings",
+        "save",
+        "set aside"
+      ],
+      "needs": [
+        "retail.savings.record",
+        "retail.till.close"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/settings",
+      "label": "Retail settings",
+      "hint": "What kind of business, and the features you use",
+      "words": [
+        "settings",
+        "features",
+        "switch on",
+        "options",
+        "kind of business",
+        "wholesale",
+        "stores and shops"
+      ],
+      "needs": [
+        "core.settings.manage",
+        "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/stock",
+      "label": "Stock",
+      "hint": "What is on the shelf",
+      "words": [
+        "stock",
+        "shelf",
+        "inventory",
+        "quantity",
+        "how many",
+        "low stock",
+        "ebintu"
+      ],
+      "needs": [
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/stock-by-location",
+      "label": "Stores and shops",
+      "hint": "Stock in each store and shop, and on the way",
+      "words": [
+        "store",
+        "shop",
+        "location",
+        "where",
+        "warehouse"
+      ],
+      "needs": [
+        "retail.stock.read",
+        "retail.stock.transfer"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:branch_roles"
+      ]
+    },
+    {
+      "path": "/staff/retail/stock-health",
+      "label": "Stock health",
+      "hint": "Days of cover, reorder, dead stock, lost or damaged stock",
+      "words": [
+        "reorder",
+        "dead stock",
+        "slow",
+        "running out",
+        "low stock"
+      ],
+      "needs": [
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/stocktake",
+      "label": "Count stock",
+      "hint": "Count and correct stock",
+      "words": [
+        "count",
+        "stock take",
+        "stocktake",
+        "check stock",
+        "audit",
+        "bala",
+        "okubala"
+      ],
+      "needs": [
+        "retail.stock.read",
+        "retail.stocktake.count"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/supplier-bills",
+      "label": "Supplier invoices",
+      "hint": "What suppliers have billed you for the goods received",
+      "words": [
+        "bill",
+        "supplier invoice"
+      ],
+      "needs": [
+        "retail.payable.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/supplier-credits",
+      "label": "Supplier credit notes",
+      "hint": "Goods sent back to a supplier, or money taken off an invoice",
+      "words": [
+        "send back",
+        "return to supplier",
+        "credit note"
+      ],
+      "needs": [
+        "retail.payable.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": [
+        "retail:purchasing"
+      ]
+    },
+    {
+      "path": "/staff/retail/supplier-payables",
+      "label": "What I owe suppliers",
+      "hint": "What each supplier is owed for stock bought on credit, with a total",
+      "words": [
+        "owe suppliers",
+        "payables",
+        "creditors",
+        "debt",
+        "supplier balance",
+        "credit supplier",
+        "what i owe"
+      ],
+      "needs": [
+        "retail.payable.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/supplier-payments",
+      "label": "Supplier payments",
+      "hint": "Money paid to suppliers, and what each payment cleared",
+      "words": [
+        "pay supplier",
+        "supplier payment",
+        "paid"
+      ],
+      "needs": [
+        "retail.payable.manage"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/transfer",
+      "label": "Move stock",
+      "hint": "Send stock to another branch",
+      "words": [
+        "move",
+        "transfer",
+        "send stock",
+        "branch",
+        "store"
+      ],
+      "needs": [
+        "retail.stock.read",
+        "retail.stock.transfer"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/transfers",
+      "label": "Stock moves",
+      "hint": "Stock sent between branches",
+      "words": [
+        "move",
+        "transfer",
+        "sent",
+        "moved"
+      ],
+      "needs": [
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/usage",
+      "label": "Usage and damage",
+      "hint": "Items used or damaged",
+      "words": [
+        "use",
+        "used",
+        "damage",
+        "broken",
+        "spoilt",
+        "expired",
+        "lost",
+        "write off"
+      ],
+      "needs": [
+        "retail.usage.report"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/valuation",
+      "label": "Stock value",
+      "hint": "Stock at cost and at price",
+      "words": [
+        "value",
+        "worth",
+        "cost"
+      ],
+      "needs": [
+        "retail.profit.read",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/withdrawals",
+      "label": "Cash withdrawals",
+      "hint": "Cash taken out of the bank",
+      "words": [
+        "withdraw",
+        "withdrawal",
+        "cash out",
+        "take out"
+      ],
+      "needs": [
+        "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/withdrawals/new",
+      "label": "Add withdrawal",
+      "hint": "Record cash taken out of the bank",
+      "words": [
+        "add withdrawal",
+        "record withdrawal",
+        "cash out"
+      ],
+      "needs": [
+        "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/setup",
+      "label": "Business set-up",
+      "hint": "",
+      "words": [
+        "setup",
+        "set up",
+        "settings",
+        "business name",
+        "logo",
+        "colour",
+        "color"
+      ],
+      "needs": [
+        "core.settings.manage"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/setup#your-data",
+      "label": "Download all my data",
+      "hint": "Every table of the business in one Excel file",
+      "words": [
+        "export",
+        "excel",
+        "backup",
+        "back up",
+        "download data",
+        "download my data",
+        "sheets",
+        "spreadsheet",
+        "copy of my data",
+        "workbook"
+      ],
+      "needs": [
+        "core.data_export.run"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/sms",
+      "label": "SMS",
+      "hint": "",
+      "words": [
+        "sms",
+        "text message",
+        "message",
+        "wording"
+      ],
+      "needs": [
+        "core.settings.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/users",
+      "label": "Staff",
+      "hint": "",
+      "words": [
+        "staff",
+        "users",
+        "user",
+        "people",
+        "employee",
+        "worker",
+        "team",
+        "role",
+        "abakozi"
+      ],
+      "needs": [
+        "core.users.read"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/users/new",
+      "label": "Invite someone",
+      "hint": "Add a member of staff",
+      "words": [
+        "invite",
+        "add staff",
+        "new user",
+        "add user",
+        "abakozi"
+      ],
+      "needs": [
+        "core.users.manage"
+      ],
+      "modules": [],
+      "capabilities": []
+    }
+  ],
+  "tips": [
+    {
+      "key": "appraisal",
+      "label": "Appraisal",
+      "text": "The check of whether the member can repay, done before the loan is decided. Its score only advises, and a person decides.",
+      "path": "/staff/lending"
+    },
+    {
+      "key": "averageBuyingPrice",
+      "label": "Average buying price",
+      "text": "What one of this item has cost you on average, across all the stock you bought. The app works it out each time you buy stock.",
+      "path": "/staff/retail/stock"
+    },
+    {
+      "key": "collateral",
+      "label": "Collateral",
+      "text": "Something of value the member pledges, such as land or a vehicle. It can be sold if the loan is not repaid.",
+      "path": "/staff/lending/members"
+    },
+    {
+      "key": "countItNow",
+      "label": "Count it now",
+      "text": "Opens Count stock with this item ready. Type how many are on the shelf, then review and save the count.",
+      "path": "/staff/retail/catalogue/products"
+    },
+    {
+      "key": "guarantor",
+      "label": "Guarantor",
+      "text": "A member who promises to pay if the borrower does not. Say how much each one guarantees.",
+      "path": "/staff/lending"
+    },
+    {
+      "key": "inArrears",
+      "label": "In arrears",
+      "text": "Money that was due and was not paid on time. These loans need a follow up.",
+      "path": "/staff"
+    },
+    {
+      "key": "itemSizes",
+      "label": "Does it come in different sizes, colours or types?",
+      "text": "Say Yes when one item comes in several sizes or colours, such as bulbs of 40W and 60W. Each one gets its own price and stock.",
+      "path": "/staff/retail/catalogue/products"
+    },
+    {
+      "key": "joinSizes",
+      "label": "Put items together as sizes",
+      "text": "Use it when each size was added as its own item. Each one keeps its code too, so its labels and past sales still match.",
+      "path": "/staff/retail/catalogue/products"
+    },
+    {
+      "key": "kyc",
+      "label": "KYC",
+      "text": "Know your customer: whether the member's details and ID have been given and checked.",
+      "path": "/staff"
+    },
+    {
+      "key": "lowStockLevel",
+      "label": "Warn me when stock is below",
+      "text": "When stock is at or below this number, the item shows as low, so you can buy more in time. Left empty, the item counts as low at the number set for your business in Retail settings.",
+      "path": "/staff/retail/catalogue/products"
+    },
+    {
+      "key": "onCredit",
+      "label": "On credit",
+      "text": "Sales the customer has not paid for yet. They count as profit only when the money comes in.",
+      "path": "/staff/retail"
+    },
+    {
+      "key": "outstanding",
+      "label": "Outstanding",
+      "text": "What is still left to pay, after the payments made so far.",
+      "path": "/staff/lending"
+    },
+    {
+      "key": "package",
+      "label": "Package",
+      "text": "Something that holds several single units, like a box of 10 pieces.",
+      "path": "/staff/retail/catalogue/units"
+    },
+    {
+      "key": "portfolioAtRisk",
+      "label": "Portfolio at risk",
+      "text": "The money still owed on loans with a late payment, by how late it is, out of all the money owed on loans.",
+      "path": "/staff/insights"
+    },
+    {
+      "key": "postedLinesOnly",
+      "label": "From posted journal lines only",
+      "text": "These figures come from what is recorded in the books, not from what the loan schedules expect.",
+      "path": "/staff/insights"
+    },
+    {
+      "key": "priceList",
+      "label": "Price list",
+      "text": "Special prices for some customers, such as wholesale buyers. Customers in this group pay the prices on the list.",
+      "path": "/staff/retail/customer-groups"
+    },
+    {
+      "key": "reconciliation",
+      "label": "reconciliation",
+      "text": "Your own figures set beside what BMS now holds after the import. Every difference must be explained before you can sign.",
+      "path": "/staff/setup"
+    },
+    {
+      "key": "saveCount",
+      "label": "Save the count",
+      "text": "Your stock changes only when you save the count.",
+      "path": "/staff/retail/stocktake"
+    },
+    {
+      "key": "sellingPrice",
+      "label": "Selling price",
+      "text": "What a customer pays you for one. Change it on the item's page.",
+      "path": "/staff/retail/stock"
+    },
+    {
+      "key": "singleUnit",
+      "label": "Single unit",
+      "text": "The one thing a customer can buy on its own, like one piece, one metre or one litre.",
+      "path": "/staff/retail/catalogue/units"
+    },
+    {
+      "key": "tokensADay",
+      "label": "Tokens a day",
+      "text": "Tokens measure how much the assistant reads and writes. It stops for the day when it reaches this limit.",
+      "path": "/staff/assistant"
+    }
+  ]
+}

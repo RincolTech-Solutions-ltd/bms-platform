@@ -33,6 +33,7 @@
             "core.audit",
             "core.operations",
             "core.feedback",
+            "core.help",
             "core.notifications",
             "core.documents",
             "core.jobs",

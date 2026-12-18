@@ -46,6 +46,17 @@ function useAskShown(enabled: boolean): boolean {
 
 const row = (a: Article) => <ListRow key={a.id} title={a.title} to={`/staff/help/${a.id}`} />;
 
+/** The question the ? of a screen's header asks: "How do I use Margins?", and that screen's address (issue #1242). */
+export function aboutFromUrl(search: string): { question: string; screen: string | null } {
+  const params = new URLSearchParams(search);
+  const name = (params.get('about') ?? '').trim().slice(0, 80);
+  const screen = params.get('screen');
+  return {
+    question: name ? `How do I use ${name}?` : '',
+    screen: screen && screen.startsWith('/staff') && screen.length <= 200 ? screen : null,
+  };
+}
+
 export function HowDoIPage() {
   const { me } = useStaff();
   // Opening the page once retires its New badge on this device (issue #603).
@@ -56,6 +67,8 @@ export function HowDoIPage() {
   const { enabled: askEnabled, known } = useAskStatus();
   const askShown = useAskShown(askEnabled);
   const [asked, setAsked] = useState('');
+  // The ? of a screen's header (issue #1242): /staff/help?about=<screen name>&screen=<address>#ask fills in the question.
+  const [about] = useState(() => aboutFromUrl(typeof window === 'undefined' ? '' : window.location.search));
   // Ask BMS said the help has no answer, with its own Ask us right under it (issue #609): one Ask us, not two. Only while the box
   // is drawn, so going offline or turning Ask BMS off never leaves the page without one (issue #611).
   const [askNotFound, setAskNotFound] = useState(false);
@@ -73,7 +86,7 @@ export function HowDoIPage() {
     <main className="rt ln stack help-page">
       <h1>How do I...?</h1>
       <p>Short answers with pictures, for the jobs you do in BMS. They work without the internet too.</p>
-      {askShown && <AskBms onAsked={setAsked} onNotFound={setAskNotFound} />}
+      {askShown && <AskBms onAsked={setAsked} onNotFound={setAskNotFound} initialQuestion={about.question} screen={about.screen} />}
       {/* Issue #1148 (ADR-176): a question about the business's own figures, answered from a report with its link. */}
       <AskFigures />
       <form role="search" data-tour="help-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
