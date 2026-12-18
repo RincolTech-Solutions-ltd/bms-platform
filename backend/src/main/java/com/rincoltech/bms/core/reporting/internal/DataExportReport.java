@@ -14,8 +14,8 @@ import com.rincoltech.bms.kernel.Principal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -59,8 +59,6 @@ class DataExportReport implements ReportDefinition {
     /** Rows fetched from the server at a time by the reads of the workbook. */
     static final int FETCH = 2000;
 
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
-
     private final List<DataExportSection> sections;
     private final TenantModules modules;
     private final CurrentTenant tenant;
@@ -76,7 +74,7 @@ class DataExportReport implements ReportDefinition {
             BusinessClock clock,
             DataSource dataSource,
             ReportsProperties limits,
-            @Value("${bms.data-export.split-rows:10000}") int splitRows,
+            @Value("${bms.data-export.split-rows:1000000}") int splitRows,
             @Value("${bms.data-export.timeout:PT30M}") Duration timeout) {
         this.sections = sections.stream()
                 .sorted(Comparator.comparingInt(DataExportSection::order))
@@ -246,12 +244,57 @@ class DataExportReport implements ReportDefinition {
             out.note(costNote(costs.isEmpty(), !personal));
         }
         Sheets sheets = new Sheets(out, tenant.profile().timezone(), splitRows, personal);
+        readMe(out);
         branches(sheets);
         staff(sheets);
         for (DataExportSection section : sections) {
             if (modules.isEnabled(section.module())) {
                 sheets.costs(costs.contains(section.module()));
+                sheets.compact(section.dropEmptyColumns());
                 section.write(sheets);
+            }
+        }
+    }
+
+    /**
+     * The first sheet, Read me (ADR-192): how the file is laid out, then a line for each sheet of the core and of every
+     * section the business has on, with what it holds and the columns that link it to the others. Written whole, never cut
+     * or narrowed.
+     */
+    private void readMe(ReportOutput out) {
+        ReportOutput.Table t = out.table(
+                "read_me",
+                "Read me",
+                List.of(
+                        new Column("sheet", "Sheet", Kind.TEXT),
+                        new Column("holds", "What it holds", Kind.TEXT),
+                        new Column("keys", "Key columns", Kind.TEXT)));
+        t.row(
+                "This file",
+                "A copy of the business's data, one sheet per table. Every heading has a filter button. Dated sheets have"
+                        + " Year and Month columns for pivot tables. A table too long for one sheet continues on a sheet"
+                        + " per year.",
+                null);
+        t.row(
+                "Dates and times",
+                "In the business's time zone. Amounts are whole numbers in its currency. A time is blank when it is not"
+                        + " known, for example on history imported from an old system that kept only the day.",
+                null);
+        t.row(
+                "Empty sheets and columns",
+                "A sheet with only its headings means the business has none of that yet. A column that is empty on every"
+                        + " row is left out.",
+                null);
+        t.row("Branches", "Every branch or shop of the business.", "Name");
+        t.row(
+                "Staff",
+                "Who is who: name, roles, the branches they work in, and whether active. No contact details.",
+                "Name");
+        for (DataExportSection section : sections) {
+            if (modules.isEnabled(section.module())) {
+                for (DataExportSection.ReadMe line : section.readMe()) {
+                    t.row(line.sheet(), line.holds(), line.keys());
+                }
             }
         }
     }
@@ -275,7 +318,7 @@ class DataExportReport implements ReportDefinition {
                 rs.getString("name"),
                 rs.getString("location"),
                 rs.getBoolean("is_head_office") ? "Yes" : "No",
-                rs.getString("status"),
+                "active".equals(rs.getString("status")) ? "Open" : "Closed",
                 sheets.date(rs.getTimestamp("created_at"))));
     }
 
@@ -333,6 +376,7 @@ class DataExportReport implements ReportDefinition {
         private final int split;
         private final boolean personal;
         private boolean costs;
+        private boolean compact = true;
 
         Sheets(ReportOutput out, ZoneId zone, int split) {
             this(out, zone, split, true);
@@ -357,13 +401,20 @@ class DataExportReport implements ReportDefinition {
         }
 
         @Override
-        public String time(Timestamp at) {
-            return at == null ? null : CLOCK.format(at.toInstant().atZone(zone));
+        public LocalTime time(Timestamp at) {
+            return at == null
+                    ? null
+                    : at.toInstant().atZone(zone).toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
         }
 
         @Override
         public boolean costs() {
             return costs;
+        }
+
+        /** Whether the tables about to be written leave out the columns empty on every row (ADR-192). */
+        void compact(boolean on) {
+            this.compact = on;
         }
 
         /** Whether the section about to write may keep its cost and profit columns (ADR-191). */
@@ -393,11 +444,39 @@ class DataExportReport implements ReportDefinition {
                 Set<String> personalColumns,
                 Set<String> costColumns) {
             boolean byYear = rowCount > split;
-            Splitter s = new Splitter(key, title, columns, personalColumns, costColumns, byYear);
+            // Year and Month after the first date column, for pivots (ADR-192); none when the table has no date column.
+            int at = -1;
+            for (int i = 0; i < columns.size(); i++) {
+                if (columns.get(i).kind() == Kind.DATE) {
+                    at = i + 1;
+                    break;
+                }
+            }
+            int insert = at;
+            List<Column> wide = columns;
+            if (insert > 0) {
+                List<Column> c = new java.util.ArrayList<>(columns);
+                c.add(insert, new Column("year", "Year", Kind.COUNT));
+                c.add(insert + 1, new Column("month", "Month", Kind.COUNT));
+                wide = List.copyOf(c);
+            }
+            Splitter s = new Splitter(key, title, wide, personalColumns, costColumns, byYear);
             if (!byYear) {
                 s.open(null);
             }
-            return (date, cells) -> s.write(Objects.requireNonNull(date, "a dated row needs its date"), cells);
+            return (date, cells) -> {
+                Objects.requireNonNull(date, "a dated row needs its date");
+                if (insert <= 0) {
+                    s.write(date, cells);
+                    return;
+                }
+                Object[] row = new Object[cells.length + 2];
+                System.arraycopy(cells, 0, row, 0, insert);
+                row[insert] = date.getYear();
+                row[insert + 1] = date.getMonthValue();
+                System.arraycopy(cells, insert, row, insert + 2, cells.length - insert);
+                s.write(date, row);
+            };
         }
 
         private final class Splitter {
@@ -452,7 +531,9 @@ class DataExportReport implements ReportDefinition {
                 inPart = 0;
                 String keySuffix = (y == null ? "" : "_" + y) + (part > 1 ? "_" + part : "");
                 String titleSuffix = (y == null ? "" : " " + y) + (part > 1 ? " (" + part + ")" : "");
-                current = out.table(key + keySuffix, title + titleSuffix, columns);
+                current = compact
+                        ? out.compactTable(key + keySuffix, title + titleSuffix, columns)
+                        : out.table(key + keySuffix, title + titleSuffix, columns);
             }
 
             void write(LocalDate date, Object[] cells) {

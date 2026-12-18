@@ -69,6 +69,7 @@ final class XlsxWriter {
     private static final int S_LABEL = 16;
     private static final int S_WRAP = 17;
     private static final int S_WRAP_Q = 18;
+    private static final int S_TIME = 19;
 
     private XlsxWriter() {}
 
@@ -277,6 +278,17 @@ final class XlsxWriter {
                     .append("\">'")
                     .append(escape(names.get(i + 1).replace("'", "''")))
                     .append("'!$1:$1</definedName>");
+            // The filter's range, as a spreadsheet names it when someone switches a filter on.
+            String[] range = filterRange(tables.get(i)).split(":");
+            sb.append("<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"")
+                    .append(i + 1)
+                    .append("\" hidden=\"1\">'")
+                    .append(escape(names.get(i + 1).replace("'", "''")))
+                    .append("'!")
+                    .append(absolute(range[0]))
+                    .append(':')
+                    .append(absolute(range[1]))
+                    .append("</definedName>");
         }
         return sb.append("</definedNames></workbook>").toString();
     }
@@ -299,6 +311,15 @@ final class XlsxWriter {
                 .append(REL)
                 .append("/styles\" Target=\"styles.xml\"/>");
         return sb.append("</Relationships>").toString();
+    }
+
+    /** A cell reference made absolute: {@code B12} is {@code $B$12}. */
+    private static String absolute(String cell) {
+        int digit = 0;
+        while (digit < cell.length() && !Character.isDigit(cell.charAt(digit))) {
+            digit++;
+        }
+        return "$" + cell.substring(0, digit) + "$" + cell.substring(digit);
     }
 
     /** The sheet names: the Parameters sheet, then each table's title cleaned to what a sheet name may hold, made unique. */
@@ -349,8 +370,9 @@ final class XlsxWriter {
                 .append("<styleSheet xmlns=\"")
                 .append(MAIN)
                 .append("\">");
-        sb.append("<numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"0.0%\"/>")
-                .append("<numFmt numFmtId=\"165\" formatCode=\"yyyy\\-mm\\-dd\"/></numFmts>");
+        sb.append("<numFmts count=\"3\"><numFmt numFmtId=\"164\" formatCode=\"0.0%\"/>")
+                .append("<numFmt numFmtId=\"165\" formatCode=\"yyyy\\-mm\\-dd\"/>")
+                .append("<numFmt numFmtId=\"166\" formatCode=\"hh:mm\"/></numFmts>");
         sb.append("<fonts count=\"4\">")
                 .append("<font><sz val=\"10\"/><name val=\"Arial\"/></font>")
                 .append("<font><b/><sz val=\"10\"/><name val=\"Arial\"/></font>")
@@ -371,7 +393,7 @@ final class XlsxWriter {
                 .append("\"/></bottom><diagonal/></border></borders>");
         sb.append(
                 "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
-        sb.append("<cellXfs count=\"19\">");
+        sb.append("<cellXfs count=\"20\">");
         xf(sb, "0", 0, 0, 0, "", false); // 0 default
         xf(sb, "0", 2, 2, 0, "<alignment horizontal=\"left\" vertical=\"center\"/>", false); // 1 header
         xf(sb, "0", 2, 2, 0, "<alignment horizontal=\"right\" vertical=\"center\"/>", false); // 2 header, numbers
@@ -391,6 +413,7 @@ final class XlsxWriter {
         xf(sb, "0", 1, 0, 0, "<alignment vertical=\"top\"/>", false); // 16 label
         xf(sb, "0", 0, 0, 0, "<alignment vertical=\"top\" wrapText=\"1\"/>", false); // 17 wrapped text
         xf(sb, "0", 0, 0, 0, "<alignment vertical=\"top\" wrapText=\"1\"/>", true); // 18 wrapped text, quote prefix
+        xf(sb, "166", 0, 0, 0, "<alignment horizontal=\"right\"/>", false); // 19 time of day (ADR-192)
         sb.append("</cellXfs>");
         sb.append("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>");
         return sb.append("</styleSheet>").toString();
@@ -441,8 +464,16 @@ final class XlsxWriter {
     }
 
     private static void sheetEnd(Writer w, boolean landscape) throws IOException {
-        w.write(
-                "</sheetData><pageMargins left=\"0.5\" right=\"0.5\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>");
+        sheetEnd(w, landscape, null);
+    }
+
+    /** Ends a sheet; {@code filter} is the range of its table to give a filter button on each heading, or null. */
+    private static void sheetEnd(Writer w, boolean landscape, String filter) throws IOException {
+        w.write("</sheetData>");
+        if (filter != null) {
+            w.write("<autoFilter ref=\"" + filter + "\"/>");
+        }
+        w.write("<pageMargins left=\"0.5\" right=\"0.5\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>");
         w.write("<pageSetup paperSize=\"9\" orientation=\"" + (landscape ? "landscape" : "portrait")
                 + "\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
         w.write("<headerFooter><oddFooter>&amp;CPage &amp;P of &amp;N</oddFooter></headerFooter></worksheet>");
@@ -522,7 +553,16 @@ final class XlsxWriter {
                 throw new UncheckedIOException(e);
             }
         });
-        sheetEnd(w, columns.size() > 7);
+        sheetEnd(w, columns.size() > 7, filterRange(t));
+    }
+
+    /**
+     * The range a table's filter covers (ADR-192): the heading and every row but a total, so a sort or a filter in the
+     * spreadsheet never moves the total; every table sheet has one.
+     */
+    static String filterRange(TableMeta t) {
+        long last = 1 + t.rows() - (t.hasTotal() ? 1 : 0);
+        return "A1:" + ref(Math.max(0, t.columns().size() - 1)) + Math.max(1, last);
     }
 
     /** The heading of a column: money names its currency, a rate its unit is the cell format. */
@@ -535,6 +575,7 @@ final class XlsxWriter {
             case TEXT -> 30;
             case MONEY -> 20;
             case DATE -> 14;
+            case TIME -> 8;
             case BASIS_POINTS -> 12;
             case COUNT, QUANTITY -> 12;
         };
@@ -563,7 +604,17 @@ final class XlsxWriter {
                         at,
                         style(c.kind(), total, false),
                         ReportFormats.quantity(v).toPlainString());
+            case TIME -> number(at, style(c.kind(), total, false), dayFraction(String.valueOf(v)));
         };
+    }
+
+    /** A time of day as the fraction of a day a spreadsheet stores ({@code 12:00} is 0.5), exact to ten places. */
+    static String dayFraction(String hhmm) {
+        int seconds = java.time.LocalTime.parse(hhmm).toSecondOfDay();
+        return java.math.BigDecimal.valueOf(seconds)
+                .divide(java.math.BigDecimal.valueOf(86_400), 10, java.math.RoundingMode.HALF_EVEN)
+                .stripTrailingZeros()
+                .toPlainString();
     }
 
     private static String number(String at, int style, String value) {
@@ -573,7 +624,7 @@ final class XlsxWriter {
     private static int style(Kind kind, boolean total, boolean quoted) {
         int offset = switch (kind) {
             // A quantity is a number in the General format, which the text styles have: no style of its own is needed.
-            case TEXT, QUANTITY -> quoted ? 5 : 0;
+            case TEXT, QUANTITY, TIME -> quoted ? 5 : 0;
             case COUNT -> 1;
             case MONEY -> 2;
             case BASIS_POINTS -> 3;
@@ -584,6 +635,7 @@ final class XlsxWriter {
         }
         return switch (kind) {
             case TEXT, QUANTITY -> quoted ? S_TEXT_Q : S_TEXT;
+            case TIME -> S_TIME;
             case COUNT -> S_COUNT;
             case MONEY -> S_MONEY;
             case BASIS_POINTS -> S_RATE;
