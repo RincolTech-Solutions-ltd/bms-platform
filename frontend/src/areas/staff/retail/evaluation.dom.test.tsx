@@ -11,7 +11,7 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { EvaluationCards, EvaluationPage, ShopDetail } from './evaluation';
 
-// Business evaluation, summary first (issue #1248, ADR-193, FR-RET-131): a card per shop and one for the shops together, Made so
+// Business evaluation, summary first (issue #1248, ADR-198, FR-RET-131): a card per shop and one for the shops together, Made so
 // far before If you sell today's stock; Your shop for a person kept to one shop; the categories and items closed and read only
 // when a shop is opened; and every shop for an owner whatever branch the header shows. Every name and figure is made up.
 
@@ -171,7 +171,7 @@ describe('the page (issue #1248)', () => {
   });
 
   // A Supervisor may choose All branches for sales and stock yet read profit in some shops only; the server keeps the report to
-  // the profit scope, so the page must not call those shops All shops together (ADR-193 decision 2).
+  // the profit scope, so the page must not call those shops All shops together (ADR-198 decision 2).
   it('never says All to a person who may choose All branches but reads profit in some shops only', async () => {
     vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
     show(<EvaluationPage />, profitIn([SHOP_A, SHOP_B], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }, { id: SHOP_C, name: 'Test Shop C' }] }), SHOP_A);

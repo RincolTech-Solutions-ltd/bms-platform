@@ -1,4 +1,4 @@
-# ADR-193: Business evaluation opens with a one-screen summary per shop and together, the detail closed below
+# ADR-198: Business evaluation opens with a one-screen summary per shop and together, the detail closed below
 
 ## Status
 

@@ -1677,7 +1677,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `plan_limit_reached` the head office is renamed into the first shop (`branches.update`), still stocking and selling, and the
   form says the plan has one shop. The first shop becomes the branch in use and the page asked for opens. Tests:
   `name-your-shop.dom.test.tsx`, `name-your-shop-guard.dom.test.tsx`, `shop-names.test.ts`, `ShopFirstRenameIT`.
-- **Built (Business evaluation summary first, issue #1248 slice 1, #1254, ADR-193, FR-RET-131):** no migration, no permission.
+- **Built (Business evaluation summary first, issue #1248 slice 1, #1254, ADR-198, FR-RET-131):** no migration, no permission.
   `GET /retail/reports/business-evaluation` takes `detail` (default true; false leaves `categories` out and reads one item a
   category) and returns `today` on each branch and the total. The page (`retail/evaluation.tsx`) opens with one card per shop and
   one together (All shops together, or Your shop / Your shops together for a person whose `retail.profit.read` scope does not
@@ -2426,7 +2426,7 @@ Accepted (this list is the ADR index):
   `GET /api/v1/data-export` returns `last_weekly` and the card says "Last weekly copy: sent 14 Dec" or "not sent ...: <words>";
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
-- ADR-193 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
+- ADR-198 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
   slice #1254, FR-RET-131): a card per shop and one together, Made so far (period, today, a day over 30 days) before If you sell
   today's stock (at cost, at price, expected profit and % over cost); every shop for someone whose `retail.profit.read` covers every
   branch, whatever the header shows, Your shop or Your shops together for a person whose profit read is kept to some; `detail=false` for the cards and `today` on each
