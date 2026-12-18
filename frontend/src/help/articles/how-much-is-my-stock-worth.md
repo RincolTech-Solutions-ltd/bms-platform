@@ -12,7 +12,7 @@ Business evaluation shows, for each shop and for all shops together, the profit 
 1. Tap **Retail** at the bottom, then **What my stock is worth** under Reports.
 2. Each shop has a card. **Made so far** is the profit in the period at the top (this month at first), today's profit, and the profit a day over the last 30 days. Tap **Today**, **Week**, **Month** or **Custom** to change the period.
 3. **If you sell today's stock** is the stock at cost (what you paid), at price (what it sells for), and the profit you expect, with its % over cost.
-4. The last card is **All shops together**. If you work in one shop only, it is **Your shop**.
+4. The last card is **All shops together**. If you see profit in some shops only, it is **Your shops together**, or **Your shop** for one. A business with one shop has one card.
 5. To see the items behind a card, tap a shop under **By category and item**, then a category.
 6. To see the profit by year, month, week and day, gross and net, tap **See it by year, month and day** on a card.
 

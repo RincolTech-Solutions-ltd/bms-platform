@@ -443,7 +443,7 @@ export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>)
 }
 
 /**
- * Issue #1248 (ADR-193): the owner's question in his own words, first under Reports on the Retail page. It opens Business
+ * Issue #1248 (ADR-198): the owner's question in his own words, first under Reports on the Retail page. It opens Business
  * evaluation, whose cards answer it; offered with the screen itself (retail.profit.read).
  */
 export const STOCK_WORTH = {

@@ -2,13 +2,13 @@
 
 ## Status
 
-Accepted (parent issue #1248, slice issue #1255, FR-RET-133; the owner's asks of 18 Dec 2026). Builds on ADR-193 (the cards of
+Accepted (parent issue #1248, slice issue #1255, FR-RET-133; the owner's asks of 18 Dec 2026). Builds on ADR-198 (the cards of
 slice 1, #1254) and uses the drill pattern of ADR-159 and the cash summary and expenses reports (#1162, #1165). No migration and no
 permission added: one new read route under `retail.profit.read`.
 
 ## Context
 
-The cards of ADR-193 show one figure for the profit made so far: the gross profit of the chosen period. The owner asked to read
+The cards of ADR-198 show one figure for the profit made so far: the gross profit of the chosen period. The owner asked to read
 that profit the way he reads cash and expenses: All, then a year, a month, a week and a day, with a bar chart like Home's at each
 level, the best and the worst named, and no 366 day limit. He also asked what the profit really is once expenses are paid, and why
 the profit is higher than the cash, since many sales are on credit. The existing reports answer each of these in a different place

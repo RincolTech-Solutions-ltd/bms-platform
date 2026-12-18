@@ -11,12 +11,18 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { EvaluationCards, EvaluationPage, ShopDetail } from './evaluation';
 
-// Business evaluation, summary first (issue #1248, ADR-193, FR-RET-58): a card per shop and one for the shops together, Made so
+// Business evaluation, summary first (issue #1248, ADR-198, FR-RET-131): a card per shop and one for the shops together, Made so
 // far before If you sell today's stock; Your shop for a person kept to one shop; the categories and items closed and read only
 // when a shop is opened; and every shop for an owner whatever branch the header shows. Every name and figure is made up.
 
 const SHOP_A = '00000000-0000-4000-8000-0000000000a1';
 const SHOP_B = '00000000-0000-4000-8000-0000000000a2';
+const SHOP_C = '00000000-0000-4000-8000-0000000000a3';
+/** The owner's session with retail.profit.read kept to `shops`; the other permissions keep their scope. */
+const profitIn = (shops: string[], over: Partial<Me>): Me => {
+  const owner = mockMe('admin');
+  return { ...owner, ...over, permission_scopes: { ...owner.permission_scopes, 'retail.profit.read': { all_branches: false, branch_ids: shops } } };
+};
 const nameOf = (id: string | undefined) => (id === SHOP_A ? 'Test Shop A' : id === SHOP_B ? 'Test Shop B' : '');
 const stock = (cost: number, price: number) => ({ at_cost_minor: cost, at_price_minor: price, expected_profit_minor: price - cost, over_cost_bp: Math.round(((price - cost) * 10000) / cost) });
 const figures = (profit: number, today: number, daily: number, cost: number, price: number) => ({
@@ -97,6 +103,13 @@ describe('the summary cards of Business evaluation (issue #1248)', () => {
     expect(screen.queryByText('All shops together')).toBeNull();
   });
 
+  it('gives a business of one shop one card with the shop name, not the same card twice', () => {
+    show(<EvaluationCards data={oneShop} nameOf={nameOf} scoped={false} />);
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.querySelector('h2')?.textContent).toBe('Test Shop A');
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+
   it('closes the list of a person kept to several shops with Your shops together', () => {
     show(<EvaluationCards data={twoShops} nameOf={nameOf} scoped />);
     expect(cards().at(-1)?.querySelector('h2')?.textContent).toBe('Your shops together');
@@ -140,10 +153,23 @@ describe('the page (issue #1248)', () => {
     expect(screen.getByRole('button', { name: /Test Shop B/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('stops a Custom range over 366 days in the sheet, before it is read', async () => {
+    const read = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    show(<EvaluationPage />);
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('radio', { name: 'Custom' }));
+    const sheet = screen.getByRole('dialog', { name: 'Choose the days' });
+    fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2024-01-01' } });
+    fireEvent.change(within(sheet).getByLabelText('To'), { target: { value: '2025-06-30' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+    expect(within(sheet).getByText('Choose at most 366 days.')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a person kept to one shop Your shop', async () => {
     vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
     vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(oneShop);
-    show(<EvaluationPage />, { ...mockMe('admin'), all_branches: false, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }, SHOP_A);
+    show(<EvaluationPage />, profitIn([SHOP_A], { all_branches: false, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }), SHOP_A);
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(screen.getByRole('heading', { name: 'Your shop' })).toBeTruthy();
   });
@@ -165,5 +191,37 @@ describe('the page (issue #1248)', () => {
     fireEvent.click(within(cards()[2]!).getByRole('button', { name: 'See it by year, month and day' }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('shop') ?? '').toBe(''));
     expect(screen.getByRole('heading', { name: 'Made so far, All shops together' })).toBeTruthy();
+  });
+
+  // A Supervisor may choose All branches for sales and stock yet read profit in some shops only; the server keeps the report to
+  // the profit scope, so the page must not call those shops All shops together (ADR-198 decision 2).
+  it('never says All to a person who may choose All branches but reads profit in some shops only', async () => {
+    vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    show(<EvaluationPage />, profitIn([SHOP_A, SHOP_B], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }, { id: SHOP_C, name: 'Test Shop C' }] }), SHOP_A);
+    await waitFor(() => expect(cards()).toHaveLength(3));
+    expect(cards().at(-1)?.querySelector('h2')?.textContent).toBe('Your shops together');
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+
+  it('says Your shop to a person who may choose All branches but reads profit in one shop only', async () => {
+    vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(oneShop);
+    show(<EvaluationPage />, profitIn([SHOP_A], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }] }), SHOP_A);
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    expect(screen.getByRole('heading', { name: 'Your shop' })).toBeTruthy();
+    expect(screen.queryByText('All shops together')).toBeNull();
+  });
+
+  // Issues #1248 and #1255 together: the profit drill under the cards names what the cards name, so a profit reader kept to some
+  // shops never sees All there either, and the owner of a business of one shop sees that shop's name.
+  it('names the profit drill as the cards do: Your shops together for a scoped reader, the shop for a business of one shop', async () => {
+    vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue(noProfit);
+    const evaluation = vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(twoShops);
+    show(<EvaluationPage />, profitIn([SHOP_A, SHOP_B], { all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }, { id: SHOP_B, name: 'Test Shop B' }, { id: SHOP_C, name: 'Test Shop C' }] }), SHOP_A);
+    expect(await screen.findByRole('heading', { name: 'Made so far, Your shops together' })).toBeTruthy();
+    cleanup();
+    evaluation.mockResolvedValue(oneShop);
+    show(<EvaluationPage />, { ...mockMe('admin'), all_branches: true, branches: [{ id: SHOP_A, name: 'Test Shop A' }] }, SHOP_A);
+    expect(await screen.findByRole('heading', { name: 'Made so far, Test Shop A' })).toBeTruthy();
+    expect(screen.queryByText('All shops together')).toBeNull();
   });
 });

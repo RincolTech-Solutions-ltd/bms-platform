@@ -282,10 +282,11 @@ export const evaluationPage: Tour = {
   page: '/staff/retail/evaluation',
   steps: [
     rangeStep('evaluation-range', 'It sets the period for the profit made so far.'),
-    retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'A card for each shop and one for all shops together. Each shows the profit made so far, then what your stock is worth at cost and at price. This is an estimate, not a promise.' }),
-    retail({ id: 'drill', target: 'evaluation-drill', title: 'Profit by year, month and day', body: 'Tap a bar or a row to go down from a year to a month, a week and a day. The statement under the chart shows what you made after costs.' }),
-    retail({ id: 'basis', target: 'evaluation-basis', title: 'Gross or net', body: 'Gross is sales less what the goods cost you. Net also takes off own use and damage, bad debts and expenses.' }),
-    retail({ id: 'top', target: 'evaluation-top', title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
+    retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'Each shop has a card, and the last card adds them up. First the profit made so far, then what your stock is worth. It is an estimate, not a promise.' }),
+    // Optional: a business with no stock and no sales draws neither the profit drill nor the detail (issues #1248, #1255).
+    retail({ id: 'drill', target: 'evaluation-drill', optional: true, title: 'Profit by year, month and day', body: 'Tap a bar or a row to go down from a year to a month, a week and a day. The statement under the chart shows what you made after costs.' }),
+    retail({ id: 'basis', target: 'evaluation-basis', optional: true, title: 'Gross or net', body: 'Gross is sales less what the goods cost you. Net also takes off own use and damage, bad debts and expenses.' }),
+    retail({ id: 'top', target: 'evaluation-top', optional: true, title: 'Categories and items', body: 'Open a shop under the cards to see its categories, then a category to see its items. Choose how many items to list.' }),
   ],
 };
 

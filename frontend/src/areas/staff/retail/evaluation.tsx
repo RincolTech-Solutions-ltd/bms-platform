@@ -5,21 +5,23 @@ import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { PeriodPicker, presetRange, showRange } from '../../../app/ui/PeriodPicker';
-import { Choice, Empty, ToItems, ToStock, percentOrNone } from './analytics-ui';
+import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
 import { ProfitDrill, isBasis, type Basis } from './profit-drill';
+import { profitInEveryShop } from './permissions';
 
-// Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-193). The top is one card per shop and one for the
+// Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
 // sell today's stock (at cost, at price, and the profit expected with its % over cost), like the owner's old one-screen Stock
 // valuation. The cards come from one light read (detail=false). The categories and items sit below them, closed: a shop's detail is
 // read only when it is opened, and each category opens on its own, so the first screen is short and fast on a phone. Someone who
-// may see every branch always sees every shop and All shops together, whatever branch the header shows; a person kept to their
-// branches sees only theirs, and the together card says Your shop, so it never reads as the whole business. retail.profit.read.
+// reads profit in every shop always sees every shop and All shops together, whatever branch the header shows; a person whose
+// retail.profit.read is kept to some branches sees only theirs, and the together card says Your shop, so it never reads as the
+// whole business. A business of one shop gets one card.
 // Issue #1255 (ADR-194): under the cards, the profit drill (profit-drill.tsx), by year, month, week and day, gross or net, with
 // its statement; each card's See it by year, month and day opens it on that card's shop (`?shop=`), the together card on all.
 
@@ -72,14 +74,17 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
 
 /**
  * The cards (issue #1248): every shop, then the shops together. A person kept to one shop gets one card, Your shop, with the
- * shop's name under it; kept to several, Your shops together closes the list.
+ * shop's name under it; kept to several, Your shops together closes the list. A business of one shop gets that shop's card alone.
  */
 export function EvaluationCards({ data, nameOf, scoped, onDrill }: { data: Evaluation; nameOf: (id: string | undefined) => string; scoped: boolean; /** Opens the profit drill on a shop, or on all of them with ''. */ onDrill?: (shop: string) => void }) {
   const branches = data.branches ?? [];
   const period = showRange(data.from ?? '', data.to ?? '');
   if (branches.length === 0) return <Empty>No stock and no sales to evaluate.</Empty>;
-  if (scoped && branches.length === 1) {
-    return <div className="ev-cards"><PlaceCard title="Your shop" sub={nameOf(branches[0]?.branch_id)} figures={data.total ?? {}} period={period} onDrill={onDrill && (() => onDrill(''))} /></div>;
+  if (branches.length === 1) {
+    // The card is that shop's, so it shows the shop's own figures.
+    const shop = branches[0] ?? {};
+    const title = scoped ? 'Your shop' : <ToStock branch={shop.branch_id}>{nameOf(shop.branch_id)}</ToStock>;
+    return <div className="ev-cards"><PlaceCard title={title} sub={scoped ? nameOf(shop.branch_id) : undefined} figures={shop} period={period} onDrill={onDrill && (() => onDrill(''))} /></div>;
   }
   return (
     <div className="ev-cards">
@@ -191,8 +196,9 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
 export function EvaluationPage() {
   const { me } = useStaff();
   const nameOf = useBranchName();
-  // A person who may choose All branches sees every shop whatever the header shows; the server keeps anyone else to theirs.
-  const scoped = !me.all_branches;
+  // The server keeps the report to the retail.profit.read scope, not the header's All branches, so only profit read in every
+  // shop earns the word All (ADR-198 decision 2).
+  const scoped = !profitInEveryShop(me);
   const [range, setRange] = useState(() => presetRange('month', businessToday()));
   const [top, setTop] = useState(10);
   const summary = useQuery({
@@ -203,7 +209,8 @@ export function EvaluationPage() {
   // The profit drill's shop and Gross | Net, in the address (ADR-159): Back undoes each, a reload keeps them.
   const [shop, setShop] = useAddressText<string>('shop', '');
   const [basis, setBasis] = useAddressText<Basis>('profit', 'net', isBasis);
-  const together = scoped ? (branches.length === 1 ? 'Your shop' : 'Your shops together') : 'All shops together';
+  // One card is the whole of what the person reads: Your shop, or the one shop's own name for a business of one shop.
+  const together = branches.length === 1 ? (scoped ? 'Your shop' : nameOf(branches[0]?.branch_id)) : scoped ? 'Your shops together' : 'All shops together';
   const drillShop = shop !== '' && branches.some((b) => b.branch_id === shop) ? shop : undefined;
   const openDrill = (next: string) => {
     setShop(next);
@@ -211,7 +218,7 @@ export function EvaluationPage() {
   };
   return (
     <Gate screen="evaluation" title="Business evaluation" wide>
-      <PeriodPicker from={range.from} to={range.to} tour="evaluation-range" onChange={setRange} />
+      <PeriodPicker from={range.from} to={range.to} maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
         {summary.isPending && <SkeletonList label="Loading business evaluation" />}
         <Problem error={summary.error} />

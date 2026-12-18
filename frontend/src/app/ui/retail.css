@@ -2696,7 +2696,7 @@ main:has(.add-fab) {
   margin: 0 auto var(--space-3);
 }
 
-/* Business evaluation, summary first (issue #1248, ADR-193): a card per shop and one for the shops together, each with Made so
+/* Business evaluation, summary first (issue #1248, ADR-198): a card per shop and one for the shops together, each with Made so
    far (the profit at the display size, as on the key figure) over If you sell today's stock (three figures). Tinted surface, a
    1px border, no stripe; two weights (regular and semibold); every amount in tabular figures. */
 .ev-cards {
