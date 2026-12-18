@@ -8122,7 +8122,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149) */
+        /** Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248) */
         get: operations["getRetailBusinessEvaluation"];
         put?: never;
         post?: never;
@@ -18331,6 +18331,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         RetailEvaluationCategory: {
             category?: string;
@@ -18411,6 +18412,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         /** @description Sales cancelled and goods taken back that day, newest first */
         RetailEveningCancel: {
@@ -40228,6 +40230,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 top?: number;
+                detail?: boolean;
             };
             header?: never;
             path?: never;

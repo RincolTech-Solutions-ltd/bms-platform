@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
@@ -31,8 +32,8 @@ public interface DataExportSheets {
     /** The business date of a moment, or null. */
     LocalDate date(Timestamp at);
 
-    /** The time of day of a moment, {@code HH:mm} in the business's time zone, or null. */
-    String time(Timestamp at);
+    /** The time of day of a moment in the business's time zone, to the minute, for a {@code TIME} column; or null. */
+    LocalTime time(Timestamp at);
 
     /**
      * True when this copy carries the cost and profit columns of the section writing now (ADR-191). A section need not ask:
@@ -63,8 +64,10 @@ public interface DataExportSheets {
     Rows table(String key, String title, List<Column> columns, Set<String> personal, Set<String> costs);
 
     /**
-     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size, each year
-     * gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
+     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size (the run's
+     * row cap by default), each year gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
+     * Year and Month columns, from each row's date, are added after its first date column so a pivot needs no formula
+     * (ADR-192).
      *
      * @param rowCount how many rows will be written, counted in the same snapshot
      */

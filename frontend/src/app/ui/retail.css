@@ -2716,3 +2716,136 @@ main:has(.add-fab) {
   max-width: 240px;
   margin: 0 auto var(--space-3);
 }
+
+/* Business evaluation, summary first (issue #1248, ADR-198): a card per shop and one for the shops together, each with Made so
+   far (the profit at the display size, as on the key figure) over If you sell today's stock (three figures). Tinted surface, a
+   1px border, no stripe; two weights (regular and semibold); every amount in tabular figures. */
+.ev-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin: var(--space-4) 0 var(--space-5);
+}
+
+.ev-card {
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.ev-card-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.ev-block {
+  margin-top: var(--space-4);
+}
+
+.ev-block + .ev-block {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.ev-block-title {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ev-period {
+  margin: 0;
+}
+
+.ev-hero {
+  margin: var(--space-1) 0 0;
+  text-align: left;
+  font-size: var(--text-display);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ev-rows,
+.ev-figures {
+  margin: var(--space-2) 0 0;
+}
+
+.ev-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-1) 0;
+}
+
+.ev-row dd,
+.ev-figure dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ev-figures {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+
+/* On a phone each stock figure is one row, the label left and the amount right, so a card fits about one screen. */
+.ev-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.ev-figure dd.num {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ev-figure dd.hint {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.ev-detail,
+.ev-detail-sub {
+  margin-top: var(--space-2);
+}
+
+.ev-detail-sub {
+  margin-left: var(--space-3);
+}
+
+@media (min-width: 720px) {
+  .ev-cards {
+    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+  }
+
+  .ev-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .ev-figure {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .ev-figure dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .ev-figure dd.num,
+  .ev-figure dd.hint {
+    text-align: left;
+  }
+}
