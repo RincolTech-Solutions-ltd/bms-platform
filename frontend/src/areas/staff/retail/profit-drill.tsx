@@ -33,7 +33,7 @@ const CHAIN: Level[] = ['year', 'month', 'week', 'day'];
 export const profitWords = (minor: number) => `${money(minor)}${minor < 0 ? ' (loss)' : ''}`;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const iso = (d: Date) => d.toISOString().slice(0, 10);
+const iso = (d: Date) => d.toISOString().slice(0, 10); // business-day-ok: calendar sum on a UTC midnight built from a business day, never an instant
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
 const monthEnd = (day: string) => iso(new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)));
 /** The Sunday that ends the ISO week of a day. */
