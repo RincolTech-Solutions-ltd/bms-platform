@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { retailLeakage, type LeakageFinding, type LeakageLine } from '../../../api/retail-leakage';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { Section } from './analytics-ui';
 import { holds } from './permissions';
@@ -35,7 +36,7 @@ export function Row({ text, link, label }: { text: string | undefined; link: str
 
 export function LeakageView({ findings, lines, ai }: { findings: LeakageFinding[]; lines: LeakageLine[]; ai: boolean }) {
   if (findings.length === 0) {
-    return <p className="empty-state">Nothing unusual this month.</p>;
+    return <p className="empty-state">Nothing unusual in the last 4 weeks.</p>;
   }
   return (
     <>
@@ -47,7 +48,7 @@ export function LeakageView({ findings, lines, ai }: { findings: LeakageFinding[
       <h3>Everything found</h3>
       <ul className="why-causes" aria-label="Everything found">
         {findings.map((f, i) => (
-          <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount. See the records`} />
+          <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
         ))}
       </ul>
     </>
@@ -77,8 +78,8 @@ export function LeakageCard({ branchId }: { branchId?: string }) {
   const lines = ai ? (said.data?.lines ?? []) : (report.data?.write_up?.lines ?? []);
   return (
     <div data-tour="evaluation-leakage">
-      <Section title="Where money is leaking" hint="From your own records: the last 4 weeks set against the 8 weeks before. Only you and the people who see profit see this.">
-        {report.isPending && <p className="loading">Loading</p>}
+      <Section title="Where money is leaking" hint="From your own records: the last 4 weeks set against the 8 weeks before.">
+        {report.isPending && <SkeletonList label="Loading where money is leaking" />}
         <Problem error={report.error} />
         {report.data && <LeakageView findings={findings} lines={lines} ai={ai} />}
       </Section>

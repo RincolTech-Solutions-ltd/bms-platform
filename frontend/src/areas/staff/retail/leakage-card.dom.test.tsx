@@ -8,7 +8,7 @@ import { StaffContext } from '../context';
 import { LeakageCard } from './leakage-card';
 
 // Issue #1152 (ADR-195, FR-RET-134): the Where money is leaking card shows the server's findings, each one tap to its records; the top
-// three in the AI assistant's words when it wrote them, else the rules' own; and "Nothing unusual this month" with none.
+// three in the AI assistant's words when it wrote them, else the rules' own; and "Nothing unusual in the last 4 weeks" with none.
 // Every name and figure is fabricated.
 
 vi.mock('@tanstack/react-router', async (original) => {
@@ -75,7 +75,7 @@ describe('the Where money is leaking card (issue #1152)', () => {
     vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([]));
     const asked = vi.spyOn(retailLeakage, 'writeUp');
     draw();
-    expect(await screen.findByText('Nothing unusual this month.')).toBeTruthy();
+    expect(await screen.findByText('Nothing unusual in the last 4 weeks.')).toBeTruthy();
     expect(asked).not.toHaveBeenCalled();
   });
 
@@ -87,8 +87,19 @@ describe('the Where money is leaking card (issue #1152)', () => {
     const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(links).toContain('/staff/retail/controls');
     expect(links).toContain('/staff/retail/expenses-report');
-    expect(screen.getByText('Large amount. See the records')).toBeTruthy();
+    expect(screen.getByText('Large amount, see the records')).toBeTruthy();
     expect(screen.queryByText(/Written by the AI assistant/)).toBeNull();
+  });
+
+  it('keeps its help text to one sentence (design-guard item 15)', async () => {
+    vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([discounts]));
+    vi.spyOn(retailLeakage, 'writeUp').mockResolvedValue({ source: 'rules', status: 'off', lines: [] } as LeakageWriteUp);
+    draw();
+    const hint = await screen.findByText(/^From your own records/);
+    const text = hint.textContent ?? '';
+    expect(text).toBe('From your own records: the last 4 weeks set against the 8 weeks before.');
+    expect(text.match(/[.!?](\s|$)/g)?.length).toBe(1);
+    expect(screen.queryByText(/amount\. See the records/)).toBeNull();
   });
 
   it('shows the AI assistant lines on top when it wrote them, with the same links', async () => {

@@ -34,14 +34,10 @@ class OutboxTemplates {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([a-z_]+)}");
 
-    // Email templates (issue #396, ADR-054): the text is the plain-text part, and EmailLayout builds
-    // the
-    // HTML part from the same text and values. A prose paragraph is one line (a trailing backslash
-    // joins
-    // source lines), so both parts wrap it to the screen; a kept line break is meant. A paragraph
-    // that is
-    // only the main link becomes the button named by the third value; the fourth says why the reader
-    // got
+    // Email templates (issue #396, ADR-054): the text is the plain-text part, and EmailLayout builds the
+    // HTML part from the same text and values. A prose paragraph is one line (a trailing backslash joins
+    // source lines), so both parts wrap it to the screen; a kept line break is meant. A paragraph that is
+    // only the main link becomes the button named by the third value; the fourth says why the reader got
     // the email. Signed "Rincol Tech".
     private static final Map<String, Template> EMAIL_CORE = Map.of(
             // Sent to an address nobody has confirmed yet: it carries no text the applicant typed,
@@ -101,8 +97,7 @@ class OutboxTemplates {
                     """,
                     "See my application",
                     "You got this email because you applied to use BMS."),
-            // Two-step sign-in is optional by default (issue #348, V67, #93): this activation only says
-            // the
+            // Two-step sign-in is optional by default (issue #348, V67, #93): this activation only says the
             // administrator can turn it on; the variant below asks for it when the business requires it.
             "onboarding.activation",
             new Template(
@@ -162,10 +157,8 @@ class OutboxTemplates {
                     """,
                     "Open the operator portal",
                     "You got this email because you are a BMS platform operator."),
-            // A change to the business's own payment account (issue #233, ADR-035 amendment): tells the
-            // other
-            // administrators that where repayments are paid was touched. Carries no key, secret or
-            // account detail.
+            // A change to the business's own payment account (issue #233, ADR-035 amendment): tells the other
+            // administrators that where repayments are paid was touched. Carries no key, secret or account detail.
             "payments.account_changed",
             new Template(
                     "The payment account of {business_name} was changed",
@@ -182,8 +175,7 @@ class OutboxTemplates {
                     """,
                     null,
                     "You got this email because you are an administrator of {business_name} on BMS."),
-            // A staff user who forgot the password asks for a link on the sign-in page (FR-IAM-15,
-            // ADR-042). Plain, no
+            // A staff user who forgot the password asks for a link on the sign-in page (FR-IAM-15, ADR-042). Plain, no
             // name, no figure; the link is the only secret and lapses with the row.
             "identity.password_reset",
             new Template(
@@ -202,10 +194,8 @@ class OutboxTemplates {
                     Rincol Tech
                     """,
                     "Choose a new password",
-                    "You got this email because a password reset was asked for your BMS sign-in at"
-                            + " {tenant_name}."),
-            // Sent to the user when an administrator or the platform operator issues a reset link for
-            // them. No link: it
+                    "You got this email because a password reset was asked for your BMS sign-in at {tenant_name}."),
+            // Sent to the user when an administrator or the platform operator issues a reset link for them. No link: it
             // is handed over, and nothing has changed until it is used.
             "identity.password_reset_issued",
             new Template(
@@ -226,8 +216,7 @@ class OutboxTemplates {
 
     // Kept in their own maps: Map.of takes ten pairs at most and the core map is full.
     private static final Map<String, Template> EMAIL_MORE = Map.of(
-            // Sent after a reset is used, to the address on file, so the owner of the mailbox hears of
-            // it. No link.
+            // Sent after a reset is used, to the address on file, so the owner of the mailbox hears of it. No link.
             "identity.password_changed",
             new Template(
                     "Your BMS password was changed",
@@ -261,10 +250,8 @@ class OutboxTemplates {
                     """,
                     null,
                     "You got this email because you have a BMS sign-in at {tenant_name}."),
-            // Sent to the old address when someone's sign-in email changes (issue #883). It names no
-            // address.
-            // JUSTIFICATION-A3: two message texts are data in the existing template map, no new
-            // mechanism.
+            // Sent to the old address when someone's sign-in email changes (issue #883). It names no address.
+            // JUSTIFICATION-A3: two message texts are data in the existing template map, no new mechanism.
             "identity.email_changed_old",
             new Template(
                     "Your BMS sign-in email was changed",
@@ -297,8 +284,7 @@ class OutboxTemplates {
                     """,
                     null,
                     "You got this email because this address was given as a BMS sign-in at {tenant_name}."),
-            // The insights digest (ADR-030): the text is built by lending.insights as plain text from the
-            // tenant's own
+            // The insights digest (ADR-030): the text is built by lending.insights as plain text from the tenant's own
             // figures, ready for a WhatsApp relay later.
             "insights.daily_digest",
             new Template(
@@ -309,8 +295,7 @@ class OutboxTemplates {
 
     // Retail (issue #340, ADR-043).
     private static final Map<String, Template> EMAIL_RETAIL = Map.of(
-            // A debt of a credit sale was written off without a second administrator (issue #340,
-            // ADR-043): the
+            // A debt of a credit sale was written off without a second administrator (issue #340, ADR-043): the
             // administrators who count are told. No figure, no customer name.
             "retail.write_off_alone",
             new Template(
@@ -328,10 +313,8 @@ class OutboxTemplates {
                     """,
                     null,
                     "You got this email because you are an administrator of {business_name} on BMS."),
-            // The WhatsApp numbers of the evening report were changed (issue #1144, ADR-170): every
-            // administrator is
-            // told who and when, never the numbers, since a number added by a stolen session receives
-            // every shop's day.
+            // The WhatsApp numbers of the evening report were changed (issue #1144, ADR-170): every administrator is
+            // told who and when, never the numbers, since a number added by a stolen session receives every shop's day.
             "retail.evening_numbers_changed",
             new Template(
                     "The evening report numbers were changed at {business_name}",
@@ -349,8 +332,7 @@ class OutboxTemplates {
                     null,
                     "You got this email because you are an administrator of {business_name} on BMS."));
 
-    // Sent to the administrators when two-step sign-in is turned off or narrowed (issue #348,
-    // ADR-046): what changed,
+    // Sent to the administrators when two-step sign-in is turned off or narrowed (issue #348, ADR-046): what changed,
     // who, when.
     private static final Map<String, Template> EMAIL_POLICY = Map.of(
             "identity.two_step_policy_weakened",
@@ -371,13 +353,10 @@ class OutboxTemplates {
 
     // Find your sign-in page (issue #383). Kept in its own map for the same reason as the retail one.
     private static final Map<String, Template> EMAIL_FIND_SIGN_IN = Map.of(
-            // Staff who could not find their business's sign-in page ask for it on the platform home page
-            // (issue #383).
-            // Sent only to the address typed, and only when it is an active staff user's; the links are
-            // the
+            // Staff who could not find their business's sign-in page ask for it on the platform home page (issue #383).
+            // Sent only to the address typed, and only when it is an active staff user's; the links are the
             // businesses' public sign-in addresses, which carry no secret.
-            // No button: there can be several pages, each its own link; only our own hosts become links
-            // (ADR-054).
+            // No button: there can be several pages, each its own link; only our own hosts become links (ADR-054).
             "identity.find_sign_in",
             new Template(
                     "Your BMS sign-in page",
@@ -398,10 +377,8 @@ class OutboxTemplates {
                     null,
                     "You got this email because someone asked for the BMS sign-in page of this address."));
 
-    // In-app feedback (issue #447, ADR-065): one email per active platform operator for each item a
-    // business sends. The
-    // message is the sender's own words, shown as text (every value is escaped in the HTML part); the
-    // link is the
+    // In-app feedback (issue #447, ADR-065): one email per active platform operator for each item a business sends. The
+    // message is the sender's own words, shown as text (every value is escaped in the HTML part); the link is the
     // operator's Feedback page on the platform host.
     private static final Map<String, Template> EMAIL_FEEDBACK = Map.of(
             "feedback.new",
@@ -419,12 +396,9 @@ class OutboxTemplates {
                     "Open the Feedback page",
                     "You got this email because you are a BMS platform operator."));
 
-    // The weekly copy of the business's data (issue #334, ADR-074): to the Owner, with the workbook
-    // attached, or with a
-    // link to Business set-up when the file is too large to attach. The attached copy leaves out
-    // contact details and ID
-    // numbers (decision 6), and the email says so; the full copy is made and downloaded by the
-    // signed-in Owner from the
+    // The weekly copy of the business's data (issue #334, ADR-074): to the Owner, with the workbook attached, or with a
+    // link to Business set-up when the file is too large to attach. The attached copy leaves out contact details and ID
+    // numbers (decision 6), and the email says so; the full copy is made and downloaded by the signed-in Owner from the
     // business's own sign-in page, never through a link that works without signing in.
     private static final Map<String, Template> EMAIL_DATA_EXPORT = Map.of(
             "core.data_export_weekly",
@@ -486,11 +460,9 @@ class OutboxTemplates {
                     "Open Business set-up",
                     "You got this email because you are the Owner of {business_name} on BMS."));
 
-    // The Owner's own plan (issue #472, ADR-073): the Owner is told the operator's decision on a
-    // module they asked for,
+    // The Owner's own plan (issue #472, ADR-073): the Owner is told the operator's decision on a module they asked for,
     // and
-    // every active platform operator is told of a request, a module stopped, a cancellation or an
-    // undo. No price or
+    // every active platform operator is told of a request, a module stopped, a cancellation or an undo. No price or
     // figure.
     private static final Map<String, Template> EMAIL_PLAN = Map.of(
             "platform.plan_request_decided",
@@ -522,8 +494,7 @@ class OutboxTemplates {
                     "Open the operator portal",
                     "You got this email because you are a BMS platform operator."));
 
-    // Closing the business (issue #571, ADR-090): the Owner is told the request was made, with the
-    // day the platform
+    // Closing the business (issue #571, ADR-090): the Owner is told the request was made, with the day the platform
     // operator may
     // remove the business, and told again when the request is cancelled.
     private static final Map<String, Template> EMAIL_CLOSURE = Map.of(
@@ -567,14 +538,11 @@ class OutboxTemplates {
                     "Open Business set-up",
                     "You got this email because you are the owner of {business_name} on BMS."));
 
-    // Subscription billing (issue #480, ADR-075): the reminders to the Owner of a business before the
-    // last day paid for
+    // Subscription billing (issue #480, ADR-075): the reminders to the Owner of a business before the last day paid for
     // or
-    // the last day of the free month, and the receipt of a payment the operator recorded (the PDF is
-    // attached when the
+    // the last day of the free month, and the receipt of a payment the operator recorded (the PDF is attached when the
     // email
-    // is sent, EmailAttachments). Plain words; the amount is the plan's price from the price book;
-    // how to pay is the
+    // is sent, EmailAttachments). Plain words; the amount is the plan's price from the price book; how to pay is the
     // operator's own text.
     private static final Map<String, Template> EMAIL_BILLING = Map.of(
             "billing.due_in_7",
@@ -715,10 +683,8 @@ class OutboxTemplates {
                     "Open Plan and billing",
                     "You got this email because you receive the bills of {business_name} on BMS."));
 
-    // Issue #229, ADR-038 decision 7: the requester of a report pack is told when it is ready. The
-    // email names the
-    // pack and its date only; the files are fetched after signing in, never attached, because they
-    // hold members' names
+    // Issue #229, ADR-038 decision 7: the requester of a report pack is told when it is ready. The email names the
+    // pack and its date only; the files are fetched after signing in, never attached, because they hold members' names
     // and balances.
     private static final Map<String, Template> EMAIL_REPORTS = Map.of(
             "core.report_pack_ready",
@@ -739,10 +705,8 @@ class OutboxTemplates {
                     "Open Reports",
                     "You got this email because you asked for this report pack on BMS."));
 
-    // Issue #139, Lead ruling on #886 (M4): the copy of a business's data given for import is deleted
-    // on its deadline
-    // even when the week's warning never went; the Owner hears of it in the purge's own transaction.
-    // No value of a row.
+    // Issue #139, Lead ruling on #886 (M4): the copy of a business's data given for import is deleted on its deadline
+    // even when the week's warning never went; the Owner hears of it in the purge's own transaction. No value of a row.
     private static final Map<String, Template> EMAIL_IMPORTS = Map.of(
             "imports.purged_without_warning",
             new Template(
@@ -781,51 +745,46 @@ class OutboxTemplates {
         return Map.copyOf(all);
     }
 
-    // Web Push (ADR-050): the title is the template's subject and the body its text. A notification
-    // is shown on a lock
+    // Web Push (ADR-050): the title is the template's subject and the body its text. A notification is shown on a lock
     // screen, so
-    // no text names a person or carries a phone number, an identity number or an amount: it says what
-    // happened and
+    // no text names a person or carries a phone number, an identity number or an amount: it says what happened and
     // where to
-    // look. {path} is not a placeholder here: the channel reads it from the row's parameters as the
-    // page a tap opens.
+    // look. {path} is not a placeholder here: the channel reads it from the row's parameters as the page a tap opens.
     private static final Map<String, Template> PUSH = Map.ofEntries(
             Map.entry(
                     "retail.sale_voided",
                     new Template(
                             "A sale was voided", "A sale at {branch_name} was voided. Open it to see the reason.")),
-            // ADR-067: a sale made offline was recorded with something that changed meanwhile. No item,
-            // no amount.
+            // ADR-067: a sale made offline was recorded with something that changed meanwhile. No item, no amount.
             Map.entry(
                     "retail.sale_clash",
                     new Template(
                             "An offline sale needs a look",
-                            "A sale made offline at {branch_name} was recorded with a stock or price clash. Open"
-                                    + " it to resolve it.")),
+                            "A sale made offline at {branch_name} was recorded with a stock or price clash. Open it to"
+                                    + " resolve it.")),
             Map.entry(
                     "retail.write_off_alone",
                     new Template(
                             "A debt was written off",
-                            "One administrator wrote off a debt at {business_name} without a second approval."
-                                    + " Check the sale.")),
+                            "One administrator wrote off a debt at {business_name} without a second approval. Check the"
+                                    + " sale.")),
             Map.entry(
                     "core.approval_policy_weakened",
                     new Template(
                             "An approval rule was loosened",
-                            "Fewer of these now need a second person: {action_label}. If you did not expect"
-                                    + " this, check Approval rules in Business set-up.")),
+                            "Fewer of these now need a second person: {action_label}. If you did not expect this, check"
+                                    + " Approval rules in Business set-up.")),
             Map.entry(
                     "core.signin_policy_weakened",
                     new Template(
                             "Two-step sign-in is no longer required",
-                            "Two-step sign-in is no longer required of every user. If you did not expect this,"
-                                    + " check Business set-up.")),
+                            "Two-step sign-in is no longer required of every user. If you did not expect this, check"
+                                    + " Business set-up.")),
             Map.entry(
                     "retail.transfer_dispatched",
                     new Template(
                             "Stock is on its way to you",
-                            "Stock was sent from {from_branch_name} to {to_branch_name}. Receive it when it"
-                                    + " arrives.")),
+                            "Stock was sent from {from_branch_name} to {to_branch_name}. Receive it when it arrives.")),
             Map.entry(
                     "core.report_pack_ready",
                     new Template(
@@ -836,8 +795,7 @@ class OutboxTemplates {
                     new Template(
                             "An approval is waiting for you",
                             "{action_label} is waiting for your decision. Open Approvals to see it.")),
-            // Issue #412, ADR-057: the everyday notices. Same lock-screen rule: no customer's name or
-            // phone, no amount.
+            // Issue #412, ADR-057: the everyday notices. Same lock-screen rule: no customer's name or phone, no amount.
             Map.entry(
                     "retail.order_new",
                     new Template(
@@ -853,14 +811,13 @@ class OutboxTemplates {
                     new Template(
                             "Your order was delivered",
                             "An order you took at {branch_name} was delivered and is now a sale.")),
-            // A loan the nightly arrears run could not update two nights running (#270 review): a
-            // safeguard, no switch.
+            // A loan the nightly arrears run could not update two nights running (#270 review): a safeguard, no switch.
             Map.entry(
                     "lending.arrears_loan_failing",
                     new Template(
                             "A loan was not updated overnight",
-                            "Loan {loan_no} failed the nightly arrears run two nights in a row. Its arrears may"
-                                    + " be out of date: tell support.")),
+                            "Loan {loan_no} failed the nightly arrears run two nights in a row. Its arrears may be out"
+                                    + " of date: tell support.")),
             Map.entry(
                     "retail.low_stock",
                     new Template("Stock is running low", "{item_name} at {branch_name} is {reason}. Buy more soon.")),
@@ -876,30 +833,25 @@ class OutboxTemplates {
             Map.entry(
                     "retail.daily_summary",
                     new Template("Today's sales, {day}", "{shops}. Open the day's sales to see the totals.")),
-            // The summary of a day whose closing time passed while the server was down, sent the next
-            // morning.
+            // The summary of a day whose closing time passed while the server was down, sent the next morning.
             Map.entry(
                     "retail.daily_summary_late",
                     new Template("Yesterday's sales, {day}", "{shops}. Open the sales to see the totals.")),
-            // The owner's private weekly note of Where money is leaking (issue #1152, ADR-195): a count
-            // only, never a
-            // name or an amount on a lock screen; a tap opens Business evaluation, where the card shows
-            // the findings.
+            // The owner's private weekly note of Where money is leaking (issue #1152, ADR-195): a count only, never a
+            // name or an amount on a lock screen; a tap opens Business evaluation, where the card shows the findings.
             Map.entry(
                     "retail.leakage_weekly",
                     new Template(
                             "Where money is leaking",
                             "{count_words} to look at this week. Open Business evaluation to see the figures.")));
 
-    // WhatsApp (issue #1144, ADR-170): the caption the relay sends with a row's picture. The text is
-    // built by the
+    // WhatsApp (issue #1144, ADR-170): the caption the relay sends with a row's picture. The text is built by the
     // vertical
     // from the figures the picture shows, so the two always agree.
     private static final Map<String, Template> WHATSAPP = Map.of(
             "retail.evening_report",
             new Template(null, "{text}"),
-            // Where money is leaking (issue #1152, ADR-195): the weekly note, text only, to the evening
-            // report's
+            // Where money is leaking (issue #1152, ADR-195): the weekly note, text only, to the evening report's
             // numbers.
             "retail.leakage_weekly",
             new Template(null, "{text}"));
@@ -908,55 +860,50 @@ class OutboxTemplates {
             "onboarding.operator_alert",
             new Template(
                     null,
-                    "New BMS application {reference}: {business_name} ({modules}). Open the portal:" + " {portal_url}"),
+                    "New BMS application {reference}: {business_name} ({modules}). Open the portal: {portal_url}"),
             "onboarding.cap_reached",
             new Template(
                     null,
-                    "BMS sign-up cap reached for the hour starting {hour} UTC: {applications} new"
-                            + " applications and {emails} confirmation emails. New sign-ups are answered but"
-                            + " nothing is sent until the hour passes. Check the edge rule and the portal."),
+                    "BMS sign-up cap reached for the hour starting {hour} UTC: {applications} new applications and"
+                            + " {emails} confirmation emails. New sign-ups are answered but nothing is sent until the"
+                            + " hour passes. Check the edge rule and the portal."),
             "insights.daily_digest",
             new Template(null, "{text}"),
-            // Spec section 6.4 (issue #139): the scheduled purge of an import run is announced a week
-            // ahead. Ids and
+            // Spec section 6.4 (issue #139): the scheduled purge of an import run is announced a week ahead. Ids and
             // the business's slug only, never a value of a row.
             "imports.purge_warning",
             new Template(
                     null,
-                    "BMS import run {run} of {business} is purged on {day}: {reason}. To purge it at stage 9"
-                            + " with a witness and the pre-import dump confirmed, run purge-import before then"
+                    "BMS import run {run} of {business} is purged on {day}: {reason}. To purge it at stage 9 with a"
+                            + " witness and the pre-import dump confirmed, run purge-import before then"
                             + " (customer-data-cutover runbook, 6.2)."),
-            // Lead ruling on #886 (M4): the deadline wins over a warning that never went; the operators
-            // hear of it.
+            // Lead ruling on #886 (M4): the deadline wins over a warning that never went; the operators hear of it.
             "imports.purged_without_warning",
             new Template(
                     null,
-                    "BMS import run {run} of {business} was purged on {day}, {reason}, without its warning"
-                            + " (the job or the outbox was down). Its certificate of deletion is on the run; the"
-                            + " dump on the host still needs deleting and confirming with purge-import."),
-            // Issue #896: a background import commit or resume stopped by itself; the run stays
-            // committing and
-            // resumable. Ids, the slug, a day, a time and a fixed sentence for the code only, never a
-            // message.
+                    "BMS import run {run} of {business} was purged on {day}, {reason}, without its warning (the job or"
+                            + " the outbox was down). Its certificate of deletion is on the run; the dump on the host"
+                            + " still needs deleting and confirming with purge-import."),
+            // Issue #896: a background import commit or resume stopped by itself; the run stays committing and
+            // resumable. Ids, the slug, a day, a time and a fixed sentence for the code only, never a message.
             "imports.commit_stopped",
             new Template(
                     null,
-                    "BMS import run {run} of {business} stopped by itself on {day} at {time}: {reason}. It"
-                            + " is still being brought in and nothing more is written; open it in the operator"
-                            + " portal and Resume it once the cause is fixed."),
+                    "BMS import run {run} of {business} stopped by itself on {day} at {time}: {reason}. It is still"
+                            + " being brought in and nothing more is written; open it in the operator portal and"
+                            + " Resume it once the cause is fixed."),
             // ADR-036 decision 13: the operator hears when SMS use reaches 80 percent of a daily cap or
             // a cap holds messages back. The scope is "platform" or a tenant id; no number, no text.
             "sms.provider_alert",
             new Template(
                     null,
-                    "BMS SMS provider problem on {day}: {reason}. Check the Africa's Talking key and credit."
-                            + " Messages are retried, then fail; receipts expire after an hour."),
+                    "BMS SMS provider problem on {day}: {reason}. Check the Africa's Talking key and credit. Messages"
+                            + " are retried, then fail; receipts expire after an hour."),
             "sms.cap_alert",
             new Template(
                     null,
-                    "BMS SMS cap on {day}: {scope} is at {state} of its daily limit of {cap}. Messages over"
-                            + " the cap are held, not dropped, until they expire. Check the usage and the"
-                            + " cap."));
+                    "BMS SMS cap on {day}: {scope} is at {state} of its daily limit of {cap}. Messages over the cap"
+                            + " are held, not dropped, until they expire. Check the usage and the cap."));
 
     /**
      * Member receipts (chapter 11 section 11.3.1, ADR-036 decision 14). Short enough for one SMS; no
@@ -966,54 +913,52 @@ class OutboxTemplates {
      * carry a balance; the channel drops the balance parameter again when the setting is off.
      */
     private static final Map<String, Template> SMS = Map.ofEntries(
-            // To the Owner's old phone when an Owner with no email changes their email or phone
-            // (ADR-062). No link.
+            // To the Owner's old phone when an Owner with no email changes their email or phone (ADR-062). No link.
             Map.entry(
                     "identity.contact_changed",
                     new Template(
                             null,
-                            "{tenant_name}: the phone or email of the BMS owner sign-in was changed. Not you?"
-                                    + " Call Rincol Tech support at once.")),
-            // Subscription reminders to the Owner of a business (issue #480, ADR-075), only when the
-            // platform's billing
+                            "{tenant_name}: the phone or email of the BMS owner sign-in was changed. Not you? Call"
+                                    + " Rincol Tech support at once.")),
+            // Subscription reminders to the Owner of a business (issue #480, ADR-075), only when the platform's billing
             // SMS is
             // switched on: no amount and no link, the email carries them.
             Map.entry(
                     "billing.due_in_7",
                     new Template(
                             null,
-                            "{tenant_name}: your BMS subscription is paid until {due_date}. Pay before then to"
-                                    + " keep using BMS. Rincol Tech")),
+                            "{tenant_name}: your BMS subscription is paid until {due_date}. Pay before then to keep"
+                                    + " using BMS. Rincol Tech")),
             Map.entry(
                     "billing.due_in_1",
                     new Template(
                             null,
-                            "{tenant_name}: your BMS subscription is paid until tomorrow, {due_date}. Pay to"
-                                    + " keep using BMS. Rincol Tech")),
+                            "{tenant_name}: your BMS subscription is paid until tomorrow, {due_date}. Pay to keep using"
+                                    + " BMS. Rincol Tech")),
             Map.entry(
                     "billing.due_today",
                     new Template(
                             null,
-                            "{tenant_name}: your BMS subscription is paid until today, {due_date}. Pay today to"
-                                    + " keep using BMS. Rincol Tech")),
+                            "{tenant_name}: your BMS subscription is paid until today, {due_date}. Pay today to keep"
+                                    + " using BMS. Rincol Tech")),
             Map.entry(
                     "billing.trial_in_7",
                     new Template(
                             null,
-                            "{tenant_name}: your free month of BMS ends on {due_date}. Pay for your plan to keep"
-                                    + " using BMS. Rincol Tech")),
+                            "{tenant_name}: your free month of BMS ends on {due_date}. Pay for your plan to keep using"
+                                    + " BMS. Rincol Tech")),
             Map.entry(
                     "billing.trial_in_1",
                     new Template(
                             null,
-                            "{tenant_name}: your free month of BMS ends tomorrow, {due_date}. Pay for your plan"
-                                    + " to keep using BMS. Rincol Tech")),
+                            "{tenant_name}: your free month of BMS ends tomorrow, {due_date}. Pay for your plan to keep"
+                                    + " using BMS. Rincol Tech")),
             Map.entry(
                     "billing.trial_today",
                     new Template(
                             null,
-                            "{tenant_name}: your free month of BMS ends today, {due_date}. Pay for your plan to"
-                                    + " keep using BMS. Rincol Tech")),
+                            "{tenant_name}: your free month of BMS ends today, {due_date}. Pay for your plan to keep"
+                                    + " using BMS. Rincol Tech")),
             Map.entry(
                     "savings.deposit",
                     new Template(
@@ -1038,10 +983,8 @@ class OutboxTemplates {
                             null,
                             "{tenant_name}: Withdrawal of {currency} {amount} from account {account_no}. Voucher"
                                     + " {receipt_no}. Balance {currency} {balance}.")),
-            // The loan and investment events of FR-NTF-02 (issue #221). Same rules as the savings
-            // receipts: no name
-            // of the member, only the business, the loan or account number and the amounts; the repayment
-            // receipt
+            // The loan and investment events of FR-NTF-02 (issue #221). Same rules as the savings receipts: no name
+            // of the member, only the business, the loan or account number and the amounts; the repayment receipt
             // omits the balance unless the tenant asked for it. Dates are dd/MM/yyyy.
             Map.entry(
                     "loan.disbursed",
@@ -1062,12 +1005,9 @@ class OutboxTemplates {
                             "{tenant_name}: Received {currency} {amount} on {date} for loan {loan_no}. Receipt"
                                     + " {receipt_no}. Balance {currency} {balance}.")),
             Map.entry("loan.closed", new Template(null, "{tenant_name}: Loan {loan_no} is fully paid. Thank you.")),
-            // The payment link of issue #231 (spec 4.13), sent from the collection screen to the payer's
-            // number: the
-            // business, the amount, what it is for (a loan or savings account number) and the provider's
-            // hosted page.
-            // No name and no balance. Not a wording a tenant can change: the link is long, and the
-            // default is kept to
+            // The payment link of issue #231 (spec 4.13), sent from the collection screen to the payer's number: the
+            // business, the amount, what it is for (a loan or savings account number) and the provider's hosted page.
+            // No name and no balance. Not a wording a tenant can change: the link is long, and the default is kept to
             // one or two segments.
             Map.entry(
                     "payment.link",
@@ -1082,23 +1022,18 @@ class OutboxTemplates {
                     "investment.maturing",
                     new Template(
                             null,
-                            "{tenant_name}: Investment {account_no} of {currency} {amount} matures on"
-                                    + " {maturity_date}. Please contact us about your instruction.")),
-            // The reminders and arrears notices of FR-NTF-02 (issue #227), queued by the nightly arrears
-            // run, in the
-            // wording of chapter 11 section 11.3.1: the business, the loan number, the amount and the due
-            // date or the
-            // days overdue, never the member's name or anyone else, and never a threat (the chapter's "to
-            // avoid
-            // penalties" is left out for that reason). The first notice says "overdue" without a count,
-            // so it never
+                            "{tenant_name}: Investment {account_no} of {currency} {amount} matures on {maturity_date}."
+                                    + " Please contact us about your instruction.")),
+            // The reminders and arrears notices of FR-NTF-02 (issue #227), queued by the nightly arrears run, in the
+            // wording of chapter 11 section 11.3.1: the business, the loan number, the amount and the due date or the
+            // days overdue, never the member's name or anyone else, and never a threat (the chapter's "to avoid
+            // penalties" is left out for that reason). The first notice says "overdue" without a count, so it never
             // reads "1 days".
             Map.entry(
                     "loan.due_in_3_days",
                     new Template(
                             null,
-                            "{tenant_name}: Reminder, {currency} {amount} for loan {loan_no} is due on"
-                                    + " {due_date}.")),
+                            "{tenant_name}: Reminder, {currency} {amount} for loan {loan_no} is due on {due_date}.")),
             Map.entry(
                     "loan.due_today",
                     new Template(
@@ -1107,8 +1042,8 @@ class OutboxTemplates {
                     "loan.overdue_1",
                     new Template(
                             null,
-                            "{tenant_name}: Loan {loan_no} is overdue. Amount in arrears {currency} {arrears}."
-                                    + " Please pay or contact us.")),
+                            "{tenant_name}: Loan {loan_no} is overdue. Amount in arrears {currency} {arrears}. Please"
+                                    + " pay or contact us.")),
             Map.entry(
                     "loan.overdue_7",
                     new Template(

@@ -96,7 +96,8 @@ call log every caller uses.
 - The kept answers live in the instance's memory (at most 500), so a restart or a second instance may pay once more for the
   same figures.
 - The seller checks compare people in the same shop; in a shop with one seller the comparison is that seller's own past,
-  which hides a pattern that was always there.
+  which hides a pattern that was always there. A seller with no past and no other sellers to compare with (a new shop,
+  or a new seller beside sellers who sold little) gets no seller finding at all until a normal exists.
 
 **Watch for:**
 

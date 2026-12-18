@@ -274,6 +274,10 @@ final class LeakageRules {
                                 + normalWords(ret) + " " + percent(ret.rate()) + ".");
                 // Margin: profit over sales against the normal margin.
                 Normal margin = normal(shop, s, w -> w.salesMinor() - w.costMinor(), w -> w.salesMinor());
+                if (margin == null) {
+                    // A new seller in a new shop: no normal to set the margin against yet.
+                    continue;
+                }
                 double own = (double) (r.salesMinor() - r.costMinor()) / r.salesMinor();
                 long gapMinor = Math.round((margin.rate() - own) * r.salesMinor());
                 if (margin.rate() - own >= 0.05 && gapMinor >= MIN_MINOR) {
