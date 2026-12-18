@@ -67,11 +67,11 @@ class DataExportController {
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
             summary =
-                    "Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only (403 owner_only)",
+                    "Switch the weekly email of the workbook to the Owner on or off, and whether it includes cost and profit, audited; the Owner only (403 owner_only)",
             operationId = "updateDataExportSettings")
     DataExportApi.Status settings(
             @Valid @RequestBody DataExportApi.SettingsRequest request, HttpServletResponse response) {
         NoStore.apply(response);
-        return exports.setWeeklyEmail(request.weeklyEmail());
+        return exports.setWeeklyEmail(request.weeklyEmail(), request.weeklyCosts());
     }
 }

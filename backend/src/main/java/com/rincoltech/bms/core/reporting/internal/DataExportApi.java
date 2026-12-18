@@ -17,6 +17,11 @@ final class DataExportApi {
 
             @Schema(
                     description =
+                            "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-189)")
+            boolean weeklyCosts,
+
+            @Schema(
+                    description =
                             "Whether the caller is the Owner, who alone may switch the weekly email; others see it only")
             boolean owner,
 
@@ -52,5 +57,8 @@ final class DataExportApi {
     @Schema(name = "DataExportSettingsRequest")
     record SettingsRequest(
             @NotNull @Schema(description = "Email the Owner a copy every week")
-            Boolean weeklyEmail) {}
+            Boolean weeklyEmail,
+
+            @Schema(description = "Include cost and profit in the weekly copy (ADR-189); left as it is when absent")
+            Boolean weeklyCosts) {}
 }

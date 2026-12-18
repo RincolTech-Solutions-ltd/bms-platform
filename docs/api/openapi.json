@@ -2733,6 +2733,10 @@
       },
       "DataExportSettingsRequest" : {
         "properties" : {
+          "weekly_costs" : {
+            "description" : "Include cost and profit in the weekly copy (ADR-189); left as it is when absent",
+            "type" : "boolean"
+          },
           "weekly_email" : {
             "description" : "Email the Owner a copy every week",
             "type" : "boolean"
@@ -2760,6 +2764,10 @@
           },
           "owner" : {
             "description" : "Whether the caller is the Owner, who alone may switch the weekly email; others see it only",
+            "type" : "boolean"
+          },
+          "weekly_costs" : {
+            "description" : "Whether the weekly copy includes cost and profit (off until the Owner ticks it, ADR-189)",
             "type" : "boolean"
           },
           "weekly_email" : {
@@ -33201,7 +33209,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Switch the weekly email of the workbook to the Owner on or off, audited; the Owner only (403 owner_only)",
+        "summary" : "Switch the weekly email of the workbook to the Owner on or off, and whether it includes cost and profit, audited; the Owner only (403 owner_only)",
         "tags" : [ "reports" ]
       }
     },

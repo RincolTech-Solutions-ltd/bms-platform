@@ -68,6 +68,7 @@ class DataExportService implements DataExports {
                 .orElse(null);
         return new DataExportApi.Status(
                 weeklyEmail(),
+                weeklyCosts(),
                 isOwner(principal.userId()),
                 store.lastReadyAt(DataExportReport.KEY),
                 emailed,
@@ -123,11 +124,12 @@ class DataExportService implements DataExports {
     }
 
     /**
-     * Turns the weekly email on or off; audited with before and after. Only the Owner may (ADR-074 decision 2): the email is
-     * theirs, so another administrator sees the switch but cannot change it (403 {@code owner_only}).
+     * Turns the weekly email on or off, and with {@code costs} (null: unchanged) whether it includes cost and profit
+     * (ADR-189); audited with before and after. Only the Owner may (ADR-074 decision 2): the email is theirs, so another
+     * administrator sees the switches but cannot change them (403 {@code owner_only}).
      */
     @Transactional
-    DataExportApi.Status setWeeklyEmail(boolean on) {
+    DataExportApi.Status setWeeklyEmail(boolean on, Boolean costs) {
         Principal principal = CurrentPrincipal.require();
         if (!isOwner(principal.userId())) {
             throw new ApiException(
@@ -137,23 +139,35 @@ class DataExportService implements DataExports {
                     "Only the owner of the business can switch the weekly email on or off.");
         }
         boolean before = weeklyEmail();
-        if (before != on) {
+        boolean costsBefore = weeklyCosts();
+        boolean costsAfter = costs == null ? costsBefore : costs;
+        if (before != on || costsBefore != costsAfter) {
             jdbc.sql("""
-                            INSERT INTO data_export_settings (id, tenant_id, weekly_email, updated_by)
-                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?)
+                            INSERT INTO data_export_settings (id, tenant_id, weekly_email, weekly_costs, updated_by)
+                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?)
                             ON CONFLICT (tenant_id)
-                            DO UPDATE SET weekly_email = EXCLUDED.weekly_email, updated_by = EXCLUDED.updated_by,
-                                          updated_at = now()
-                            """).params(UUID.randomUUID(), on, principal.userId()).update();
+                            DO UPDATE SET weekly_email = EXCLUDED.weekly_email, weekly_costs = EXCLUDED.weekly_costs,
+                                          updated_by = EXCLUDED.updated_by, updated_at = now()
+                            """)
+                    .params(UUID.randomUUID(), on, costsAfter, principal.userId())
+                    .update();
             audit.record(new AuditLog.Entry(
                     AUDIT_SETTINGS,
                     "core.data_export_settings",
                     tenant.profile().id(),
                     null,
-                    Map.of("weekly_email", before),
-                    Map.of("weekly_email", on)));
+                    Map.of("weekly_email", before, "weekly_costs", costsBefore),
+                    Map.of("weekly_email", on, "weekly_costs", costsAfter)));
         }
         return status();
+    }
+
+    /** Whether the weekly copy includes cost and profit: off until the Owner ticks it (ADR-189). */
+    boolean weeklyCosts() {
+        return jdbc.sql("SELECT weekly_costs FROM data_export_settings")
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
     }
 
     /** The switch: on until the Owner turns it off. */

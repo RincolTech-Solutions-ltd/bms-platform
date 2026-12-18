@@ -155,4 +155,36 @@ class DataExportSheetsTest {
         assertThat(full.columns.get("members")).isEqualTo(members);
         assertThat(full.rows.get("members").get(0)).hasSize(4);
     }
+
+    // JUSTIFICATION-A3: a new test for the new cost columns rule (issue #1246); no existing test covers it.
+    /** FR-RPT-15 (ADR-189): cost and profit columns are dropped, header and cells, unless the copy may carry them. */
+    @Test
+    void costColumnsAreDroppedUnlessTheCopyMayCarryThem() {
+        List<Column> lines = List.of(
+                new Column("sale_no", "Sale no", Kind.TEXT),
+                new Column("line_total", "Line total", Kind.MONEY),
+                new Column("line_cost", "Line cost", Kind.MONEY),
+                new Column("contact", "Buyer contact", Kind.TEXT));
+        java.util.Set<String> costs = java.util.Set.of("line_cost");
+        java.util.Set<String> personal = java.util.Set.of("contact");
+
+        Recording plain = new Recording();
+        DataExportReport.Sheets without = new DataExportReport.Sheets(plain, ZoneId.of("Africa/Kampala"), 3, true);
+        assertThat(without.costs()).as("off unless the run says so").isFalse();
+        without.table("lines", "Lines", lines, personal, costs).row("S1", 1000L, 600L, "+256700000001");
+        assertThat(plain.columns.get("lines"))
+                .extracting(Column::key)
+                .containsExactly("sale_no", "line_total", "contact");
+        assertThat(plain.rows.get("lines").get(0)).containsExactly("S1", 1000L, "+256700000001");
+
+        Recording weekly = new Recording();
+        DataExportReport.Sheets emailed = new DataExportReport.Sheets(weekly, ZoneId.of("Africa/Kampala"), 3, false);
+        emailed.costs(true);
+        emailed.dated("lines", "Lines", lines, 1, personal, costs)
+                .row(LocalDate.of(2026, 10, 8), "S1", 1000L, 600L, "+256700000001");
+        assertThat(weekly.columns.get("lines"))
+                .extracting(Column::key)
+                .containsExactly("sale_no", "line_total", "line_cost");
+        assertThat(weekly.rows.get("lines").get(0)).containsExactly("S1", 1000L, 600L);
+    }
 }
