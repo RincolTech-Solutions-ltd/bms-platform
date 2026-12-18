@@ -209,7 +209,7 @@ export function EvaluationPage() {
         {summary.isPending && <SkeletonList label="Loading business evaluation" />}
         <Problem error={summary.error} />
         {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} />}
-        {summary.data && <ExplainProfit from={range.from} to={range.to} />}
+        <ExplainProfit from={range.from} to={range.to} />
       </div>
       {/* Where money is leaking (#1152, ADR-195), in the caller's own profit scope. */}
       <LeakageCard />
