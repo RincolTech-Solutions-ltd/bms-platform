@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { ListRow } from '../../../app/ui/ListRow';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
   ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
@@ -90,6 +91,22 @@ interface Shared {
    * category or an item (every line otherwise); `group` is the figure the row above showed, when it is in hand.
    */
   renderLines?: (sel: Selection, group: SalesSummaryGroup | undefined, products: ReadonlySet<string> | undefined) => ReactNode;
+  /** Issue #1243: where the drill-down stands now, the level shown (none at the sales) and what was opened above it. */
+  onHere?: (level: ChainLevel | undefined, sel: Selection) => void;
+}
+
+/** Issue #1243 (ADR-196): the chain's Export, fed the level and selection on screen. */
+export interface SalesExportSpec {
+  key: string;
+  what: string;
+  params: (level: ChainLevel | undefined, sel: Selection) => Record<string, unknown>;
+}
+
+/** Tells the chain where it stands, once per place (issue #1243). */
+function Here({ onHere, level, sel }: { onHere?: Shared['onHere']; level: ChainLevel | undefined; sel: Selection }) {
+  const place = JSON.stringify([level ?? null, sel]);
+  useEffect(() => { onHere?.(level, sel); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
@@ -143,15 +160,17 @@ export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' |
   );
 }
 
-export function SalesChain({ range, rootLabel, empty, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode }) {
+export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode; exporting?: SalesExportSpec }) {
   const { view } = shared;
   const crumbs = trailOf(view.open);
+  const [here, setHere] = useState<{ level?: ChainLevel; sel: Selection }>({ level: shared.chain[0], sel: range });
   return (
     <div data-tour="sales-groups" className="rt-groups">
+      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail
         crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
       />
-      <LevelList index={0} sel={range} parent="" root empty={empty} {...shared} />
+      <LevelList index={0} sel={range} parent="" root empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />
     </div>
   );
 }
@@ -282,10 +301,14 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   // sale cards, whole sales (Credit sales with Record payment, All sales grouped by amount (issue #983), or a Group by
   // order that ends on another level).
   const endsOnLines = renderLines !== undefined && (level === 'item' || level === 'variant');
-  const end = (here: Selection, group?: SalesSummaryGroup) =>
-    endsOnLines && renderLines
-      ? <LinesUnder sel={here} group={group} filter={filter} enabled={enabled} renderLines={renderLines} />
-      : <SalesUnder sel={here} renderSales={renderSales} />;
+  const end = (here: Selection, group?: SalesSummaryGroup) => (
+    <>
+      <Here onHere={shared.onHere} level={undefined} sel={here} />
+      {endsOnLines && renderLines
+        ? <LinesUnder sel={here} group={group} filter={filter} enabled={enabled} renderLines={renderLines} />
+        : <SalesUnder sel={here} renderSales={renderSales} />}
+    </>
+  );
   // Issue #970: a Paid by group says its share of the sales of the groups beside it, which add up to the group above.
   const levelTotal = level === 'method' ? items.reduce((sum, g) => sum + (g.total_minor ?? 0), 0) : undefined;
   // The All row's figures (ADR-140 decision 2): the group chosen just above, the server's own sum of everything under
@@ -346,10 +369,13 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     return <>{empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Record a sale.') : emptyChainWords(credit)}</p>}</>;
   }
   return (
-    <LevelPicker
-      level={level} items={items} sel={sel} parent={parent} query={query} view={view}
-      levelTotal={levelTotal} profitView={profitView} above={above} allGroup={allGroup} offersAll={offersAll}
-    />
+    <>
+      <Here onHere={shared.onHere} level={level} sel={sel} />
+      <LevelPicker
+        level={level} items={items} sel={sel} parent={parent} query={query} view={view}
+        levelTotal={levelTotal} profitView={profitView} above={above} allGroup={allGroup} offersAll={offersAll}
+      />
+    </>
   );
 }
 

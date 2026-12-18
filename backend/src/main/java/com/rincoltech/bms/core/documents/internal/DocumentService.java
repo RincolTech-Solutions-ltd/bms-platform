@@ -663,7 +663,14 @@ class DocumentService implements Documents {
                 .param(documentId)
                 .query(String.class)
                 .single();
-        String url = storage.signedGetUrl(key, URL_TTL, downloadName(d), d.contentType());
+        // Issue #1243 (ADR-196): a screen's Export is saved under the name its owning module gives it.
+        String name = access.stream()
+                .filter(a -> a.subjectType().equals(d.subjectType()))
+                .map(a -> a.downloadName(d.subjectId(), d.id()))
+                .flatMap(java.util.Optional::stream)
+                .findFirst()
+                .orElseGet(() -> downloadName(d));
+        String url = storage.signedGetUrl(key, URL_TTL, name, d.contentType());
         audit.record(AuditLog.Entry.created(
                 "core.document.download_url_issued",
                 "core.document",

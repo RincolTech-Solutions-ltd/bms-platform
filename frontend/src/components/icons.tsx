@@ -528,6 +528,12 @@ export const icons = {
       <path d="M4 6h16M7 12h13M10 18h10" />
     </Svg>
   ),
+  // Export (issue #1243): an arrow down into a tray, the file taken away.
+  export: (
+    <Svg>
+      <path d="M12 4v11M7 10l5 5 5-5M5 19h14" />
+    </Svg>
+  ),
   // Back, out of the full screen item picker (issue #996).
   back: (
     <Svg>

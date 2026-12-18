@@ -88,15 +88,45 @@ class CashReportsService {
     @Transactional(readOnly = true)
     CashDailyReport daily(List<UUID> branchIds, LocalDate from, LocalDate to) {
         LocalDate[] range = support.range(from, to);
+        DailyScope scope = scope(branchIds);
+        return dailyOf(scope.ids(), scope.profitIn(), range[0], range[1]);
+    }
+
+    /**
+     * The caller's side of the daily summary, decided in the request: the active branches they may read (narrowed to those
+     * asked for), with their names, and those of them whose profit figures they may see. A screen's Export freezes it
+     * (issue #1243).
+     */
+    record DailyScope(List<UUID> ids, Map<UUID, String> names, Set<UUID> profitIn) {}
+
+    DailyScope scope(List<UUID> branchIds) {
+        List<Branches.Branch> branches = branchesFor(branchIds);
+        Map<UUID, String> names = new LinkedHashMap<>();
+        branches.forEach(b -> names.put(b.id(), b.name()));
+        Set<UUID> profit = branches.stream()
+                .map(Branches.Branch::id)
+                .filter(CashbookSupport::mayProfit)
+                .collect(Collectors.toSet());
+        return new DailyScope(List.copyOf(names.keySet()), names, profit);
+    }
+
+    /**
+     * The daily summary of these branches over the range, with the figures net of savings and the day's profit only for the
+     * branches in {@code profitIn}. Reads no principal, so the Export's job runs it with the scope frozen at the request.
+     */
+    CashDailyReport dailyOf(List<UUID> branchIds, Set<UUID> profitIn, LocalDate first, LocalDate last) {
+        LocalDate[] range = {first, last};
         long tolerance = support.toleranceMinor();
         List<CashDay> rows = new ArrayList<>();
-        for (Branches.Branch b : branchesFor(branchIds)) {
+        record Shop(UUID id) {}
+        for (UUID id : branchIds) {
+            Shop b = new Shop(id);
             LocalDate firstLive = repo.firstLiveDay(b.id());
             LocalDate start = firstLive != null && firstLive.isBefore(range[0]) ? firstLive : range[0];
             NavigableMap<LocalDate, Day> days = figures.days(b.id(), start, range[1]);
             Map<LocalDate, Position> positions = figures.positions(b.id(), days, range[0], range[1]);
             Map<LocalDate, Long> running = figures.unbankedRunning(b.id(), firstLive, days);
-            boolean profit = mayProfit(b.id());
+            boolean profit = profitIn.contains(b.id());
             Map<LocalDate, Long> dailyProfit = profit ? profits.profitByDay(b.id(), range[0], range[1]) : Map.of();
             // Issue #1146 (ADR-172): read once per branch; each day's signals are then lookups, however long the range.
             CashGapRules.Book book =

@@ -649,6 +649,17 @@ export function AllSales() {
     <SalesChain
       rootLabel="All sales" filter={filter} range={{ from: from || undefined, to }} credit={false} chain={chain} view={groups} enabled={(all || branchId !== null) && from <= to}
       profitView={view === 'profit'}
+      exporting={{
+        // Issue #1243 (ADR-196): the level on screen, what was opened above it and the list's filters.
+        key: 'retail.export.sales',
+        what: 'the sales on screen',
+        params: (level, sel) => ({
+          level,
+          branch_id: sel.branchId ?? filter.branchId ? [sel.branchId ?? filter.branchId] : undefined,
+          from: sel.from, to: sel.to, buyer: filter.buyer || undefined, payment_method: sel.paymentMethod ?? filter.paymentMethod,
+          product_id: filter.productId || undefined, seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
+        }),
+      }}
       empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" /> : undefined}
       renderSales={(sel) => <DaySales range={sel} filter={salesFor(filter, sel)} today={today} onOpen={openSale} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} byAmount={byAmount ? view : undefined} />}
       renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}

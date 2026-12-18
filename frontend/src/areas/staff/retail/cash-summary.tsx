@@ -6,7 +6,7 @@ import { useStaff } from '../context';
 import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
 import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
-import { ListChain, useListView, type RowFigures, type TreeKind } from './list-chain';
+import { ListChain, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
@@ -149,6 +149,7 @@ export function CashDays({ rows, links, range = {} }: { rows: CashDailyRow[]; li
 function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links?: DayLinks; levels: CashLevel[]; within: ListSelection }) {
   const { me } = useStaff();
   const shopName = useBranchName();
+  const scope = useReadScope();
   // A path in the address (a reload, Back from a sale opened from a line) opens again only while it still names groups of these days.
   const holds = (open: OpenGroups) => {
     let sel: ListSelection = within;
@@ -178,8 +179,15 @@ function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links
     allFigures: (_items, sel) => levelFigures(rowsIn(rows, sel), false),
     oneEach: true,
   };
+  // Issue #1243 (ADR-196): Export takes the level and the shop and days on screen; the shops at the top when none is opened.
+  const exporting: ListExport<CashLevel> = {
+    key: 'retail.export.cash_summary',
+    what: 'the cash summary on screen',
+    params: (level, sel) => ({ level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to }),
+  };
   return (
     <ListChain<CashLevel, CashGroup>
+      exporting={exporting}
       kind={kind} filterKey="cash-summary" chain={levels} enabled view={view} rootLabel="All" range={within}
       renderRows={(sel) => <DaysList rows={rowsIn(rows, sel)} links={links} />}
     />

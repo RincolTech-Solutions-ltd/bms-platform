@@ -332,6 +332,14 @@ function ExpenseTree({ window, scope, list, fromTop, onVoided }: { window: Retur
           known={EXPENSE_LEVELS}
           figures={EXPENSE_FIGURES}
           totalWord="Spent"
+          exporting={{
+            // Issue #1243 (ADR-196): the level, shop, days, category and item on screen.
+            key: 'retail.export.expenses',
+            what: 'the expenses on screen',
+            params: (level, sel) => ({
+              level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
+            }),
+          }}
           actions={(row, mayVoid) => (mayVoid ? <ExpenseRowActions row={row} onDeleted={() => onVoided?.('Expense deleted.')} /> : null)}
           renderRow={(row) => (
             <>

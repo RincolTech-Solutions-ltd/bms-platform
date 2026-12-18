@@ -32,8 +32,11 @@ class ReportRegistry {
             // JUSTIFICATION-A3: a pack (issue #229) is checked where every definition is, with its parts resolved.
             boolean formatsOk = d instanceof ReportPack
                     ? d.formats().equals(Set.of(ReportPack.FORMAT))
-                    : d.formats().stream()
-                            .allMatch(f -> f.equals("json") || f.equals("csv") || f.equals("pdf") || f.equals("xlsx"));
+                    : d instanceof com.rincoltech.bms.core.reporting.ScreenExport
+                            ? d.formats().equals(com.rincoltech.bms.core.reporting.ScreenExport.FORMATS)
+                            : d.formats().stream()
+                                    .allMatch(f ->
+                                            f.equals("json") || f.equals("csv") || f.equals("pdf") || f.equals("xlsx"));
             if (!formatsOk) {
                 throw new IllegalStateException("Report " + d.key() + " offers a format this build cannot render.");
             }
@@ -91,6 +94,14 @@ class ReportRegistry {
                 .filter(d -> permitted(principal, d))
                 .filter(this::offered)
                 .toList();
+    }
+
+    /**
+     * Made, run and fetched whatever the reports switch says: the business's own copy of its data (ADR-074) and a screen's
+     * Export (ADR-196), whose figures the caller can already read on the screen.
+     */
+    static boolean switchFree(ReportDefinition d) {
+        return d.everyBusiness() || d instanceof com.rincoltech.bms.core.reporting.ScreenExport;
     }
 
     /** Every business has the module {@code core}; a vertical's report needs its module on (issue #215). */

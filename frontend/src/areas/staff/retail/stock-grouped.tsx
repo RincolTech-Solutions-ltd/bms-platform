@@ -1,5 +1,5 @@
 import { retail, type StockChainLevel, type StockLevel, type StockSummaryGroup } from '../../../api/retail';
-import { ListChain, type ListViewState, type TreeKind } from './list-chain';
+import { ListChain, type ListExport, type ListViewState, type TreeKind } from './list-chain';
 import { STOCK_PLURALS, itemsWord, type ListSelection } from './list-chain-state';
 import { money } from './ui';
 import type { ReactNode } from 'react';
@@ -48,5 +48,22 @@ export function GroupedStock({ view, filter, chain, range, enabled, renderRows }
   enabled: boolean;
   renderRows: (sel: ListSelection) => ReactNode;
 }) {
-  return <ListChain<StockChainLevel, StockSummaryGroup> kind={kindFor(filter)} filterKey={filter} chain={chain} enabled={enabled} view={view} rootLabel="Stock" range={range} renderRows={renderRows} />;
+  return <ListChain<StockChainLevel, StockSummaryGroup> exporting={stockExport(filter)} kind={kindFor(filter)} filterKey={filter} chain={chain} enabled={enabled} view={view} rootLabel="Stock" range={range} renderRows={renderRows} />;
+}
+
+/** Issue #1243 (ADR-196): Export takes the shop and category on screen and the list's own filters. */
+export function stockExport(f: StockFilter): ListExport<StockChainLevel> {
+  return {
+    key: 'retail.export.stock',
+    what: 'the stock on screen',
+    params: (level, sel) => ({
+      level,
+      branch_id: sel.branchId ? [sel.branchId] : undefined,
+      category_id: sel.categoryId ?? (f.categoryId || undefined),
+      query: f.query || undefined,
+      negative_only: f.negativeOnly ? 'yes' : undefined,
+      stock_level: f.level || undefined,
+      include_inactive: f.includeInactive ? 'yes' : undefined,
+    }),
+  };
 }

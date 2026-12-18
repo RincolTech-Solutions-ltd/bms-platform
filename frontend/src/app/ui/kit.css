@@ -898,6 +898,16 @@ button.period-days {
   height: 22px;
 }
 
+/* Export's two choices (issue #1243): the format on one line, what it is for under it, the whole row a tap target. */
+.rt-export-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: var(--tap);
+  text-align: left;
+}
+
 .report-tool[aria-pressed='true'] {
   background: var(--color-neutral-tint);
 }

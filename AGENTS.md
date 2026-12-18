@@ -1643,6 +1643,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   one request's day rows, so no summary endpoint. Tour `page-cash-summary` v4 (the #1146 Why? kept), help article and video script updated; the video taps down to the day's card. Tests:
   `RetailCashbookBankingIT`, `cash-summary.test.tsx`, `cash-summary-drill.dom.test.tsx`, `layout/cash-summary.layout.test.ts`.
   Rule 42 of `docs/ui-rules.md` names the exception.
+- **Built (Export what is on screen, slice 1 of issue #1243, ADR-196, FR-RPT):** no migration, no new permission.
+  `core.reporting` gains the public `ScreenExport` (a `ReportDefinition` of `xlsx` and `pdf`, not in the catalogue, no
+  reports switch), `ScreenExports` (common parameters, shop and period words, the safe file name) and `ShopColumns` (a column
+  per shop, Total last); routes `POST /api/v1/exports` and `GET /api/v1/exports/{run_id}` (`ExportController`,
+  `ExportService`, which wakes the runner after commit); `DocumentAccess.downloadName` names the signed download; the push
+  notice `core.export_ready` past 20 seconds or 5,000 rows. Exports: `retail.export.sales` (`retail.sales`),
+  `retail.export.cash_summary` and `retail.export.expenses` (`retail.cashbook`; `CashReportsService.dailyOf` reads no
+  principal), `retail.export.stock` (`retail.stock`); the three modules now depend on `core.reporting`. PWA: `ExportButton`
+  (`frontend/src/app/ui/ExportButton.tsx`), fed the drill-down's level and selection by `ListChain` and `SalesChain`
+  (`exporting`), on All sales, the Cash summary, Expenses, the Expenses report and grouped My stock. Not built (slice 2): the
+  other reports and lists, the lending registers, the evening WhatsApp report's signed link and its "excel"/"pdf" reply.
+  Tests: `ScreenExportsTest`, `ShopColumnsTest`, `ExportsIT`, `export-button.dom.test.tsx`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API
@@ -2413,6 +2425,10 @@ Accepted (this list is the ADR index):
   ticks a merge, one answered AI batch per tap and 20 batch calls a day (purpose `naming_tidy`, counted by `AiGateway.complete` with the reservation), each ticked row on its own; a merge moves the items, switches the
   category off with `merged_into_id` (cleared when switched on), keeps codes and history, is refused across different minimum
   profit sets and is audited; the number before it is held by the walkthrough suite (#1204)
+- ADR-196 Export what is on screen as Excel or PDF through the report runs (Accepted, #1243, no migration): a `ScreenExport`
+  bean per screen, `POST /exports` and `GET /exports/{id}`, no reports switch, not in the report centre; one icon button
+  with Excel and PDF; `<Business> <Report> <Shop or All shops> <Period> (exported <d Mon yyyy>)` file names through
+  `DocumentAccess.downloadName`; shops as columns (`ShopColumns`); a push notice past 20 seconds or 5,000 rows
 - ADR-187 The weekly copy says why it was not sent, fails at once when it cannot be, and the Owner sees the last result
   (Accepted, #1226, a #334 follow-up; amends ADR-074; migration V175): a failed week keeps the outbox row's own code (via
   `app_data_export_weekly_email_outcome`), `email_failed` only when there is none; the SMTP sender stores short codes
