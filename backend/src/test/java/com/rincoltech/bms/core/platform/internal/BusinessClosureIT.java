@@ -95,9 +95,9 @@ class BusinessClosureIT extends IntegrationTest {
         businesses.add(t.tenantId());
         TestDatabase.owner()
                 .sql("""
-                    INSERT INTO subscriptions (id, tenant_id, plan_id, status, current_period_start, current_period_end)
-                    SELECT ?, ?, t.plan_id, 'active', ?, ? FROM tenants t WHERE t.id = ?
-                    """)
+                        INSERT INTO subscriptions (id, tenant_id, plan_id, status, current_period_start, current_period_end)
+                        SELECT ?, ?, t.plan_id, 'active', ?, ? FROM tenants t WHERE t.id = ?
+                        """)
                 .params(UUID.randomUUID(), t.tenantId(), today.minusDays(5), today.plusDays(25), t.tenantId())
                 .update();
         Api api = Api.tenant(http, t.slug());
@@ -133,32 +133,32 @@ class BusinessClosureIT extends IntegrationTest {
     void personalData(Business b) {
         var db = TestDatabase.owner();
         db.sql("""
-            INSERT INTO lending_members (id, tenant_id, branch_id, member_no, full_name, phone_e164, id_type,
-                national_id, date_of_birth, village, currency, kyc_status, status, source)
-            VALUES (?, ?, ?, 'M000001', 'Test Borrower 01', '+256700000001', 'nin', 'CMTEST0000001A',
-                DATE '1990-01-01', 'Test Village', 'UGX', 'verified', 'active', 'staff')
-            """)
+                        INSERT INTO lending_members (id, tenant_id, branch_id, member_no, full_name, phone_e164, id_type,
+                            national_id, date_of_birth, village, currency, kyc_status, status, source)
+                        VALUES (?, ?, ?, 'M000001', 'Test Borrower 01', '+256700000001', 'nin', 'CMTEST0000001A',
+                            DATE '1990-01-01', 'Test Village', 'UGX', 'verified', 'active', 'staff')
+                        """)
                 .params(UUID.randomUUID(), b.t().tenantId(), b.t().headOffice())
                 .update();
         db.sql("""
-            INSERT INTO retail_customers (id, tenant_id, name, contact)
-            VALUES (?, ?, 'Test Customer 01', '+256700000002')
-            """).params(UUID.randomUUID(), b.t().tenantId()).update();
+                        INSERT INTO retail_customers (id, tenant_id, name, contact)
+                        VALUES (?, ?, 'Test Customer 01', '+256700000002')
+                        """).params(UUID.randomUUID(), b.t().tenantId()).update();
         // A supplier's details (V134, issue #849): SupplierDetailsErasure clears them with the removal.
         db.sql("""
-            INSERT INTO retail_suppliers (id, tenant_id, name, contact, email, address, country, website,
-                payment_terms, bank_account, supplier_type, notes)
-            VALUES (?, ?, 'Test Supplier 01', '+256700000004', 'orders@supplier-test.example',
-                'Plot 1, Test Street', 'Uganda', 'supplier-test.example', '30 days', '0000111122',
-                'Wholesaler', 'Ask for Test Person 01.')
-            """).params(UUID.randomUUID(), b.t().tenantId()).update();
+                        INSERT INTO retail_suppliers (id, tenant_id, name, contact, email, address, country, website,
+                            payment_terms, bank_account, supplier_type, notes)
+                        VALUES (?, ?, 'Test Supplier 01', '+256700000004', 'orders@supplier-test.example',
+                            'Plot 1, Test Street', 'Uganda', 'supplier-test.example', '30 days', '0000111122',
+                            'Wholesaler', 'Ask for Test Person 01.')
+                        """).params(UUID.randomUUID(), b.t().tenantId()).update();
         db.sql("""
-            INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, buyer_name,
-                buyer_contact, currency, total_minor, cost_total_minor, paid_minor, status, historical,
-                created_by)
-            VALUES (gen_random_uuid(), ?, ?, 'RSCLOSE001', ?, 'credit', 'Test Buyer 01', '+256700000003', 'UGX',
-                50000, 30000, 0, 'completed', true, '00000000-0000-0000-0000-000000000000')
-            """)
+                        INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, buyer_name,
+                            buyer_contact, currency, total_minor, cost_total_minor, paid_minor, status, historical,
+                            created_by)
+                        VALUES (gen_random_uuid(), ?, ?, 'RSCLOSE001', ?, 'credit', 'Test Buyer 01', '+256700000003', 'UGX',
+                            50000, 30000, 0, 'completed', true, '00000000-0000-0000-0000-000000000000')
+                        """)
                 .params(b.t().tenantId(), b.t().headOffice(), today.minusDays(3))
                 .update();
     }
@@ -276,8 +276,8 @@ class BusinessClosureIT extends IntegrationTest {
 
         UUID exportRun = UUID.fromString(made.getBody().get("export_run_id").asString());
         assertThat(count(
-                        "SELECT count(*) FROM report_runs WHERE id = ? AND tenant_id = ? AND report_key ="
-                                + " 'core.data_export' AND requested_by = ?",
+                        "SELECT count(*) FROM report_runs WHERE id = ? AND tenant_id = ? AND report_key = 'core.data_export'"
+                                + " AND requested_by = ?",
                         exportRun,
                         b.t().tenantId(),
                         b.owner()))
@@ -288,8 +288,7 @@ class BusinessClosureIT extends IntegrationTest {
         assertThat(platformAudits("platform.tenant.closure_requested", b.t().tenantId()))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND template_key = ? AND"
-                                + " recipient = ?",
+                        "SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND template_key = ? AND recipient = ?",
                         b.t().tenantId(),
                         ClosureService.REQUESTED,
                         b.ownerEmail()))
@@ -473,9 +472,8 @@ class BusinessClosureIT extends IntegrationTest {
 
         // Staff: names, emails and phones gone, no credential or session left, nobody the Owner.
         assertThat(count(
-                        "SELECT count(*) FROM users WHERE tenant_id = ? AND (lower(email) IN (lower(?),"
-                                + " lower(?)) OR is_owner OR status <> 'deactivated' OR full_name <> 'Removed"
-                                + " staff' OR phone_e164 IS NOT NULL)",
+                        "SELECT count(*) FROM users WHERE tenant_id = ? AND (lower(email) IN (lower(?), lower(?)) OR is_owner"
+                                + " OR status <> 'deactivated' OR full_name <> 'Removed staff' OR phone_e164 IS NOT NULL)",
                         id,
                         b.ownerEmail(),
                         b.adminEmail()))
@@ -486,14 +484,14 @@ class BusinessClosureIT extends IntegrationTest {
                 .isZero();
         // Members, customers, buyers: anonymised; the money record keeps its amounts.
         assertThat(count(
-                        "SELECT count(*) FROM lending_members WHERE tenant_id = ? AND (full_name <> 'Member"
-                                + " M000001' OR national_id IS NOT NULL OR date_of_birth IS NOT NULL OR village IS"
-                                + " NOT NULL OR phone_e164 = '+256700000001')",
+                        "SELECT count(*) FROM lending_members WHERE tenant_id = ? AND (full_name <> 'Member M000001'"
+                                + " OR national_id IS NOT NULL OR date_of_birth IS NOT NULL OR village IS NOT NULL"
+                                + " OR phone_e164 = '+256700000001')",
                         id))
                 .isZero();
         assertThat(count(
-                        "SELECT count(*) FROM retail_customers WHERE tenant_id = ? AND (name = 'Test Customer"
-                                + " 01' OR contact IS NOT NULL)",
+                        "SELECT count(*) FROM retail_customers WHERE tenant_id = ? AND (name = 'Test Customer 01'"
+                                + " OR contact IS NOT NULL)",
                         id))
                 .isZero();
         assertThat(count(
@@ -502,14 +500,13 @@ class BusinessClosureIT extends IntegrationTest {
                         id,
                         saleTotal))
                 .isEqualTo(1);
-        // Issue #849: the supplier's bank account number, email, address and every other detail are
-        // gone.
+        // Issue #849: the supplier's bank account number, email, address and every other detail are gone.
         assertThat(count(
-                        "SELECT count(*) FROM retail_suppliers WHERE tenant_id = ? AND (bank_account IS NOT"
-                                + " NULL OR email IS NOT NULL OR address IS NOT NULL OR country IS NOT NULL OR"
-                                + " website IS NOT NULL OR payment_terms IS NOT NULL OR supplier_type IS NOT NULL"
-                                + " OR notes IS NOT NULL OR name = 'Test Supplier 01' OR contact ="
-                                + " '+256700000004')",
+                        "SELECT count(*) FROM retail_suppliers WHERE tenant_id = ? AND (bank_account IS NOT NULL"
+                                + " OR email IS NOT NULL OR address IS NOT NULL OR country IS NOT NULL"
+                                + " OR website IS NOT NULL OR payment_terms IS NOT NULL"
+                                + " OR supplier_type IS NOT NULL OR notes IS NOT NULL"
+                                + " OR name = 'Test Supplier 01' OR contact = '+256700000004')",
                         id))
                 .isZero();
         assertThat(count("SELECT count(*) FROM retail_suppliers WHERE tenant_id = ?", id))
@@ -517,8 +514,7 @@ class BusinessClosureIT extends IntegrationTest {
                 .isPositive();
         // The audit trails keep what happened (amounts, dates, ids, codes) and lose who it was about.
         assertThat(count(
-                        "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND (data::text ~ ? OR ip IS NOT"
-                                + " NULL)",
+                        "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND (data::text ~ ? OR ip IS NOT NULL)",
                         id,
                         PERSONAL))
                 .isZero();
@@ -526,23 +522,19 @@ class BusinessClosureIT extends IntegrationTest {
                 .as("the details that name nobody stay")
                 .isPositive();
         assertThat(count(
-                        "SELECT count(*) FROM platform_audit_log WHERE tenant_id = ? AND (data::text ~ ? OR"
-                                + " lower(data::text) LIKE ?)",
+                        "SELECT count(*) FROM platform_audit_log WHERE tenant_id = ? AND (data::text ~ ? OR lower(data::text) LIKE ?)",
                         id,
                         PERSONAL,
                         "%" + b.ownerEmail().toLowerCase() + "%"))
                 .as("the platform's log of the business names nobody")
                 .isZero();
         assertThat(count(
-                        "SELECT count(*) FROM platform_audit_log WHERE tenant_id = ? AND action ="
-                                + " 'platform.tenant.removed' AND data ->> 'reason' = 'Test: the owner asked and"
-                                + " the cooling-off is over'",
+                        "SELECT count(*) FROM platform_audit_log WHERE tenant_id = ? AND action = 'platform.tenant.removed'"
+                                + " AND data ->> 'reason' = 'Test: the owner asked and the cooling-off is over'",
                         id))
                 .as("the operator's reason is kept in the platform's log")
                 .isEqualTo(1);
-        assertThat(count(
-                        "SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND recipient <>" + " 'removed'",
-                        id))
+        assertThat(count("SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND recipient <> 'removed'", id))
                 .isZero();
         assertThat(count("SELECT count(*) FROM billing_contacts WHERE tenant_id = ?", id))
                 .isZero();
@@ -550,18 +542,16 @@ class BusinessClosureIT extends IntegrationTest {
         // Another business keeps everything.
         UUID kept = other.t().tenantId();
         assertThat(count(
-                        "SELECT count(*) FROM lending_members WHERE tenant_id = ? AND full_name = 'Test"
-                                + " Borrower 01' AND national_id = 'CMTEST0000001A'",
+                        "SELECT count(*) FROM lending_members WHERE tenant_id = ? AND full_name = 'Test Borrower 01'"
+                                + " AND national_id = 'CMTEST0000001A'",
                         kept))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND buyer_name = 'Test Buyer" + " 01'",
-                        kept))
+                        "SELECT count(*) FROM retail_sales WHERE tenant_id = ? AND buyer_name = 'Test Buyer 01'", kept))
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM retail_suppliers WHERE tenant_id = ? AND bank_account ="
-                                + " '0000111122' AND email = 'orders@supplier-test.example' AND address = 'Plot 1,"
-                                + " Test Street'",
+                        "SELECT count(*) FROM retail_suppliers WHERE tenant_id = ? AND bank_account = '0000111122'"
+                                + " AND email = 'orders@supplier-test.example' AND address = 'Plot 1, Test Street'",
                         kept))
                 .isEqualTo(1);
         assertThat(count(
@@ -672,23 +662,19 @@ class BusinessClosureIT extends IntegrationTest {
         TestDatabase.Fixture t = TestDatabase.tenant("close-all", true, true);
         businesses.add(t.tenantId());
         RlsIsolationIT.seedOneRowInEveryTable(t);
-        // Free text people typed on money records (D46: erased too): a purchase note, a journal memo, a
-        // stock movement
+        // Free text people typed on money records (D46: erased too): a purchase note, a journal memo, a stock movement
         // note.
         TestDatabase.owner()
-                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true); UPDATE"
-                        + " retail_purchases SET note = 'Paid Test Borrower 01 on +256700000005' WHERE"
-                        + " tenant_id = '"
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_purchases SET note = 'Paid Test Borrower 01 on +256700000005' WHERE tenant_id = '"
                         + t.tenantId()
                         + "'; UPDATE journal_entries SET memo = 'For Test Customer 01' WHERE tenant_id = '"
                         + t.tenantId()
-                        + "'; UPDATE retail_stock_movements SET note = 'Given to Test Kin 01' WHERE tenant_id"
-                        + " = '"
+                        + "'; UPDATE retail_stock_movements SET note = 'Given to Test Kin 01' WHERE tenant_id = '"
                         + t.tenantId() + "'; END $$")
                 .update();
         TestDatabase.owner()
-                .sql("INSERT INTO retail_customers (id, tenant_id, name, contact) VALUES (?, ?, 'Test"
-                        + " Customer 01', ?)")
+                .sql("INSERT INTO retail_customers (id, tenant_id, name, contact) VALUES (?, ?, 'Test Customer 01', ?)")
                 .params(UUID.randomUUID(), t.tenantId(), "+256700000002")
                 .update();
         Api api = Api.tenant(http, t.slug());
@@ -728,18 +714,15 @@ class BusinessClosureIT extends IntegrationTest {
         ResponseEntity<JsonNode> removed = remove(op, closureId, code(op));
         assertThat(removed.getStatusCode()).as("%s", removed.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(removed.getBody().get("erased").get("core").asInt()).isPositive();
-        // Ask BMS (ADR-096): the factory's cached answer and limit ticket go with the removal; the
-        // question log and the
+        // Ask BMS (ADR-096): the factory's cached answer and limit ticket go with the removal; the question log and the
         // spend
-        // rows (a user id, hashes and counts) stay for the purge, which deletes every row of the
-        // business below.
+        // rows (a user id, hashes and counts) stay for the purge, which deletes every row of the business below.
         assertThat(removed.getBody().get("erased").get("help").asInt())
                 .as("the cached answer, the limit ticket and the setup helper's draft row")
                 .isEqualTo(3);
         assertThat(count("SELECT count(*) FROM help_ask_answers WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
-        // The imports (V144, #134): the name typed on the factory's sign-off goes with the removal; the
-        // sign-off stays.
+        // The imports (V144, #134): the name typed on the factory's sign-off goes with the removal; the sign-off stays.
         // And the description of the factory's defect (V148, #140); the defect stays.
         assertThat(removed.getBody().get("erased").get("imports").asInt()).isEqualTo(2);
         assertThat(count(
@@ -754,8 +737,7 @@ class BusinessClosureIT extends IntegrationTest {
                 .isZero();
         assertThat(count("SELECT count(*) FROM help_ask_questions WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(1);
-        // The setup helper's draft log (V112, ADR-102) is deleted by the removal itself
-        // (help_erase_personal_data).
+        // The setup helper's draft log (V112, ADR-102) is deleted by the removal itself (help_erase_personal_data).
         assertThat(count("SELECT count(*) FROM help_setup_drafts WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
         // So are the help gaps (V177, ADR-189).
@@ -765,35 +747,28 @@ class BusinessClosureIT extends IntegrationTest {
                 .as("tables still holding personal data")
                 .isEmpty();
         assertThat(count(
-                        "SELECT count(*) FROM retail_documents WHERE tenant_id = ? AND snapshot -> 'buyer' ->>"
-                                + " 'tin' = '1000000001' AND snapshot -> 'buyer' ->> 'name' = 'Buyer' AND snapshot"
-                                + " -> 'buyer' -> 'contact' = 'null'::jsonb",
+                        "SELECT count(*) FROM retail_documents WHERE tenant_id = ? AND snapshot -> 'buyer' ->> 'tin' = '1000000001'"
+                                + " AND snapshot -> 'buyer' ->> 'name' = 'Buyer' AND snapshot -> 'buyer' -> 'contact' = 'null'::jsonb",
                         t.tenantId()))
                 .as("D46: the buyer's TIN stays on the kept tax invoice")
                 .isEqualTo(1);
         assertThat(count(
-                        "SELECT count(*) FROM retail_purchases WHERE tenant_id = ? AND note IS NOT NULL AND"
-                                + " note <> 'Removed'",
+                        "SELECT count(*) FROM retail_purchases WHERE tenant_id = ? AND note IS NOT NULL AND note <> 'Removed'",
                         t.tenantId()))
                 .isZero();
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .as("the money records stay until keep_until")
                 .isPositive();
 
-        // Owner decision D46: the day after keep_until the daily job deletes everything the business
-        // still holds,
+        // Owner decision D46: the day after keep_until the daily job deletes everything the business still holds,
         // except its
-        // tenants row, its anonymised users and its closure rows, which the platform's history points
-        // at.
+        // tenants row, its anonymised users and its closure rows, which the platform's history points at.
         assertThat(closures.purgeDue()).as("nothing is due before keep_until").isZero();
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .isPositive();
-        // The import run and its batch (V127, #127), seeded by RlsIsolationIT.seedOneRowInEveryTable.
-        // The batch names
-        // its run with no ON DELETE CASCADE, so the purge's passes must delete the batch before the run
-        // (#736). The
-        // second run is the signed one whose reconciliation and sign-off (V144, #134) and, once purged,
-        // certificate of
+        // The import run and its batch (V127, #127), seeded by RlsIsolationIT.seedOneRowInEveryTable. The batch names
+        // its run with no ON DELETE CASCADE, so the purge's passes must delete the batch before the run (#736). The
+        // second run is the signed one whose reconciliation and sign-off (V144, #134) and, once purged, certificate of
         // deletion (V147, #139) name it, deleted before it.
         assertThat(count("SELECT count(*) FROM import_runs WHERE tenant_id = ?", t.tenantId()))
                 .isEqualTo(2);
@@ -827,10 +802,8 @@ class BusinessClosureIT extends IntegrationTest {
             }
         }
         assertThat(kept).as("tables still holding rows after the purge").isEmpty();
-        // The five tables of V124 (#317), seeded with a statement line that names a fee entry, a review
-        // of it,
-        // and a run with a finding: the purge's passes delete the line before the journal entry it
-        // names.
+        // The five tables of V124 (#317), seeded with a statement line that names a fee entry, a review of it,
+        // and a run with a finding: the purge's passes delete the line before the journal entry it names.
         for (String table : List.of(
                 "payment_statements",
                 "payment_statement_rows",
@@ -858,8 +831,7 @@ class BusinessClosureIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM retail_sales WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
         assertThat(count(
-                        "SELECT count(*) FROM tenant_closures WHERE id = ? AND status = 'purged' AND purged_at"
-                                + " IS NOT NULL",
+                        "SELECT count(*) FROM tenant_closures WHERE id = ? AND status = 'purged' AND purged_at IS NOT NULL",
                         closureId))
                 .isEqualTo(1);
         assertThat(platformAudits("platform.tenant.purged", t.tenantId())).isEqualTo(1);

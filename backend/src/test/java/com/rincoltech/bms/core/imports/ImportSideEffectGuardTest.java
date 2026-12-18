@@ -61,7 +61,7 @@ class ImportSideEffectGuardTest {
         }
 
         assertThat(found)
-                .as("work after commit or on another thread escapes V143's guard: extend it before adding" + " this")
+                .as("work after commit or on another thread escapes V143's guard: extend it before adding this")
                 .isEmpty();
     }
 
@@ -87,8 +87,7 @@ class ImportSideEffectGuardTest {
             Map.entry("AppMapFallback.java", "the help gaps: a question no article answered, its app words only"),
             Map.entry("DocumentService.java", "a stored document's own row, written whatever the caller does"));
 
-    // JUSTIFICATION-A3: the review of 8e570b0 and the Lead's note on #872: every event, listener and
-    // new transaction.
+    // JUSTIFICATION-A3: the review of 8e570b0 and the Lead's note on #872: every event, listener and new transaction.
     @Test
     void everyPublishedEventCarriesTheImportedMarker() throws Exception {
         Map<String, Path> sources = new HashMap<>();
@@ -154,8 +153,7 @@ class ImportSideEffectGuardTest {
         }
 
         assertThat(found)
-                .as("a new transaction escapes app.import_commit: list it with why it writes nothing an"
-                        + " import refuses")
+                .as("a new transaction escapes app.import_commit: list it with why it writes nothing an import refuses")
                 .isEmpty();
     }
 

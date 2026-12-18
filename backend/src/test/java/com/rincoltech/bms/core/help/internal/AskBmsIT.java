@@ -47,8 +47,7 @@ import tools.jackson.databind.JsonNode;
  * data only.
  */
 @Import(AskBmsIT.Fakes.class)
-// A context of its own (the fakes and the tenant list): keep its pool small, as every cached
-// context holds one open.
+// A context of its own (the fakes and the tenant list): keep its pool small, as every cached context holds one open.
 @TestPropertySource(
         properties = {
             "spring.datasource.hikari.maximum-pool-size=3",
@@ -151,10 +150,10 @@ class AskBmsIT extends IntegrationTest {
     /** The newest spend log row of the business. */
     Map<String, Object> lastLog() {
         return TestDatabase.owner().sql("""
-            SELECT outcome, fallback_reason, provider, model, array_to_string(failures, ',') AS failures,
-                   counted, cited_article, input_tokens, output_tokens, cost_micro, locale, question_hash
-              FROM help_ask_questions WHERE tenant_id = ? ORDER BY asked_at DESC, id DESC LIMIT 1
-            """).param(t.tenantId()).query().singleRow();
+                        SELECT outcome, fallback_reason, provider, model, array_to_string(failures, ',') AS failures,
+                               counted, cited_article, input_tokens, output_tokens, cost_micro, locale, question_hash
+                          FROM help_ask_questions WHERE tenant_id = ? ORDER BY asked_at DESC, id DESC LIMIT 1
+                        """).param(t.tenantId()).query().singleRow();
     }
 
     static String userPrompt(RecordingLlmClient client, int i) {
@@ -254,8 +253,7 @@ class AskBmsIT extends IntegrationTest {
 
     @Test
     void anAnswerInTheRetiredPriceWordsIsRefusedForTheNextProvider() {
-        // Issue #680: the articles say buying price and selling price, so an answer saying average cost
-        // is not theirs.
+        // Issue #680: the articles say buying price and selling price, so an answer saying average cost is not theirs.
         String seller = signIn(t, api, "ask-seller-words", new Api.Role("retail_sales", t.headOffice()));
         GEMINI.thenAnswer(answer(
                 "Open Sell and check the average cost of the item before you tap Record sale.", "record-a-sale"));
@@ -280,20 +278,18 @@ class AskBmsIT extends IntegrationTest {
         assertThat(row.get("outcome")).isEqualTo("cache");
         assertThat(row.get("counted")).isEqualTo(false);
 
-        // Another permission set (an administrator who is also a cashier): a new key, so the provider
-        // is asked.
+        // Another permission set (an administrator who is also a cashier): a new key, so the provider is asked.
         String both = signIn(t, api, "ask-both", new Api.Role("tenant_admin", null), new Api.Role("cashier", null));
         GEMINI.thenAnswer(answer(INVITE, "invite-someone"));
         assertThat(okAsk(both, "How do I invite a cashier?").get("source").asString())
                 .isEqualTo("model");
         assertThat(GEMINI.requests()).hasSize(2);
 
-        // A change to what any role may do is a new permission matrix version, so a new key at once,
-        // with no flush.
+        // A change to what any role may do is a new permission matrix version, so a new key at once, with no flush.
         boolean added = TestDatabase.owner().sql("""
-            INSERT INTO role_permissions (role_key, permission_key) VALUES ('auditor', 'core.users.manage')
-            ON CONFLICT DO NOTHING
-            """).update() == 1;
+                                INSERT INTO role_permissions (role_key, permission_key) VALUES ('auditor', 'core.users.manage')
+                                ON CONFLICT DO NOTHING
+                                """).update() == 1;
         try {
             assertThat(added).isTrue();
             GEMINI.thenAnswer(answer(INVITE, "invite-someone"));
@@ -303,8 +299,8 @@ class AskBmsIT extends IntegrationTest {
         } finally {
             if (added) {
                 TestDatabase.owner()
-                        .sql("DELETE FROM role_permissions WHERE role_key = 'auditor' AND permission_key ="
-                                + " 'core.users.manage'")
+                        .sql(
+                                "DELETE FROM role_permissions WHERE role_key = 'auditor' AND permission_key = 'core.users.manage'")
                         .update();
             }
         }
@@ -322,9 +318,7 @@ class AskBmsIT extends IntegrationTest {
     @Test
     void phonesIdsAndNamesNeverLeaveTheServerAndNoTextIsStored() {
         GEMINI.thenAnswer(answer(INVITE, "invite-someone"));
-        okAsk(
-                admin,
-                "How do I invite Zorvex Testperson on 0772 123 456, ID CM90010000000X," + " test.person@example.test?");
+        okAsk(admin, "How do I invite Zorvex Testperson on 0772 123 456, ID CM90010000000X, test.person@example.test?");
         String sent = String.join(
                 "\n",
                 GEMINI.requests().getFirst().messages().stream()
@@ -335,17 +329,17 @@ class AskBmsIT extends IntegrationTest {
                 .doesNotContain("Zorvex", "Testperson", "0772", "123 456", "CM900", "example.test");
         String stored = TestDatabase.owner()
                         .sql("""
-                            SELECT coalesce(string_agg(row_to_json(q)::text, ' '), '') FROM help_ask_questions q
-                             WHERE tenant_id = ?
-                            """)
+                        SELECT coalesce(string_agg(row_to_json(q)::text, ' '), '') FROM help_ask_questions q
+                         WHERE tenant_id = ?
+                        """)
                         .param(t.tenantId())
                         .query(String.class)
                         .single()
                 + TestDatabase.owner()
                         .sql("""
-                            SELECT coalesce(string_agg(row_to_json(a)::text, ' '), '') FROM help_ask_answers a
-                             WHERE tenant_id = ?
-                            """)
+                                SELECT coalesce(string_agg(row_to_json(a)::text, ' '), '') FROM help_ask_answers a
+                                 WHERE tenant_id = ?
+                                """)
                         .param(t.tenantId())
                         .query(String.class)
                         .single();
@@ -378,8 +372,7 @@ class AskBmsIT extends IntegrationTest {
 
         GEMINI.thenFail(new LlmException(Kind.PROVIDER_ERROR, 503, 3));
         GROQ.thenFail(new LlmException(Kind.NETWORK, 0, 3));
-        // DeepSeek answers, is paid, and the answer is refused: its cost still counts against
-        // DeepSeek's month.
+        // DeepSeek answers, is paid, and the answer is refused: its cost still counts against DeepSeek's month.
         DEEPSEEK.thenAnswer(new LlmClient.Result("Sure, here is how.", 120, 40, "stop"));
         JsonNode fallback = okAsk(admin, "How do I invite a storekeeper?");
         assertThat(fallback.get("source").asString()).isEqualTo("articles");
@@ -391,21 +384,18 @@ class AskBmsIT extends IntegrationTest {
         assertThat(row.get("fallback_reason")).isEqualTo("all_failed");
         assertThat(row.get("failures")).isEqualTo("gemini:provider_error,groq:network,deepseek:bad_answer");
         assertThat(row.get("counted")).isEqualTo(true);
-        // Every call left a spend row, settled with what it billed: two DeepSeek answers of 160 each,
-        // the rest nothing.
+        // Every call left a spend row, settled with what it billed: two DeepSeek answers of 160 each, the rest nothing.
         Map<String, Object> spend =
                 TestDatabase.owner().sql("""
-                    SELECT count(*) FILTER (WHERE settled_at IS NULL) AS open,
-                           coalesce(sum(cost_micro) FILTER (WHERE provider = 'deepseek'), 0)::bigint AS deepseek,
-                           coalesce(sum(cost_micro) FILTER (WHERE provider <> 'deepseek'), 0)::bigint AS free
-                      FROM help_ask_spend WHERE tenant_id = ?
-                    """).param(t.tenantId()).query().singleRow();
+                        SELECT count(*) FILTER (WHERE settled_at IS NULL) AS open,
+                               coalesce(sum(cost_micro) FILTER (WHERE provider = 'deepseek'), 0)::bigint AS deepseek,
+                               coalesce(sum(cost_micro) FILTER (WHERE provider <> 'deepseek'), 0)::bigint AS free
+                          FROM help_ask_spend WHERE tenant_id = ?
+                        """).param(t.tenantId()).query().singleRow();
         assertThat(spend.get("deepseek")).isEqualTo(320L);
         assertThat(spend.get("free")).isEqualTo(0L);
-        // What may have been billed keeps its reservation (0 on a free tier): the rate limit after
-        // three attempts, the
-        // timeout, the 503 and the broken connection. The key rejected at its only attempt billed
-        // nothing.
+        // What may have been billed keeps its reservation (0 on a free tier): the rate limit after three attempts, the
+        // timeout, the 503 and the broken connection. The key rejected at its only attempt billed nothing.
         assertThat(spend.get("open")).isEqualTo(4L);
     }
 
@@ -476,10 +466,10 @@ class AskBmsIT extends IntegrationTest {
         TestDatabase.Fixture other = TestDatabase.tenant("ask-spend", false);
         UUID spent = UUID.randomUUID();
         TestDatabase.owner().sql("""
-            INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, settled_at, input_tokens,
-                                        output_tokens, cost_micro, cost_currency)
-            VALUES (?, ?, 'deepseek', 'deepseek-test-model', now(), now(), 1000, 100, 50000000, 'USD')
-            """).params(spent, other.tenantId()).update();
+                        INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, settled_at, input_tokens,
+                                                    output_tokens, cost_micro, cost_currency)
+                        VALUES (?, ?, 'deepseek', 'deepseek-test-model', now(), now(), 1000, 100, 50000000, 'USD')
+                        """).params(spent, other.tenantId()).update();
         try {
             GEMINI.thenFail(new LlmException(Kind.RATE_LIMITED, 429, 3));
             GROQ.thenFail(new LlmException(Kind.RATE_LIMITED, 429, 3));
@@ -593,8 +583,7 @@ class AskBmsIT extends IntegrationTest {
         assertThat(okAsk(admin, "How do I invite a cashier?").get("source").asString())
                 .isEqualTo("articles");
         Map<String, Object> spend = TestDatabase.owner()
-                .sql("SELECT settled_at, cost_micro FROM help_ask_spend WHERE tenant_id = ? AND provider ="
-                        + " 'deepseek'")
+                .sql("SELECT settled_at, cost_micro FROM help_ask_spend WHERE tenant_id = ? AND provider = 'deepseek'")
                 .param(t.tenantId())
                 .query()
                 .singleRow();
@@ -627,18 +616,17 @@ class AskBmsIT extends IntegrationTest {
                         + " date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')")
                 .query(Long.class)
                 .single();
-        // The month's other DeepSeek spend in this database is small, so the room below is exactly what
-        // the test sets.
+        // The month's other DeepSeek spend in this database is small, so the room below is exactly what the test sets.
         assertThat(spent).isLessThan(5_000_000L - 2 * reservation);
         // Another business has spent all but one and a half reservations of the default cap (5000000).
         TestDatabase.Fixture other = TestDatabase.tenant("ask-month", false);
         UUID seeded = UUID.randomUUID();
         TestDatabase.owner()
                 .sql("""
-                    INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, settled_at, cost_micro,
-                                                cost_currency)
-                    VALUES (?, ?, 'deepseek', 'deepseek-test-model', now(), now(), ?, 'USD')
-                    """)
+                        INSERT INTO help_ask_spend (id, tenant_id, provider, model, reserved_at, settled_at, cost_micro,
+                                                    cost_currency)
+                        VALUES (?, ?, 'deepseek', 'deepseek-test-model', now(), now(), ?, 'USD')
+                        """)
                 .params(seeded, other.tenantId(), 5_000_000L - spent - reservation - reservation / 2)
                 .update();
         GEMINI.reset();
@@ -689,8 +677,7 @@ class AskBmsIT extends IntegrationTest {
         assertThat(okAsk(admin, "How do I invite a cashier?").get("source").asString())
                 .isEqualTo("articles");
         Map<String, Object> spend = TestDatabase.owner()
-                .sql("SELECT settled_at, cost_micro FROM help_ask_spend WHERE tenant_id = ? AND provider ="
-                        + " 'deepseek'")
+                .sql("SELECT settled_at, cost_micro FROM help_ask_spend WHERE tenant_id = ? AND provider = 'deepseek'")
                 .param(t.tenantId())
                 .query()
                 .singleRow();

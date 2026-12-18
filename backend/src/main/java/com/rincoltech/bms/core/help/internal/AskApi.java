@@ -35,8 +35,8 @@ final class AskApi {
             @NotBlank @Size(min = 3, max = 300) String question,
 
             @Schema(
-                    description = "The asker's language, for example en; the articles' language is used when there is"
-                            + " none")
+                    description =
+                            "The asker's language, for example en; the articles' language is used when there is none")
             @Size(max = 10)
             String locale,
 
@@ -73,9 +73,8 @@ final class AskApi {
 
             @Schema(
                     description = "Why no answer was written, for source articles only: not_in_articles (the model"
-                            + " found none in the articles), all_failed (every provider failed), no_provider"
-                            + " (none is set) or daily_cap (the business's questions for the day are used"
-                            + " up); null otherwise",
+                            + " found none in the articles), all_failed (every provider failed), no_provider (none is"
+                            + " set) or daily_cap (the business's questions for the day are used up); null otherwise",
                     nullable = true)
             String reason,
 

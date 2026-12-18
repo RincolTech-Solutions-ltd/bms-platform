@@ -55,15 +55,14 @@ class AskService {
     static final int MAX_ANSWER_CHARS = 1200;
 
     static final String SYSTEM_PROMPT = """
-        You answer questions about how to use the BMS app. Use ONLY the help articles you are given: never add a \
-        screen, a button, a step or a rule they do not state, and never use other knowledge. Answer in plain English, \
-        in at most five short sentences or numbered steps, using the articles' own words for screens and buttons. \
-        Call what the shop paid for an item the buying price and what it sells for the selling price, even when the \
-        question says cost or price. If \
-        the articles do not answer the question, give an empty answer. Never ask for or repeat a name, a phone number \
-        or any other personal detail. Reply with one JSON object only: \
-        {"answer": "<the answer, or empty>", "article": "<the id of the one article the answer comes from>"}\
-        """;
+            You answer questions about how to use the BMS app. Use ONLY the help articles you are given: never add a \
+            screen, a button, a step or a rule they do not state, and never use other knowledge. Answer in plain English, \
+            in at most five short sentences or numbered steps, using the articles' own words for screens and buttons. \
+            Call what the shop paid for an item the buying price and what it sells for the selling price, even when the \
+            question says cost or price. If \
+            the articles do not answer the question, give an empty answer. Never ask for or repeat a name, a phone number \
+            or any other personal detail. Reply with one JSON object only: \
+            {"answer": "<the answer, or empty>", "article": "<the id of the one article the answer comes from>"}""";
 
     /** What no article holds, so an answer carrying it was not taken from them: a link, an email, a run of six digits. */
     private static final java.util.regex.Pattern NOT_FROM_ARTICLES =
@@ -134,8 +133,7 @@ class AskService {
         }
         Principal principal = CurrentPrincipal.require();
         Instant start = clock.now();
-        // Every question takes a ticket first, whatever path it takes after, so no one person can flood
-        // the business.
+        // Every question takes a ticket first, whatever path it takes after, so no one person can flood the business.
         if (!store.ticket(
                 "ask", principal.userId(), start, start.minus(Duration.ofHours(1)), properties.userHourlyQuestions())) {
             throw new ApiException(
@@ -143,8 +141,7 @@ class AskService {
                     "ask_rate_limited",
                     "Too many questions",
                     "You have asked " + properties.userHourlyQuestions()
-                            + " questions in the last hour. How do I...? still answers; try Ask BMS again"
-                            + " later.");
+                            + " questions in the last hour. How do I...? still answers; try Ask BMS again later.");
         }
         String locale = localeOf(request.locale());
         String scrubbed = scrubber.scrub(request.question());
@@ -167,13 +164,11 @@ class AskService {
         Hit best = hits.getFirst();
         if (!best.article().visibleTo(permissions, held)
                 && (readable.isEmpty() || readable.getFirst().matched() < best.matched())) {
-            // The question is about a job of another role: say so from its title, and send nothing
-            // anywhere.
+            // The question is about a job of another role: say so from its title, and send nothing anywhere.
             store.log(outcome.plain("other_role"));
             return answer(
                     "other_role",
-                    "\"" + best.article().title()
-                            + "\" is a job for another role. Ask your business administrator to"
+                    "\"" + best.article().title() + "\" is a job for another role. Ask your business administrator to"
                             + " do it, or to give you that permission.",
                     null,
                     readable);
@@ -223,11 +218,9 @@ class AskService {
                 true);
         long estimatedInput = Math.max(1, (prompt.characters() + 2L) / 3);
         for (AskProviders.Provider provider : providers.chain()) {
-            // The most this call can cost is reserved before it is made; a paid provider's reservation is
-            // checked
+            // The most this call can cost is reserved before it is made; a paid provider's reservation is checked
             // against its
-            // monthly cap for every business together, under one lock, so questions at once cannot all
-            // pass it.
+            // monthly cap for every business together, under one lock, so questions at once cannot all pass it.
             long reserved = provider.config().costMicro(estimatedInput, prompt.maxTokens());
             Optional<UUID> spend = store.reserve(
                     provider.name(),
@@ -253,8 +246,7 @@ class AskService {
                         e.kind().reason());
                 continue;
             } catch (RuntimeException e) {
-                // A bug of ours in the adapter; the type only, since a message can quote data. The request
-                // may have
+                // A bug of ours in the adapter; the type only, since a message can quote data. The request may have
                 // been
                 // sent and billed, so its reservation stays unsettled and the question's log counts it too.
                 outcome.billedUnknown(reserved);
@@ -266,8 +258,7 @@ class AskService {
                 continue;
             }
             if (result.inputTokens() < 0 || result.outputTokens() < 0) {
-                // An answer with no usage was billed all the same, for an amount we cannot know: it is
-                // settled at its
+                // An answer with no usage was billed all the same, for an amount we cannot know: it is settled at its
                 // reservation, the most it can have cost, and the question's log counts the same.
                 store.settle(spend.get(), clock.now(), 0, 0, reserved);
                 outcome.billedUnknown(reserved);
@@ -281,15 +272,13 @@ class AskService {
                 continue;
             }
             if (parsed.get().answer().isEmpty()) {
-                // The model read the articles and found no answer in them; another model would read the
-                // same articles.
+                // The model read the articles and found no answer in them; another model would read the same articles.
                 return articlesOrMap("not_in_articles", provider, true, asked);
             }
             Article cited = parsed.get().article();
             store.log(outcome.model(provider, cited.id()));
             if (best.confident()) {
-                // Only an answer to a clear match is kept: a weak match may be answered better once the
-                // articles grow.
+                // Only an answer to a clear match is kept: a weak match may be answered better once the articles grow.
                 store.cache(
                         key,
                         new AskStore.Cached(
@@ -462,8 +451,7 @@ class AskService {
             if (answer.length() > MAX_ANSWER_CHARS
                     || NOT_FROM_ARTICLES.matcher(answer).find()
                     || RETIRED_PRICE_WORDS.matcher(answer).find()) {
-                // Longer than any article, or a link, an email, a long number or a retired price word, none
-                // of which
+                // Longer than any article, or a link, an email, a long number or a retired price word, none of which
                 // the
                 // articles hold.
                 return Optional.empty();
