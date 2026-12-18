@@ -58,11 +58,15 @@ call log every caller uses.
    `AiGateway.complete` (purpose `leakage`, at most 12 calls a business a day, counted with the reservation). The fixed
    instructions are the system message, first, so a provider's prompt cache serves the prefix (D111); only the top three
    sentences follow, worded with codes (`Shop 1`, `Seller A`), with item and category names and figures. The model answers
-   one JSON object naming each finding; a line is shown only when every number in it is a number of its finding and it holds
-   no dash and no word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our code. Any
-   other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off shows the
-   rules' words with the reason (`unavailable`, `refused`, `daily_cap`, `off`). An answer is kept per business by the hash of
-   exactly what was sent, so the same findings are never paid for twice.
+   one JSON object naming each finding; a line is shown only when every number in it is a number of its finding, every shop
+   or seller code in it is a code of its finding (so a swapped `Seller B` never puts a finding on another person), and it
+   holds no dash and no word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our
+   code. Any other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off
+   shows the rules' words with the reason (`unavailable`, `refused`, `daily_cap`, `off`). An answer is kept per business by
+   the hash of exactly what was sent, so the same findings are never paid for twice. What is kept is the coded lines only:
+   they are mapped back to the real names on every request with that request's own codes and today's names, so two callers
+   of different shops whose coded findings happen to match each read their own shop and people, and a renamed shop or
+   person shows the new name at once.
 
 4. **A private weekly note.** Every Sunday at 18:00 Kampala time (`retail.leakage-weekly`), a business with findings gets an
    in-app notice to the Owner (or, with no Owner, the administrators who read profit) with the count only ("4 things to look

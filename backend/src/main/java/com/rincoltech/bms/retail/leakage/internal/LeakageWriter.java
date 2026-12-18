@@ -36,9 +36,12 @@ import tools.jackson.databind.ObjectMapper;
  * provider's prompt cache serves the prefix (D111). What is sent is the rules' own sentences worded with codes: a shop is
  * {@code Shop 1}, a person {@code Seller A}, mapped back to the names here; categories, items and figures as they are;
  * never a name of a person, a phone number or a customer. Every line is checked before it is shown: it names one of the
- * findings, every number in it is a number of that finding, and it holds no dash and no word of blame; a line that fails
- * is replaced by the rules' own sentence. An answer is kept per business by the hash of exactly what was sent, so the
- * same findings are never paid for twice; a change in the figures changes the hash. Call it outside a transaction.
+ * findings, every number in it is a number of that finding, every shop or seller code in it is a code of that finding,
+ * and it holds no dash and no word of blame; a line that fails is replaced by the rules' own sentence. An answer is kept
+ * per business by the hash of exactly what was sent, so the same findings are never paid for twice; a change in the
+ * figures changes the hash. Only the coded lines are kept: they are mapped back to the real names on every request,
+ * with that request's own codes and today's names, so a kept answer never shows a shop or person outside the caller's
+ * scope or a name from before a rename. Call it outside a transaction.
  */
 @Component
 class LeakageWriter {
@@ -69,10 +72,14 @@ class LeakageWriter {
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*(?:\\.\\d+)?");
     private static final Pattern DASH = Pattern.compile("[\\u2012-\\u2015\\u2212]");
 
+    /** A shop or seller code as {@link Codes} writes it: {@code Shop 1}, {@code Seller A}, {@code Seller A1}. */
+    private static final Pattern CODE = Pattern.compile("\\b(?:Shop \\d+|Seller [A-Z]\\d*)\\b");
+
     private final AiGateway gateway;
     private final AiSettings settings;
     private final ObjectMapper mapper;
-    private final Map<String, List<Line>> kept = new ConcurrentHashMap<>();
+    /** The checked coded lines by finding index, never the real names: those are put in on each request. */
+    private final Map<String, Map<Integer, String>> kept = new ConcurrentHashMap<>();
 
     LeakageWriter(AiGateway gateway, AiSettings settings, ObjectMapper mapper) {
         this.gateway = gateway;
@@ -151,33 +158,29 @@ class LeakageWriter {
         Prompt prompt = prompt(top);
         String key = TenantContext.require() + ":" + hash(prompt.request());
         Names real = LeakageService.real(computed.shops(), computed.sellers());
-        List<Line> lines = kept.get(key);
-        if (lines == null) {
+        Map<Integer, String> written = kept.get(key);
+        if (written == null) {
             AiGateway.AiResult result = gateway.complete(PURPOSE, askedBy, prompt.request(), CALLS_PER_DAY);
             if (!result.answered()) {
                 return LeakageService.rules(findings, status(result.reason()));
             }
-            lines = read(result.text(), prompt, top, real);
-            if (lines == null) {
+            written = checked(mapper, result.text(), "finding", prompt.coded());
+            if (written == null) {
                 return LeakageService.rules(findings, "unavailable");
             }
             if (kept.size() >= KEPT) {
                 kept.clear();
             }
-            kept.put(key, lines);
+            kept.put(key, Map.copyOf(written));
         }
-        return new WriteUp("ai", null, lines);
+        return new WriteUp("ai", null, lines(written, prompt, top, real));
     }
 
     /**
-     * The checked lines in the findings' order, each the model's words mapped back to the real names when it passed, else
-     * the rules' own sentence; null when the answer is not JSON of the agreed shape or no line passed.
+     * The lines in the findings' order: each checked coded line mapped back to the real names with this request's own
+     * codes, else the rules' own sentence in the real names.
      */
-    List<Line> read(String text, Prompt prompt, List<Draft> top, Names real) {
-        Map<Integer, String> written = checked(mapper, text, "finding", prompt.coded());
-        if (written == null) {
-            return null;
-        }
+    static List<Line> lines(Map<Integer, String> written, Prompt prompt, List<Draft> top, Names real) {
         List<Line> lines = new ArrayList<>();
         for (int i = 0; i < top.size(); i++) {
             Draft d = top.get(i);
@@ -221,13 +224,28 @@ class LeakageWriter {
         return written.isEmpty() ? null : written;
     }
 
-    /** A line passes when it is short, holds no dash or word of blame, and every number in it is in its finding. */
+    /**
+     * A line passes when it is short, holds no dash or word of blame, every number in it is in its finding, and every
+     * shop or seller code in it is a code of its finding, so a swapped code never puts a finding on another shop or
+     * person.
+     */
     static boolean passes(String line, String finding) {
         if (line.isEmpty()
                 || line.length() > 400
                 || DASH.matcher(line).find()
                 || BLAME.matcher(line).find()) {
             return false;
+        }
+        Set<String> codes = new HashSet<>();
+        Matcher c = CODE.matcher(finding);
+        while (c.find()) {
+            codes.add(c.group());
+        }
+        Matcher lc = CODE.matcher(line);
+        while (lc.find()) {
+            if (!codes.contains(lc.group())) {
+                return false;
+            }
         }
         Set<String> allowed = new HashSet<>();
         Matcher f = NUMBER.matcher(finding);

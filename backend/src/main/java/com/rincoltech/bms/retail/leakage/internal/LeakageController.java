@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,8 +49,7 @@ class LeakageController {
             summary = "The top findings in plain words by the AI assistant, or the rules' own words (issue" + " #1152)",
             operationId = "getRetailLeakageWriteUp")
     WriteUp writeUp(@RequestParam(name = "branch_id", required = false) List<UUID> branchIds) {
-        // Outside a transaction: the findings read in their own, then the gateway makes its call
-        // (ADR-037).
+        // Outside a transaction: the findings read in their own, then the gateway makes its call (ADR-037).
         return writer.write(
                 service.forCaller(branchIds), CurrentPrincipal.require().userId());
     }
@@ -65,10 +65,10 @@ class LeakageController {
                     + " words (purpose profit_explain, under the ADR-037 caps)")
     Explanation explainProfit(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
-            @RequestParam(name = "from", required = false) LocalDate from,
-            @RequestParam(name = "to", required = false) LocalDate to) {
-        // Outside a transaction too: the facts read in their own, then the gateway makes its call
-        // (ADR-037).
+            @RequestParam(name = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                    LocalDate from,
+            @RequestParam(name = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        // Outside a transaction too: the facts read in their own, then the gateway makes its call (ADR-037).
         return explainer.explain(
                 service.profitFacts(from, to, branchIds),
                 CurrentPrincipal.require().userId());

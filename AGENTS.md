@@ -1681,14 +1681,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   no permission added. The module `retail.leakage`: `LeakageRepository` (one read-only aggregate per check, the last 28 days
   against the 56 before, imported history left out), `LeakageRules` (pure; the thresholds and the sentences, facts only),
   `LeakageService`, `LeakageWriter` (the top three through `AiGateway.complete`, purpose `leakage`, 12 a day, codes `Shop 1` and
-  `Seller A`, each line's numbers checked against its finding, kept by hash), `LeakageWeekly` (job `retail.leakage-weekly`,
+  `Seller A`, each line's numbers and codes checked against its finding, the coded lines kept by hash and mapped back to
+  the caller's own names on every request), `LeakageWeekly` (job `retail.leakage-weekly`,
   Sunday 18:00: a count-only notice to the Owner, the top three as WhatsApp text to the evening report's numbers with no
   person named) and `ProfitExplainer` (Explain this: at most five fixed sentences of a period against the one before, the
   assistant's checked words with purpose `profit_explain`, 20 a day). Routes `GET /retail/leakage`, `/write-up` and
   `/explain-profit`, all `retail.profit.read` (chapter 7 section 7.11.21b). PWA: `leakage-card.tsx` (the card on Business
   evaluation) and `explain-profit.tsx` (Explain this under the period's figures, nothing asked until tapped); the page tour
-  `page-evaluation` version 2; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageWriterTest`,
-  `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`.
+  `page-evaluation` version 2; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageRulesTest`,
+  `LeakageWriterTest`, `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`.
 
 ## Reading order
 
@@ -2434,8 +2435,8 @@ Accepted (this list is the ADR index):
   sellers (facts only, against the other sellers of the shop), stock, credit and prices, at least UGX 20,000 each, at most 20,
   largest money first, each a sentence of figures and the screen behind it, for `retail.profit.read` in its own shops; the
   top three in the AI assistant's words through the ADR-037 gate (purpose `leakage`, 12 a day), fixed instructions first and
-  codes (`Shop 1`, `Seller A`) last, a line shown only with its own finding's numbers and no dash or word of blame, kept by
-  hash; a Sunday 18:00 notice to the Owner with the count only, and the top three as WhatsApp text to the evening report's
+  codes (`Shop 1`, `Seller A`) last, a line shown only with its own finding's numbers and codes and no dash or word of
+  blame, the coded lines kept by hash and mapped back to the caller's own names on every request; a Sunday 18:00 notice to the Owner with the count only, and the top three as WhatsApp text to the evening report's
   numbers with no person named; Explain this sets a period against the one before in at most five fixed sentences (profit,
   sales and margin, expenses and what is left, cash against profit because of credit, the category that moved most), the
   assistant's checked words with purpose `profit_explain` (20 a day), asked only on a tap

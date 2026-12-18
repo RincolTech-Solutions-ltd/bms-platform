@@ -2,7 +2,9 @@ package com.rincoltech.bms.retail.leakage.internal;
 
 import java.math.BigDecimal;
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,19 @@ class LeakageRepository {
 
     private JdbcClient.StatementSpec sql(String sql, Window w) {
         return jdbc.sql(sql).params(params(w));
+    }
+
+    /**
+     * For a {@code timestamptz} column: the window as instants, {@code :bfAt} the start of its first day and
+     * {@code :toAt} the start of the day after its last, both in the business's time zone, so a day ends at midnight
+     * there and not at the database session's midnight.
+     */
+    private JdbcClient.StatementSpec sql(String sql, Window w, ZoneId zone) {
+        return sql(sql, w)
+                .param("bfAt", Timestamp.from(w.baseFrom().atStartOfDay(zone).toInstant()))
+                .param(
+                        "toAt",
+                        Timestamp.from(w.to().plusDays(1).atStartOfDay(zone).toInstant()));
     }
 
     /** The names a sentence shows: every branch and staff user of the business, by id. */
@@ -367,8 +382,11 @@ class LeakageRepository {
     record CountShort(
             UUID branchId, UUID productId, String item, String unit, int counts, BigDecimal qty, long valueMinor) {}
 
-    /** Items counted short in at least {@code fewest} committed counts of the 12 weeks, at the cost the count used. */
-    List<CountShort> countShorts(Window w, int fewest) {
+    /**
+     * Items counted short in at least {@code fewest} committed counts of the 12 weeks, at the cost the count used; the
+     * days are the business's, in {@code zone}.
+     */
+    List<CountShort> countShorts(Window w, ZoneId zone, int fewest) {
         return sql(
                         "SELECT t.branch_id, l.product_id, max(p.description) AS item, max(un.name) AS unit,"
                                 + " count(DISTINCT t.id) AS counts, sum(-l.committed_variance_qty) AS qty,"
@@ -379,13 +397,14 @@ class LeakageRepository {
                                 + " JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id"
                                 + " LEFT JOIN retail_units un ON un.tenant_id = p.tenant_id AND un.id = p.unit_id"
                                 + " WHERE l.tenant_id = " + TENANT
-                                + " AND t.status = 'committed' AND l.committed_variance_qty < 0 AND t.committed_at"
-                                + " >= CAST(:bf AS date) AND t.committed_at < CAST(:to AS date) + 1"
+                                + " AND t.status = 'committed' AND l.committed_variance_qty < 0"
+                                + " AND t.committed_at >= :bfAt AND t.committed_at < :toAt"
                                 + branch(w, "t.branch_id")
                                 + " GROUP BY t.branch_id, l.product_id"
                                 + " HAVING count(DISTINCT t.id) >= :fewest"
                                 + " ORDER BY value_minor DESC LIMIT 50",
-                        w)
+                        w,
+                        zone)
                 .param("fewest", fewest)
                 .query((rs, n) -> new CountShort(
                         rs.getObject("branch_id", UUID.class),
@@ -404,9 +423,9 @@ class LeakageRepository {
     /**
      * Items whose balance at a shop went from zero or more to below zero at least {@code fewest} times in the 12 weeks. The
      * balance after each movement of the window is the balance now less every later movement, so the history before the
-     * window is never read.
+     * window is never read. The days are the business's, in {@code zone}.
      */
-    List<BelowZero> belowZero(Window w, int fewest) {
+    List<BelowZero> belowZero(Window w, ZoneId zone, int fewest) {
         return sql(
                         "WITH m AS (SELECT m.branch_id, m.product_id, m.qty, b.qty - coalesce(sum(m.qty) OVER"
                                 + " (PARTITION BY m.branch_id, m.product_id ORDER BY m.occurred_at DESC, m.id DESC"
@@ -414,8 +433,7 @@ class LeakageRepository {
                                 + " retail_stock_movements m JOIN retail_stock_balances b ON b.tenant_id ="
                                 + " m.tenant_id AND b.branch_id = m.branch_id AND b.product_id = m.product_id"
                                 + " WHERE m.tenant_id = " + TENANT
-                                + " AND m.occurred_at >= CAST(:bf AS date) AND m.occurred_at < CAST(:to AS date) +"
-                                + " 1"
+                                + " AND m.occurred_at >= :bfAt AND m.occurred_at < :toAt"
                                 + branch(w, "m.branch_id")
                                 + ") SELECT m.branch_id, m.product_id, max(p.description) AS item, max(un.name) AS"
                                 + " unit, count(*) FILTER (WHERE m.after < 0 AND m.after - m.qty >= 0) AS times,"
@@ -426,7 +444,8 @@ class LeakageRepository {
                                 + " GROUP BY m.branch_id, m.product_id"
                                 + " HAVING count(*) FILTER (WHERE m.after < 0 AND m.after - m.qty >= 0) >= :fewest"
                                 + " ORDER BY times DESC LIMIT 50",
-                        w)
+                        w,
+                        zone)
                 .param("fewest", fewest)
                 .query((rs, n) -> new BelowZero(
                         rs.getObject("branch_id", UUID.class),

@@ -20,6 +20,7 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.PriceGap;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -111,7 +112,8 @@ class LeakageService {
     }
 
     private Computed compute(List<UUID> filter) {
-        LocalDate today = clock.today(tenant.profile().timezone());
+        ZoneId zone = tenant.profile().timezone();
+        LocalDate today = clock.today(zone);
         LocalDate recentFrom = today.minusDays(27);
         Window w = new Window(recentFrom.minusDays(56), recentFrom, today, filter);
         String currency = tenant.profile().currency();
@@ -124,9 +126,7 @@ class LeakageService {
                     Map.of());
         }
         List<ShopSales> sales = repo.shopSales(w);
-        // Credit buyers and item prices are the whole business's, not a shop's: only a caller over
-        // every shop sees
-        // them.
+        // Credit buyers and item prices are the whole business's: only a caller over every shop sees them.
         Map<UUID, BigDecimal> qty = filter == null ? repo.recentQty(w) : Map.of();
         List<PriceGap> gaps = (filter == null ? prices.list() : List.<PricesToCheck.Item>of())
                 .stream()
@@ -145,8 +145,8 @@ class LeakageService {
                 repo.sellerDays(w),
                 recentFrom,
                 repo.usage(w),
-                repo.countShorts(w, LeakageRules.COUNT_FEWEST),
-                repo.belowZero(w, LeakageRules.BELOW_ZERO_FEWEST),
+                repo.countShorts(w, zone, LeakageRules.COUNT_FEWEST),
+                repo.belowZero(w, zone, LeakageRules.BELOW_ZERO_FEWEST),
                 repo.overdue(w),
                 repo.creditFlow(w),
                 filter == null ? repo.overLimit() : null,

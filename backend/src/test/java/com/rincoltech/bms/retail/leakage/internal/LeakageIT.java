@@ -371,7 +371,7 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void c03b_aLineWithANumberNotInItsFindingIsReplaced() {
+    void c03b_anAnswerWithNoLinePassingGivesTheRulesWords() {
         assistantOn(LEAKY);
         // Scoped to the second shop: findings of their own, so the kept answers do not serve it.
         recording.thenAnswer(new LlmClient.Result(
@@ -385,19 +385,26 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void c04_sellerNamesMapBackFromCodes() {
+    void c04_aMixedAnswerKeepsTheLineThatPassesAndMapsItBack() {
         assistantOn(LEAKY);
-        // A fresh question: a scoped caller's findings are different, so the cache does not answer.
+        // A fresh question: a scoped caller's findings are different, so the cache does not answer. The
+        // second line carries a number that is not in its finding, so it is replaced by the rules' words.
         recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at.\"},"
+                        + " {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
                 500,
                 40,
                 "stop"));
-        JsonNode w =
-                get(LEAKY, "/write-up", PROFIT, LEAKY.headOffice().toString()).getBody();
-        assertThat(w.get("source").asString()).isEqualTo("ai");
+        String scope = LEAKY.headOffice().toString();
+        JsonNode report = get(LEAKY, "", PROFIT, scope).getBody();
+        JsonNode w = get(LEAKY, "/write-up", PROFIT, scope).getBody();
+        assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines").get(0).get("text").asString())
                 .isEqualTo("At Head Office there is something to look at.");
+        assertThat(w.get("lines").get(1).get("text").asString())
+                .isEqualTo(report.get("findings").get(1).get("sentence").asString());
+        assertThat(w.toString()).doesNotContain("123,456,789");
+        assertThat(recording.requests()).hasSize(1);
     }
 
     // ------------------------------------------------------------------------------------------------ the weekly note

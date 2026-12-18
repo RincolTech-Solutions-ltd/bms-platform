@@ -10,9 +10,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195), without a database: what is sent carries codes
- * and figures only, the fixed instructions come first, a line passes only with its own finding's numbers and no dash or
- * word of blame, and codes map back to the real names, Shop 10 never read as Shop 1. Every name here is fabricated.
+ * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195, FR-RET-134, FR-AIA-14), without a database:
+ * what is sent carries codes and figures only, the fixed instructions come first, a line passes only with its own
+ * finding's numbers and codes and no dash or word of blame, a mixed answer keeps the line that passes and replaces the
+ * other, and a kept answer maps its codes back to the asker's own real names on every request, Shop 10 never read as
+ * Shop 1. Every name here is fabricated.
  */
 class LeakageWriterTest {
 
@@ -29,6 +31,18 @@ class LeakageWriterTest {
                 "/staff/retail/controls",
                 n -> n.shop(SHOP) + ": sales by " + n.seller(SELLER) + " had UGX 200,000 off on 10 lines, 7% of"
                         + " their sales.");
+    }
+
+    /** The same rule's words for any shop and person: two scopes with the same figures send the same coded text. */
+    static Draft draftFor(UUID shop, UUID seller, String words) {
+        return new Draft(
+                "seller_discounts",
+                LeakageRules.SELLERS,
+                180_000,
+                shop,
+                seller,
+                "/staff/retail/controls",
+                n -> n.shop(shop) + ": sales by " + n.seller(seller) + words);
     }
 
     @Test
@@ -56,6 +70,82 @@ class LeakageWriterTest {
         assertThat(LeakageWriter.passes("Seller A " + (char) 0x2014 + " UGX 200,000 off.", finding))
                 .isFalse();
         assertThat(LeakageWriter.passes("", finding)).isFalse();
+    }
+
+    @Test
+    void aLinePassesOnlyWithItsOwnFindingsCodes() {
+        String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
+        assertThat(LeakageWriter.passes("At Shop 1, Seller A gave UGX 200,000 off.", finding))
+                .isTrue();
+        // A swapped code would put the finding on another person or shop.
+        assertThat(LeakageWriter.passes("Seller B gave UGX 200,000 off at Shop 1.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A gave UGX 200,000 off at Shop 2.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A gave UGX 200,000 off at Shop 10.", finding))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Seller A1 gave UGX 200,000 off at Shop 1.", finding))
+                .isFalse();
+        // A line need not name every code of its finding, only none of another's.
+        assertThat(LeakageWriter.passes("UGX 200,000 went off on 10 lines.", finding))
+                .isTrue();
+    }
+
+    @Test
+    void aKeptAnswerMapsBackToTheAskersOwnNamesOnEveryRequest() {
+        String words = " had UGX 200,000 off on 10 lines, 7% of their sales.";
+        UUID otherShop = UUID.randomUUID();
+        UUID otherSeller = UUID.randomUUID();
+        List<Draft> mine = List.of(draftFor(SHOP, SELLER, words));
+        List<Draft> theirs = List.of(draftFor(otherShop, otherSeller, words));
+        LeakageWriter.Prompt first = LeakageWriter.prompt(mine);
+        LeakageWriter.Prompt second = LeakageWriter.prompt(theirs);
+        // Two scopes with the same coded figures share the key, so they share what is kept.
+        assertThat(LeakageWriter.hash(second.request())).isEqualTo(LeakageWriter.hash(first.request()));
+        Map<Integer, String> kept = LeakageWriter.checked(
+                ProfitExplainerTest.MAPPER,
+                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1, Seller A gave UGX 200,000 off.\"}]}",
+                "finding",
+                first.coded());
+        assertThat(kept).containsExactly(Map.entry(0, "At Shop 1, Seller A gave UGX 200,000 off."));
+
+        Names me = LeakageService.real(Map.of(SHOP, "Test Shop North"), Map.of(SELLER, "Test Person One"));
+        Names them = LeakageService.real(Map.of(otherShop, "Test Shop South"), Map.of(otherSeller, "Test Person Two"));
+        assertThat(LeakageWriter.lines(kept, first, mine, me).getFirst().text())
+                .isEqualTo("At Test Shop North, Test Person One gave UGX 200,000 off.");
+        // The second asker reads their own shop and person, never the first asker's.
+        assertThat(LeakageWriter.lines(kept, second, theirs, them).getFirst().text())
+                .isEqualTo("At Test Shop South, Test Person Two gave UGX 200,000 off.");
+        // A rename shows at once: what is kept holds codes, not names.
+        Names renamed = LeakageService.real(Map.of(SHOP, "Test Shop Renamed"), Map.of(SELLER, "Test Person One"));
+        assertThat(LeakageWriter.lines(kept, first, mine, renamed).getFirst().text())
+                .isEqualTo("At Test Shop Renamed, Test Person One gave UGX 200,000 off.");
+    }
+
+    @Test
+    void aMixedAnswerKeepsTheLineThatPassesAndReplacesTheOther() {
+        UUID secondSeller = UUID.randomUUID();
+        List<Draft> top = List.of(
+                draftFor(SHOP, SELLER, " had UGX 200,000 off on 10 lines, 7% of their sales."),
+                draftFor(SHOP, secondSeller, " had UGX 90,000 off on 4 lines, 3% of their sales."));
+        LeakageWriter.Prompt p = LeakageWriter.prompt(top);
+        Map<Integer, String> written = LeakageWriter.checked(
+                ProfitExplainerTest.MAPPER,
+                "{\"lines\": [{\"finding\": 1, \"text\": \"Seller A gave UGX 200,000 off at Shop 1.\"},"
+                        + " {\"finding\": 2, \"text\": \"Seller A gave UGX 90,000 off.\"}]}",
+                "finding",
+                p.coded());
+        // The second line names the first finding's person: it is replaced, the first is kept.
+        assertThat(written).containsOnlyKeys(0);
+        Names real = LeakageService.real(
+                Map.of(SHOP, "Test Shop North"), Map.of(SELLER, "Test Person One", secondSeller, "Test Person Two"));
+        List<LeakageApi.Line> lines = LeakageWriter.lines(written, p, top, real);
+        assertThat(lines).hasSize(2);
+        assertThat(lines.get(0).text()).isEqualTo("Test Person One gave UGX 200,000 off at Test Shop North.");
+        assertThat(lines.get(1).text())
+                .isEqualTo("Test Shop North: sales by Test Person Two had UGX 90,000 off on 4 lines, 3% of their"
+                        + " sales.");
+        assertThat(lines.get(1).kind()).isEqualTo("seller_discounts");
     }
 
     @Test
