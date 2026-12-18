@@ -140,6 +140,8 @@ final class Spool {
         private Path currentFile;
         private long currentRows;
         private boolean currentTotal;
+        private boolean currentCompact;
+        private boolean[] currentFilled;
         private long total;
         private long bytes;
 
@@ -150,8 +152,17 @@ final class Spool {
         }
 
         @Override
+        public Table compactTable(String key, String title, List<Column> columns) {
+            Table t = table(key, title, columns);
+            currentCompact = true;
+            return t;
+        }
+
+        @Override
         public Table table(String key, String title, List<Column> columns) {
             finishTable();
+            currentCompact = false;
+            currentFilled = new boolean[columns.size()];
             currentKey = key;
             currentTitle = title;
             currentColumns = List.copyOf(columns);
@@ -210,7 +221,9 @@ final class Spool {
             }
             List<Object> out = new ArrayList<>(cells.length);
             for (int i = 0; i < cells.length; i++) {
-                out.add(cell(currentColumns.get(i), cells[i]));
+                Object v = cell(currentColumns.get(i), cells[i]);
+                currentFilled[i] |= v != null;
+                out.add(v);
             }
             String line = mapper.writeValueAsString(out);
             // Bytes as written (UTF-8), not characters: a name in another script is two or three bytes a character.
@@ -245,6 +258,12 @@ final class Spool {
                         throw wrong(column, value);
                     }
                     yield d.toString();
+                }
+                case TIME -> {
+                    if (!(value instanceof java.time.LocalTime t)) {
+                        throw wrong(column, value);
+                    }
+                    yield t.truncatedTo(java.time.temporal.ChronoUnit.MINUTES).toString();
                 }
                 case QUANTITY -> {
                     if (!(value instanceof java.math.BigDecimal || value instanceof Long || value instanceof Integer)) {
@@ -288,6 +307,43 @@ final class Spool {
                     + value.getClass().getSimpleName());
         }
 
+        /**
+         * Leaves out of the table just ended the columns empty on every row (a {@link #compactTable}): the spool file is
+         * rewritten line by line without them, so nothing is held in memory. When every column is empty all are kept.
+         */
+        private void compact() {
+            List<Integer> kept = new ArrayList<>();
+            for (int i = 0; i < currentFilled.length; i++) {
+                if (currentFilled[i]) {
+                    kept.add(i);
+                }
+            }
+            if (kept.size() == currentFilled.length || kept.isEmpty()) {
+                return;
+            }
+            Path narrow = dir.resolve(tables.size() + ".compact.jsonl");
+            try (BufferedReader in = Files.newBufferedReader(currentFile, StandardCharsets.UTF_8);
+                    BufferedWriter out = Files.newBufferedWriter(narrow, StandardCharsets.UTF_8)) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    List<?> row = mapper.readValue(line, List.class);
+                    List<Object> left = new ArrayList<>(kept.size());
+                    for (int i : kept) {
+                        left.add(row.get(i));
+                    }
+                    out.write(mapper.writeValueAsString(left));
+                    out.write('\n');
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            try {
+                Files.move(narrow, currentFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            currentColumns = kept.stream().map(currentColumns::get).toList();
+        }
+
         private void finishTable() {
             if (current == null) {
                 return;
@@ -296,6 +352,9 @@ final class Spool {
                 current.close();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
+            }
+            if (currentCompact && currentRows > 0) {
+                compact();
             }
             tables.add(new TableMeta(currentKey, currentTitle, currentColumns, currentRows, currentFile, currentTotal));
             current = null;

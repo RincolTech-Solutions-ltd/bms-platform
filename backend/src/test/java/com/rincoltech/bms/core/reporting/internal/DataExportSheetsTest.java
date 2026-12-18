@@ -126,7 +126,7 @@ class DataExportSheetsTest {
         // 22:30 UTC on 7 October is 01:30 on 8 October in Kampala (UTC+3).
         Timestamp late = Timestamp.from(Instant.parse("2026-10-07T22:30:00Z"));
         assertThat(sheets.date(late)).isEqualTo(LocalDate.of(2026, 10, 8));
-        assertThat(sheets.time(late)).isEqualTo("01:30");
+        assertThat(sheets.time(late)).isEqualTo(java.time.LocalTime.of(1, 30));
         assertThat(sheets.date(null)).isNull();
         assertThat(sheets.time(null)).isNull();
     }
@@ -222,5 +222,19 @@ class DataExportSheetsTest {
                 .startsWith("Cost and profit are left out of this copy")
                 .contains("the Owner asks")
                 .doesNotContain("the owner");
+    }
+
+    /** FR-RPT-16 (ADR-192): a dated table gets Year and Month after its first date column, from each row's date. */
+    @Test
+    void aDatedTableGetsYearAndMonthAfterItsDate() {
+        List<Column> cols = List.of(
+                new Column("sale_no", "Sale no", Kind.TEXT),
+                new Column("date", "Date", Kind.DATE),
+                new Column("amount", "Amount", Kind.MONEY));
+        sheets.dated("sales", "Sales", cols, 1).row(LocalDate.of(2026, 10, 8), "S1", LocalDate.of(2026, 10, 8), 5L);
+        assertThat(out.columns.get("sales"))
+                .extracting(Column::key)
+                .containsExactly("sale_no", "date", "year", "month", "amount");
+        assertThat(out.rows.get("sales").get(0)).containsExactly("S1", LocalDate.of(2026, 10, 8), 2026, 10, 5L);
     }
 }

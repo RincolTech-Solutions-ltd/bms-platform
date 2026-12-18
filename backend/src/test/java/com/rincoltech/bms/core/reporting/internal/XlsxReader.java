@@ -34,8 +34,9 @@ final class XlsxReader {
         }
     }
 
-    /** One sheet: its rows of cells by reference, and its frozen pane state. */
-    record Sheet(String name, List<Map<String, Cell>> rows, boolean frozenHeader, String orientation) {
+    /** One sheet: its rows of cells by reference, its frozen pane state and its filter's range ({@code ""} for none). */
+    record Sheet(
+            String name, List<Map<String, Cell>> rows, boolean frozenHeader, String orientation, String autoFilter) {
 
         Cell cell(String ref) {
             for (Map<String, Cell> r : rows) {
@@ -166,6 +167,8 @@ final class XlsxReader {
         }
         NodeList setup = doc.getElementsByTagName("pageSetup");
         String orientation = setup.getLength() == 0 ? "" : ((Element) setup.item(0)).getAttribute("orientation");
-        return new Sheet(name, rows, frozen, orientation);
+        NodeList filter = doc.getElementsByTagName("autoFilter");
+        String range = filter.getLength() == 0 ? "" : ((Element) filter.item(0)).getAttribute("ref");
+        return new Sheet(name, rows, frozen, orientation, range);
     }
 }
