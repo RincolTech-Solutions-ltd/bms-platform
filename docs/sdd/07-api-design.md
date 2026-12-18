@@ -1644,6 +1644,17 @@ Error codes: the cash book's codes are listed in section 7.7 (409 `cash_record_v
 | GET | `/retail/evening-report/settings` | `core.settings.manage` and `retail.profit.read` over every branch | `allowed` (the operator's switch), `enabled`, `send_at` (HH:mm), `phones`, `branch_ids`, `ai_lines` (false by default), `provider_configured`, `ai_refusal` (`ai_off`, `not_acknowledged`, `daily_cap` or null, ADR-173), `last_sent_on`, `version`; ETag |
 | PUT | `/retail/evening-report/settings` | as the GET | Under If-Match. A changed list of numbers needs `totp_code` (the person has an authenticator) or `password`, checked before the transaction (422 `totp_required`, `password_required`, a wrong one refused and counted) and again on the locked row (422 `proof_required`); every administrator is then emailed (`retail.evening_numbers_changed`, never the numbers). 403 `evening_report_not_open` to switch on a business the operator has not named; 422 `evening_report_needs_number`, `evening_report_time` (12:00 to 23:45), a phone that is not a mobile number, a shop that is not the business's; 409 `version_conflict`. Audited as `retail.evening_report.settings_updated` with counts, never the numbers |
 
+### 7.11.21b Where money is leaking and Explain this (`/retail/leakage`, ADR-195, issue #1152)
+
+Read only; no migration. Each route needs `retail.profit.read` in the shops asked for (`branch_id`, repeatable; none means
+every shop the caller may read profit for). Credit limits and item prices are read only for a caller over every shop.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/retail/leakage?branch_id=` | `retail.profit.read` | `recent_from`, `recent_to` (the last 28 days to today), `base_from`, `base_to` (the 56 days before), `currency`, `findings` (at most 20, largest `impact_minor` first: `kind`, `area`, `severity` high, medium or low, `impact_minor`, `sentence`, `link`, `branch_id` unless it is the whole business) and `write_up` (the top three in the rules' own words, `source` `rules`). Nothing is sent to a model |
+| GET | `/retail/leakage/write-up?branch_id=` | `retail.profit.read` | The top three: `source` `ai` with the assistant's checked lines (purpose `leakage`, at most 12 calls a day, kept by hash), else `rules` with `status` `off`, `daily_cap`, `refused` or `unavailable`; `lines` of `text`, `link`, `kind`. With no findings nothing is asked |
+| GET | `/retail/leakage/explain-profit?from=&to=&branch_id=` | `retail.profit.read` | Explain this: `from`, `to` (this month to today when left out), `previous_from`, `previous_to` (the same number of days just before), `source`, `status` as above, and 1 to 5 `lines` (`kind` profit, sales, expenses, credit or category). With the assistant on, purpose `profit_explain`, at most 20 calls a day, kept by hash. 422 `validation_failed` on `from` when it is after `to` or more than 366 days before it |
+
 The WhatsApp relay (`/channels/whatsapp`, ADR-170 decision 5) is for our business line's sender only and is not in the OpenAPI
 document: `GET /channels/whatsapp/pending?max=` (header `X-Relay-Token`; claims up to 20 due rows for 10 minutes and returns each
 row's `id`, `to`, `text`, `files` with signed paths and `attempt`), `POST /channels/whatsapp/{id}/result` with `{"outcome": "sent"}`

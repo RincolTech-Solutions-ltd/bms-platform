@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * The read-only SQL of Where money is leaking (issue #1152, ADR-193): one aggregate per check, over the last 4 weeks
+ * The read-only SQL of Where money is leaking (issue #1152, ADR-195): one aggregate per check, over the last 4 weeks
  * ({@code recent}) and the 8 weeks before them ({@code base}), per branch where the record has one. Every statement names
  * the bound tenant itself ({@code tenant_id = current_setting('app.tenant_id')::uuid}) on top of row-level security, is
  * bounded by the 12 week window (counts and stock going below zero look back 12 weeks too), and leaves out imported history
@@ -562,6 +562,87 @@ class LeakageRepository {
                 .query((rs, n) -> out.put(rs.getObject("product_id", UUID.class), rs.getBigDecimal("qty")))
                 .list();
         return out;
+    }
+
+    // ------------------------------------------------------------------------------------------------------------
+    // Explain this (ADR-195): the profit of a period and of the period before, as Business evaluation counts it (sales
+    // less the cost the items had when sold, imported history included), with what sits beside it.
+
+    /** One period's figures: profit from sales is {@code salesMinor - costMinor}. */
+    record ProfitPeriod(
+            long salesMinor,
+            long costMinor,
+            int sales,
+            long expensesMinor,
+            long usageMinor,
+            long creditSoldMinor,
+            long creditCollectedMinor) {
+
+        static final ProfitPeriod NONE = new ProfitPeriod(0, 0, 0, 0, 0, 0, 0);
+
+        long profitMinor() {
+            return salesMinor - costMinor;
+        }
+    }
+
+    /** The figures of {@code from..to} over the branches (null is all). */
+    ProfitPeriod profitPeriod(LocalDate from, LocalDate to, List<UUID> branches) {
+        Window w = new Window(from, from, to, branches);
+        String sales = " FROM retail_sales s WHERE s.tenant_id = " + TENANT
+                + " AND s.status = 'completed' AND s.sale_date >= :bf AND s.sale_date <= :to"
+                + branch(w, "s.branch_id");
+        return sql(
+                        "SELECT (SELECT coalesce(sum(s.total_minor), 0)" + sales + ") AS sales_minor,"
+                                + " (SELECT coalesce(sum(s.cost_total_minor), 0)" + sales + ") AS cost_minor,"
+                                + " (SELECT count(*)" + sales + ") AS sales,"
+                                + " (SELECT coalesce(sum(s.total_minor), 0)" + sales
+                                + " AND s.payment_method = 'credit') AS credit_sold,"
+                                + " (SELECT coalesce(sum(e.amount_minor), 0) FROM retail_expenses e WHERE e.tenant_id = "
+                                + TENANT
+                                + " AND e.voided_at IS NULL AND e.business_date >= :bf AND e.business_date <= :to"
+                                + branch(w, "e.branch_id") + ") AS expenses,"
+                                + " (SELECT coalesce(sum(u.cost_total_minor), 0) FROM retail_usage_reports u"
+                                + " WHERE u.tenant_id = " + TENANT
+                                + " AND u.occurred_on >= :bf AND u.occurred_on <= :to"
+                                + " AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d WHERE d.tenant_id = u.tenant_id"
+                                + " AND d.report_id = u.id)" + branch(w, "u.branch_id") + ") AS usage_minor,"
+                                + " (SELECT coalesce(sum(p.amount_minor), 0) FROM retail_sale_payments p JOIN retail_sales s"
+                                + " ON s.tenant_id = p.tenant_id AND s.id = p.sale_id WHERE p.tenant_id = " + TENANT
+                                + " AND s.payment_method = 'credit' AND p.paid_on >= :bf AND p.paid_on <= :to"
+                                + branch(w, "s.branch_id") + ") AS collected",
+                        w)
+                .query((rs, n) -> new ProfitPeriod(
+                        rs.getLong("sales_minor"),
+                        rs.getLong("cost_minor"),
+                        rs.getInt("sales"),
+                        rs.getLong("expenses"),
+                        rs.getLong("usage_minor"),
+                        rs.getLong("credit_sold"),
+                        rs.getLong("collected")))
+                .single();
+    }
+
+    /** A category's profit from sales in the period ({@code now}) and the period before ({@code before}). */
+    record CategoryProfit(String category, long now, long before) {}
+
+    /** Per category over {@code w}: recent is the period, base the period before; at most the 50 that moved most. */
+    List<CategoryProfit> categoryProfit(Window w) {
+        String now = "coalesce(sum(l.line_total_minor - l.line_cost_minor) FILTER (WHERE s.sale_date >= :rf), 0)";
+        String before = "coalesce(sum(l.line_total_minor - l.line_cost_minor) FILTER (WHERE s.sale_date < :rf), 0)";
+        return sql(
+                        "SELECT max(c.name) AS category, " + now + " AS now_minor, " + before + " AS before_minor"
+                                + " FROM retail_sale_lines l JOIN retail_sales s ON s.tenant_id = l.tenant_id"
+                                + " AND s.id = l.sale_id"
+                                + " JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id"
+                                + " JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id"
+                                + " WHERE l.tenant_id = " + TENANT
+                                + " AND s.status = 'completed' AND s.sale_date >= :bf AND s.sale_date <= :to"
+                                + branch(w, "s.branch_id")
+                                + " GROUP BY c.id ORDER BY abs(" + now + " - " + before + ") DESC, 1 LIMIT 50",
+                        w)
+                .query((rs, n) -> new CategoryProfit(
+                        rs.getString("category"), rs.getLong("now_minor"), rs.getLong("before_minor")))
+                .list();
     }
 
     /** The Owner of the business, or null when none is named (ADR-064). */

@@ -226,6 +226,16 @@ the free checks). A checked answer is kept per business by the SHA-256 of what w
 and checked again when read, so the same question costs one call. Staging runs Claude Haiku through the OpenAI-compatible
 endpoint; the adapter sends no explicit cache breakpoint, so caching is the provider's own prefix cache (ADR-186 decision 5).
 
+Where money is leaking and Explain this (issue #1152, ADR-195, FR-AIA-13) are the next two callers of `AiGateway.complete`, from
+`retail.leakage`: purpose `leakage` (the top three findings, at most 12 calls a business a day) and purpose `profit_explain` (a
+period's profit sentences, at most 20), each counted with its reservation. Both send the same two messages: a fixed system
+message, first and never changed per call, so the provider's prefix cache serves it, then the numbered sentences our code wrote
+(shops and sellers as codes such as `Shop 1` and `Seller A`, totals, dates, item and category names; never a person's name, a
+phone or a customer). The model answers `{"lines": [{"finding" or "fact": n, "text": ""}]}`; a line is shown only when every
+number in it is in its own sentence and it holds no dash and no word of blame, else the fixed sentence shows. A checked answer
+is kept in the instance's memory per business by the SHA-256 of what was sent (at most 500), so the same figures cost one call;
+nothing is stored in the database.
+
 ## 12.5 Object storage (Cloudflare R2)
 
 ```

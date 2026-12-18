@@ -837,7 +837,7 @@ class OutboxTemplates {
             Map.entry(
                     "retail.daily_summary_late",
                     new Template("Yesterday's sales, {day}", "{shops}. Open the sales to see the totals.")),
-            // The owner's private weekly note of Where money is leaking (issue #1152, ADR-193): a count only, never a
+            // The owner's private weekly note of Where money is leaking (issue #1152, ADR-195): a count only, never a
             // name or an amount on a lock screen; a tap opens Business evaluation, where the card shows the findings.
             Map.entry(
                     "retail.leakage_weekly",
@@ -851,7 +851,7 @@ class OutboxTemplates {
     private static final Map<String, Template> WHATSAPP = Map.of(
             "retail.evening_report",
             new Template(null, "{text}"),
-            // Where money is leaking (issue #1152, ADR-193): the weekly note, text only, to the evening report's
+            // Where money is leaking (issue #1152, ADR-195): the weekly note, text only, to the evening report's
             // numbers.
             "retail.leakage_weekly",
             new Template(null, "{text}"));

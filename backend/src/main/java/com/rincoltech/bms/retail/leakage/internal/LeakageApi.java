@@ -6,7 +6,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Bodies of Where money is leaking (issue #1152, ADR-193). Every figure is profit or cost: retail.profit.read only. */
+/** Bodies of Where money is leaking (issue #1152, ADR-195). Every figure is profit or cost: retail.profit.read only. */
 final class LeakageApi {
 
     private LeakageApi() {}
@@ -75,4 +75,26 @@ final class LeakageApi {
 
     @Schema(name = "RetailLeakageLine", description = "One line of the write-up and the screen behind it")
     record Line(String text, String link, String kind) {}
+
+    @Schema(
+            name = "RetailProfitExplanation",
+            description = "Explain this: a period's profit set against the period of the same length just before it,"
+                    + " in 1 to 5 plain sentences with the screen behind each (ADR-195)")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Explanation(
+            LocalDate from,
+            LocalDate to,
+            LocalDate previousFrom,
+            LocalDate previousTo,
+
+            @Schema(description = "ai when the AI assistant wrote at least one line, else rules (the fixed sentences)")
+            String source,
+
+            @Schema(
+                    description = "Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when"
+                            + " the assistant answered or there was nothing to ask")
+            String status,
+
+            @Schema(description = "kind is profit, sales, expenses, credit or category")
+            List<Line> lines) {}
 }

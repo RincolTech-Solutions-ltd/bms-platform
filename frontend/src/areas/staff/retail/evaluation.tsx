@@ -7,6 +7,7 @@ import { Choice, DateRange, Empty, Section, ToItems, ToStock, defaultRange, perc
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ExplainProfit } from './explain-profit';
 import { LeakageCard } from './leakage-card';
 
 // Business evaluation (issue #149, step 5): profit to date for a period, what the stock on hand is
@@ -117,6 +118,7 @@ export function EvaluationPage() {
       {report.isPending && !problem && <SkeletonList label="Loading business evaluation" />}
       <Problem error={report.error} />
       {report.data && <EvaluationView data={report.data} nameOf={nameOf} />}
+      {!problem && <ExplainProfit from={from} to={to} branchId={all ? undefined : (branchId ?? undefined)} />}
       </div>
       <LeakageCard branchId={all ? undefined : (branchId ?? undefined)} />
     </Gate>

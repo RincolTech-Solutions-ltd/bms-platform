@@ -228,3 +228,19 @@ A checked answer is kept per business in `retail_naming_answers` for 30 days, so
 no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala time) deletes older ones for every business. To
 make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
 role; nothing else reads them.
+
+## 13. Where money is leaking and Explain this (issue #1152, ADR-195)
+
+The same gate, switch and caps serve the plain words of the leakage card's top three findings (purpose `leakage`, at most 12
+calls a business a day) and of Explain this on Business evaluation (purpose `profit_explain`, at most 20, asked only when the
+owner taps Explain this). Only the sentences our code wrote are sent, with shops and sellers as codes; never a name of a person,
+a phone or a customer. With the assistant off, a cap used, a refusal or an answer whose numbers do not match, the screens show
+the fixed sentences (`status` `off`, `daily_cap`, `refused` or `unavailable`); nothing fails. Answers are kept in memory by hash,
+so a restart may pay once more for the same figures.
+
+```sql
+SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, estimated_cost_micro
+  FROM ai_calls WHERE purpose IN ('leakage', 'profit_explain') AND created_at > now() - interval '1 day' ORDER BY created_at DESC;
+```
+
+The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time) uses no AI.

@@ -6478,6 +6478,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/leakage/explain-profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explain this: a period's profit against the period before, in plain sentences (issue #1152)
+         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)
+         */
+        get: operations["getRetailProfitExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/leakage/write-up": {
         parameters: {
             query?: never;
@@ -20548,6 +20568,23 @@ export interface components {
             bands?: components["schemas"]["RetailProfitBand"][];
             /** @description Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working */
             sets?: components["schemas"]["RetailProfitBandSetUpdate"][];
+        };
+        /** @description Explain this: a period's profit set against the period of the same length just before it, in 1 to 5 plain sentences with the screen behind each (ADR-195) */
+        RetailProfitExplanation: {
+            /** Format: date */
+            from?: string;
+            /** @description kind is profit, sales, expenses, credit or category */
+            lines?: components["schemas"]["RetailLeakageLine"][];
+            /** Format: date */
+            previous_from?: string;
+            /** Format: date */
+            previous_to?: string;
+            /** @description ai when the AI assistant wrote at least one line, else rules (the fixed sentences) */
+            source?: string;
+            /** @description Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask */
+            status?: string;
+            /** Format: date */
+            to?: string;
         };
         RetailPurchase: {
             /** Format: date-time */
@@ -36854,6 +36891,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailLeakageReport"];
+                };
+            };
+        };
+    };
+    getRetailProfitExplanation: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitExplanation"];
                 };
             };
         };

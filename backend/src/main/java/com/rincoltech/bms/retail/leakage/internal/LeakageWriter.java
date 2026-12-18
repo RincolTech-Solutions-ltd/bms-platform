@@ -30,7 +30,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Plain words for the top findings, written by the AI assistant (issue #1152, ADR-193) through the ADR-037 gate: purpose
+ * Plain words for the top findings, written by the AI assistant (issue #1152, ADR-195) through the ADR-037 gate: purpose
  * {@value #PURPOSE}, held against the business's daily caps and logged in {@code ai_calls}, at most {@value
  * #CALLS_PER_DAY} calls a day. The fixed instructions go first, as the system message, and only the findings last, so a
  * provider's prompt cache serves the prefix (D111). What is sent is the rules' own sentences worded with codes: a shop is
@@ -174,6 +174,26 @@ class LeakageWriter {
      * the rules' own sentence; null when the answer is not JSON of the agreed shape or no line passed.
      */
     List<Line> read(String text, Prompt prompt, List<Draft> top, Names real) {
+        Map<Integer, String> written = checked(mapper, text, "finding", prompt.coded());
+        if (written == null) {
+            return null;
+        }
+        List<Line> lines = new ArrayList<>();
+        for (int i = 0; i < top.size(); i++) {
+            Draft d = top.get(i);
+            String words = written.get(i);
+            lines.add(new Line(
+                    words == null ? d.words().apply(real) : prompt.codes().back(words, real), d.link(), d.kind()));
+        }
+        return lines;
+    }
+
+    /**
+     * The lines of an answer {@code {"lines": [{"<key>": 1, "text": ""}]}} that {@link #passes} against the numbered source
+     * they name, by the source's index; the first line for a source wins. Null when the answer is not JSON of that shape or
+     * no line passed. Shared with the profit explainer (ADR-195).
+     */
+    static Map<Integer, String> checked(ObjectMapper mapper, String text, String key, List<String> sources) {
         JsonNode root;
         try {
             root = mapper.readTree(text);
@@ -186,31 +206,19 @@ class LeakageWriter {
         }
         Map<Integer, String> written = new LinkedHashMap<>();
         for (JsonNode item : items) {
-            JsonNode n = item.get("finding");
+            JsonNode n = item.get(key);
             JsonNode t = item.get("text");
             if (n == null || !n.isInt() || t == null || !t.isString()) {
                 continue;
             }
             int i = n.asInt() - 1;
             String line = t.asString().strip();
-            if (i < 0
-                    || i >= top.size()
-                    || written.containsKey(i)
-                    || !passes(line, prompt.coded().get(i))) {
+            if (i < 0 || i >= sources.size() || written.containsKey(i) || !passes(line, sources.get(i))) {
                 continue;
             }
-            written.put(i, prompt.codes().back(line, real));
+            written.put(i, line);
         }
-        if (written.isEmpty()) {
-            return null;
-        }
-        List<Line> lines = new ArrayList<>();
-        for (int i = 0; i < top.size(); i++) {
-            Draft d = top.get(i);
-            String words = written.get(i);
-            lines.add(new Line(words == null ? d.words().apply(real) : words, d.link(), d.kind()));
-        }
-        return lines;
+        return written.isEmpty() ? null : written;
     }
 
     /** A line passes when it is short, holds no dash or word of blame, and every number in it is in its finding. */

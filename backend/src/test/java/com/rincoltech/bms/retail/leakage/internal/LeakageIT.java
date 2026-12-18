@@ -40,8 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Where money is leaking on a real database (issue #1152, ADR-193, FR-RET-131). Two businesses get the same 12 weeks of
- * fabricated trading; one of them also gets every pattern planted in its last 4 weeks. Each check fires on the planted
+ * Where money is leaking and Explain this on a real database (issue #1152, ADR-195, FR-RET-132, FR-RET-133, FR-AIA-13).
+ * Two businesses get the same 12 weeks of fabricated trading; one of them also gets every pattern planted in its last 4 weeks. Each check fires on the planted
  * pattern and stays quiet on the normal business, which shows "nothing unusual". One business never sees another's
  * findings, a caller without retail.profit.read is refused, and a caller scoped to one shop sees that shop only. The AI
  * write-up goes through the ADR-037 gate (purpose leakage, counted in ai_calls), sends the fixed instructions first and
@@ -229,7 +229,7 @@ class LeakageIT extends IntegrationTest {
 
     @Test
     void a13_creditOverLimit() {
-        fires("credit_over_limit", "1 credit buyer");
+        fires("credit_over_limit", "1 customer owes", "more than their credit limit.");
         assertThat(leaky.toString()).doesNotContain(CUSTOMER);
     }
 
@@ -293,6 +293,31 @@ class LeakageIT extends IntegrationTest {
         assertThat(recording.requests()).isEmpty();
     }
 
+    // FR-RET-133: before the assistant is switched on for this business (c02), Explain this gives the fixed sentences.
+    @Test
+    void c01b_explainProfitOffGivesTheFixedSentences() {
+        JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
+        assertThat(e.get("status").asString()).isEqualTo("off");
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        assertThat(e.get("from").asString()).isEqualTo(today.minusDays(27).toString());
+        assertThat(e.get("previous_to").asString())
+                .isEqualTo(today.minusDays(28).toString());
+        assertThat(e.get("previous_from").asString())
+                .isEqualTo(today.minusDays(55).toString());
+        assertThat(e.get("lines").size()).isBetween(3, 5);
+        List<String> kinds = new ArrayList<>();
+        e.get("lines").forEach(l -> {
+            kinds.add(l.get("kind").asString());
+            assertThat(l.get("link").asString()).startsWith("/staff/retail/");
+            assertThat(l.get("text").asString()).contains("UGX").doesNotContainPattern("[\\u2013\\u2014]");
+        });
+        // The planted credit sales of the last 4 weeks show as cash that has not come in.
+        assertThat(kinds).startsWith("profit", "sales").contains("credit");
+        assertThat(e.toString()).doesNotContain(SELLER_ONE).doesNotContain(CUSTOMER);
+        assertThat(recording.requests()).isEmpty();
+    }
+
     @Test
     void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
         assistantOn(LEAKY);
@@ -336,12 +361,26 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void c03_aLineWithANumberNotInItsFindingIsReplaced() {
+    void c03_nothingFoundAsksNothing() {
         assistantOn(NORMAL);
         // The normal business has no findings: nothing is asked at all.
         JsonNode none = get(NORMAL, "/write-up", PROFIT, "*").getBody();
         assertThat(none.get("lines")).isEmpty();
         assertThat(recording.requests()).isEmpty();
+    }
+
+    @Test
+    void c03b_aLineWithANumberNotInItsFindingIsReplaced() {
+        assistantOn(LEAKY);
+        // Scoped to the second shop: findings of their own, so the kept answers do not serve it.
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"Something cost UGX 123,456,789.\"}]}", 400, 30, "stop"));
+        JsonNode w =
+                get(LEAKY, "/write-up", PROFIT, LEAKY.secondBranch().toString()).getBody();
+        assertThat(w.get("source").asString()).isEqualTo("rules");
+        assertThat(w.get("status").asString()).isEqualTo("unavailable");
+        assertThat(w.get("lines").toString()).doesNotContain("123,456,789");
+        assertThat(recording.requests()).hasSize(1);
     }
 
     @Test
@@ -386,6 +425,100 @@ class LeakageIT extends IntegrationTest {
                 .doesNotContain(CUSTOMER);
         // A business with nothing to report gets nothing.
         assertThat(sendFor(NORMAL)).isZero();
+    }
+
+    // ------------------------------------------------------------------------------------------------- Explain this
+    // FR-RET-133 and FR-AIA-13: the profit explainer.
+
+    /** The explain route for the last {@code daysAgo + 1} days to today. */
+    String explain(int daysAgo) {
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        return "/explain-profit?from=" + today.minusDays(daysAgo) + "&to=" + today;
+    }
+
+    long explainCalls(TestDatabase.Fixture t) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'profit_explain'")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
+        assistantOn(LEAKY);
+        long before = explainCalls(LEAKY);
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit from sales moved this period; see the figures.\"}]}",
+                700,
+                50,
+                "stop"));
+        JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("ai");
+        assertThat(e.get("lines").get(0).get("text").asString())
+                .isEqualTo("Profit from sales moved this period; see the figures.");
+        assertThat(e.get("lines").get(0).get("link").asString()).isEqualTo("/staff/retail/profit");
+        // The lines the model did not write keep the fixed sentences.
+        assertThat(e.get("lines").get(1).get("text").asString()).startsWith("Sales were UGX");
+        // Counted under the caps, as purpose profit_explain.
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+        // What was sent: the fixed instructions first, then business totals, dates and categories only.
+        assertThat(recording.requests()).hasSize(1);
+        LlmClient.Request sent = recording.requests().getFirst();
+        assertThat(sent.messages().get(0).role()).isEqualTo("system");
+        assertThat(sent.messages().get(0).content()).isEqualTo(ProfitExplainer.INSTRUCTIONS);
+        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
+        assertThat(all)
+                .doesNotContain(SELLER_ONE)
+                .doesNotContain(SELLER_TWO)
+                .doesNotContain(SELLER_THREE)
+                .doesNotContain(CUSTOMER)
+                .doesNotContain(PHONE)
+                .doesNotContain("Head Office")
+                .doesNotContain("Test Branch Two")
+                .contains("UGX");
+        // The same period with the same figures is never paid for twice.
+        JsonNode again = get(LEAKY, explain(27), PROFIT, "*").getBody();
+        assertThat(again.get("source").asString()).isEqualTo("ai");
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+        assertThat(recording.requests()).hasSize(1);
+    }
+
+    @Test
+    void e02_aLineWithANumberNotInItsFactFallsBackToTheFixedSentences() {
+        assistantOn(LEAKY);
+        long before = explainCalls(LEAKY);
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 987,654,321.\"}]}", 600, 30, "stop"));
+        // Another period: other figures, so the kept answer does not serve it.
+        JsonNode e = get(LEAKY, explain(13), PROFIT, "*").getBody();
+        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
+        assertThat(e.get("status").asString()).isEqualTo("unavailable");
+        assertThat(e.toString()).doesNotContain("987,654,321");
+        assertThat(e.get("lines").get(0).get("text").asString()).startsWith("Profit from sales was");
+        // A refused answer was still paid for, so it still counts.
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+    }
+
+    @Test
+    void e03_explainProfitIsForProfitReadersWithAValidPeriod() {
+        assertThat(get(LEAKY, explain(27), "retail.stock.read,retail.sale.read", "*")
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        String backwards = "/explain-profit?from=" + today + "&to=" + today.minusDays(1);
+        assertThat(get(LEAKY, backwards, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        String tooLong = "/explain-profit?from=" + today.minusDays(400) + "&to=" + today;
+        assertThat(get(LEAKY, tooLong, PROFIT, "*").getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    @Test
+    void e04_oneBusinessNeverExplainsAnothersShop() {
+        // The other business's shop asked for by id: nothing of it is read, so there is nothing to explain.
+        JsonNode e = get(NORMAL, explain(27) + "&branch_id=" + LEAKY.headOffice(), PROFIT, "*")
+                .getBody();
+        assertThat(e.get("lines")).hasSize(1);
+        assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
     }
 
     int sendFor(TestDatabase.Fixture t) {

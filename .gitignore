@@ -16,6 +16,8 @@ deploy/backups/
 # Build output
 docs/build/
 node_modules/
+# A worktree's node_modules is often a symlink, which the pattern above (a directory only) does not match.
+node_modules
 dist/
 frontend/dist-next/
 target/

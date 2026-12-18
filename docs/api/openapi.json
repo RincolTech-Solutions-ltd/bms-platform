@@ -21254,6 +21254,42 @@
           }
         }
       },
+      "RetailProfitExplanation" : {
+        "description" : "Explain this: a period's profit set against the period of the same length just before it, in 1 to 5 plain sentences with the screen behind each (ADR-195)",
+        "properties" : {
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "lines" : {
+            "description" : "kind is profit, sales, expenses, credit or category",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailLeakageLine"
+            },
+            "type" : "array"
+          },
+          "previous_from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "previous_to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "source" : {
+            "description" : "ai when the AI assistant wrote at least one line, else rules (the fixed sentences)",
+            "type" : "string"
+          },
+          "status" : {
+            "description" : "Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask",
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
       "RetailPurchase" : {
         "properties" : {
           "created_at" : {
@@ -47820,6 +47856,54 @@
           }
         },
         "summary" : "Where money is leaking: findings from fixed rules, the last 4 weeks against the 8 before (issue #1152)",
+        "tags" : [ "retail-leakage" ]
+      }
+    },
+    "/api/v1/retail/leakage/explain-profit" : {
+      "get" : {
+        "description" : "ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)",
+        "operationId" : "getRetailProfitExplanation",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailProfitExplanation"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Explain this: a period's profit against the period before, in plain sentences (issue #1152)",
         "tags" : [ "retail-leakage" ]
       }
     },

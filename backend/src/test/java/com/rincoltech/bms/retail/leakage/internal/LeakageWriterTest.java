@@ -10,7 +10,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The AI write-up's guards of Where money is leaking (issue #1152, ADR-193), without a database: what is sent carries codes
+ * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195), without a database: what is sent carries codes
  * and figures only, the fixed instructions come first, a line passes only with its own finding's numbers and no dash or
  * word of blame, and codes map back to the real names, Shop 10 never read as Shop 1. Every name here is fabricated.
  */

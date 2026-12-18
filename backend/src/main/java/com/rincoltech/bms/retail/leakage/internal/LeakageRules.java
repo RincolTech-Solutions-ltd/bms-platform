@@ -31,7 +31,7 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * The fixed rules of Where money is leaking (issue #1152, ADR-193), over the aggregates of {@link LeakageRepository}. A
+ * The fixed rules of Where money is leaking (issue #1152, ADR-195), over the aggregates of {@link LeakageRepository}. A
  * pure function of its input: no clock, no database, no principal, so every rule is tested on planted figures. Each rule
  * sets a shop's last 4 weeks against its own normal (the 8 weeks before, scaled by how sales moved; for a seller, the
  * other sellers of the same shop over the 12 weeks, or the seller's own 8 weeks in a shop with one seller), and stays
@@ -534,8 +534,11 @@ final class LeakageRules {
                     null,
                     null,
                     "/staff/retail/customer-ageing",
-                    n -> (l.buyers() == 1 ? "1 credit buyer owes " : l.buyers() + " credit buyers owe ")
-                            + m.of(l.overMinor()) + " more than their credit limits in all."));
+                    // The glossary's words: a customer who owes, never a "credit buyer".
+                    n -> l.buyers() == 1
+                            ? "1 customer owes " + m.of(l.overMinor()) + " more than their credit limit."
+                            : l.buyers() + " customers owe " + m.of(l.overMinor())
+                                    + " more than their credit limits in all."));
         }
     }
 

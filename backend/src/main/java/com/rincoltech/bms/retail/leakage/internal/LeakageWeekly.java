@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.stereotype.Component;
 
 /**
- * The owner's private weekly note of Where money is leaking (issue #1152, ADR-193): every Sunday at 18:00 on the Kampala
+ * The owner's private weekly note of Where money is leaking (issue #1152, ADR-195): every Sunday at 18:00 on the Kampala
  * clock, for each active business with the retail module, the findings over the whole business. With none, nothing is
  * sent. Otherwise an in-app notice goes to the Owner (or, with no Owner named, to the administrators who also read profit),
  * with the count only, as every notice on a lock screen (ADR-050); and when the business has the evening report on (ADR-170),

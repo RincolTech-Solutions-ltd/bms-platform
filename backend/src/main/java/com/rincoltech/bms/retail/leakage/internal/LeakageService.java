@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.leakage.internal;
 
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.catalogue.PricesToCheck;
@@ -8,6 +10,8 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Finding;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Line;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Report;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.WriteUp;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CategoryProfit;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ProfitPeriod;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Window;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
@@ -16,6 +20,7 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.PriceGap;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,7 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Where money is leaking (issue #1152, ADR-193): runs the queries of {@link LeakageRepository} for the shops the caller may
+ * Where money is leaking (issue #1152, ADR-195): runs the queries of {@link LeakageRepository} for the shops the caller may
  * read profit for, the rules of {@link LeakageRules} over them, and words the findings with the real names for the owner.
  * The windows end today on the business's clock: the last 28 days and the 56 before.
  */
@@ -63,6 +68,46 @@ class LeakageService {
     /** For the weekly note: the whole business, in the job's own transaction for the bound tenant. */
     Computed forBusiness() {
         return compute(null);
+    }
+
+    /** Explain this asks for at most this many days, both ends counted, as the analytics reports do. */
+    static final int EXPLAIN_MAX_DAYS = 366;
+
+    /**
+     * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
+     * month to today), the period of the same length just before it, and the category whose profit moved most. Read in
+     * this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
+     */
+    @Transactional(readOnly = true)
+    ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
+        List<UUID> filter = CurrentPrincipal.require().branchFilter(PROFIT_READ, branchIds);
+        LocalDate end = to == null ? clock.today(tenant.profile().timezone()) : to;
+        LocalDate start = from == null ? end.withDayOfMonth(1) : from;
+        if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= EXPLAIN_MAX_DAYS) {
+            throw ApiException.validation(List.of(
+                    new FieldProblem("from", "invalid", "from must be on or before to, at most 366 days apart.")));
+        }
+        long days = ChronoUnit.DAYS.between(start, end) + 1;
+        LocalDate previousFrom = start.minusDays(days);
+        LocalDate previousTo = start.minusDays(1);
+        String currency = tenant.profile().currency();
+        if (filter != null && filter.isEmpty()) {
+            return new ProfitExplainer.Facts(
+                    start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
+        }
+        CategoryProfit mover = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
+                .filter(c -> c.now() != c.before())
+                .findFirst()
+                .orElse(null);
+        return new ProfitExplainer.Facts(
+                start,
+                end,
+                previousFrom,
+                previousTo,
+                currency,
+                repo.profitPeriod(start, end, filter),
+                repo.profitPeriod(previousFrom, previousTo, filter),
+                mover);
     }
 
     private Computed compute(List<UUID> filter) {

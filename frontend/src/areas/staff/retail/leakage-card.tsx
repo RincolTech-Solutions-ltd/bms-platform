@@ -7,7 +7,7 @@ import { Section } from './analytics-ui';
 import { holds } from './permissions';
 import { Problem } from './ui';
 
-// Where money is leaking (issue #1152, ADR-193): the card on Business evaluation. The server's fixed rules compare the last
+// Where money is leaking (issue #1152, ADR-195): the card on Business evaluation. The server's fixed rules compare the last
 // 4 weeks with the 8 before and send each finding as a plain sentence with its figures and the screen behind it, largest
 // money first. The top three show first, in the AI assistant's words when it is on (asked after the findings show), else in
 // the rules' own words. The card works out no figure and names no one the server did not; it is for the owner and the
@@ -17,8 +17,8 @@ export const LEAKAGE_READ = 'retail.profit.read';
 
 const SEVERITY: Record<string, string> = { high: 'Large', medium: 'Medium', low: 'Small' };
 
-/** One row: the sentence, and the whole row is one tap to the screen that shows the records. */
-function Row({ text, link, label }: { text: string | undefined; link: string | undefined; label: string }) {
+/** One row: the sentence, and the whole row is one tap to the screen that shows the records (Explain this uses it too). */
+export function Row({ text, link, label }: { text: string | undefined; link: string | undefined; label: string }) {
   if (!link) return <li className="why-cause"><p>{text}</p></li>;
   return (
     <li className="why-cause">
@@ -43,7 +43,7 @@ export function LeakageView({ findings, lines, ai }: { findings: LeakageFinding[
       <ul className="why-causes" aria-label="The biggest things to look at">
         {lines.map((l, i) => <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />)}
       </ul>
-      {ai && <p className="hint">Written by the AI assistant from the figures below. Check before acting.</p>}
+      {ai && <p className="hint">Written by the AI assistant from the figures below; check them before acting.</p>}
       <h3>Everything found</h3>
       <ul className="why-causes" aria-label="Everything found">
         {findings.map((f, i) => (
