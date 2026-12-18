@@ -1383,7 +1383,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   grown, so every new row is now read in the commit that draws it and the put back moves the top row back to where it was drawn
   (ADR-156, follow-up for #1166). Three frames on, the row must have moved less than a row (put
   back before paint); a smaller early jump counts as a late step, and more than 2 late steps of 12 fail. The climb runs once
-  and prints its worst wait. The slowed offline copy mount is timed on 3 pages: median under 1000ms, worst under 2500ms. Typing clears the arrow key flag; the live floor check answers an
+  and prints its worst wait. Issue #1236 (slice 2 of #1166): the remaining WebKit jump (5px to 48px) was a real bug: the mouse the opener's click left over
+  the list got WebKit's hover after a scroll, which highlighted the row under it, and the highlight effect then scrolled that
+  half-hidden top row into full view by its counted offset, between the scroll and the put back. Only an arrow key highlight now
+  moves the whole list (`keyed`), and only a pointer that really moved highlights a row (a mousemove at the same place, as
+  WebKit sends when rows move under a still pointer, is ignored); `checkHoverHolds` (after an ArrowDown) and
+  `checkKeysAndTypingMove` run in Chromium and WebKit. The period picker's Cash summary flake was a real bug: Custom tapped before the days loaded, the
+  drill-down's arrival levels pushed over the sheet's step and shut it; `useDrillOpen` now waits while an overlay's step is
+  current (`overlayOpen` in back.tsx, ADR-159). The slowed offline copy mount is timed on 3 pages: median under 1000ms, worst under 2500ms. Typing clears the arrow key flag; the live floor check answers an
   unknown `customer_id` 422 `unknown_customer` as resolve does. Issue #1091: a touch fling in Chromium with touch emulation
   (`item-list.layout.test.ts`, real touch events through CDP) climbs through rows not yet measured with no step back, no blank
   space and no stop after the finger lifts; it found the row divider's border making the first drawn row 1px shorter, so the
