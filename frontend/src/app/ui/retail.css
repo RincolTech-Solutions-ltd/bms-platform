@@ -1108,6 +1108,46 @@ th[scope='rowgroup'] .cat-head {
   font-size: var(--text-sm);
 }
 
+/* The margin of a row of All sales in the Profit view (issue #1252, ADR-190): the percent and the tag are text in the row's
+   muted line; a thin neutral meter under it repeats the margin. No status colour and no edge stripe. */
+.rt-margin,
+.rt-margin-tag {
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-margin-meter {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 160px;
+  margin-block-start: var(--space-1);
+}
+
+.rt-margin-meter svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 4px;
+}
+
+.rt-margin-track {
+  fill: var(--color-neutral-tint);
+}
+
+.rt-margin-fill {
+  fill: var(--color-text-muted);
+}
+
+.rt-margin-sort {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.rt-margin-sort-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 /* The Controls page (issue #357): cards that are buttons, the day choice, the records under a group, the patterns. */
 .rt-periods {
   display: flex;
