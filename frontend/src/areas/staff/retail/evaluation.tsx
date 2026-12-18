@@ -11,7 +11,7 @@ import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
 import { LeakageCard } from './leakage-card';
 
-// Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-189). The top is one card per shop and one for the
+// Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-193). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
 // sell today's stock (at cost, at price, and the profit expected with its % over cost), like the owner's old one-screen Stock
 // valuation. The cards come from one light read (detail=false). The categories and items sit below them, closed: a shop's detail is

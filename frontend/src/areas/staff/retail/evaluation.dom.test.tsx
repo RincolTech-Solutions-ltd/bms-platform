@@ -11,7 +11,7 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { EvaluationCards, EvaluationPage, ShopDetail } from './evaluation';
 
-// Business evaluation, summary first (issue #1248, ADR-189, FR-RET-58): a card per shop and one for the shops together, Made so
+// Business evaluation, summary first (issue #1248, ADR-193, FR-RET-58): a card per shop and one for the shops together, Made so
 // far before If you sell today's stock; Your shop for a person kept to one shop; the categories and items closed and read only
 // when a shop is opened; and every shop for an owner whatever branch the header shows. Every name and figure is made up.
 
