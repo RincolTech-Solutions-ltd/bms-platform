@@ -40,10 +40,11 @@ class ImportSideEffectGuardTest {
 
     /**
      * The after-commit work that sends nothing: the documents module removes stored objects after its transaction, and the
-     * import's own mark of a batch's transaction is let go when it ends.
+     * import's own mark of a batch's transaction is let go when it ends. The reports module wakes its export runner after
+     * a person's own export request commits (#1280); an import batch never requests an export, and the wake writes nothing.
      */
     private static final Set<String> STORAGE_ONLY =
-            Set.of("DocumentService.java", "DocumentErasure.java", "ImportedRecords.java");
+            Set.of("DocumentService.java", "DocumentErasure.java", "ImportedRecords.java", "ExportService.java");
 
     @Test
     void noWorkRunsAfterABatchCommitsWhereTheImportGuardCannotSeeIt() throws IOException {
