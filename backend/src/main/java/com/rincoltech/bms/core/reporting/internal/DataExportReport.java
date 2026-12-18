@@ -84,8 +84,7 @@ class DataExportReport implements ReportDefinition {
         this.modules = modules;
         this.tenant = tenant;
         this.clock = clock;
-        // Rows come from the server in blocks of FETCH in the run's transaction, so no table is held
-        // whole (ADR-038).
+        // Rows come from the server in blocks of FETCH in the run's transaction, so no table is held whole (ADR-038).
         this.streaming = new JdbcTemplate(dataSource);
         this.streaming.setFetchSize(FETCH);
         // A sheet never passes the row cap of a run, whatever the split is set to.
@@ -105,8 +104,7 @@ class DataExportReport implements ReportDefinition {
 
     @Override
     public String description() {
-        return "Every table of the business in one workbook, a sheet each: a copy to keep, like the"
-                + " old spreadsheet.";
+        return "Every table of the business in one workbook, a sheet each: a copy to keep, like the old spreadsheet.";
     }
 
     @Override
@@ -226,11 +224,11 @@ class DataExportReport implements ReportDefinition {
     @Override
     public void query(Prepared prepared, ReportOutput out) {
         out.note("A copy of the business's data, every branch. Making it changed nothing.");
-        out.note("Dates and times are in the business's time zone; amounts are whole numbers in its" + " currency.");
+        out.note("Dates and times are in the business's time zone; amounts are whole numbers in its currency.");
         boolean personal = !isWeekly(prepared.params());
         if (!personal) {
-            out.note("This is the weekly copy sent by email: contact details and ID numbers are only in the"
-                    + " copy you download after signing in.");
+            out.note("This is the weekly copy sent by email: contact details and ID numbers are only in the copy you"
+                    + " download after signing in.");
         }
         List<String> costs = costModules(prepared.scope());
         boolean anyCosts = sections.stream().anyMatch(s -> s.costPermission() != null && modules.isEnabled(s.module()));
@@ -260,9 +258,9 @@ class DataExportReport implements ReportDefinition {
                         new Column("status", "Status", Kind.TEXT),
                         new Column("added_on", "Added to BMS on", Kind.DATE)));
         streaming.query("""
-            SELECT code, name, location, is_head_office, status, created_at
-              FROM branches ORDER BY is_head_office DESC, code, id
-            """, (RowCallbackHandler) rs -> rows.row(
+                SELECT code, name, location, is_head_office, status, created_at
+                  FROM branches ORDER BY is_head_office DESC, code, id
+                """, (RowCallbackHandler) rs -> rows.row(
                 rs.getString("code"),
                 rs.getString("name"),
                 rs.getString("location"),

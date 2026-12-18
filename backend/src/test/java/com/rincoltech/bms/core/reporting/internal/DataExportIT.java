@@ -107,8 +107,7 @@ class DataExportIT extends LendingBookSupport {
     @Autowired
     DataExportAttachments attachments;
 
-    // ---- helpers
-    // -----------------------------------------------------------------------------------
+    // ---- helpers -----------------------------------------------------------------------------------
 
     ResponseEntity<JsonNode> card(TestDatabase.Fixture t, UUID user, String permissions) {
         return call(HttpMethod.GET, "/api/v1/data-export", t, user, permissions);
@@ -162,11 +161,11 @@ class DataExportIT extends LendingBookSupport {
         UUID sale = UUID.randomUUID();
         TestDatabase.owner()
                 .sql("""
-                    INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, buyer_name,
-                        currency, total_minor, cost_total_minor, paid_minor, status, historical, created_by, created_at)
-                    VALUES (?, ?, ?, ?, ?, 'credit', ?, (SELECT currency FROM tenants WHERE id = ?), 5000, 3000, 0,
-                        'completed', true, ?, ?)
-                    """)
+                        INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, buyer_name,
+                            currency, total_minor, cost_total_minor, paid_minor, status, historical, created_by, created_at)
+                        VALUES (?, ?, ?, ?, ?, 'credit', ?, (SELECT currency FROM tenants WHERE id = ?), 5000, 3000, 0,
+                            'completed', true, ?, ?)
+                        """)
                 .params(
                         sale,
                         t.tenantId(),
@@ -179,10 +178,10 @@ class DataExportIT extends LendingBookSupport {
                         Timestamp.from(at))
                 .update();
         TestDatabase.owner().sql("""
-            INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
-                unit_cost_minor, line_total_minor, line_cost_minor)
-            VALUES (gen_random_uuid(), ?, ?, 1, ?, 5, 1000, 600, 5000, 3000)
-            """).params(t.tenantId(), sale, product).update();
+                        INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                            unit_cost_minor, line_total_minor, line_cost_minor)
+                        VALUES (gen_random_uuid(), ?, ?, 1, ?, 5, 1000, 600, 5000, 3000)
+                        """).params(t.tenantId(), sale, product).update();
     }
 
     record Shop(TestDatabase.Fixture t, RetailTestSupport api, UUID product) {}
@@ -195,8 +194,7 @@ class DataExportIT extends LendingBookSupport {
         return new Shop(t, api, product);
     }
 
-    // ---- the workbook
-    // ------------------------------------------------------------------------------
+    // ---- the workbook ------------------------------------------------------------------------------
 
     @Test
     void aShopGetsItsTablesAsSheetsWithPlainColumnsBusinessTimeAndWholeShillings() throws Exception {
@@ -371,9 +369,9 @@ class DataExportIT extends LendingBookSupport {
     void aLenderGetsMembersLoansRepaymentsAndArrearsAndNoShopSheets() throws Exception {
         Book book = goldenBook();
         TestDatabase.owner().sql("""
-            UPDATE lending_loans SET days_past_due = 30, arrears_minor = 1050000
-             WHERE tenant_id = ? AND loan_no = 'LN0003'
-            """).param(book.t().tenantId()).update();
+                        UPDATE lending_loans SET days_past_due = 30, arrears_minor = 1050000
+                         WHERE tenant_id = ? AND loan_no = 'LN0003'
+                        """).param(book.t().tenantId()).update();
         UUID user = UUID.randomUUID();
         XlsxReader x = workbook(book.t(), user, export(book.t(), user));
 
@@ -415,8 +413,7 @@ class DataExportIT extends LendingBookSupport {
         assertThat(arrears.cell("I2").value()).isEqualTo("1000000");
     }
 
-    // ---- who may have it
-    // ---------------------------------------------------------------------------
+    // ---- who may have it ---------------------------------------------------------------------------
 
     @Test
     void oneBusinessNeverSeesAnothersRowsOrFileAndOnlyTheAdministratorsAsk() throws Exception {
@@ -460,8 +457,7 @@ class DataExportIT extends LendingBookSupport {
         String retailOnly = RetailTestSupport.ADMIN;
         assertThat(card(a.t(), user, retailOnly).getStatusCode().value()).isEqualTo(403);
         assertThat(ask(a.t(), user, retailOnly).getStatusCode().value()).isEqualTo(403);
-        // Another administrator of the same business sees when it was last made, but not the first
-        // one's file.
+        // Another administrator of the same business sees when it was last made, but not the first one's file.
         UUID admin = UUID.randomUUID();
         JsonNode adminCard = card(a.t(), admin, PERM).getBody();
         assertThat(adminCard.get("last_export_at").isNull()).isFalse();
@@ -491,19 +487,18 @@ class DataExportIT extends LendingBookSupport {
         assertThat(link.getStatusCode().value()).as("%s", link.getBody()).isEqualTo(200);
         XlsxReader x = workbook(s.t(), user, run);
         assertThat(x.sheet("Sales").text("C2")).isEqualTo("S-0001");
-        // Only the data export's own file gets a signed address: a member's upload or another report's
-        // file stays
+        // Only the data export's own file gets a signed address: a member's upload or another report's file stays
         // refused.
         for (String[] doc :
                 List.of(new String[] {"upload", "lending.member"}, new String[] {"report", RunExecutor.SUBJECT})) {
             UUID other = UUID.randomUUID();
             TestDatabase.owner()
                     .sql("""
-                        INSERT INTO documents (id, tenant_id, doc_type, subject_type, subject_id, object_key,
-                            content_type, size_bytes, sha256)
-                        VALUES (?, ?, ?, ?, gen_random_uuid(), 'tenants/' || ?::text || '/test/' || ?::text,
-                            'application/pdf', 10, repeat('a', 64))
-                        """)
+                            INSERT INTO documents (id, tenant_id, doc_type, subject_type, subject_id, object_key,
+                                content_type, size_bytes, sha256)
+                            VALUES (?, ?, ?, ?, gen_random_uuid(), 'tenants/' || ?::text || '/test/' || ?::text,
+                                'application/pdf', 10, repeat('a', 64))
+                            """)
                     .params(other, s.t().tenantId(), doc[0], doc[1], s.t().tenantId(), other)
                     .update();
             ResponseEntity<JsonNode> refused =
@@ -511,8 +506,7 @@ class DataExportIT extends LendingBookSupport {
             assertThat(refused.getStatusCode().value()).as(doc[1]).isEqualTo(423);
             assertThat(refused.getBody().get("code").asString()).isEqualTo("subscription_ended");
         }
-        // Every other write stays refused while the business is read only, the weekly switch among
-        // them.
+        // Every other write stays refused while the business is read only, the weekly switch among them.
         ResponseEntity<JsonNode> settings = weeklyEmail(s.t(), user, false);
         assertThat(settings.getStatusCode().value()).isEqualTo(423);
         assertThat(s.api()
@@ -529,15 +523,15 @@ class DataExportIT extends LendingBookSupport {
         UUID kyc = UUID.randomUUID();
         TestDatabase.owner()
                 .sql("""
-                    WITH m AS (SELECT id, branch_id FROM lending_members WHERE tenant_id = ? ORDER BY id LIMIT 1),
-                    d AS (
-                        INSERT INTO documents (id, tenant_id, branch_id, doc_type, subject_type, subject_id, object_key,
-                                               content_type, size_bytes, sha256)
-                        SELECT ?, ?, m.branch_id, 'upload', 'lending.member', m.id, ?, 'image/png', 4, repeat('0', 64)
-                          FROM m RETURNING subject_id)
-                    INSERT INTO lending_member_documents (id, tenant_id, member_id, doc_kind, document_id, uploaded_by)
-                    SELECT ?, ?, d.subject_id, 'id_front', ?, ? FROM d
-                    """)
+                        WITH m AS (SELECT id, branch_id FROM lending_members WHERE tenant_id = ? ORDER BY id LIMIT 1),
+                        d AS (
+                            INSERT INTO documents (id, tenant_id, branch_id, doc_type, subject_type, subject_id, object_key,
+                                                   content_type, size_bytes, sha256)
+                            SELECT ?, ?, m.branch_id, 'upload', 'lending.member', m.id, ?, 'image/png', 4, repeat('0', 64)
+                              FROM m RETURNING subject_id)
+                        INSERT INTO lending_member_documents (id, tenant_id, member_id, doc_kind, document_id, uploaded_by)
+                        SELECT ?, ?, d.subject_id, 'id_front', ?, ? FROM d
+                        """)
                 .params(
                         book.t().tenantId(),
                         kyc,
@@ -580,8 +574,7 @@ class DataExportIT extends LendingBookSupport {
         UUID user = s.api().userId();
         JsonNode run = export(s.t(), user);
         assertReady(run, "the data export");
-        // The subscription ends: the business is read only (FR-TEN-06) and drops out of the active
-        // tenants.
+        // The subscription ends: the business is read only (FR-TEN-06) and drops out of the active tenants.
         ended(s.t(), 0);
         String documentId = run.get("document_id").asString();
 
@@ -609,8 +602,7 @@ class DataExportIT extends LendingBookSupport {
         UUID user = s.api().userId();
         JsonNode run = export(s.t(), user);
         assertReady(run, "the data export");
-        // The operator's suspension (ADR-073): unlike an end by the Owner's cancellation, nothing is
-        // taken away.
+        // The operator's suspension (ADR-073): unlike an end by the Owner's cancellation, nothing is taken away.
         TestDatabase.owner()
                 .sql("UPDATE tenants SET status = 'suspended' WHERE id = ?")
                 .param(s.t().tenantId())
@@ -634,8 +626,7 @@ class DataExportIT extends LendingBookSupport {
         return UUID.fromString(run.get("id").asString());
     }
 
-    // ---- the weekly email
-    // --------------------------------------------------------------------------
+    // ---- the weekly email --------------------------------------------------------------------------
 
     long count(String sql, Object... params) {
         return TestDatabase.owner().sql(sql).params(params).query(Long.class).single();
@@ -650,9 +641,9 @@ class DataExportIT extends LendingBookSupport {
         UUID tenantId = t.tenantId();
         UUID owner = UUID.randomUUID();
         TestDatabase.owner().sql("""
-            INSERT INTO users (id, tenant_id, kind, full_name, email, status)
-            VALUES (?, ?, 'staff', 'Test Owner', ?, 'active')
-            """).params(owner, tenantId, ownerEmail(t)).update();
+                        INSERT INTO users (id, tenant_id, kind, full_name, email, status)
+                        VALUES (?, ?, 'staff', 'Test Owner', ?, 'active')
+                        """).params(owner, tenantId, ownerEmail(t)).update();
         TestDatabase.owner()
                 .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, granted_by)"
                         + " VALUES (?, ?, ?, 'tenant_admin', ?)")
@@ -668,8 +659,8 @@ class DataExportIT extends LendingBookSupport {
     /** The document of the week's run of the business's weekly copy. */
     static String weeklyDocument(TestDatabase.Fixture t) {
         return TestDatabase.owner()
-                .sql("SELECT r.document_id::text FROM data_export_weekly w JOIN report_runs r ON r.id ="
-                        + " w.run_id WHERE w.tenant_id = ? ORDER BY w.week_of DESC LIMIT 1")
+                .sql("SELECT r.document_id::text FROM data_export_weekly w JOIN report_runs r ON r.id = w.run_id"
+                        + " WHERE w.tenant_id = ? ORDER BY w.week_of DESC LIMIT 1")
                 .param(t.tenantId())
                 .query(String.class)
                 .single();
@@ -679,9 +670,9 @@ class DataExportIT extends LendingBookSupport {
     void theEmailedWeeklyCopyLeavesOutPersonalDataWhichStaysInTheCopyDownloadedAfterSigningIn() throws Exception {
         Book book = goldenBook();
         TestDatabase.owner().sql("""
-            UPDATE lending_loans SET days_past_due = 30, arrears_minor = 1050000
-             WHERE tenant_id = ? AND loan_no = 'LN0003'
-            """).param(book.t().tenantId()).update();
+                        UPDATE lending_loans SET days_past_due = 30, arrears_minor = 1050000
+                         WHERE tenant_id = ? AND loan_no = 'LN0003'
+                        """).param(book.t().tenantId()).update();
         UUID owner = owner(book.t());
         weekly.tick();
         drain();
@@ -732,8 +723,7 @@ class DataExportIT extends LendingBookSupport {
                 .as("the Monday that starts the week of Thursday 8 October")
                 .isEqualTo(LocalDate.of(2026, 10, 5));
         assertThat(count(
-                        "SELECT count(*) FROM report_runs WHERE tenant_id = ? AND report_key ="
-                                + " 'core.data_export' AND requested_by = ?",
+                        "SELECT count(*) FROM report_runs WHERE tenant_id = ? AND report_key = 'core.data_export' AND requested_by = ?",
                         tenantId,
                         owner))
                 .isEqualTo(1);
@@ -786,8 +776,7 @@ class DataExportIT extends LendingBookSupport {
         assertThat(refused.getStatusCode().value()).isEqualTo(403);
         assertThat(refused.getBody().get("code").asString()).isEqualTo("owner_only");
 
-        // Switched off (audited): the next week gets nothing. Before 02:00 on Monday nothing is queued
-        // either.
+        // Switched off (audited): the next week gets nothing. Before 02:00 on Monday nothing is queued either.
         ResponseEntity<JsonNode> off = weeklyEmail(s.t(), owner, false);
         assertThat(off.getStatusCode().value()).as("%s", off.getBody()).isEqualTo(200);
         assertThat(off.getBody().get("weekly_email").asBoolean()).isFalse();
@@ -805,8 +794,7 @@ class DataExportIT extends LendingBookSupport {
         assertThat(weeklyEmail(s.t(), owner, true).getStatusCode().value()).isEqualTo(200);
         weekly.tick();
         assertThat(count(
-                        "SELECT count(*) FROM data_export_weekly WHERE tenant_id = ? AND week_of = DATE"
-                                + " '2026-10-12'",
+                        "SELECT count(*) FROM data_export_weekly WHERE tenant_id = ? AND week_of = DATE '2026-10-12'",
                         tenantId))
                 .isEqualTo(1);
     }
@@ -819,7 +807,7 @@ class DataExportIT extends LendingBookSupport {
         drain();
         weekly.tick();
         TestDatabase.owner()
-                .sql("UPDATE notification_outbox SET status = 'failed', failed_at = now() WHERE recipient =" + " ?")
+                .sql("UPDATE notification_outbox SET status = 'failed', failed_at = now() WHERE recipient = ?")
                 .param(ownerEmail(s.t()))
                 .update();
         weekly.tick();
@@ -908,10 +896,10 @@ class DataExportIT extends LendingBookSupport {
                 LocalDate.ofInstant(TestReports.START, java.time.ZoneOffset.UTC).minusDays(daysAgo);
         TestDatabase.owner()
                 .sql("""
-                    INSERT INTO subscriptions (id, tenant_id, plan_id, status, ended_on)
-                    SELECT ?, t.id, t.plan_id, 'cancelled', ? FROM tenants t WHERE t.id = ?
-                    ON CONFLICT (tenant_id) DO UPDATE SET status = 'cancelled', ended_on = EXCLUDED.ended_on
-                    """)
+                        INSERT INTO subscriptions (id, tenant_id, plan_id, status, ended_on)
+                        SELECT ?, t.id, t.plan_id, 'cancelled', ? FROM tenants t WHERE t.id = ?
+                        ON CONFLICT (tenant_id) DO UPDATE SET status = 'cancelled', ended_on = EXCLUDED.ended_on
+                        """)
                 .params(UUID.randomUUID(), on, t.tenantId())
                 .update();
         TestDatabase.owner()

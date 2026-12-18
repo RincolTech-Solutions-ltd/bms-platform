@@ -40,8 +40,8 @@ class DataExportController {
     @GetMapping
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary = "The data export card: the weekly email switch, the last export and email, the caller's"
-                    + " newest workbook",
+            summary =
+                    "The data export card: the weekly email switch, the last export and email, the caller's newest workbook",
             operationId = "getDataExport")
     DataExportApi.Status status(HttpServletResponse response) {
         NoStore.apply(response);
@@ -51,8 +51,8 @@ class DataExportController {
     @PostMapping("/runs")
     @RequiresPermission(DataExportReport.PERMISSION)
     @Operation(
-            summary = "Ask for a workbook of the whole business, made in the background; an identical one"
-                    + " still queued or running is returned (202 new, 200 existing)",
+            summary =
+                    "Ask for a workbook of the whole business, made in the background; an identical one still queued or running is returned (202 new, 200 existing)",
             operationId = "createDataExport")
     ResponseEntity<RunView> request(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,

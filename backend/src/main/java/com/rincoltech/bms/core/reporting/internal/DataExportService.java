@@ -60,9 +60,9 @@ class DataExportService implements DataExports {
     DataExportApi.Status status() {
         Principal principal = CurrentPrincipal.require();
         Instant emailed = jdbc.sql("""
-            SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
-             ORDER BY finished_at DESC LIMIT 1
-            """)
+                        SELECT finished_at FROM data_export_weekly WHERE status = 'emailed'
+                         ORDER BY finished_at DESC LIMIT 1
+                        """)
                 .query((rs, n) -> instant(rs.getTimestamp("finished_at")))
                 .optional()
                 .orElse(null);
@@ -81,10 +81,10 @@ class DataExportService implements DataExports {
     /** The newest week that has ended, emailed, failed or skipped, so the card says what happened (ADR-187). */
     private DataExportApi.WeeklyResult lastWeekly() {
         return jdbc.sql("""
-            SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
-             WHERE finished_at IS NOT NULL
-             ORDER BY week_of DESC, finished_at DESC LIMIT 1
-            """)
+                        SELECT week_of, status, reason, attached, finished_at FROM data_export_weekly
+                         WHERE finished_at IS NOT NULL
+                         ORDER BY week_of DESC, finished_at DESC LIMIT 1
+                        """)
                 .query((rs, n) -> new DataExportApi.WeeklyResult(
                         rs.getObject("week_of", LocalDate.class),
                         rs.getString("status"),

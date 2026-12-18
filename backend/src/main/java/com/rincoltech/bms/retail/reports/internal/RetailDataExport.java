@@ -127,8 +127,7 @@ class RetailDataExport implements DataExportSection {
 
     RetailDataExport(JdbcClient jdbc, DataSource dataSource) {
         this.jdbc = jdbc;
-        // Joins the run's snapshot transaction like any read; the fetch size makes the driver hand rows
-        // over in blocks.
+        // Joins the run's snapshot transaction like any read; the fetch size makes the driver hand rows over in blocks.
         this.streaming = new JdbcTemplate(dataSource);
         this.streaming.setFetchSize(FETCH);
     }
@@ -394,8 +393,7 @@ class RetailDataExport implements DataExportSection {
                         new Column("credit_limit", "Credit limit", Kind.MONEY)),
                 PERSONAL);
         each(
-                "SELECT c.name, c.contact, count(s.id) AS open_sales, coalesce(sum(" + OWED
-                        + "), 0) AS owed,"
+                "SELECT c.name, c.contact, count(s.id) AS open_sales, coalesce(sum(" + OWED + "), 0) AS owed,"
                         + " min(s.due_date) AS oldest_due, c.credit_limit_minor"
                         + " FROM retail_customers c"
                         + " LEFT JOIN retail_sales s ON s.tenant_id = c.tenant_id AND s.customer_id = c.id"

@@ -158,10 +158,10 @@ class DataExportWeekly {
 
     private Optional<Owner> owner(UUID only) {
         return jdbc.sql("""
-            SELECT id, full_name, email FROM users
-             WHERE is_owner AND status = 'active' AND email IS NOT NULL AND (CAST(? AS uuid) IS NULL OR id = ?)
-             ORDER BY id LIMIT 1
-            """)
+                        SELECT id, full_name, email FROM users
+                         WHERE is_owner AND status = 'active' AND email IS NOT NULL AND (CAST(? AS uuid) IS NULL OR id = ?)
+                         ORDER BY id LIMIT 1
+                        """)
                 .params(only, only)
                 .query((rs, n) ->
                         new Owner(rs.getObject("id", UUID.class), rs.getString("full_name"), rs.getString("email")))
@@ -187,10 +187,10 @@ class DataExportWeekly {
         Optional<Owner> owner = owner(null);
         if (owner.isEmpty()) {
             jdbc.sql("""
-                INSERT INTO data_export_weekly (id, tenant_id, week_of, status, reason, finished_at)
-                VALUES (?, current_setting('app.tenant_id')::uuid, ?, 'skipped', 'no_owner_email', ?)
-                ON CONFLICT (tenant_id, week_of) DO NOTHING
-                """)
+                            INSERT INTO data_export_weekly (id, tenant_id, week_of, status, reason, finished_at)
+                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, 'skipped', 'no_owner_email', ?)
+                            ON CONFLICT (tenant_id, week_of) DO NOTHING
+                            """)
                     .params(UUID.randomUUID(), week, Timestamp.from(clock.now()))
                     .update();
             return;
@@ -203,10 +203,10 @@ class DataExportWeekly {
                 owner.get().id(),
                 false);
         int written = jdbc.sql("""
-            INSERT INTO data_export_weekly (id, tenant_id, week_of, run_id, recipient_user_id, status)
-            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, 'preparing')
-            ON CONFLICT (tenant_id, week_of) DO NOTHING
-            """)
+                        INSERT INTO data_export_weekly (id, tenant_id, week_of, run_id, recipient_user_id, status)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, 'preparing')
+                        ON CONFLICT (tenant_id, week_of) DO NOTHING
+                        """)
                 .params(UUID.randomUUID(), week, run.run().id(), owner.get().id())
                 .update();
         if (written == 0) {
@@ -228,13 +228,13 @@ class DataExportWeekly {
 
     private int deliver() {
         List<Week> open = jdbc.sql("""
-            SELECT w.id, w.status AS week_status, w.run_id, w.recipient_user_id, r.status, r.size_bytes, r.as_of,
-                   r.expires_at, r.error
-              FROM data_export_weekly w JOIN report_runs r ON r.id = w.run_id
-             WHERE w.status IN ('preparing', 'queued')
-             ORDER BY w.week_of
-               FOR UPDATE OF w SKIP LOCKED
-            """)
+                        SELECT w.id, w.status AS week_status, w.run_id, w.recipient_user_id, r.status, r.size_bytes, r.as_of,
+                               r.expires_at, r.error
+                          FROM data_export_weekly w JOIN report_runs r ON r.id = w.run_id
+                         WHERE w.status IN ('preparing', 'queued')
+                         ORDER BY w.week_of
+                           FOR UPDATE OF w SKIP LOCKED
+                        """)
                 .query((rs, n) -> new Week(
                         rs.getObject("id", UUID.class),
                         rs.getString("week_status"),
@@ -255,8 +255,7 @@ class DataExportWeekly {
                 continue;
             }
             if (!exports.weeklyEmail()) {
-                // Switched off after the week was queued: no email at all. The run stays an ordinary one of
-                // its 30
+                // Switched off after the week was queued: no email at all. The run stays an ordinary one of its 30
                 // days.
                 close(w.id(), "skipped", null, "switched_off");
                 continue;
@@ -309,10 +308,8 @@ class DataExportWeekly {
                 params,
                 "core.data_export_weekly:" + w.id(),
                 null,
-                // An attached file cannot be read after its expiry, so the row is not sent after it either;
-                // a linked
-                // email names no file and does not expire. A ready run always has an expiry (V49), but none
-                // is assumed.
+                // An attached file cannot be read after its expiry, so the row is not sent after it either; a linked
+                // email names no file and does not expire. A ready run always has an expiry (V49), but none is assumed.
                 attach ? w.expiresAt() : null));
         jdbc.sql("UPDATE data_export_weekly SET status = 'queued', attached = ? WHERE id = ?")
                 .params(attach, w.id())
@@ -338,7 +335,7 @@ class DataExportWeekly {
                     .update();
         } else if (sent.equals("failed")) {
             String reason = reasonOf(row.get()[1]);
-            jdbc.sql("UPDATE data_export_weekly SET status = 'failed', reason = ?, finished_at = ? WHERE" + " id = ?")
+            jdbc.sql("UPDATE data_export_weekly SET status = 'failed', reason = ?, finished_at = ? WHERE id = ?")
                     .params(reason, Timestamp.from(clock.now()), w.id())
                     .update();
             logFailure(w, reason);
@@ -388,8 +385,7 @@ class DataExportWeekly {
     }
 
     private void close(UUID id, String status, Boolean attached, String reason) {
-        jdbc.sql("UPDATE data_export_weekly SET status = ?, attached = ?, reason = ?, finished_at = ?"
-                        + " WHERE id = ?")
+        jdbc.sql("UPDATE data_export_weekly SET status = ?, attached = ?, reason = ?, finished_at = ? WHERE id = ?")
                 .params(status, attached, reason, Timestamp.from(clock.now()), id)
                 .update();
     }

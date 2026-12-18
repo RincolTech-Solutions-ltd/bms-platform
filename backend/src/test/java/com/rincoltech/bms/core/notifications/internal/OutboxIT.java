@@ -216,7 +216,8 @@ class OutboxIT extends IntegrationTest {
             assertThat(row(key).get("status")).isEqualTo("sent");
 
             // JUSTIFICATION-A3: the second provider of the routing test, as the #759 lead asked.
-            // With smtp chosen, Resend is off and the row goes to the SMTP sender, whichever is listed first. Port 1 on
+            // With smtp chosen, Resend is off and the row goes to the SMTP sender, whichever is listed
+            // first. Port 1 on
             // this machine refuses at once, so the try fails as SMTP's (a mail class), never as Resend's.
             NotificationProperties smtpChosen = new NotificationProperties(
                     new NotificationProperties.Smtp("127.0.0.1", 1, "u", "fabricated-01", "no-reply@example.test"),
@@ -340,7 +341,8 @@ class OutboxIT extends IntegrationTest {
      */
     @Test
     void aSuppressedAddressIsRefusedAndShownAsNotSentUntilAnOperatorClearsIt() throws Exception {
-        // JUSTIFICATION-A3: the refusal and clear through the dispatcher, the third #759 review's must-fix 2.
+        // JUSTIFICATION-A3: the refusal and clear through the dispatcher, the third #759 review's
+        // must-fix 2.
         String to = "test-suppressed-" + UUID.randomUUID().toString().substring(0, 6) + "@example.test";
         TestDatabase.owner()
                 .sql("INSERT INTO platform_audit_log (id, action, data) VALUES (?, 'platform.email.complained', "
@@ -439,7 +441,8 @@ class OutboxIT extends IntegrationTest {
      */
     @Test
     void aRowThatCannotReachResendGoesBySmtpAndTheSenderIsRecorded() throws Exception {
-        // JUSTIFICATION-A3: the dispatcher-level proof of the fallback and of which sender sent (third #759 review, 3).
+        // JUSTIFICATION-A3: the dispatcher-level proof of the fallback and of which sender sent (third
+        // #759 review, 3).
         int closed;
         try (java.net.ServerSocket probe = new java.net.ServerSocket(0)) {
             closed = probe.getLocalPort();
@@ -478,7 +481,8 @@ class OutboxIT extends IntegrationTest {
         String key = key();
         enqueue("email", "test-fallback@example.test", key);
 
-        // Inside a request, so the row shows it went through the PlatformAuditLog port (issue #777): the port stores
+        // Inside a request, so the row shows it went through the PlatformAuditLog port (issue #777):
+        // the port stores
         // the request id and the client address, which the raw insert it replaced left empty.
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(RequestContext.HEADER, "fabricated-request-0777");
@@ -910,7 +914,8 @@ class OutboxIT extends IntegrationTest {
                 Map.entry("business", "test-shop"),
                 // A background import commit stopped by itself (issue #896).
                 Map.entry("time", "14:32 Africa/Kampala"),
-                // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the numbers.
+                // The evening report's WhatsApp numbers changed (issue #1144, ADR-170): how many, never the
+                // numbers.
                 Map.entry("count", "two numbers"),
                 Map.entry("links", "Test Shop\nhttps://test-bms-staging.rincoltech.test/sign-in"));
         for (String channel : List.of("email", "telegram", "sms")) {
@@ -922,7 +927,8 @@ class OutboxIT extends IntegrationTest {
                 }
             }
         }
-        // ADR-046: the warning to the administrators when two-step sign-in is relaxed names the business, who and when.
+        // ADR-046: the warning to the administrators when two-step sign-in is relaxed names the
+        // business, who and when.
         OutboxTemplates.Rendered relaxed = templates.render("email", "identity.two_step_policy_weakened", params);
         assertThat(relaxed.subject()).contains("Test Shop");
         assertThat(relaxed.text())
@@ -931,7 +937,8 @@ class OutboxIT extends IntegrationTest {
                 .contains("saved");
         assertThat(OutboxTemplates.placeholders("email", "identity.two_step_policy_weakened"))
                 .containsExactlyInAnyOrder("business_name", "who", "when", "change");
-        // ADR-170: the evening numbers email names who changed them and how many there are, never which.
+        // ADR-170: the evening numbers email names who changed them and how many there are, never
+        // which.
         assertThat(templates
                         .render("email", "retail.evening_numbers_changed", params)
                         .text())
