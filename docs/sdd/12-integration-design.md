@@ -242,7 +242,9 @@ message, first and never changed per call, so the provider's prefix cache serves
 (shops and sellers as codes such as `Shop 1` and `Seller A`, totals, dates, item and category names; never a person's name, a
 phone or a customer). The model answers `{"lines": [{"finding" or "fact": n, "text": ""}]}`; a line is shown only when every
 number in it is in its own sentence (a code's digits do not count), every shop or seller code in it is exactly a code of its own
-sentence (a swapped code, or a near code such as `seller a` or `Shop1`, fails), and it holds no dash and no word of blame,
+sentence (a swapped code, or a near code such as `seller a` or `Shop1`, fails; the word "sellers" is not a code), it carries
+the same directions as its sentence in the same order (a loss, up, down), and it holds no minus sign on a figure, no dash and
+no word of blame,
 else the fixed sentence shows. The codes are mapped back to the real names in one pass, so a real name is never read again. A
 checked answer is kept in the instance's memory per business by the SHA-256 of what was sent (at most 500; for the leakage
 lines, the coded lines only, mapped back on every request), so the same figures cost one call, and a request that misses while

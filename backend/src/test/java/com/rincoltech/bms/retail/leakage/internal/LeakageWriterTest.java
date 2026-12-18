@@ -111,6 +111,59 @@ class LeakageWriterTest {
     }
 
     @Test
+    void aMinusSignOrAFlippedOrDroppedDirectionFailsTheLine() {
+        // Review of 7c53f28, must-fix 1: the numbers alone are not enough.
+        String finding = "Shop 1: Transport expenses were UGX 300,000 in the last 4 weeks, 50% above the usual UGX"
+                + " 200,000, while sales fell 10%.";
+        assertThat(LeakageWriter.passes(
+                        "At Shop 1, Transport cost UGX 300,000 in 4 weeks, 50% above the usual UGX 200,000, while"
+                                + " sales fell 10%.",
+                        finding))
+                .isTrue();
+        // up and down swapped
+        assertThat(LeakageWriter.passes(
+                        "At Shop 1, Transport cost UGX 300,000 in 4 weeks, 50% below the usual UGX 200,000, while"
+                                + " sales rose 10%.",
+                        finding))
+                .isFalse();
+        // a direction dropped
+        assertThat(LeakageWriter.passes("At Shop 1, Transport cost UGX 300,000 in 4 weeks.", finding))
+                .isFalse();
+        // an ASCII minus on a figure
+        assertThat(LeakageWriter.passes(
+                        "At Shop 1, Transport cost UGX 300,000, 50% above UGX 200,000, while sales went -10%.",
+                        finding))
+                .isFalse();
+        String loss = "Shop 1: T-shirts sold below cost 3 times in the last 4 weeks, UGX 40,000 under the lowest"
+                + " allowed prices.";
+        // A hyphen inside a word is not a sign.
+        assertThat(LeakageWriter.passes(
+                        "At Shop 1, T-shirts sold below cost 3 times in 4 weeks, UGX 40,000 under the lowest prices.",
+                        loss))
+                .isTrue();
+        assertThat(LeakageWriter.passes("At Shop 1, T-shirts sold for UGX -40,000 3 times.", loss))
+                .isFalse();
+        assertThat(LeakageWriter.passes("At Shop 1, T-shirts sold 3 times, UGX - 40,000.", loss))
+                .isFalse();
+        assertThat(LeakageWriter.directions("a loss of UGX 5, down 3%, then up, rose"))
+                .containsExactly("loss", "down", "up");
+    }
+
+    @Test
+    void theWordSellersIsNotACode() {
+        // Review of 7c53f28, should-fix 4: the rules' own seller sentences say "the other sellers there".
+        String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales; the other"
+                + " sellers there came to 2%.";
+        assertThat(LeakageWriter.passes(
+                        "At Shop 1, Seller A gave UGX 200,000 off on 10 lines, 7% of their sales; the other sellers"
+                                + " there came to 2%.",
+                        finding))
+                .isTrue();
+        assertThat(LeakageWriter.passes("At Shop 1, SellerA gave UGX 200,000 off; other sellers 2%.", finding))
+                .isFalse();
+    }
+
+    @Test
     void nearCodesInAnyCaseOrSpacingFailTheLine() {
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
         assertThat(LeakageWriter.passes("seller a gave UGX 200,000 off at Shop 1.", finding))

@@ -1710,7 +1710,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Sunday 18:00: a count-only notice to the Owner, the top three as WhatsApp text to the evening report's numbers with no
   person named) and `ProfitExplainer` (Explain this: at most five fixed sentences of a period against the one before, the
   assistant's checked words with purpose `profit_explain`, 20 a day). Routes `GET /retail/leakage`, `/write-up` and
-  `/explain-profit`, all `retail.profit.read` (chapter 7 section 7.11.21b). PWA: `leakage-card.tsx` (the card on Business
+  `/explain-profit`, all `retail.profit.read` (chapter 7 section 7.11.21c). PWA: `leakage-card.tsx` (the card on Business
   evaluation) and `explain-profit.tsx` (Explain this under the period's figures, nothing asked until tapped); the page tour
   `page-evaluation` version 2; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageRulesTest`,
   `LeakageWriterTest`, `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`.
@@ -1818,7 +1818,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `retail.reports` | Valuation, revaluation difference, daily profit; the analytics reports of issue #149 (sales analysis, margins, stock health, credit control, business evaluation, owner dashboard), read only; the Controls page (issue #358, ADR-047) behind `retail.controls.read` | RET-09, RET-10 | 6.11.3 | 7.11.20 |
 | `retail.cashbook` (ADR-022, issue #147, migration `V34`) | Daily savings, cash banked, withdrawals, expenses, advances to owner or company, cash reports | FR-RET-17 to FR-RET-32 | 6.11.5 | 7.11.21 |
 | `retail.evening` (ADR-170, issue #1144, migration `V170`) | The evening close report on the owner's WhatsApp: the day of every shop, the phone picture and its PDF, the grounded AI lines, the owner's settings, the daily job queueing `whatsapp` outbox rows; the WhatsApp relay itself is in `core.notifications` | FR-RET-121 | 6.11.3h | 7.11.21a |
-| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-134, FR-RET-135, FR-AIA-14 | none (reads 6.11) | 7.11.21b |
+| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-134, FR-RET-135, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
 | `retail.imports` | The canonical template `retail_v1` (#135: the export's fields, the retail codes, the receivable decision, forecast, books) whose loader is the code of the `import-retail` command: pilot history, legacy balances, opening journals through the framework; the command is its wrapper, a `core.imports` run of origin `import_retail`; `import_refs`, with `retail_import_refs` still written until the contract step (V145) | RET-12; chapter 13 sections 13.13 and 13.14.1 | 6.11.4 | none (a command, `docs/runbooks/import-retail.md`; the template through the import routes) |
 | `retail.demo` | The `reset-demo` command of the demo business (issue #1106, ADR-163): the guarded wipe, the help videos' Demo Shop as a fabricated export through `retail.imports.RetailExports`, the cartons, price list and the shared demo login; refused in production and for any business not flagged `is_demo` | FR-DEMO | none (writes 6.11 tables through the import) | none (a command, `docs/runbooks/demo-tenant.md`) |
 
@@ -2480,7 +2480,7 @@ Accepted (this list is the ADR index):
   sellers (facts only, against the other sellers of the shop), stock, credit and prices, at least UGX 20,000 each, at most 20,
   largest money first, each a sentence of figures and the screen behind it, for `retail.profit.read` in its own shops; the
   top three in the AI assistant's words through the ADR-037 gate (purpose `leakage`, 12 a day), fixed instructions first and
-  codes (`Shop 1`, `Seller A`) last, a line shown only with its own finding's numbers and codes and no dash or word of
+  codes (`Shop 1`, `Seller A`) last, a line shown only with its own finding's numbers, codes and directions (a loss, up, down) and no minus sign, dash or word of
   blame, the coded lines kept by hash and mapped back to the caller's own names on every request; a Sunday 18:00 notice to the Owner with the count only, and the top three as WhatsApp text to the evening report's
   numbers with no person named; Explain this sets a period against the one before in at most five fixed sentences (profit,
   sales and margin, expenses and what is left, cash against profit because of credit, the category that moved most), the

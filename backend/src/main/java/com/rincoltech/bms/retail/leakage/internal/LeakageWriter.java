@@ -75,15 +75,36 @@ class LeakageWriter {
     private static final Pattern NUMBER = Pattern.compile("\\d[\\d,]*(?:\\.\\d+)?");
     private static final Pattern DASH = Pattern.compile("[\\u2012-\\u2015\\u2212]");
 
+    /**
+     * A minus sign on a figure ({@code UGX -50,000}, {@code -12%}, {@code - 3}): a loss is written as "a loss of" and a fall
+     * as "down", never as a sign (FR-RET-135). A hyphen inside a word, as in "T-shirts", is not a sign.
+     */
+    private static final Pattern SIGN = Pattern.compile(
+            "(?:UGX\\s*[-\\u2010\\u2011]|(?<![\\p{L}\\d])[-\\u2010\\u2011]\\s*(?:UGX|\\d))", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The words that carry which way a figure went: a loss, up and down. A line must carry the same directions as its
+     * source in the same order, so "a loss of" is never dropped, "down" never becomes "up" and two directions are never
+     * swapped; a line worded another way falls back to the fixed sentence.
+     */
+    private static final Pattern DIRECTION = Pattern.compile(
+            "\\b(?:(?<loss>loss|losses|lost|losing|deficit|negative)"
+                    + "|(?<up>up|rose|risen|rise|rising|rises|higher|increase|increased|increases|increasing|grew|grown"
+                    + "|growth|above|more|gain|gained|over)"
+                    + "|(?<down>down|fell|fallen|fall|falls|falling|lower|decrease|decreased|decreases|decreasing|drop"
+                    + "|dropped|drops|less|below|under|fewer|reduced|shrank))\\b",
+            Pattern.CASE_INSENSITIVE);
+
     /** A shop or seller code as {@link Codes} writes it: {@code Shop 1}, {@code Seller A}, {@code Seller A1}. */
     private static final Pattern CODE = Pattern.compile("\\b(?:Shop \\d+|Seller [A-Z]\\d*)\\b");
 
     /**
      * Anything that reads as a code in any case or spacing ({@code Shop1}, {@code seller a}, {@code SHOP 2}): a line
-     * passes only when each of these is exactly a code of its finding, so a near code is never shown unmapped.
+     * passes only when each of these is exactly a code of its finding, so a near code is never shown unmapped. Joined
+     * to the word, only a capital letter or a letter and digits read as a code, so the plain word "sellers" does not.
      */
-    private static final Pattern NEAR_CODE =
-            Pattern.compile("\\b(?:shop[\\s\\h]*\\d+|seller[\\s\\h]*[a-z]\\d*)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NEAR_CODE = Pattern.compile(
+            "\\b(?i:shop[\\s\\h]*\\d+|seller[\\s\\h]+[a-z]\\d*|seller[a-z]\\d+)\\b|\\b(?i:seller)[A-Z]\\d*\\b");
 
     private final AiGateway gateway;
     private final AiSettings settings;
@@ -285,15 +306,17 @@ class LeakageWriter {
     }
 
     /**
-     * A line passes when it is short, holds no dash or word of blame, every number in it is in its finding, and every
-     * shop or seller code in it is a code of its finding, so a swapped code never puts a finding on another shop or
-     * person.
+     * A line passes when it is short, holds no dash, minus sign or word of blame, carries its finding's directions (a
+     * loss, up, down) in the same order, every number in it is in its finding, and every shop or seller code in it is a
+     * code of its finding, so a swapped code never puts a finding on another shop or person.
      */
     static boolean passes(String line, String finding) {
         if (line.isEmpty()
                 || line.length() > 400
                 || DASH.matcher(line).find()
-                || BLAME.matcher(line).find()) {
+                || SIGN.matcher(line).find()
+                || BLAME.matcher(line).find()
+                || !directions(line).equals(directions(finding))) {
             return false;
         }
         Set<String> codes = new HashSet<>();
@@ -320,6 +343,19 @@ class LeakageWriter {
             }
         }
         return true;
+    }
+
+    /** The directions of a text in order, a run of the same one counted once: {@code [loss, down]}. */
+    static List<String> directions(String text) {
+        List<String> out = new ArrayList<>();
+        Matcher m = DIRECTION.matcher(text);
+        while (m.find()) {
+            String d = m.group("loss") != null ? "loss" : m.group("up") != null ? "up" : "down";
+            if (out.isEmpty() || !out.getLast().equals(d)) {
+                out.add(d);
+            }
+        }
+        return out;
     }
 
     private static String plain(String number) {

@@ -7,8 +7,8 @@ lock screen carries a count, never a figure or a name), ADR-055 (what a seller w
 ADR-170 (the evening report's WhatsApp relay and numbers) and ADR-186 (cheap AI only where fixed checks have done the work,
 checked answers kept by hash); it supersedes none of them. No migration and no permission are added. The requirements are
 FR-RET-134 (the leakage card and the weekly note), FR-RET-135 (Explain this) and FR-AIA-14 (the AI half of both). The
-number 195 is the next free one on 18 Dec 2026 (the numbers 188 to 194 are held by open pull requests, 188 by #1244 and 193
-by #1259).
+number 195 is still free on main after #1244, #1250, #1251, #1260, #1261, #1266 and #1284 (18 Dec 2026), and no open pull
+request holds it.
 
 ## Context
 
@@ -62,7 +62,10 @@ call log every caller uses.
    one JSON object naming each finding; a line is shown only when every number in it is a number of its finding (a code's
    digits do not count, so `Shop 1` never lets an invented "1 customer" through), every shop or seller code in it is
    exactly a code of its finding (so a swapped `Seller B` never puts a finding on another person, and a near code in
-   another case or spacing such as `seller a` or `Shop1` fails rather than showing unmapped), and it holds no dash and no
+   another case or spacing such as `seller a` or `Shop1` fails rather than showing unmapped, while the plain word "sellers"
+   is not a code), it carries the same directions as its finding in the same order (a loss; up, rose, above, more; down,
+   fell, below, less), so a loss never becomes a profit and "down" never becomes "up", it holds no minus sign on a figure
+   (`UGX -50,000`, `-10%`; a hyphen inside a word such as "T-shirts" is not one), and it holds no dash and no
    word of blame (`lazy`, `stealing`, `suspicious` and the like), with the codes mapped back by our code in one pass over
    the line, so a real name that holds a code (a shop named "Shop 2 Annex") is never rewritten. Any other line shows the rules' sentence; an answer with no good line, a refusal, a cap used or the assistant off
    shows the rules' words with the reason (`unavailable`, `refused`, `daily_cap`, `off`). An answer is kept per business by
@@ -77,6 +80,10 @@ call log every caller uses.
    in-app notice to the Owner (or, with no Owner, the administrators who read profit) with the count only ("4 things to look
    at this week"), as every lock-screen notice (ADR-050). When the evening report is on (ADR-170), the top three go as
    WhatsApp text to its numbers, with the shops by name and a person never ("one seller"), once per week by idempotency key.
+   The WhatsApp goes only to a business the operator lists in `BMS_EVENING_REPORT_TENANTS`, read as the evening job reads
+   it (section 7.11.21): a business taken off the list, or the list set to `off`, gets the in-app notice only. The text
+   carries the whole business's top three, so a number the owner gave the evening report for chosen shops also reads the
+   figures of the other shops; the owner chose those numbers as their own.
 
 5. **Explain this.** Under a period's profit, one tap asks `GET /retail/leakage/explain-profit` for the period (this month
    to today by default, at most 366 days, never ending after today) against the period of the same length just before it. Our code reads the figures
@@ -113,4 +120,6 @@ call log every caller uses.
 - Owners reading a seller finding as an accusation: the card's words, the help article and the weekly note say "patterns,
   not accusations"; a complaint about the words is a change to the sentences in `LeakageRules`, not to the thresholds.
 - The `ai_calls` rows of purposes `leakage` and `profit_explain` against the caps; the daily limits are 12 and 20.
+- The floors (UGX 20,000 a finding, the severity bands) and the instructions' "with UGX" assume a currency with no minor
+  unit, as every business today; a business in a currency with cents needs the floors scaled before it is switched on.
 - A check that fires on every business on staging: raise its floor or its ratio in `LeakageRules`, with a test.

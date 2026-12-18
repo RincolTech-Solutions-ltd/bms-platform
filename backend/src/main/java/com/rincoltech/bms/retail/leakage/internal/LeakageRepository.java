@@ -562,15 +562,15 @@ class LeakageRepository {
                                 + " GROUP BY s.branch_id, l.product_id) SELECT x.branch_id, p.description AS item,"
                                 + " un.name AS unit, x.base_qty AS qty, greatest(x.cost - x.total, 0) AS"
                                 + " below_cost, greatest(round(x.base_qty *"
-                                + " coalesce(bms_retail_profit_floor(round(x.cost / x.base_qty)::bigint,"
-                                + " x.product_id, NULL::uuid), round(x.cost / x.base_qty)::bigint)) - x.total,"
+                                + " coalesce(bms_retail_profit_floor(round(x.cost / NULLIF(x.base_qty, 0))::bigint,"
+                                + " x.product_id, NULL::uuid), round(x.cost / NULLIF(x.base_qty, 0))::bigint)) - x.total,"
                                 + " 0)::bigint AS below_floor FROM x JOIN retail_products p ON"
                                 + " p.tenant_id = " + TENANT
                                 + " AND p.id = x.product_id LEFT JOIN retail_units un ON un.tenant_id ="
                                 + " p.tenant_id AND un.id = p.unit_id WHERE x.base_qty > 0 AND x.total <"
                                 + " round(x.base_qty * coalesce(bms_retail_profit_floor(round(x.cost /"
-                                + " x.base_qty)::bigint, x.product_id, NULL::uuid), round(x.cost /"
-                                + " x.base_qty)::bigint)) ORDER BY below_floor DESC LIMIT 100",
+                                + " NULLIF(x.base_qty, 0))::bigint, x.product_id, NULL::uuid), round(x.cost /"
+                                + " NULLIF(x.base_qty, 0))::bigint)) ORDER BY below_floor DESC LIMIT 100",
                         w)
                 .query((rs, n) -> new BelowFloor(
                         rs.getObject("branch_id", UUID.class),

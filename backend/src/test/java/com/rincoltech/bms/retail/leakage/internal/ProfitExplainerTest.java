@@ -122,6 +122,26 @@ class ProfitExplainerTest {
     }
 
     @Test
+    void aLossIsNeverShownAsASignOrAProfitAndDownNeverBecomesUp() {
+        // Review of 7c53f28, must-fix 1 (FR-RET-135): every number is in the fact, but the meaning is not.
+        assertThat(ProfitExplainer.move(-5_000_000, 45_000_000)).isEqualTo(": down 111%");
+        String fact = "Profit from sales was a loss of UGX 50,000, against UGX 450,000: down 111%.";
+        List<String> sources = List.of(fact);
+        String answers = "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX -50,000, up 111%%.\"}]}";
+        assertThat(LeakageWriter.checked(MAPPER, answers.formatted(), "fact", sources))
+                .isNull();
+        assertThat(LeakageWriter.passes("Profit was UGX 50,000 against UGX 450,000, down 111%.", fact))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Profit was a loss of UGX 50,000 against UGX 450,000, up 111%.", fact))
+                .isFalse();
+        assertThat(LeakageWriter.passes("Profit was UGX 50,000 against UGX 450,000, up 111%.", fact))
+                .isFalse();
+        assertThat(LeakageWriter.passes(
+                        "Profit from sales was a loss of UGX 50,000 against UGX 450,000, down 111%.", fact))
+                .isTrue();
+    }
+
+    @Test
     void theMoveIsWordedWithoutASign() {
         assertThat(ProfitExplainer.move(120, 100)).isEqualTo(": up 20%");
         assertThat(ProfitExplainer.move(88, 100)).isEqualTo(": down 12%");

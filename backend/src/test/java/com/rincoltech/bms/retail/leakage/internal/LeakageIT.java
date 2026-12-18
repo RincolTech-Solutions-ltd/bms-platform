@@ -79,6 +79,8 @@ class LeakageIT extends IntegrationTest {
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
         registry.add("bms.ai.enabled-tenants", () -> LEAKY.tenantId() + "," + NORMAL.tenantId());
+        // The operator opened the evening report for the leaky business only (BMS_EVENING_REPORT_TENANTS).
+        registry.add("bms.retail.evening-report.tenants", () -> LEAKY.tenantId().toString());
     }
 
     @Autowired
@@ -98,6 +100,21 @@ class LeakageIT extends IntegrationTest {
 
     @Autowired
     LeakageWeekly weekly;
+
+    @Autowired
+    LeakageService leakageService;
+
+    @Autowired
+    LeakageRepository leakageRepository;
+
+    @Autowired
+    org.springframework.context.ApplicationEventPublisher events;
+
+    @Autowired
+    com.rincoltech.bms.core.notifications.Outbox outbox;
+
+    @Autowired
+    com.rincoltech.bms.core.tenancy.CurrentTenant currentTenant;
 
     RecordingLlmClient recording;
 
@@ -307,6 +324,7 @@ class LeakageIT extends IntegrationTest {
         assertThat(e.get("previous_from").asString())
                 .isEqualTo(today.minusDays(55).toString());
         assertThat(e.get("lines").size()).isBetween(3, 5);
+        profitFactOne = e.get("lines").get(0).get("text").asString();
         List<String> kinds = new ArrayList<>();
         e.get("lines").forEach(l -> {
             kinds.add(l.get("kind").asString());
@@ -323,12 +341,20 @@ class LeakageIT extends IntegrationTest {
     void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
         assistantOn(LEAKY);
         long before = calls(LEAKY);
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"In plain words, finding one again.\"}]}", 900, 60, "stop"));
+        String one = "In plain words, finding one again"
+                + directionsOf(get(LEAKY, "", PROFIT, "*")
+                        .getBody()
+                        .get("findings")
+                        .get(0)
+                        .get("sentence")
+                        .asString())
+                + ".";
+        recording.thenAnswer(
+                new LlmClient.Result("{\"lines\": [{\"finding\": 1, \"text\": \"" + one + "\"}]}", 900, 60, "stop"));
         JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines")).hasSize(3);
-        assertThat(w.get("lines").get(0).get("text").asString()).isEqualTo("In plain words, finding one again.");
+        assertThat(w.get("lines").get(0).get("text").asString()).isEqualTo(one);
         assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
         // Counted under the caps, as purpose leakage.
         assertThat(calls(LEAKY)).isEqualTo(before + 1);
@@ -389,18 +415,20 @@ class LeakageIT extends IntegrationTest {
         assistantOn(LEAKY);
         // A fresh question: a scoped caller's findings are different, so the cache does not answer. The
         // second line carries a number that is not in its finding, so it is replaced by the rules' words.
+        String scope = LEAKY.headOffice().toString();
+        JsonNode report = get(LEAKY, "", PROFIT, scope).getBody();
+        String directions =
+                directionsOf(report.get("findings").get(0).get("sentence").asString());
         recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at.\"},"
-                        + " {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at" + directions
+                        + ".\"}, {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
                 500,
                 40,
                 "stop"));
-        String scope = LEAKY.headOffice().toString();
-        JsonNode report = get(LEAKY, "", PROFIT, scope).getBody();
         JsonNode w = get(LEAKY, "/write-up", PROFIT, scope).getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines").get(0).get("text").asString())
-                .isEqualTo("At Head Office there is something to look at.");
+                .isEqualTo("At Head Office there is something to look at" + directions + ".");
         assertThat(w.get("lines").get(1).get("text").asString())
                 .isEqualTo(report.get("findings").get(1).get("sentence").asString());
         assertThat(w.toString()).doesNotContain("123,456,789");
@@ -409,14 +437,42 @@ class LeakageIT extends IntegrationTest {
 
     // ------------------------------------------------------------------------------------------------ the weekly note
 
-    @Test
-    void d01_weeklyNoteToTheEveningNumbersOnceAWeekWithNoPersonNamed() {
+    void eveningOn(TestDatabase.Fixture t) {
         TestDatabase.owner()
                 .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones) VALUES (?, ?,"
                         + " true, ?::text[]) ON CONFLICT (tenant_id) DO UPDATE SET enabled = true, phones"
                         + " = EXCLUDED.phones")
-                .params(UUID.randomUUID(), LEAKY.tenantId(), "{" + PHONE + "}")
+                .params(UUID.randomUUID(), t.tenantId(), "{" + PHONE + "}")
                 .update();
+    }
+
+    long weeklyWhatsApps(TestDatabase.Fixture t) {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp' AND"
+                        + " template_key = 'retail.leakage_weekly'")
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void d00_aBusinessTheOperatorTookOffTheEveningListGetsNoWhatsApp() {
+        // Review of 7c53f28, must-fix 2: the owner's evening switch is on and there are findings, but the operator's
+        // list (here set to the kill word "off") does not name the business, so the Sunday text is not sent.
+        eveningOn(LEAKY);
+        LeakageWeekly offList =
+                new LeakageWeekly(leakageService, leakageRepository, events, outbox, currentTenant, clock, "off");
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        int found = TenantContext.callAs(LEAKY.tenantId(), () -> tx.execute(s -> offList.send()));
+        assertThat(found).isPositive();
+        assertThat(weeklyWhatsApps(LEAKY)).isZero();
+        assertThat(LeakageWeekly.tenants("off")).isEmpty();
+        assertThat(LeakageWeekly.tenants(" " + LEAKY.tenantId() + ", typo")).containsExactly(LEAKY.tenantId());
+    }
+
+    @Test
+    void d01_weeklyNoteToTheEveningNumbersOnceAWeekWithNoPersonNamed() {
+        eveningOn(LEAKY);
         assertThat(sendFor(LEAKY)).isPositive();
         assertThat(sendFor(LEAKY)).isPositive();
         List<String> texts = TestDatabase.owner()
@@ -456,16 +512,12 @@ class LeakageIT extends IntegrationTest {
     void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
         assistantOn(LEAKY);
         long before = explainCalls(LEAKY);
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit from sales moved this period; see the"
-                        + " figures.\"}]}",
-                700,
-                50,
-                "stop"));
+        String moved = "Profit from sales moved this period" + directionsOf(profitFactOne) + "; see the figures.";
+        recording.thenAnswer(
+                new LlmClient.Result("{\"lines\": [{\"fact\": 1, \"text\": \"" + moved + "\"}]}", 700, 50, "stop"));
         JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
         assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("ai");
-        assertThat(e.get("lines").get(0).get("text").asString())
-                .isEqualTo("Profit from sales moved this period; see the figures.");
+        assertThat(e.get("lines").get(0).get("text").asString()).isEqualTo(moved);
         assertThat(e.get("lines").get(0).get("link").asString()).isEqualTo("/staff/retail/profit");
         // The lines the model did not write keep the fixed sentences.
         assertThat(e.get("lines").get(1).get("text").asString()).startsWith("Sales were UGX");
@@ -533,6 +585,18 @@ class LeakageIT extends IntegrationTest {
         assertThat(e.get("lines")).hasSize(1);
         assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
     }
+
+    /**
+     * The directions of a fixed sentence (a loss, up, down) as words a fake answer carries, so the answer keeps its
+     * source's directions as the check asks (review of 7c53f28, must-fix 1): "" or " (loss, down)".
+     */
+    static String directionsOf(String sentence) {
+        List<String> d = LeakageWriter.directions(sentence);
+        return d.isEmpty() ? "" : " (" + String.join(", ", d) + ")";
+    }
+
+    /** Explain this's first fixed sentence, as c01b read it before the assistant was on. */
+    static String profitFactOne;
 
     int sendFor(TestDatabase.Fixture t) {
         TransactionTemplate tx = new TransactionTemplate(transactions);

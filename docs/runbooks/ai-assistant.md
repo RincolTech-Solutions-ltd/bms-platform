@@ -261,4 +261,6 @@ SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, esti
   FROM ai_calls WHERE purpose IN ('leakage', 'profit_explain') AND created_at > now() - interval '1 day' ORDER BY created_at DESC;
 ```
 
-The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time) uses no AI.
+The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time) uses no AI. Its WhatsApp text goes only to a
+business named in `BMS_EVENING_REPORT_TENANTS` with the evening report on; setting that list to `off` stops it with the
+evening report, and the in-app count notice still goes.
