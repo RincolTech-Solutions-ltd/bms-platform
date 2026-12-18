@@ -295,14 +295,29 @@ class DataExportReadyIT extends ReportsItSupport {
     // JUSTIFICATION-A3: the review of #1244 asks for one IT per must-fix; these are new tests, not
     // new mechanism.
     /** An audit row of a data change in the business, as a write's own transaction leaves it (chapter 6 section 6.5). */
-    static void audited(Connection c, TestDatabase.Fixture t) throws Exception {
+    static UUID audited(Connection c, TestDatabase.Fixture t) throws Exception {
+        UUID id = UUID.randomUUID();
         try (PreparedStatement insert =
                 c.prepareStatement("INSERT INTO audit_log (id, tenant_id, actor_kind, branch_id, action, entity_type)"
                         + " VALUES (?, ?, 'system', ?, 'retail.product.import', 'retail.product')")) {
-            insert.setObject(1, UUID.randomUUID());
+            insert.setObject(1, id);
             insert.setObject(2, t.tenantId());
             insert.setObject(3, t.headOffice());
             insert.executeUpdate();
+        }
+        return id;
+    }
+
+    /** On the connection that wrote it: whether the audit row's xmin differs from the open top-level transaction's id. */
+    static boolean writtenInASubtransaction(Connection c, UUID audit) throws Exception {
+        try (PreparedStatement q =
+                c.prepareStatement("SELECT a.xmin::text <> (pg_current_xact_id()::text::bigint % 4294967296)::text"
+                        + " FROM audit_log a WHERE a.id = ?")) {
+            q.setObject(1, audit);
+            try (java.sql.ResultSet r = q.executeQuery()) {
+                assertThat(r.next()).isTrue();
+                return r.getBoolean(1);
+            }
         }
     }
 
@@ -335,6 +350,40 @@ class DataExportReadyIT extends ReportsItSupport {
             // lacks it.
             batch.commit();
             assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .isFalse();
+            ResponseEntity<JsonNode> again = ask(s.t(), s.owner(), false);
+            assertThat(again.getStatusCode().value()).as("%s", again.getBody()).isEqualTo(202);
+            assertThat(again.getBody().get("id").asString()).isNotEqualTo(run);
+        }
+        drain();
+    }
+
+    // JUSTIFICATION-A3: the review of #1244 (must-fix A) asks for an IT that writes the audit row
+    // after a SAVEPOINT; a new test, not new mechanism.
+    @Test
+    void frRpt12_aWriteMadeInsideASavepointThatCommitsAfterTheSnapshotMakesTheFileOutOfDate() throws Exception {
+        Shop s = shop();
+        try (Connection batch = TestDatabase.ownerDataSource().getConnection()) {
+            // An import commit batch that writes its audit row after a SAVEPOINT (as NESTED, a PL/pgSQL EXCEPTION
+            // block or JDBC autosave do): the row's xmin is a subtransaction id, which a snapshot does not list.
+            batch.setAutoCommit(false);
+            java.sql.Savepoint row = batch.setSavepoint("import_row");
+            UUID audit = audited(batch, s.t());
+            batch.releaseSavepoint(row);
+            assertThat(writtenInASubtransaction(batch, audit))
+                    .as("the audit row carries a subtransaction id, not the top-level one")
+                    .isTrue();
+
+            // The batch is still open when the export is asked for and when the runner takes its snapshot.
+            String run = exportReady(s);
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .as("the open write is not yet in the business")
+                    .isTrue();
+
+            // The batch commits after the snapshot: the file lacks its write.
+            batch.commit();
+            assertThat(card(s.t(), s.owner()).get("last_file_up_to_date").asBoolean())
+                    .as("a write the snapshot did not see, made inside a savepoint, still makes the file out of date")
                     .isFalse();
             ResponseEntity<JsonNode> again = ask(s.t(), s.owner(), false);
             assertThat(again.getStatusCode().value()).as("%s", again.getBody()).isEqualTo(202);

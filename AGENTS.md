@@ -2416,12 +2416,13 @@ Accepted (this list is the ADR index):
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
 - ADR-188 Download all my data is one button, says when it is ready, and reuses an up-to-date file (Accepted, #1241, slice A
-  of #1240; amends ADR-074; FR-RPT-12, FR-RPT-13, FR-HLP-23; no migration): the section Your data of Business set-up
+  of #1240; amends ADR-074; FR-RPT-12, FR-RPT-13, FR-HLP-23; migration V181): the section Your data of Business set-up
   (`#your-data`), in the menu and on More for holders of `core.data_export.run`, linked from Reports, found by search; one
   primary action at a time (Get my data in Excel, "Preparing your Excel file, about N seconds" from the last build, Save to my
   phone, saved by itself while the page that asked is open); the push `core.data_export_ready` to the requester only and the
-  layout's `ExportReadyNotice`, both "Your Excel file is ready. Tap to save."; a file is reused (200, no job) while no audit
-  row of the business follows its request, apart from sign-ins, report runs, files, devices, feedback, AI, help and the weekly
+  layout's `ExportReadyNotice`, both "Your Excel file is ready. Tap to save."; a file is reused (200, no job) while it is dated today and no
+  audit row of the business has an `xmin` at or above its stored snapshot's `xmin` (`report_runs.snapshot_ids`, so writes in
+  savepoints count), apart from sign-ins, report runs, files, devices, feedback, AI, help and the weekly
   switch, `?fresh=true` always builds; a second request joins the caller's build (per person: a file is its requester's alone)
 
 Pending (cite only as "pending ADR-NNN"):

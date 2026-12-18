@@ -46,14 +46,23 @@ could not find it.
    data changed, the card says "Your data changed since <time>" and the primary button builds a new file; the older file can
    still be saved from a quiet link.
 6. **The change signal is the audit log, read against the run's snapshot.** Every write of a business is audited in its own
-   transaction (chapter 6 section 6.5), so the audit row commits together with the data it records and its `xmin` is that
-   transaction. When the runner takes its one REPEATABLE READ snapshot, the same first statement returns
-   `pg_current_snapshot()`, stored on the run as `report_runs.snapshot_ids` (V181) with `snapshot_at`. A change the file misses
-   is any `audit_log` row of the business whose writing transaction is not visible in that snapshot
-   (`pg_visible_in_snapshot`), whether it committed after the snapshot or was still open when it was taken, apart from actions
-   that change nothing the workbook holds: `core.auth.*` (sign-in and out), and the subjects `core.report_run`,
-   `core.document`, `core.documents`, `core.push_subscription`, `core.feedback`, `core.data_export_settings`, `core.ai` and
-   `core.help`. The 32-bit `xmin` is widened to the 64-bit id against the next id of the current snapshot.
+   transaction (chapter 6 section 6.5), so the audit row commits together with the data it records. When the runner takes
+   its one REPEATABLE READ snapshot, the same first statement returns `pg_current_snapshot()`, stored on the run as
+   `report_runs.snapshot_ids` (V181) with `snapshot_at`. A change the file may miss is any `audit_log` row of the business
+   whose `xmin` is at or above the snapshot's `xmin` (`pg_snapshot_xmin`), apart from actions that change nothing the workbook
+   holds: `core.auth.*` (sign-in and out), and the subjects `core.report_run`, `core.document`, `core.documents`,
+   `core.push_subscription`, `core.feedback`, `core.data_export_settings`, `core.ai` and `core.help`. Every transaction the
+   snapshot did not see, whether it committed after the snapshot or was still open when it was taken, is at or above that
+   `xmin`. The 32-bit `xmin` is widened to the 64-bit id against the next id of the current snapshot.
+
+   The test is deliberately not `pg_visible_in_snapshot`: a row written inside a savepoint (Spring `NESTED`, the
+   `SmsEvents`-style savepoints), a PL/pgSQL `EXCEPTION` block or a JDBC connection with `autosave` carries a subtransaction
+   id as its `xmin`, and `pg_current_snapshot()` lists top-level ids only, so such a row of a batch still open at the snapshot
+   would be called seen and its batch, once committed, would be missing from a file called up to date (review of #1244,
+   must-fix A). The comparison with `xmin` is conservative: it also counts a write the snapshot did see when it committed
+   while an older transaction was still open, which costs at most one unneeded rebuild, never a stale file. Recording the
+   top-level id on every audit row would be exact, but it is a column and a write path change in every module for a saving
+   of an occasional rebuild.
 
    The row's time is not the test, because `created_at` is `now()`, the time its transaction *started*: an import commit batch
    (up to 10 minutes) that starts before the request and commits after the snapshot writes an audit row older than both, and a
@@ -82,6 +91,8 @@ a repeat tap costs no build when nothing changed; the copy is one tap from the m
 **Worse:** the change check trusts that every write is audited; a write path that forgets its audit row would let an old file
 look up to date until the next audited change. The in-app notice is per browser: a person who asked on a laptop and opens the
 app on a phone gets the push there, not the notice. Joining is per person, so two administrators asking at once build twice.
+The change check counts from the snapshot's oldest open transaction, so a long transaction elsewhere in the database when the
+file was built can make a same-day write the file does hold count as a change, and the next request rebuilds.
 
 **Watch for:** a deploy that changes data with no audit row (a Flyway data migration, an operator SQL fix) or changes the
 workbook's columns leaves an older file of the same day looking up to date until the next audited change or the next day;

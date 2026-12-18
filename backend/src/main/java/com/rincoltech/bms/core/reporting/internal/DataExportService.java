@@ -102,13 +102,17 @@ class DataExportService implements DataExports {
      * <p>An earlier day is enough, because sheets such as the lending arrears (days overdue) and what each credit buyer owes
      * by age change with the date alone; {@code prepare()} dates a new workbook with the business's today, in its time zone.
      *
-     * <p>A change it does not hold is an audit row of the business, apart from {@link #NOT_DATA}, written by a transaction the
-     * run's snapshot did not see, whether it committed after the snapshot or was still open when it was taken. Every write of
-     * the business is audited in its own transaction (chapter 6 section 6.5), so the audit row and the data it records commit
-     * together, and the row's {@code xmin} is that transaction. Its time is no guide: {@code created_at} is when the writing
-     * transaction <em>started</em>, so an import batch that started before the request and committed after the snapshot
-     * carries an older time than both. The 32-bit {@code xmin} is widened to the 64-bit id {@code pg_visible_in_snapshot}
-     * takes against the next id of the current snapshot (every existing row's id is below it, by less than 2^32). The scan
+     * <p>A change it may not hold is an audit row of the business, apart from {@link #NOT_DATA}, whose {@code xmin} is at or
+     * above the {@code xmin} of the run's snapshot: every transaction the snapshot did not see (committed after it, or still
+     * open when it was taken) is there. Every write of the business is audited in its own transaction (chapter 6 section
+     * 6.5), so the audit row and the data it records commit together. Its time is no guide: {@code created_at} is when the
+     * writing transaction <em>started</em>, so an import batch that started before the request and committed after the
+     * snapshot carries an older time than both. {@code pg_visible_in_snapshot} is not used: a row written inside a savepoint,
+     * a PL/pgSQL {@code EXCEPTION} block or a JDBC {@code autosave} carries a subtransaction id, which the stored snapshot
+     * does not list, so it would be called seen while its transaction was still open. Counting from {@code xmin} also counts
+     * a few writes the snapshot did see (committed while an older transaction was open): that may cost a rebuild, never a
+     * stale file. The 32-bit {@code xmin} is widened to the 64-bit id against the next id of the current snapshot (every
+     * existing row's id is below it, by less than 2^32). The scan
      * reads the business's rows from {@link #LONGEST_WRITE} before the request on, through RLS and the
      * {@code (tenant_id, created_at DESC)} index; no audited write stays open that long (the connection's idle and statement
      * limits, import batches of minutes). A run made before the snapshot ids were kept counts as changed: it may cost a
@@ -121,8 +125,8 @@ class DataExportService implements DataExports {
         return jdbc.sql("SELECT coalesce((SELECT EXISTS (SELECT 1 FROM audit_log a WHERE a.created_at"
                         + " >= coalesce((SELECT min(r.created_at) FROM audit_log r WHERE r.entity_type ="
                         + " 'core.report_run' AND r.entity_id = ? AND r.action = 'core.reports.run'), ?) - CAST(?"
-                        + " AS interval) AND NOT pg_visible_in_snapshot((n.next - (n.next - a.xmin::text::bigint)"
-                        + " % 4294967296)::text::xid8, s.ids) AND" + NOT_DATA
+                        + " AS interval) AND (n.next - (n.next - a.xmin::text::bigint) % 4294967296)::text::xid8"
+                        + " >= pg_snapshot_xmin(s.ids) AND" + NOT_DATA
                         + ") FROM (SELECT snapshot_ids AS ids FROM report_runs WHERE id ="
                         + " ? AND snapshot_ids IS NOT NULL) s, (SELECT"
                         + " pg_snapshot_xmax(pg_current_snapshot())::text::bigint AS next)"
