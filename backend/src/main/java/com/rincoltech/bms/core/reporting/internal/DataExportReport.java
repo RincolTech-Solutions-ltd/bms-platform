@@ -184,6 +184,16 @@ class DataExportReport implements ReportDefinition {
                 .allMatch(s -> seesEverywhere(principal, s.costPermission()));
     }
 
+    /**
+     * A copy with cost and profit is a different file from one without: a run queued before the requester could see buying
+     * prices is not handed back to them once they can, nor the other way round (ADR-191).
+     */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        List<String> costs = costModules(run.scope());
+        return costs.isEmpty() ? Map.of() : Map.of(COSTS, costs);
+    }
+
     /** True when the person holds the permission in every branch of the business, as the app's profit figures ask. */
     private static boolean seesEverywhere(Principal principal, String permission) {
         return principal != null

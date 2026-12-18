@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.core.reporting.DataExportSheets;
+import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
@@ -187,6 +188,30 @@ class DataExportSheetsTest {
                 .extracting(Column::key)
                 .containsExactly("sale_no", "line_total", "line_cost");
         assertThat(weekly.rows.get("lines").get(0)).containsExactly("S1", 1000L, 600L);
+    }
+
+    // JUSTIFICATION-A3: item 11 of the review of #1250; the dedupe key had no test for the cost columns.
+    /**
+     * A run with cost and profit and one without are different files (ADR-191): the dedupe key differs, so a run queued
+     * before the requester could see buying prices is not handed back to them after. A run without costs keeps the key it
+     * always had, so no other report's dedupe changes.
+     */
+    @Test
+    void aCopyWithCostsHasADifferentDedupeKeyAndOneWithoutKeepsTheOldKey() {
+        LocalDate day = LocalDate.of(2026, 10, 8);
+        ReportDefinition.Prepared plain =
+                new ReportDefinition.Prepared(Map.of(), Map.of(DataExportReport.COSTS, List.of()), day);
+        ReportDefinition.Prepared costed =
+                new ReportDefinition.Prepared(Map.of(), Map.of(DataExportReport.COSTS, List.of("retail")), day);
+        DataExportReport report =
+                org.mockito.Mockito.mock(DataExportReport.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+
+        assertThat(report.dedupeScope(plain)).isEmpty();
+        assertThat(report.dedupeScope(costed)).isEqualTo(Map.of(DataExportReport.COSTS, List.of("retail")));
+        String without = RunService.hash(DataExportReport.KEY, "xlsx", plain, report.dedupeScope(plain));
+        assertThat(without).isEqualTo(RunService.hash(DataExportReport.KEY, "xlsx", plain, Map.of()));
+        assertThat(RunService.hash(DataExportReport.KEY, "xlsx", costed, report.dedupeScope(costed)))
+                .isNotEqualTo(without);
     }
 
     @Test

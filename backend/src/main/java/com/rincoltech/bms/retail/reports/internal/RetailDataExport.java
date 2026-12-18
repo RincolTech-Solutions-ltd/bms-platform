@@ -74,15 +74,24 @@ class RetailDataExport implements DataExportSection {
     /**
      * The old system's user of each imported record of the given kinds: {@code retail_import_refs} keeps the source row's
      * user as entered, which is not a staff account, so a history row whose maker is not a user of the business still says
-     * who did it. One name per record (a record made from several rows takes the first).
+     * who did it. One name per record (a record made from several rows takes the first). Each kind is written into the
+     * SQL, so only a plain kind name ({@code retail.sale}) is taken, and at least one is required: an unfiltered read would
+     * aggregate the whole of {@code retail_import_refs}.
      */
     static String importedBy(String... targetTypes) {
+        if (targetTypes.length == 0) {
+            throw new IllegalArgumentException("name at least one import target type");
+        }
+        for (String t : targetTypes) {
+            if (t == null || !t.matches("[a-z_]+(\\.[a-z_]+)+")) {
+                throw new IllegalArgumentException("not an import target type: " + t);
+            }
+        }
         String types = String.join(
                 ", ",
                 java.util.Arrays.stream(targetTypes).map(t -> "'" + t + "'").toList());
         return "(SELECT target_id, min(source_user) AS source_user FROM retail_import_refs"
-                + " WHERE source_user IS NOT NULL"
-                + (targetTypes.length == 0 ? "" : " AND target_type IN (" + types + ")")
+                + " WHERE source_user IS NOT NULL AND target_type IN (" + types + ")"
                 + " GROUP BY target_id)";
     }
 
@@ -117,6 +126,36 @@ class RetailDataExport implements DataExportSection {
                       WHERE target_type = 'retail.purchase' AND source_user IS NOT NULL
                       GROUP BY target_id) r ON r.target_id = pu.id
          ORDER BY pu.purchased_on, pu.created_at, pu.id, l.line_no
+        """;
+
+    // JUSTIFICATION-A3: the movements SQL moved out of the method unchanged, so the import ref reads are filtered by
+    // kind.
+    /**
+     * The Stock movements sheet; the two {@code %s} are the import record reads of the movement itself and of the document
+     * it came from ({@link #importedBy}).
+     */
+    static final String MOVEMENTS = """
+        SELECT coalesce(m.business_date, (m.occurred_at AT TIME ZONE CAST(? AS text))::date) AS d,
+               m.occurred_at, m.historical, b.name AS branch, p.code, p.description, m.kind, m.qty, m.unit_cost_minor,
+               round(m.qty * m.unit_cost_minor)::bigint AS value_at_cost, m.source_type,
+               coalesce(s.sale_no, pu.purchase_no, gr.receipt_no, sr.credit_note_no) AS document_no, m.note,
+               coalesce(u.full_name, su.full_name, r.source_user, rs.source_user) AS recorded_by
+          FROM retail_stock_movements m
+          JOIN branches b ON b.tenant_id = m.tenant_id AND b.id = m.branch_id
+          JOIN retail_products p ON p.tenant_id = m.tenant_id AND p.id = m.product_id
+          LEFT JOIN retail_sales s ON m.source_type = 'retail.sale' AND s.tenant_id = m.tenant_id
+                                  AND s.id = m.source_id
+          LEFT JOIN retail_purchases pu ON m.source_type = 'retail.purchase' AND pu.tenant_id = m.tenant_id
+                                       AND pu.id = m.source_id
+          LEFT JOIN retail_goods_receipts gr ON m.source_type = 'retail.goods_receipt'
+                                            AND gr.tenant_id = m.tenant_id AND gr.id = m.source_id
+          LEFT JOIN retail_sale_returns sr ON m.source_type = 'retail.sale_return' AND sr.tenant_id = m.tenant_id
+                                          AND sr.id = m.source_id
+          LEFT JOIN users u ON u.tenant_id = m.tenant_id AND u.id = m.recorded_by
+          LEFT JOIN users su ON su.tenant_id = s.tenant_id AND su.id = s.created_by
+          LEFT JOIN %s r ON r.target_id = m.id
+          LEFT JOIN %s rs ON rs.target_id = m.source_id
+         ORDER BY d, m.occurred_at, m.id
         """;
 
     /** Rows fetched from the server at a time: a table of any length is never held whole (ADR-038). */
@@ -293,8 +332,7 @@ class RetailDataExport implements DataExportSection {
         };
     }
 
-    // ---- lists
-    // -------------------------------------------------------------------------------------
+    // ---- lists -------------------------------------------------------------------------------------
 
     private void products(DataExportSheets sheets) {
         Rows rows = sheets.table(
@@ -457,8 +495,7 @@ class RetailDataExport implements DataExportSection {
                         money(rs, "value_at_cost")));
     }
 
-    // ---- sales
-    // -------------------------------------------------------------------------------------
+    // ---- sales -------------------------------------------------------------------------------------
 
     /**
      * One row per sale. Its time is when it was made ({@code occurred_at}, which an offline sale carries from the phone),
@@ -716,8 +753,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("recorded_by")));
     }
 
-    // ---- buying
-    // ------------------------------------------------------------------------------------
+    // ---- buying ------------------------------------------------------------------------------------
 
     private void restocks(DataExportSheets sheets) {
         DatedRows rows = sheets.dated(
@@ -956,8 +992,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("recorded_by")));
     }
 
-    // ---- stock
-    // -------------------------------------------------------------------------------------
+    // ---- stock -------------------------------------------------------------------------------------
 
     /** Stock that left without a sale: a row per line of each own use or damage report, valued at cost. */
     private void usage(DataExportSheets sheets) {
@@ -1148,32 +1183,12 @@ class RetailDataExport implements DataExportSection {
                 count("SELECT count(*) FROM retail_stock_movements"),
                 Set.of(),
                 COSTS);
+        // Who recorded it from the import record: the movement's own ref, else that of the restock, sale or own use it
+        // came from, never the whole import table (review of #1250).
+        String own = importedBy("retail.stock_movement");
+        String from = importedBy("retail.purchase", "retail.sale", "retail.usage");
         each(
-                """
-                SELECT coalesce(m.business_date, (m.occurred_at AT TIME ZONE CAST(? AS text))::date) AS d,
-                       m.occurred_at, m.historical, b.name AS branch, p.code, p.description, m.kind, m.qty, m.unit_cost_minor,
-                       round(m.qty * m.unit_cost_minor)::bigint AS value_at_cost, m.source_type,
-                       coalesce(s.sale_no, pu.purchase_no, gr.receipt_no, sr.credit_note_no) AS document_no, m.note,
-                       coalesce(u.full_name, su.full_name, r.source_user, rs.source_user) AS recorded_by
-                  FROM retail_stock_movements m
-                  JOIN branches b ON b.tenant_id = m.tenant_id AND b.id = m.branch_id
-                  JOIN retail_products p ON p.tenant_id = m.tenant_id AND p.id = m.product_id
-                  LEFT JOIN retail_sales s ON m.source_type = 'retail.sale' AND s.tenant_id = m.tenant_id
-                                          AND s.id = m.source_id
-                  LEFT JOIN retail_purchases pu ON m.source_type = 'retail.purchase' AND pu.tenant_id = m.tenant_id
-                                               AND pu.id = m.source_id
-                  LEFT JOIN retail_goods_receipts gr ON m.source_type = 'retail.goods_receipt'
-                                                    AND gr.tenant_id = m.tenant_id AND gr.id = m.source_id
-                  LEFT JOIN retail_sale_returns sr ON m.source_type = 'retail.sale_return' AND sr.tenant_id = m.tenant_id
-                                                  AND sr.id = m.source_id
-                  LEFT JOIN users u ON u.tenant_id = m.tenant_id AND u.id = m.recorded_by
-                  LEFT JOIN users su ON su.tenant_id = s.tenant_id AND su.id = s.created_by
-                  LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
-                              WHERE source_user IS NOT NULL GROUP BY target_id) r ON r.target_id = m.id
-                  LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
-                              WHERE source_user IS NOT NULL GROUP BY target_id) rs ON rs.target_id = m.source_id
-                 ORDER BY d, m.occurred_at, m.id
-                """,
+                MOVEMENTS.formatted(own, from),
                 rs -> rows.row(
                         day(rs, "d"),
                         day(rs, "d"),
@@ -1192,8 +1207,7 @@ class RetailDataExport implements DataExportSection {
                 sheets.zone().getId());
     }
 
-    // ---- cash
-    // --------------------------------------------------------------------------------------
+    // ---- cash --------------------------------------------------------------------------------------
 
     /**
      * Every entry of the cash book, in one table as the cash book page lists them, each with its own id so the person who
@@ -1285,8 +1299,7 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("recorded_by")));
     }
 
-    // ---- prices
-    // ------------------------------------------------------------------------------------
+    // ---- prices ------------------------------------------------------------------------------------
 
     /** Every price list with its prices: the item, the unit, the quantity a price starts at and the days it holds. */
     private void priceLists(DataExportSheets sheets) {

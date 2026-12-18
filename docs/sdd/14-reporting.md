@@ -751,6 +751,12 @@ and no permission.
   wrong format; names and phones by branch and both files refused after the name permission is lost; an officer's pack of their own loans;
   a past period end from the snapshot and refused without it; both files deleted after 30 days; the ready email.
 
+## 14.8 Test datasets
+
+Each report has a fabricated dataset (a handful of loans, repayments and journals) with a
+hand-computed expected output committed next to its test (chapter 15 section 15.7). The
+PAR worked example above is one of them.
+
 ## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191)
 
 The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
@@ -784,10 +790,12 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 **Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in
 a copy made for someone who holds `retail.profit.read` in every branch; the weekly emailed copy keeps them only when the
 Owner ticked `weekly_costs`. The workbook's notes say which applies: left out, included for someone who may see buying
-prices, or included because the Owner asked for them in the weekly copy.
+prices, or included because the Owner asked for them in the weekly copy. A copy with cost and profit and one without are
+different files: the cost modules are part of the run's dedupe key (`ReportDefinition.dedupeScope`), so an open run made
+before the requester could see buying prices is not handed back to them after, nor the other way round. Every other report
+keeps its dedupe key unchanged.
 
-## 14.8 Test datasets
-
-Each report has a fabricated dataset (a handful of loans, repayments and journals) with a
-hand-computed expected output committed next to its test (chapter 15 section 15.7). The
-PAR worked example above is one of them.
+**Rows on every sheet.** The Returns, Supplier bills, Supplier payments, Supplier credits, Stocktakes and Price lists
+sheets are proved on rows made through the app, each voidable one voided or reversed, so their dates, statuses, reasons and
+recorders are read from real rows (`DataExportAuditIT`). The "Recorded by" of a stock movement reads the import record of
+the movement itself (`retail.stock_movement`) or of the restock, sale or own use it came from, never the whole import table.

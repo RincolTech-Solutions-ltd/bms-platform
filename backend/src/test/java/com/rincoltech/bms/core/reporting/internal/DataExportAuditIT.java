@@ -54,8 +54,7 @@ class DataExportAuditIT extends ReportsItSupport {
     @Autowired
     DataExportWeekly weekly;
 
-    // ---- helpers
-    // -----------------------------------------------------------------------------------
+    // ---- helpers -----------------------------------------------------------------------------------
 
     record Shop(TestDatabase.Fixture t, RetailTestSupport api) {
         UUID hq() {
@@ -149,8 +148,7 @@ class DataExportAuditIT extends ReportsItSupport {
         return v == null ? BigDecimal.ZERO : new BigDecimal(v);
     }
 
-    // ---- the reconciliation
-    // ------------------------------------------------------------------------
+    // ---- the reconciliation ------------------------------------------------------------------------
 
     @Test
     void openingBalancesPlusEveryMovementGiveEachStockBalanceAndEachSaleIsTheSumOfItsLines() throws Exception {
@@ -263,8 +261,7 @@ class DataExportAuditIT extends ReportsItSupport {
                         "Price lists");
     }
 
-    // ---- who did it, voids and times
-    // ---------------------------------------------------------------
+    // ---- who did it, voids and times ---------------------------------------------------------------
 
     @Test
     void aVoidedRestockIsMarkedAndImportedRowsSayWhoDidThemWithNoMadeUpMidnight() throws Exception {
@@ -282,8 +279,7 @@ class DataExportAuditIT extends ReportsItSupport {
                 UUID.randomUUID().toString()));
         ok(api.sell(s.hq(), "cash", bulb, "1"));
 
-        // An imported sale stored at midnight of its day, made by someone who is not a user of the
-        // business: the import
+        // An imported sale stored at midnight of its day, made by someone who is not a user of the business: the import
         // record keeps the old system's user.
         DataExportIT.sale(
                 s.t(),
@@ -476,8 +472,182 @@ class DataExportAuditIT extends ReportsItSupport {
         });
     }
 
-    // ---- cost and profit
-    // ---------------------------------------------------------------------------
+    // JUSTIFICATION-A3: must-fix 3 of the third review of #1250; these sheets were only read on empty tables.
+
+    static final String SETTINGS = "core.settings.manage";
+    static final String PAYER =
+            RetailTestSupport.ADMIN + ",retail.purchase.approve,retail.payable.manage,retail.cashbook.read";
+    static final String RETURNER = RetailTestSupport.ADMIN + ",retail.sale.return,retail.cashbook.read";
+    static final String PRICER = RetailTestSupport.ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
+    static final String ADMIN = RetailTestSupport.ADMIN;
+
+    /** A request body from name and value pairs, in order. */
+    static Map<String, Object> map(Object... pairs) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put((String) pairs[i], pairs[i + 1]);
+        }
+        return out;
+    }
+
+    static void capability(Shop s, String key) {
+        String etag =
+                s.api().get("/settings/capabilities", SETTINGS).getHeaders().getETag();
+        Map<String, String> ifMatch = etag == null ? Map.of() : Map.of("If-Match", etag);
+        ok(s.api().call(HttpMethod.PUT, "/settings/capabilities", Map.of(key, true), SETTINGS, "*", ifMatch));
+    }
+
+    static JsonNode keyed(Shop s, String path, Object body, String permissions) {
+        ResponseEntity<JsonNode> r = s.api()
+                .postKeyed(path, body, permissions, "*", UUID.randomUUID().toString());
+        ok(r);
+        return r.getBody();
+    }
+
+    static JsonNode posted(Shop s, String path, Object body, String permissions) {
+        ResponseEntity<JsonNode> r = s.api().post(path, body, permissions);
+        ok(r);
+        return r.getBody();
+    }
+
+    static String id(JsonNode n) {
+        return n.get("id").asString();
+    }
+
+    /**
+     * Must-fix 3 of the third review of #1250: the Returns, Supplier bills, Supplier payments, Supplier credits, Stocktakes
+     * and Price lists sheets read columns, dates ({@code voided_on}, {@code reversed_on}, {@code valid_from}) and codes that
+     * only an existing row exercises. Each is made through the app, the voidable ones voided or reversed, and each sheet
+     * carries its row with the date, the status in words, the reason and who recorded it.
+     */
+    @Test
+    void returnsSupplierBillsPaymentsCreditsStocktakesAndPriceListsCarryTheirRows() throws Exception {
+        Shop s = shop("dxrw");
+        named(s, "Test Clerk 31");
+        RetailTestSupport api = s.api();
+        UUID lamp = api.product("DXR-LAMP", 100, 400);
+        UUID fan = api.product("DXR-FAN", 200, 500);
+        api.stockUp(s.hq(), fan, "20");
+        for (String key : List.of("purchasing", "returns", "price_lists")) {
+            capability(s, key);
+        }
+
+        // Goods received from a supplier, billed in full, part sent back on a credit note that is then voided, and a
+        // payment that is then reversed.
+        String supplier = id(posted(s, "/suppliers", map("name", "Test Supplier 31"), PAYER));
+        Map<String, Object> received = map("product_id", lamp, "qty", "10", "cost_minor", 100);
+        Map<String, Object> receiving = map("supplier_id", supplier, "branch_id", s.hq(), "lines", List.of(received));
+        JsonNode receipt = keyed(s, "/goods-receipts", receiving, PAYER);
+        String receiptLine = id(receipt.get("lines").get(0));
+        Map<String, Object> billLine = map("receipt_line_id", receiptLine, "qty", "10", "unit_price_minor", 100);
+        Map<String, Object> bill = map("supplier_id", supplier, "supplier_ref", "TS-INV-31", "total_minor", 1000);
+        bill.putAll(map("bill_date", "2026-10-08", "due_date", "2026-11-08", "lines", List.of(billLine)));
+        JsonNode billed = keyed(s, "/supplier-bills", bill, PAYER);
+        Map<String, Object> creditLine =
+                map("bill_line_id", id(billed.get("lines").get(0)), "qty", "2");
+        Map<String, Object> credit = map("bill_id", id(billed), "kind", "goods", "supplier_ref", "TS-CN-31");
+        credit.putAll(map("credit_date", "2026-10-08", "total_minor", 200, "lines", List.of(creditLine)));
+        credit.put("reason", "Test goods damaged on delivery");
+        JsonNode credited = keyed(s, "/supplier-credits", credit, PAYER);
+        keyed(s, "/supplier-credits/" + id(credited) + "/void", map("reason", "Test credit note withdrawn"), PAYER);
+        Map<String, Object> payment = map("supplier_id", supplier, "branch_id", s.hq(), "method", "bank");
+        payment.put("amount_minor", 600);
+        JsonNode paid = keyed(s, "/supplier-payments", payment, PAYER);
+        keyed(s, "/supplier-payments/" + id(paid) + "/reverse", map("reason", "Test paid twice"), PAYER);
+
+        // A sale, part of it brought back onto the shelf, the credit note then voided.
+        ResponseEntity<JsonNode> sold = api.sell(s.hq(), "cash", fan, "3");
+        ok(sold);
+        UUID sale = RetailTestSupport.id(sold);
+        String saleLine =
+                id(api.get("/sales/" + sale, ADMIN).getBody().get("lines").get(0));
+        Map<String, Object> back = map("sale_line_id", saleLine, "qty", "1", "reason", "defective");
+        back.put("disposition", "restock");
+        Map<String, Object> taking = map("refund_method", "cash", "lines", List.of(back));
+        JsonNode returned =
+                keyed(s, "/sales/" + sale + "/returns", taking, RETURNER).get("sale_return");
+        keyed(s, "/returns/" + id(returned) + "/void", map("reason", "Test returned by mistake"), RETURNER);
+
+        // A count of the fan, confirmed, and a price list with one price.
+        Map<String, Object> count = map("product_id", fan, "counted_qty", "15");
+        String stocktake = id(posted(s, "/stocktakes", map("branch_id", s.hq(), "lines", List.of(count)), ADMIN));
+        posted(s, "/stocktakes/" + stocktake + "/commit", Map.of(), ADMIN);
+        String unit =
+                api.get("/products/" + fan, ADMIN).getBody().get("unit_id").asString();
+        String list = id(posted(s, "/price-lists", map("name", "Test Wholesale 31", "strict", false), PRICER));
+        Map<String, Object> price = map("product_id", fan, "unit_id", unit, "min_qty", "10", "price_minor", 450);
+        posted(s, "/price-lists/" + list + "/items", price, PRICER);
+
+        XlsxReader x = export(s, api.userId(), WITH_COSTS);
+
+        assertThat(table(x, "Supplier bills")).singleElement().satisfies(r -> {
+            assertThat(r.get("Supplier")).isEqualTo("Test Supplier 31");
+            assertThat(r.get("Branch")).isEqualTo("Head Office");
+            assertThat(r.get("Supplier's number")).isEqualTo("TS-INV-31");
+            assertThat(r.get("Due date")).as("a real date").matches("\\d+");
+            assertThat(r.get("Kind")).isEqualTo("Goods");
+            assertThat(r.get("Total (UGX)")).isEqualTo("1000");
+            assertThat(r.get("Status")).isEqualTo("Posted");
+            assertThat(r.get("Voided on")).isNull();
+            assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 31");
+        });
+        assertThat(table(x, "Supplier credits")).singleElement().satisfies(r -> {
+            assertThat(r.get("Supplier")).isEqualTo("Test Supplier 31");
+            assertThat(r.get("Bill no")).isEqualTo(billed.get("bill_no").asString());
+            assertThat(r.get("Supplier's number")).isEqualTo("TS-CN-31");
+            assertThat(r.get("Kind")).isEqualTo("Goods");
+            assertThat(r.get("Total (UGX)")).isEqualTo("200");
+            assertThat(r.get("Reason")).isEqualTo("Test goods damaged on delivery");
+            assertThat(r.get("Status")).isEqualTo("Voided");
+            assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
+            assertThat(r.get("Void reason")).isEqualTo("Test credit note withdrawn");
+            assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 31");
+        });
+        assertThat(table(x, "Supplier payments")).singleElement().satisfies(r -> {
+            assertThat(r.get("Supplier")).isEqualTo("Test Supplier 31");
+            assertThat(r.get("Method")).isEqualTo("Bank");
+            assertThat(r.get("Amount (UGX)")).isEqualTo("600");
+            assertThat(r.get("Status")).isEqualTo("Reversed");
+            assertThat(r.get("Reversed on")).as("a real date").matches("\\d+");
+            assertThat(r.get("Reversal reason")).isEqualTo("Test paid twice");
+            assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 31");
+        });
+        assertThat(table(x, "Returns")).singleElement().satisfies(r -> {
+            assertThat(r.get("Credit note no"))
+                    .isEqualTo(returned.get("credit_note_no").asString());
+            assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
+            assertThat(number(r.get("Quantity"))).isEqualByComparingTo("1");
+            assertThat(r.get("Amount (UGX)")).isEqualTo("500");
+            assertThat(r.get("Line cost (UGX)")).isEqualTo("200");
+            assertThat(r.get("Goods")).isEqualTo("Back on the shelf");
+            assertThat(r.get("Refund method")).isEqualTo("Cash");
+            assertThat(r.get("Status")).isEqualTo("Voided");
+            assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
+            assertThat(r.get("Void reason")).isEqualTo("Test returned by mistake");
+            assertThat(r.get("Recorded by")).isEqualTo("Test Clerk 31");
+        });
+        assertThat(table(x, "Stocktakes")).singleElement().satisfies(r -> {
+            assertThat(r.get("Date")).as("a real date").matches("\\d+");
+            assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
+            assertThat(r.get("Status")).isEqualTo("Done");
+            // 20 stocked, 3 sold, 1 back and then out again with the void: 17 expected, 15 counted.
+            assertThat(number(r.get("Expected"))).isEqualByComparingTo("17");
+            assertThat(number(r.get("Counted"))).isEqualByComparingTo("15");
+            assertThat(number(r.get("Difference booked"))).isEqualByComparingTo("-2");
+            assertThat(r.get("Confirmed by")).isEqualTo("Test Clerk 31");
+        });
+        assertThat(table(x, "Price lists")).singleElement().satisfies(r -> {
+            assertThat(r.get("Price list")).isEqualTo("Test Wholesale 31");
+            assertThat(r.get("Active")).isEqualTo("Yes");
+            assertThat(r.get("Product code")).isEqualTo("DXR-FAN");
+            assertThat(number(r.get("From quantity"))).isEqualByComparingTo("10");
+            assertThat(r.get("Price (UGX)")).isEqualTo("450");
+            assertThat(r.get("Valid from")).as("a real date").matches("\\d+");
+            assertThat(r.get("Valid to")).isNull();
+        });
+    }
+
+    // ---- cost and profit ---------------------------------------------------------------------------
 
     @Test
     void costAndProfitAreOnlyInACopyMadeForSomeoneWhoSeesBuyingPrices() throws Exception {
