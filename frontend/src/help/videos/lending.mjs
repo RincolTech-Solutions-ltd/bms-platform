@@ -89,7 +89,9 @@ export function periodsOf(book, grain, from, to) {
   const days = moneyByDay(book);
   const today = book.today;
   const end = to && to < today ? to : today;
-  const start = from ?? `${Number(today.slice(0, 4)) - 1}-01-01`;
+  // The first year is the year of the book's earliest payment, as the server starts from the first money that came in.
+  const firstPaid = [...days.entries()].filter(([, m]) => m.collected_minor > 0).map(([d]) => d).sort()[0] ?? today;
+  const start = from ?? `${firstPaid.slice(0, 4)}-01-01`;
   const rows = [];
   let b = grain === 'year' ? `${start.slice(0, 4)}-01-01` : grain === 'month' ? `${start.slice(0, 7)}-01` : start;
   if (grain === 'week') b = addDays(start, -((day(start).getUTCDay() + 6) % 7));
@@ -133,12 +135,45 @@ export function cardsOf(book) {
   };
 }
 
+const lastOfMonth = (y, m) => iso(new Date(Date.UTC(y, m, 0)));
+const ymd = (s) => [Number(s.slice(0, 4)), Number(s.slice(5, 7)), Number(s.slice(8, 10))];
+/** The same date a year earlier; 29 February becomes 28 February, as Java's minusYears does. */
+const yearBefore = (s) => {
+  const [y, m, dd] = ymd(s);
+  const last = Number(lastOfMonth(y - 1, m).slice(8, 10));
+  return `${y - 1}-${s.slice(5, 7)}-${String(Math.min(dd, last)).padStart(2, '0')}`;
+};
+
+/**
+ * The period a period is compared with, the four rules of the server's PerformanceService.before(): a whole month against the
+ * whole month before; a range inside one month from its first day against the same days of the month before (at most that
+ * whole month); a range inside one year from 1 January against the same days of the year before; anything else against as
+ * many days just before it. Returns [from, to].
+ */
+export function comparedWith(from, to) {
+  const [fy, fm, fd] = ymd(from);
+  const [ty, tm] = ymd(to);
+  const oneMonth = fy === ty && fm === tm;
+  if (fd === 1 && oneMonth) {
+    const py = fm === 1 ? fy - 1 : fy;
+    const pm = fm === 1 ? 12 : fm - 1;
+    const start = `${py}-${String(pm).padStart(2, '0')}-01`;
+    const monthEnd = lastOfMonth(py, pm);
+    if (to === lastOfMonth(fy, fm)) return [start, monthEnd];
+    const end = addDays(start, Math.round((day(to) - day(from)) / 86_400_000));
+    return [start, end > monthEnd ? monthEnd : end];
+  }
+  if (from.slice(5) === '01-01' && fy === ty) return [yearBefore(from), yearBefore(to)];
+  const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
+  return [addDays(from, -length), addDays(from, -1)];
+}
+
 /** Explain this: a few plain sentences on the period against the one before it, from the same figures. */
 export function explanationOf(book, from, to) {
   const days = moneyByDay(book);
-  const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
   const now = periodRow(days, from, to);
-  const before = periodRow(days, addDays(from, -length), addDays(from, -1));
+  const [bFrom, bTo] = comparedWith(from, to);
+  const before = periodRow(days, bFrom, bTo);
   const income = (r) => r.interest_minor + r.fees_minor + r.penalties_minor;
   return [
     income(now) >= income(before)
@@ -174,9 +209,9 @@ export async function performanceRoutes(context, book) {
     const body = route.request().postDataJSON() ?? {};
     const to = body.to ?? book.today;
     const from = body.from ?? `${to.slice(0, 4)}-01-01`;
-    // Compared with the period of the same length just before it, as the server does.
-    const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
-    route.fulfill({ json: { from, to, compared_from: addDays(from, -length), compared_to: addDays(from, -1), sentences: explanationOf(book, from, to), source: 'ai', reason: null, kept: false } });
+    // Compared as the server's PerformanceService.before() compares (comparedWith).
+    const [comparedFrom, comparedTo] = comparedWith(from, to);
+    route.fulfill({ json: { from, to, compared_from: comparedFrom, compared_to: comparedTo, sentences: explanationOf(book, from, to), source: 'ai', reason: null, kept: false } });
   });
 }
 

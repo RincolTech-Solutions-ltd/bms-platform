@@ -39,7 +39,7 @@ export default {
       async run(d) {
         await d.choose(d.page.getByLabel('Kind of collateral'), 'Land title');
         await d.type(d.page.getByLabel('Describe the item'), PLOT);
-        await d.type(d.page.getByLabel('Title number'), 'KYD 4410 PLOT 12');
+        await d.type(d.page.getByLabel('Title number'), 'BLOCK 000 PLOT 002');
       },
     },
     {

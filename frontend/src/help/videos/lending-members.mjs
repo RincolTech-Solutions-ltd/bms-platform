@@ -83,7 +83,7 @@ function seed(book) {
   item('M000102', { collateral_type: 'vehicle_logbook', description: 'Logbook of a Bajaj Boxer motorcycle, red, 2022', reference_no: 'UXX 000X', estimated_value_minor: 3_800_000, custody_status: 'in_custody', storage_location: 'Hillside office safe' },
     [{ id: uuid('0f4', 1), event_type: 'received_into_custody', from_status: 'pledged', to_status: 'in_custody', location: 'Hillside office safe', occurred_at: stamp(book, -60) }]);
   // Tumusiime Ronald's land title, still in the safe after his school fees loan was paid in full.
-  item('M000106', { collateral_type: 'land_title', description: 'Plot of land at Kyanja, 50 by 100 feet', reference_no: 'KYD 2231 PLOT 88', estimated_value_minor: 18_000_000, custody_status: 'in_custody', storage_location: 'Hillside office safe' },
+  item('M000106', { collateral_type: 'land_title', description: 'Plot of land at Kyanja, 50 by 100 feet', reference_no: 'BLOCK 000 PLOT 001', estimated_value_minor: 18_000_000, custody_status: 'in_custody', storage_location: 'Hillside office safe' },
     [{ id: uuid('0f4', 2), event_type: 'received_into_custody', from_status: 'pledged', to_status: 'in_custody', location: 'Hillside office safe', occurred_at: stamp(book, -410) }],
     [{ id: uuid('0f5', 1), valued_on: addDays(book.today, -412), valuer_name: 'Kyanja Land Valuers', market_value_minor: 20_000_000, forced_sale_value_minor: 15_000_000, created_at: stamp(book, -412) }]);
   // Byaruhanga Fred's fridge, which he keeps at his stall.

@@ -11,6 +11,7 @@ import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
 import { WHOLESALER } from '../../api/retail-mock-wholesaler';
 import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
+import { comparedWith } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
 import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
@@ -458,5 +459,18 @@ describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue
     expect(late('LN000202')).toMatchObject({ arrears_minor: 360_000, days_past_due: 18 });
     expect(late('LN000203')).toMatchObject({ arrears_minor: 885_000, days_past_due: 70 });
     expect(late('LN000150').total_outstanding_minor).toBe(0);
+  });
+});
+
+describe('Explain this on the lending-group seed compares as the server does (review of #1294)', () => {
+  it('sets year to date against the same days last year, a whole month against the month before, month to date against the same days', () => {
+    expect(comparedWith('2026-01-01', '2026-12-19')).toEqual(['2025-01-01', '2025-12-19']);
+    expect(comparedWith('2026-11-01', '2026-11-30')).toEqual(['2026-10-01', '2026-10-31']);
+    expect(comparedWith('2026-03-01', '2026-03-31')).toEqual(['2026-02-01', '2026-02-28']);
+    expect(comparedWith('2026-12-01', '2026-12-19')).toEqual(['2026-11-01', '2026-11-19']);
+    expect(comparedWith('2026-03-01', '2026-03-30')).toEqual(['2026-02-01', '2026-02-28']);
+    expect(comparedWith('2026-01-01', '2026-01-19')).toEqual(['2025-12-01', '2025-12-19']);
+    expect(comparedWith('2026-03-10', '2026-03-20')).toEqual(['2026-02-27', '2026-03-09']);
+    expect(comparedWith('2024-01-01', '2024-02-29')).toEqual(['2023-01-01', '2023-02-28']);
   });
 });

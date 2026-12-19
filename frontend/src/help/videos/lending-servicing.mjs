@@ -42,7 +42,7 @@ export function payoffOf(loan, date) {
   for (const it of [...loan.items].sort((x, y) => x.due_date.localeCompare(y.due_date))) {
     principal += Math.max(0, it.principal_due - it.principal_paid);
     fees += Math.max(0, it.fees_due - it.fees_paid - (it.fees_waived ?? 0));
-    if (it.due_date <= date) penalties += Math.max(0, it.penalties_due - it.penalties_paid - (it.penalties_waived ?? 0));
+    if (it.due_date <= date) penalties += Math.max(0, it.penalties_due - it.penalties_paid);
     const left = Math.max(0, it.interest_due - it.interest_paid - (it.interest_waived ?? 0));
     const charged = it.due_date <= date || !nextTaken;
     if (it.due_date > date) nextTaken = true;

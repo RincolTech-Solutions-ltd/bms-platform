@@ -200,7 +200,7 @@ export function balancesOf(loan, today = kampalaToday()) {
   const principalLeft = sum((it) => Math.max(0, it.principal_due - it.principal_paid - (it.principal_written_off ?? 0)));
   const interestLeft = sum((it) => Math.max(0, it.interest_due - it.interest_paid - (it.interest_waived ?? 0) - (it.interest_written_off ?? 0)));
   const feesLeft = sum((it) => Math.max(0, it.fees_due - it.fees_paid - (it.fees_waived ?? 0)));
-  const penaltiesLeft = sum((it) => Math.max(0, it.penalties_due - it.penalties_paid - (it.penalties_waived ?? 0)));
+  const penaltiesLeft = sum((it) => Math.max(0, it.penalties_due - it.penalties_paid));
   const late = open.filter((it) => it.due_date < today);
   const ended = ['closed', 'written_off'].includes(loan.status);
   const dpd = !ended && late.length ? daysBetween(late[0].due_date, today) : 0;
