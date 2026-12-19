@@ -1342,7 +1342,13 @@ class RetailDataExport implements DataExportSection {
         each("""
                 SELECT t.transfer_date, t.from_branch_id, t.to_branch_id, fb.name AS from_branch, tb.name AS to_branch, t.status, l.line_no, p.code,
                        p.description, l.qty, l.received_qty, l.unit_cost_minor, l.line_cost_minor, t.note,
-                       u.full_name AS recorded_by, t.voided_at, t.void_reason, t.received_at
+                       u.full_name AS recorded_by, t.voided_at, t.void_reason, t.received_at,
+                       (SELECT min(m.business_date) FROM retail_stock_movements m
+                         WHERE m.tenant_id = t.tenant_id AND m.source_id = t.id
+                           AND m.source_type = 'retail.transfer_receipt') AS arrived_on,
+                       (SELECT min(m.business_date) FROM retail_stock_movements m
+                         WHERE m.tenant_id = t.tenant_id AND m.source_id = t.id
+                           AND m.source_type IN ('retail.transfer_void', 'retail.transfer_cancel')) AS ended_on
                   FROM retail_transfer_lines l
                   JOIN retail_transfers t ON t.tenant_id = l.tenant_id AND t.id = l.transfer_id
                   JOIN branches fb ON fb.tenant_id = t.tenant_id AND fb.id = t.from_branch_id
@@ -1356,8 +1362,11 @@ class RetailDataExport implements DataExportSection {
             BigDecimal received = rs.getBigDecimal("received_qty");
             // As of the copy's last day (ADR-202, the restocks' void rule): a void or a cancel dated after it, or a
             // receipt dated after it, had not happened yet, so the transfer counts as it then stood.
-            LocalDate ended = sheets.date(rs.getTimestamp("voided_at"));
-            LocalDate arrivedOn = sheets.date(rs.getTimestamp("received_at"));
+            // The business days of the movements, as the restocks' void rule reads them; the stamps when none moved.
+            LocalDate ended =
+                    day(rs, "ended_on") != null ? day(rs, "ended_on") : sheets.date(rs.getTimestamp("voided_at"));
+            LocalDate arrivedOn =
+                    day(rs, "arrived_on") != null ? day(rs, "arrived_on") : sheets.date(rs.getTimestamp("received_at"));
             boolean endedInTime = ended != null && (last == null || !ended.isAfter(last));
             boolean ends = "cancelled".equals(status) || "voided".equals(status);
             if (!(ends && endedInTime)) {
