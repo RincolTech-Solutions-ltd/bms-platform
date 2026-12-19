@@ -9333,6 +9333,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/stock/not-selling/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show a hidden item on Not selling lately again; retail.catalogue.manage or retail.stocktake.commit at that branch; 404 when it is not hidden (issue #1289) */
+        post: operations["unhideRetailQuietItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/stock/summary": {
         parameters: {
             query?: never;
@@ -22003,6 +22020,8 @@ export interface components {
             category?: string;
             code?: string;
             description?: string;
+            /** @description True on the hidden list: the item is hidden here until it sells again */
+            hidden?: boolean;
             /**
              * Format: date
              * @description The last day it sold at the branch; absent when it never sold there
@@ -22017,6 +22036,8 @@ export interface components {
             product_version?: number;
             /** @description The stock at the branch, in the item's unit */
             qty?: string;
+            /** @description The other shops the caller can see where the item sold in the window; Retire switches the item off at every shop, so it is offered only when this is empty */
+            sells_at?: string[];
             unit?: string;
         };
         /** @description Not selling lately at one branch (issue #1289, FR-RET-140) */
@@ -22026,6 +22047,8 @@ export interface components {
             /** @description True when the caller may hide an item here */
             can_hide?: boolean;
             items?: components["schemas"]["RetailQuietItem"][];
+            /** @description True when there are more than the items listed (at most 500) */
+            more?: boolean;
             /**
              * Format: date
              * @description The first day of the window
@@ -42732,6 +42755,7 @@ export interface operations {
         parameters: {
             query: {
                 branch_id: string;
+                hidden?: boolean;
             };
             header?: never;
             path?: never;
@@ -42751,6 +42775,28 @@ export interface operations {
         };
     };
     hideRetailQuietItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideRetailQuietItemRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unhideRetailQuietItem: {
         parameters: {
             query?: never;
             header?: never;

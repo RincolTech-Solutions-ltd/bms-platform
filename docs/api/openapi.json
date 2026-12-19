@@ -23308,6 +23308,10 @@
           "description" : {
             "type" : "string"
           },
+          "hidden" : {
+            "description" : "True on the hidden list: the item is hidden here until it sells again",
+            "type" : "boolean"
+          },
           "last_sold_on" : {
             "description" : "The last day it sold at the branch; absent when it never sold there",
             "format" : "date",
@@ -23325,6 +23329,14 @@
           "qty" : {
             "description" : "The stock at the branch, in the item's unit",
             "type" : "string"
+          },
+          "sells_at" : {
+            "description" : "The other shops the caller can see where the item sold in the window; Retire switches the item off at every shop, so it is offered only when this is empty",
+            "items" : {
+              "description" : "The other shops the caller can see where the item sold in the window; Retire switches the item off at every shop, so it is offered only when this is empty",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "unit" : {
             "type" : "string"
@@ -23347,6 +23359,10 @@
               "$ref" : "#/components/schemas/RetailQuietItem"
             },
             "type" : "array"
+          },
+          "more" : {
+            "description" : "True when there are more than the items listed (at most 500)",
+            "type" : "boolean"
           },
           "since" : {
             "description" : "The first day of the window",
@@ -57047,6 +57063,14 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "in" : "query",
+          "name" : "hidden",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -57083,6 +57107,28 @@
           }
         },
         "summary" : "Hide an item from Not selling lately at a branch until it sells there again; retail.catalogue.manage or retail.stocktake.commit at that branch (issue #1289)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stock/not-selling/unhide" : {
+      "post" : {
+        "operationId" : "unhideRetailQuietItem",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HideRetailQuietItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Show a hidden item on Not selling lately again; retail.catalogue.manage or retail.stocktake.commit at that branch; 404 when it is not hidden (issue #1289)",
         "tags" : [ "retail-stock" ]
       }
     },
