@@ -66,10 +66,10 @@ export default {
       caption: 'The deposit is running',
       say: 'The investment is now active, with its schedule and a certificate to print for her.',
       async run(d) {
-        const done = d.page.getByText('Funded. The investment is active and its schedule is below.');
-        await d.see(done, 'the funding is recorded');
-        await d.show(done);
-        await d.see(balance(d.page, 'Amount invested').getByText('UGX 2,000,000'), 'the amount invested is 2,000,000');
+        const active = d.page.getByRole('region', { name: 'Investment' }).getByText('Active', { exact: true });
+        await d.see(active, 'the investment is active');
+        await d.see(balance(d.page, 'Principal held now').getByText('UGX 2,000,000'), 'it holds 2,000,000');
+        await d.show(active, balance(d.page, 'Principal held now'));
       },
     },
   ],

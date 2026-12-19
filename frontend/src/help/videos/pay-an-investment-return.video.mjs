@@ -51,13 +51,14 @@ export default {
       },
     },
     {
-      caption: 'Paid, with a voucher',
-      say: 'The app gives a voucher number for the payment, and the return due goes back to nothing until next month.',
+      caption: 'Paid, on the statement',
+      say: 'The return due goes back to nothing until next month. The payment is on the statement with its voucher number.',
       async run(d) {
-        const paid = d.page.getByText(/Paid UGX 108,333, voucher RC\d+/);
-        await d.see(paid, 'the return is paid with a voucher');
-        await d.show(paid);
         await d.see(balance(d.page, 'Return due now').getByText('UGX 0'), 'nothing more is due now');
+        const paid = d.page.locator('li.rt-card').filter({ hasText: 'Return paid' }).filter({ hasText: 'MTN Mobile Money' }).first();
+        await d.scrollTo(paid);
+        await d.see(paid.getByText(/RC\d+/), 'the return paid shows on the statement with its voucher');
+        await d.show(paid);
       },
     },
   ],

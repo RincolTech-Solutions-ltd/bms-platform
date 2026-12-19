@@ -54,16 +54,19 @@ export default {
       say: 'Tap Request early withdrawal. When the amount is above your limit, a second person approves it first.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Request early withdrawal' }));
-        await d.see(d.page.getByText('Withdrawn.', { exact: true }), 'the withdrawal is done');
       },
     },
     {
       caption: 'The deposit is closed',
       say: 'The investment now says Withdrawn early, and the payment is on its statement.',
       async run(d) {
-        const badge = d.page.getByText('Withdrawn early', { exact: true }).first();
+        const badge = d.page.getByRole('region', { name: 'Investment' }).getByText('Withdrawn early', { exact: true });
         await d.see(badge, 'the investment is withdrawn early');
         await d.show(badge);
+        const line = d.page.locator('li.rt-card').filter({ hasText: 'Early withdrawal' }).first();
+        await d.scrollTo(line);
+        await d.see(line, 'the payment is on the statement');
+        await d.show(line);
       },
     },
   ],
