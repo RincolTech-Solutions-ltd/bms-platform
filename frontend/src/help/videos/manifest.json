@@ -641,6 +641,32 @@
       "It gets our number, and it is owed to the supplier until it is paid."
     ]
   },
+  "see-my-profit-by-year-month-and-day": {
+    "title": "How do I see my profit by year, month and day?",
+    "seconds": 42.8,
+    "bytes": 4940832,
+    "width": 824,
+    "height": 1800,
+    "version": "ee4cb0d6",
+    "sha256": {
+      "mp4": "ee4cb0d6e519a941ae9ebda9d674569c39d1e9932912cb275fce0c3a03891d33",
+      "jpg": "ccf978f65ecdc34a73d7fbed56af3640a878143313d9e88fb187b90d4de49ff4",
+      "vtt": "e2ceae7d9dc872f124bbf86ac7b409930b6dc6399eb8d390a291c46710633c99"
+    },
+    "transcript": [
+      "To see your profit over time, tap Retail at the bottom, and under Reports, tap What my stock is worth.",
+      "On a card, tap See it by year, month and day.",
+      "Each bar is a year of profit.",
+      "Tap a bar or a row to go down.",
+      "Here, 2026 shows its months.",
+      "Back goes up one step.",
+      "Net takes off own use and damage, bad debts and expenses.",
+      "Tap Gross to see sales less what the goods cost.",
+      "Under the chart, the statement: sales, cost of goods, gross profit, the costs, and net profit.",
+      "What customers still owe is shown apart.",
+      "Tap What these mean to read each line in plain words."
+    ]
+  },
   "see-who-owes-by-age": {
     "title": "How to see who owes and for how long",
     "seconds": 42,
