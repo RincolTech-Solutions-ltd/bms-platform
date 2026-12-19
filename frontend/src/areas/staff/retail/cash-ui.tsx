@@ -13,7 +13,7 @@ import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, ente
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, ListGroupBy, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
-import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
+import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
 import { periodTitle } from './sales-grouped-state';
@@ -247,7 +247,8 @@ export function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], f
   for (const [i, level] of chain.entries()) {
     const groups = cashGroups(rows, level, sel, figures, shopName);
     const g = groups[0];
-    const opensOnlyIfOne = (month >= 0 && i > month) || level === 'category' || level === 'item';
+    // Issue #1277: a person level is the same, so the list never picks one person out of several for the owner.
+    const opensOnlyIfOne = (month >= 0 && i > month) || level === 'category' || level === 'item' || level === 'person';
     if (!g || (opensOnlyIfOne && groups.length > 1)) break;
     const path = pathOf(parent, level, g.key);
     open.set(path, cashTitle(level, g));
@@ -314,7 +315,8 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
 }) {
   const shopName = useBranchName();
   const { me } = useStaff();
-  const offered = known ?? levels;
+  // Issue #1277: the owner's bankings, withdrawals and savings also offer the person who entered each record.
+  const offered = known ?? cashLevelsFor(list, me.is_owner === true, levels);
   // Issue #1142 (ADR-169): the owner's own order from Group by, remembered per user and list; the usual order until he changes it.
   const [chain, setChain] = useState<CashLevel[]>(() => readChainOf(listUser(me), list, levels, offered));
   // With one shop chosen at the top of the page the shop level would be a single row: it is left out (as All sales does).
@@ -367,7 +369,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
     nothing: empty,
     // The cash book lists are not paged (issue #816): every row is already in hand, so the All row's total is always complete.
     allFigures: (_items, sel) => cashFigures(allCashGroup(rows, sel, figures), what, totalWord),
-    // A record has one category and one item, so All under one of them is exactly that share (issue #1142).
+    // A record has one category, one item and one person, so All under one of them is exactly that share (issues #1142, #1277).
     oneEach: true,
   };
   return (

@@ -937,6 +937,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page, the feature search and the tabs read. Tours `admin-welcome` v27, `retail-sales` v23, `staff-welcome` v13,
   `page-staff-home` v4. Picture `docs/ui/grouped-menu-564/menu.html`, screenshots in `docs/ui/grouped-menu-564/`. Tests:
   `side-menu.dom.test.tsx`, `side-menu-shop.dom.test.tsx`, `menu-icons.test.tsx`, `retail/permissions.test.ts`.
+- **Built (Money shortcuts, issue #1276, ADR-200, FR-UXN-18):** PWA only, no migration, no API change, no permission. The Money
+  page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
+  `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
+  `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
 - **Built (How do I...?, issue #598, owner decision D51, ADR-095, FR-HLP-01 to FR-HLP-05):** PWA only, no migration, no API
   change, no permission, no AI call. The help corpus is `frontend/src/help/articles/*.md` (20 articles from the questions pilots
   asked, by job: Sell, Buy stock, Move stock, Count stock, Items and categories, Branches and stores, Users and invitations,
@@ -1717,6 +1721,30 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `plan_limit_reached` the head office is renamed into the first shop (`branches.update`), still stocking and selling, and the
   form says the plan has one shop. The first shop becomes the branch in use and the page asked for opens. Tests:
   `name-your-shop.dom.test.tsx`, `name-your-shop-guard.dom.test.tsx`, `shop-names.test.ts`, `ShopFirstRenameIT`.
+- **Built (Business evaluation summary first, issue #1248 slice 1, #1254, ADR-198, FR-RET-131):** no migration, no permission.
+  `GET /retail/reports/business-evaluation` takes `detail` (default true; false leaves `categories` out and reads one item a
+  category) and returns `today` on each branch and the total. The page (`retail/evaluation.tsx`) opens with one card per shop and
+  one together (All shops together, or Your shop / Your shops together for a person whose `retail.profit.read` scope does not
+  cover every branch, whatever `all_branches` says; one card for a one-shop business), each with Made so
+  far (period profit, today, a day over 30 days) over If you sell today's stock (at cost, at price, expected profit and % over
+  cost); an owner always reads every shop whatever the header branch. By category and item lists each shop closed (`cat-head`),
+  read when opened, each category opened on its own. The Retail page's Reports starts with What my stock is worth
+  (`STOCK_WORTH`); help article and walkthrough script `how-much-is-my-stock-worth` (not recorded yet); `leakage-card.tsx` is an
+  empty slot owned by #1152. Tour `page-evaluation` version 2. Tests: `evaluation.dom.test.tsx`, `home.dom.test.tsx`,
+  `RetailEvaluationIT`. Slice 2 (#1255) adds the profit drill.
+- **Built (Business evaluation profit drill, issue #1248 slice 2, #1255, ADR-194, FR-RET-133):** no migration, no permission.
+  `GET /retail/reports/business-evaluation/profit` (`ProfitDrillController`, `ProfitDrillService`, `ProfitDrillRepository`,
+  `retail.profit.read` in its branches) groups by `year`, `month`, ISO `week` or `day` on the business's own dates, with no day
+  limit (no `from` is every year): sales and cost of goods from `SalesAnalysisRepository.NET_LINES` (the cards' rows, a credit sale
+  on its sale day), own use and damage from `retail_usage_reports` (undone left out), bad debts from `retail_sale_writeoffs`
+  (`unpaid_minor - fee_minor`), expenses from `retail_expenses` (voided left out); net is gross less the three; the statement adds
+  the five largest expense categories and `still_owed_minor` (the range's credit sales not paid, never taken off). Every statement
+  names the bound tenant as well as RLS. The page draws it under the cards and the leakage slot (`retail/profit-drill.tsx`): the
+  drill pattern (`useDrillOpen`, `DrillTrail`, `?drill=`), Home's `RangeChart` with `bars` (tap or Enter opens a period; best and
+  worst in words), Gross | Net (`?profit=`, Net first), the statement with a HelpTip per line (`help-tips.ts`) and What these mean
+  closed; each card's See it by year, month and day sets `?shop=`. Help article and walkthrough script
+  `see-my-profit-by-year-month-and-day` (not recorded yet). Tour `page-evaluation` version 3. Tests: `RetailProfitDrillIT`,
+  `profit-drill.dom.test.tsx`, `evaluation.dom.test.tsx`.
 - **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
   `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
   each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying
@@ -2542,12 +2570,25 @@ Accepted (this list is the ADR index):
   running balance per branch, codes in plain words, a real `TIME` cell kind, a filter on every workbook table, columns empty
   for the business left out (`ReportOutput.compactTable`, opted in per section), a Read me sheet first and Sale lines with
   time, branch, payment, seller and category
+- ADR-198 Business evaluation opens with a one-screen summary per shop and together, the detail closed below (Accepted, #1248
+  slice #1254, FR-RET-131): a card per shop and one together, Made so far (period, today, a day over 30 days) before If you sell
+  today's stock (at cost, at price, expected profit and % over cost); every shop for someone whose `retail.profit.read` covers every
+  branch, whatever the header shows, Your shop or Your shops together for a person whose profit read is kept to some; `detail=false` for the cards and `today` on each
+  branch and the total; categories and items closed below, each shop read when opened; What my stock is worth on the Retail
+  page's Reports
+- ADR-194 Business evaluation's profit drill by year, month, week and day, gross and net, with a plain statement (Accepted,
+  #1248 slice #1255, FR-RET-133): one grouped read with no day limit over the rows the cards and the other reports use, net as
+  gross less own use and damage, bad debts and expenses, a credit sale counted when sold and what customers still owe said apart;
+  the drill pattern of ADR-159 with Home's chart as bars, Gross | Net, a HelpTip on each statement line and What these mean
 - ADR-199 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
   (Accepted, #1256, slice #1257; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
   `lending.reports.portfolio`; cards from the live positions, All branches together or Your branch; income is the repayment
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
   of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
   figures only, every number checked, the template otherwise, kept in memory per facts
+- ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
+  cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
+  may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later
 
 Pending (cite only as "pending ADR-NNN"):
 

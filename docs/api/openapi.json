@@ -2634,6 +2634,18 @@
       },
       "CreateRetailProductRequest" : {
         "properties" : {
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name.",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name.",
+              "maxLength" : 120,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 5,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "category_id" : {
             "format" : "uuid",
             "type" : "string"
@@ -16730,6 +16742,9 @@
           },
           "stock" : {
             "$ref" : "#/components/schemas/RetailEvaluationStock"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/RetailEvaluationPeriod"
           }
         }
       },
@@ -16871,6 +16886,9 @@
           },
           "stock" : {
             "$ref" : "#/components/schemas/RetailEvaluationStock"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/RetailEvaluationPeriod"
           }
         }
       },
@@ -21259,6 +21277,14 @@
           "active" : {
             "type" : "boolean"
           },
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
           "barcodes" : {
             "description" : "Issue #345: the barcodes of this product and of its pack sizes, sent by the list, the get and the barcode lookup; scan any of them to find the product",
             "items" : {
@@ -21684,6 +21710,140 @@
             "maxItems" : 20,
             "minItems" : 0,
             "type" : "array"
+          }
+        }
+      },
+      "RetailProfitDrill" : {
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "from" : {
+            "description" : "As asked; absent when the drill covers every year",
+            "format" : "date",
+            "type" : "string"
+          },
+          "group" : {
+            "description" : "year, month, week (ISO, Monday first) or day, by the business's own dates",
+            "type" : "string"
+          },
+          "periods" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitDrillPeriod"
+            },
+            "type" : "array"
+          },
+          "statement" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillStatement"
+          },
+          "to" : {
+            "description" : "As asked, or the business's today",
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillExpenseCategory" : {
+        "description" : "Expenses of one category over the whole period",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "category" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillFigures" : {
+        "description" : "Sales less cost of goods is gross profit; gross profit less own use and damage, bad debts and expenses is net profit",
+        "properties" : {
+          "bad_debts_minor" : {
+            "description" : "What buyers still owed on credit sales written off as bad debts, by the day written off; a delivery fee written off with a sale is not a sale, so it is left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "cost_minor" : {
+            "description" : "The cost snapshots of the sale lines, less the cost of goods returned to the shelf",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expenses_minor" : {
+            "description" : "Expenses recorded for the period, by their day; voided ones left out; withdrawals, banking and advances to the owner are not expenses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_margin_bp" : {
+            "description" : "Gross profit over sales in basis points, half up; absent when sales are not above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_minor" : {
+            "description" : "Sales less cost of goods",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_margin_bp" : {
+            "description" : "Net profit over sales in basis points, half up; absent when sales are not above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_minor" : {
+            "description" : "Gross profit less own use and damage, bad debts and expenses",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "own_use_minor" : {
+            "description" : "Own use and damage at their cost, by the day they happened; undone entries left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "description" : "Completed sales less customer returns, by the day of the sale (or of the return); credit sales count on the day they are sold, not when they are paid",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailProfitDrillPeriod" : {
+        "description" : "One year, month, week or day of the drill",
+        "properties" : {
+          "end" : {
+            "description" : "The last day of the period, cut to the to asked for",
+            "format" : "date",
+            "type" : "string"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillFigures"
+          },
+          "start" : {
+            "description" : "The first day of the period, cut to the from asked for (a week starts on a Monday)",
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailProfitDrillStatement" : {
+        "description" : "The statement of the whole period asked for",
+        "properties" : {
+          "expense_categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailProfitDrillExpenseCategory"
+            },
+            "type" : "array"
+          },
+          "figures" : {
+            "$ref" : "#/components/schemas/RetailProfitDrillFigures"
+          },
+          "other_expenses_minor" : {
+            "description" : "Expenses of the other categories, together",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "still_owed_minor" : {
+            "description" : "Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold",
+            "format" : "int64",
+            "type" : "integer"
           }
         }
       },
@@ -23428,6 +23588,88 @@
           }
         }
       },
+      "RetailRepaymentListed" : {
+        "properties" : {
+          "advance_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "advance_no" : {
+            "type" : "string"
+          },
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by_name" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "historical" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "paid_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "party_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party_name" : {
+            "type" : "string"
+          },
+          "void_lands_on" : {
+            "description" : "Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "void_reason" : {
+            "type" : "string"
+          },
+          "voided" : {
+            "type" : "boolean"
+          },
+          "voided_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailRepaymentPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailRepaymentListed"
+            },
+            "type" : "array"
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailRepaymentRequest" : {
         "properties" : {
           "amount_minor" : {
@@ -23951,6 +24193,10 @@
           },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "left_after_qty" : {
+            "description" : "Issue #1277: the branch's stock of the item just after this line's movement, in base units (the movement's balance after, as on the item page). Only on the read of one sale, and only with retail.stock.read in the sale's branch",
             "type" : "string"
           },
           "line_cost_minor" : {
@@ -31987,6 +32233,18 @@
         "properties" : {
           "active" : {
             "type" : "boolean"
+          },
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all.",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all.",
+              "maxLength" : 120,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 5,
+            "minItems" : 0,
+            "type" : "array"
           },
           "category_id" : {
             "format" : "uuid",
@@ -52674,6 +52932,77 @@
         "tags" : [ "retail-purchasing" ]
       }
     },
+    "/api/v1/retail/repayments" : {
+      "get" : {
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "listRetailRepayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "party_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailRepaymentPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
     "/api/v1/retail/reports/ask" : {
       "post" : {
         "operationId" : "askRetailFigures",
@@ -52741,6 +53070,13 @@
             "format" : "int32",
             "type" : "integer"
           }
+        }, {
+          "in" : "query",
+          "name" : "detail",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -52754,7 +53090,61 @@
             "description" : "OK"
           }
         },
-        "summary" : "Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149)",
+        "summary" : "Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248)",
+        "tags" : [ "retail-reports" ]
+      }
+    },
+    "/api/v1/retail/reports/business-evaluation/profit" : {
+      "get" : {
+        "operationId" : "getRetailProfitDrill",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "group",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailProfitDrill"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Profit made so far by year, month, week or day, gross and net, with the statement of the range (issue #1255, ADR-194)",
         "tags" : [ "retail-reports" ]
       }
     },

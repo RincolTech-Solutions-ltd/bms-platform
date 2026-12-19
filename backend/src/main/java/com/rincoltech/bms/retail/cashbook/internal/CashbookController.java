@@ -23,6 +23,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapExplanation;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapSentence;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapSignal;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Repayment;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentPage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Savings;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.SavingsPage;
@@ -440,6 +441,26 @@ class CashbookController {
                 outcome,
                 "/api/v1/retail/advances/" + id + "/repayments/"
                         + outcome.body().id());
+    }
+
+    @GetMapping("/repayments")
+    @RequiresPermission("retail.cashbook.read")
+    @Operation(
+            summary =
+                    "Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)",
+            operationId = "listRetailRepayments",
+            description =
+                    "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's."
+                            + " Besides the permission of the route the caller needs retail.till.close (Can close the till and do the"
+                            + " banking), else 403 permission_denied")
+    RepaymentPage listRepayments(
+            @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @RequestParam(name = "party_id", required = false) UUID partyId,
+            @RequestParam(name = "from", required = false) LocalDate from,
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "cursor", required = false) String cursor) {
+        return advances.listRepayments(branchIds, partyId, from, to, limit, cursor);
     }
 
     @PostMapping("/advances/{advance_id}/void")

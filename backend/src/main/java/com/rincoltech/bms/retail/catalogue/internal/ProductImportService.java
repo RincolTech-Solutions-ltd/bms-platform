@@ -247,7 +247,12 @@ class ProductImportService {
             // "Let the app make the codes" ticked every row's code is made and the file's codes are not read at all.
             String rawCode = makeCodes ? "" : fileCode;
             boolean auto = rawCode.isBlank();
+            // Issue #1286 (ADR-201): the name is kept whole, brackets and all: they often tell two items apart (a make,
+            // a
+            // side). Other names come only from their own column.
             String description = cell(cells, columns, "description");
+            List<String> otherNames =
+                    columns.containsKey("also_called") ? listOfNames(cell(cells, columns, "also_called")) : List.of();
             String shown = rawCode.strip();
             String problem = null;
             String code = RetailCatalogue.normaliseCode(rawCode).orElse(null);
@@ -305,6 +310,9 @@ class ProductImportService {
             } else if ((sell != null && sell > RetailCatalogue.MAX_AMOUNT_MINOR)
                     || (cost != null && cost > RetailCatalogue.MAX_AMOUNT_MINOR)) {
                 problem = "A price is too large.";
+            } else if (!fitsOtherNames(otherNames, description.strip())) {
+                problem = "An item has at most " + CatalogueService.MAX_OTHER_NAMES + " other names, each up to "
+                        + CatalogueService.MAX_OTHER_NAME_LENGTH + " characters.";
             }
             if (problem != null) {
                 errors++;
@@ -479,6 +487,7 @@ class ProductImportService {
                             + packNote
                             + movedNote(rowCodes, rowPackCodes, rowFormat, heldCodes)
                             + (qty != null && qty.signum() > 0 ? " With " + plain(qty) + " in stock." : "")
+                            + alsoCalledNote(otherNames, description.strip())
                             + below,
                     qty == null ? null : plain(qty),
                     null));
@@ -495,7 +504,8 @@ class ProductImportService {
                     rowCodes,
                     rowPackCodes,
                     rowFormat,
-                    qty));
+                    qty,
+                    otherNames));
         }
         // Issue #1161 (ADR-174): only someone who sees buying prices adds items, on every way an item is made.
         if (added > 0) {
@@ -731,6 +741,10 @@ class ProductImportService {
             for (String c : p.barcodes()) {
                 addBarcode(product.id(), null, c, p.barcodeFormat(), by);
             }
+            List<String> otherNames = CatalogueService.otherNames(p.otherNames(), p.description());
+            if (!otherNames.isEmpty()) {
+                repo.replaceOtherNames(product.id(), otherNames, by);
+            }
             for (String c : p.packBarcodes()) {
                 addBarcode(product.id(), packUnitId, c, p.barcodeFormat(), by);
             }
@@ -740,6 +754,9 @@ class ProductImportService {
             after.put("category_id", categoryId);
             after.put("unit_id", unitId);
             after.put("sell_minor", p.sell());
+            if (!otherNames.isEmpty()) {
+                after.put("also_called", otherNames);
+            }
             after.put("source", "import");
             audit.record(AuditLog.Entry.created("retail.product.created", PRODUCT, product.id(), null, after));
         }
@@ -816,7 +833,35 @@ class ProductImportService {
             List<String> barcodes,
             List<String> packBarcodes,
             String barcodeFormat,
-            java.math.BigDecimal qty) {}
+            java.math.BigDecimal qty,
+            List<String> otherNames) {}
+
+    /** Names separated by a slash, a comma or a semicolon, blanks left out. */
+    static List<String> listOfNames(String text) {
+        List<String> out = new ArrayList<>();
+        for (String part : (text == null ? "" : text).split("[/,;]")) {
+            if (!part.isBlank()) {
+                out.add(part.strip());
+            }
+        }
+        return out;
+    }
+
+    /** Whether a row's other names are within the limits, so the row can be an error row instead of failing the file. */
+    private static boolean fitsOtherNames(List<String> otherNames, String itemName) {
+        try {
+            CatalogueService.otherNames(otherNames, CatalogueNames.display(itemName));
+            return true;
+        } catch (ApiException e) {
+            return false;
+        }
+    }
+
+    /** What the report says of the other names a row gives its item; nothing when it gives none. */
+    private static String alsoCalledNote(List<String> otherNames, String itemName) {
+        List<String> kept = CatalogueService.otherNames(otherNames, CatalogueNames.display(itemName));
+        return kept.isEmpty() ? "" : " Also called " + String.join(", ", kept) + ".";
+    }
 
     // JUSTIFICATION-A3: issue #870 adds the qty and stock_only columns, read beside the other cells.
     /** Issue #870: a row that adds its quantity to the item already in the list. */
@@ -947,6 +992,8 @@ class ProductImportService {
             String canonical = switch (name) {
                 case "code", "item_code", "product_code" -> "code";
                 case "description", "name", "item", "item_name" -> "description";
+                // Issue #1286: other names to search by, separated by a slash, a comma or a semicolon.
+                case "also_called", "other_names", "other_name", "local_name", "local_names" -> "also_called";
                 case "category" -> "category";
                 case "unit", "unit_of_measure" -> "unit";
                 case "sell_price", "selling_price", "sell", "price" -> "sell_price";

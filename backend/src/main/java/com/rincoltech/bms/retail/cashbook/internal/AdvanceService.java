@@ -14,6 +14,8 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Advance;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.AdvancePage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.AdvanceRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Repayment;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentListed;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentPage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.VoidRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.AdvanceRow;
@@ -210,6 +212,57 @@ class AdvanceService {
                         items.getLast().createdAt() + "|" + items.getLast().id())
                 : null;
         return new AdvancePage(items.stream().map(a -> view(a, null)).toList(), next);
+    }
+
+    // JUSTIFICATION-A3: issue #1277 lists every repayment across advances, paged as the advances are; no list held
+    // them.
+    /** Issue #1277: every repayment of the branches in scope, dated by the day it was paid, newest entered first. */
+    @Transactional(readOnly = true)
+    RepaymentPage listRepayments(
+            List<UUID> branchIds, UUID partyId, LocalDate from, LocalDate to, Integer limit, String cursor) {
+        List<UUID> filter = CurrentPrincipal.require().branchFilter(CashbookSupport.READ, branchIds);
+        int size = support.limit(limit);
+        Cursor.Key after = Cursor.decodeKey(cursor).orElse(null);
+        List<CashbookRepository.ListedRepaymentRow> rows = repo.repaymentPage(
+                filter,
+                partyId,
+                from,
+                to,
+                after == null ? null : after.at(),
+                after == null ? null : after.id(),
+                size + 1);
+        boolean more = rows.size() > size;
+        List<CashbookRepository.ListedRepaymentRow> items = more ? rows.subList(0, size) : rows;
+        String next = more
+                ? Cursor.encode(items.getLast().repayment().createdAt() + "|"
+                        + items.getLast().repayment().id())
+                : null;
+        return new RepaymentPage(
+                items.stream()
+                        .map(r -> {
+                            Repayment p = view(r.repayment(), null);
+                            return new RepaymentListed(
+                                    p.id(),
+                                    p.advanceId(),
+                                    r.advanceNo(),
+                                    r.partyId(),
+                                    r.partyName(),
+                                    p.branchId(),
+                                    p.currency(),
+                                    p.amountMinor(),
+                                    p.method(),
+                                    p.paidOn(),
+                                    p.by(),
+                                    p.byName(),
+                                    p.at(),
+                                    p.voided(),
+                                    p.voidedAt(),
+                                    p.voidReason(),
+                                    p.historical(),
+                                    p.voidLandsOn());
+                        })
+                        .toList(),
+                next);
     }
 
     @Transactional(readOnly = true)

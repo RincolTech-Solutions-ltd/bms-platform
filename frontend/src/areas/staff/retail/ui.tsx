@@ -25,7 +25,7 @@ import { NoAccess } from '../../../app/ui/EmptyState';
 import { newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
-import { filterItems, warmItems } from '../../../app/ui/itemFilter';
+import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
 
 // Shared pieces of the retail screens. Phone first: one column, 44px tap targets, labels on every
 // input, a visible focus ring, and state shown in words as well as colour.
@@ -308,12 +308,20 @@ export function StockWarning({ product }: { product: Product }) {
   );
 }
 
+/** Issue #1286: "Also called ..." under an item found only by one of its other names, so the seller sees why it is there. */
+export function AlsoCalled({ product: p, term }: { product: Product; term: string }) {
+  const other = otherNameMatched(productTexts(p), p.also_called, term);
+  if (other === null) return null;
+  return <span className="cb-meta" data-testid="also-called">Also called <Highlight text={other} term={term} /></span>;
+}
+
 /** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
 export function PickerRow({ product: p, term, showPrice, showStock, warnStock }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean }) {
   const words = (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
   return (
     <span className="cb-text">
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
+      <AlsoCalled product={p} term={term} />
       <span className="cb-meta">
         {showPrice && p.sell_minor !== undefined && <span>{money(p.sell_minor)}</span>}
         {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
@@ -335,10 +343,12 @@ export const ITEMS_FRESH_MS = 2 * 60 * 1000;
 const ITEMS_KEPT_MS = 30 * 60 * 1000;
 /** The texts of an item the phone's search matches the words in: the name, the code, then the category (the label says all three). */
 const productTexts = (p: Product): string[] => [p.description ?? '', p.code ?? '', p.category ?? ''];
+/** Issue #1286: the item's other names, matched too but ranked after every match on its own texts. */
+export const productOtherNames = (p: Product): readonly string[] | undefined => p.also_called;
 /** The list in name order, once, as it is read. */
 const sortedItems = (items: Product[]): Product[] => warmProducts([...items].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')));
 /** Folds the text of every item now, as the list is read, so the first key typed does not pay for it. */
-export const warmProducts = (items: Product[]): Product[] => warmItems(items, productTexts) as Product[];
+export const warmProducts = (items: Product[]): Product[] => warmItems(items, productTexts, productOtherNames) as Product[];
 
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
@@ -424,7 +434,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     queryFn: ({ signal }) => retail.listProducts({ query: search.term, branchId, signal }),
     enabled: search.term !== '' && !local,
   });
-  const filtered = useMemo(() => (heldAll ? filterItems(heldAll, search.text, productTexts) : undefined), [heldAll, search.text]);
+  const filtered = useMemo(() => (heldAll ? filterItems(heldAll, search.text, productTexts, productOtherNames) : undefined), [heldAll, search.text]);
   const readAt = fromCopy ? Date.parse(offline?.catalogue?.pricesAsOf ?? '') : whole.dataUpdatedAt;
   // The held list can be behind the server (another phone added an item a minute ago). Online, a miss in it is confirmed by one server
   // search before the picker says there is no such item, so a seller is never offered to add an item that already exists.
@@ -484,6 +494,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
             <ItemPhoto photoId={shownPhoto(p)} label={p.description ?? ''} size={40} />
             <span className="cb-text">
               <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
+              <AlsoCalled product={p} term={search.term} />
               <span className="cb-meta">
                 {facts}
                 {showStock && (

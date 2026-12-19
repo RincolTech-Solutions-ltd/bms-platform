@@ -68,7 +68,7 @@ export function parseOf<L extends string>(text: string | null, order: readonly L
 export type ListName = 'stock' | 'restocks' | 'usage' | 'cashSummary' | CashList;
 
 /** The cash book record lists (issue #816), grouped with a total at every level as the owner's old app did. */
-export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'advances' | 'expensesReport';
+export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'advances' | 'repayments' | 'expensesReport';
 
 /** Past usage and damage grouped as the old app did (issue #816), with the year and the day around the month (issue #1139). */
 export const USAGE_ORDER: readonly UsageLevel[] = ['branch', 'year', 'month', 'day', 'category', 'item'];
@@ -80,13 +80,25 @@ export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', year
  * year, month, category, day, as his old app's Expense records did, and may add the item; the other lists offer shop, year,
  * month and day, in any order.
  */
-export type CashLevel = 'branch' | 'year' | 'month' | 'category' | 'day' | 'item';
+export type CashLevel = 'branch' | 'person' | 'year' | 'month' | 'category' | 'day' | 'item';
 export const CASH_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'day'];
+/**
+ * Issue #1277 (AppSheet parity, gap 6): the owner's bankings, withdrawals and savings may also be grouped by the person who
+ * entered them, offered in Group by right after the shop; no one else is offered it, and the usual order is unchanged.
+ */
+export const CASH_PERSON_LEVELS: readonly CashLevel[] = ['branch', 'person', 'year', 'month', 'day'];
+/** The cash lists whose owner is offered the person level (issue #1277). */
+export const CASH_PERSON_LISTS: readonly CashList[] = ['bankings', 'withdrawals', 'savings'];
+/** The levels a cash list offers in Group by when it names none: the person level for the owner of the lists above (issue #1277). */
+export const cashLevelsFor = (list: CashList, owner: boolean, usual: readonly CashLevel[]): readonly CashLevel[] =>
+  (owner && CASH_PERSON_LISTS.includes(list) ? CASH_PERSON_LEVELS : usual);
+/** Issue #1277 (gap 8): every repayment of the advances, by the person who repaid, then the year and the month. */
+export const REPAYMENT_ORDER: readonly CashLevel[] = ['person', 'year', 'month'];
 export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'category', 'day'];
 /** Every level an expense list offers in its Group by, the item last (it is not in the usual order). */
 export const EXPENSE_LEVELS: readonly CashLevel[] = [...EXPENSE_ORDER, 'item'];
-export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', year: 'years', month: 'months', category: 'categories', day: 'days', item: 'items' };
-export const CASH_NAMES: Record<CashLevel, string> = { branch: 'Shop', year: 'Year', month: 'Month', category: 'Category', day: 'Day', item: 'Item' };
+export const CASH_PLURALS: Record<CashLevel, string> = { branch: 'shops', person: 'people', year: 'years', month: 'months', category: 'categories', day: 'days', item: 'items' };
+export const CASH_NAMES: Record<CashLevel, string> = { branch: 'Shop', person: 'Person', year: 'Year', month: 'Month', category: 'Category', day: 'Day', item: 'Item' };
 
 /** Who the remembered choice belongs to: the user's id, never an email or a phone number. */
 export const listUser = (me: { user_id?: string }) => me.user_id ?? 'staff';
@@ -185,6 +197,8 @@ export interface ListSelection {
   supplierId?: string;
   categoryId?: string;
   itemId?: string;
+  /** Issue #1277: the person opened above (who entered a cash record, or who repaid an advance). */
+  personId?: string;
 }
 
 /** A group as far as the selection needs it. */
@@ -208,6 +222,7 @@ export function selectIn(sel: ListSelection, level: string, group: PickedGroup):
     case 'supplier': return { ...sel, supplierId: group.key };
     case 'category': return { ...sel, categoryId: group.key };
     case 'item': case 'variant': return { ...sel, itemId: group.key };
+    case 'person': return { ...sel, personId: group.key };
     default: return { ...sel, ...narrowed(group, sel) };
   }
 }

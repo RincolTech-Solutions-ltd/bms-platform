@@ -30,7 +30,7 @@ draft: names are snake_case and the client is typed by the generated `src/api/sc
 | `/staff/retail/margins` | Margins: profit and margin by item and category, items under a margin target, price change impact (#149) | `retail.profit.read` |
 | `/staff/retail/stock-health` | Stock health: days of cover, reorder suggestions, slow movers (#414), dead stock, used, damaged and found missing (#149); Damage and use as a share of stock (#822, ADR-127): its own period picker on This month, the hint "Out of the stock that passed through: the stock at the start plus what came in.", per shop a Shop total and each item damaged or used, the highest first, each share in words with the quantities ("Damaged 10%, 5 of 50 piece", "under 1%", "no stock came in to compare with"), kept for offline | `retail.stock.read` (cost: `retail.profit.read`; the damage and use section only with `retail.profit.read`) |
 | `/staff/retail/credit-control` | Credit control: what credit buyers owe by age, the overdue list, payments received (#149) | `retail.sale.read` |
-| `/staff/retail/evaluation` | Business evaluation: profit to date, expected profit of the stock at today's prices, a 30 day pace (#149) | `retail.profit.read` |
+| `/staff/retail/evaluation` | Business evaluation: summary first (#1248, ADR-198), a card per shop and one together, Made so far (period, today, a day over 30 days) over If you sell today's stock (at cost, at price, expected profit and % over cost); categories and items closed below, read per shop when opened (#149); under the cards the profit drill (#1255, ADR-194): All, year, month, week, day with the trail and `?drill=`, bars like Home's (tap to open, best and worst in words), Gross \| Net (`?profit=`), the statement with a "?" on each line and Customers still owe apart, What these mean closed; each card opens it on its shop (`?shop=`) | `retail.profit.read` |
 | `/staff/retail/catalogue` | Catalogue home: links to the screens below the session may use | any one of the catalogue screens' permissions |
 | `/staff/retail/catalogue/products` | Items: list with search, category and on sale filters; add, edit, change price, price history (#146); the Item code is shown as text on add (the category's next code, made by the app) and on edit (it never changes), never an input (issue #562); Add an item ends with an optional Photo (Take a picture or Choose a photo, sent right after the item is made, issue #617), and Edit shows the photo first, under the name | `retail.catalogue.manage` and `retail.stock.read` (Change price: `retail.price.edit`; cost: `retail.profit.read`) |
 | `/staff/retail/catalogue/categories`, `/units` | Add, rename, switch off or on, with the number of items using each; a category shows its code start and next code and opens the category page (issue #493); the add form does not ask for a code start, it shows the one the app makes from the name (issue #562) | `retail.catalogue.manage` and `retail.stock.read` |
@@ -159,7 +159,9 @@ a no-op export.
   its page, with no cap (the five retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone
   the bottom tabs hold the daily jobs (issue #539): Sell, My stock (with the count of items low on stock), Retail (in
   Buy's old place since issue #1026, shown for anyone who may use any retail screen; Buy stock is its Buying group's first
-  row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them; the
+  row), Money and More, each shown only when the session may use it, and the sale's sticky total sits on top of them. Money
+  opens with four big tiles, Bank cash, Save, Expense and Advance, each straight to its entry page and shown only to who may
+  record it (issue #1276, ADR-200), then the list of money pages; the
   menu button at the top left opens the same menu as the laptop's sidebar.
 - Tables sit in a `.table-wrap` that scrolls sideways inside its card on a phone, with a shadow on the
   side that has more columns; quantities and money are right-aligned in tabular figures.
@@ -2854,13 +2856,24 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
   (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
   The page keeps room under its last row so the + never covers it.
-- **Advances (review of #1143).** The list alone: the period, then Show (All advances, Still owing, Who owes) as its one small
-  control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
+- **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
+  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
   opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
   may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the
   list, and Cash summary is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New
   advance, Repay and Who owes. Each page is guarded exactly as its old tab was.
+- **AppSheet parity gaps 6, 8 and 9 (issue #1277).** Show on Advances adds Repayments: every repayment of the period
+  (`GET /retail/repayments`, dated by the day it was paid) grouped by the person who repaid, then year and month
+  (`REPAYMENT_ORDER`), with the total repaid at every level and the voided ones counted apart; each row says the day, amount,
+  how it was paid, the person and the advance number, and Open the advance opens that advance (its Void stays there). The
+  owner's Banking, Withdrawals and Savings lists offer a Person level in Group by, right after the shop (`CASH_PERSON_LEVELS`,
+  `cashLevelsFor`): the records grouped by who entered them (`by`, `by_name`), "Not recorded" when the server sent no one; the
+  usual order is unchanged and nobody else is offered it, and a remembered order with the person reads as the usual order for
+  anyone not the owner. On an opened sale each line says "Left after this sale: N", the shop's stock of the item just after
+  that line (`left_after_qty`, the movement's balance after, sent only on the read of one sale to a reader of that shop's
+  stock), in base units; nothing shows when the server sent no figure. Tests: `cash-person.test.ts`,
+  `sale-left-after.dom.test.tsx`, `RetailRepaymentsListIT`, `RetailSaleLeftAfterIT`.
 - **The form pages.** The form exactly as before, then the done screen whose main button is Done (back to the list), Record
   another ... the secondary one; the Saved on this phone screen of an entry kept offline has Done too. Fix of an entry kept
   before the move, still naming the old list address, opens the form's page. Feature search finds each page ("add expense",

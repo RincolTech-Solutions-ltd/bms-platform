@@ -8078,6 +8078,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["listRetailRepayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/ask": {
         parameters: {
             query?: never;
@@ -8102,8 +8122,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Profit to date, expected profit of the stock on hand and a 30 day run rate (issue #149) */
+        /** Profit to date and today, expected profit of the stock on hand and a 30 day run rate (issue #149); detail=false leaves out the categories and items for the summary cards (issue #1248) */
         get: operations["getRetailBusinessEvaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reports/business-evaluation/profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profit made so far by year, month, week or day, gross and net, with the statement of the range (issue #1255, ADR-194) */
+        get: operations["getRetailProfitDrill"];
         put?: never;
         post?: never;
         delete?: never;
@@ -11407,6 +11444,8 @@ export interface components {
             variants?: components["schemas"]["RetailVariantLine"][];
         };
         CreateRetailProductRequest: {
+            /** @description Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. */
+            also_called?: string[];
             /** Format: uuid */
             category_id: string;
             /**
@@ -18348,6 +18387,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         RetailEvaluationCategory: {
             category?: string;
@@ -18428,6 +18468,7 @@ export interface components {
             period?: components["schemas"]["RetailEvaluationPeriod"];
             run_rate?: components["schemas"]["RetailEvaluationRunRate"];
             stock?: components["schemas"]["RetailEvaluationStock"];
+            today?: components["schemas"]["RetailEvaluationPeriod"];
         };
         /** @description Sales cancelled and goods taken back that day, newest first */
         RetailEveningCancel: {
@@ -20692,6 +20733,8 @@ export interface components {
         };
         RetailProduct: {
             active?: boolean;
+            /** @description Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none */
+            also_called?: string[];
             /** @description Issue #345: the barcodes of this product and of its pack sizes, sent by the list, the get and the barcode lookup; scan any of them to find the product */
             barcodes?: components["schemas"]["RetailBarcode"][];
             category?: string;
@@ -20899,6 +20942,106 @@ export interface components {
             bands?: components["schemas"]["RetailProfitBand"][];
             /** @description Every named set, replacing what was saved: a set left out is removed. Absent leaves the sets as they are, so an older screen that only knows the general bands keeps working */
             sets?: components["schemas"]["RetailProfitBandSetUpdate"][];
+        };
+        RetailProfitDrill: {
+            currency?: string;
+            /**
+             * Format: date
+             * @description As asked; absent when the drill covers every year
+             */
+            from?: string;
+            /** @description year, month, week (ISO, Monday first) or day, by the business's own dates */
+            group?: string;
+            periods?: components["schemas"]["RetailProfitDrillPeriod"][];
+            statement?: components["schemas"]["RetailProfitDrillStatement"];
+            /**
+             * Format: date
+             * @description As asked, or the business's today
+             */
+            to?: string;
+        };
+        /** @description Expenses of one category over the whole period */
+        RetailProfitDrillExpenseCategory: {
+            /** Format: int64 */
+            amount_minor?: number;
+            category?: string;
+        };
+        /** @description Sales less cost of goods is gross profit; gross profit less own use and damage, bad debts and expenses is net profit */
+        RetailProfitDrillFigures: {
+            /**
+             * Format: int64
+             * @description What buyers still owed on credit sales written off as bad debts, by the day written off; a delivery fee written off with a sale is not a sale, so it is left out
+             */
+            bad_debts_minor?: number;
+            /**
+             * Format: int64
+             * @description The cost snapshots of the sale lines, less the cost of goods returned to the shelf
+             */
+            cost_minor?: number;
+            /**
+             * Format: int64
+             * @description Expenses recorded for the period, by their day; voided ones left out; withdrawals, banking and advances to the owner are not expenses
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Gross profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            gross_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Sales less cost of goods
+             */
+            gross_minor?: number;
+            /**
+             * Format: int64
+             * @description Net profit over sales in basis points, half up; absent when sales are not above zero
+             */
+            net_margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Gross profit less own use and damage, bad debts and expenses
+             */
+            net_minor?: number;
+            /**
+             * Format: int64
+             * @description Own use and damage at their cost, by the day they happened; undone entries left out
+             */
+            own_use_minor?: number;
+            /**
+             * Format: int64
+             * @description Completed sales less customer returns, by the day of the sale (or of the return); credit sales count on the day they are sold, not when they are paid
+             */
+            sales_minor?: number;
+        };
+        /** @description One year, month, week or day of the drill */
+        RetailProfitDrillPeriod: {
+            /**
+             * Format: date
+             * @description The last day of the period, cut to the to asked for
+             */
+            end?: string;
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: date
+             * @description The first day of the period, cut to the from asked for (a week starts on a Monday)
+             */
+            start?: string;
+        };
+        /** @description The statement of the whole period asked for */
+        RetailProfitDrillStatement: {
+            expense_categories?: components["schemas"]["RetailProfitDrillExpenseCategory"][];
+            figures?: components["schemas"]["RetailProfitDrillFigures"];
+            /**
+             * Format: int64
+             * @description Expenses of the other categories, together
+             */
+            other_expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold
+             */
+            still_owed_minor?: number;
         };
         RetailPurchase: {
             /** Format: date-time */
@@ -21827,6 +21970,43 @@ export interface components {
             /** Format: date-time */
             voided_at?: string;
         };
+        RetailRepaymentListed: {
+            /** Format: uuid */
+            advance_id?: string;
+            advance_no?: string;
+            /** Format: int64 */
+            amount_minor?: number;
+            /** Format: date-time */
+            at?: string;
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: uuid */
+            by?: string;
+            by_name?: string;
+            currency?: string;
+            historical?: boolean;
+            /** Format: uuid */
+            id?: string;
+            method?: string;
+            /** Format: date */
+            paid_on?: string;
+            /** Format: uuid */
+            party_id?: string;
+            party_name?: string;
+            /**
+             * Format: date
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             */
+            void_lands_on?: string;
+            void_reason?: string;
+            voided?: boolean;
+            /** Format: date-time */
+            voided_at?: string;
+        };
+        RetailRepaymentPage: {
+            items?: components["schemas"]["RetailRepaymentListed"][];
+            next_cursor?: string;
+        };
         RetailRepaymentRequest: {
             /** Format: int64 */
             amount_minor: number;
@@ -22091,6 +22271,8 @@ export interface components {
             description?: string;
             /** Format: uuid */
             id?: string;
+            /** @description Issue #1277: the branch's stock of the item just after this line's movement, in base units (the movement's balance after, as on the item page). Only on the read of one sale, and only with retail.stock.read in the sale's branch */
+            left_after_qty?: string;
             /**
              * Format: int64
              * @description Present only with retail.profit.read
@@ -26120,6 +26302,8 @@ export interface components {
         /** @description Omitted fields are unchanged; prices change only through /prices */
         UpdateRetailProductRequest: {
             active?: boolean;
+            /** @description Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all. */
+            also_called?: string[];
             /** Format: uuid */
             category_id?: string;
             /**
@@ -40126,6 +40310,33 @@ export interface operations {
             };
         };
     };
+    listRetailRepayments: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                party_id?: string;
+                from?: string;
+                to?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailRepaymentPage"];
+                };
+            };
+        };
+    };
     askRetailFigures: {
         parameters: {
             query?: never;
@@ -40157,6 +40368,7 @@ export interface operations {
                 from?: string;
                 to?: string;
                 top?: number;
+                detail?: boolean;
             };
             header?: never;
             path?: never;
@@ -40171,6 +40383,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailBusinessEvaluation"];
+                };
+            };
+        };
+    };
+    getRetailProfitDrill: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                group?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitDrill"];
                 };
             };
         };

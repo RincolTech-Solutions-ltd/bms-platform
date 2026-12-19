@@ -294,6 +294,8 @@ export type CashPartyKind = CashPartyRequest['kind'];
 export type Advance = S['RetailAdvance'];
 export type AdvanceRequest = S['RetailAdvanceRequest'];
 export type Repayment = S['RetailRepayment'];
+/** Issue #1277: a repayment in the list of every repayment, with its advance and who repaid. */
+export type RepaymentListed = S['RetailRepaymentListed'];
 export type RepaymentRequest = S['RetailRepaymentRequest'];
 export type AdvanceReport = S['RetailAdvanceReport'];
 export type AdvanceParty = S['RetailAdvanceParty'];
@@ -849,6 +851,8 @@ export interface RetailApi {
   replaceExpense(id: string, body: ExpenseRequest, idempotencyKey: string): Promise<Expense>;
   createAdvance(body: AdvanceRequest, idempotencyKey: string): Promise<Advance>;
   listAdvances(q: CashQuery & { partyId?: string; openOnly?: boolean }): Promise<Advance[]>;
+  /** Issue #1277: every repayment of the advances, dated by the day it was paid; voided ones listed and marked. */
+  listRepayments(q: CashQuery & { partyId?: string }): Promise<RepaymentListed[]>;
   getAdvance(id: string): Promise<Advance>;
   voidAdvance(id: string, reason: string, idempotencyKey: string): Promise<Advance>;
   createRepayment(advanceId: string, body: RepaymentRequest, idempotencyKey: string): Promise<Repayment>;
@@ -2012,6 +2016,13 @@ const realRetail: RetailApi = {
     const { branch_id, from, to } = cashParams(q);
     return allPages((cursor) =>
       api.GET('/api/v1/retail/advances', { params: { query: { branch_id, from, to, party_id: q.partyId || undefined, open_only: q.openOnly || undefined, limit: 200, cursor } } }),
+    );
+  },
+
+  async listRepayments(q) {
+    const { branch_id, from, to } = cashParams(q);
+    return allPages((cursor) =>
+      api.GET('/api/v1/retail/repayments', { params: { query: { branch_id, from, to, party_id: q.partyId || undefined, limit: 200, cursor } } }),
     );
   },
 

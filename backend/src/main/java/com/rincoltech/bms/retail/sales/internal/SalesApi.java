@@ -235,7 +235,40 @@ final class SalesApi {
             @Schema(description = "Base units in one sale_unit when the line was made")
             String unitFactor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) LinePrice price) {}
+            @JsonInclude(JsonInclude.Include.NON_NULL) LinePrice price,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1277: the branch's stock of the item just after this line's movement, in base units (the"
+                                    + " movement's balance after, as on the item page). Only on the read of one sale, and only"
+                                    + " with retail.stock.read in the sale's branch")
+            String leftAfterQty) {
+
+        // JUSTIFICATION-A3: the positional copy every with-method of these records makes; the stock is read after the
+        // line.
+        /** Issue #1277: the same line with the stock left after it. */
+        SaleLine withLeftAfter(String left) {
+            return new SaleLine(
+                    id,
+                    lineNo,
+                    productId,
+                    code,
+                    description,
+                    qty,
+                    unitPriceMinor,
+                    lineTotalMinor,
+                    unitCostMinor,
+                    lineCostMinor,
+                    saleUnitId,
+                    saleUnit,
+                    saleQty,
+                    saleUnitPriceMinor,
+                    unitFactor,
+                    price,
+                    left);
+        }
+    }
 
     @Schema(name = "RetailSale")
     record Sale(
@@ -413,6 +446,45 @@ final class SalesApi {
                     device,
                     hasReceiptPhoto,
                     e);
+        }
+
+        // JUSTIFICATION-A3: the same positional copy the methods above make; issue #1277 marks the lines after the
+        // read.
+        /** Issue #1277: the same sale with other lines. */
+        Sale withLines(List<SaleLine> l) {
+            return new Sale(
+                    id,
+                    saleNo,
+                    branchId,
+                    saleDate,
+                    paymentMethod,
+                    customerId,
+                    buyerName,
+                    buyerContact,
+                    dueDate,
+                    status,
+                    currency,
+                    totalMinor,
+                    paidMinor,
+                    balanceMinor,
+                    costTotalMinor,
+                    profitMinor,
+                    priceListId,
+                    priceList,
+                    l,
+                    historical,
+                    createdAt,
+                    createdBy,
+                    voidedAt,
+                    voidedBy,
+                    voidReason,
+                    version,
+                    writeOff,
+                    countedWhenPaid,
+                    deliveryFeeOwedMinor,
+                    device,
+                    hasReceiptPhoto,
+                    edit);
         }
     }
 

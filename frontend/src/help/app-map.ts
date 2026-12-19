@@ -62,6 +62,15 @@ export const TIP_SCREENS: Record<HelpTipKey, string> = {
   portfolioAtRisk: '/staff/insights',
   postedLinesOnly: '/staff/insights',
   reconciliation: '/staff/setup',
+  // The profit drill's statement on Business evaluation (issue #1255, ADR-194).
+  profitSales: '/staff/retail/evaluation',
+  profitCostOfGoods: '/staff/retail/evaluation',
+  grossProfit: '/staff/retail/evaluation',
+  ownUseDamage: '/staff/retail/evaluation',
+  badDebts: '/staff/retail/evaluation',
+  profitExpenses: '/staff/retail/evaluation',
+  netProfit: '/staff/retail/evaluation',
+  stillOwed: '/staff/retail/evaluation',
   // How my lending is doing (issue #1256).
   lendingPrincipalOut: '/staff/lending/performance',
   lendingToCollect: '/staff/lending/performance',

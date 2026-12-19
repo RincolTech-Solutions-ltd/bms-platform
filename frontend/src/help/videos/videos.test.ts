@@ -44,7 +44,7 @@ function script(id: string): Script {
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
 // How my lending is doing (issue #1256) waits to be recorded on the lending-group seed.
-const NOT_YET_RECORDED: string[] = ['download-my-data', 'see-how-my-lending-is-doing'];
+const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit-by-year-month-and-day', 'download-my-data', 'see-how-my-lending-is-doing'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
