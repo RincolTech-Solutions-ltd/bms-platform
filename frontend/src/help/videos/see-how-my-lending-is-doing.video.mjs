@@ -42,7 +42,10 @@ export default {
         const bar = d.page.getByTestId('bar-1');
         await d.scrollTo(bar);
         await d.tap(bar);
-        await d.see(d.page.getByRole('list', { name: 'Each month' }), 'the months of this year are listed');
+        const months = d.page.getByRole('list', { name: 'Each month' });
+        await d.see(months, 'the months of this year are listed');
+        // The drill opens at the top of the page: bring the months back into view.
+        await d.scrollTo(months);
       },
     },
     {
