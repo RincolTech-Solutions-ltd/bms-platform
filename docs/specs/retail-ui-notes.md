@@ -2854,8 +2854,8 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
   (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
   The page keeps room under its last row so the + never covers it.
-- **Advances (review of #1143).** The list alone: the period, then Show (All advances, Still owing, Who owes) as its one small
-  control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
+- **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
+  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
   opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
   may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the

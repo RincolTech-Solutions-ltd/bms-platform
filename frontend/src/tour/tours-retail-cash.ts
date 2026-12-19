@@ -430,7 +430,7 @@ export const advancesPage: Tour = {
   autoStart: false,
   page: '/staff/retail/advances',
   steps: [
-    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then what to show. All advances lists every advance. Still owing lists those with a balance. Who owes sums the balances by person. Repayments lists every repayment by person, year and month.' }),
+    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Choose the dates, then what to show. All lists every advance. Owing lists those with a balance. Who owes sums the balances by person. Repaid lists every repayment by person, year and month.' }),
     step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Tap a year, a month and a day to find an advance. Tap the Group by icon at the right of the dates to choose the order. Move a level up or down, take one out, or add one back. Tap Open on an advance to see its repayments. Tap Repay there when money comes back.' }),
     step({ id: 'add', target: 'advance-add-link', needs: [ADVANCE_CREATE], optional: true, title: 'New advance', body: 'Tap the round + at the bottom to pay out a new advance.' }),
     step({ id: 'repay', target: 'advance-repay-row', needs: [ADVANCE_REPAY], unless: [ADVANCE_CREATE], optional: true, title: 'Repay an advance', body: 'Tap Repay an advance when money comes back on an advance.' }),

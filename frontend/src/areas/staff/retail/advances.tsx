@@ -277,7 +277,14 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
  * issue #1277 adds every repayment of the period in one list, by person, year and month.
  */
 export type AdvanceShow = 'all' | 'owing' | 'outstanding' | 'repayments';
-const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 'Still owing' }, { value: 'outstanding', label: 'Who owes' }, { value: 'repayments', label: 'Repayments' }] as const;
+// Four choices on one line of a 412px phone, so the first row of figures stays near the top (#1159): All, Owing and Repaid are
+// short forms, said in full to a screen reader.
+const SHOW = [
+  { value: 'all', label: 'All', ariaLabel: 'All advances' },
+  { value: 'owing', label: 'Owing', ariaLabel: 'Still owing' },
+  { value: 'outstanding', label: 'Who owes' },
+  { value: 'repayments', label: 'Repaid', ariaLabel: 'Repayments' },
+] as const;
 
 // JUSTIFICATION-A3: issue #1277 asks for every repayment in one list; no screen listed repayments outside one advance.
 /** A listed repayment as the grouped list reads it (issue #1277): dated by the day it was paid. */
