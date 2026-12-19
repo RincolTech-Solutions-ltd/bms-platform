@@ -19,6 +19,17 @@ public interface DataExportSection {
     void write(DataExportSheets sheets);
 
     /**
+     * The section's combined sheets, written right after Read me and before every other sheet (issue #1272, ADR-202): the
+     * ones a person opens first, such as a row per item with the shops as columns. None by default.
+     */
+    default void writeSummary(DataExportSheets sheets) {}
+
+    /** The Read me lines of the sheets {@link #writeSummary} writes, in order. Empty by default. */
+    default java.util.List<ReadMe> summaryReadMe() {
+        return java.util.List.of();
+    }
+
+    /**
      * The permission that shows buying prices in the app, for the section's cost and profit columns (ADR-191): a copy made
      * for someone who holds it in every branch carries them, any other copy leaves them out, and the weekly email carries
      * them only when the Owner has ticked "Include cost and profit in the weekly copy". Null (the default) for a section

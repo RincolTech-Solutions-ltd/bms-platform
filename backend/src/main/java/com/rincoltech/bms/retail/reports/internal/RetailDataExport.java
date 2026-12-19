@@ -6,15 +6,22 @@ import com.rincoltech.bms.core.reporting.DataExportSheets.DatedRows;
 import com.rincoltech.bms.core.reporting.DataExportSheets.Rows;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.retail.reports.internal.ShopColumns.Block;
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 import javax.sql.DataSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -97,7 +104,8 @@ class RetailDataExport implements DataExportSection {
     }
 
     /**
-     * The Restocks sheet: a row per branch of each line (ADR-192), with the quantity that went into that branch and its
+     * The Restocks sheet's read: a row per branch of each line, which the sheet puts on one row with the shops as columns
+     * (ADR-202), with the quantity that went into that branch and its
      * share of the line's amount (the line total split by quantity, whole shillings, the remainder on the first branch, so
      * the rows of a line add up to it). The branches come from the line's purchase movements, read by their purchase
      * ({@code source_id}) as well as their line, so the {@code retail_stock_movements_source} index finds them; by the line
@@ -105,8 +113,8 @@ class RetailDataExport implements DataExportSection {
      * restock keeps its rows, marked with the void (issue #1246).
      */
     static final String RESTOCKS = """
-        SELECT pu.purchased_on, pu.purchase_no, b.name AS branch, sup.name AS supplier, pu.payment_method,
-               l.line_no, p.code, p.description, c.name AS category,
+        SELECT l.id AS line_id, pu.purchased_on, pu.purchase_no, x.branch_id, b.name AS branch, sup.name AS supplier,
+               pu.payment_method, coalesce(l.unit_qty_total, l.qty_total) AS line_qty, l.line_total_minor, l.line_no, p.code, p.description, c.name AS category,
                coalesce(round(x.qty / coalesce(l.unit_factor, 1), 3), l.unit_qty_total, l.qty_total) AS qty,
                coalesce(l.unit_cost_minor, l.cost_minor) AS cost, l.sell_minor,
                (CASE WHEN x.qty IS NULL OR l.qty_total = 0 THEN l.line_total_minor
@@ -175,7 +183,10 @@ class RetailDataExport implements DataExportSection {
     private final JdbcClient jdbc;
     private final JdbcTemplate streaming;
 
-    RetailDataExport(JdbcClient jdbc, DataSource dataSource) {
+    private final RetailShopSheets shopSheets;
+
+    RetailDataExport(JdbcClient jdbc, DataSource dataSource, RetailShopSheets shopSheets) {
+        this.shopSheets = shopSheets;
         this.jdbc = jdbc;
         // Joins the run's snapshot transaction like any read; the fetch size makes the driver hand rows over in blocks.
         this.streaming = new JdbcTemplate(dataSource);
@@ -211,9 +222,9 @@ class RetailDataExport implements DataExportSection {
                 new ReadMe("Credit buyers", "What each credit buyer still owes.", "Name"),
                 new ReadMe(
                         "Stock balances",
-                        "Stock now, per branch and item, with the reorder level and, for those who may see buying"
-                                + " prices, the value at cost.",
-                        "Branch, Product code"),
+                        "Stock today, whatever the period: a row per item with a column for each shop and a total, with the"
+                                + " reorder level and, for those who may see buying prices, the value at cost.",
+                        "Product code"),
                 new ReadMe("Sales", "One row per sale: total, paid, who sold it and its status.", "Sale no"),
                 new ReadMe(
                         "Sale lines",
@@ -225,35 +236,57 @@ class RetailDataExport implements DataExportSection {
                 new ReadMe("Returns", "Goods brought back by buyers, a row per item of each credit note.", "Sale no"),
                 new ReadMe(
                         "Restocks",
-                        "Stock bought, a row per branch of each line: the quantity that branch got and its share of the"
-                                + " amount. A voided restock stays, marked Voided.",
-                        "Restock no, Product code, Branch"),
+                        "Stock bought, a row per item of each restock: the quantity each shop got and its share of the"
+                                + " amount, in a column for each shop, and the total. A voided restock stays, marked"
+                                + " Voided.",
+                        "Restock no, Product code"),
                 new ReadMe("Goods receipts", "Deliveries received against purchase orders.", "Receipt no"),
                 new ReadMe("Supplier bills", "Suppliers' invoices and what is matched to goods.", "Bill no"),
                 new ReadMe("Supplier payments", "Money paid to suppliers.", "Payment no"),
                 new ReadMe("Supplier credits", "Credit notes from suppliers.", "Credit no, Bill no"),
-                new ReadMe("Own use and damaged", "Stock that left without a sale.", "Product code"),
-                new ReadMe("Transfers", "Goods moved between branches.", "Product code"),
+                new ReadMe(
+                        "Own use and damaged",
+                        "Stock that left without a sale, with a column for each shop and a total.",
+                        "Product code"),
+                new ReadMe(
+                        "Transfers",
+                        "Goods moved between shops. Stock change is what the transfer did to each shop's stock: minus"
+                                + " where it left, plus where it arrived. A total below 0 is still on the way or went"
+                                + " missing.",
+                        "Product code"),
                 new ReadMe("Stocktakes", "Stock counts: expected, counted and the difference booked.", "Product code"),
                 new ReadMe(
                         "Stock movements",
-                        "Every change to stock. For each branch and item the quantities add up to Stock balances.",
+                        "Every change to stock in the period. In a copy of all time the quantities of each branch and item"
+                                + " add up to Stock balances.",
                         "Branch, Product code, Document no"),
                 new ReadMe(
                         "Cash book",
                         "Savings, banking, withdrawals, expenses and advances, with In or out, a signed amount and a"
-                                + " running balance per branch. Sales are not in it.",
+                                + " running balance per branch, which counts the entries before the period too. Sales are"
+                                + " not in it.",
                         "Branch, Category, Item"),
                 new ReadMe("Price lists", "The prices of each price list.", "Price list, Product code"));
     }
 
     @Override
+    public List<ReadMe> summaryReadMe() {
+        return RetailShopSheets.READ_ME;
+    }
+
+    @Override
+    public void writeSummary(DataExportSheets sheets) {
+        shopSheets.write(sheets);
+    }
+
+    @Override
     public void write(DataExportSheets sheets) {
+        ShopColumns shops = ShopColumns.read(jdbc);
         products(sheets);
         suppliers(sheets);
         customers(sheets);
         creditBuyers(sheets);
-        stock(sheets);
+        stock(sheets, shops);
         sheets.checkpoint();
         sales(sheets);
         saleLines(sheets);
@@ -261,14 +294,14 @@ class RetailDataExport implements DataExportSection {
         accountPayments(sheets);
         returns(sheets);
         sheets.checkpoint();
-        restocks(sheets);
+        restocks(sheets, shops);
         receipts(sheets);
         supplierBills(sheets);
         supplierPayments(sheets);
         supplierCredits(sheets);
         sheets.checkpoint();
-        usage(sheets);
-        transfers(sheets);
+        usage(sheets, shops);
+        transfers(sheets, shops);
         stocktakes(sheets);
         movements(sheets);
         sheets.checkpoint();
@@ -510,30 +543,28 @@ class RetailDataExport implements DataExportSection {
     }
 
     /**
-     * Every branch's balance of every item it has held, with the item's category, the reorder level that applies (the
-     * branch's own, else the one for every branch) and, at cost, the average cost and the value the app's stock reports use
-     * (quantity times the branch's average cost). Each level is a scalar read of one row, so a balance is one row whatever
-     * {@code retail_stock_minimums} holds (review of #1250).
+     * What every shop holds of every item today, a row per item with the shops as columns (ADR-202): the quantity, what is
+     * kept for orders, the reorder level that applies (the shop's own, else the one for every shop) and, at cost, the average
+     * cost and the value the app's stock reports use (quantity times the shop's average cost). Each level is a scalar read of
+     * one row, so a balance is read once whatever {@code retail_stock_minimums} holds (review of #1250).
      */
-    private void stock(DataExportSheets sheets) {
-        Rows rows = sheets.table(
-                "stock_balances",
-                "Stock balances",
-                List.of(
-                        BRANCH,
-                        CODE,
-                        PRODUCT,
-                        new Column("category", "Category", Kind.TEXT),
-                        QUANTITY,
-                        new Column("reserved", "Kept for orders", Kind.QUANTITY),
-                        new Column("reorder_level", "Reorder level", Kind.QUANTITY),
-                        new Column("average_cost", "Average cost", Kind.MONEY),
-                        VALUE_AT_COST),
-                Set.of(),
-                COSTS);
-        each(
-                """
-                SELECT b.name AS branch, p.code, p.description, c.name AS category, sb.qty, sb.reserved_qty,
+    private void stock(DataExportSheets sheets, ShopColumns shops) {
+        Set<String> costs = new HashSet<>();
+        Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
+        Block reserved = shops.block("reserved", "Kept for orders", Kind.QUANTITY);
+        Block reorder = shops.each("reorder_level", "Reorder level", Kind.QUANTITY);
+        Block average = shops.each("average_cost", "Average cost", Kind.MONEY).keysTo(costs);
+        Block value = shops.block("value_at_cost", "Value at cost", Kind.MONEY).keysTo(costs);
+        List<Block> blocks = List.of(quantity, reserved, reorder, average, value);
+        List<Column> columns = new ArrayList<>(List.of(CODE, PRODUCT, CATEGORY));
+        blocks.forEach(b -> columns.addAll(b.columns()));
+        Rows rows = sheets.table("stock_balances", "Stock balances", columns, Set.of(), costs);
+        ByKey items = new ByKey(cells -> {
+            blocks.forEach(b -> b.to(cells));
+            rows.row(cells.toArray());
+        });
+        each("""
+                SELECT sb.product_id, sb.branch_id, p.code, p.description, c.name AS category, sb.qty, sb.reserved_qty,
                        coalesce(
                            (SELECT mb.min_qty FROM retail_stock_minimums mb
                              WHERE mb.tenant_id = sb.tenant_id AND mb.product_id = sb.product_id
@@ -546,21 +577,54 @@ class RetailDataExport implements DataExportSection {
                        sb.avg_cost_minor,
                        round(sb.qty * sb.avg_cost_minor)::bigint AS value_at_cost
                   FROM retail_stock_balances sb
-                  JOIN branches b ON b.tenant_id = sb.tenant_id AND b.id = sb.branch_id
                   JOIN retail_products p ON p.tenant_id = sb.tenant_id AND p.id = sb.product_id
                   LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
-                 ORDER BY b.code, p.code, p.id
-                """,
-                rs -> rows.row(
-                        rs.getString("branch"),
-                        rs.getString("code"),
-                        rs.getString("description"),
-                        rs.getString("category"),
-                        rs.getBigDecimal("qty"),
-                        rs.getBigDecimal("reserved_qty"),
-                        rs.getBigDecimal("reorder_level"),
-                        money(rs, "avg_cost_minor"),
-                        money(rs, "value_at_cost")));
+                 ORDER BY p.code, p.id
+                """, rs -> {
+            if (items.next(rs.getObject("product_id", UUID.class))) {
+                items.cells(rs.getString("code"), rs.getString("description"), rs.getString("category"));
+            }
+            UUID shop = rs.getObject("branch_id", UUID.class);
+            quantity.add(shop, rs.getBigDecimal("qty"));
+            reserved.add(shop, rs.getBigDecimal("reserved_qty"));
+            reorder.add(shop, rs.getBigDecimal("reorder_level"));
+            average.add(shop, money(rs, "avg_cost_minor"));
+            value.add(shop, money(rs, "value_at_cost"));
+        });
+        items.end();
+    }
+
+    /** Rows read one per shop and written one per item or line: the cells every shop shares, then the shops' blocks. */
+    private static final class ByKey {
+
+        private final Consumer<List<Object>> write;
+        private List<Object> cells;
+        private UUID key;
+
+        ByKey(Consumer<List<Object>> write) {
+            this.write = write;
+        }
+
+        /** True when this row starts another item or line; the one before it is written. */
+        boolean next(UUID id) {
+            if (id.equals(key)) {
+                return false;
+            }
+            end();
+            key = id;
+            return true;
+        }
+
+        void cells(Object... shared) {
+            cells = new ArrayList<>(Arrays.asList(shared));
+        }
+
+        void end() {
+            if (cells != null) {
+                write.accept(cells);
+                cells = null;
+            }
+        }
     }
 
     // ---- sales -------------------------------------------------------------------------------------
@@ -843,56 +907,67 @@ class RetailDataExport implements DataExportSection {
 
     // ---- buying ------------------------------------------------------------------------------------
 
-    private void restocks(DataExportSheets sheets) {
-        DatedRows rows = sheets.dated(
-                "restocks",
-                "Restocks",
-                List.of(
-                        new Column("date", "Date", Kind.DATE),
-                        new Column("restock_no", "Restock no", Kind.TEXT),
-                        BRANCH,
-                        new Column("supplier", "Supplier", Kind.TEXT),
-                        new Column("payment", "Payment", Kind.TEXT),
-                        new Column("line", "Line", Kind.COUNT),
-                        CODE,
-                        PRODUCT,
-                        CATEGORY,
-                        QUANTITY,
-                        new Column("cost_price", "Buying price", Kind.MONEY),
-                        new Column("selling_price", "Selling price", Kind.MONEY),
-                        new Column("amount", "Amount", Kind.MONEY),
-                        STATUS,
-                        VOIDED_ON,
-                        VOID_REASON,
-                        RECORDED_BY),
-                count("""
-                        SELECT count(*) FROM retail_purchase_lines l
-                          LEFT JOIN LATERAL (SELECT DISTINCT m.branch_id FROM retail_stock_movements m
-                                              WHERE m.tenant_id = l.tenant_id AND m.source_type = 'retail.purchase'
-                                                AND m.source_id = l.purchase_id AND m.kind = 'purchase'
-                                                AND m.source_line_id = l.id) x ON true
-                        """));
-        each(
-                RESTOCKS,
-                rs -> rows.row(
-                        day(rs, "purchased_on"),
+    /**
+     * One row per line of a restock, the shops it was stocked into as columns (ADR-202). The total is the line's own, so a line
+     * of an imported restock that names no shop still says how much was bought.
+     */
+    private void restocks(DataExportSheets sheets, ShopColumns shops) {
+        Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
+        Block amount = shops.block("amount", "Amount", Kind.MONEY);
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("date", "Date", Kind.DATE),
+                new Column("restock_no", "Restock no", Kind.TEXT),
+                new Column("supplier", "Supplier", Kind.TEXT),
+                new Column("payment", "Payment", Kind.TEXT),
+                new Column("line", "Line", Kind.COUNT),
+                CODE,
+                PRODUCT,
+                CATEGORY));
+        columns.addAll(quantity.columns());
+        columns.add(new Column("cost_price", "Buying price", Kind.MONEY));
+        columns.add(new Column("selling_price", "Selling price", Kind.MONEY));
+        columns.addAll(amount.columns());
+        columns.addAll(List.of(STATUS, VOIDED_ON, VOID_REASON, RECORDED_BY));
+        DatedRows rows =
+                sheets.dated("restocks", "Restocks", columns, count("SELECT count(*) FROM retail_purchase_lines"));
+        // The line being read: its day, its own totals, and the cells that come after each block.
+        Object[] line = new Object[9];
+        ByKey lines = new ByKey(cells -> {
+            quantity.to(cells, (BigDecimal) line[1]);
+            cells.add(line[3]);
+            cells.add(line[4]);
+            amount.to(cells, BigDecimal.valueOf((Long) line[2]));
+            cells.addAll(Arrays.asList(line).subList(5, 9));
+            rows.row((LocalDate) line[0], cells.toArray());
+        });
+        each(RESTOCKS, rs -> {
+            if (lines.next(rs.getObject("line_id", UUID.class))) {
+                lines.cells(
                         day(rs, "purchased_on"),
                         rs.getString("purchase_no"),
-                        rs.getString("branch"),
                         rs.getString("supplier"),
                         plain(rs.getString("payment_method")),
                         rs.getInt("line_no"),
                         rs.getString("code"),
                         rs.getString("description"),
-                        rs.getString("category"),
-                        rs.getBigDecimal("qty"),
-                        money(rs, "cost"),
-                        money(rs, "sell_minor"),
-                        money(rs, "amount"),
-                        day(rs, "voided_on") == null ? "Active" : "Voided",
-                        day(rs, "voided_on"),
-                        rs.getString("void_reason"),
-                        rs.getString("recorded_by")));
+                        rs.getString("category"));
+                line[0] = day(rs, "purchased_on");
+                line[1] = rs.getBigDecimal("line_qty");
+                line[2] = rs.getLong("line_total_minor");
+                line[3] = money(rs, "cost");
+                line[4] = money(rs, "sell_minor");
+                line[5] = day(rs, "voided_on") == null ? "Active" : "Voided";
+                line[6] = day(rs, "voided_on");
+                line[7] = rs.getString("void_reason");
+                line[8] = rs.getString("recorded_by");
+            }
+            UUID shop = rs.getObject("branch_id", UUID.class);
+            if (shop != null) {
+                quantity.add(shop, rs.getBigDecimal("qty"));
+                amount.add(shop, money(rs, "amount"));
+            }
+        });
+        lines.end();
     }
 
     private void receipts(DataExportSheets sheets) {
@@ -1091,30 +1166,31 @@ class RetailDataExport implements DataExportSection {
     // ---- stock -------------------------------------------------------------------------------------
 
     /** Stock that left without a sale: a row per line of each own use or damage report, valued at cost. */
-    private void usage(DataExportSheets sheets) {
+    private void usage(DataExportSheets sheets, ShopColumns shops) {
+        Set<String> costs = new HashSet<>(COSTS);
+        Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
+        Block value = shops.block("value_at_cost", "Value at cost", Kind.MONEY).keysTo(costs);
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("date", "Date", Kind.DATE),
+                BRANCH,
+                new Column("kind", "Kind", Kind.TEXT),
+                new Column("reason", "Reason", Kind.TEXT),
+                new Column("line", "Line", Kind.COUNT),
+                CODE,
+                PRODUCT));
+        columns.addAll(quantity.columns());
+        columns.add(UNIT_COST);
+        columns.addAll(value.columns());
+        columns.addAll(List.of(STATUS, new Column("undone_on", "Undone on", Kind.DATE), RECORDED_BY));
         DatedRows rows = sheets.dated(
                 "own_use_damaged",
                 "Own use and damaged",
-                List.of(
-                        new Column("date", "Date", Kind.DATE),
-                        BRANCH,
-                        new Column("kind", "Kind", Kind.TEXT),
-                        new Column("reason", "Reason", Kind.TEXT),
-                        new Column("line", "Line", Kind.COUNT),
-                        CODE,
-                        PRODUCT,
-                        QUANTITY,
-                        UNIT_COST,
-                        VALUE_AT_COST,
-                        STATUS,
-                        new Column("undone_on", "Undone on", Kind.DATE),
-                        RECORDED_BY),
+                columns,
                 count("SELECT count(*) FROM retail_usage_lines"),
                 Set.of(),
-                COSTS);
-        each(
-                """
-                SELECT ur.occurred_on, b.name AS branch, ur.kind, ur.reason, l.line_no, p.code, p.description, l.qty,
+                costs);
+        each("""
+                SELECT ur.occurred_on, ur.branch_id, b.name AS branch, ur.kind, ur.reason, l.line_no, p.code, p.description, l.qty,
                        l.unit_cost_minor, l.line_cost_minor, ud.undone_on,
                        coalesce(u.full_name, r.source_user) AS recorded_by
                   FROM retail_usage_lines l
@@ -1127,51 +1203,58 @@ class RetailDataExport implements DataExportSection {
                               WHERE target_type = 'retail.usage' AND source_user IS NOT NULL
                               GROUP BY target_id) r ON r.target_id = ur.id
                  ORDER BY ur.occurred_on, ur.created_at, ur.id, l.line_no
-                """,
-                rs -> rows.row(
-                        day(rs, "occurred_on"),
-                        day(rs, "occurred_on"),
-                        rs.getString("branch"),
-                        plain(rs.getString("kind")),
-                        rs.getString("reason"),
-                        rs.getInt("line_no"),
-                        rs.getString("code"),
-                        rs.getString("description"),
-                        rs.getBigDecimal("qty"),
-                        money(rs, "unit_cost_minor"),
-                        money(rs, "line_cost_minor"),
-                        day(rs, "undone_on") == null ? "Active" : "Undone",
-                        day(rs, "undone_on"),
-                        rs.getString("recorded_by")));
+                """, rs -> {
+            UUID shop = rs.getObject("branch_id", UUID.class);
+            quantity.add(shop, rs.getBigDecimal("qty"));
+            value.add(shop, money(rs, "line_cost_minor"));
+            List<Object> cells = new ArrayList<>(Arrays.asList(
+                    day(rs, "occurred_on"),
+                    rs.getString("branch"),
+                    plain(rs.getString("kind")),
+                    rs.getString("reason"),
+                    rs.getInt("line_no"),
+                    rs.getString("code"),
+                    rs.getString("description")));
+            quantity.to(cells);
+            cells.add(money(rs, "unit_cost_minor"));
+            value.to(cells);
+            cells.addAll(Arrays.asList(
+                    day(rs, "undone_on") == null ? "Active" : "Undone",
+                    day(rs, "undone_on"),
+                    rs.getString("recorded_by")));
+            rows.row(day(rs, "occurred_on"), cells.toArray());
+        });
     }
 
-    /** Goods moved between branches, a row per line: what was sent, what arrived, and the transfer's state. */
-    private void transfers(DataExportSheets sheets) {
+    /**
+     * Goods moved between branches, a row per line: what was sent, what arrived, the transfer's state, and what it did to each
+     * shop's stock (ADR-202): minus what left the sender, plus what the receiver got, nothing for one cancelled or voided, so
+     * the total is 0, or minus what is on the way or went missing.
+     */
+    private void transfers(DataExportSheets sheets, ShopColumns shops) {
+        Block change = shops.block("stock_change", "Stock change", Kind.QUANTITY);
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("date", "Date", Kind.DATE),
+                new Column("from_branch", "From branch", Kind.TEXT),
+                new Column("to_branch", "To branch", Kind.TEXT),
+                STATUS,
+                new Column("line", "Line", Kind.COUNT),
+                CODE,
+                PRODUCT,
+                new Column("quantity_sent", "Quantity sent", Kind.QUANTITY),
+                new Column("quantity_received", "Quantity received", Kind.QUANTITY)));
+        columns.addAll(change.columns());
+        columns.addAll(List.of(
+                UNIT_COST, VALUE_AT_COST, new Column("note", "Note", Kind.TEXT), RECORDED_BY, VOIDED_ON, VOID_REASON));
         DatedRows rows = sheets.dated(
                 "transfers",
                 "Transfers",
-                List.of(
-                        new Column("date", "Date", Kind.DATE),
-                        new Column("from_branch", "From branch", Kind.TEXT),
-                        new Column("to_branch", "To branch", Kind.TEXT),
-                        STATUS,
-                        new Column("line", "Line", Kind.COUNT),
-                        CODE,
-                        PRODUCT,
-                        new Column("quantity_sent", "Quantity sent", Kind.QUANTITY),
-                        new Column("quantity_received", "Quantity received", Kind.QUANTITY),
-                        UNIT_COST,
-                        VALUE_AT_COST,
-                        new Column("note", "Note", Kind.TEXT),
-                        RECORDED_BY,
-                        VOIDED_ON,
-                        VOID_REASON),
+                columns,
                 count("SELECT count(*) FROM retail_transfer_lines"),
                 Set.of(),
                 COSTS);
-        each(
-                """
-                SELECT t.transfer_date, fb.name AS from_branch, tb.name AS to_branch, t.status, l.line_no, p.code,
+        each("""
+                SELECT t.transfer_date, t.from_branch_id, t.to_branch_id, fb.name AS from_branch, tb.name AS to_branch, t.status, l.line_no, p.code,
                        p.description, l.qty, l.received_qty, l.unit_cost_minor, l.line_cost_minor, t.note,
                        u.full_name AS recorded_by, t.voided_at, t.void_reason
                   FROM retail_transfer_lines l
@@ -1181,24 +1264,36 @@ class RetailDataExport implements DataExportSection {
                   JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id
                   LEFT JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.created_by
                  ORDER BY t.transfer_date, t.created_at, t.id, l.line_no
-                """,
-                rs -> rows.row(
-                        day(rs, "transfer_date"),
-                        day(rs, "transfer_date"),
-                        rs.getString("from_branch"),
-                        rs.getString("to_branch"),
-                        plain(rs.getString("status")),
-                        rs.getInt("line_no"),
-                        rs.getString("code"),
-                        rs.getString("description"),
-                        rs.getBigDecimal("qty"),
-                        rs.getBigDecimal("received_qty"),
-                        money(rs, "unit_cost_minor"),
-                        money(rs, "line_cost_minor"),
-                        rs.getString("note"),
-                        rs.getString("recorded_by"),
-                        sheets.date(rs.getTimestamp("voided_at")),
-                        rs.getString("void_reason")));
+                """, rs -> {
+            String status = rs.getString("status");
+            BigDecimal sent = rs.getBigDecimal("qty");
+            BigDecimal received = rs.getBigDecimal("received_qty");
+            if (!"cancelled".equals(status) && !"voided".equals(status)) {
+                change.add(rs.getObject("from_branch_id", UUID.class), sent.negate());
+                if (!"in_transit".equals(status)) {
+                    change.add(rs.getObject("to_branch_id", UUID.class), received == null ? sent : received);
+                }
+            }
+            List<Object> cells = new ArrayList<>(Arrays.asList(
+                    day(rs, "transfer_date"),
+                    rs.getString("from_branch"),
+                    rs.getString("to_branch"),
+                    plain(status),
+                    rs.getInt("line_no"),
+                    rs.getString("code"),
+                    rs.getString("description"),
+                    sent,
+                    received));
+            change.to(cells);
+            cells.addAll(Arrays.asList(
+                    money(rs, "unit_cost_minor"),
+                    money(rs, "line_cost_minor"),
+                    rs.getString("note"),
+                    rs.getString("recorded_by"),
+                    sheets.date(rs.getTimestamp("voided_at")),
+                    rs.getString("void_reason")));
+            rows.row(day(rs, "transfer_date"), cells.toArray());
+        });
     }
 
     /** Stock counts, a row per item counted: what the app expected, what was counted and the difference it booked. */

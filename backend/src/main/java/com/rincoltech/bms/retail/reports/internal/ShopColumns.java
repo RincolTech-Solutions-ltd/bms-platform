@@ -1,0 +1,146 @@
+package com.rincoltech.bms.retail.reports.internal;
+
+import com.rincoltech.bms.core.reporting.ReportOutput.Column;
+import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+// JUSTIFICATION-A3: issue #1272 turns shops into columns on five sheets; one helper keeps their order and totals the
+// same.
+/**
+ * The business's shops as columns of a sheet (issue #1272, ADR-202). A {@link Block} is one figure: a column per shop in the
+ * order of the shops' codes ("In stock, Shop A"), then its Total. Every sheet has the same shops in the same order. A business
+ * with one shop gets the figure as a single column, since its total would say the same.
+ *
+ * <p>An open shop with nothing on a row reads 0, so its column is always there; a closed shop's cell is blank, so the column
+ * of a shop closed before it held anything is left out as empty (ADR-192).
+ */
+final class ShopColumns {
+
+    record Shop(UUID id, String name, boolean open) {}
+
+    private final List<Shop> shops;
+
+    ShopColumns(List<Shop> shops) {
+        this.shops = List.copyOf(shops);
+    }
+
+    /** The shops of the bound tenant; a name two shops share is told apart by the code. */
+    static ShopColumns read(JdbcClient jdbc) {
+        return new ShopColumns(jdbc.sql("""
+                        SELECT id, CASE WHEN count(*) OVER (PARTITION BY lower(name)) > 1
+                                        THEN name || ' (' || code || ')' ELSE name END AS name,
+                               status = 'active' AS open
+                          FROM branches ORDER BY code, id
+                        """)
+                .query((rs, n) -> new Shop(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("open")))
+                .list());
+    }
+
+    List<Shop> shops() {
+        return shops;
+    }
+
+    /** A figure that adds up over the shops, with its Total. */
+    Block block(String key, String label, Kind kind) {
+        return new Block(key, label, kind, true);
+    }
+
+    /** A figure that does not add up over the shops (an average cost, a reorder level): no Total, and blank when not known. */
+    Block each(String key, String label, Kind kind) {
+        return new Block(key, label, kind, false);
+    }
+
+    /** The columns of several blocks, one block after another. */
+    static List<Column> columns(Block... blocks) {
+        List<Column> out = new ArrayList<>();
+        for (Block b : blocks) {
+            out.addAll(b.columns());
+        }
+        return out;
+    }
+
+    final class Block {
+
+        private final String key;
+        private final String label;
+        private final Kind kind;
+        private final boolean adds;
+        private final Map<UUID, BigDecimal> values = new HashMap<>();
+
+        private Block(String key, String label, Kind kind, boolean adds) {
+            this.key = key;
+            this.label = label;
+            this.kind = kind;
+            this.adds = adds;
+        }
+
+        private boolean oneShop() {
+            return shops.size() == 1;
+        }
+
+        List<Column> columns() {
+            List<Column> out = new ArrayList<>();
+            for (int i = 0; i < shops.size(); i++) {
+                out.add(new Column(
+                        key + "_" + (i + 1),
+                        oneShop() ? label : label + ", " + shops.get(i).name(),
+                        kind));
+            }
+            if (adds && !oneShop()) {
+                out.add(new Column(key + "_total", label + ", Total", kind));
+            }
+            return out;
+        }
+
+        /** Adds the block's column keys to the keys of cost and profit columns. */
+        Block keysTo(Set<String> keys) {
+            columns().forEach(c -> keys.add(c.key()));
+            return this;
+        }
+
+        /** Adds an amount of one shop to the row being built; null adds nothing. */
+        void add(UUID shop, BigDecimal value) {
+            if (shop != null && value != null) {
+                values.merge(shop, value, BigDecimal::add);
+            }
+        }
+
+        void add(UUID shop, Long value) {
+            add(shop, value == null ? null : BigDecimal.valueOf(value));
+        }
+
+        /** Writes the row's cells, the Total being the shops added up, and starts the next row. */
+        void to(List<Object> cells) {
+            to(cells, null);
+        }
+
+        /** As {@link #to(List)}, with the Total the record itself says, for a row no shop is known for. */
+        void to(List<Object> cells, BigDecimal total) {
+            BigDecimal sum = BigDecimal.ZERO;
+            for (Shop shop : shops) {
+                BigDecimal v = values.get(shop.id());
+                if (v == null && adds && shop.open()) {
+                    v = BigDecimal.ZERO;
+                }
+                // With one shop its column is the total too.
+                cells.add(cell(oneShop() && total != null ? total : v));
+                sum = v == null ? sum : sum.add(v);
+            }
+            if (adds && !oneShop()) {
+                cells.add(cell(total == null ? sum : total));
+            }
+            values.clear();
+        }
+
+        private Object cell(BigDecimal v) {
+            return v == null || kind == Kind.QUANTITY ? v : (Object) v.longValueExact();
+        }
+    }
+}

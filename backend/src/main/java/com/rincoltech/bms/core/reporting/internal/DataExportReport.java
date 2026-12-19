@@ -138,6 +138,11 @@ class DataExportReport implements ReportDefinition {
 
     @Override
     public Prepared prepare(Map<String, Object> params) {
+        return prepare(DataExportPeriod.ALL_TIME);
+    }
+
+    /** A copy of the period for the person asking (issue #1272, ADR-202). */
+    Prepared prepare(DataExportPeriod period) {
         Principal principal = CurrentPrincipal.get().orElse(null);
         List<String> costs = sections.stream()
                 .filter(s -> s.costPermission() != null && seesEverywhere(principal, s.costPermission()))
@@ -145,11 +150,13 @@ class DataExportReport implements ReportDefinition {
                 .distinct()
                 .toList();
         return new Prepared(
-                Map.of(), Map.of(COSTS, costs), clock.today(tenant.profile().timezone()));
+                Map.of(DataExportPeriod.PARAM, period.code),
+                Map.of(COSTS, costs),
+                clock.today(tenant.profile().timezone()));
     }
 
     /**
-     * The weekly copy for the email: the same workbook without the columns of personal data, and with the cost and profit
+     * The weekly copy for the email, from the first of the month to the day it is made (ADR-202): the same workbook without the columns of personal data, and with the cost and profit
      * columns only when the Owner asked for them ({@code costs}, ADR-191).
      */
     Prepared weekly(boolean costs) {
@@ -161,7 +168,7 @@ class DataExportReport implements ReportDefinition {
                         .toList()
                 : List.of();
         return new Prepared(
-                Map.of(COPY, WEEKLY),
+                Map.of(COPY, WEEKLY, DataExportPeriod.PARAM, DataExportPeriod.THIS_MONTH.code),
                 Map.of(COSTS, modules),
                 clock.today(tenant.profile().timezone()));
     }
@@ -243,8 +250,24 @@ class DataExportReport implements ReportDefinition {
         if (anyCosts) {
             out.note(costNote(costs.isEmpty(), !personal));
         }
-        Sheets sheets = new Sheets(out, tenant.profile().timezone(), splitRows, personal);
-        readMe(out);
+        DataExportPeriod period = DataExportPeriod.of(prepared.params());
+        out.note(periodNote(period, prepared.asOf()));
+        Sheets sheets = new Sheets(
+                out,
+                tenant.profile().timezone(),
+                splitRows,
+                personal,
+                period.from(prepared.asOf()),
+                period.to(prepared.asOf()));
+        readMe(out, periodNote(period, prepared.asOf()));
+        for (DataExportSection section : sections) {
+            if (modules.isEnabled(section.module())) {
+                sheets.costs(costs.contains(section.module()));
+                sheets.compact(section.dropEmptyColumns());
+                section.writeSummary(sheets);
+            }
+        }
+        sheets.compact(true);
         branches(sheets);
         staff(sheets);
         for (DataExportSection section : sections) {
@@ -256,12 +279,25 @@ class DataExportReport implements ReportDefinition {
         }
     }
 
+    /** What the copy's period covers, in one line for Read me and the notes (ADR-202). */
+    static String periodNote(DataExportPeriod period, LocalDate today) {
+        String lists = " Lists, stock and what is owed are as they are today.";
+        if (period == DataExportPeriod.ALL_TIME) {
+            return "All time: every dated row up to " + DAY.format(today) + "." + lists;
+        }
+        return period.words + ": rows dated " + DAY.format(period.from(today)) + " to " + DAY.format(period.to(today))
+                + "." + lists;
+    }
+
+    private static final java.time.format.DateTimeFormatter DAY =
+            java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH);
+
     /**
      * The first sheet, Read me (ADR-192): how the file is laid out, then a line for each sheet of the core and of every
      * section the business has on, with what it holds and the columns that link it to the others. Written whole, never cut
      * or narrowed.
      */
-    private void readMe(ReportOutput out) {
+    private void readMe(ReportOutput out, String period) {
         ReportOutput.Table t = out.table(
                 "read_me",
                 "Read me",
@@ -271,10 +307,12 @@ class DataExportReport implements ReportDefinition {
                         new Column("keys", "Key columns", Kind.TEXT)));
         t.row(
                 "This file",
-                "A copy of the business's data, one sheet per table. Every heading has a filter button. Dated sheets have"
+                "A copy of the business's data: first the sheets that bring it together, then one sheet per table."
+                        + " Every heading has a filter button. Dated sheets have"
                         + " Year and Month columns for pivot tables. A table too long for one sheet continues on a sheet"
                         + " per year.",
                 null);
+        t.row("Period", period, null);
         t.row(
                 "Dates and times",
                 "In the business's time zone. Amounts are whole numbers in its currency. A time is blank when it is not"
@@ -285,6 +323,13 @@ class DataExportReport implements ReportDefinition {
                 "A sheet with only its headings means the business has none of that yet. A column that is empty on every"
                         + " row is left out.",
                 null);
+        for (DataExportSection section : sections) {
+            if (modules.isEnabled(section.module())) {
+                for (DataExportSection.ReadMe line : section.summaryReadMe()) {
+                    t.row(line.sheet(), line.holds(), line.keys());
+                }
+            }
+        }
         t.row("Branches", "Every branch or shop of the business.", "Name");
         t.row(
                 "Staff",
@@ -375,6 +420,8 @@ class DataExportReport implements ReportDefinition {
         private final ZoneId zone;
         private final int split;
         private final boolean personal;
+        private final LocalDate from;
+        private final LocalDate to;
         private boolean costs;
         private boolean compact = true;
 
@@ -384,6 +431,13 @@ class DataExportReport implements ReportDefinition {
 
         /** @param personal false for the emailed copy: the columns named personal are left out */
         Sheets(ReportOutput out, ZoneId zone, int split, boolean personal) {
+            this(out, zone, split, personal, null, null);
+        }
+
+        /** @param from the first day of the dated rows, or null for every day; @param to the last one, read with from */
+        Sheets(ReportOutput out, ZoneId zone, int split, boolean personal, LocalDate from, LocalDate to) {
+            this.from = from;
+            this.to = to;
             this.out = out;
             this.zone = zone;
             this.split = split;
@@ -393,6 +447,16 @@ class DataExportReport implements ReportDefinition {
         @Override
         public ZoneId zone() {
             return zone;
+        }
+
+        @Override
+        public LocalDate from() {
+            return from;
+        }
+
+        @Override
+        public LocalDate to() {
+            return to;
         }
 
         @Override
@@ -432,7 +496,17 @@ class DataExportReport implements ReportDefinition {
                 String key, String title, List<Column> columns, Set<String> personalColumns, Set<String> costColumns) {
             Splitter s = new Splitter(key, title, columns, personalColumns, costColumns, false);
             s.open(null);
-            return cells -> s.write(null, cells);
+            return new Rows() {
+                @Override
+                public void row(Object... cells) {
+                    s.write(null, cells);
+                }
+
+                @Override
+                public void total(Object... cells) {
+                    s.total(cells);
+                }
+            };
         }
 
         @Override
@@ -443,7 +517,32 @@ class DataExportReport implements ReportDefinition {
                 long rowCount,
                 Set<String> personalColumns,
                 Set<String> costColumns) {
-            boolean byYear = rowCount > split;
+            // A copy of days of one year needs no sheet per year (ADR-202).
+            boolean oneYear = from != null && from.getYear() == to.getYear();
+            DatedRows all = dated(key, title, columns, rowCount > split && !oneYear, personalColumns, costColumns);
+            return from == null
+                    ? all
+                    : (date, cells) -> {
+                        Objects.requireNonNull(date, "a dated row needs its date");
+                        if (!date.isBefore(from) && !date.isAfter(to)) {
+                            all.row(date, cells);
+                        }
+                    };
+        }
+
+        @Override
+        public DatedRows register(
+                String key, String title, List<Column> columns, long rowCount, Set<String> personalColumns) {
+            return dated(key, title, columns, rowCount > split, personalColumns, Set.of());
+        }
+
+        private DatedRows dated(
+                String key,
+                String title,
+                List<Column> columns,
+                boolean byYear,
+                Set<String> personalColumns,
+                Set<String> costColumns) {
             // Year and Month after the first date column, for pivots (ADR-192); none when the table has no date column.
             int at = -1;
             for (int i = 0; i < columns.size(); i++) {
@@ -536,20 +635,27 @@ class DataExportReport implements ReportDefinition {
                         : out.table(key + keySuffix, title + titleSuffix, columns);
             }
 
+            void total(Object[] cells) {
+                current.total(kept(cells));
+            }
+
+            private Object[] kept(Object[] cells) {
+                if (kept == null) {
+                    return cells;
+                }
+                Object[] left = new Object[kept.length];
+                for (int i = 0; i < kept.length; i++) {
+                    left[i] = cells[kept[i]];
+                }
+                return left;
+            }
+
             void write(LocalDate date, Object[] cells) {
                 Integer y = byYear ? date.getYear() : null;
                 if (current == null || !Objects.equals(y, year) || inPart >= split) {
                     open(y);
                 }
-                if (kept == null) {
-                    current.row(cells);
-                } else {
-                    Object[] left = new Object[kept.length];
-                    for (int i = 0; i < kept.length; i++) {
-                        left[i] = cells[kept[i]];
-                    }
-                    current.row(left);
-                }
+                current.row(kept(cells));
                 inPart++;
             }
         }
