@@ -1,7 +1,7 @@
 // How-to video and walkthrough test: pay out a savings withdrawal (walkthrough suite slice 3, issue #1197, house style ADR-183,
 // test ADR-185). Next to its article, src/help/articles/pay-out-a-savings-withdrawal.md. Each step has a short `caption`, the words
 // `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. The business and
-// Byaruhanga Fred's Ordinary savings account SV000008, with its 1,000 withdrawal fee, are the made-up lending-group seed.
+// Ssemakula Peter's Ordinary savings account SV000004, with its 1,000 withdrawal fee, are the made-up lending-group seed.
 
 import { LENDINGDEMO_SKIP, lendingRoutes, openFromMore } from './lending.mjs';
 import { accountCard, openSavingsAccount } from './lending-savings.mjs';
@@ -16,10 +16,10 @@ export default {
   steps: [
     {
       caption: 'Find the member\'s account',
-      say: 'Byaruhanga Fred wants 200,000 shillings from his savings to buy fish. Tap More, then Savings, and find his account.',
+      say: 'Ssemakula Peter wants 200,000 shillings from his savings to buy cement for his shop. Tap More, then Savings, and find his account.',
       async run(d) {
         await d.pause(900);
-        await openSavingsAccount(d, openFromMore, 'Byaruhanga', 'SV000008');
+        await openSavingsAccount(d, openFromMore, 'Ssemakula', 'SV000004');
       },
     },
     {

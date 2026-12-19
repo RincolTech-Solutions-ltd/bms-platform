@@ -10,6 +10,6 @@ words: savings statement, statement, print statement, passbook, savings history,
 A statement lists every movement on a savings account between two days, with the balance after each.
 
 1. Tap **More** at the bottom, then **Savings**, and open the member's account.
-2. Tap **Statement**. It shows the last three months. Change **Days of the statement** to show other days.
+2. Tap **Statement**. It shows the last three months. Tap the dates at the top, or **Week** or **Month**, to show other days.
 3. Read the **Opening balance**, each deposit, withdrawal, fee and interest with its receipt number, and at the bottom the **Totals and closing balance**.
 4. To give the member a paper copy, print the page from your phone or computer.

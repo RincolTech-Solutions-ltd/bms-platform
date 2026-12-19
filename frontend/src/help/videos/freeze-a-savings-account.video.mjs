@@ -1,7 +1,7 @@
 // How-to video and walkthrough test: freeze a savings account, then unfreeze it (walkthrough suite slice 3, issue #1197, house
 // style ADR-183, test ADR-185). Next to its article, src/help/articles/freeze-a-savings-account.md. Each step has a short
 // `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show.
-// The business and Atuhaire Doreen's Ordinary savings account SV000009 are the made-up lending-group seed.
+// The business and Achieng Lillian's Ordinary savings account SV000005 are the made-up lending-group seed.
 
 import { LENDINGDEMO_SKIP, lendingRoutes, openFromMore } from './lending.mjs';
 import { accountCard, openSavingsAccount } from './lending-savings.mjs';
@@ -16,10 +16,10 @@ export default {
   steps: [
     {
       caption: 'Find the account',
-      say: 'Atuhaire Doreen phones to say she lost her passbook. Freeze her account so no one can take money out. Tap More, then Savings, and find her account.',
+      say: 'Achieng Lillian phones to say she lost her passbook. Freeze her account so no one can take money out. Tap More, then Savings, and find her account.',
       async run(d) {
         await d.pause(900);
-        await openSavingsAccount(d, openFromMore, 'Atuhaire', 'SV000009');
+        await openSavingsAccount(d, openFromMore, 'Achieng', 'SV000005');
       },
     },
     {

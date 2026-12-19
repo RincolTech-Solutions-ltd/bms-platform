@@ -32,9 +32,9 @@ export default {
     },
     {
       caption: 'Choose the days',
-      say: 'To show other days, change Days of the statement at the top. The member, the account and the dates are under it.',
+      say: 'To show other days, tap the dates at the top, or Month or Week. The member, the account and the dates are under it.',
       async run(d) {
-        await d.show(d.page.getByText('Days of the statement').first());
+        await d.show(d.page.getByRole('button', { name: /Change the days/ }).first());
       },
     },
     {
