@@ -156,8 +156,9 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * The weekly copy for the email, from the first of the month to the day it is made (ADR-202): the same workbook without the columns of personal data, and with the cost and profit
-     * columns only when the Owner asked for them ({@code costs}, ADR-191).
+     * The weekly copy for the email, from the first of the month to the day it is made (ADR-202): the same workbook without
+     * the columns of personal data, and with the cost and profit columns only when the Owner asked for them ({@code costs},
+     * ADR-191).
      */
     Prepared weekly(boolean costs) {
         List<String> modules = costs
