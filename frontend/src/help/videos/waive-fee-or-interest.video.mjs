@@ -52,13 +52,8 @@ export default {
         await d.tap(d.page.getByRole('dialog').getByRole('button', { name: /^Send waiver of UGX 45,000/ }));
         const done = d.page.getByText(/Waived UGX 45,000 of the interest on item 2/);
         await d.see(done, 'the interest is waived');
-        // The toast stands over the result for a moment: ring the result once it has gone.
-        const toast = d.page.getByText('Waived on item 2', { exact: true });
-        await toast.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
-        await toast.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => undefined);
-        // Its fade out lasts a moment after it leaves the page's reading order.
-        await d.pause(900);
-        await d.show(done);
+        // The result is read, not ringed: the toast of the save stands over it for a while, and step 5 rings the arrears.
+        await d.pause(1500);
       },
     },
     {
