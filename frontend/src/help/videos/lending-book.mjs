@@ -237,7 +237,7 @@ export function createBook(today = kampalaToday()) {
     const branch = BRANCHES[r[5]];
     return {
       id: uuid('0a1', i + 1), member_no: r[0], full_name: r[1], first_name: r[2], last_name: r[3], gender: r[4], branch_id: branch.id,
-      occupation: r[6], monthly_income_minor: r[7], phone_e164: r[8], id_type: 'nin', national_id: r[9], village: r[10], location: r[10],
+      occupation: r[6], monthly_income_minor: r[7], phone_e164: r[8], id_type: 'nin', national_id: r[9], village: r[10], location: `Near ${r[10]} market`,
       district: 'Kampala', sub_county: r[5] === 'lakeside' ? 'Makindye' : 'Nakawa', date_of_birth: `19${80 + (i % 15)}-0${1 + (i % 9)}-1${i % 9}`,
       marital_status: i % 3 === 0 ? 'single' : 'married', status: 'active', kyc_status: 'verified', currency: 'UGX', source: 'staff',
       is_blacklisted: false, officer_user_id: r[5] === 'lakeside' ? PEOPLE.officerLakeside.id : PEOPLE.officerHillside.id,

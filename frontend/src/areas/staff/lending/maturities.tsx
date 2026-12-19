@@ -23,7 +23,7 @@ export function Ladder({ data }: { data: InvestmentMaturities }) {
             <span className="ln-muted">{bucketWords(b.bucket)}</span>
             <strong className="num">{money(b.total_minor, c)}</strong>
             <span className="ln-muted">
-              {b.count} investments: principal {money(b.principal_minor, c)}, return {money(b.return_minor, c)}
+              {b.count === 1 ? '1 investment' : `${b.count} investments`}: principal {money(b.principal_minor, c)}, return {money(b.return_minor, c)}
             </span>
           </li>
         ))}
