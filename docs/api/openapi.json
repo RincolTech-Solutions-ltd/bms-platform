@@ -2634,6 +2634,18 @@
       },
       "CreateRetailProductRequest" : {
         "properties" : {
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name.",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name.",
+              "maxLength" : 120,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 5,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "category_id" : {
             "format" : "uuid",
             "type" : "string"
@@ -3424,6 +3436,79 @@
           },
           "status" : {
             "type" : "string"
+          }
+        }
+      },
+      "Export" : {
+        "properties" : {
+          "document_id" : {
+            "description" : "Set once ready and until the file expires",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "error" : {
+            "type" : "string"
+          },
+          "expired" : {
+            "type" : "boolean"
+          },
+          "expires_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "export_key" : {
+            "type" : "string"
+          },
+          "file_name" : {
+            "description" : "The name the file is saved under, for example Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx",
+            "type" : "string"
+          },
+          "format" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "notifies" : {
+            "description" : "True when the file is told ready by a push notice as well (a large export)",
+            "type" : "boolean"
+          },
+          "params" : {
+            "additionalProperties" : {
+              "description" : "The normalised parameters, as printed on the file",
+              "type" : "object"
+            },
+            "description" : "The normalised parameters, as printed on the file",
+            "type" : "object"
+          },
+          "row_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "status" : {
+            "description" : "queued, running, ready, failed or cancelled",
+            "type" : "string"
+          }
+        }
+      },
+      "ExportRequest" : {
+        "properties" : {
+          "export_key" : {
+            "description" : "The screen's export, for example retail.export.sales",
+            "type" : "string"
+          },
+          "format" : {
+            "description" : "xlsx or pdf",
+            "type" : "string"
+          },
+          "params" : {
+            "additionalProperties" : {
+              "description" : "The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server",
+              "type" : "object"
+            },
+            "description" : "The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server",
+            "type" : "object"
           }
         }
       },
@@ -18024,6 +18109,185 @@
           }
         }
       },
+      "RetailItemByShop" : {
+        "properties" : {
+          "branches" : {
+            "description" : "The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopBranch"
+            },
+            "type" : "array"
+          },
+          "by_product_branch" : {
+            "description" : "The items with the largest sales first, then the largest stock at cost; at most top",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopRow"
+            },
+            "type" : "array"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "from" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "items_total" : {
+            "description" : "Items with a figure in any shop, before the row limit",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "profit_visible" : {
+            "description" : "True when the cost-bearing figures are included",
+            "type" : "boolean"
+          },
+          "shop_totals" : {
+            "description" : "Every item of each shop, in the order of branches; not cut by top",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopCell"
+            },
+            "type" : "array"
+          },
+          "stock_visible" : {
+            "description" : "True when the stock quantities are included",
+            "type" : "boolean"
+          },
+          "to" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "top" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailItemByShopCell"
+          }
+        }
+      },
+      "RetailItemByShopBranch" : {
+        "description" : "The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row",
+        "properties" : {
+          "closed" : {
+            "description" : "A closed shop, listed only because it has figures in the period or stock",
+            "type" : "boolean"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailItemByShopCell" : {
+        "description" : "The figures of one item (or of every item) in one shop, or in every shop for a total cell",
+        "properties" : {
+          "bad_debts_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: credit sales written off in the period, as in the profit drill (ADR-194)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "description" : "The shop; absent on a total cell",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "expenses_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: the expenses of the period, voided ones left out, as in the profit drill (ADR-194)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "gross_profit_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; gross profit (ADR-194 decision 3): sales less the cost snapshots of the sale lines",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "net_profit_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: net profit (ADR-194 decision 3), the profit after damage less bad debts and expenses; equals the profit drill's for the same days and shops",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_after_damage_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; profit after damage: the gross profit less the cost of what was used or spoilt, the own use and damage of ADR-194; may be below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "purchases_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; the delivered units at their buying price",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "qty_in_stock" : {
+            "description" : "Present only with retail.stock.read in every branch the report covers; on hand today, whatever the period; absent on a total over every item",
+            "type" : "string"
+          },
+          "qty_purchased" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; units delivered in the period by a restock that was not voided by its last day; absent on a total over every item",
+            "type" : "string"
+          },
+          "qty_sold" : {
+            "description" : "Units sold in the period, net of customer returns; absent on a total over every item",
+            "type" : "string"
+          },
+          "qty_used_or_spoilt" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; units used or spoilt in the period (usage and damage entries not undone), as the damage share (ADR-127); absent on a total over every item",
+            "type" : "string"
+          },
+          "sales_minor" : {
+            "description" : "Sales in the period, net of customer returns",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stock_at_cost_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at its average buying price, none below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "stock_at_price_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at today's selling price, none below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "used_or_spoilt_cost_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers; the used or spoilt units at the cost each entry recorded",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailItemByShopRow" : {
+        "description" : "One item; an item with sizes and colours is one row, all its sizes added up, with its base code",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "shops" : {
+            "description" : "One cell per shop, in the order of branches",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailItemByShopCell"
+            },
+            "type" : "array"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailItemByShopCell"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailItemDraft" : {
         "properties" : {
           "currency_exponent" : {
@@ -18989,6 +19253,11 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "damage_and_use_minor" : {
+            "description" : "Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded; an item row only",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"
@@ -18998,6 +19267,11 @@
           },
           "margin_bp" : {
             "description" : "Absent when the item sold for nothing",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_after_damage_minor" : {
+            "description" : "Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero; an item row only",
             "format" : "int64",
             "type" : "integer"
           },
@@ -19023,8 +19297,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "damage_and_use_minor" : {
+            "description" : "Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "margin_bp" : {
             "description" : "Profit over sales in basis points, half up; absent when sales are not above zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "profit_after_damage_minor" : {
+            "description" : "Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero",
             "format" : "int64",
             "type" : "integer"
           },
@@ -21292,6 +21576,14 @@
         "properties" : {
           "active" : {
             "type" : "boolean"
+          },
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none",
+              "type" : "string"
+            },
+            "type" : "array"
           },
           "barcodes" : {
             "description" : "Issue #345: the barcodes of this product and of its pack sizes, sent by the list, the get and the barcode lookup; scan any of them to find the product",
@@ -23632,6 +23924,88 @@
           }
         }
       },
+      "RetailRepaymentListed" : {
+        "properties" : {
+          "advance_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "advance_no" : {
+            "type" : "string"
+          },
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "by_name" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "historical" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "method" : {
+            "type" : "string"
+          },
+          "paid_on" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "party_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "party_name" : {
+            "type" : "string"
+          },
+          "void_lands_on" : {
+            "description" : "Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.",
+            "format" : "date",
+            "type" : "string"
+          },
+          "void_reason" : {
+            "type" : "string"
+          },
+          "voided" : {
+            "type" : "boolean"
+          },
+          "voided_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailRepaymentPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailRepaymentListed"
+            },
+            "type" : "array"
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailRepaymentRequest" : {
         "properties" : {
           "amount_minor" : {
@@ -24155,6 +24529,10 @@
           },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "left_after_qty" : {
+            "description" : "Issue #1277: the branch's stock of the item just after this line's movement, in base units (the movement's balance after, as on the item page). Only on the read of one sale, and only with retail.stock.read in the sale's branch",
             "type" : "string"
           },
           "line_cost_minor" : {
@@ -32192,6 +32570,18 @@
           "active" : {
             "type" : "boolean"
           },
+          "also_called" : {
+            "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all.",
+            "items" : {
+              "description" : "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all.",
+              "maxLength" : 120,
+              "minLength" : 0,
+              "type" : "string"
+            },
+            "maxItems" : 5,
+            "minItems" : 0,
+            "type" : "array"
+          },
           "category_id" : {
             "format" : "uuid",
             "type" : "string"
@@ -34005,6 +34395,71 @@
         },
         "summary" : "A 5 minute signed download URL (FR-DOC-03)",
         "tags" : [ "documents" ]
+      }
+    },
+    "/api/v1/exports" : {
+      "post" : {
+        "operationId" : "createExport",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Export"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open returns that one (always 202: the file is made by the report runner, at once for a small export)",
+        "tags" : [ "reports" ]
+      }
+    },
+    "/api/v1/exports/{run_id}" : {
+      "get" : {
+        "operationId" : "getExport",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "run_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Export"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One export of the caller: its status, its file and the name the file is saved under",
+        "tags" : [ "reports" ]
       }
     },
     "/api/v1/feedback" : {
@@ -52923,6 +53378,77 @@
         "tags" : [ "retail-purchasing" ]
       }
     },
+    "/api/v1/retail/repayments" : {
+      "get" : {
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "listRetailRepayments",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "party_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailRepaymentPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
     "/api/v1/retail/reports/ask" : {
       "post" : {
         "operationId" : "askRetailFigures",
@@ -53573,6 +54099,62 @@
           }
         },
         "summary" : "Shop Home summary: today's sales and takings by way of paying, credit owed, top items, each shop, low stock and open orders (issue #485)",
+        "tags" : [ "retail-reports" ]
+      }
+    },
+    "/api/v1/retail/reports/item-by-shop" : {
+      "get" : {
+        "description" : "The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied. Money other than sales, and the quantities bought in and used or spoilt, need retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise those fields are left out. Profit follows ADR-194: gross, after damage, and net on the totals. At most 366 days; top is 1 to 500 items, 50 by default",
+        "operationId" : "getRetailItemByShop",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "top",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailItemByShop"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Per item and shop: sold, sales, purchases, used or spoilt, profit net of damage and stock value (issue #1275)",
         "tags" : [ "retail-reports" ]
       }
     },

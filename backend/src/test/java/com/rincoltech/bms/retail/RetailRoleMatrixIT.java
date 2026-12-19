@@ -263,6 +263,7 @@ class RetailRoleMatrixIT extends IntegrationTest {
                         get("/reports/margins", Expect.FORBIDDEN),
                         get("/reports/business-evaluation", Expect.FORBIDDEN),
                         get("/reports/sales-analysis", Expect.FORBIDDEN),
+                        get("/reports/item-by-shop", Expect.FORBIDDEN),
                         get("/reports/dashboard", Expect.FORBIDDEN),
                         get("/controls/summary", Expect.FORBIDDEN)));
     }

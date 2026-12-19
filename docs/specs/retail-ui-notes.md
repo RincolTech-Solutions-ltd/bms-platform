@@ -2856,13 +2856,24 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **The round +.** A circle at the bottom right, above the bottom tabs, opens the form's own page: Add expense
   (`/staff/retail/expenses/new`), Add savings, Add banking, Add withdrawal (`.../new`). Its screen reader name is the page's.
   The page keeps room under its last row so the + never covers it.
-- **Advances (review of #1143).** The list alone: the period, then Show (All advances, Still owing, Who owes) as its one small
-  control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
+- **Advances (review of #1143).** The list alone: the period, then Show (All, Owing, Who owes and, since #1277, Repaid: one line on a 412px phone,
+  said in full to a screen reader) as its one small control, then the advances, the line about older advances that still owe kept. No Cash summary link above the period. The +
   opens New advance (`/staff/retail/advances/new`); Repay is on an advance's own page and opens Repay an advance
   (`/staff/retail/advances/repay?advance=<id>`, which starts fresh when the tab kept a draft for another advance); a person who
   may take repayments but has no cash book access, or pays out no advances, has "Repay an advance" as one link row under the
   list, and Cash summary is a link row under the list too. Old `?tab=new`, `?tab=repay` and `?tab=outstanding` links go to New
   advance, Repay and Who owes. Each page is guarded exactly as its old tab was.
+- **AppSheet parity gaps 6, 8 and 9 (issue #1277).** Show on Advances adds Repayments: every repayment of the period
+  (`GET /retail/repayments`, dated by the day it was paid) grouped by the person who repaid, then year and month
+  (`REPAYMENT_ORDER`), with the total repaid at every level and the voided ones counted apart; each row says the day, amount,
+  how it was paid, the person and the advance number, and Open the advance opens that advance (its Void stays there). The
+  owner's Banking, Withdrawals and Savings lists offer a Person level in Group by, right after the shop (`CASH_PERSON_LEVELS`,
+  `cashLevelsFor`): the records grouped by who entered them (`by`, `by_name`), "Not recorded" when the server sent no one; the
+  usual order is unchanged and nobody else is offered it, and a remembered order with the person reads as the usual order for
+  anyone not the owner. On an opened sale each line says "Left after this sale: N", the shop's stock of the item just after
+  that line (`left_after_qty`, the movement's balance after, sent only on the read of one sale to a reader of that shop's
+  stock), in base units; nothing shows when the server sent no figure. Tests: `cash-person.test.ts`,
+  `sale-left-after.dom.test.tsx`, `RetailRepaymentsListIT`, `RetailSaleLeftAfterIT`.
 - **The form pages.** The form exactly as before, then the done screen whose main button is Done (back to the list), Record
   another ... the secondary one; the Saved on this phone screen of an entry kept offline has Done too. Fix of an entry kept
   before the move, still naming the old list address, opens the form's page. Feature search finds each page ("add expense",

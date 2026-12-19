@@ -635,7 +635,15 @@ Notes:
   answer (a restock's total and lines, a sale, a receipt) is never read into their response. The damage and
   use share of Stock health (issue #822, ADR-127) is its own route, `GET /retail/reports/stock-health/damage-share`, guarded
   by `retail.profit.read`: anyone else gets 403 and no figures, and it answers only the branches where the caller holds it
-  (a branch outside them, or of another business, is 404). The item page
+  (a branch outside them, or of another business, is 404). The item by shop matrix (issue #1275, ADR-197,
+  `GET /retail/reports/item-by-shop`) adds up every seller's sales, so it declares `retail.sale.read` and is refused (403, no
+  figures) without `retail.sale.all_sellers` in every branch it covers, as the sales analysis (ADR-055); its purchases, used or
+  spoilt cost, gross profit, profit after damage, bad debts, expenses, net profit and stock values, and the quantities bought in
+  and used or spoilt (restock and damage figures, as the damage share), come only with `retail.profit.read` in every branch
+  covered, its stock quantities only with `retail.stock.read` there, and the stock values need both; each statement reads the
+  bound tenant's rows by name as well as by row-level security. My stock's Show value (the worth of each shop's stock at the
+  selling price) is offered and drawn only for a reader of costs, since a seller receives prices to sell but the stock's worth
+  is the owner's figure (ADR-055). The item page
   (issue #813, ADR-121: `GET /retail/stock/items/{product_id}` and its `/movements`) declares `retail.stock.read` and shows
   every quantity and running balance to whoever holds it, in the branches it covers; a shop's average buying price, a
   movement's cost and a sale's `profit_minor` follow the same per-branch `retail.profit.read` rule, and a `branch_id` outside

@@ -452,7 +452,8 @@ class SalesRepository {
                                                     ? null
                                                     : Quantities.format(rs.getBigDecimal("price_break_min_qty")),
                                             rs.getLong("resolved_unit_price_minor"),
-                                            rs.getString("price_override_reason"))));
+                                            rs.getString("price_override_reason")),
+                            null));
         });
         Map<UUID, List<Clash>> clashes = new HashMap<>();
         List<UUID> offline = sales.stream()

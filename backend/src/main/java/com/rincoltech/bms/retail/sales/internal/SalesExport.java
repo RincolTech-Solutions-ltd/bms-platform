@@ -1,0 +1,446 @@
+package com.rincoltech.bms.retail.sales.internal;
+
+import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
+import com.rincoltech.bms.core.reporting.ReportFailure;
+import com.rincoltech.bms.core.reporting.ReportOutput;
+import com.rincoltech.bms.core.reporting.ReportOutput.Column;
+import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.core.reporting.ReportParams;
+import com.rincoltech.bms.core.reporting.ScreenExport;
+import com.rincoltech.bms.core.reporting.ScreenExports;
+import com.rincoltech.bms.core.reporting.ShopColumns;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.kernel.Search;
+import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Group;
+import com.rincoltech.bms.retail.sales.internal.SalesSummaryRepository.Spec;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+/**
+ * Export on All sales (issue #1243, ADR-196): the level on screen and its filters, as Excel or PDF. Three tables, all under
+ * the very filters of {@code GET /retail/sales/summary} and the sales list (ADR-055: a caller who may not see every seller's
+ * sales exports their own; profit only with {@code retail.profit.read} in every shop covered):
+ *
+ * <ol>
+ *   <li>the rows of the level on screen (the months of a year, the shops, the items) with their sales, amount sold and profit;
+ *   <li>with more than one shop, the same rows with each shop's amount sold in its own column and a Total column last;
+ *   <li>every sale under what is on screen, one row each, numbers as numbers and dates as dates.
+ * </ol>
+ */
+@Component
+class SalesExport implements ScreenExport {
+
+    static final String KEY = "retail.export.sales";
+    static final String PERMISSION = "retail.sale.read";
+
+    /** Rows of a level read for the file: far above a screen's page, and still a bound. */
+    static final int GROUPS = 5_000;
+
+    /** Sales read per statement for the third table. */
+    static final int PAGE = 500;
+
+    private final SalesSummaryRepository summaries;
+    private final SalesRepository sales;
+    private final BusinessClock clock;
+    private final CurrentTenant tenant;
+
+    SalesExport(SalesSummaryRepository summaries, SalesRepository sales, BusinessClock clock, CurrentTenant tenant) {
+        this.summaries = summaries;
+        this.sales = sales;
+        this.clock = clock;
+        this.tenant = tenant;
+    }
+
+    @Override
+    public String key() {
+        return KEY;
+    }
+
+    @Override
+    public String fileReport() {
+        return "Sales";
+    }
+
+    @Override
+    public String screenPath() {
+        return "/staff/retail/sales";
+    }
+
+    @Override
+    public String module() {
+        return "retail";
+    }
+
+    @Override
+    public String permission() {
+        return PERMISSION;
+    }
+
+    @Override
+    public List<Param> params() {
+        return ScreenExports.common(
+                SalesSummaryRepository.LEVELS,
+                true,
+                List.of(
+                        new Param("buyer", "text", false, "The buyer, phone or sale number searched for."),
+                        new Param(
+                                "payment_method",
+                                "enum",
+                                false,
+                                "How the sales were paid.",
+                                List.of("cash", "mobile_money", "bank", "credit")),
+                        new Param("product_id", "text", false, "The item filtered on."),
+                        new Param("seller_id", "text", false, "The salesperson opened above."),
+                        new Param("category_id", "text", false, "The category opened above."),
+                        new Param("item_id", "text", false, "The item opened above.")));
+    }
+
+    @Override
+    public Prepared prepare(Map<String, Object> params) {
+        Principal principal = CurrentPrincipal.require();
+        String level = ScreenExports.level(params, SalesSummaryRepository.LEVELS);
+        List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
+        List<UUID> filter = principal.branchFilter(PERMISSION, asked.isEmpty() ? null : asked);
+        boolean profit = SalesSummaryService.profitVisible(principal, filter);
+        UUID sellerAsked = uuid(params, "seller_id");
+        UUID own = SalesSummaryService.ownSellerOnly(principal, filter, sellerAsked);
+        if ("seller".equals(level) && (!profit || own != null)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "The salesperson level is for people who may read profit in every branch shown.");
+        }
+        LocalDate from = ReportParams.date(params, ScreenExports.FROM, null);
+        LocalDate to = ReportParams.date(params, ScreenExports.TO, null);
+        if (from != null && to != null && from.isAfter(to)) {
+            throw ReportParams.invalid(ScreenExports.FROM, "from is after to.");
+        }
+        LocalDate today = clock.today(tenant.profile().timezone());
+
+        Map<String, Object> normal = new LinkedHashMap<>();
+        if (level != null) {
+            normal.put(ScreenExports.LEVEL, level);
+        }
+        if (!asked.isEmpty()) {
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+        }
+        putIf(normal, ScreenExports.FROM, from);
+        putIf(normal, ScreenExports.TO, to);
+        String buyer = text(params, "buyer");
+        putIf(normal, "buyer", buyer);
+        putIf(
+                normal,
+                "payment_method",
+                ReportParams.choice(params, "payment_method", List.of("cash", "mobile_money", "bank", "credit"), null));
+        putIf(normal, "product_id", uuid(params, "product_id"));
+        putIf(normal, "seller_id", sellerAsked);
+        putIf(normal, "category_id", uuid(params, "category_id"));
+        putIf(normal, "item_id", uuid(params, "item_id"));
+        List<String> names = filter == null ? List.of() : summaries.branchNames(filter);
+        ScreenExports.stamp(
+                normal,
+                ScreenExports.shopWords(names, asked.isEmpty()),
+                ScreenExports.periodWords(from, to, today),
+                today);
+
+        Map<String, Object> scope = new LinkedHashMap<>();
+        scope.put(
+                "branches",
+                filter == null ? null : filter.stream().map(UUID::toString).toList());
+        scope.put("profit", profit);
+        scope.put("own_seller", own == null ? null : own.toString());
+        return new Prepared(normal, scope, today);
+    }
+
+    @Override
+    public String describeScope(Prepared run) {
+        Object shop = run.params().get(ScreenExports.SHOP);
+        boolean own = run.scope().get("own_seller") != null;
+        return (shop == null ? "All shops" : String.valueOf(shop)) + (own ? ", your own sales only" : "");
+    }
+
+    /**
+     * A file made for more shops, with profit, or with other sellers' sales, than the downloader may now see is theirs no
+     * longer.
+     */
+    @Override
+    public boolean stillAllowed(Prepared run) {
+        Principal principal = CurrentPrincipal.require();
+        List<UUID> branches = branches(run);
+        List<UUID> now = principal.branchFilter(PERMISSION, branches);
+        if (branches == null ? now != null : !now.containsAll(branches)) {
+            return false;
+        }
+        // A file of every seller's sales (or another's, opened above) is refused once
+        // the downloader sees their own sales only (ADR-055; review of #1280).
+        if (run.scope().get("own_seller") == null
+                && SalesSummaryService.ownSellerOnly(principal, branches, null) != null) {
+            return false;
+        }
+        boolean profit = Boolean.TRUE.equals(run.scope().get("profit"));
+        return !profit || SalesSummaryService.profitVisible(principal, branches);
+    }
+
+    @Override
+    public void query(Prepared run, ReportOutput out) {
+        Map<String, Object> p = run.params();
+        String level = (String) p.get(ScreenExports.LEVEL);
+        boolean profit = Boolean.TRUE.equals(run.scope().get("profit"));
+        List<UUID> branches = branches(run);
+        if (branches != null && branches.isEmpty()) {
+            out.note("You may see no shop's sales.");
+            return;
+        }
+        // The shops with sales under these filters: the columns of the second table and the shop of each sale.
+        List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
+        Map<UUID, String> shopNames = new LinkedHashMap<>();
+        shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
+
+        if (level != null) {
+            String word = ScreenExports.levelWord(level);
+            List<Group> groups =
+                    level.equals("branch") ? shopGroups : whole(summaries.groups(spec(run, level, branches, profit)));
+            List<Column> columns = new ArrayList<>(List.of(
+                    new Column("group", word, Kind.TEXT),
+                    new Column("sales_count", "Sales", Kind.COUNT),
+                    new Column("total_minor", "Amount sold", Kind.MONEY)));
+            if (profit) {
+                columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
+            }
+            columns.add(new Column("voided_count", "Voided", Kind.COUNT));
+            ReportOutput.Table table =
+                    out.table("groups", "Sales by " + word.toLowerCase(java.util.Locale.ENGLISH), columns);
+            long count = 0;
+            long total = 0;
+            long profitSum = 0;
+            long voided = 0;
+            for (Group g : groups) {
+                List<Object> cells = new ArrayList<>(List.of(title(level, g), g.salesCount(), g.totalMinor()));
+                if (profit) {
+                    cells.add(g.profitMinor());
+                    profitSum += g.profitMinor() == null ? 0 : g.profitMinor();
+                }
+                cells.add(g.voidedCount());
+                table.row(cells.toArray());
+                count += g.salesCount();
+                total += g.totalMinor();
+                voided += g.voidedCount();
+            }
+            List<Object> totals = new ArrayList<>(List.of("Total", count, total));
+            if (profit) {
+                totals.add(profitSum);
+            }
+            totals.add(voided);
+            table.total(totals.toArray());
+
+            // ADR-196 decision 4: more than one shop, each its own column, the Total last.
+            if (shopNames.size() > 1 && !level.equals("branch")) {
+                List<ShopColumns.Shop> shops = shopNames.entrySet().stream()
+                        .map(e -> new ShopColumns.Shop(e.getKey(), e.getValue()))
+                        .toList();
+                ShopColumns byShop = new ShopColumns(
+                        shops, List.of(new Column("group", word, Kind.TEXT)), "Amount sold", Kind.MONEY, GROUPS);
+                for (Group g : groups) {
+                    byShop.add(
+                            g.key(), List.of(title(level, g)), shops.getFirst().id(), null);
+                }
+                for (ShopColumns.Shop shop : shops) {
+                    out.checkpoint();
+                    for (Group g : whole(summaries.groups(spec(run, level, List.of(shop.id()), profit)))) {
+                        byShop.add(g.key(), List.of(title(level, g)), shop.id(), g.totalMinor());
+                    }
+                }
+                byShop.write(out, "by_shop", "Amount sold by shop", "Total");
+            }
+        }
+        writeSales(run, out, branches, profit, shopNames);
+    }
+
+    /** Every sale under the screen's filters, oldest first, a page at a time. */
+    private void writeSales(
+            Prepared run, ReportOutput out, List<UUID> branches, boolean profit, Map<UUID, String> shops) {
+        Map<String, Object> p = run.params();
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("sale_date", "Date", Kind.DATE),
+                new Column("sale_no", "Sale number", Kind.TEXT),
+                new Column("shop", "Shop", Kind.TEXT),
+                new Column("payment_method", "Paid by", Kind.TEXT),
+                new Column("buyer", "Buyer", Kind.TEXT),
+                new Column("status", "Status", Kind.TEXT),
+                new Column("total_minor", "Amount", Kind.MONEY),
+                new Column("paid_minor", "Paid", Kind.MONEY),
+                new Column("balance_minor", "Still owed", Kind.MONEY)));
+        if (profit) {
+            columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
+        }
+        ReportOutput.Table table = out.table("sales", "Sales", columns);
+        UUID item = uuidOf(p.get("item_id"));
+        UUID product = uuidOf(p.get("product_id"));
+        Instant after = null;
+        UUID afterId = null;
+        long total = 0;
+        long paid = 0;
+        long owed = 0;
+        long profitSum = 0;
+        while (true) {
+            out.checkpoint();
+            List<SalesApi.Sale> page = sales.page(
+                    branches,
+                    date(p.get(ScreenExports.FROM)),
+                    date(p.get(ScreenExports.TO)),
+                    null,
+                    (String) p.get("payment_method"),
+                    product != null ? product : item,
+                    Search.parse((String) p.get("buyer")),
+                    null,
+                    null,
+                    null,
+                    sellerOf(run),
+                    uuidOf(p.get("category_id")),
+                    false,
+                    after,
+                    afterId,
+                    PAGE);
+            for (SalesApi.Sale s : page) {
+                boolean done = "completed".equals(s.status());
+                List<Object> cells = new ArrayList<>(java.util.Arrays.asList(
+                        s.saleDate(),
+                        s.saleNo(),
+                        shops.getOrDefault(s.branchId(), ""),
+                        SalesSummaryRepository.METHOD_LABELS.getOrDefault(s.paymentMethod(), s.paymentMethod()),
+                        s.buyerName() == null ? "" : s.buyerName(),
+                        statusWord(s.status()),
+                        s.totalMinor(),
+                        s.paidMinor(),
+                        s.balanceMinor()));
+                if (profit) {
+                    cells.add(s.profitMinor());
+                }
+                table.row(cells.toArray());
+                if (done) {
+                    total += s.totalMinor();
+                    paid += s.paidMinor();
+                    owed += s.balanceMinor();
+                    profitSum += s.profitMinor() == null ? 0 : s.profitMinor();
+                }
+            }
+            if (page.size() < PAGE) {
+                break;
+            }
+            after = page.getLast().createdAt();
+            afterId = page.getLast().id();
+        }
+        List<Object> totals = new ArrayList<>(java.util.Arrays.asList(
+                (Object) null, "Total of completed sales", null, null, null, null, total, paid, owed));
+        if (profit) {
+            totals.add(profitSum);
+        }
+        table.total(totals.toArray());
+        out.note("Sales that are not completed (voided) are listed and left out of every total.");
+    }
+
+    private Spec spec(Prepared run, String level, List<UUID> branches, boolean profit) {
+        Map<String, Object> p = run.params();
+        return new Spec(
+                level,
+                profit,
+                branches,
+                date(p.get(ScreenExports.FROM)),
+                date(p.get(ScreenExports.TO)),
+                null,
+                (String) p.get("payment_method"),
+                uuidOf(p.get("product_id")),
+                Search.parse((String) p.get("buyer")),
+                null,
+                null,
+                sellerOf(run),
+                uuidOf(p.get("category_id")),
+                uuidOf(p.get("item_id")),
+                0,
+                GROUPS + 1);
+    }
+
+    /**
+     * The groups of a level, whole or not at all (review of #1280): a level with more rows than {@link #GROUPS} ends the run
+     * {@code report_too_large}, never a short table whose Total adds up only the rows kept.
+     */
+    static <T> List<T> whole(List<T> groups) {
+        if (groups.size() > GROUPS) {
+            throw new ReportFailure("report_too_large", "The level has more rows than an export holds.");
+        }
+        return groups;
+    }
+
+    /** The salesperson the figures are cut to: the caller's own sales (ADR-055), else the one opened above, else none. */
+    private static UUID sellerOf(Prepared run) {
+        UUID own = uuidOf(run.scope().get("own_seller"));
+        return own != null ? own : uuidOf(run.params().get("seller_id"));
+    }
+
+    private static String title(String level, Group g) {
+        if (SalesSummaryRepository.TIME_LEVELS.contains(level)) {
+            return ScreenExports.periodKey(level, g.key());
+        }
+        return g.label() != null ? g.label() : g.key();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<UUID> branches(Prepared run) {
+        Object b = run.scope().get("branches");
+        return b == null
+                ? null
+                : ((List<Object>) b)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+    }
+
+    private static String statusWord(String status) {
+        String s = status == null ? "" : status.replace('_', ' ');
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.ENGLISH) + s.substring(1);
+    }
+
+    private static void putIf(Map<String, Object> map, String key, Object value) {
+        if (value != null) {
+            map.put(key, value instanceof UUID || value instanceof LocalDate ? value.toString() : value);
+        }
+    }
+
+    private static String text(Map<String, Object> params, String name) {
+        Object v = params.get(name);
+        return v == null || String.valueOf(v).isBlank()
+                ? null
+                : String.valueOf(v).trim();
+    }
+
+    private static UUID uuid(Map<String, Object> params, String name) {
+        String v = text(params, name);
+        if (v == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(v);
+        } catch (IllegalArgumentException e) {
+            throw ReportParams.invalid(name, "Give an id.");
+        }
+    }
+
+    private static UUID uuidOf(Object v) {
+        return v == null ? null : UUID.fromString(String.valueOf(v));
+    }
+
+    private static LocalDate date(Object v) {
+        return v == null ? null : LocalDate.parse(String.valueOf(v));
+    }
+}

@@ -122,7 +122,8 @@ class ModularityTest {
         // ADR-022 decision 1 says the declared list is exactly these (core.operations joined with #177, core.approvals
         // with the
         // expense approval of #343, ADR-091, retail.catalogue with the receipt photo of #819, ADR-124, core.help with
-        // the cash book's "why" sentence of #1146, ADR-172).
+        // the cash book's "why" sentence of #1146, ADR-172, core.reporting with the Cash summary and Expenses
+        // exports of #1243, ADR-196).
         assertThat(com.rincoltech.bms.retail.cashbook.CashBookHistory.class
                         .getPackage()
                         .getAnnotation(org.springframework.modulith.ApplicationModule.class)
@@ -136,6 +137,7 @@ class ModularityTest {
                         "core.documents",
                         "core.help",
                         "core.operations",
+                        "core.reporting",
                         "retail.catalogue",
                         "retail.sales",
                         "retail.purchasing",
@@ -153,6 +155,7 @@ class ModularityTest {
                         "core.documents",
                         "core.help",
                         "core.operations",
+                        "core.reporting",
                         "retail.catalogue",
                         "retail.sales",
                         "retail.purchasing",

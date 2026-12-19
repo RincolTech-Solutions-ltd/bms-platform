@@ -25,6 +25,7 @@
             "core.documents",
             "core.help",
             "core.operations",
+            "core.reporting",
             "retail.catalogue",
             "retail.sales",
             "retail.purchasing",

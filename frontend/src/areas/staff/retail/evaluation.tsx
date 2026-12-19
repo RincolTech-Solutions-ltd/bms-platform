@@ -12,8 +12,9 @@ import { useStaff } from '../context';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
 import { ProfitDrill, isBasis, type Basis } from './profit-drill';
-import { profitInEveryShop } from './permissions';
+import { canUse, profitInEveryShop } from './permissions';
 import { ExplainProfit } from './explain-profit';
+import { ItemByShopReport } from './item-by-shop';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
@@ -25,6 +26,9 @@ import { ExplainProfit } from './explain-profit';
 // whole business. A business of one shop gets one card.
 // Issue #1255 (ADR-194): under the cards, the profit drill (profit-drill.tsx), by year, month, week and day, gross or net, with
 // its statement; each card's See it by year, month and day opens it on that card's shop (`?shop=`), the together card on all.
+// Issue #1275 (ADR-197): Each item in each shop, the item by shop matrix for the same dates, every shop the person may read; it
+// adds up every seller's sales, so it shows only for someone who may open Sales analysis, and stays away on a refusal (a person
+// whose every-seller read covers only some shops).
 
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n} per category` }));
 
@@ -241,6 +245,14 @@ export function EvaluationPage() {
             <ShopDetail key={b.branch_id} branchId={b.branch_id ?? ''} name={nameOf(b.branch_id)} from={range.from} to={range.to} top={top} atPrice={b.stock?.at_price_minor ?? 0} />
           ))}
         </section>
+      )}
+      {canUse(me, 'salesAnalysis') && !(summary.data && branches.length === 0) && (
+        <ItemByShopReport
+          from={range.from}
+          to={range.to}
+          quietOnForbidden
+          heading={<><h2>Each item in each shop</h2><p className="hint">Sold, sales, bought in, used or spoilt and profit for these dates; the stock as of today.</p></>}
+        />
       )}
       <p className="hint">{summary.data?.note ?? "An estimate from today's prices and the last 30 days of sales. It is not a forecast or a promise."}</p>
     </Gate>

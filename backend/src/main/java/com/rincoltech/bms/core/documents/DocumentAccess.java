@@ -52,4 +52,13 @@ public interface DocumentAccess {
     default boolean claimed(UUID subjectId, UUID documentId) {
         return true;
     }
+
+    /**
+     * Issue #1243 (ADR-196): the name the downloaded file is saved under, when the owning module names it for people (a screen's
+     * Export: {@code Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx}). Asked after {@link #canRead} allowed the download.
+     * Empty, the default, keeps the server-made name; the documents module still makes the name quote-safe.
+     */
+    default java.util.Optional<String> downloadName(UUID subjectId, UUID documentId) {
+        return java.util.Optional.empty();
+    }
 }
