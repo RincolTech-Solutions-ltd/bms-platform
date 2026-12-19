@@ -123,5 +123,9 @@ class LeakageRulesTest {
         assertThat(LeakageRules.margin(-0.17)).isEqualTo("17% below cost");
         assertThat(LeakageRules.margin(0)).isEqualTo("0%");
         assertThat(LeakageRules.margin(-0.004)).isEqualTo("0%");
+        // Exactly half a percent below cost rounds to 1, and must still say below cost.
+        assertThat(LeakageRules.margin(-0.005)).isEqualTo("1% below cost");
+        assertThat(LeakageRules.margin((1_000_000.0 - 1_005_000.0) / 1_000_000.0))
+                .isEqualTo("1% below cost");
     }
 }

@@ -639,7 +639,9 @@ final class LeakageRules {
      * positive one (the words of {@link ProfitExplainer}).
      */
     static String margin(double rate) {
-        return percent(rate) + (Math.round(rate * 100) < 0 ? " below cost" : "");
+        // The sign comes from the same rounded figure that is printed, so -0.5% reads "1% below cost", never "1%".
+        long p = Math.round(Math.abs(rate) * 100);
+        return p + "%" + (rate < 0 && p > 0 ? " below cost" : "");
     }
 
     /** "35%", rounded to a whole percent, never with a sign. */
