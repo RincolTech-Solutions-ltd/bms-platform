@@ -35,7 +35,12 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   '<tenant>'` or `stagingSkip: '<why not yet>'` for the nightly walkthrough test (below). `seed: 'wholesaler'` is the
   wholesaler of slice 2 (`retail-mock-wholesaler.ts`: cartons and pieces, Retail and Wholesale price lists, customer groups,
   credit customers, suppliers and orders under way), whose trade part the mock makes through its own API when it starts; its
-  scripts share `trade.mjs` (open a screen from the Retail tab, the pickers, a date field, the customer ageing `routes`). `d.see(target, 'what')` is a check:
+  scripts share `trade.mjs` (open a screen from the Retail tab, the pickers, a date field, the customer ageing `routes`).
+  `seed: 'lending-group'` is the savings and loans group of slice 3: its scripts set `routes: (context) => lendingRoutes(context,
+  { setup })` (`lending.mjs`), which answers every lending screen from a fresh copy of the book in `lending-book.mjs` (members,
+  loans with their schedules, collateral, savings, investments; `setup(book)` arranges a case first), and share `openFromMore`,
+  `loanRow` and `balance`. A lending screen the server does not answer yet gets its answers in its area's `lending-<area>.mjs`.
+  `d.see(target, 'what')` is a check:
   end every script with one on its outcome. `d.unique('Baby romper')` is the name in a video and on the mock, and the name with
   the run's mark on staging. `d.photo('romper', 'Blue')` is a made-up PNG for a file input (Choose a photo).
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
@@ -74,8 +79,9 @@ make help-videos VIDEOS=record-a-sale    # one or more, by article id
 # or: cd frontend && npm run help:videos -- buy-stock
 ```
 
-Each video takes about two minutes, so the whole set takes about an hour; the workflow's record job allows 90 minutes, raised
-from 45 when the 31st video ran past it, and needs raising again as the set grows. The recorder prints the length, size and encoding of each one and fails (exit 1) if a video
+Each video takes about two minutes, so the whole set takes over two hours; the workflow's record job allows 180 minutes, raised
+from 45 when the 31st video ran past it and from 90 when slice 3 brought the lending videos (about 70 in all), and needs raising
+again as the set grows (`videos.test.ts` checks two minutes a video plus ten). Record only the videos you changed, by id. The recorder prints the length, size and encoding of each one and fails (exit 1) if a video
 is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. Then:
 
 1. Watch every video you re-recorded, start to end, with sound: every tap lands on the right place, the caption bar shows the
@@ -161,6 +167,16 @@ items, cartons, price lists, groups, customers, suppliers and orders onto `trade
 `retail-mock-wholesaler.ts`), and reset or mark them so nights repeat (ADR-185 decision 5); (3) replace a script's `stagingSkip`
 with `staging: 'tradedemo'` and run it by hand (Actions, Walkthrough tests, target staging, its id) before the nightly run takes
 it. Never print the password; the workflow passes the secrets through the environment only.
+
+**lendingdemo is not added yet (slice 3, #1197).** The two `WALKTHROUGH_LENDINGDEMO_*` secrets are not set, and `lendingdemo`
+holds another made-up loan book than the `lending-group` seed the 34 lending scripts use, so they say so in `stagingSkip`
+(`LENDINGDEMO_SKIP` in `lending.mjs`). To turn them on: (1) make a staff login on `lendingdemo` with the owner's lending
+permissions (as `lendingGroupMe` in `retail-mock.ts`) and no two-step sign-in, and add the two secrets, plus a second login that
+approves what the first requests (disbursements, write-offs, renewals); (2) load the seed of `lending-book.mjs` (`LENDING_GROUP`:
+branches, members, products, loans) and the savings and investment seeds of `lending-savings.mjs` and `lending-investments.mjs`
+onto `lendingdemo` through the API, back-dating the disbursements and repayments by the same days so the arrears read as in the
+videos, and reset them nightly or mark new names (ADR-185 decision 5); (3) replace a script's `stagingSkip` with
+`staging: 'lendingdemo'` and run it by hand before the nightly run takes it.
 
 `demoshop` needs none: its login is shown on its own sign-in page (ADR-163), and the runner reads it from
 `/api/v1/branding`. The login must have no two-step sign-in. When the first-run tour shows, the runner ticks Do not show tours

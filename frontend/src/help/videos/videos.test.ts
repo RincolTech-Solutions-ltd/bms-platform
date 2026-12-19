@@ -10,6 +10,7 @@ import { inWords, totalInWords } from '../../api/retail-documents-mock';
 import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
 import { WHOLESALER } from '../../api/retail-mock-wholesaler';
+import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
 import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
@@ -439,5 +440,30 @@ describe('the wholesaler seed is fabricated (walkthrough suite slice 2)', () => 
     const soda = trade.priceLists.find((l) => l.name === 'Wholesale')?.prices.WS01?.carton ?? 0;
     expect((sunrise?.owes ?? []).reduce((s, o) => s + o.cartons * soda, 0)).toBe(240_000);
     expect(sunrise?.limit).toBe(300_000);
+  });
+});
+
+describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue #1197)', () => {
+  it('is a made-up savings and loans group: no real name, no "demo" on the screen, made-up phones', () => {
+    expect(LENDING_GROUP.fabricated).toBe(true);
+    expect(BUSINESS['lending-group']).toBe(LENDING_GROUP.business);
+    const shown = [LENDING_GROUP.business, LENDING_GROUP.owner, ...LENDING_GROUP.officers, ...LENDING_GROUP.branches, ...LENDING_GROUP.products, ...LENDING_GROUP.members.map((m) => m.full_name)];
+    for (const name of shown) expect(name).not.toMatch(UNSAID);
+    expect(JSON.stringify(LENDING_GROUP)).not.toMatch(REAL_NAMES);
+    for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567000000\d\d$/);
+    // Every file of the seed's lending server and every lending script is free of real names too.
+    for (const n of readdirSync(HERE).filter((f) => /^lending.*\.mjs$/.test(f) || (f.endsWith('.video.mjs') && modules[f.replace('.video.mjs', '')]?.seed === 'lending-group'))) {
+      expect(readFileSync(new URL(n, HERE), 'utf8'), n).not.toMatch(REAL_NAMES);
+    }
+  });
+
+  it('has a loan in every state, with the arrears the videos say counted from today', () => {
+    const book = createBook('2026-12-19');
+    expect(new Set(book.loans.map((l: { status: string }) => l.status))).toEqual(new Set(['active', 'approved', 'appraised', 'submitted', 'draft', 'closed', 'written_off']));
+    const late = (no: string) => balancesOf(book.loan(no), book.today);
+    expect(late('LN000201').arrears_minor).toBe(0);
+    expect(late('LN000202')).toMatchObject({ arrears_minor: 360_000, days_past_due: 18 });
+    expect(late('LN000203')).toMatchObject({ arrears_minor: 885_000, days_past_due: 70 });
+    expect(late('LN000150').total_outstanding_minor).toBe(0);
   });
 });
