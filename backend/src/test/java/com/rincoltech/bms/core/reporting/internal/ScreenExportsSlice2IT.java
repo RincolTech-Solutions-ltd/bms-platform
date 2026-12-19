@@ -684,17 +684,62 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                 workbook(b.t(), owner, full, made(b.t(), owner, full, "retail.export.sales_analysis", Map.of()));
         XlsxReader credit =
                 workbook(b.t(), owner, full, made(b.t(), owner, full, "retail.export.credit_control", Map.of()));
-        for (XlsxReader.Sheet s : List.of(
-                sheet(profit, "Net profit by shop"),
-                sheet(profit, "Gross profit by shop"),
-                sheet(analysis, "Item sales by shop"),
-                sheet(analysis, "Category sales by shop"),
-                sheet(credit, "What buyers owe by shop"))) {
-            assertThat(addsUp(s))
-                    .as(s.name())
+        // Each shops-as-columns sheet: the closed shop with figures has its column, the empty one has none, and its
+        // Total
+        // equals the main table's own total, read from the very sheet the screen's figures are in (a shop left out of
+        // the
+        // columns would make it short).
+        List<Object[]> pairs = List.of(
+                new Object[] {sheet(profit, "Net profit by shop"), named(profit, "Profit by year"), "Net profit (UGX)"},
+                new Object[] {
+                    sheet(profit, "Gross profit by shop"), named(profit, "Profit by year"), "Gross profit (UGX)"
+                },
+                new Object[] {sheet(analysis, "Item sales by shop"), named(analysis, "Sales by item"), "Sales (UGX)"},
+                new Object[] {
+                    sheet(analysis, "Category sales by shop"), named(analysis, "Sales by category"), "Sales (UGX)"
+                },
+                new Object[] {sheet(credit, "What buyers owe by shop"), named(credit, "What buyers owe"), "Owed (UGX)"
+                });
+        for (Object[] pair : pairs) {
+            XlsxReader.Sheet byShop = (XlsxReader.Sheet) pair[0];
+            XlsxReader.Sheet main = (XlsxReader.Sheet) pair[1];
+            assertThat(addsUp(byShop))
+                    .as(byShop.name())
                     .contains("Test Closed Shop (UGX)")
                     .doesNotContain("Test Empty Closed (UGX)");
+            java.math.BigDecimal columnsTotal = totalRow(byShop, "Total (UGX)");
+            java.math.BigDecimal mainTotal = totalRow(main, (String) pair[2]);
+            assertThat(mainTotal.signum()).as("%s has a figure", main.name()).isNotZero();
+            assertThat(columnsTotal.compareTo(mainTotal))
+                    .as("%s Total %s against %s's %s", byShop.name(), columnsTotal, main.name(), mainTotal)
+                    .isZero();
         }
+    }
+
+    /** The sheet named exactly {@code name}. */
+    static XlsxReader.Sheet named(XlsxReader book, String name) {
+        return book.sheets.stream()
+                .filter(s -> s.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no sheet " + name + " in "
+                        + book.sheets.stream().map(XlsxReader.Sheet::name).toList()));
+    }
+
+    /** The figure under {@code heading} in the sheet's Total row. */
+    static java.math.BigDecimal totalRow(XlsxReader.Sheet sheet, String heading) {
+        String col = headings(sheet, heading).entrySet().stream()
+                .filter(e -> heading.equals(e.getValue()))
+                .findFirst()
+                .orElseThrow()
+                .getKey();
+        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
+            Map<String, String> byColumn = new java.util.HashMap<>();
+            row.forEach((ref, c) -> byColumn.put(column(ref), c.value()));
+            if ("Total".equals(byColumn.get("A")) && byColumn.get(col) != null) {
+                return new java.math.BigDecimal(byColumn.get(col));
+            }
+        }
+        throw new AssertionError("no Total row in " + sheet.name());
     }
 
     @Test
@@ -755,5 +800,41 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
         assertThat(hidden == null || hidden.isBlank())
                 .as("the second shop's saved amount is blank: %s", hidden)
                 .isTrue();
+    }
+
+    @Test
+    void anOwnerWhoSeesEveryShopGetsNoBlankShopsNoteWhenOneShopSavedNothing() throws Exception {
+        Biz b = biz();
+        // Only the head office saved; the owner may see every shop's amounts, so nothing is hidden and nothing is said.
+        save(b, b.t().headOffice());
+        UUID owner = UUID.randomUUID();
+        String full = perms(CASH_READ, TILL, PROFIT);
+        assertThat(export(b, owner, full, "retail.export.savings", params("level", "month")))
+                .contains("Saved (UGX)")
+                .doesNotContain("The amounts cover only the shops");
+    }
+
+    @Test
+    void stillOwingIsOneFileWhateverTheDaysOnScreen() {
+        Biz b = biz();
+        UUID clerk = UUID.randomUUID();
+        String till = perms(CASH_READ, TILL);
+        // The runner is off in this context, so the first request is still open when the second is asked.
+        ResponseEntity<JsonNode> first = ask(
+                b.t(),
+                clerk,
+                till,
+                "retail.export.advances",
+                params("open_only", "true", "from", "2026-01-01", "to", "2026-01-31"));
+        ResponseEntity<JsonNode> second = ask(
+                b.t(),
+                clerk,
+                till,
+                "retail.export.advances",
+                params("open_only", "true", "from", "2026-02-01", "to", "2026-02-28"));
+        assertThat(first.getStatusCode().value()).as("%s", first.getBody()).isEqualTo(202);
+        assertThat(second.getStatusCode().value()).as("%s", second.getBody()).isEqualTo(202);
+        assertThat(second.getBody().get("id").asString())
+                .isEqualTo(first.getBody().get("id").asString());
     }
 }

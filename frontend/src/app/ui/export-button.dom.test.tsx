@@ -123,6 +123,29 @@ describe('the Export button', () => {
     replaceState.mockRestore();
   });
 
+  it('says another failure than a gone file in its own words, once, and forgets the notice when the page goes', async () => {
+    const DOWN = '00000000-0000-4000-8000-0000000000e8';
+    const loc = { ...window.location, assign: vi.fn(), pathname: '/staff/retail/evaluation', search: `?export=${DOWN}`, hash: '' };
+    Object.defineProperty(window, 'location', { value: loc, writable: true });
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
+    const failing = async () => ({ data: undefined, error: { detail: 'The server is busy.' }, response: new Response(null, { status: 503 }) }) as never;
+    client.GET.mockImplementationOnce(failing).mockImplementationOnce(failing);
+    const page = render(
+      <>
+        <ExportButton exportKey="retail.export.profit" what="the profit on screen" params={{}} />
+        <ExportButton exportKey="retail.export.item_by_shop" what="the items by shop on screen" params={{}} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByText('The server is busy.')).toHaveLength(1));
+    expect(screen.queryByText(/no longer here/)).toBeNull();
+    page.unmount();
+    // The page opened again from the same notice: its claim went with the old page, so it is said again.
+    client.GET.mockImplementationOnce(failing);
+    render(<ExportButton exportKey="retail.export.profit" what="the profit on screen" params={{}} />);
+    await waitFor(() => expect(screen.getAllByText('The server is busy.')).toHaveLength(1));
+    replaceState.mockRestore();
+  });
+
   it('says a file still being made after the wait is on its way, and a failure in words', () => {
     const queued = { ...run(), status: 'queued' };
     expect(stepOf(null, 0)).toBe('choose');
