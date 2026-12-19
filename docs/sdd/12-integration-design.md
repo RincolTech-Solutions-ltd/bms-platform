@@ -235,6 +235,22 @@ writes the text, one line per finding; `WatchWriter` keeps the answer only when 
 holds only that finding's numbers and codes and none of the blaming words, and drops the whole answer otherwise. A refusal that
 sent nothing stores nothing; a paid failure, a cap or a refused answer stores the week with no lines.
 
+Where money is leaking and Explain this (issue #1152, ADR-195, FR-AIA-14) are the next two callers of `AiGateway.complete`, from
+`retail.leakage`: purpose `leakage` (the top three findings, at most 12 calls a business a day) and purpose `profit_explain` (a
+period's profit sentences, at most 20), each counted with its reservation. Both send the same two messages: a fixed system
+message, first and never changed per call, so the provider's prefix cache serves it, then the numbered sentences our code wrote
+(shops and sellers as codes such as `Shop 1` and `Seller A`, totals, dates, item and category names as the business typed them; never the name
+of a person we hold, a seller or a customer, or a phone; a name typed into an item or category name is sent as typed). The model answers `{"lines": [{"finding" or "fact": n, "text": ""}]}`; a line is shown only when every
+number in it is in its own sentence (a code's digits do not count), every shop or seller code in it is exactly a code of its own
+sentence (a swapped code, or a near code such as `seller a` or `Shop1`, fails; the word "sellers" is not a code), its numbers
+keep their sentence's order, it carries the same directions as its sentence in the same order (a loss, up, down) with no
+`not`, `no` or `never` before one, and it holds no minus sign on a figure, no dash and
+no word of blame,
+else the fixed sentence shows. The codes are mapped back to the real names in one pass, so a real name is never read again. A
+checked answer is kept in the instance's memory per business by the SHA-256 of what was sent (at most 500; for the leakage
+lines, the coded lines only, mapped back on every request), so the same figures cost one call, and a request that misses while
+the same hash is being asked waits for that call; nothing is stored in the database.
+
 ## 12.5 Object storage (Cloudflare R2)
 
 ```

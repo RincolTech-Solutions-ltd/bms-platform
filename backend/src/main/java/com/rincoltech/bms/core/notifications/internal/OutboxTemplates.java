@@ -848,12 +848,25 @@ class OutboxTemplates {
             // The summary of a day whose closing time passed while the server was down, sent the next morning.
             Map.entry(
                     "retail.daily_summary_late",
-                    new Template("Yesterday's sales, {day}", "{shops}. Open the sales to see the totals.")));
+                    new Template("Yesterday's sales, {day}", "{shops}. Open the sales to see the totals.")),
+            // The owner's private weekly note of Where money is leaking (issue #1152, ADR-195): a count only, never a
+            // name or an amount on a lock screen; a tap opens Business evaluation, where the card shows the findings.
+            Map.entry(
+                    "retail.leakage_weekly",
+                    new Template(
+                            "Where money is leaking",
+                            "{count_words} to look at this week. Open Business evaluation to see the figures.")));
 
     // WhatsApp (issue #1144, ADR-170): the caption the relay sends with a row's picture. The text is built by the
     // vertical
     // from the figures the picture shows, so the two always agree.
-    private static final Map<String, Template> WHATSAPP = Map.of("retail.evening_report", new Template(null, "{text}"));
+    private static final Map<String, Template> WHATSAPP = Map.of(
+            "retail.evening_report",
+            new Template(null, "{text}"),
+            // Where money is leaking (issue #1152, ADR-195): the weekly note, text only, to the evening report's
+            // numbers.
+            "retail.leakage_weekly",
+            new Template(null, "{text}"));
 
     private static final Map<String, Template> TELEGRAM = Map.of(
             "onboarding.operator_alert",

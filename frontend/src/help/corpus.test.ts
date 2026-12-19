@@ -65,7 +65,9 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   // Loans to watch (issue #1154) ships as text first, like the evening report.
   'what-is-loans-to-watch',
   // How my lending is doing (issue #1256) comes with its how-to video first, on the lending-group seed.
-  'see-how-my-lending-is-doing'];
+  'see-how-my-lending-is-doing',
+  // Where money is leaking and Explain this (issue #1152, ADR-195) ship as text first.
+  'where-money-is-leaking'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

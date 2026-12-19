@@ -1670,6 +1670,17 @@ or none, is 404. Amounts are integer minor units in the business currency. Nothi
 | POST | `/retail/credit-collector/{customer_id}/promises` | `retail.credit.manage` | `{promised_on, amount_minor}`: today to 60 days ahead (422 field `promised_on`, `in_the_past` or `too_far`), more than zero and at most what is owed in scope (422 field `amount_minor`, `above_owed`; 422 `nothing_owed` when nothing is). Replaces the buyer's live promise (status `replaced`). 201 with the promise as listed; audited as `retail.customer.promise_recorded` |
 | POST | `/retail/credit-collector/{customer_id}/promises/{promise_id}/cancel` | `retail.credit.manage` | 204; 404 when the promise is not this buyer's; 409 `promise_closed` when already cancelled or replaced; audited as `retail.customer.promise_cancelled` |
 
+### 7.11.21c Where money is leaking and Explain this (`/retail/leakage`, ADR-195, issue #1152)
+
+Read only; no migration. Each route needs `retail.profit.read` in the shops asked for (`branch_id`, repeatable; none means
+every shop the caller may read profit for). Credit limits and item prices are read only for a caller over every shop.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/retail/leakage?branch_id=` | `retail.profit.read` | `recent_from`, `recent_to` (the last 28 days to today), `base_from`, `base_to` (the 56 days before), `currency`, `findings` (at most 20, largest `impact_minor` first: `kind`, `area`, `severity` high, medium or low, `impact_minor`, `sentence`, `link`, `branch_id` unless it is the whole business) and `write_up` (the top three in the rules' own words, `source` `rules`). Nothing is sent to a model |
+| GET | `/retail/leakage/write-up?branch_id=` | `retail.profit.read` | The top three: `source` `ai` with the assistant's checked lines (purpose `leakage`, at most 12 calls a day, kept by hash), else `rules` with `status` `off`, `daily_cap`, `refused` or `unavailable`; `lines` of `text`, `link`, `kind`. With no findings nothing is asked |
+| GET | `/retail/leakage/explain-profit?from=&to=&branch_id=` | `retail.profit.read` | Explain this: `from`, `to` (this month to today when left out), `previous_from`, `previous_to` (the same number of days just before), `source`, `status` as above, and 1 to 5 `lines` (`kind` profit, sales, expenses, credit or category). With the assistant on, purpose `profit_explain`, at most 20 calls a day, kept by hash. 422 `validation_failed` on `from` when it is after `to` or more than 366 days before it; a `to` after today (a phone ahead of the business clock) is read as today |
+
 ### 7.11.23 Retail trade capabilities (`/retail`, ADR-033, issue #190)
 
 Built (issue #1125, ADR-165, FR-RET-120): the same group and route carry `low_stock_level`, the business's low stock level (whole, 0 to 100,000, default 10; at 0 an item with no level of its own is low only when out of stock), read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `low_stock_level` out of range, and for a fraction or a quoted number, which are never coerced). The stock lists' and the dashboard's `low_stock_threshold` report it, and the item search's `low_stock_level` falls back to it (absent while it is 0 and the item has no level).
