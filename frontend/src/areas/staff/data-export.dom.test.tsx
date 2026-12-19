@@ -73,6 +73,7 @@ afterEach(() => {
 
 const READY = {
   id: 'run-1',
+  params: { period: 'this_month' },
   status: 'ready',
   document_id: DOC,
   expired: false,
@@ -99,7 +100,7 @@ describe('the Download all my data card (ADR-188)', () => {
     const [path, init] = client.POST.mock.calls[0] as unknown as [string, { params: { header: Record<string, string>; query?: unknown } }];
     expect(path).toBe('/api/v1/data-export/runs');
     expect(init.params.header['Idempotency-Key']).toMatch(/^data-export-/);
-    expect(init.params.query).toBeUndefined();
+    expect(init.params.query).toEqual({ period: 'this_month' });
     expect(window.localStorage.getItem('bms.dataExport.pending')).toBe('run-1');
   });
 
@@ -136,7 +137,7 @@ describe('the Download all my data card (ADR-188)', () => {
     const save = await screen.findByRole('button', { name: 'Save to my phone' });
     expect(save.className).toContain('btn-primary');
     expect(assign).not.toHaveBeenCalled();
-    expect(screen.getByTestId('data-export-last-file').textContent).toMatch(/^Last file: 5 Oct 2026,? 06:10, 2\.4 MB, kept until/);
+    expect(screen.getByTestId('data-export-last-file').textContent).toMatch(/^Last file: this month, 5 Oct 2026,? 06:10, 2\.4 MB, kept until/);
     fireEvent.click(save);
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
   });
@@ -162,8 +163,8 @@ describe('an up-to-date file is reused (ADR-188)', () => {
     expect(client.POST.mock.calls.map((c) => c[0])).not.toContain('/api/v1/data-export/runs');
     fireEvent.click(screen.getByRole('button', { name: 'Make a fresh one' }));
     await waitFor(() => expect(client.POST.mock.calls.map((c) => c[0])).toContain('/api/v1/data-export/runs'));
-    const call = client.POST.mock.calls.find((c) => c[0] === '/api/v1/data-export/runs') as unknown as [string, { params: { query?: { fresh?: boolean } } }];
-    expect(call[1].params.query).toEqual({ fresh: true });
+    const call = client.POST.mock.calls.find((c) => c[0] === '/api/v1/data-export/runs') as unknown as [string, { params: { query?: { fresh?: boolean; period?: string } } }];
+    expect(call[1].params.query).toEqual({ period: 'this_month', fresh: true });
   });
 
   it('changed: says the data changed since the file, and the primary button makes a new file', async () => {
@@ -185,6 +186,49 @@ describe('an up-to-date file is reused (ADR-188)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Get my data in Excel' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
     expect(window.localStorage.getItem('bms.dataExport.pending')).toBeNull();
+  });
+});
+
+describe('the period (ADR-202)', () => {
+  const choose = async (code: string) => fireEvent.change(await screen.findByLabelText('Period'), { target: { value: code } });
+
+  it('offers four periods, this month first, and asks for the chosen one', async () => {
+    show();
+    const select = (await screen.findByLabelText('Period')) as HTMLSelectElement;
+    expect(select.value).toBe('this_month');
+    expect([...select.options].map((o) => o.text)).toEqual(['This month', 'Last month', 'This year', 'All time']);
+    expect(screen.getByText('Stock and lists are always as they are today.')).toBeTruthy();
+    await choose('last_month');
+    fireEvent.click(screen.getByRole('button', { name: 'Get my data in Excel' }));
+    await waitFor(() => expect(client.POST).toHaveBeenCalled());
+    const [, init] = client.POST.mock.calls[0] as unknown as [string, { params: { query: unknown } }];
+    expect(init.params.query).toEqual({ period: 'last_month' });
+  });
+
+  it('an up-to-date file of another period is not offered as the answer, but can still be saved', async () => {
+    const assign = spyOnAssign();
+    status.latest = { ...READY };
+    status.last_file = { ...READY };
+    status.last_file_up_to_date = true;
+    show();
+    expect(await screen.findByRole('button', { name: 'Save to my phone' })).toBeTruthy();
+    await choose('this_year');
+    expect(screen.queryByRole('button', { name: 'Save to my phone' })).toBeNull();
+    expect(screen.queryByTestId('data-export-state')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Get my data in Excel' }).className).toContain('btn-primary');
+    fireEvent.click(screen.getByRole('button', { name: 'Save this file' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
+  });
+
+  it('a file from before the periods counts as all time', async () => {
+    status.latest = { ...READY, params: {} };
+    status.last_file = { ...READY, params: {} };
+    status.last_file_up_to_date = true;
+    show();
+    expect((await screen.findByTestId('data-export-last-file')).textContent).toMatch(/^Last file: all time, /);
+    expect(screen.getByRole('button', { name: 'Get my data in Excel' })).toBeTruthy();
+    await choose('all_time');
+    expect(screen.getByRole('button', { name: 'Save to my phone' })).toBeTruthy();
   });
 });
 

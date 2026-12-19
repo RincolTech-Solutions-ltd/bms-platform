@@ -127,7 +127,7 @@ class DataExportService implements DataExports {
      * the snapshot and its count were kept counts as changed: it may cost a rebuild, never a stale file.
      */
     boolean changedSince(RunStore.Run run) {
-        if (!run.asOf().equals(report.prepare(Map.of()).asOf())) {
+        if (!run.asOf().equals(report.prepare(DataExportPeriod.ALL_TIME).asOf())) {
             return true;
         }
         return jdbc.sql("SELECT coalesce((SELECT (" + DATA_AUDIT_ROWS + ") > x.snapshot_audit_rows FROM report_runs x"
@@ -168,31 +168,31 @@ class DataExportService implements DataExports {
 
     /**
      * Queues a workbook for the caller. An identical one of theirs still queued or running is returned instead (the second
-     * tap joins the build), and so is their last ready file while nothing in the business changed since it was asked for,
+     * tap joins the build), and so is their last ready file of the same period while nothing in the business changed since it was asked for,
      * unless {@code fresh} asks for a new one anyway (ADR-188): both answer 200 with the run, no new job.
      */
     @Transactional
-    Requested request(String idempotencyKey, boolean fresh) {
+    Requested request(String idempotencyKey, boolean fresh, DataExportPeriod period) {
         UUID requester = CurrentPrincipal.require().userId();
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return reuseOrQueue(requester, fresh);
+            return reuseOrQueue(requester, fresh, period);
         }
         AtomicBoolean created = new AtomicBoolean();
         Idempotency.Outcome<ReportsApi.RunView> outcome = idempotency.once(
                 idempotencyKey,
                 "POST",
                 "/api/v1/data-export/runs",
-                Map.of("fresh", fresh),
+                Map.of("fresh", fresh, "period", period.code),
                 ReportsApi.RunView.class,
                 () -> {
-                    Requested made = reuseOrQueue(requester, fresh);
+                    Requested made = reuseOrQueue(requester, fresh, period);
                     created.set(made.created());
                     return made.run();
                 });
         return new Requested(outcome.body(), created.get() && !outcome.replayed());
     }
 
-    private Requested reuseOrQueue(UUID requester, boolean fresh) {
+    private Requested reuseOrQueue(UUID requester, boolean fresh, DataExportPeriod period) {
         if (!fresh) {
             // A build of the caller's still queued or running (a Make a fresh one from another tab) is joined before an
             // older file is handed back (ADR-188 decision 7), under the per-requester lock RunService.insert takes
@@ -200,7 +200,7 @@ class DataExportService implements DataExports {
             store.lockRequester(requester);
             // The hash and the reuse both carry the cost scope (ADR-191): a file made without cost and profit is never
             // handed to someone who now sees them, nor the other way round.
-            ReportDefinition.Prepared prepared = report.prepare(Map.of());
+            ReportDefinition.Prepared prepared = report.prepare(period);
             Map<String, Object> costs = report.dedupeScope(prepared);
             java.util.Optional<RunStore.Run> open =
                     store.findOpenByHash(requester, RunService.hash(DataExportReport.KEY, "xlsx", prepared, costs));
@@ -208,17 +208,21 @@ class DataExportService implements DataExports {
                 return new Requested(runs.view(open.get()), false);
             }
             java.util.Optional<RunStore.Run> file = lastFile(requester);
-            if (file.isPresent() && sameCosts(file.get(), costs) && !changedSince(file.get())) {
+            if (file.isPresent()
+                    && DataExportPeriod.of(file.get().params()) == period
+                    && sameCosts(file.get(), costs)
+                    && !changedSince(file.get())) {
                 return new Requested(runs.view(file.get()), false);
             }
         }
-        return queue(requester);
+        return queue(requester, period);
     }
 
     @Override
     @Transactional
     public UUID requestFullCopy(UUID requester) {
-        return queue(requester).run().id();
+        // A copy taken before the business closes holds everything, whatever the card's usual period (ADR-202).
+        return queue(requester, DataExportPeriod.ALL_TIME).run().id();
     }
 
     /** Whether a file was made with the same cost and profit columns as a new request would carry (ADR-191). */
@@ -227,8 +231,8 @@ class DataExportService implements DataExports {
                 .equals(costs);
     }
 
-    private Requested queue(UUID requester) {
-        ReportDefinition.Prepared prepared = report.prepare(Map.of());
+    private Requested queue(UUID requester, DataExportPeriod period) {
+        ReportDefinition.Prepared prepared = report.prepare(period);
         return runs.insert(report, "xlsx", prepared, requester, true);
     }
 

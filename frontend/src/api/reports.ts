@@ -185,20 +185,37 @@ export interface DataExportWeeklyResult {
 
 export type GeneratedDataExportStatus = components['schemas']['DataExportStatus'];
 
+/** The days the dated sheets of the workbook hold (ADR-202); this month is the default, lists and stock are always today's. */
+export const EXPORT_PERIODS = [
+  { code: 'this_month', words: 'This month' },
+  { code: 'last_month', words: 'Last month' },
+  { code: 'this_year', words: 'This year' },
+  { code: 'all_time', words: 'All time' },
+] as const;
+
+export type ExportPeriod = (typeof EXPORT_PERIODS)[number]['code'];
+
+/** The period a workbook was made for; one from before the periods held everything (ADR-202). */
+export function exportPeriodOf(run: Pick<ReportRun, 'params'> | null | undefined): ExportPeriod {
+  return EXPORT_PERIODS.find((p) => p.code === run?.params?.period)?.code ?? 'all_time';
+}
+
+export const exportPeriodWords = (code: ExportPeriod): string => EXPORT_PERIODS.find((p) => p.code === code)?.words ?? '';
+
 export const dataExport = {
   async status(): Promise<DataExportStatus> {
     return unwrap(await api.GET('/api/v1/data-export'), 'Could not load the data export.') as DataExportStatus;
   },
 
   /**
-   * Asks for the workbook. The answer is the build already running, or the last file while nothing changed since it was asked
-   * for (status ready, saved at once), unless `fresh` asks for a new one anyway (ADR-188).
+   * Asks for the workbook of a period. The answer is the build already running, or the last file of that period while nothing
+   * changed since it was asked for (status ready, saved at once), unless `fresh` asks for a new one anyway (ADR-188, ADR-202).
    */
-  async request(fresh = false): Promise<ReportRun> {
+  async request(period: ExportPeriod, fresh = false): Promise<ReportRun> {
     const key = `data-export-${crypto.randomUUID()}`;
     return unwrap(
       await api.POST('/api/v1/data-export/runs', {
-        params: { header: { 'Idempotency-Key': key }, ...(fresh ? { query: { fresh: true } } : {}) },
+        params: { header: { 'Idempotency-Key': key }, query: { period, ...(fresh ? { fresh: true } : {}) } },
       }),
       'Could not start the export.',
     ) as ReportRun;

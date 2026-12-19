@@ -627,9 +627,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   profit only for `retail.profit.read` in every branch (`DataExportSheets` `costs`) and in the weekly copy only when the Owner
   ticks `weekly_costs`; `DataExportAuditIT` reconciles them. Readable and pivot-ready (issue #1247, ADR-192, FR-RPT-16 and
   FR-RPT-17, no migration): one sheet per table (`split-rows` 1,000,000, so the row cap rules), Year and Month after the date,
-  Restocks a row per branch, the Cash book In or out with a running balance, plain words, the `TIME` column kind, a filter on
+  Restocks a row per branch (a column per shop since ADR-202), the Cash book In or out with a running balance, plain words, the `TIME` column kind, a filter on
   every workbook table (`XlsxWriter`), `ReportOutput.compactTable` (empty columns left out where a section opts in with
-  `DataExportSection.dropEmptyColumns`) and the Read me sheet (`DataExportSection.readMe`); the integration tests
+  `DataExportSection.dropEmptyColumns`) and the Read me sheet (`DataExportSection.readMe`). Shops as
+  columns and a period (issue #1272, ADR-202, FR-RPT-18 and FR-RPT-19, no migration): `ShopBlocks` lays a figure out per shop
+  with a Total, `RetailShopSheets` writes Overview and Shops at a glance through `DataExportSection.writeSummary` from the
+  reports' own queries and the port `retail.reports.CashOnHand` (the cash book implements it); `DataExportPeriod` is the run's
+  `period` param (`this_month` by default, weekly the month to date, closing all time) and `DataExportSheets` drops the dated
+  rows outside it, while a list whose date is not its period uses `register`; the integration tests
   switch it off (`bms.data-export.weekly-enabled=false`) and call `DataExportWeekly.tick`. The card is in Business set-up.
 - **Built (client extras C1, issue #220, ADR-037):** migration `V51` (`ai_calls`, `ai_platform_usage`); `core.ai`, the
   language model gateway: nothing is sent unless `BMS_AI_PROVIDER=openai_compatible` with a base URL, key and model, the tenant
@@ -2635,6 +2640,8 @@ Accepted (this list is the ADR index):
 - ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
   cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
   may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later
+- ADR-202 The data export shows shops as columns, opens with two summary sheets and has a period (Accepted, #1272; amends
+  ADR-192 decision 3, ADR-074 and ADR-188)
 
 Pending (cite only as "pending ADR-NNN"):
 

@@ -92,7 +92,7 @@ class LendingDataExport implements DataExportSection {
     }
 
     private void members(DataExportSheets sheets) {
-        DatedRows rows = sheets.dated(
+        DatedRows rows = sheets.register(
                 "members",
                 "Members",
                 List.of(
@@ -147,7 +147,7 @@ class LendingDataExport implements DataExportSection {
     }
 
     private void loans(DataExportSheets sheets) {
-        DatedRows rows = sheets.dated(
+        DatedRows rows = sheets.register(
                 "loans",
                 "Loans",
                 List.of(
@@ -174,7 +174,8 @@ class LendingDataExport implements DataExportSection {
                         new Column("arrears", "Arrears", Kind.MONEY),
                         new Column("days_past_due", "Days past due", Kind.COUNT),
                         new Column("closed_on", "Closed on", Kind.DATE)),
-                count("SELECT count(*) FROM lending_loans"));
+                count("SELECT count(*) FROM lending_loans"),
+                Set.of());
         each("""
                 SELECT l.loan_no, m.member_no, m.full_name AS member, b.name AS branch, p.name AS product,
                        u.full_name AS officer, l.status, l.created_at, l.disbursed_on, l.maturity_date,

@@ -813,14 +813,27 @@ Each report has a fabricated dataset (a handful of loans, repayments and journal
 hand-computed expected output committed next to its test (chapter 15 section 15.7). The
 PAR worked example above is one of them.
 
-## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191, ADR-192)
+## 14.11 Download my data (`core.data_export`, ADR-074, ADR-191, ADR-192, ADR-202)
 
 The business's own copy of its data: one workbook, a sheet per table, every branch, made as a report run (FR-RPT-09 to
-FR-RPT-11, FR-RPT-14 to FR-RPT-17). The first sheet after Parameters is Read me (how the file is laid out, then a line per
-sheet: what it holds and its key columns). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
+FR-RPT-11, FR-RPT-14 to FR-RPT-19). The first sheet after Parameters is Read me (how the file is laid out, the period, then
+a line per sheet: what it holds and its key columns). The core writes Branches and Staff (names, roles, branches, Owner, status; no contact or
 sign-in detail); each vertical adds its sheets through `DataExportSection`. Staff holds the business's own staff accounts
 only: the query names the tenant as well as relying on row-level security, and member accounts are left out
 (`DataExportAuditIT` proves it beside another business's staff).
+
+**Period** (ADR-202): this month (the default), last month, this year or all time. Dated sheets hold the rows of those days;
+stock sheets and lists always show today. The weekly copy is the month to date, from the first of last month while the
+Monday of the week before fell in it, so no day falls between two copies; the copy made on closing is all time.
+
+**Summary sheets**, right after Read me, for a business with retail: Overview (a row per item, a column per shop in each
+block) and Shops at a glance (a row per shop). Their figures are the reports' own: sales, cost and gross profit net of
+returns and net profit as the profit drill has them (ADR-194), stock values as Business Evaluation has them (ADR-198), cash
+in hand as the cash summary closes the day (port `retail.reports.CashOnHand`). Overview counts as Item by shop does
+(ADR-197): quantities in the item's own unit; Bought is the purchase movements (restocks and goods receipts) less those a
+void dated by the period's last day reversed; Used or damaged leaves out undone reports; and beside Gross profit it has Used
+or damaged at cost and Profit after damage. Restocks and Goods receipts are in the same unit (packs beside it), and a voided
+restock or undone usage row reads 0 in its shop and Total columns, so the detail sheets add up to Overview.
 
 **Retail sheets**, in this order: Products, Suppliers, Customers, Credit buyers, Stock balances, Sales, Sale lines, Sale
 payments, Account payments, Returns, Restocks, Goods receipts, Supplier bills, Supplier payments, Supplier credits, Own use
@@ -838,7 +851,8 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 - One sheet per table, cut by year only past the run's row cap; a dated table has Year and Month after its date.
 - Every table sheet has a frozen heading and a filter over its heading and rows (never a total row).
 - A retail or core column empty on every row of a table with rows is left out; an empty sheet keeps every heading.
-- Restocks: a row per branch of each line, with the branch's quantity and its share of the line amount.
+- Shops are columns on Stock balances, Restocks (a row per line), Own use and damaged and Transfers: a column per shop and a
+  Total for each figure. A record of one shop (a sale, a payment, a cash entry, a movement) keeps its Branch column.
 - Cash book: In or out, Signed amount and Running balance per branch (voided rows count nothing). Sales are not in it, so
   the balance is the movement of these entries, not the cash at hand.
 - Sale lines carry the sale's time, branch, payment and seller and the item's category, so a pivot needs no lookups.
@@ -847,10 +861,10 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 
 | Check | Holds |
 |---|---|
-| Stock | For every branch and item, the sum of Stock movements quantities equals the Stock balances quantity (opening and imported opening balances are movements) |
+| Stock | For every branch and item, the sum of Stock movements quantities equals the Stock balances quantity (opening and imported opening balances are movements); in an all time copy |
 | Sales | Each sale's Total equals the sum of its Sale lines' Line total |
 | Profit | Sales Profit = Total - Cost; Sale lines Line profit = Line total - Line cost |
-| Restocks | The rows of a restock line add up to its line total |
+| Restocks | The shop columns of a restock line add up to its Total: the line quantity in the item's own unit and the line amount, both 0 for a restock voided by the copy's last day; an imported line that names no shop has only its Total |
 | Stock value | Value at cost = Quantity x Average cost of the branch (as the stock reports value it) |
 
 **Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in

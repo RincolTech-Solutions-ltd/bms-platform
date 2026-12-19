@@ -27778,6 +27778,8 @@ export interface operations {
         parameters: {
             query?: {
                 fresh?: boolean;
+                /** @description The days the dated sheets hold: this_month, last_month, this_year or all_time; lists and stock are always as they are today (ADR-202) */
+                period?: string;
             };
             header?: {
                 "Idempotency-Key"?: string;

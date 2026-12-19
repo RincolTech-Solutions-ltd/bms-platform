@@ -14,7 +14,7 @@ export default {
   async routes(context) {
     let asked = 0;
     const run = (status) => ({
-      id: RUN, report_key: 'core.data_export', title: 'Download my data', format: 'xlsx', status, params: {}, as_of: new Date().toISOString().slice(0, 10),
+      id: RUN, report_key: 'core.data_export', title: 'Download my data', format: 'xlsx', status, params: { period: 'this_month' }, as_of: new Date().toISOString().slice(0, 10),
       snapshot_at: null, requested_at: new Date(asked).toISOString(), started_at: new Date(asked).toISOString(),
       finished_at: status === 'ready' ? new Date(asked + 6000).toISOString() : null, row_count: status === 'ready' ? 240 : null,
       size_bytes: status === 'ready' ? 48_640 : null, document_id: status === 'ready' ? DOC : null,
@@ -50,6 +50,15 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
         await d.tap(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: /Download all my data/ }).first());
         await d.see(d.page.getByRole('heading', { name: 'Your data' }), 'the Your data section is open');
+      },
+    },
+    {
+      caption: 'Choose the period',
+      say: 'Choose the period: this month, last month, this year, or all time. Stock is always as it is today.',
+      async run(d) {
+        await d.see(d.page.getByLabel('Period'), 'the card offers the period');
+        await d.scrollTo(d.page.getByLabel('Period'));
+        await d.pause(1200);
       },
     },
     {
