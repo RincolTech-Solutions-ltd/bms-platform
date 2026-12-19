@@ -70,9 +70,18 @@ const ADMIN_PERMISSIONS = [
  * figures (src/help/videos/lending.mjs), since this mock holds no loans. Names are invented.
  */
 function lendingGroupMe(): Me & { modules: string[] } {
+  // Slice 3 of the walkthrough suite (#1197): the owner does every lending job in the videos, so holds every lending permission.
   const permissions = [
     'lending.loans.read', 'lending.members.read', 'lending.reports.portfolio', 'lending.reports.collections', 'lending.insights.read',
     'lending.insights.all_officers', 'core.approvals.read', 'core.settings.read',
+    'lending.members.create', 'lending.members.update', 'lending.members.verify_kyc', 'lending.reports.members', 'lending.reports.compliance',
+    'lending.loans.create', 'lending.loans.appraise', 'lending.loans.approve', 'lending.loans.cancel', 'lending.loans.renew_request',
+    'lending.loans.write_off_request', 'lending.loans.bring_in', 'lending.disbursements.request', 'lending.repayments.create',
+    'lending.repayments.reverse_request', 'lending.charges.waive_request', 'lending.charges.waive_fee_interest', 'lending.collateral.read',
+    'lending.collateral.manage', 'lending.collateral.release_request', 'lending.savings.read', 'lending.savings.open', 'lending.savings.deposit',
+    'lending.savings.withdraw', 'lending.savings.withdraw_approve', 'lending.savings_products.manage', 'lending.investments.read',
+    'lending.investments.open', 'lending.investments.fund', 'lending.investments.payout', 'lending.investment_products.manage',
+    'lending.par', 'lending.monthly_pack', 'core.payments.collect',
   ];
   const scope = { all_branches: true, branch_ids: [] };
   return {

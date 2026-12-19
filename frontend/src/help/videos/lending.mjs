@@ -1,11 +1,35 @@
-// What the lending video scripts share (walkthrough suite slice 3, ADR-185; issue #1256): the made-up savings and loans group of
-// the `lending-group` seed, Hillside Savings Group, with two branches, Hillside and Lakeside (the session is
-// src/api/retail-mock.ts, lendingGroupMe). The retail mock holds no loans, so the server's lending screens are answered here in
-// the browser with made-up figures that agree with each other: every period's money is the sum of its days, worked out from one
-// rule per day, so a year, its months, a month's weeks and a week's days always add up. Nothing here is a real business.
+// What the lending video scripts share (walkthrough suite slice 3, ADR-185; issues #1256 and #1197): the made-up savings and loans
+// group of the `lending-group` seed, Hillside Savings Group, with two branches, Hillside and Lakeside (the session is
+// src/api/retail-mock.ts, lendingGroupMe). The retail mock holds no loans, so the server's lending screens are answered here in the
+// browser: its members, loans, savings and investments by the in-memory lending server of lending-book.mjs (`lendingRoutes`), and
+// How my lending is doing with made-up figures that agree with each other: every period's money is the sum of its days, worked out
+// from one rule per day, so a year, its months, a month's weeks and a week's days always add up. Nothing here is a real business.
 
-/** The business date in Kampala, as the server keeps it. */
-export const kampalaToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Kampala' });
+import { kampalaToday, lendingServer } from './lending-book.mjs';
+import * as applications from './lending-applications.mjs';
+import * as investments from './lending-investments.mjs';
+import * as members from './lending-members.mjs';
+import * as savings from './lending-savings.mjs';
+import * as servicing from './lending-servicing.mjs';
+
+export { kampalaToday };
+
+/** The areas of the lending screens, each adding its answers to the lending server (lending-<area>.mjs). */
+const AREAS = [members, applications, servicing, savings, investments];
+
+/**
+ * Answers every lending screen of a script in the browser from a fresh copy of the seed's book: its `routes`. `setup(book)` changes
+ * the book before the first page loads (a loan due today, a member with no savings account yet). Returns the server, whose `book`
+ * a step may read.
+ */
+export async function lendingRoutes(context, { setup } = {}) {
+  const server = lendingServer();
+  for (const area of AREAS) area.answer(server);
+  if (setup) setup(server.book);
+  await server.install(context);
+  await performanceRoutes(context);
+  return server;
+}
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const day = (s) => new Date(`${s}T00:00:00Z`);
@@ -117,3 +141,16 @@ export async function performanceRoutes(context) {
  * book than this seed, so the figures the videos say would not show, and its walkthrough login is not added.
  */
 export const LENDINGDEMO_SKIP = 'lendingdemo holds another made-up loan book than the lending-group seed, and its walkthrough login is not added';
+
+/** Taps More at the bottom of the screen, then the lending screen named `label` on its list (Loans, Members, Savings, ...). */
+export async function openFromMore(d, label) {
+  await d.tap(d.page.locator('nav').getByRole('link', { name: 'More', exact: true }).last(), { scroll: false });
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await d.tap(d.page.locator('main').getByRole('link', { name: new RegExp(`^${escaped}\\b`) }).first());
+}
+
+/** The row of a loan on the Loans list, by its number. */
+export const loanRow = (page, loanNo) => page.locator('main a.ln-item').filter({ hasText: loanNo }).first();
+
+/** A fact of the loan's Balances card, by its label ("Arrears", "Days past due"): the value next to it. */
+export const balance = (page, label) => page.getByRole('region', { name: 'Balances' }).locator('dt', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd[1]');
