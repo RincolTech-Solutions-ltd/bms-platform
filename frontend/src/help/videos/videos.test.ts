@@ -11,7 +11,7 @@ import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
 import { WHOLESALER } from '../../api/retail-mock-wholesaler';
 import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
-import { comparedWith } from './lending.mjs';
+import { comparedWith, periodsOf } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
 import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
@@ -444,7 +444,7 @@ describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue
     const shown = [LENDING_GROUP.business, LENDING_GROUP.owner, ...LENDING_GROUP.officers, ...LENDING_GROUP.branches, ...LENDING_GROUP.products, ...LENDING_GROUP.members.map((m) => m.full_name)];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
     expect(JSON.stringify(LENDING_GROUP)).not.toMatch(REAL_NAMES);
-    // A range no network gives out (79x, the closed Africell range), so no real phone is ever shown.
+    // Made-up numbers in the 0799 range, which we do not expect any subscriber to hold, so no real person's phone is shown.
     for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567990000\d\d$/);
     // Every file of the seed's lending server and every lending script is free of real names too.
     for (const n of readdirSync(HERE).filter((f) => /^lending.*\.mjs$/.test(f) || (f.endsWith('.video.mjs') && modules[f.replace('.video.mjs', '')]?.seed === 'lending-group'))) {
@@ -473,5 +473,13 @@ describe('Explain this on the lending-group seed compares as the server does (re
     expect(comparedWith('2026-01-01', '2026-01-19')).toEqual(['2025-12-01', '2025-12-19']);
     expect(comparedWith('2026-03-10', '2026-03-20')).toEqual(['2026-02-27', '2026-03-09']);
     expect(comparedWith('2024-01-01', '2024-02-29')).toEqual(['2023-01-01', '2023-02-28']);
+  });
+});
+
+describe('the year bars of How my lending is doing start where the server starts them (review of #1294)', () => {
+  it('starts at the year of the first payout of the history, 2024, on 20 December 2026', () => {
+    const rows = periodsOf(createBook('2026-12-20'), 'year').rows;
+    expect(rows.map((r) => r.start)).toEqual(['2024-01-01', '2025-01-01', '2026-01-01']);
+    expect(rows.at(-1)?.end).toBe('2026-12-20');
   });
 });

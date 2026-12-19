@@ -49,6 +49,10 @@ export default {
         await d.tap(bar);
         const months = d.page.getByRole('list', { name: 'Each month' });
         await d.see(months, 'the months of the year are listed');
+        // A month of the chosen year by its name, as the list labels it: January of this year (of last year in January).
+        const today = kampalaToday();
+        const year = Number(today.slice(0, 4)) - (today.slice(5, 7) === '01' ? 1 : 0);
+        await d.see(months.getByText(`January ${year}`, { exact: true }).first(), `January ${year} is labelled with its name`);
         // The drill opens at the top of the page: bring the months back into view.
         await d.scrollTo(months);
       },

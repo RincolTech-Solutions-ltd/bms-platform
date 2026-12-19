@@ -194,11 +194,14 @@ export function answer(server) {
 
   // A waiver of interest or fees on one instalment: the owner holds the accountant's permission, and it is below the approval amount.
   on('POST', /^\/api\/v1\/lending\/loans\/([^/]+)\/schedule\/(\d+)\/waive$/, ({ m, body, book }) => {
+    // The component first, as the server checks it: principal is never waived (it is written off), and only a fee or interest is.
+    if (body?.component === 'principal') throw new Refusal(422, 'principal_not_waivable', 'Principal is never waived.');
+    if (!['fee', 'interest'].includes(body?.component)) {
+      return { status: 400, json: { code: 'validation_failed', detail: 'Choose fee or interest.', status: 400, fields: { component: 'Choose fee or interest.' } } };
+    }
     const loan = loanOf(book, m[1]);
     mustBeActive(loan);
     const it = loan.items.find((x) => x.no === Number(m[2]));
-    // Only a fee or interest is waived, as the server refuses anything else (principal is written off, never waived).
-    if (!['fee', 'interest'].includes(body.component)) throw new Refusal(422, 'principal_not_waivable', 'Principal is never waived.');
     const part = body.component === 'fee' ? 'fees' : 'interest';
     const left = Math.max(0, it[`${part}_due`] - it[`${part}_paid`] - (it[`${part}_waived`] ?? 0));
     if (body.amount_minor > left) throw new Refusal(422, 'waiver_exceeds_due', 'That is more than is still due.');
