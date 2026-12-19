@@ -46,21 +46,13 @@ function script(id: string): Script {
 // How my lending is doing (issue #1256) waits to be recorded on the lending-group seed.
 // The lending videos of slice 3 (issue #1197) wait to be recorded by CI and published, as the wholesale ones did (#1239).
 const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit-by-year-month-and-day', 'download-my-data', 'see-how-my-lending-is-doing',
-  'find-a-loan',
-<<<<<<< HEAD
-<<<<<<< HEAD
-<<<<<<< HEAD
-  'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member'];
-=======
-  'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee'];
->>>>>>> origin/wip/walkthrough-slice-3-servicing
-=======
-  // Member savings (slice 3).
-  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
->>>>>>> origin/wip/walkthrough-slice-3-savings
-=======
+  'find-a-loan', 'what-is-loans-to-watch',
+  // Members and collateral, applications, servicing, savings and investments.
+  'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member',
+  'loan-application', 'change-an-application', 'appraise-a-loan-application', 'decide-a-loan-application', 'disburse-a-loan',
+  'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee',
+  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products',
   'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
->>>>>>> origin/wip/walkthrough-slice-3-investments
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {

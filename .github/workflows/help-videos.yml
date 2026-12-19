@@ -44,15 +44,9 @@ jobs:
     # nor wait in the queue every Monday when the self-hosted machine is off or has no ffmpeg (issue #1105).
     runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
     # Every video is recorded one after another, about a minute and a half each: 31 videos ran past the old 45 minutes on #1267, so
-<<<<<<< HEAD
-    # the limit leaves room for the whole set and some more (docs/runbooks/help-videos.md). The lending videos of slice 3 (#1197)
-    # bring the set to about 70, so it is 160.
-    timeout-minutes: 160
-=======
     # the limit leaves room for the whole set and some more (docs/runbooks/help-videos.md).
     # Slice 3 of the walkthrough suite (#1197) adds about 35 lending videos: room for 85 at two minutes each.
     timeout-minutes: 180
->>>>>>> origin/wip/walkthrough-slice-3-savings
     defaults:
       run:
         working-directory: frontend

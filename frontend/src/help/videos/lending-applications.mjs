@@ -44,11 +44,7 @@ export function answer(server) {
     member_id: g.member_id, member_no: book.member(g.member_id)?.member_no, guaranteed_amount_minor: g.guaranteed_amount_minor, relationship: g.relationship, status: 'proposed',
   }));
 
-  // The member's collateral, for the application's Collateral part.
-  on('GET', /^\/api\/v1\/lending\/collateral$/, ({ q }) => {
-    const member = q.get('member_id');
-    return { items: book.collateral.filter((c) => !member || c.member_id === member) };
-  });
+  // The member's collateral, for the application's Collateral part, is the collateral register's list (lending-members.mjs).
 
   // A new application: a draft with the next loan number.
   on('POST', /^\/api\/v1\/lending\/loans$/, ({ body }) => {

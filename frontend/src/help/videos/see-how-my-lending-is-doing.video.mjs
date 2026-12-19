@@ -4,7 +4,7 @@
 // of the lending-group seed; its figures are the server's screens answered in the browser (lending.mjs), since the retail mock
 // holds no loans.
 
-import { LENDINGDEMO_SKIP, performanceRoutes } from './lending.mjs';
+import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
 
 export default {
   article: 'see-how-my-lending-is-doing',
@@ -12,7 +12,8 @@ export default {
   seed: 'lending-group',
   start: '/staff/lending/performance',
   stagingSkip: LENDINGDEMO_SKIP,
-  routes: (context) => performanceRoutes(context),
+  // The whole lending server, so Loans to watch on this page shows the book's findings too.
+  routes: (context) => lendingRoutes(context),
   steps: [
     {
       caption: 'Your loan book today',
