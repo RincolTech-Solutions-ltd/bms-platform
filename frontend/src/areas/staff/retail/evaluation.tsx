@@ -13,6 +13,7 @@ import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
 import { ProfitDrill, isBasis, type Basis } from './profit-drill';
 import { canUse, profitInEveryShop } from './permissions';
+import { ExplainProfit } from './explain-profit';
 import { ItemByShopReport } from './item-by-shop';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
@@ -227,8 +228,9 @@ export function EvaluationPage() {
         {summary.isPending && <SkeletonList label="Loading business evaluation" />}
         <Problem error={summary.error} />
         {summary.data && <EvaluationCards data={summary.data} nameOf={nameOf} scoped={scoped} onDrill={openDrill} />}
+        <ExplainProfit from={range.from} to={range.to} />
       </div>
-      {/* The leakage analyzer's place (#1152); nothing until it is built. */}
+      {/* Where money is leaking (#1152, ADR-195), in the caller's own profit scope. */}
       <LeakageCard />
       {!(summary.data && branches.length === 0) && (
         <ProfitDrill shop={drillShop} shopName={drillShop ? nameOf(drillShop) : together} basis={basis} onBasis={setBasis} />

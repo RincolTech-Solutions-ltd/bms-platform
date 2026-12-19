@@ -275,7 +275,8 @@ export const creditControlPage: Tour = {
 export const evaluationPage: Tour = {
   id: 'page-evaluation',
   // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: the profit drill under the cards (issue #1255).
-  version: 3,
+  // Version 4: Explain this and Where money is leaking (issue #1152, ADR-195).
+  version: 4,
   title: 'This page: business evaluation',
   audience: (me) => held(me, PROFIT),
   autoStart: false,
@@ -283,6 +284,9 @@ export const evaluationPage: Tour = {
   steps: [
     rangeStep('evaluation-range', 'It sets the period for the profit made so far.'),
     retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'Each shop has a card, and the last card adds them up. First the profit made so far, then what your stock is worth. It is an estimate, not a promise.' }),
+    // Issue #1152 (ADR-195): Explain this and Where money is leaking.
+    retail({ id: 'explain', target: 'evaluation-explain', optional: true, title: 'Why profit moved', body: 'Tap Explain this to see why profit went up or down against the days before, in a few plain sentences.' }),
+    retail({ id: 'leakage', target: 'evaluation-leakage', optional: true, title: 'Where money is leaking', body: 'Things in your own records worth a look, largest money first. Tap one to see the records behind it.' }),
     // Optional: a business with no stock and no sales draws neither the profit drill nor the detail (issues #1248, #1255).
     retail({ id: 'drill', target: 'evaluation-drill', optional: true, title: 'Profit by year, month and day', body: 'Tap a bar or a row to go down from a year to a month, a week and a day. The statement under the chart shows what you made after costs.' }),
     retail({ id: 'basis', target: 'evaluation-basis', optional: true, title: 'Gross or net', body: 'Gross is sales less what the goods cost you. Net also takes off own use and damage, bad debts and expenses.' }),

@@ -6597,6 +6597,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/leakage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where money is leaking: findings from fixed rules, the last 4 weeks against the 8 before (issue #1152) */
+        get: operations["getRetailLeakage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/leakage/explain-profit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explain this: a period's profit against the period before, in plain sentences (issue #1152)
+         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)
+         */
+        get: operations["getRetailProfitExplanation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/leakage/write-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The top findings in plain words by the AI assistant, or the rules' own words (issue #1152) */
+        get: operations["getRetailLeakageWriteUp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/momo-match": {
         parameters: {
             query?: never;
@@ -19524,6 +19578,57 @@ export interface components {
             /** @description At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
             reason?: string;
         };
+        /** @description One pattern, with the figures behind it and where to see them */
+        RetailLeakageFinding: {
+            /** @description expenses, sellers, stock, credit or prices */
+            area?: string;
+            /**
+             * Format: uuid
+             * @description The shop; absent for a finding over the whole business
+             */
+            branch_id?: string;
+            /**
+             * Format: int64
+             * @description The money involved, in minor units; the list is ranked by it
+             */
+            impact_minor?: number;
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            kind?: string;
+            /** @description The app screen that shows the records behind it */
+            link?: string;
+            /** @description A plain sentence of facts and figures */
+            sentence?: string;
+            /** @description high, medium or low, by the money against the last 4 weeks' sales */
+            severity?: string;
+        };
+        /** @description One line of the write-up and the screen behind it */
+        RetailLeakageLine: {
+            kind?: string;
+            link?: string;
+            text?: string;
+        };
+        /** @description The patterns where money may be leaking, largest money first, from fixed rules over the shop's own records: the last 4 weeks against the 8 before */
+        RetailLeakageReport: {
+            /** Format: date */
+            base_from?: string;
+            /** Format: date */
+            base_to?: string;
+            currency?: string;
+            findings?: components["schemas"]["RetailLeakageFinding"][];
+            /** Format: date */
+            recent_from?: string;
+            /** Format: date */
+            recent_to?: string;
+            write_up?: components["schemas"]["RetailLeakageWriteUp"];
+        };
+        /** @description The top findings in plain words */
+        RetailLeakageWriteUp: {
+            lines?: components["schemas"]["RetailLeakageLine"][];
+            /** @description ai when the AI assistant wrote at least one line, else rules */
+            source?: string;
+            /** @description Why the rules' words show: off (the assistant is off), daily_cap, refused, unavailable; absent when the assistant answered or was not asked */
+            status?: string;
+        };
         /** @description One entry per branch of the report, in its order */
         RetailLocationBalance: {
             /** Format: uuid */
@@ -21193,6 +21298,23 @@ export interface components {
              * @description Of the credit sales of the period, what buyers still owe as of now; not subtracted from profit, since a credit sale counts when it is sold
              */
             still_owed_minor?: number;
+        };
+        /** @description Explain this: a period's profit set against the period of the same length just before it, in 1 to 5 plain sentences with the screen behind each (ADR-195) */
+        RetailProfitExplanation: {
+            /** Format: date */
+            from?: string;
+            /** @description kind is profit, sales, expenses, credit or category */
+            lines?: components["schemas"]["RetailLeakageLine"][];
+            /** Format: date */
+            previous_from?: string;
+            /** Format: date */
+            previous_to?: string;
+            /** @description ai when the AI assistant wrote at least one line, else rules (the fixed sentences) */
+            source?: string;
+            /** @description Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask */
+            status?: string;
+            /** Format: date */
+            to?: string;
         };
         RetailPurchase: {
             /** Format: date-time */
@@ -37713,6 +37835,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailLandedCost"];
+                };
+            };
+        };
+    };
+    getRetailLeakage: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailLeakageReport"];
+                };
+            };
+        };
+    };
+    getRetailProfitExplanation: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailProfitExplanation"];
+                };
+            };
+        };
+    };
+    getRetailLeakageWriteUp: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailLeakageWriteUp"];
                 };
             };
         };
