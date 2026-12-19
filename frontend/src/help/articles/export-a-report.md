@@ -4,7 +4,7 @@ job: money
 order: 36
 module: retail
 screens: /staff/retail/sales, /staff/retail/cash-summary, /staff/retail/expenses-report, /staff/retail/stock, /staff/retail/banking, /staff/retail/savings, /staff/retail/withdrawals, /staff/retail/advances, /staff/retail/evaluation, /staff/retail/sales-analysis, /staff/retail/margins, /staff/retail/credit-control
-words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, report, shops as columns, total column, this report, this month, this year, banking, savings, withdrawals, advances, profit, margins, sales analysis, item by shop, credit control
+words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, report, shops as columns, total column
 ---
 Every report has a small **Export** button. It makes a file of exactly what is on the screen: the same shop, days and level.
 
