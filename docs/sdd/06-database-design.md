@@ -3116,6 +3116,15 @@ level wins over the level for every branch. A variant is a product, so each size
 after each movement out (by the item and branch) and by the Stock health reorder list; every change is audited
 (`retail.stock_minimum.changed`).
 
+Built: migration `V183` (issue #1289, ADR-203, FR-RET-139 to FR-RET-141). `retail_stock_minimums.set_by_owner boolean NOT NULL DEFAULT
+false`: true for a level a person typed (the item's page writes true itself, and Edit on a suggestion goes through it), false for an
+accepted suggested minimum or a level that came in another way (an import). The backfill (under `row_security` off, as V94) sets true only
+where `updated_by` holds a user or `audit_log` holds `retail.stock_minimum.changed` for that item and branch. A suggestion never replaces a row with true: accept upserts with
+`ON CONFLICT ... DO UPDATE ... WHERE NOT set_by_owner`. `retail_stock_quiet_hides` (`bms_app` SELECT, INSERT, UPDATE, DELETE; forced RLS; unhide deletes the row):
+`tenant_id`, `branch_id` (FK `(tenant_id, branch_id)`), `product_id` (FK `(tenant_id, product_id)`), `hidden_at`, `hidden_by`, primary key
+`(tenant_id, branch_id, product_id)`: an item hidden from Not selling lately at a branch, until a sale line of it at that branch is
+written after `hidden_at`. No index is added: the low count's selling question reads `retail_sale_lines_product_recent` of V104.
+
 `retail_notice_runs` (`bms_app` SELECT, INSERT; append-only): `tenant_id`, `kind` (`credit_due`, `daily_summary`), `run_on date` (the
 business day), `created_at`, primary key `(tenant_id, kind, run_on)`. The job `retail.daily-notices` inserts the row before it prepares
 a daily notice (`ON CONFLICT DO NOTHING`), so a notice is prepared once a day whatever the number of ticks.

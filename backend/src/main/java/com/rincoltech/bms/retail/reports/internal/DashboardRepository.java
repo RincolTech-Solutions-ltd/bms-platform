@@ -152,13 +152,18 @@ class DashboardRepository {
             params.put("branchIds", branchIds);
             branch = " AND br.id IN (:branchIds)";
         }
+        // Issue #1289 (ADR-203): low counts only an item that sold at the branch in the selling window, asked only of
+        // the
+        // items already at or below their level.
+        String since = sellingSince(params);
         // A MATERIALIZED CTE keeps x apart, so held and level are probed once a row, not once an aggregate (flattened
         // it took
         // 1.4 s on the 25x bench, ADR-077).
         return jdbc.sql("WITH x AS MATERIALIZED ("
                         + "SELECT br.id AS branch_id, p.sell_minor, coalesce(b.avg_cost_minor, 0) AS cost_minor, coalesce(b.qty, 0) AS qty,"
                         + "       " + LowStockRule.heldSql("p.tenant_id", "p.id", "br.id") + " AS held,"
-                        + "       " + LowStockRule.levelSql("p.tenant_id", "p.id", "br.id", ":low") + " AS level"
+                        + "       " + LowStockRule.levelSql("p.tenant_id", "p.id", "br.id", ":low") + " AS level,"
+                        + "       p.tenant_id, p.id AS product_id"
                         + "  FROM branches br"
                         + "  CROSS JOIN retail_products p"
                         + "  LEFT JOIN retail_stock_balances b ON b.tenant_id = p.tenant_id AND b.product_id = p.id"
@@ -171,7 +176,9 @@ class DashboardRepository {
                         + " coalesce(sum(round(x.qty * x.cost_minor)) FILTER (WHERE x.qty > 0), 0) AS at_cost,"
                         + " CASE WHEN bool_or(x.held) THEN count(*) FILTER (WHERE x.held AND x.qty <= 0)::int END"
                         + " AS out_of_stock,"
-                        + " CASE WHEN bool_or(x.held) THEN count(*) FILTER (WHERE x.held AND x.qty <= x.level)::int END"
+                        + " CASE WHEN bool_or(x.held) THEN count(*) FILTER (WHERE x.held AND x.qty <= x.level AND "
+                        + LowStockRule.sellingSql("x.tenant_id", "x.product_id", "x.branch_id", since)
+                        + ")::int END"
                         + " AS low_stock"
                         + "  FROM x GROUP BY x.branch_id")
                 .params(params)
@@ -204,11 +211,12 @@ class DashboardRepository {
             branch = " AND b.branch_id IN (:branchIds)";
             scope += " AND lb.id IN (:branchIds)";
         }
+        String since = sellingSince(params);
         return jdbc.sql("SELECT count(*) FILTER (WHERE "
-                        + LowStockRule.overBranchesSql(false, "t.tenant_id", "t.id", scope, "t.total", ":low")
+                        + LowStockRule.overBranchesSql(false, "t.tenant_id", "t.id", scope, "t.total", ":low", since)
                         + ") AS out_of_stock,"
                         + " count(*) FILTER (WHERE "
-                        + LowStockRule.overBranchesSql(true, "t.tenant_id", "t.id", scope, "t.total", ":low")
+                        + LowStockRule.overBranchesSql(true, "t.tenant_id", "t.id", scope, "t.total", ":low", since)
                         + ") AS low_stock"
                         + "  FROM (SELECT p.tenant_id, p.id, coalesce(sum(b.qty), 0) AS total"
                         + "          FROM retail_products p"
@@ -220,5 +228,18 @@ class DashboardRepository {
                 .params(params)
                 .query((rs, n) -> new int[] {rs.getInt("out_of_stock"), rs.getInt("low_stock")})
                 .single();
+    }
+
+    /**
+     * Binds the first day of the low stock selling window as {@code since} and returns its parameter, or null when the
+     * owner switched the selling rule off (issue #1289, ADR-203): low counts only items that sold at the branch since.
+     */
+    private String sellingSince(Map<String, Object> params) {
+        java.time.LocalDate since = capabilities.lowStockSellingSince();
+        if (since == null) {
+            return null;
+        }
+        params.put("since", java.sql.Date.valueOf(since));
+        return ":since";
     }
 }

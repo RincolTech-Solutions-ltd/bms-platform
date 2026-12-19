@@ -189,6 +189,22 @@ class RetailCapabilityGroupTest {
     }
 
     @Test
+    void frRet139TheSellingWindowOfTheLowStockCountDefaultsTo30AndTakesZeroTo365() {
+        Map<String, Object> g = group.normalise(Map.of(), Map.of());
+        assertThat(g.get("low_stock_selling_days")).isEqualTo(30);
+        assertThat(group.normalise(g, Map.of("low_stock_selling_days", 14)).get("low_stock_selling_days"))
+                .isEqualTo(14);
+        Map<String, Object> off = group.normalise(g, Map.of("low_stock_selling_days", 0));
+        assertThat(off.get("low_stock_selling_days")).isEqualTo(0);
+        assertThat(group.normalise(off, Map.of("units", true)).get("low_stock_selling_days"))
+                .isEqualTo(0);
+        for (Object bad : new Object[] {-1, 366, 2.5, "30", true}) {
+            assertThatThrownBy(() -> group.normalise(g, Map.of("low_stock_selling_days", bad)))
+                    .isInstanceOf(ApiException.class);
+        }
+    }
+
+    @Test
     void anUnknownKeyOrAWrongTypeIsRefused() {
         assertThatThrownBy(() -> group.normalise(Map.of(), Map.of("wholesale", true)))
                 .isInstanceOf(ApiException.class);

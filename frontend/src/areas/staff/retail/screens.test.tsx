@@ -155,13 +155,15 @@ describe('stock screen', () => {
 });
 
 describe('low stock and out of stock tabs', () => {
-  it('offers all items, out of stock and low stock with the chosen one pressed', () => {
+  it('offers all items, out of stock, low stock and not selling with the chosen one pressed', () => {
     const html = renderToString(<StockLevelFilter level="low" onChange={() => undefined} />);
     expect(html).toContain('>All items<');
     expect(html).toContain('>Out of stock<');
     expect(html).toMatch(/aria-checked="true"[^>]*>Low stock</);
     expect(html).toMatch(/aria-checked="false"[^>]*>Out of stock</);
-    expect(html).toContain('at or below their own level, or at or below your business&#x27;s low stock level when they have none');
+    // Issue #1289 (FR-RET-139, FR-RET-140): low counts only items that sold lately; the rest are under Not selling.
+    expect(html).toMatch(/aria-label="Not selling lately"[^>]*>Not selling</);
+    expect(html).toContain('Items that sold here lately and are at or below their own level, or your business&#x27;s low stock level when they have none');
   });
 
   it('the Stock page starts on all items', () => {

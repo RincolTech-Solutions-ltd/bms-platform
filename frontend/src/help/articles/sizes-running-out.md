@@ -12,4 +12,4 @@ Every size and colour has its own stock, so My stock shows which ones are runnin
 2. Type an item's name in **Search by name, code, barcode or category** to see only its sizes and colours.
 3. Tap **Out of stock** to see only the sizes and colours you have none of. Buy them, then record them on **Buy stock**.
 
-> Low means at or below the low stock level of your business, 10 when it was never set.
+> Low means at or below the low stock level of your business, 10 when it was never set, and sold at that shop lately (the days set in Retail settings). Sizes that did not sell are under **Not selling**.

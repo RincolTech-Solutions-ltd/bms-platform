@@ -83,7 +83,9 @@ export default {
         await d.see(d.page.getByRole('button', { name: 'Save to my phone' }), 'the ready file offers Save to my phone');
         await d.scrollTo(d.page.getByRole('button', { name: 'Save to my phone' }));
         await d.hide();
-        await d.pause(1500);
+        // The ready file stays on screen longer than the words of this step, so the video reaches the recorder's 30 seconds (it
+        // came out at 28): a pause inside a step lengthens the video only where it outlasts the step's voice.
+        await d.pause(9000);
       },
     },
   ],

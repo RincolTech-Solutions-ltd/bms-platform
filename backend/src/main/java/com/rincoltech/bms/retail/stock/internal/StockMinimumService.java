@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * different level for a chosen branch if wanted. Read with {@code retail.stock.read} (the branch levels of the branches the
  * caller reads); the level for every branch is set by holders of {@code retail.catalogue.manage}, a branch's own level also
  * by whoever may commit a stock-take at that branch ({@code retail.stocktake.commit}, the storekeeper's permission), since
- * that is the person who counts the shelf. Changes are audited with before and after.
+ * that is the person who counts the shelf. Changes are audited with before and after. A level saved here is the owner's own
+ * ({@code set_by_owner}, issue #1289, ADR-203), which a suggested minimum never replaces.
  */
 @Service
 class StockMinimumService {
@@ -147,7 +148,7 @@ class StockMinimumService {
         return view(productId);
     }
 
-    private static boolean mayAt(Principal principal, UUID branchId) {
+    static boolean mayAt(Principal principal, UUID branchId) {
         return principal.may(CATALOGUE, branchId) || principal.may(STOCKTAKE, branchId);
     }
 
@@ -163,8 +164,11 @@ class StockMinimumService {
                     new FieldProblem("min_qty", "invalid", "Use a quantity above 0 with at most three places.")));
         }
         BigDecimal before = level(productId, branchId);
-        if (minQty == null ? before == null : before != null && before.compareTo(minQty) == 0) {
+        if (minQty == null
+                ? before == null
+                : before != null && before.compareTo(minQty) == 0 && ownerSet(productId, branchId)) {
             // Nothing changes: no write and no audit row (removing a level that never existed, or saving the same one).
+            // Saving the same number over an accepted suggestion still writes: it becomes the owner's own (#1289).
             return;
         }
         UUID by = CurrentPrincipal.require().userId();
@@ -174,10 +178,12 @@ class StockMinimumService {
                     .update();
         } else {
             jdbc.sql("""
-                            INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty, updated_by)
-                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?)
+                            INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty, updated_by,
+                                                               set_by_owner)
+                            VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, true)
                             ON CONFLICT (tenant_id, product_id, branch_id)
-                            DO UPDATE SET min_qty = EXCLUDED.min_qty, updated_at = now(), updated_by = EXCLUDED.updated_by
+                            DO UPDATE SET min_qty = EXCLUDED.min_qty, updated_at = now(), updated_by = EXCLUDED.updated_by,
+                                          set_by_owner = true
                             """)
                     .params(UUID.randomUUID(), productId, branchId, minQty, by)
                     .update();
@@ -194,6 +200,18 @@ class StockMinimumService {
         now.put("scope", branchId == null ? "every_branch" : "branch");
         audit.record(
                 new AuditLog.Entry("retail.stock_minimum.changed", "retail.product", productId, branchId, was, now));
+    }
+
+    /** True when the level of the item at {@code branchId} (null: for every branch) was typed by a person (#1289). */
+    private boolean ownerSet(UUID productId, UUID branchId) {
+        return jdbc.sql("""
+                        SELECT set_by_owner FROM retail_stock_minimums
+                         WHERE product_id = ? AND branch_id IS NOT DISTINCT FROM ?
+                        """)
+                .params(productId, branchId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(true);
     }
 
     private BigDecimal level(UUID productId, UUID branchId) {

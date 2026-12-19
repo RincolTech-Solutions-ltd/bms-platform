@@ -1117,6 +1117,11 @@ public class RlsIsolationIT {
                         "INSERT INTO retail_notice_runs (tenant_id, kind, run_on) VALUES (?, 'daily_summary', DATE '2026-01-15')")
                 .param(t.tenantId())
                 .update();
+        // An item hidden from Not selling lately (migration V183, #1289).
+        owner.sql(
+                        "INSERT INTO retail_stock_quiet_hides (tenant_id, branch_id, product_id, hidden_by) VALUES (?, ?, ?, ?)")
+                .params(t.tenantId(), t.headOffice(), retailProduct, user)
+                .update();
         // The merchant statement, its line, a reconciliation run and one of its findings (migration V124, #317).
         // JUSTIFICATION-A3: one factory row per tenant table; they point at the fixture user, intent and journal entry
         // above.

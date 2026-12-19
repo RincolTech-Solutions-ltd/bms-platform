@@ -48,6 +48,8 @@ class RetailSaleStockWarningIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("stockwarn", false, true);
+        // Issue #1289 (ADR-203): these tests pin the level rule, so the selling rule of the low count is off.
+        RetailTestSupport.sellingRuleOff(t);
         api = new RetailTestSupport(http, t);
     }
 

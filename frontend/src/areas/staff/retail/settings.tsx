@@ -207,7 +207,8 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
 /**
  * Issue #1125 (FR-RET-120, ADR-165): the number of pieces at or below which an item with no level of its own counts as low, on My
  * stock, Home, the dashboard and the sale screen. 10 unless the owner chose; at 0 an item with no level of its own is low only
- * when out of stock. Saved with the settings version like every other retail setting.
+ * when out of stock. Saved with the settings version like every other retail setting. Issue #1289 (FR-RET-139, ADR-203): beside it
+ * the selling window, the days within which an item must have sold to count as low; 30 unless the owner chose, 0 counts every item.
  */
 export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
   const queryClient = useQueryClient();
@@ -217,9 +218,14 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
   const digits = /^[0-9]+$/.test(typed.trim());
   const level = digits ? Number(typed.trim()) : NaN;
   const problem = !digits || level > 100_000 ? 'Use a whole number from 0 to 100000.' : null;
+  const savedDays = read.capabilities.low_stock_selling_days ?? 30;
+  const [typedDays, setTypedDays] = useState(String(savedDays));
+  const dayDigits = /^[0-9]+$/.test(typedDays.trim());
+  const days = dayDigits ? Number(typedDays.trim()) : NaN;
+  const daysProblem = !dayDigits || days > 365 ? 'Use a whole number of days from 0 to 365.' : null;
   // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
   const save = useMutation({
-    mutationFn: () => retail.changeCapabilities({ low_stock_level: level }, read.version),
+    mutationFn: () => retail.changeCapabilities({ ...(level !== saved ? { low_stock_level: level } : {}), ...(days !== savedDays ? { low_stock_selling_days: days } : {}) }, read.version),
     onSuccess: (next) => {
       queryClient.setQueryData(['retail', 'capabilities'], next);
       // My stock, Home, the dashboard and the item search all count low stock by it.
@@ -237,9 +243,15 @@ export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead
         Count an item as low when this many or fewer are left. An item&apos;s own level comes first.
       </p>
       {problem && <p className="hint" role="alert">{problem}</p>}
+      <label htmlFor="low-stock-selling-days">Only if it sold in the last (days)</label>
+      <input id="low-stock-selling-days" inputMode="numeric" pattern="[0-9]*" value={typedDays} onChange={(e) => setTypedDays(e.target.value)} aria-invalid={daysProblem !== null} aria-describedby="low-stock-selling-days-hint" autoComplete="off" />
+      <p className="hint" id="low-stock-selling-days-hint">
+        Items that did not sell in these days are under Not selling on My stock, not in Low stock. 0 counts every item.
+      </p>
+      {daysProblem && <p className="hint" role="alert">{daysProblem}</p>}
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
-        <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || level === saved} onClick={() => save.mutate()}>
+        <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || daysProblem !== null || (level === saved && days === savedDays)} onClick={() => save.mutate()}>
           Save
         </BusyButton>
       </p>
@@ -274,7 +286,7 @@ export function RetailSettings() {
           onSaved={() => show('Slow movers setting saved', 'success')}
         />
       )}
-      {read.data && <LowStockLevelSetting key={`low-${read.data.capabilities.low_stock_level ?? 10}`} read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
+      {read.data && <LowStockLevelSetting key={`low-${read.data.capabilities.low_stock_level ?? 10}-${read.data.capabilities.low_stock_selling_days ?? 30}`} read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
       <SavingsSettings />

@@ -121,7 +121,14 @@ class CapabilitiesController {
                             "FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or"
                                     + " fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10;"
                                     + " at 0 an item with no level of its own counts as low only when out of stock")
-            int lowStockLevel) {}
+            int lowStockLevel,
+
+            @Schema(
+                    description =
+                            "FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the"
+                                    + " dashboard and the Low filter only when it also sold at that branch in this many days;"
+                                    + " 0 to 365, default 30; 0 switches the selling rule off")
+            int lowStockSellingDays) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
     @Schema(name = "UpdateRetailCapabilitiesRequest")
@@ -159,7 +166,14 @@ class CapabilitiesController {
                             "A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when"
                                     + " out (FR-RET-120). A fraction or a quoted number is refused (422)")
             @JsonDeserialize(using = WholeNumber.class)
-            Integer lowStockLevel) {}
+            Integer lowStockLevel,
+
+            @Schema(
+                    description =
+                            "A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off"
+                                    + " (FR-RET-139). A fraction or a quoted number is refused (422)")
+            @JsonDeserialize(using = WholeNumber.class)
+            Integer lowStockSellingDays) {}
 
     /**
      * Review of #1128: reads only a JSON whole number, so 2.5 or "4" is never coerced into an int before the settings group
@@ -188,6 +202,14 @@ class CapabilitiesController {
                 && RetailCatalogue.LOW_STOCK_LEVEL.equals(j.getPath().get(0).getPropertyName())) {
             ApiException api = ApiException.validation(List.of(new FieldProblem(
                     RetailCatalogue.LOW_STOCK_LEVEL, "invalid", "Use a whole number from 0 to 100000.")));
+            return ResponseEntity.status(api.status()).body(Problems.of(api));
+        }
+        if (e.getCause() instanceof JacksonException j
+                && !j.getPath().isEmpty()
+                && RetailCatalogue.LOW_STOCK_SELLING_DAYS.equals(
+                        j.getPath().get(0).getPropertyName())) {
+            ApiException api = ApiException.validation(List.of(new FieldProblem(
+                    RetailCatalogue.LOW_STOCK_SELLING_DAYS, "invalid", "Use a whole number from 0 to 365.")));
             return ResponseEntity.status(api.status()).body(Problems.of(api));
         }
         return ResponseEntity.badRequest()
@@ -224,6 +246,7 @@ class CapabilitiesController {
         put(proposed, "slow_mover_min_sold", r.slowMoverMinSold());
         put(proposed, RetailCapabilities.OTHER_SHOPS_STOCK, r.otherShopsStock());
         put(proposed, RetailCatalogue.LOW_STOCK_LEVEL, r.lowStockLevel());
+        put(proposed, RetailCatalogue.LOW_STOCK_SELLING_DAYS, r.lowStockSellingDays());
         // Switching transfer_receipt off while stock is on its way is refused inside the change
         // (TransferService.check).
         CapabilitiesResponse saved = response(capabilities.change(proposed, expected));
@@ -254,7 +277,8 @@ class CapabilitiesController {
                 g.get("slow_mover_months") instanceof Number m ? m.intValue() : 4,
                 g.get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0,
                 !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)),
-                RetailCatalogue.lowStockLevel(g));
+                RetailCatalogue.lowStockLevel(g),
+                RetailCatalogue.lowStockSellingDays(g));
     }
 
     private static boolean flag(Map<String, Object> g, String key) {

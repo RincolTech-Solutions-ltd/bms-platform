@@ -52,6 +52,8 @@ const ids = (list: { id: string }[]) => list.map((a) => a.id);
 const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitation', 'sign-in', 'install-bms', 'getting-your-shop-ready', 'name-your-shop', 'add-a-photo', 'empty-list', 'sell-packs-at-their-own-price', 'set-up-your-shop', 'add-a-unit', 'add-an-item-quickly', 'sell-or-buy-in-cartons', 'lost-phone', 'where-a-sale-is-made', 'add-many-items', 'get-the-evening-report',
   // The clothes and bedding shop's articles (walkthrough suite slice 1, issue #1198) come with their how-to videos first.
   'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
+  // Issue #1289: the selling-only low count, Not selling lately and suggested minimums; pictures follow with a walkthrough.
+  'why-only-some-items-are-low',
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
   // Business evaluation's cards (issue #1248) come with their how-to video first.
