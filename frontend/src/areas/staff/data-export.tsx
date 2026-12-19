@@ -201,7 +201,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
           {!open && (
             <>
               <Segmented<DataExportPeriod> label="Period" options={PERIODS} value={period} onChange={setPeriod} />
-              <p className="hint">Sales, purchases and the other dated sheets hold this period. Stock sheets always show today.</p>
+              <p className="hint">Stock sheets always show today; the other sheets hold this period.</p>
             </>
           )}
           {open ? (
