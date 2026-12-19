@@ -1177,6 +1177,11 @@ public class RlsIsolationIT {
                         INSERT INTO retail_product_barcodes (id, tenant_id, product_id, code, format)
                         VALUES (?, ?, ?, 'TEST-RLS-01', 'code128')
                         """).params(UUID.randomUUID(), t.tenantId(), retailProduct).update();
+        // An other name of a product (migration V182, #1286).
+        owner.sql("""
+                        INSERT INTO retail_product_names (id, tenant_id, product_id, name)
+                        VALUES (?, ?, ?, 'Test Other Name')
+                        """).params(UUID.randomUUID(), t.tenantId(), retailProduct).update();
         // Download my data (migration V91, #334): the weekly email switch, and a week skipped for want of an Owner.
         owner.sql("""
                         INSERT INTO data_export_settings (id, tenant_id, weekly_email, updated_by)

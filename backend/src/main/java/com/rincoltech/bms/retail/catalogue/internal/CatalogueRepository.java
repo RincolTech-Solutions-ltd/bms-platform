@@ -540,9 +540,14 @@ class CatalogueRepository {
         return jdbc.sql(LOCK).param(id).query(CatalogueRepository::product).optional();
     }
 
-    /** What a product search matches (ADR-039): the code, the description and the category name. */
-    static final Search.Fields SEARCH =
-            Search.Fields.of().names("p.description", "c.name").codes("p.code");
+    /**
+     * What a product search matches (ADR-039): the code, the description and the category name; and the item's other names
+     * (ADR-201, issue #1286), ranked after them.
+     */
+    static final Search.Fields SEARCH = Search.Fields.of()
+            .names("p.description", "c.name")
+            .codes("p.code")
+            .secondary(RetailCatalogue.otherNames("p.id"));
 
     /**
      * One page ordered by code, or by match rank and then code when {@code query} is given; the query
@@ -856,6 +861,49 @@ class CatalogueRepository {
                         .computeIfAbsent(k.productId(), x -> new java.util.ArrayList<>())
                         .add(k));
         return byProduct;
+    }
+
+    /**
+     * Issue #1286 (ADR-201): the other names of many products in one statement, each product's in the order they were
+     * added; the key is absent for a product with none.
+     */
+    Map<UUID, List<String>> otherNamesOf(Collection<UUID> productIds) {
+        Map<UUID, List<String>> byProduct = new HashMap<>();
+        if (productIds.isEmpty()) {
+            return byProduct;
+        }
+        jdbc.sql("SELECT product_id, name FROM retail_product_names WHERE product_id IN (:ids)"
+                        + " ORDER BY product_id, created_at, id")
+                .param("ids", productIds)
+                .query((rs, n) -> Map.entry(rs.getObject("product_id", UUID.class), rs.getString("name")))
+                .list()
+                .forEach(e -> byProduct
+                        .computeIfAbsent(e.getKey(), x -> new java.util.ArrayList<>())
+                        .add(e.getValue()));
+        return byProduct;
+    }
+
+    /** Issue #1286: replaces the item's other names with {@code names} (already checked and in the item name style). */
+    // clock_timestamp(), not now(): every name saved in one request gets its own time, so they read back in the
+    // order the seller typed them. A name the database folds to one already saved (bms_fold folds letters Java's accent
+    // strip does not, such as a crossed l) is a repeat, dropped like any other.
+    void replaceOtherNames(UUID productId, List<String> names, UUID createdBy) {
+        jdbc.sql("DELETE FROM retail_product_names WHERE product_id = :id")
+                .param("id", productId)
+                .update();
+        for (String name : names) {
+            jdbc.sql("""
+                            INSERT INTO retail_product_names (id, tenant_id, created_at, created_by, product_id, name)
+                            VALUES (:id, current_setting('app.tenant_id')::uuid, clock_timestamp(), :by, :productId,
+                                    :name)
+                            ON CONFLICT (tenant_id, product_id, name_key) DO NOTHING
+                            """)
+                    .param("id", UUID.randomUUID())
+                    .param("by", createdBy)
+                    .param("productId", productId)
+                    .param("name", name)
+                    .update();
+        }
     }
 
     Optional<Pack> pack(UUID productId, UUID unitId) {

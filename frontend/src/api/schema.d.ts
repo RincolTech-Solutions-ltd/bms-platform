@@ -11410,6 +11410,8 @@ export interface components {
             variants?: components["schemas"]["RetailVariantLine"][];
         };
         CreateRetailProductRequest: {
+            /** @description Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. */
+            also_called?: string[];
             /** Format: uuid */
             category_id: string;
             /**
@@ -20660,6 +20662,8 @@ export interface components {
         };
         RetailProduct: {
             active?: boolean;
+            /** @description Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name; every item search also finds the item by them, ranked after its own name. Sent by the list and the get; absent when the item has none */
+            also_called?: string[];
             /** @description Issue #345: the barcodes of this product and of its pack sizes, sent by the list, the get and the barcode lookup; scan any of them to find the product */
             barcodes?: components["schemas"]["RetailBarcode"][];
             category?: string;
@@ -26227,6 +26231,8 @@ export interface components {
         /** @description Omitted fields are unchanged; prices change only through /prices */
         UpdateRetailProductRequest: {
             active?: boolean;
+            /** @description Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120 characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and accents, is dropped. Every item search finds the item by them, ranked after its own name. Left out, the item keeps the ones it has; an empty list removes them all. */
+            also_called?: string[];
             /** Format: uuid */
             category_id?: string;
             /**
