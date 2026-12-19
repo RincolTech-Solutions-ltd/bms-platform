@@ -42,7 +42,7 @@ export default {
       caption: 'The new phone and income',
       say: 'Type over the phone number with the new one, and change her usual income a month to 1,100,000.',
       async run(d) {
-        await d.type(d.page.getByLabel('Phone number', { exact: true }), '0700 000 035');
+        await d.type(d.page.getByLabel(/^Phone number/), '0700 000 035');
         await d.type(d.page.getByLabel('Usual income a month (UGX)'), '1100000');
       },
     },

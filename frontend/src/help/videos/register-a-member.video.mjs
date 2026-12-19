@@ -29,7 +29,7 @@ export default {
       say: 'The branch is already chosen. Type her full name and her phone number.',
       async run(d) {
         await d.type(d.page.getByLabel('Full name'), 'Nalubega Harriet');
-        await d.type(d.page.getByLabel('Phone number', { exact: true }), '0700 000 033');
+        await d.type(d.page.getByLabel(/^Phone number/), '0700 000 033');
       },
     },
     {
