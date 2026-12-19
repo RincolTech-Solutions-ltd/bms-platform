@@ -59,7 +59,14 @@ class ItemByShopService {
         int top = topParam == null ? DEFAULT_TOP : Math.clamp(topParam, 1, MAX_TOP);
         boolean profit = AnalyticsSupport.profitVisible(principal, filter);
         boolean stock = AnalyticsSupport.heldEverywhere(principal, STOCK_READ, filter);
+        return reportOf(filter, w, top, profit, stock);
+    }
 
+    /**
+     * The matrix of the branches in {@code filter} (null for every branch), read with no principal: the Export's job runs it
+     * with what the caller may see frozen at the request (issue #1243 slice 2).
+     */
+    Report reportOf(List<UUID> filter, Window w, int top, boolean profit, boolean stock) {
         List<ItemByShopRepository.Cell> cells = repo.cells(filter, w.from(), w.to(), top, profit, stock);
         Map<UUID, ShopCosts> costs = profit ? repo.shopCosts(filter, w.from(), w.to()) : Map.of();
         Set<UUID> seen = new LinkedHashSet<>();

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type StockedItem } from '../../../api/retail-analytics';
@@ -238,6 +239,8 @@ export function SalesAnalysisPage() {
         <Choice id="an-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
         <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
       </div>
+      {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and grouping on screen, every row, not only the top ones. */}
+      <ExportButton exportKey="retail.export.sales_analysis" what="the sales analysis on screen" params={{ branch_id: all ? (shop ? [shop] : undefined) : (branchId ? [branchId] : undefined), from, to, group }} />
       {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
       {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} state={shopsState} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
     </Gate>
