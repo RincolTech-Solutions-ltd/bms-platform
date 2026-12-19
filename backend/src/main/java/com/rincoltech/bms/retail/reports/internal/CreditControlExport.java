@@ -212,7 +212,7 @@ class CreditControlExport implements ScreenExport {
             out.checkpoint();
             payments.row(p.date(), p.method(), (long) p.count(), p.amountMinor());
         }
-        payments.total("Total", null, null, report.paymentsMinor());
+        payments.total(null, "Total", null, report.paymentsMinor());
     }
 
     private static List<Column> ageingColumns(String word) {
