@@ -144,7 +144,7 @@ export const LENDINGDEMO_SKIP = 'lendingdemo holds another made-up loan book tha
 
 /** Taps More at the bottom of the screen, then the lending screen named `label` on its list (Loans, Members, Savings, ...). */
 export async function openFromMore(d, label) {
-  await d.tap(d.page.locator('nav').getByRole('link', { name: 'More', exact: true }).last(), { scroll: false });
+  await d.tap(d.page.locator('nav [data-tour="tab-more"]').last(), { scroll: false });
   const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   await d.tap(d.page.locator('main').getByRole('link', { name: new RegExp(`^${escaped}\\b`) }).first());
 }

@@ -496,7 +496,7 @@ export function lendingServer(book = createBook()) {
     if (!loan) throw new Refusal(404, 'not_found', 'No such loan.');
     return loan;
   };
-  on('GET', /^\/api\/v1\/lending\/loans\/([^/]+)$/, ({ m }) => loanJson(book, loanOf(m[1])));
+  on('GET', /^\/api\/v1\/lending\/loans\/(?!summary$)([^/]+)$/, ({ m }) => loanJson(book, loanOf(m[1])));
   on('GET', /^\/api\/v1\/lending\/loans\/([^/]+)\/schedule$/, ({ m }) => {
     const loan = loanOf(m[1]);
     const items = (loan.items ?? []).map((it) => scheduleRow(it, book.today));
