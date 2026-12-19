@@ -20,13 +20,21 @@ file and a filter on every sheet.
    row per thing and, for each figure, a column per shop and a Total: Stock balances (a row per item), Restocks (a row per
    line), Own use and damaged, and Transfers ("Stock change" per shop: less where it left, more where it arrived).
    Headings name the figure, then the shop ("Quantity, Shop A"). Shops come in branch code order; a closed shop has a column
-   only when it has a figure. A business with one shop gets one plain column.
+   only when it has a figure. A business with one shop gets one plain column. A row that a void or an undo cancelled
+   (a voided restock, an undone usage report, a voided or cancelled transfer) stays, marked, with 0 in its shop and Total
+   columns, so a sheet's Total adds up to Overview; Restocks and Own use and damaged say what it held in Quantity voided and
+   Quantity undone. A restock voided after the copy's last day still counts in it, as decision 3 says.
 2. **A record that happened in one shop keeps its Branch column**: sales, sale lines, payments, returns, the cash book,
    stock movements. Spreading one sale over a column per shop would leave all but one blank and break the pivots of ADR-192.
    Own use and damaged keeps Branch as well as the shop columns.
 3. **Overview**, right after Read me: a row per item, also one never stocked or sold, with product code, category, product,
-   unit, buying price and selling price, then the blocks In stock today, Sold, Bought, Used or damaged, Sales, Cost of goods
-   and Gross profit, each with the shops and a Total. Bought is restocks and goods receipts that were not voided.
+   unit, buying price and selling price, then the blocks In stock today, Sold, Bought, Used or damaged, Sales, Cost of goods,
+   Gross profit, Used or damaged at cost and Profit after damage, each with the shops and a Total. It counts as Item by shop
+   does (ADR-197 decision 2), so the two agree for the same days: quantities are in the item's own unit; Bought is the
+   `purchase` stock movements of the period, restocks and goods receipts alike, less those a void dated by the period's last
+   day reversed; Used or damaged leaves out a report that was undone, whenever the undo; Profit after damage is gross profit
+   less what was used or damaged at cost (ADR-194). Restocks and Goods receipts show the quantity in the same unit, with
+   the packs, the pack and its price beside it for a line entered in packs.
 4. **Shops at a glance**, next: a row per shop and one for All shops: stock today at cost and at selling price, sales, cost
    of goods, gross profit, own use and damage, bad debts, expenses, net profit, savings set aside, banked, and cash in hand
    at the end of the period.
@@ -43,7 +51,11 @@ file and a filter on every sheet.
 8. **Reuse is per period.** The last file answers a new request only when it is of the same period (and ADR-188 and ADR-191
    hold). The card offers the last file as up to date only for the chosen period; for another one it can still be saved from
    its own line. A run from before this decision counts as all time, which is what it holds.
-9. **The weekly copy is month to date.** The copy a business takes when it closes (ADR-090) is all time.
+9. **The weekly copy is month to date, and leaves no day out.** It starts on the first of the month, or on the first of
+   last month while the Monday of the week before fell in it: the copy before was made in that week, from its Monday on,
+   so a copy that started on the 1st would leave out the days from it to its month's end. Made on time, on Monday, that is
+   every copy of a month's first 7 days, which then also holds all of last month. The copy a business takes when it
+   closes (ADR-090) is all time.
 
 ## Consequences
 
@@ -52,7 +64,10 @@ file and a filter on every sheet.
   with no parameter now gets this month.
 - Stock movements add up to the stock balance only in an all time copy, because a shorter one starts in the middle. The Cash
   book's running balance is right in every copy: it counts the entries before the period too.
-- Early in a month the weekly copy is short: one sent on Monday the 1st holds one day.
+- Early in a month the weekly copy is long: one sent in the first week holds last month as well, so the last days of
+  every month reach the owner. Its Read me says so.
+- Overview counts restocks by the day of their stock movement and Item by shop's void rule, so an imported restock line
+  that names no shop (no movement) is in Restocks' Total but not in Overview's Bought.
 - Many shops make wide sheets: seven blocks of N + 1 columns on Overview. Excel allows 16,384 columns, so width is a matter
   of reading, not of failing.
 

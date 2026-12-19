@@ -44,6 +44,21 @@ enum DataExportPeriod {
         return this == LAST_MONTH ? today.withDayOfMonth(1).minusDays(1) : today;
     }
 
+    /**
+     * The first day of the weekly emailed copy (ADR-202 decision 9): the first of this month, or the first of last month when
+     * the Monday of the week before fell in it. The copy before this one was made in that week, from its Monday on, so the
+     * days after it to its month's end would otherwise be in no copy. For a copy made on time, on Monday, that is any copy
+     * made in a month's first 7 days.
+     */
+    static LocalDate weeklyFrom(LocalDate today) {
+        LocalDate weekBefore = today.with(
+                        java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                .minusWeeks(1);
+        LocalDate thisMonth = today.withDayOfMonth(1);
+        LocalDate thatMonth = weekBefore.withDayOfMonth(1);
+        return thatMonth.isBefore(thisMonth) ? thatMonth : thisMonth;
+    }
+
     /** The period asked for; this month when none was. An unknown word is refused. */
     static DataExportPeriod asked(String code) {
         if (code == null || code.isBlank()) {

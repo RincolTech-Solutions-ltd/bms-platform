@@ -335,7 +335,11 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Voided".equals(r.get("Status")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("4");
+                    // ADR-202: a voided restock adds nothing to its shop and Total columns, as on Overview, and
+                    // keeps what it held in Quantity voided.
+                    assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("0");
+                    assertThat(number(r.get("Quantity, Head Office"))).isEqualByComparingTo("0");
+                    assertThat(number(r.get("Quantity voided"))).isEqualByComparingTo("4");
                     assertThat(r.get("Void reason")).isEqualTo("Entered twice");
                     assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
                 });

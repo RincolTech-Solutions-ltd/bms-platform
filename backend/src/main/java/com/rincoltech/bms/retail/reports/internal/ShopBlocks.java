@@ -119,6 +119,11 @@ final class ShopBlocks {
             add(shop, value == null ? null : BigDecimal.valueOf(value));
         }
 
+        /** Forgets what was added to the row being built, so it reads 0 (a voided or undone record). */
+        void clear() {
+            values.clear();
+        }
+
         /** Writes the row's cells, the Total being the shops added up, and starts the next row. */
         void to(List<Object> cells) {
             to(cells, null);

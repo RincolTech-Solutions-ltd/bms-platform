@@ -46,7 +46,12 @@ class RetailShopSheets {
             new ReadMe(
                     OVERVIEW,
                     "Everything about each item on one row: its prices, what is in stock today, and what was sold, bought,"
-                            + " used or damaged in the period, with a column for each shop and a total.",
+                            + " used or damaged in the period, with a column for each shop and a total. Quantities are in"
+                            + " the item's own unit (the Unit column), as on Restocks. Bought is restocks and goods"
+                            + " receipts, less those voided by the period's last day; a restock voided later still counts"
+                            + " in its own period. Used or damaged leaves out reports that were undone. Gross profit is"
+                            + " sales less cost of goods; Profit after damage also takes off what was used or damaged at"
+                            + " cost, as Item by shop shows it.",
                     "Product code"),
             new ReadMe(
                     SHOPS,
@@ -58,45 +63,42 @@ class RetailShopSheets {
     private static final LocalDate EARLIEST = LocalDate.of(1900, 1, 1);
 
     /**
-     * A row per item and shop that holds, sold, bought or used it, the items with none of these on one row with no shop.
-     * Bought is the stock restocks and goods receipts brought in, on the day of the document, voided ones left out, as the
-     * purchases summary counts it. Used is the own use and damage reports that were not undone.
+     * A row per item and shop that holds, sold, bought or used it, the items with none of these on one row with no shop. The
+     * rules are Item by shop's (ADR-197 decision 2), so the two agree for the same days: Bought is the {@code purchase}
+     * stock movements of the period (restocks and goods receipts alike), in the item's own unit, that no void dated by the
+     * period's last day reversed; Used is the own use and damage reports that were not undone, whenever the undo, with their
+     * cost. A zero balance is no figure, so a closed shop's column is still dropped when it holds nothing.
      */
     private static final String ITEMS = """
         WITH figures AS (
             SELECT sb.product_id, sb.branch_id, sb.qty AS stock, 0::numeric AS sold, 0::numeric AS bought,
-                   0::numeric AS used, 0::bigint AS sales, 0::bigint AS cost
+                   0::numeric AS used, 0::bigint AS sales, 0::bigint AS cost, 0::bigint AS used_cost
               FROM retail_stock_balances sb
+             WHERE sb.qty <> 0
             UNION ALL
-            SELECT l.product_id, s.branch_id, 0, l.qty, 0, 0, l.line_total_minor, l.line_cost_minor
+            SELECT l.product_id, s.branch_id, 0, l.qty, 0, 0, l.line_total_minor, l.line_cost_minor, 0
               FROM %s
              WHERE s.status = 'completed' AND s.sale_date BETWEEN ? AND ?
             UNION ALL
-            SELECT m.product_id, m.branch_id, 0, 0, m.qty, 0, 0, 0
-              FROM retail_purchases pu
-              JOIN retail_stock_movements m ON m.tenant_id = pu.tenant_id AND m.source_id = pu.id
-                                           AND m.source_type = 'retail.purchase' AND m.kind = 'purchase'
-             WHERE pu.purchased_on BETWEEN ? AND ?
-               AND NOT EXISTS (SELECT 1 FROM retail_purchase_voids v
-                                WHERE v.tenant_id = pu.tenant_id AND v.purchase_id = pu.id)
+            SELECT m.product_id, m.branch_id, 0, 0, m.qty, 0, 0, 0, 0
+              FROM retail_stock_movements m
+             WHERE m.kind = 'purchase' AND m.reverses_movement_id IS NULL AND m.business_date BETWEEN ? AND ?
+               AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v
+                                WHERE v.tenant_id = m.tenant_id AND v.reverses_movement_id = m.id
+                                  AND v.business_date <= ?)
             UNION ALL
-            SELECT m.product_id, m.branch_id, 0, 0, m.qty, 0, 0, 0
-              FROM retail_goods_receipts gr
-              JOIN retail_stock_movements m ON m.tenant_id = gr.tenant_id AND m.source_id = gr.id
-                                           AND m.source_type = 'retail.goods_receipt' AND m.kind = 'purchase'
-             WHERE gr.received_on BETWEEN ? AND ? AND gr.status = 'posted'
-            UNION ALL
-            SELECT l.product_id, ur.branch_id, 0, 0, 0, l.qty, 0, 0
+            SELECT l.product_id, ur.branch_id, 0, 0, 0, l.qty, 0, 0, coalesce(l.line_cost_minor, 0)
               FROM retail_usage_reports ur
               JOIN retail_usage_lines l ON l.tenant_id = ur.tenant_id AND l.report_id = ur.id
              WHERE ur.occurred_on BETWEEN ? AND ?
                AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d
                                 WHERE d.tenant_id = ur.tenant_id AND d.report_id = ur.id)),
         totals AS (SELECT product_id, branch_id, sum(stock) AS stock, sum(sold) AS sold, sum(bought) AS bought,
-                          sum(used) AS used, sum(sales)::bigint AS sales, sum(cost)::bigint AS cost
+                          sum(used) AS used, sum(sales)::bigint AS sales, sum(cost)::bigint AS cost,
+                          sum(used_cost)::bigint AS used_cost
                      FROM figures GROUP BY product_id, branch_id)
         SELECT p.id, p.code, c.name AS category, p.description, u.name AS unit, p.cost_minor, p.sell_minor,
-               t.branch_id, t.stock, t.sold, t.bought, t.used, t.sales, t.cost
+               t.branch_id, t.stock, t.sold, t.bought, t.used, t.sales, t.cost, t.used_cost
           FROM retail_products p
           LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
           LEFT JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id
@@ -139,6 +141,11 @@ class RetailShopSheets {
         Block sales = shops.block("sales", "Sales", Kind.MONEY);
         Block cost = shops.block("cost_of_sales", "Cost of goods", Kind.MONEY).keysTo(costs);
         Block gross = shops.block("gross_profit", "Gross profit", Kind.MONEY).keysTo(costs);
+        // ADR-197 decision 2: Item by shop's profit of an item is after the cost of what was used or damaged.
+        Block usedCost = shops.block("used_at_cost", "Used or damaged at cost", Kind.MONEY)
+                .keysTo(costs);
+        Block afterDamage = shops.block("profit_after_damage", "Profit after damage", Kind.MONEY)
+                .keysTo(costs);
         List<Column> columns = new ArrayList<>(List.of(
                 new Column("product_code", "Product code", Kind.TEXT),
                 new Column("category", "Category", Kind.TEXT),
@@ -146,7 +153,7 @@ class RetailShopSheets {
                 new Column("unit", "Unit", Kind.TEXT),
                 new Column("unit_cost", "Buying price", Kind.MONEY),
                 new Column("selling_price", "Selling price", Kind.MONEY)));
-        columns.addAll(ShopBlocks.columns(stock, sold, bought, used, sales, cost, gross));
+        columns.addAll(ShopBlocks.columns(stock, sold, bought, used, sales, cost, gross, usedCost, afterDamage));
         Rows rows = sheets.table("overview", OVERVIEW, columns, Set.of(), costs);
 
         // The rows of an item come together, so one item is held at a time.
@@ -156,7 +163,7 @@ class RetailShopSheets {
             if (current[0] == null) {
                 return;
             }
-            for (Block b : List.of(stock, sold, bought, used, sales, cost, gross)) {
+            for (Block b : List.of(stock, sold, bought, used, sales, cost, gross, usedCost, afterDamage)) {
                 b.to(item);
             }
             rows.row(item.toArray());
@@ -187,12 +194,13 @@ class RetailShopSheets {
                     sales.add(shop, money(rs, "sales"));
                     cost.add(shop, money(rs, "cost"));
                     gross.add(shop, rs.getLong("sales") - rs.getLong("cost"));
+                    usedCost.add(shop, money(rs, "used_cost"));
+                    afterDamage.add(shop, rs.getLong("sales") - rs.getLong("cost") - rs.getLong("used_cost"));
                 },
                 from,
                 to,
                 from,
                 to,
-                from,
                 to,
                 from,
                 to);

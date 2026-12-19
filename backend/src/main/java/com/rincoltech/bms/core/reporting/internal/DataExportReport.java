@@ -156,7 +156,8 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * The weekly copy for the email, from the first of the month to the day it is made (ADR-202): the same workbook without
+     * The weekly copy for the email, from the first of the month to the day it is made, and from the first of last month
+     * while the week before began in it, so the last days of each month are in a copy (ADR-202): the same workbook without
      * the columns of personal data, and with the cost and profit columns only when the Owner asked for them ({@code costs},
      * ADR-191).
      */
@@ -252,15 +253,11 @@ class DataExportReport implements ReportDefinition {
             out.note(costNote(costs.isEmpty(), !personal));
         }
         DataExportPeriod period = DataExportPeriod.of(prepared.params());
-        out.note(periodNote(period, prepared.asOf()));
-        Sheets sheets = new Sheets(
-                out,
-                tenant.profile().timezone(),
-                splitRows,
-                personal,
-                period.from(prepared.asOf()),
-                period.to(prepared.asOf()));
-        readMe(out, periodNote(period, prepared.asOf()));
+        LocalDate from = from(prepared);
+        out.note(periodNote(period, from, prepared.asOf()));
+        Sheets sheets =
+                new Sheets(out, tenant.profile().timezone(), splitRows, personal, from, period.to(prepared.asOf()));
+        readMe(out, periodNote(period, from, prepared.asOf()));
         for (DataExportSection section : sections) {
             if (modules.isEnabled(section.module())) {
                 sheets.costs(costs.contains(section.module()));
@@ -281,13 +278,24 @@ class DataExportReport implements ReportDefinition {
     }
 
     /** What the copy's period covers, in one line for Read me and the notes (ADR-202). */
-    static String periodNote(DataExportPeriod period, LocalDate today) {
+    static String periodNote(DataExportPeriod period, LocalDate from, LocalDate today) {
         String lists = " Lists, stock and what is owed are as they are today.";
-        if (period == DataExportPeriod.ALL_TIME) {
+        if (from == null) {
             return "All time: every dated row up to " + DAY.format(today) + "." + lists;
         }
-        return period.words + ": rows dated " + DAY.format(period.from(today)) + " to " + DAY.format(period.to(today))
-                + "." + lists;
+        String words =
+                from.equals(period.from(today)) ? period.words : "Month to date, with last month in its first week";
+        return words + ": rows dated " + DAY.format(from) + " to " + DAY.format(period.to(today)) + "." + lists;
+    }
+
+    /**
+     * The first day of a run's dated rows: its period's, or for the weekly emailed copy the first of last month while
+     * the Monday of the week before fell in it, so no day falls between two copies (ADR-202 decision 9).
+     */
+    static LocalDate from(Prepared run) {
+        return isWeekly(run.params())
+                ? DataExportPeriod.weeklyFrom(run.asOf())
+                : DataExportPeriod.of(run.params()).from(run.asOf());
     }
 
     private static final java.time.format.DateTimeFormatter DAY =

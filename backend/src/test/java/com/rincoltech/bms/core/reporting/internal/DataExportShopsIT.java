@@ -8,14 +8,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
@@ -41,6 +48,9 @@ import tools.jackson.databind.JsonNode;
 class DataExportShopsIT extends ReportsItSupport {
 
     static final String WITH_COSTS = DataExportAuditIT.WITH_COSTS;
+
+    @Autowired
+    DataExportWeekly weekly;
 
     TestDatabase.Fixture t;
     RetailTestSupport api;
@@ -270,5 +280,411 @@ class DataExportShopsIT extends ReportsItSupport {
         ResponseEntity<JsonNode> unknown = ask(api.userId(), "last_week");
         assertThat(unknown.getStatusCode().value()).isEqualTo(422);
         assertThat(unknown.getBody().get("code").asString()).isEqualTo("unknown_period");
+    }
+
+    // ---- the hard cases of the review of #1291 -------------------------------------------------------
+
+    static Map<String, String> row(List<Map<String, String>> sheet, String code) {
+        return sheet.stream()
+                .filter(r -> code.equals(r.get("Product code")))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no row " + code));
+    }
+
+    static long money(String v) {
+        return v == null ? 0 : Long.parseLong(v);
+    }
+
+    /** The sums of one figure over a detail sheet, by product code. */
+    static Map<String, BigDecimal> sums(List<Map<String, String>> sheet, String column) {
+        Map<String, BigDecimal> out = new HashMap<>();
+        for (Map<String, String> r : sheet) {
+            out.merge(r.get("Product code"), number(r.get(column)), BigDecimal::add);
+        }
+        return out;
+    }
+
+    JsonNode keyed(String path, Object body, String permissions) {
+        ResponseEntity<JsonNode> r =
+                api.postKeyed(path, body, permissions, "*", UUID.randomUUID().toString());
+        ok(r);
+        return r.getBody();
+    }
+
+    /**
+     * Must-fixes 3 to 5 of the review of #1291: Overview agrees with Item by shop (ADR-197) item by item and shop by shop,
+     * and with the detail sheets' totals, through a restock in packs, a voided restock, a goods receipt, a customer return, an
+     * undone usage report, an expense, a written-off credit sale, a negative balance and a closed shop with nothing in it.
+     * Fabricated data, all of it today.
+     */
+    @Test
+    void overviewAgreesWithItemByShopAndTheDetailSheetsInTheHardCases() throws Exception {
+        shop("dxhc");
+        DataExportAuditIT.Shop s = new DataExportAuditIT.Shop(t, api);
+        for (String key : List.of("purchasing", "returns", "units")) {
+            DataExportAuditIT.capability(s, key);
+        }
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name, status, closed_at)"
+                        + " VALUES (gen_random_uuid(), ?, 'BR3', 'Test Branch Three', 'inactive', now())")
+                .param(t.tenantId())
+                .update();
+        UUID cable = api.product("DXH-CABLE", 600, 1000);
+        UUID plug = api.product("DXH-PLUG", 200, 500);
+        UUID lamp = api.product("DXH-LAMP", 100, 400);
+        UUID fan = api.product("DXH-FAN", 300, 700);
+
+        // 2 boxes of 10 into the head office and 1 into branch two, at 6,000 a box: 30 cables.
+        UUID box = api.unit("Test box");
+        ok(api.post("/products/" + cable + "/units", Map.of("unit_id", box, "factor", "10"), RetailTestSupport.ADMIN));
+        Map<String, Object> packs = new LinkedHashMap<>();
+        packs.put("product_id", cable);
+        packs.put("cost_minor", 6000);
+        packs.put("unit_id", box);
+        packs.put(
+                "qty_by_branch",
+                List.of(
+                        Map.of("branch_id", t.headOffice(), "qty", "2"),
+                        Map.of("branch_id", t.secondBranch(), "qty", "1")));
+        keyed(
+                "/purchases",
+                Map.of("purchased_on", today().toString(), "payment_method", "cash", "lines", List.of(packs)),
+                RetailTestSupport.ADMIN);
+
+        // 10 plugs counted (not bought), 4 restocked and the restock voided.
+        api.stockUp(t.headOffice(), plug, "10");
+        Map<String, Object> plugs = Map.of(
+                "product_id",
+                plug,
+                "cost_minor",
+                200,
+                "qty_by_branch",
+                List.of(Map.of("branch_id", t.headOffice(), "qty", "4")));
+        JsonNode mistake = keyed(
+                "/purchases",
+                Map.of("purchased_on", today().toString(), "payment_method", "cash", "lines", List.of(plugs)),
+                RetailTestSupport.ADMIN);
+        keyed(
+                "/purchases/" + mistake.get("id").asString() + "/void",
+                Map.of("reason", "Test entered twice"),
+                RetailTestSupport.ADMIN);
+
+        // 5 lamps received from a supplier against no order: a goods receipt.
+        String supplier = DataExportAuditIT.id(
+                DataExportAuditIT.posted(s, "/suppliers", Map.of("name", "Test Supplier 41"), DataExportAuditIT.PAYER));
+        keyed(
+                "/goods-receipts",
+                Map.of(
+                        "supplier_id",
+                        supplier,
+                        "branch_id",
+                        t.headOffice(),
+                        "lines",
+                        List.of(Map.of("product_id", lamp, "qty", "5", "cost_minor", 100))),
+                DataExportAuditIT.PAYER);
+
+        // A fan balance below zero, as the importer can leave one.
+        api.importedBalance(t.headOffice(), fan, "-2");
+
+        // 3 cables sold at the head office, 1 brought back onto the shelf; 2 on credit at branch two, written off.
+        ResponseEntity<JsonNode> sold = api.sell(t.headOffice(), "cash", cable, "3");
+        ok(sold);
+        UUID sale = RetailTestSupport.id(sold);
+        String saleLine = api.get("/sales/" + sale, RetailTestSupport.ADMIN)
+                .getBody()
+                .get("lines")
+                .get(0)
+                .get("id")
+                .asString();
+        Map<String, Object> back = new LinkedHashMap<>(
+                Map.of("sale_line_id", saleLine, "qty", "1", "reason", "defective", "disposition", "restock"));
+        keyed(
+                "/sales/" + sale + "/returns",
+                Map.of("refund_method", "cash", "lines", List.of(back)),
+                DataExportAuditIT.RETURNER);
+        ResponseEntity<JsonNode> credit = api.sell(t.secondBranch(), "credit", cable, "2");
+        ok(credit);
+        keyed(
+                "/sales/" + RetailTestSupport.id(credit) + "/write-off",
+                Map.of("reason", "Test buyer left town"),
+                RetailTestSupport.ADMIN + ",retail.credit.manage,retail.credit.write_off,core.approvals.read");
+        ok(api.sell(t.headOffice(), "cash", plug, "3"));
+
+        // 1 plug damaged, 1 used and then undone; 300 of rent at the head office.
+        damaged(plug, "1");
+        ResponseEntity<JsonNode> used = api.postKeyed(
+                "/usage",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "kind",
+                        "used",
+                        "reason",
+                        "Test entered by mistake",
+                        "lines",
+                        List.of(Map.of("product_id", plug, "qty", "1"))),
+                RetailTestSupport.ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        ok(used);
+        ok(api.post(
+                "/usage/" + RetailTestSupport.id(used) + "/undo",
+                Map.of("reason", "Test wrong entry"),
+                RetailTestSupport.ADMIN));
+        CashbookTestSupport cb = new CashbookTestSupport(http, t);
+        UUID[] rent = cb.categoryWithItem("Test Rent", "Test Shop rent", false);
+        ok(cb.expense(t.headOffice(), rent[0], rent[1], 300, null));
+
+        XlsxReader x = export("all_time");
+
+        List<Map<String, String>> overview = table(x, "Overview");
+        assertThat(DataExportIT.header(x.sheet("Overview")))
+                .as("a closed shop with no figure has no column")
+                .noneMatch(h -> h.contains("Test Branch Three"));
+        assertThat(table(x, "Shops at a glance")).extracting(r -> r.get("Shop")).doesNotContain("Test Branch Three");
+
+        // Exact values worked by hand.
+        Map<String, String> c = row(overview, "DXH-CABLE");
+        assertThat(number(c.get("Bought, Head Office"))).as("2 boxes of 10").isEqualByComparingTo("20");
+        assertThat(number(c.get("Bought, Total"))).isEqualByComparingTo("30");
+        assertThat(number(c.get("Sold, Head Office"))).as("3 sold, 1 returned").isEqualByComparingTo("2");
+        assertThat(c.get("Sales, Head Office (UGX)")).isEqualTo("2000");
+        assertThat(c.get("Gross profit, Total (UGX)")).as("4 x 400").isEqualTo("1600");
+        Map<String, String> p = row(overview, "DXH-PLUG");
+        assertThat(number(p.get("Bought, Total")))
+                .as("a voided restock and a count buy nothing")
+                .isEqualByComparingTo("0");
+        assertThat(number(p.get("Used or damaged, Head Office")))
+                .as("the undone report counts nowhere")
+                .isEqualByComparingTo("1");
+        assertThat(p.get("Gross profit, Head Office (UGX)")).isEqualTo("900");
+        assertThat(p.get("Used or damaged at cost, Head Office (UGX)")).isEqualTo("200");
+        assertThat(p.get("Profit after damage, Head Office (UGX)")).isEqualTo("700");
+        assertThat(number(row(overview, "DXH-LAMP").get("Bought, Head Office")))
+                .as("a goods receipt is bought")
+                .isEqualByComparingTo("5");
+        assertThat(number(row(overview, "DXH-FAN").get("In stock today, Head Office")))
+                .isEqualByComparingTo("-2");
+
+        // Item by shop for the same days, item by item and shop by shop.
+        String range = "?from=" + today().minusDays(30) + "&to=" + today();
+        JsonNode ibs = report("/reports/item-by-shop" + range);
+        JsonNode branches = ibs.get("branches");
+        assertThat(ibs.get("by_product_branch")).hasSize(4);
+        for (JsonNode item : ibs.get("by_product_branch")) {
+            Map<String, String> o = row(overview, item.get("code").asString());
+            for (int i = 0; i < branches.size(); i++) {
+                String shop = branches.get(i).get("name").asString();
+                JsonNode cell = item.get("shops").get(i);
+                String what = item.get("code").asString() + " at " + shop;
+                assertThat(number(o.get("Sold, " + shop)))
+                        .as(what)
+                        .isEqualByComparingTo(cell.get("qty_sold").asString());
+                assertThat(number(o.get("Bought, " + shop)))
+                        .as(what)
+                        .isEqualByComparingTo(cell.get("qty_purchased").asString());
+                assertThat(number(o.get("Used or damaged, " + shop)))
+                        .as(what)
+                        .isEqualByComparingTo(cell.get("qty_used_or_spoilt").asString());
+                assertThat(number(o.get("In stock today, " + shop)))
+                        .as(what)
+                        .isEqualByComparingTo(cell.get("qty_in_stock").asString());
+                assertThat(money(o.get("Sales, " + shop + " (UGX)")))
+                        .as(what)
+                        .isEqualTo(cell.get("sales_minor").asLong());
+                assertThat(money(o.get("Gross profit, " + shop + " (UGX)")))
+                        .as(what)
+                        .isEqualTo(cell.get("gross_profit_minor").asLong());
+                assertThat(money(o.get("Used or damaged at cost, " + shop + " (UGX)")))
+                        .as(what)
+                        .isEqualTo(cell.get("used_or_spoilt_cost_minor").asLong());
+                assertThat(money(o.get("Profit after damage, " + shop + " (UGX)")))
+                        .as(what)
+                        .isEqualTo(cell.get("profit_after_damage_minor").asLong());
+            }
+            assertThat(money(o.get("Profit after damage, Total (UGX)")))
+                    .isEqualTo(
+                            item.get("total").get("profit_after_damage_minor").asLong());
+        }
+
+        // The detail sheets add up to Overview: Restocks and Goods receipts to Bought, Own use and damaged to Used.
+        List<Map<String, String>> restocks = table(x, "Restocks");
+        Map<String, String> boxes = row(restocks, "DXH-CABLE");
+        assertThat(number(boxes.get("Quantity, Head Office")))
+                .as("in the item's own unit")
+                .isEqualByComparingTo("20");
+        assertThat(number(boxes.get("Quantity, Total"))).isEqualByComparingTo("30");
+        assertThat(boxes.get("Unit")).isEqualTo(row(overview, "DXH-CABLE").get("Unit"));
+        assertThat(number(boxes.get("Packs bought"))).isEqualByComparingTo("3");
+        assertThat(boxes.get("Pack")).isEqualTo("Test box");
+        assertThat(boxes.get("Price per pack (UGX)")).isEqualTo("6000");
+        assertThat(boxes.get("Buying price (UGX)")).isEqualTo("600");
+        Map<String, String> voided = row(restocks, "DXH-PLUG");
+        assertThat(voided.get("Status")).isEqualTo("Voided");
+        assertThat(number(voided.get("Quantity, Total"))).isEqualByComparingTo("0");
+        assertThat(number(voided.get("Quantity voided"))).isEqualByComparingTo("4");
+        Map<String, BigDecimal> bought = sums(restocks, "Quantity, Total");
+        sums(table(x, "Goods receipts"), "Quantity").forEach((k, v) -> bought.merge(k, v, BigDecimal::add));
+        Map<String, BigDecimal> usedQty = sums(table(x, "Own use and damaged"), "Quantity, Total");
+        assertThat(table(x, "Own use and damaged"))
+                .filteredOn(r -> "Undone".equals(r.get("Status")))
+                .singleElement()
+                .satisfies(r -> {
+                    assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("0");
+                    assertThat(number(r.get("Quantity undone"))).isEqualByComparingTo("1");
+                });
+        for (Map<String, String> o : overview) {
+            String code = o.get("Product code");
+            assertThat(number(o.get("Bought, Total")))
+                    .as("Bought of %s", code)
+                    .isEqualByComparingTo(bought.getOrDefault(code, BigDecimal.ZERO));
+            assertThat(number(o.get("Used or damaged, Total")))
+                    .as("Used of %s", code)
+                    .isEqualByComparingTo(usedQty.getOrDefault(code, BigDecimal.ZERO));
+        }
+
+        // Shops at a glance: gross profit less own use is the sum of the items' profit after damage, and the net
+        // profit, with an expense and a bad debt, is the profit drill's.
+        List<Map<String, String>> glance = table(x, "Shops at a glance");
+        for (Map<String, String> g : glance) {
+            String shop = g.get("Shop");
+            String column = "All shops".equals(shop) ? "Total" : shop;
+            long afterDamage = overview.stream()
+                    .mapToLong(o -> money(o.get("Profit after damage, " + column + " (UGX)")))
+                    .sum();
+            assertThat(money(g.get("Gross profit (UGX)")) - money(g.get("Own use and damage (UGX)")))
+                    .as("profit after damage of %s", shop)
+                    .isEqualTo(afterDamage);
+            UUID id = "Head Office".equals(shop) ? t.headOffice() : t.secondBranch();
+            JsonNode drill = report("/reports/business-evaluation/profit?group=day&from=" + today().minusDays(30)
+                            + "&to=" + today() + ("All shops".equals(shop) ? "" : "&branch_id=" + id))
+                    .get("statement")
+                    .get("figures");
+            assertThat(g.get("Net profit (UGX)"))
+                    .as(shop)
+                    .isEqualTo(drill.get("net_minor").asString());
+        }
+        assertThat(glance)
+                .filteredOn(g -> "Head Office".equals(g.get("Shop")))
+                .singleElement()
+                .satisfies(g -> assertThat(g.get("Expenses (UGX)")).isEqualTo("300"));
+        assertThat(glance)
+                .filteredOn(g -> "Test Branch Two".equals(g.get("Shop")))
+                .singleElement()
+                .satisfies(g -> assertThat(g.get("Bad debts (UGX)")).isEqualTo("2000"));
+    }
+
+    /**
+     * Must-fix 3 of the review of #1291: a restock counts in its own period until a void dated by that period's last day,
+     * as on Item by shop (ADR-197): voided next month, it is still in Last month's Overview and Restocks.
+     */
+    @Test
+    void aRestockVoidedAfterThePeriodStillCountsInIt() throws Exception {
+        shop("dxvl");
+        UUID cable = api.product("DXL-CABLE", 600, 1000);
+        restock(today(), cable, "8", "2");
+        UUID purchase = TestDatabase.owner()
+                .sql("SELECT id FROM retail_purchases WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .query(UUID.class)
+                .single();
+        clock.set(clock.instant().plus(Duration.ofDays(31)));
+        keyed("/purchases/" + purchase + "/void", Map.of("reason", "Test entered twice"), RetailTestSupport.ADMIN);
+
+        XlsxReader last = export("last_month");
+        assertThat(number(row(table(last, "Overview"), "DXL-CABLE").get("Bought, Total")))
+                .isEqualByComparingTo("10");
+        assertThat(table(last, "Restocks")).singleElement().satisfies(r -> {
+            assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("10");
+            assertThat(r.get("Status")).isEqualTo("Voided");
+        });
+        LocalDate first = today().withDayOfMonth(1).minusMonths(1);
+        LocalDate end = today().withDayOfMonth(1).minusDays(1);
+        JsonNode ibs = report("/reports/item-by-shop?from=" + first + "&to=" + end);
+        assertThat(ibs.get("by_product_branch")
+                        .get(0)
+                        .get("total")
+                        .get("qty_purchased")
+                        .asString())
+                .isEqualTo("10.000");
+
+        XlsxReader all = export("all_time");
+        assertThat(number(row(table(all, "Overview"), "DXL-CABLE").get("Bought, Total")))
+                .isEqualByComparingTo("0");
+        assertThat(number(table(all, "Restocks").getFirst().get("Quantity, Total")))
+                .isEqualByComparingTo("0");
+    }
+
+    /**
+     * Must-fix 2 of the review of #1291: the weekly copy made in a month's first 7 days starts on the 1st of last month, so
+     * the days after last month's last copy are in this one.
+     */
+    @Test
+    void theWeeklyCopyInAMonthsFirstWeekHoldsLastMonthToo() throws Exception {
+        shop("dxwk");
+        UUID cable = api.product("DXK-CABLE", 600, 1000);
+        clock.set(Instant.parse("2026-09-29T10:00:00Z"));
+        api.stockUp(t.headOffice(), cable, "20");
+        ok(api.sell(t.headOffice(), "cash", cable, "1"));
+        clock.set(Instant.parse("2026-10-30T10:00:00Z"));
+        ok(api.sell(t.headOffice(), "cash", cable, "2"));
+        // Wednesday 4 November: the copy of the week of Monday 2 November.
+        clock.set(Instant.parse("2026-11-04T10:00:00Z"));
+        UUID owner = DataExportIT.owner(t);
+        HttpHeaders h = headers(t, owner, DataExportAuditIT.PERM);
+        h.add("Content-Type", "application/json");
+        ResponseEntity<JsonNode> on = http.exchange(
+                "/api/v1/data-export/settings",
+                HttpMethod.PUT,
+                new HttpEntity<>(Map.of("weekly_email", true, "weekly_costs", false), h),
+                JsonNode.class);
+        assertThat(on.getStatusCode().value()).as("%s", on.getBody()).isEqualTo(200);
+
+        weekly.tick();
+        drain();
+
+        XlsxReader x = XlsxReader.read(downloadBytes(t, owner, DataExportAuditIT.PERM, DataExportIT.weeklyDocument(t)));
+        assertThat(table(x, "Sales"))
+                .as("30 October, after last month's last copy, and not September")
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Total (UGX)")).isEqualTo("2000"));
+        assertThat(table(x, "Read me").stream()
+                        .filter(r -> "Period".equals(r.get("Sheet")))
+                        .findFirst()
+                        .orElseThrow()
+                        .get("What it holds"))
+                .startsWith("Month to date, with last month in its first week: rows dated 1 Oct 2026 to 4 Nov 2026.");
+    }
+
+    /**
+     * The period is the business's own days: in a time zone ahead of the default one, a sale at 00:30 on the 1st is this
+     * month's and one at 23:30 the evening before is last month's, though both are 31 October in the default zone.
+     */
+    @Test
+    void thePeriodEdgeIsLocalMidnightInTheBusinesssTimeZone() throws Exception {
+        shop("dxtz");
+        TestDatabase.owner()
+                .sql("UPDATE tenants SET timezone = 'Asia/Tokyo' WHERE id = ?")
+                .param(t.tenantId())
+                .update();
+        UUID cable = api.product("DXZ-CABLE", 600, 1000);
+        clock.set(Instant.parse("2026-10-31T14:30:00Z"));
+        api.stockUp(t.headOffice(), cable, "20");
+        ok(api.sell(t.headOffice(), "cash", cable, "1"));
+        clock.set(Instant.parse("2026-10-31T15:30:00Z"));
+        ok(api.sell(t.headOffice(), "cash", cable, "2"));
+
+        XlsxReader now = export("this_month");
+        assertThat(table(now, "Sales"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Total (UGX)")).isEqualTo("2000"));
+        assertThat(row(table(now, "Overview"), "DXZ-CABLE").get("Sales, Total (UGX)"))
+                .isEqualTo("2000");
+        XlsxReader last = export("last_month");
+        assertThat(table(last, "Sales"))
+                .singleElement()
+                .satisfies(r -> assertThat(r.get("Total (UGX)")).isEqualTo("1000"));
+        assertThat(row(table(last, "Overview"), "DXZ-CABLE").get("Sales, Total (UGX)"))
+                .isEqualTo("1000");
     }
 }

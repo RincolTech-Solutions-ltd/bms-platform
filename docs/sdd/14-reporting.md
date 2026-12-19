@@ -823,12 +823,17 @@ only: the query names the tenant as well as relying on row-level security, and m
 (`DataExportAuditIT` proves it beside another business's staff).
 
 **Period** (ADR-202): this month (the default), last month, this year or all time. Dated sheets hold the rows of those days;
-stock sheets and lists always show today. The weekly copy is the month to date; the copy made on closing is all time.
+stock sheets and lists always show today. The weekly copy is the month to date, from the first of last month while the
+Monday of the week before fell in it, so no day falls between two copies; the copy made on closing is all time.
 
 **Summary sheets**, right after Read me, for a business with retail: Overview (a row per item, a column per shop in each
 block) and Shops at a glance (a row per shop). Their figures are the reports' own: sales, cost and gross profit net of
 returns and net profit as the profit drill has them (ADR-194), stock values as Business Evaluation has them (ADR-198), cash
-in hand as the cash summary closes the day (port `retail.reports.CashOnHand`).
+in hand as the cash summary closes the day (port `retail.reports.CashOnHand`). Overview counts as Item by shop does
+(ADR-197): quantities in the item's own unit; Bought is the purchase movements (restocks and goods receipts) less those a
+void dated by the period's last day reversed; Used or damaged leaves out undone reports; and beside Gross profit it has Used
+or damaged at cost and Profit after damage. Restocks and Goods receipts are in the same unit (packs beside it), and a voided
+restock or undone usage row reads 0 in its shop and Total columns, so the detail sheets add up to Overview.
 
 **Retail sheets**, in this order: Products, Suppliers, Customers, Credit buyers, Stock balances, Sales, Sale lines, Sale
 payments, Account payments, Returns, Restocks, Goods receipts, Supplier bills, Supplier payments, Supplier credits, Own use
