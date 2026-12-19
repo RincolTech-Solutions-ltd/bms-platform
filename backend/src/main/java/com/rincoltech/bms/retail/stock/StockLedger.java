@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -74,6 +75,14 @@ public interface StockLedger {
 
     /** The movements a source document wrote, in the order they were recorded. */
     List<Recorded> bySource(String sourceType, UUID sourceId);
+
+    /**
+     * Issue #1277: for each line of a source document, the branch's balance of the line's product just after the line's own
+     * movement (the first one, which undoes nothing), in base units: the running sum of every movement of that branch and
+     * product up to it in (occurred_at, id) order, the same order and sum the item page's balance after uses (issue #813).
+     * Keyed by the source line id; a line with no movement is absent.
+     */
+    Map<UUID, BigDecimal> balancesAfter(String sourceType, UUID sourceId);
 
     /** The current balance of a branch and product; zero when nothing has moved. */
     BigDecimal balance(UUID branchId, UUID productId);

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Segmented } from '../../../app/ui/Segmented';
-import { businessToday, retail, type Advance, type AdvanceReport, type Repayment } from '../../../api/retail';
+import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
+import { REPAYMENT_ORDER } from './list-chain-state';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
@@ -271,9 +272,62 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
   );
 }
 
-/** Show, the one small control of the list (issue #1142): every advance of the period, those still owing, or who owes, by person. */
-export type AdvanceShow = 'all' | 'owing' | 'outstanding';
-const SHOW = [{ value: 'all', label: 'All advances' }, { value: 'owing', label: 'Still owing' }, { value: 'outstanding', label: 'Who owes' }] as const;
+/**
+ * Show, the one small control of the list (issue #1142): every advance of the period, those still owing, or who owes, by person;
+ * issue #1277 adds every repayment of the period in one list, by person, year and month.
+ */
+export type AdvanceShow = 'all' | 'owing' | 'outstanding' | 'repayments';
+// Four choices on one line of a 412px phone, so the first row of figures stays near the top (#1159): All, Owing and Repaid are
+// short forms, said in full to a screen reader.
+const SHOW = [
+  { value: 'all', label: 'All', ariaLabel: 'All advances' },
+  { value: 'owing', label: 'Owing', ariaLabel: 'Still owing' },
+  { value: 'outstanding', label: 'Who owes' },
+  { value: 'repayments', label: 'Repaid', ariaLabel: 'Repayments' },
+] as const;
+
+// JUSTIFICATION-A3: issue #1277 asks for every repayment in one list; no screen listed repayments outside one advance.
+/** A listed repayment as the grouped list reads it (issue #1277): dated by the day it was paid. */
+type RepaymentRow = RepaymentListed & { business_date?: string };
+export const repaymentRows = (rows: readonly RepaymentListed[]): RepaymentRow[] => rows.map((r) => ({ ...r, business_date: r.paid_on }));
+
+/**
+ * Repayments (issue #1277, AppSheet parity gap 8): every repayment of the period in one list, grouped by the person who repaid,
+ * then the year and the month, with the total repaid at every level; voided ones counted apart. Each opens its advance.
+ */
+export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) => void; window: ReturnType<typeof useWindow>; show: ReactNode }) {
+  const scope = useReadScope();
+  const rows = useQuery({ queryKey: ['retail', 'repayments', scope, window.from, window.to], queryFn: () => retail.listRepayments({ branchIds: scope, ...window.query }) });
+  return (
+    <section aria-label="Repayments">
+      <WindowFields id="repayment-list" window={window} />
+      {show}
+      {rows.isError && <Problem error={rows.error} />}
+      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.data && (
+        <RecordsByShop
+          rows={repaymentRows(rows.data)}
+          empty="Nothing repaid in this period."
+          what="repayment"
+          list="repayments"
+          levels={REPAYMENT_ORDER}
+          range={window.query}
+          figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
+          totalWord="Repaid"
+          renderRow={(r) => (
+            <>
+              <strong>{showDate(r.paid_on)}</strong> <span className="muted">{money(r.amount_minor ?? 0)} by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
+              <br />
+              {r.party_name}, {r.advance_no}
+              <br />
+              <button type="button" className="btn-sm" onClick={() => onOpen(r.advance_id ?? '')} aria-label={`Open ${r.advance_no ?? 'the advance'}`}>Open the advance</button>
+            </>
+          )}
+        />
+      )}
+    </section>
+  );
+}
 
 /** The advances that still owe but are dated outside the period (issue #1139), voided ones left out. */
 export function owingOutside(owing: readonly Advance[], range: { from: string; to: string }): Advance[] {
@@ -294,6 +348,10 @@ export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) =>
   // quietly left out of what the list shows (the same request as Still owing, so switching to it is instant).
   const owing = useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled: showing === 'all' });
   const outside = showing === 'all' ? owingOutside(owing.data ?? [], window.query) : [];
+  // Repayments (issue #1277): every repayment of the period, by person, year and month.
+  if (showing === 'repayments') {
+    return <RepaymentList onOpen={onOpen} window={window} show={<Segmented label="Show" tour="advance-show" options={SHOW} value={showing} onChange={setShowing} />} />;
+  }
   // Who owes (issue #1142): a view of the list, the balances by person, whatever the day, so it has no period either.
   if (showing === 'outstanding') {
     return (

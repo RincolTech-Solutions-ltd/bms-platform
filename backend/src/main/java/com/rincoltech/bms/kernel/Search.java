@@ -37,7 +37,9 @@ import org.springframework.jdbc.core.RowMapper;
  *       do not split it;
  *   <li>{@code %}, {@code _} and the backslash are data, never wildcards;
  *   <li>rank 0: a name or code starts with the whole text; 1: the whole text starts a word in it;
- *       2: every term starts a word in it (several terms only); 3: any other match. The repository
+ *       2: every term starts a word in it (several terms only); 3: any other match. Columns added with
+ *       {@link Fields#secondary} (an item's other names, ADR-201) are matched but never ranked: a row found
+ *       only through them is rank 4, after every row its own names or codes matched. The repository
  *       orders by rank first and then by its usual key, and the cursor carries the rank and a
  *       fingerprint of the text ({@link #wrap}, {@link #unwrap}).
  * </ul>
@@ -194,7 +196,7 @@ public final class Search {
             List<String> word = new ArrayList<>();
             List<String> eachWord = new ArrayList<>();
             for (Column c : fields.columns) {
-                if (c.phone) {
+                if (c.phone || c.secondary) {
                     continue;
                 }
                 String f = "bms_fold(" + c.sql + ")";
@@ -214,8 +216,22 @@ public final class Search {
                 PhoneKey key = wholePhone != null ? wholePhone : terms.size() == 1 ? phoneKey(terms.getFirst()) : null;
                 prefix.addAll(phoneArms(fields, params, "rd", key, true));
             }
+            String last = fields.hasSecondary()
+                    ? " THEN 2 WHEN " + primaryMatch(fields.primary(), params) + " THEN 3 ELSE 4 END"
+                    : " THEN 2 ELSE 3 END";
             return "CASE WHEN " + orFalse(prefix) + " THEN 0 WHEN " + orFalse(word) + " THEN 1 WHEN "
-                    + orFalse(eachWord) + " THEN 2 ELSE 3 END";
+                    + orFalse(eachWord) + last;
+        }
+
+        /**
+         * ADR-201: whether the row matched every term in its own (not secondary) columns. The condition is built from the same
+         * terms as the main one, so its parameters ({@code s0}, {@code d0} and so on) carry the same names and values and
+         * merging them changes nothing already bound.
+         */
+        private String primaryMatch(Fields primary, Map<String, Object> params) {
+            Match own = match(primary);
+            params.putAll(own.params());
+            return own.where();
         }
 
         private static String orFalse(List<String> arms) {
@@ -233,7 +249,7 @@ public final class Search {
     private record Related(String fk, String from, String key) {}
 
     /** One searched column: a SQL expression, whether it holds a phone number, an optional guard and an optional relation. */
-    private record Column(String sql, boolean phone, String guard, Related related) {
+    private record Column(String sql, boolean phone, String guard, Related related, boolean secondary) {
 
         /** The condition inside the relation (a subquery that runs once, not per row) and behind the guard. */
         String arm(String condition) {
@@ -278,7 +294,7 @@ public final class Search {
         /** Adds the columns of {@code inner}, each matching only where {@code guard} holds. */
         public Fields guarded(String guard, Fields inner) {
             for (Column c : inner.columns) {
-                columns.add(new Column(c.sql, c.phone, guard, c.related));
+                columns.add(new Column(c.sql, c.phone, guard, c.related, c.secondary));
             }
             return this;
         }
@@ -289,14 +305,41 @@ public final class Search {
          */
         public Fields related(String fk, String from, String key, Fields inner) {
             for (Column c : inner.columns) {
-                columns.add(new Column(c.sql, c.phone, c.guard, new Related(fk, from, key)));
+                columns.add(new Column(c.sql, c.phone, c.guard, new Related(fk, from, key), c.secondary));
             }
             return this;
         }
 
+        /**
+         * Adds the columns of {@code inner} as secondary (ADR-201, issue #1286): a row may match through them, but they never
+         * raise its rank, and a row that matched only through them ranks 4, after every row its own columns matched. For other
+         * names a thing is known by, such as an item's local-language names.
+         */
+        public Fields secondary(Fields inner) {
+            for (Column c : inner.columns) {
+                columns.add(new Column(c.sql, c.phone, c.guard, c.related, true));
+            }
+            return this;
+        }
+
+        /** The columns that are not secondary. */
+        private Fields primary() {
+            Fields f = new Fields();
+            for (Column c : columns) {
+                if (!c.secondary) {
+                    f.columns.add(c);
+                }
+            }
+            return f;
+        }
+
+        private boolean hasSecondary() {
+            return columns.stream().anyMatch(c -> c.secondary);
+        }
+
         private Fields add(boolean phone, String... sql) {
             for (String s : sql) {
-                columns.add(new Column(s, phone, null, null));
+                columns.add(new Column(s, phone, null, null, false));
             }
             return this;
         }
