@@ -71,10 +71,15 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   // The lending-group's articles (walkthrough suite slice 3, issue #1197) come with their how-to videos first.
   'find-a-loan',
 <<<<<<< HEAD
+<<<<<<< HEAD
   'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member'];
 =======
   'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee'];
 >>>>>>> origin/wip/walkthrough-slice-3-servicing
+=======
+  // Member savings (slice 3).
+  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
+>>>>>>> origin/wip/walkthrough-slice-3-savings
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

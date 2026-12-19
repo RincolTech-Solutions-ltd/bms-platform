@@ -48,10 +48,15 @@ function script(id: string): Script {
 const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit-by-year-month-and-day', 'download-my-data', 'see-how-my-lending-is-doing',
   'find-a-loan',
 <<<<<<< HEAD
+<<<<<<< HEAD
   'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member'];
 =======
   'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee'];
 >>>>>>> origin/wip/walkthrough-slice-3-servicing
+=======
+  // Member savings (slice 3).
+  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
+>>>>>>> origin/wip/walkthrough-slice-3-savings
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
