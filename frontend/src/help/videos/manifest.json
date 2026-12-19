@@ -298,14 +298,14 @@
   "change-or-release-collateral": {
     "title": "How to change or give back collateral",
     "seconds": 43.9,
-    "bytes": 3472627,
+    "bytes": 3516603,
     "width": 824,
     "height": 1800,
-    "version": "bfb4ef75",
+    "version": "bb8b2fb5",
     "sha256": {
-      "mp4": "bfb4ef7553b51e061d60c43c34d38dab4b2fe104c875b23739182df7648a1da6",
-      "jpg": "69ef60a247c1d111ab2ddcc5084f09e79d58d9eb62e58924189dfdb7c9babaf7",
-      "vtt": "9a625f016d12dfb936a0acfaf16211fdc8534fa7cb5fcf8c83373c7272f6697c"
+      "mp4": "bb8b2fb5a014e2e07d46d36af4fd4dd4b24eade5aa11a0a819979097c1c2a9c9",
+      "jpg": "fcf3e457ba4a30279f95f8510983644448c8e3a582796cb12171519bc468e9ad",
+      "vtt": "09d5b2f3614f44a73cf62132ece38f866ba9a3aeee395bc610e237f1dce82fea"
     },
     "transcript": [
       "Tumusiime Ronald paid his loan in full, and comes for his land title.",
@@ -1146,15 +1146,15 @@
   },
   "register-collateral": {
     "title": "How to register collateral for a loan",
-    "seconds": 49.1,
-    "bytes": 3748159,
+    "seconds": 49.2,
+    "bytes": 3698927,
     "width": 824,
     "height": 1800,
-    "version": "fd552918",
+    "version": "ebbb88c2",
     "sha256": {
-      "mp4": "fd552918e257bab4f31c825f780bc4ff9346c81dbcd0f5f6e52ad8143bd3a7bc",
-      "jpg": "338b640bd7d6498623bf74701db42c194d17d85d487e81ae407ed4bc2cb2ae55",
-      "vtt": "fa39abdb7af3baf8f74da67610d80b6fd7d10574f84a570ed4e7f9b67ba81a88"
+      "mp4": "ebbb88c2eca53e891849d4b2e59e904593f812523887f24f4fcf2ab5adb59adc",
+      "jpg": "14967bd3006503692e4f0d799a4838ca3254c812fe5d5d7566366455c685f96b",
+      "vtt": "2a02e85d0f21a3e58b3e6a8797d001c6ff72749b58272a3389c289c31d7d9d57"
     },
     "transcript": [
       "Ssemakula Peter brings the land title for his business loan.",
@@ -1250,14 +1250,14 @@
   "see-how-my-lending-is-doing": {
     "title": "How to see how your lending is doing",
     "seconds": 66.1,
-    "bytes": 5441054,
+    "bytes": 5559588,
     "width": 824,
     "height": 1800,
-    "version": "dba3d7ea",
+    "version": "bb7098d1",
     "sha256": {
-      "mp4": "dba3d7ea4dc973f5429d7999a7e560c4abcf1daebbf87c26726cf65c515437cf",
-      "jpg": "8be254cebd669874604cafad67ffcc71ae9b368c4543a4d8301fb944800c475f",
-      "vtt": "653955132ca107e2f490e4434733e1cee57ffdc2f25ce53f7ffe5da353b41fe2"
+      "mp4": "bb7098d1cc5bdf916388fb22b657cfb365db2aba6959241eeb20db2bf3cc23a1",
+      "jpg": "a9c88f7086b7e7c63d0e6e2f5e370457f7c1b94c29a2255618f549811bea803a",
+      "vtt": "6a52483570ce4fb335b02dc945c7afcf07587cbff58de1d234c861837aa8a4fe"
     },
     "transcript": [
       "How my lending is doing opens from Reports, or from the Lending card on Home.",
