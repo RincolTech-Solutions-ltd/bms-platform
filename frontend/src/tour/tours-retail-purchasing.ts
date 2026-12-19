@@ -36,10 +36,11 @@ const page = (id: string, title: string, path: string, audience: (me: Me) => boo
 
 export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   page('return-new', 'take goods back', 'returns/new/$saleId', returner, [
-    step('lines', 'return-lines', 'What comes back', 'Each line shows what was sold and what can still come back. Type how many are coming back, then say why and where the goods go.'),
+    step('lines', 'return-lines', 'What comes back', 'Each line shows what was sold and what can still come back. Opened from one item, that item is first. Type how many are coming back, then say why and where the goods go.'),
     step('refund', 'return-refund', 'How the customer is repaid', 'Choose cash, mobile money, bank, or take it off what the customer owes. The credit note total shows before you save.'),
     step('save', 'return-save', 'Record the return', 'Tap Record the return. The credit note is made, and damaged goods never go back into stock.'),
-  ]),
+    // Version 2: Return on one item opens the form with that item first (issue #1287).
+  ], 2),
   page('credit-note', 'a credit note', 'returns/$returnId', returner, [
     step('summary', 'credit-note', 'The credit note', 'This is the note for goods that came back: the date, the sale, the buyer and how it was settled. Tap the buyer to open their account.'),
     step('lines', 'credit-note-lines', 'The goods', 'Each line shows what came back, why, where it went and what it was credited.'),
