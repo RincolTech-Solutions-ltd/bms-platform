@@ -7,7 +7,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { LeakageCard } from './leakage-card';
 
-// Issue #1152 (ADR-195, FR-RET-134): the Where money is leaking card shows the server's findings, each one tap to its records; the top
+// Issue #1152 (ADR-195, FR-RET-136): the Where money is leaking card shows the server's findings, each one tap to its records; the top
 // three in the AI assistant's words when it wrote them, else the rules' own; and "Nothing unusual in the last 4 weeks" with none.
 // Every name and figure is fabricated.
 

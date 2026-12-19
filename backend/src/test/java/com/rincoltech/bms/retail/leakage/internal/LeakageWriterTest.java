@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195, FR-RET-134, FR-AIA-14), without a database:
+ * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195, FR-RET-136, FR-AIA-14), without a database:
  * what is sent carries codes and figures only, the fixed instructions come first, a line passes only with its own
  * finding's numbers and codes and no dash or word of blame, a mixed answer keeps the line that passes and replaces the
  * other, and a kept answer maps its codes back to the asker's own real names on every request, in one pass, Shop 10

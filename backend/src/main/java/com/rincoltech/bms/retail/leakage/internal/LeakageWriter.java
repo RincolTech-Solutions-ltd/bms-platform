@@ -79,7 +79,7 @@ class LeakageWriter {
 
     /**
      * A minus sign on a figure ({@code UGX -50,000}, {@code -12%}, {@code - 3}): a loss is written as "a loss of" and a fall
-     * as "down", never as a sign (FR-RET-135). A hyphen inside a word, as in "T-shirts", is not a sign.
+     * as "down", never as a sign (FR-RET-137). A hyphen inside a word, as in "T-shirts", is not a sign.
      */
     private static final Pattern SIGN = Pattern.compile(
             "(?:UGX\\s*[-\\u2010\\u2011]|(?<![\\p{L}\\d])[-\\u2010\\u2011]\\s*(?:UGX|\\d))", Pattern.CASE_INSENSITIVE);

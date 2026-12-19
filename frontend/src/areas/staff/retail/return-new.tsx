@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NeedsInternet } from '../../../offline/keep-entry';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { retail, type ReturnOutcome, type Sale, type SaleLine } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -38,8 +38,10 @@ const accountWhy = (sale: Sale): string =>
 const qtyWords = (milli: number): string => showQty(qtyString(milli));
 
 /** One line of the sale: what was sold and returned, and the fields for what is coming back. */
-export function ReturnRow({ line, row, back, branches, onChange }: {
+export function ReturnRow({ line, row, back, branches, onChange, chosen = false }: {
   line: SaleLine;
+  /** Issue #1287: the line a Return goods button on a line was pressed for: its quantity box takes the cursor. */
+  chosen?: boolean;
   row: RowForm;
   back: Back;
   branches: { id?: string; name?: string; code?: string; stocks_goods?: boolean }[];
@@ -49,6 +51,9 @@ export function ReturnRow({ line, row, back, branches, onChange }: {
   const left = remainingMilli(line, back);
   const problem = rowProblem(line, row, back);
   const unit = lineUnit(line);
+  useEffect(() => {
+    if (chosen) document.getElementById(`qty-${id}`)?.focus();
+  }, [chosen, id]);
   const planned = problem === null && row.qty.trim() !== '' ? plannedLines({ lines: [line] }, { ...blankReturn(), rows: { [id]: row } }, back)[0] : undefined;
   return (
     <li className="rt-card" data-testid={`return-row-${id}`}>
@@ -107,8 +112,10 @@ export function ReturnRow({ line, row, back, branches, onChange }: {
 }
 
 /** The whole form for one sale, controlled by the page so a draft can survive a reload. */
-export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStore = false, busy, error, onChange, onSubmit }: {
+export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStore = false, busy, error, onChange, onSubmit, firstLine }: {
   sale: Sale;
+  /** Issue #1287: the sale line chosen where the return was started; it is listed first with its quantity box ready. */
+  firstLine?: string;
   back: Back;
   form: ReturnForm;
   branches: { id?: string; name?: string; code?: string; sells_goods?: boolean }[];
@@ -130,8 +137,8 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="return-form">
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="return-lines">
-        {(sale.lines ?? []).map((l) => (
-          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} />
+        {[...(sale.lines ?? [])].sort((a, b) => Number(b.id === firstLine) - Number(a.id === firstLine)).map((l) => (
+          <ReturnRow key={l.id} line={l} row={form.rows[l.id ?? ''] ?? blankRow(sale.branch_id ?? '')} back={back} branches={branches} onChange={(row) => setRow(l.id ?? '', row)} chosen={firstLine !== undefined && l.id === firstLine} />
         ))}
       </ul>
       <section aria-label="How it is settled" className="rt-card" data-tour="return-refund">
@@ -184,6 +191,7 @@ const route = getRouteApi('/staff/retail/returns/new/$saleId');
 
 export function ReturnNewPage() {
   const { saleId } = route.useParams();
+  const { line } = route.useSearch();
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
   const allowed = canUse(me, 'returns');
@@ -247,6 +255,7 @@ export function ReturnNewPage() {
             error={send.error}
             onChange={(f) => setDraft(f)}
             onSubmit={() => send.mutate(s)}
+            {...(line ? { firstLine: line } : {})}
           />
         </>
       )}

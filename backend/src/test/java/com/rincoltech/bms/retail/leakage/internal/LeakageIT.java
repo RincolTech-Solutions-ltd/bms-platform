@@ -40,7 +40,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Where money is leaking and Explain this on a real database (issue #1152, ADR-195, FR-RET-134, FR-RET-135, FR-AIA-14).
+ * Where money is leaking and Explain this on a real database (issue #1152, ADR-195, FR-RET-136, FR-RET-137, FR-AIA-14).
  * Two businesses get the same 12 weeks of fabricated trading; one of them also gets every pattern planted in its last 4 weeks. Each check fires on the planted
  * pattern and stays quiet on the normal business, which shows "nothing unusual". One business never sees another's
  * findings, a caller without retail.profit.read is refused, and a caller scoped to one shop sees that shop only. The AI
@@ -332,7 +332,7 @@ class LeakageIT extends IntegrationTest {
         assertThat(recording.requests()).isEmpty();
     }
 
-    // FR-RET-135: before the assistant is switched on for this business (c02), Explain this gives the
+    // FR-RET-137: before the assistant is switched on for this business (c02), Explain this gives the
     // fixed sentences.
     @Test
     void c01b_explainProfitOffGivesTheFixedSentences() {
@@ -514,7 +514,7 @@ class LeakageIT extends IntegrationTest {
     }
 
     // ------------------------------------------------------------------------------------------------- Explain this
-    // FR-RET-135 and FR-AIA-14: the profit explainer.
+    // FR-RET-137 and FR-AIA-14: the profit explainer.
 
     /** The explain route for the last {@code daysAgo + 1} days to today. */
     String explain(int daysAgo) {

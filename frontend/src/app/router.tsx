@@ -270,7 +270,8 @@ const retailCustomerAgeingRoute = retailScreen('/customer-ageing', 'Customer age
 const retailDocumentsRoute = retailScreen('/documents', 'Documents').lazy(() => screenFile(import('../areas/staff/retail/documents')).then((m) => m.Route));
 const retailQuotationsRoute = retailScreen('/quotations', 'Quotations').lazy(() => screenFile(import('../areas/staff/retail/quotations')).then((m) => m.Route));
 const retailReturnsRoute = retailScreen('/returns', 'Customer returns').lazy(() => screenFile(import('../areas/staff/retail/returns')).then((m) => m.Route));
-const retailReturnNewRoute = retailScreen('/returns/new/$saleId', 'Take goods back').lazy(() => screenFile(import('../areas/staff/retail/return-new')).then((m) => m.Route));
+// Issue #1287: `line` is the sale line a Return goods button on a line was pressed for; the form opens with it first.
+const retailReturnNewRoute = retailScreen('/returns/new/$saleId', 'Take goods back', textParams('line')).lazy(() => screenFile(import('../areas/staff/retail/return-new')).then((m) => m.Route));
 const retailReturnRoute = retailScreen('/returns/$returnId', 'Credit note').lazy(() => screenFile(import('../areas/staff/retail/credit-note')).then((m) => m.Route));
 const retailAccountRoute = retailScreen('/accounts/$customerId', 'Account').lazy(() => screenFile(import('../areas/staff/retail/account')).then((m) => m.Route));
 // Optional purchasing (ADR-033, issue #198): each route is lazy-loaded and shown only while the purchasing capability is on.

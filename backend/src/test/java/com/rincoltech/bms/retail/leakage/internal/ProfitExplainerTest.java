@@ -13,7 +13,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Explain this without a database (issue #1152, ADR-195, FR-RET-135, FR-AIA-14): the fixed sentences are facts and
+ * Explain this without a database (issue #1152, ADR-195, FR-RET-137, FR-AIA-14): the fixed sentences are facts and
  * figures only, at most five, each with its screen; a loss is written in words, never as a sign; the request sends the fixed instructions
  * first and the sentences last; and an answer's line is kept only when every number in it is its own fact's. Every
  * figure and name here is fabricated.
@@ -124,7 +124,7 @@ class ProfitExplainerTest {
 
     @Test
     void aLossIsNeverShownAsASignOrAProfitAndDownNeverBecomesUp() {
-        // Review of 7c53f28, must-fix 1 (FR-RET-135): every number is in the fact, but the meaning is not.
+        // Review of 7c53f28, must-fix 1 (FR-RET-137): every number is in the fact, but the meaning is not.
         assertThat(ProfitExplainer.move(-5_000_000, 45_000_000)).isEqualTo(": down 111%");
         String fact = "Profit from sales was a loss of UGX 50,000, against UGX 450,000: down 111%.";
         List<String> sources = List.of(fact);

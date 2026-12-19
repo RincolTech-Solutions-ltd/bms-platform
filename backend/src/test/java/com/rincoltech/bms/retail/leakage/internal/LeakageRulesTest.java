@@ -15,7 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
- * The seller rules without a database (issue #1152, ADR-195, FR-RET-134): a seller with no normal to set against (a new
+ * The seller rules without a database (issue #1152, ADR-195, FR-RET-136): a seller with no normal to set against (a new
  * shop with one seller, or a new seller beside sellers who sold little) is left out rather than failing the whole card,
  * and a seller in a shop of one is set against their own 8 weeks. Every figure here is fabricated.
  */

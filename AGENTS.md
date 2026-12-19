@@ -937,6 +937,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page, the feature search and the tabs read. Tours `admin-welcome` v27, `retail-sales` v23, `staff-welcome` v13,
   `page-staff-home` v4. Picture `docs/ui/grouped-menu-564/menu.html`, screenshots in `docs/ui/grouped-menu-564/`. Tests:
   `side-menu.dom.test.tsx`, `side-menu-shop.dom.test.tsx`, `menu-icons.test.tsx`, `retail/permissions.test.ts`.
+- **Built (Money shortcuts, issue #1276, ADR-200, FR-UXN-18):** PWA only, no migration, no API change, no permission. The Money
+  page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
+  `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
+  `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
 - **Built (How do I...?, issue #598, owner decision D51, ADR-095, FR-HLP-01 to FR-HLP-05):** PWA only, no migration, no API
   change, no permission, no AI call. The help corpus is `frontend/src/help/articles/*.md` (20 articles from the questions pilots
   asked, by job: Sell, Buy stock, Move stock, Count stock, Items and categories, Branches and stores, Users and invitations,
@@ -1729,7 +1733,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   closed; each card's See it by year, month and day sets `?shop=`. Help article and walkthrough script
   `see-my-profit-by-year-month-and-day` (not recorded yet). Tour `page-evaluation` version 3. Tests: `RetailProfitDrillIT`,
   `profit-drill.dom.test.tsx`, `evaluation.dom.test.tsx`.
-- **Built (Where money is leaking and Explain this, issue #1152, ADR-195, FR-RET-134, FR-RET-135, FR-AIA-14):** no migration,
+- **Built (Where money is leaking and Explain this, issue #1152, ADR-195, FR-RET-136, FR-RET-137, FR-AIA-14):** no migration,
   no permission added. The module `retail.leakage`: `LeakageRepository` (one read-only aggregate per check, the last 28 days
   against the 56 before, imported history left out), `LeakageRules` (pure; the thresholds and the sentences, facts only),
   `LeakageService`, `LeakageWriter` (the top three through `AiGateway.complete`, purpose `leakage`, 12 a day, codes `Shop 1` and
@@ -1862,7 +1866,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `retail.reports` | Valuation, revaluation difference, daily profit; the analytics reports of issue #149 (sales analysis, margins, stock health, credit control, business evaluation, owner dashboard), read only; the Controls page (issue #358, ADR-047) behind `retail.controls.read` | RET-09, RET-10 | 6.11.3 | 7.11.20 |
 | `retail.cashbook` (ADR-022, issue #147, migration `V34`) | Daily savings, cash banked, withdrawals, expenses, advances to owner or company, cash reports | FR-RET-17 to FR-RET-32 | 6.11.5 | 7.11.21 |
 | `retail.evening` (ADR-170, issue #1144, migration `V170`) | The evening close report on the owner's WhatsApp: the day of every shop, the phone picture and its PDF, the grounded AI lines, the owner's settings, the daily job queueing `whatsapp` outbox rows; the WhatsApp relay itself is in `core.notifications` | FR-RET-121 | 6.11.3h | 7.11.21a |
-| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-134, FR-RET-135, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
+| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-136, FR-RET-137, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
 | `retail.imports` | The canonical template `retail_v1` (#135: the export's fields, the retail codes, the receivable decision, forecast, books) whose loader is the code of the `import-retail` command: pilot history, legacy balances, opening journals through the framework; the command is its wrapper, a `core.imports` run of origin `import_retail`; `import_refs`, with `retail_import_refs` still written until the contract step (V145) | RET-12; chapter 13 sections 13.13 and 13.14.1 | 6.11.4 | none (a command, `docs/runbooks/import-retail.md`; the template through the import routes) |
 | `retail.demo` | The `reset-demo` command of the demo business (issue #1106, ADR-163): the guarded wipe, the help videos' Demo Shop as a fabricated export through `retail.imports.RetailExports`, the cartons, price list and the shared demo login; refused in production and for any business not flagged `is_demo` | FR-DEMO | none (writes 6.11 tables through the import) | none (a command, `docs/runbooks/demo-tenant.md`) |
 
@@ -2519,7 +2523,7 @@ Accepted (this list is the ADR index):
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
 - ADR-195 Where money is leaking: fixed rules first, plain words second, and Explain this for a period's profit (Accepted,
-  #1152; FR-RET-134, FR-RET-135, FR-AIA-14; no migration, no permission; the numbers 188 to 194 are held by open pull
+  #1152; FR-RET-136, FR-RET-137, FR-AIA-14; no migration, no permission; the numbers 188 to 194 are held by open pull
   requests): `retail.leakage` runs one read-only aggregate per check, the last 4 weeks against the 8 before, over expenses,
   sellers (facts only, against the other sellers of the shop), stock, credit and prices, at least UGX 20,000 each, at most 20,
   largest money first, each a sentence of figures and the screen behind it, for `retail.profit.read` in its own shops; the
@@ -2591,6 +2595,9 @@ Accepted (this list is the ADR index):
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
   of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
   figures only, every number checked, the template otherwise, kept in memory per facts
+- ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
+  cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
+  may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later
 
 Pending (cite only as "pending ADR-NNN"):
 
