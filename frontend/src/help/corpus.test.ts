@@ -49,7 +49,7 @@ const ids = (list: { id: string }[]) => list.map((a) => a.id);
 // ready (issue #615), adding a photo (issue #617), an empty list (issue #619), selling packs at their own prices (issue #624),
 // setting up your shop (issue #625), Quick add (issue #632), selling or buying in cartons (issue #630) and the lost phone (issue #647)
 // are text first in the same way, and so is the evening report (issue #1144).
-const PICTURES_PENDING = ['start-using-bms', 'open-my-invitation', 'sign-in', 'install-bms', 'getting-your-shop-ready', 'name-your-shop', 'add-a-photo', 'empty-list', 'sell-packs-at-their-own-price', 'set-up-your-shop', 'add-a-unit', 'add-an-item-quickly', 'sell-or-buy-in-cartons', 'lost-phone', 'where-a-sale-is-made', 'add-many-items', 'get-the-evening-report',
+const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitation', 'sign-in', 'install-bms', 'getting-your-shop-ready', 'name-your-shop', 'add-a-photo', 'empty-list', 'sell-packs-at-their-own-price', 'set-up-your-shop', 'add-a-unit', 'add-an-item-quickly', 'sell-or-buy-in-cartons', 'lost-phone', 'where-a-sale-is-made', 'add-many-items', 'get-the-evening-report',
   // The clothes and bedding shop's articles (walkthrough suite slice 1, issue #1198) come with their how-to videos first.
   'add-an-item-with-sizes', 'sell-a-size-and-colour', 'buy-stock-in-sizes', 'sizes-running-out', 'count-stock-by-size',
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.

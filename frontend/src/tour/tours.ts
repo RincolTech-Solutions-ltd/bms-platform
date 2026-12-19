@@ -1208,12 +1208,22 @@ export const moneyPage: Tour = {
   id: 'page-money',
   // Version 2 names only the tabs the person has (issue #544).
   // Version 3 says Retail instead of Buy among the tabs to go back to (issue #1026).
-  version: 3,
+  // Version 4 adds the shortcuts step (issue #1276, ADR-200): Bank cash, Save, Expense and Advance in one tap.
+  version: 4,
   title: 'This page: money',
   audience: () => true,
   autoStart: false,
   page: '/staff/money',
   steps: [
+    {
+      id: 'shortcuts',
+      target: 'money-shortcuts',
+      optional: true,
+      module: 'retail',
+      needsAny: ['retail.banking.record', 'retail.savings.record', 'retail.expense.record', 'retail.advance.create'],
+      title: 'The evening jobs in one tap',
+      body: 'Bank cash, Save, Expense and Advance open their form at once. You see only the ones your role may record.',
+    },
     {
       id: 'list',
       target: 'money-list',

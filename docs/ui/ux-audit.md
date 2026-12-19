@@ -192,7 +192,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/lending/savings/accounts/$accountId` | Account | `page-savings-account` v1 | meets: one record | meets | meets |
 | `/staff/lending/savings/accounts/$accountId/statement` | Statement | `page-savings-statement` v1 | meets: bounded by dates | meets: account number opens the account | meets |
 | `/staff/lending/savings/products` | Savings products | `page-savings-products` v1 | meets: short list | meets: account count opens the list | meets (#798) |
-| `/staff/money` | Money | `page-money` v2 | meets: a short list of links | meets | meets |
+| `/staff/money` | Money | `page-money` v4 | meets: four shortcut tiles for the evening entries (#1276), then a short list of links | meets | meets |
 | `/staff/more` | More | `page-more` v2 | meets: links grouped by section | meets | meets |
 | `/staff/notifications` | Notifications and app | `page-notifications` v3 | meets: four short cards | meets: no record shown | meets: the empty device line points to the switch above it (#933) |
 | `/staff/payments` | Receive payments | `page-payments` v1 | meets | meets | meets: one primary per state (#798) |

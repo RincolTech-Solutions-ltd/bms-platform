@@ -937,6 +937,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page, the feature search and the tabs read. Tours `admin-welcome` v27, `retail-sales` v23, `staff-welcome` v13,
   `page-staff-home` v4. Picture `docs/ui/grouped-menu-564/menu.html`, screenshots in `docs/ui/grouped-menu-564/`. Tests:
   `side-menu.dom.test.tsx`, `side-menu-shop.dom.test.tsx`, `menu-icons.test.tsx`, `retail/permissions.test.ts`.
+- **Built (Money shortcuts, issue #1276, ADR-200, FR-UXN-18):** PWA only, no migration, no API change, no permission. The Money
+  page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
+  `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
+  `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
 - **Built (How do I...?, issue #598, owner decision D51, ADR-095, FR-HLP-01 to FR-HLP-05):** PWA only, no migration, no API
   change, no permission, no AI call. The help corpus is `frontend/src/help/articles/*.md` (20 articles from the questions pilots
   asked, by job: Sell, Buy stock, Move stock, Count stock, Items and categories, Branches and stores, Users and invitations,
@@ -2566,6 +2570,9 @@ Accepted (this list is the ADR index):
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
   of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
   figures only, every number checked, the template otherwise, kept in memory per facts
+- ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
+  cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
+  may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later
 
 Pending (cite only as "pending ADR-NNN"):
 
