@@ -87,7 +87,8 @@ component; slice 2 puts it on the remaining reports. **Decision:**
 1. **Same component, one bean per screen.** New exports, each a `ScreenExport`: `retail.export.banking`,
    `retail.export.savings`, `retail.export.withdrawals` and `retail.export.advances` (`retail.cashbook`, on the shared
    `CashRecordsExport`: levels shop, person, year, month and day, a person opened above as `person_id`, Advances' Still
-   owing as `open_only`); `retail.export.profit` (the profit drill of Business evaluation), `retail.export.sales_analysis`,
+   owing as `open_only`, whose run carries no days; the person level is who recorded the record, as the screens' Group by
+   has it); `retail.export.profit` (the profit drill of Business evaluation), `retail.export.sales_analysis`,
    `retail.export.margins`, `retail.export.item_by_shop` and `retail.export.credit_control` (`retail.reports`). No new
    module dependency, no migration, no new permission.
 2. **The job reads no principal.** Where a screen's service read the principal, its body moved into a principal-free
@@ -98,7 +99,8 @@ component; slice 2 puts it on the remaining reports. **Decision:**
    each again at download. Credit control reads what is owed as of the run's business day (`asOf`), not the clock.
 3. **Every row, not the screen's top rows.** An export of a ranked report (sales analysis, margins, credit control) holds
    every row of the period up to 5,000 per table (`SalesTables.ROWS`, `CreditControlExport.ROWS`); Item by shop takes its own
-   limit, 500 items, and says so when items were left out.
+   limit, 500 items, and says so when items were left out. The sales analysis leaves out its slow movers and items not sold, and Margins its
+   price-change impact: those sections are not in the file in this slice; slice 3 adds them as sheets of their own.
 4. **Shops as columns.** With more than one shop each export adds the rows of its level again with a column per shop and a
    Total last: the record lists' amounts, the drill's gross and net profit, the categories' and items' sales (sales analysis)
    or gross profit (margins), and what each buyer owes (credit control), each shop read on its own. Item by shop is already
@@ -107,8 +109,7 @@ component; slice 2 puts it on the remaining reports. **Decision:**
 5. **Sensitive figures.** The expected banking and a saved amount follow the screen (ADR-055, ADR-115): a column only when
    some shop's figure may be seen, blank in the other shops' rows. A saved amount is the amount itself: the level tables sum
    only the shops whose amounts may be seen, a group of hidden shops' records is blank (never 0), a hidden shop has no
-   column, and with no amount to be seen the file has no Saved column at all. The advances' person level is who recorded
-   the advance, as on the screen.
+   column, and with no amount to be seen the file has no Saved column at all.
    The sales analysis and item by shop keep their screens' rule: cost and profit only with `retail.profit.read` in every shop
    covered, stock only with `retail.stock.read` there. A file made with them is refused once they are taken away.
 6. **One notice, one button.** A page with two exports (Business evaluation: the profit drill and Item by shop) opens the
@@ -116,6 +117,10 @@ component; slice 2 puts it on the remaining reports. **Decision:**
 
 **Consequences.** Better: every money report but those listed below exports what is on screen. Worse: shops as columns
 reads each shop again, one query set per shop, so a business with many shops waits longer; the runner's caps still bound it.
+Memory: each shop's rows are held until the table of shops as columns is written (the profit drill's periods, up to
+`SalesTables.ROWS` categories or items, or `CreditControlExport.ROWS` buyers, per shop), on top of `ShopColumns.HELD_ROWS`;
+for a business of a few shops that is a few thousand small rows, but a business of many shops and a long catalogue is the
+case to watch on the runner's heap.
 **Not built here (slice 3 of #1243):** stock health, daily profit, credit sales, purchases and goods received, the lending
 reports (portfolio, performance, arrears, repayments), the main lists (items, customers who owe, supplier payables, the
 loans register, members), the advances' repayments list, and the evening WhatsApp report's signed owner-only link and its

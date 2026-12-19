@@ -105,6 +105,24 @@ describe('the Export button', () => {
     replaceState.mockRestore();
   });
 
+  it('says a gone file once on a page with two Exports (issue #1243 slice 2)', async () => {
+    const GONE = '00000000-0000-4000-8000-0000000000e9';
+    const loc = { ...window.location, assign: vi.fn(), pathname: '/staff/retail/evaluation', search: `?export=${GONE}`, hash: '' };
+    Object.defineProperty(window, 'location', { value: loc, writable: true });
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
+    client.GET.mockImplementationOnce(async () => ({ data: undefined, error: { detail: 'Not found' }, response: new Response(null, { status: 404 }) }) as never);
+    client.GET.mockImplementationOnce(async () => ({ data: undefined, error: { detail: 'Not found' }, response: new Response(null, { status: 404 }) }) as never);
+    render(
+      <>
+        <ExportButton exportKey="retail.export.profit" what="the profit on screen" params={{}} />
+        <ExportButton exportKey="retail.export.item_by_shop" what="the items by shop on screen" params={{}} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByText('That file is no longer here. Export it again.')).toHaveLength(1));
+    expect(client.GET).toHaveBeenCalledTimes(2);
+    replaceState.mockRestore();
+  });
+
   it('says a file still being made after the wait is on its way, and a failure in words', () => {
     const queued = { ...run(), status: 'queued' };
     expect(stepOf(null, 0)).toBe('choose');

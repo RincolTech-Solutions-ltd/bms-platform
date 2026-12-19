@@ -109,6 +109,9 @@ export function forgetExportInAddress(): void {
   history.replaceState(history.state, '', `${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash ?? ''}`);
 }
 
+/** The notices whose file is gone that a button has already said so for (two Exports on a page say it once). */
+const goneNoticesShown = new Set<string>();
+
 export function ExportButton({ exportKey, params, what }: {
   /** The screen's export on the server, for example retail.export.sales. */
   exportKey: string;
@@ -141,6 +144,9 @@ export function ExportButton({ exportKey, params, what }: {
       setRun(r);
       setOpen(true);
     }, () => {
+      // A notice whose file is gone names no export we can read: one button of the page says so, never both.
+      if (goneNoticesShown.has(id)) return;
+      goneNoticesShown.add(id);
       setProblem('That file is no longer here. Export it again.');
       setOpen(true);
     });

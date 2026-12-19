@@ -74,10 +74,9 @@ class AdvancesExport extends CashRecordsExport<AdvanceRow> {
     @Override
     List<AdvanceRow> page(
             Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
-        // Still owing is every advance with a balance whatever its day, as on the screen: the days do not cut it.
+        // Still owing is every advance with a balance whatever its day, as on the screen: its run carries no days.
         boolean openOnly = "true".equals(run.params().get(OPEN_ONLY));
-        return repo.advancePage(
-                branches, null, openOnly, openOnly ? null : from, openOnly ? null : to, after, afterId, PAGE);
+        return repo.advancePage(branches, null, openOnly, from, to, after, afterId, PAGE);
     }
 
     @Override

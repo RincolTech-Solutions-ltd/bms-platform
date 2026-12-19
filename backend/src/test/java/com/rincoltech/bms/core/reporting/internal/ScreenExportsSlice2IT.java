@@ -153,6 +153,15 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
 
     /** As {@link #text}; without {@code parameters} the Parameters sheet, which names the shop asked for, is left out. */
     String text(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export, boolean parameters) {
+        return workbook(t, user, permissions, export).sheets.stream()
+                .filter(s -> parameters || !s.name().equals("Parameters"))
+                .flatMap(s -> Stream.concat(
+                        Stream.of(s.name()),
+                        s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
+                .collect(Collectors.joining(" | "));
+    }
+
+    XlsxReader workbook(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export) {
         ResponseEntity<JsonNode> url = downloadUrl(t, user, permissions, export);
         assertThat(url.getStatusCode().value()).as("%s", url.getBody()).isEqualTo(200);
         HttpHeaders h = new HttpHeaders();
@@ -163,12 +172,69 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                 new HttpEntity<>(h),
                 byte[].class);
         assertThat(file.getStatusCode().value()).isEqualTo(200);
-        return XlsxReader.read(file.getBody()).sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
-                .flatMap(s -> Stream.concat(
-                        Stream.of(s.name()),
-                        s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
-                .collect(Collectors.joining(" | "));
+        return XlsxReader.read(file.getBody());
+    }
+
+    /** The sheet whose name starts with {@code name}. */
+    static XlsxReader.Sheet sheet(XlsxReader book, String name) {
+        return book.sheets.stream()
+                .filter(s -> s.name().startsWith(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no sheet " + name + " in "
+                        + book.sheets.stream().map(XlsxReader.Sheet::name).toList()));
+    }
+
+    static String column(String ref) {
+        return ref.replaceAll("[0-9]", "");
+    }
+
+    /** The headings of a sheet: the first row holding {@code heading}, by column. */
+    static Map<String, String> headings(XlsxReader.Sheet sheet, String heading) {
+        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
+            if (row.values().stream().anyMatch(c -> heading.equals(c.value()))) {
+                Map<String, String> out = new java.util.TreeMap<>();
+                row.forEach((ref, c) -> out.put(column(ref), c.value()));
+                return out;
+            }
+        }
+        throw new AssertionError("no heading " + heading + " in " + sheet.name());
+    }
+
+    /**
+     * A shops-as-columns sheet: each row's shop columns (the headings ending "(UGX)" but Total) add up to its Total column.
+     * Returns the shop columns' headings.
+     */
+    static List<String> addsUp(XlsxReader.Sheet sheet) {
+        Map<String, String> heads = headings(sheet, "Total (UGX)");
+        String total = heads.entrySet().stream()
+                .filter(e -> e.getValue().equals("Total (UGX)"))
+                .findFirst()
+                .orElseThrow()
+                .getKey();
+        List<String> shopColumns = heads.entrySet().stream()
+                .filter(e -> e.getValue().endsWith("(UGX)") && !e.getKey().equals(total))
+                .map(Map.Entry::getKey)
+                .toList();
+        int rows = 0;
+        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
+            Map<String, String> byColumn = new java.util.HashMap<>();
+            row.forEach((ref, c) -> byColumn.put(column(ref), c.value()));
+            String t = byColumn.get(total);
+            if (t == null || !t.matches("-?[0-9.]+")) {
+                continue;
+            }
+            java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+            for (String col : shopColumns) {
+                String v = byColumn.get(col);
+                sum = sum.add(v == null || v.isBlank() ? java.math.BigDecimal.ZERO : new java.math.BigDecimal(v));
+            }
+            assertThat(sum.compareTo(new java.math.BigDecimal(t)))
+                    .as("%s row %s: shops %s, total %s", sheet.name(), byColumn, sum, t)
+                    .isZero();
+            rows++;
+        }
+        assertThat(rows).as("%s has rows", sheet.name()).isPositive();
+        return shopColumns.stream().map(heads::get).toList();
     }
 
     String export(Biz b, UUID user, String permissions, String key, Map<String, Object> p) throws Exception {
@@ -284,6 +350,9 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
         // Still owing leaves out the advance repaid in full, and the file says the days do not apply.
         JsonNode owing = made(b.t(), clerk, till, "retail.export.advances", params("open_only", "true"));
         assertThat(owing.get("file_name").asString()).contains("Still owing, any day");
+        assertThat(owing.get("params").has("from") || owing.get("params").has("to"))
+                .as("a Still owing run carries no days: %s", owing.get("params"))
+                .isFalse();
         assertThat(text(b.t(), clerk, till, owing, false))
                 .contains("Test lunch HQ", "Test lunch BR2")
                 .doesNotContain("Test lunch repaid");
@@ -570,5 +639,121 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                         .getStatusCode()
                         .value())
                 .isEqualTo(422);
+    }
+
+    // ---- closed shops, one shop, a hidden saved amount
+    // -----------------------------------------------------------------
+
+    /** A shop that sold for cash and on credit, then was closed; and a closed shop that never sold. */
+    UUID[] closedShops(Biz b) {
+        UUID closed = UUID.randomUUID();
+        UUID empty = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name) VALUES (?, ?, 'CL3', 'Test Closed Shop')")
+                .params(closed, b.t().tenantId())
+                .update();
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name) VALUES (?, ?, 'CL4', 'Test Empty Closed')")
+                .params(empty, b.t().tenantId())
+                .update();
+        UUID product = b.api().product("SX2-03", 600, 1000);
+        b.api().stockUp(closed, product, "5");
+        for (String method : List.of("cash", "credit")) {
+            ResponseEntity<JsonNode> sold = b.api().sell(closed, method, product, "1");
+            assertThat(sold.getStatusCode().is2xxSuccessful())
+                    .as("%s", sold.getBody())
+                    .isTrue();
+        }
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id IN (?, ?)")
+                .params(closed, empty)
+                .update();
+        return new UUID[] {closed, empty};
+    }
+
+    @Test
+    void aClosedShopWithFiguresKeepsItsColumnAndTheColumnsAddUpToTheTotal() throws Exception {
+        Biz b = biz();
+        closedShops(b);
+        UUID owner = UUID.randomUUID();
+        String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
+
+        XlsxReader profit =
+                workbook(b.t(), owner, full, made(b.t(), owner, full, "retail.export.profit", params("level", "year")));
+        XlsxReader analysis =
+                workbook(b.t(), owner, full, made(b.t(), owner, full, "retail.export.sales_analysis", Map.of()));
+        XlsxReader credit =
+                workbook(b.t(), owner, full, made(b.t(), owner, full, "retail.export.credit_control", Map.of()));
+        for (XlsxReader.Sheet s : List.of(
+                sheet(profit, "Net profit by shop"),
+                sheet(profit, "Gross profit by shop"),
+                sheet(analysis, "Item sales by shop"),
+                sheet(analysis, "Category sales by shop"),
+                sheet(credit, "What buyers owe by shop"))) {
+            assertThat(addsUp(s))
+                    .as(s.name())
+                    .contains("Test Closed Shop (UGX)")
+                    .doesNotContain("Test Empty Closed (UGX)");
+        }
+    }
+
+    @Test
+    void itemByShopOverOneShopHasNoTotalColumn() throws Exception {
+        Biz b = biz();
+        UUID owner = UUID.randomUUID();
+        String full = perms(SALE_READ, ALL_SELLERS, PROFIT, STOCK_READ);
+        XlsxReader book = workbook(
+                b.t(),
+                owner,
+                full,
+                made(
+                        b.t(),
+                        owner,
+                        full,
+                        "retail.export.item_by_shop",
+                        params("branch_id", List.of(b.t().headOffice().toString()))));
+        Map<String, String> heads = headings(sheet(book, "Sales"), "Item");
+        assertThat(heads.values()).contains(HQ + " (UGX)").doesNotContain("Total (UGX)", TWO + " (UGX)");
+    }
+
+    @Test
+    void aHiddenShopsSavedAmountIsBlankNeverNought() throws Exception {
+        Biz b = biz();
+        save(b, b.t().headOffice());
+        save(b, b.t().secondBranch());
+        // Profit read at the head office only: the second shop's saved amounts are not theirs to see.
+        scopes = PROFIT + "=" + b.t().headOffice();
+        UUID mixed = UUID.randomUUID();
+        String full = perms(CASH_READ, TILL, PROFIT);
+        XlsxReader book = workbook(
+                b.t(), mixed, full, made(b.t(), mixed, full, "retail.export.savings", params("level", "branch")));
+        XlsxReader.Sheet groups = sheet(book, "Savings by shop");
+        Map<String, String> heads = headings(groups, "Saved (UGX)");
+        String saved = heads.entrySet().stream()
+                .filter(e -> e.getValue().equals("Saved (UGX)"))
+                .findFirst()
+                .orElseThrow()
+                .getKey();
+        Map<String, String> hq = null;
+        Map<String, String> two = null;
+        for (Map<String, XlsxReader.Cell> row : groups.rows()) {
+            Map<String, String> byColumn = new java.util.HashMap<>();
+            row.forEach((ref, c) -> byColumn.put(column(ref), c.value()));
+            if (HQ.equals(byColumn.get("A"))) {
+                hq = byColumn;
+            } else if (TWO.equals(byColumn.get("A"))) {
+                two = byColumn;
+            }
+        }
+        assertThat(hq).as("the head office's row").isNotNull();
+        assertThat(two).as("the second shop's row").isNotNull();
+        assertThat(hq.get(saved))
+                .as("the head office's saved amount")
+                .isNotBlank()
+                .isNotEqualTo("0");
+        String hidden = two.get(saved);
+        assertThat(hidden == null || hidden.isBlank())
+                .as("the second shop's saved amount is blank: %s", hidden)
+                .isTrue();
     }
 }

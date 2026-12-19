@@ -153,6 +153,11 @@ abstract class CashRecordsExport<R> implements ScreenExport {
         normal.put(ScreenExports.TO, range[1].toString());
         putId(normal, params, PERSON);
         normaliseOwn(params, normal);
+        if (anyDay(normal)) {
+            // The days do not apply (Advances' Still owing): the run carries none, so its file and its dedupe say so.
+            normal.remove(ScreenExports.FROM);
+            normal.remove(ScreenExports.TO);
+        }
         ScreenExports.stamp(
                 normal,
                 ScreenExports.shopWords(List.copyOf(names.names().values()), asked.isEmpty()),
@@ -287,7 +292,7 @@ abstract class CashRecordsExport<R> implements ScreenExport {
                     (shop, amount) -> byShop.add(key, Collections.singletonList(titles.get(key)), shop, amount)));
             byShop.write(out, "by_shop", recordsTitle() + " by shop", "Total");
         }
-        if (shown != null && withAmount && seen.size() < shops.size()) {
+        if (shown != null && withAmount && shown.size() < shops.size()) {
             out.note("The amounts cover only the shops whose " + amountWord().toLowerCase(Locale.ENGLISH)
                     + " amounts you may see; the other shops' are blank.");
         }
@@ -296,8 +301,10 @@ abstract class CashRecordsExport<R> implements ScreenExport {
     /** Every live record under the screen's filters, newest entered first, a page at a time. */
     private void each(Prepared run, ReportOutput out, Consumer<R> each) {
         Map<String, Object> p = run.params();
-        LocalDate from = LocalDate.parse(String.valueOf(p.get(ScreenExports.FROM)));
-        LocalDate to = LocalDate.parse(String.valueOf(p.get(ScreenExports.TO)));
+        LocalDate from =
+                p.get(ScreenExports.FROM) == null ? null : LocalDate.parse(String.valueOf(p.get(ScreenExports.FROM)));
+        LocalDate to =
+                p.get(ScreenExports.TO) == null ? null : LocalDate.parse(String.valueOf(p.get(ScreenExports.TO)));
         UUID person = p.get(PERSON) == null ? null : UUID.fromString(String.valueOf(p.get(PERSON)));
         Instant after = null;
         UUID afterId = null;
