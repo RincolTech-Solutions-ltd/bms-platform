@@ -39,15 +39,18 @@ the old app did should be done better there.
    and damage figures, which the damage share keeps to the same permission), need `retail.profit.read` in every shop covered;
    the stock quantities need `retail.stock.read` there; the stock values need both. A figure left out is not offered on
    screen. A shop that is closed or no longer active is marked closed.
-4. **Where it shows.** Sales analysis gets a Shops as columns view of By item, and Business evaluation an Each item in each
-   shop section, both for the report's own period and shop. The layout is My stock's All branches table, with the Total
+4. **Where it shows.** Sales analysis gets a Shops as columns view of By item, for its own period and shop, and Business
+   evaluation an Each item in each shop section, for its dates over every shop the person may read, as its cards are. The layout is My stock's All branches table, with the Total
    column last as the old sheet had it; a phone shows a card per item with its total and Show shops. A Show choice picks
    every figure or one.
 5. **Margins by item** gains Less damage and use and Profit after damage per item and in the totals, by the same rule as 2;
    a category row has neither, damage being kept per item. **My stock, All branches** gains a Show value switch that puts what
    each shop's quantity is worth at the selling price under it, and at cost; it is offered only to a reader of costs, since the
    worth of the stock is the owner's figure even for a seller who receives prices.
-6. **Rows.** Items are ordered by sales, then stock at cost; 50 by default and at most 500, the totals never cut.
+6. **Rows.** Items are ordered by sales, then stock at cost for a reader of costs and stock, the quantity in stock for a
+   reader of stock only, and code, so cost never orders the rows of someone who may not see it (ADR-055). An item is a row only
+   by a figure the person may see: without `retail.profit.read` no delivery or damage, without `retail.stock.read` no stock,
+   makes one or counts in `items_total`. 50 rows by default and at most 500, the totals never cut.
 
 ## Consequences
 

@@ -199,14 +199,16 @@ const totalsSubtotal = (rows: AllBranchesStock['items']) => stockSubtotal(rows.m
 const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `${branchLabel(b)}${b.closed ? ' (closed)' : ''}`;
 
 /**
- * Issue #1275: Show value. What a quantity is worth at the selling price and at the average buying price; nothing for none or
- * less than none, and nothing without a price. ADR-055: the worth of the stock at the selling price is the owner's figure, so
- * it is drawn only for a reader of costs (`showCost`), never for a seller who receives prices to sell.
+ * Issue #1275: Show value. What the quantities are worth at the selling price and at the average buying price, each shop's
+ * valued on its own and none or less than none counting nothing (ADR-197), so the Total adds up the shops' cells; nothing
+ * without a price. ADR-055: the worth of the stock at the selling price is the owner's figure, so it is drawn only for a reader
+ * of costs (`showCost`), never for a seller who receives prices to sell.
  */
-function ValueLine({ qty, sell, cost }: { qty?: string; sell?: number; cost?: number }) {
-  const milli = milliOf(qty ?? '0');
-  if (milli <= 0 || sell === undefined) return null;
-  return <div className="hint">worth {money(lineTotalMinor(sell, milli))}{cost !== undefined ? `, cost ${money(lineTotalMinor(cost, milli))}` : ''}</div>;
+function ValueLine({ qtys, sell, cost }: { qtys: (string | undefined)[]; sell?: number; cost?: number }) {
+  const millis = qtys.map((q) => milliOf(q ?? '0')).filter((m) => m > 0);
+  if (millis.length === 0 || sell === undefined) return null;
+  const worth = (each: number) => millis.reduce((sum, m) => sum + lineTotalMinor(each, m), 0);
+  return <div className="hint">worth {money(worth(sell))}{cost !== undefined ? `, cost ${money(worth(cost))}` : ''}</div>;
 }
 
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
@@ -220,9 +222,9 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   const row = (r: AllBranchesStock['items'][number]) => (
     <tr key={r.product_id}>
       <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div></td>
-      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qty={r.total_qty} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
+      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       {(r.balances ?? []).map((c) => (
-        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qty={c.qty} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
+        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       ))}
       {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
       <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
@@ -267,7 +269,7 @@ export function AllBranchesList({ data, showCost, showValue: askedValue = false,
                 {!grouping && <><br /><CategoryLabel category={r.category} /></>}
                 <br /><ItemPageLink productId={r.product_id} name={r.description} />
               </span>
-              <span className="num"><strong>Total <Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qty={r.total_qty} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
+              <span className="num"><strong>Total <Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
             </div>
             {r.sell_minor !== undefined && <p className="hint"><PriceLine cost={showCost ? r.cost_minor : undefined} sell={r.sell_minor} /></p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
@@ -278,7 +280,7 @@ export function AllBranchesList({ data, showCost, showValue: askedValue = false,
                 {(r.balances ?? []).map((c) => (
                   <div key={c.branch_id} className="rt-row">
                     <span>{names[c.branch_id ?? '']}</span>
-                    <span className="num"><Qty qty={c.qty ?? '0'} unit={r.unit} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qty={c.qty} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
+                    <span className="num"><Qty qty={c.qty ?? '0'} unit={r.unit} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
                   </div>
                 ))}
               </div>

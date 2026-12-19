@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { retailAnalytics, type ItemByShop, type ItemByShopCell } from '../../../api/retail-analytics';
 import { RetailError } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
@@ -152,7 +152,7 @@ export function ItemByShopList({ data, figure }: { data: ItemByShop; figure: Fig
 }
 
 /** The matrix with its own choice of figure and rows, for the period and shop of the report it sits in. */
-export function ItemByShopReport({ from, to, branchId, quietOnForbidden = false }: { from: string; to: string; /** One shop; absent for every shop the person may read. */ branchId?: string; /** Draw nothing on a 403, for a section that is extra to its page. */ quietOnForbidden?: boolean }) {
+export function ItemByShopReport({ from, to, branchId, quietOnForbidden = false, heading }: { from: string; to: string; /** One shop; absent for every shop the person may read. */ branchId?: string; /** Draw nothing on a 403, for a section that is extra to its page. */ quietOnForbidden?: boolean; /** The heading of a section on another page: drawn with the report, as that section, so a refusal leaves no empty section. */ heading?: ReactNode }) {
   const phone = useIsPhone();
   const [figure, setFigure] = useState<Figure>(phone ? 'sales' : 'all');
   const [top, setTop] = useState(50);
@@ -166,7 +166,8 @@ export function ItemByShopReport({ from, to, branchId, quietOnForbidden = false 
   const shown = figures.some((f) => f.value === figure) ? figure : 'all';
   if (quietOnForbidden && report.error instanceof RetailError && report.error.status === 403) return null;
   return (
-    <div data-testid="item-by-shop-report">
+    <div data-testid="item-by-shop-report" className={heading ? 'an-section' : undefined}>
+      {heading}
       <div className="rt-row">
         <Choice id="ibs-figure" label="Show" value={shown} options={figures} onChange={setFigure} />
         <Choice id="ibs-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />

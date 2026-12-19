@@ -170,6 +170,7 @@ describe('margins, less damage and use (#1275)', () => {
     expect(screen.getAllByRole('columnheader', { name: 'Profit after damage' })).toHaveLength(1);
     expect(screen.getByText('Less damage and use', { selector: 'td' })).toBeTruthy();
     expect(document.body.textContent).toContain('(loss)');
+    expect(screen.getByText('Profit after damage', { selector: 'td' }).nextElementSibling?.textContent).toContain('(loss)');
   });
 });
 
@@ -186,9 +187,9 @@ describe('My stock, All branches, Show value (#1275)', () => {
   it('says what each shop holds at the selling price and, for a reader of costs, at cost; nothing below zero', () => {
     show(<AllBranchesTable data={stock} showCost showValue flat />);
     const cells = within(screen.getAllByRole('row')[1]!).getAllByRole('cell').map((c) => c.textContent ?? '');
-    // Total, then Test Shop A, then Test Shop B.
+    // Total, then Test Shop A, then Test Shop B: the Total adds up the shops' worth, a shop below zero counting nothing.
     expect(cells[1]).toContain('worth');
-    expect(cells[1]).toContain('1,500');
+    expect(cells[1]).toContain('2,100');
     expect(cells[2]).toContain('2,100');
     expect(cells[2]).toContain('cost');
     expect(cells[2]).toContain('1,400');

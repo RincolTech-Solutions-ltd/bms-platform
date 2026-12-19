@@ -60,7 +60,7 @@ class ItemByShopService {
         boolean profit = AnalyticsSupport.profitVisible(principal, filter);
         boolean stock = AnalyticsSupport.heldEverywhere(principal, STOCK_READ, filter);
 
-        List<ItemByShopRepository.Cell> cells = repo.cells(filter, w.from(), w.to(), top);
+        List<ItemByShopRepository.Cell> cells = repo.cells(filter, w.from(), w.to(), top, profit, stock);
         Map<UUID, ShopCosts> costs = profit ? repo.shopCosts(filter, w.from(), w.to()) : Map.of();
         Set<UUID> seen = new LinkedHashSet<>();
         cells.forEach(c -> seen.add(c.branchId()));

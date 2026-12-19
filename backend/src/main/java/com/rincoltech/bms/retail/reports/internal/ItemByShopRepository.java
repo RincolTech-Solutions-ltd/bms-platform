@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.reports.internal;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,11 +58,14 @@ class ItemByShopRepository {
     record ShopCosts(long badDebts, long expenses) {}
 
     /**
-     * The cells of the {@code limit} items with the largest sales (then the largest stock at cost), and the total of every shop
-     * over every item. A delivery counts on its day unless a void dated by {@code to} reversed it, as in the damage share
+     * The cells of the {@code limit} items with the largest sales, and the total of every shop over every item. Ties go to the
+     * larger stock at cost for a reader of costs and stock ({@code profit} and {@code stock}), else to the larger quantity in
+     * stock for a reader of stock, then by code. Deliveries and usage are read only with {@code profit}, stock only with
+     * {@code stock}, so an item never shows, nor counts, by a figure the user may not see (ADR-055). A delivery counts on its
+     * day unless a void dated by {@code to} reversed it, as in the damage share
      * (ADR-127); an undone usage or damage entry counts nowhere (issue #818). Stock values leave out a balance at or below zero.
      */
-    List<Cell> cells(List<UUID> branchIds, LocalDate from, LocalDate to, int limit) {
+    List<Cell> cells(List<UUID> branchIds, LocalDate from, LocalDate to, int limit, boolean profit, boolean stock) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
         }
@@ -80,45 +84,63 @@ class ItemByShopRepository {
             lostBranch = " AND r.branch_id IN (:branchIds)";
             stockBranch = " AND b.branch_id IN (:branchIds)";
         }
-        return jdbc.sql("WITH sold AS (SELECT s.branch_id, l.product_id, sum(l.qty) AS qty,"
-                        + " sum(l.line_total_minor) AS sales, sum(l.line_cost_minor) AS cost"
-                        + "  FROM " + SalesAnalysisRepository.NET_LINES
-                        + " WHERE s.tenant_id = " + ProfitDrillRepository.TENANT
-                        + " AND s.status = 'completed' AND s.sale_date BETWEEN :from AND :to" + soldBranch
-                        + " GROUP BY s.branch_id, l.product_id),"
-                        + " bought AS (SELECT m.branch_id, m.product_id, sum(m.qty) AS qty,"
-                        + " sum(round(m.qty * m.unit_cost_minor)) AS cost"
-                        + "  FROM retail_stock_movements m"
-                        + " WHERE m.tenant_id = " + ProfitDrillRepository.TENANT
-                        + "   AND m.kind = 'purchase' AND m.reverses_movement_id IS NULL"
-                        + "   AND m.business_date BETWEEN :from AND :to" + movedBranch
-                        + "   AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v WHERE v.tenant_id = m.tenant_id"
-                        + "       AND v.reverses_movement_id = m.id AND v.business_date <= :to)"
-                        + " GROUP BY m.branch_id, m.product_id),"
-                        + " lost AS (SELECT r.branch_id, l.product_id, sum(l.qty) AS qty, sum(l.line_cost_minor) AS cost"
-                        + "  FROM retail_usage_reports r"
-                        + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
-                        + " WHERE r.tenant_id = " + ProfitDrillRepository.TENANT
-                        + "   AND r.occurred_on BETWEEN :from AND :to" + lostBranch
-                        + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d"
-                        + "       WHERE d.tenant_id = r.tenant_id AND d.report_id = r.id)"
-                        + " GROUP BY r.branch_id, l.product_id),"
-                        + " stock AS (SELECT b.branch_id, b.product_id, b.qty,"
-                        + " CASE WHEN b.qty > 0 THEN round(b.qty * b.avg_cost_minor) ELSE 0 END AS at_cost,"
-                        + " CASE WHEN b.qty > 0 THEN round(b.qty * p.sell_minor) ELSE 0 END AS at_price"
-                        + "  FROM retail_stock_balances b JOIN retail_products p"
-                        + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
-                        + " WHERE b.tenant_id = " + ProfitDrillRepository.TENANT + " AND b.qty <> 0" + stockBranch
-                        + "),"
-                        + " merged AS (SELECT branch_id, product_id,"
-                        + " coalesce(sold.qty, 0) AS sold_qty, coalesce(sold.sales, 0) AS sales, coalesce(sold.cost, 0) AS cost,"
-                        + " coalesce(bought.qty, 0) AS bought_qty, coalesce(bought.cost, 0) AS bought,"
-                        + " coalesce(lost.qty, 0) AS lost_qty, coalesce(lost.cost, 0) AS lost,"
-                        + " coalesce(stock.qty, 0) AS stock_qty, coalesce(stock.at_cost, 0) AS at_cost,"
-                        + " coalesce(stock.at_price, 0) AS at_price"
-                        + "  FROM sold FULL JOIN bought USING (branch_id, product_id)"
-                        + "  FULL JOIN lost USING (branch_id, product_id)"
-                        + "  FULL JOIN stock USING (branch_id, product_id)),"
+        // What a user may not see never makes a row (ADR-055): without retail.profit.read no delivery or usage row, and
+        // without retail.stock.read no stock row, so an all-zero row cannot tell which items are stocked, restocked or
+        // damaged, and the items counted are only those the user sees.
+        List<String> parts = new ArrayList<>();
+        parts.add("sold AS (SELECT s.branch_id, l.product_id, sum(l.qty) AS qty,"
+                + " sum(l.line_total_minor) AS sales, sum(l.line_cost_minor) AS cost"
+                + "  FROM " + SalesAnalysisRepository.NET_LINES
+                + " WHERE s.tenant_id = " + ProfitDrillRepository.TENANT
+                + " AND s.status = 'completed' AND s.sale_date BETWEEN :from AND :to" + soldBranch
+                + " GROUP BY s.branch_id, l.product_id)");
+        String joins = "  FROM sold";
+        String boughtCols = " CAST(0 AS numeric) AS bought_qty, CAST(0 AS numeric) AS bought,"
+                + " CAST(0 AS numeric) AS lost_qty, CAST(0 AS numeric) AS lost,";
+        if (profit) {
+            parts.add("bought AS (SELECT m.branch_id, m.product_id, sum(m.qty) AS qty,"
+                    + " sum(round(m.qty * m.unit_cost_minor)) AS cost"
+                    + "  FROM retail_stock_movements m"
+                    + " WHERE m.tenant_id = " + ProfitDrillRepository.TENANT
+                    + "   AND m.kind = 'purchase' AND m.reverses_movement_id IS NULL"
+                    + "   AND m.business_date BETWEEN :from AND :to" + movedBranch
+                    + "   AND NOT EXISTS (SELECT 1 FROM retail_stock_movements v WHERE v.tenant_id = m.tenant_id"
+                    + "       AND v.reverses_movement_id = m.id AND v.business_date <= :to)"
+                    + " GROUP BY m.branch_id, m.product_id)");
+            parts.add("lost AS (SELECT r.branch_id, l.product_id, sum(l.qty) AS qty, sum(l.line_cost_minor) AS cost"
+                    + "  FROM retail_usage_reports r"
+                    + "  JOIN retail_usage_lines l ON l.tenant_id = r.tenant_id AND l.report_id = r.id"
+                    + " WHERE r.tenant_id = " + ProfitDrillRepository.TENANT
+                    + "   AND r.occurred_on BETWEEN :from AND :to" + lostBranch
+                    + "   AND NOT EXISTS (SELECT 1 FROM retail_usage_undos d"
+                    + "       WHERE d.tenant_id = r.tenant_id AND d.report_id = r.id)"
+                    + " GROUP BY r.branch_id, l.product_id)");
+            joins += " FULL JOIN bought USING (branch_id, product_id) FULL JOIN lost USING (branch_id, product_id)";
+            boughtCols = " coalesce(bought.qty, 0) AS bought_qty, coalesce(bought.cost, 0) AS bought,"
+                    + " coalesce(lost.qty, 0) AS lost_qty, coalesce(lost.cost, 0) AS lost,";
+        }
+        String stockCols =
+                " CAST(0 AS numeric) AS stock_qty, CAST(0 AS numeric) AS at_cost, CAST(0 AS numeric) AS at_price";
+        if (stock) {
+            parts.add("stock AS (SELECT b.branch_id, b.product_id, b.qty,"
+                    + " CASE WHEN b.qty > 0 THEN round(b.qty * b.avg_cost_minor) ELSE 0 END AS at_cost,"
+                    + " CASE WHEN b.qty > 0 THEN round(b.qty * p.sell_minor) ELSE 0 END AS at_price"
+                    + "  FROM retail_stock_balances b JOIN retail_products p"
+                    + "    ON p.tenant_id = b.tenant_id AND p.id = b.product_id"
+                    + " WHERE b.tenant_id = " + ProfitDrillRepository.TENANT + " AND b.qty <> 0" + stockBranch
+                    + ")");
+            joins += " FULL JOIN stock USING (branch_id, product_id)";
+            stockCols = " coalesce(stock.qty, 0) AS stock_qty, coalesce(stock.at_cost, 0) AS at_cost,"
+                    + " coalesce(stock.at_price, 0) AS at_price";
+        }
+        parts.add("merged AS (SELECT branch_id, product_id,"
+                + " coalesce(sold.qty, 0) AS sold_qty, coalesce(sold.sales, 0) AS sales, coalesce(sold.cost, 0) AS cost,"
+                + boughtCols + stockCols + joins + ")");
+        // Ties go to the larger stock at cost only for a reader of costs and stock, otherwise to the larger quantity in
+        // stock for a reader of stock, then by code, so cost never orders the rows of someone who may not see it
+        // (ADR-055).
+        String tie = profit && stock ? " sum(at_cost) DESC," : stock ? " sum(stock_qty) DESC," : "";
+        return jdbc.sql("WITH " + String.join(", ", parts) + ","
                         + " cells AS (SELECT m.branch_id, coalesce(p.family_id, p.id) AS item,"
                         + " coalesce(f.base_code, p.code) AS code, coalesce(f.name, p.description) AS label,"
                         + " min(u.name) AS unit, sum(m.sold_qty) AS sold_qty, sum(m.sales) AS sales, sum(m.cost) AS cost,"
@@ -126,13 +148,13 @@ class ItemByShopRepository {
                         + " sum(m.lost) AS lost, sum(m.stock_qty) AS stock_qty, sum(m.at_cost) AS at_cost,"
                         + " sum(m.at_price) AS at_price"
                         + "  FROM merged m"
-                        + "  JOIN retail_products p ON p.tenant_id = current_setting('app.tenant_id')::uuid"
+                        + "  JOIN retail_products p ON p.tenant_id = " + ProfitDrillRepository.TENANT
                         + "       AND p.id = m.product_id"
                         + "  JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id"
                         + "  LEFT JOIN retail_product_families f ON f.tenant_id = p.tenant_id AND f.id = p.family_id"
                         + " GROUP BY m.branch_id, coalesce(p.family_id, p.id), coalesce(f.base_code, p.code),"
                         + " coalesce(f.name, p.description)),"
-                        + " ranked AS (SELECT item, row_number() OVER (ORDER BY sum(sales) DESC, sum(at_cost) DESC,"
+                        + " ranked AS (SELECT item, row_number() OVER (ORDER BY sum(sales) DESC," + tie
                         + " min(code), item) AS rn, count(*) OVER () AS items_total FROM cells GROUP BY item)"
                         + " SELECT c.branch_id, c.item, c.code, c.label, c.unit, c.sold_qty, c.sales, c.cost, c.bought_qty,"
                         + " c.bought, c.lost_qty, c.lost, c.stock_qty, c.at_cost, c.at_price, r.rn, r.items_total"

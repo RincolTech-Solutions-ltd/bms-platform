@@ -245,11 +245,12 @@ export function EvaluationPage() {
         </section>
       )}
       {canUse(me, 'salesAnalysis') && !(summary.data && branches.length === 0) && (
-        <section className="an-section" aria-labelledby="ev-ibs-heading" data-testid="ev-item-by-shop">
-          <h2 id="ev-ibs-heading">Each item in each shop</h2>
-          <p className="hint">Sold, sales, bought in, used or spoilt and profit for these dates; the stock as of today.</p>
-          <ItemByShopReport from={range.from} to={range.to} quietOnForbidden />
-        </section>
+        <ItemByShopReport
+          from={range.from}
+          to={range.to}
+          quietOnForbidden
+          heading={<><h2>Each item in each shop</h2><p className="hint">Sold, sales, bought in, used or spoilt and profit for these dates; the stock as of today.</p></>}
+        />
       )}
       <p className="hint">{summary.data?.note ?? "An estimate from today's prices and the last 30 days of sales. It is not a forecast or a promise."}</p>
     </Gate>

@@ -312,6 +312,41 @@ class RetailItemByShopIT extends IntegrationTest {
     }
 
     @Test
+    void costNeverOrdersTheRowsOfSomeoneWhoMayNotSeeIt() {
+        // Two items with the same sales, above the others: the one first by code holds less stock, and less at cost.
+        UUID small = api.product("ITA-1", 100, 1_000);
+        UUID large = api.product("ITA-2", 100, 1_000);
+        api.stockUp(t.headOffice(), small, "2");
+        api.stockUp(t.headOffice(), large, "9");
+        sell(t.headOffice(), small, "1");
+        sell(t.headOffice(), large, "1");
+        String top1 = todayOnly() + "&top=1";
+        // A reader of costs and stock: the larger stock at cost. Of stock only: the larger quantity. Of sales only: by
+        // code.
+        assertThat(first(report(top1, ADMIN, "*"))).isEqualTo("ITA-2");
+        assertThat(first(report(top1, "retail.sale.read,retail.sale.all_sellers,retail.stock.read", "*")))
+                .isEqualTo("ITA-2");
+        assertThat(first(report(top1, "retail.sale.read,retail.sale.all_sellers", "*")))
+                .isEqualTo("ITA-1");
+    }
+
+    @Test
+    void anItemWithoutSalesShowsOnlyToWhoMaySeeWhyItIsThere() {
+        // Before the figures the items are there only by their stock: none for a sale-only reader, and none counted.
+        String before = "?from=" + today.minusDays(40) + "&to=" + today.minusDays(10) + "&top=1";
+        JsonNode sales = report(before, "retail.sale.read,retail.sale.all_sellers", "*");
+        assertThat(sales.get("by_product_branch")).isEmpty();
+        assertThat(sales.get("items_total").asInt()).isZero();
+        JsonNode stock = report(before, "retail.sale.read,retail.sale.all_sellers,retail.stock.read", "*");
+        assertThat(stock.get("items_total").asInt()).isEqualTo(2);
+        assertThat(first(stock)).isEqualTo("ITB-1");
+    }
+
+    static String first(JsonNode report) {
+        return report.get("by_product_branch").get(0).get("code").asString();
+    }
+
+    @Test
     void aSellerIsRefusedAndTheRangeIsBounded() {
         long audit = AnalyticsData.auditRows();
         ResponseEntity<JsonNode> denied = api.get(PATH, SALES);
