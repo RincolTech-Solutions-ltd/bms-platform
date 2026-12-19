@@ -84,14 +84,21 @@ export function periodRow(days, from, to) {
   return { start: from, end: to, ...sum, gross_minor: gross, net_minor: gross + sum.recovered_minor - sum.written_off_minor - sum.expenses_minor };
 }
 
+/** The first date anything of lending money was recorded: the earliest non-reversed loan transaction or expense day. */
+export function firstDateOf(book) {
+  const dates = book.loans.flatMap((l) => l.txns.filter((t) => !t.reversed_by_txn_id).map((t) => t.value_date));
+  for (const [d, m] of moneyByDay(book)) if (m.expenses_minor > 0) dates.push(d);
+  return dates.sort()[0] ?? book.today;
+}
+
 /** The periods of a level of the drill, each clipped to the range and to today, as the server cuts them. */
 export function periodsOf(book, grain, from, to) {
   const days = moneyByDay(book);
   const today = book.today;
   const end = to && to < today ? to : today;
-  // The first year is the year of the book's earliest payment, as the server starts from the first money that came in.
-  const firstPaid = [...days.entries()].filter(([, m]) => m.collected_minor > 0).map(([d]) => d).sort()[0] ?? today;
-  const start = from ?? `${firstPaid.slice(0, 4)}-01-01`;
+  // The years start where the server's PerformanceQueries.firstDate() starts them: the earliest loan transaction that was not
+  // reversed (a payout too) or expense, so the fee booked on the first payout counts.
+  const start = from ?? `${firstDateOf(book).slice(0, 4)}-01-01`;
   const rows = [];
   let b = grain === 'year' ? `${start.slice(0, 4)}-01-01` : grain === 'month' ? `${start.slice(0, 7)}-01` : start;
   if (grain === 'week') b = addDays(start, -((day(start).getUTCDay() + 6) % 7));

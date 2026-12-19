@@ -38,7 +38,7 @@ export default {
       caption: 'Her mobile number',
       say: 'Type the number she will pay from, and tap Make the payment link.',
       async run(d) {
-        await d.type(d.page.getByLabel("Payer's mobile number"), '0700000027');
+        await d.type(d.page.getByLabel("Payer's mobile number"), '0799000027');
         await d.tap(d.page.getByRole('button', { name: 'Make the payment link' }));
         await d.see(d.page.getByText(/Waiting for the payer to pay/), 'the link waits for her payment');
       },

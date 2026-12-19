@@ -444,7 +444,8 @@ describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue
     const shown = [LENDING_GROUP.business, LENDING_GROUP.owner, ...LENDING_GROUP.officers, ...LENDING_GROUP.branches, ...LENDING_GROUP.products, ...LENDING_GROUP.members.map((m) => m.full_name)];
     for (const name of shown) expect(name).not.toMatch(UNSAID);
     expect(JSON.stringify(LENDING_GROUP)).not.toMatch(REAL_NAMES);
-    for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567000000\d\d$/);
+    // A range no network gives out (79x, the closed Africell range), so no real phone is ever shown.
+    for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567990000\d\d$/);
     // Every file of the seed's lending server and every lending script is free of real names too.
     for (const n of readdirSync(HERE).filter((f) => /^lending.*\.mjs$/.test(f) || (f.endsWith('.video.mjs') && modules[f.replace('.video.mjs', '')]?.seed === 'lending-group'))) {
       expect(readFileSync(new URL(n, HERE), 'utf8'), n).not.toMatch(REAL_NAMES);

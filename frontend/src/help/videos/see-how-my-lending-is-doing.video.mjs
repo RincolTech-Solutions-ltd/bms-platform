@@ -39,8 +39,12 @@ export default {
       caption: 'Made so far, year by year',
       say: 'Under Made so far, a bar for each year, and its name says the best and the lowest. Tap a year\'s bar to see its months.',
       async run(d) {
-        // This year's bar, or last year's in January, when this year has hardly begun.
-        const bar = d.page.getByTestId(kampalaToday().slice(5, 7) === '01' ? 'bar-0' : 'bar-1');
+        // The bars run from the first year of the book (bar-0) to this year (the last one); in January, when this year has
+        // hardly begun, last year's bar, the one before it.
+        const bars = d.page.locator('main [data-testid^="bar-"]');
+        await bars.first().waitFor();
+        const n = await bars.count();
+        const bar = bars.nth(kampalaToday().slice(5, 7) === '01' && n > 1 ? n - 2 : n - 1);
         await d.scrollTo(bar);
         await d.tap(bar);
         const months = d.page.getByRole('list', { name: 'Each month' });

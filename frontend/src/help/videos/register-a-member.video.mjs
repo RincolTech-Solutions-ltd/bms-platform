@@ -29,7 +29,7 @@ export default {
       say: 'The branch is already chosen. Type her full name and her phone number.',
       async run(d) {
         await d.type(d.page.getByLabel('Full name'), 'Nalubega Harriet');
-        await d.type(d.page.getByLabel(/^Phone number/), '0700 000 033');
+        await d.type(d.page.getByLabel(/^Phone number/), '0799 000 033');
       },
     },
     {
@@ -75,7 +75,7 @@ export default {
         const form = d.page.getByRole('form', { name: 'Add a next of kin' });
         await d.type(form.getByLabel('Full name'), 'Ssali Robert');
         await d.choose(form.getByLabel('Who they are to the member'), 'Husband or wife');
-        await d.type(form.getByLabel('Phone number'), '0700 000 034');
+        await d.type(form.getByLabel('Phone number'), '0799 000 034');
         await d.tap(form.getByRole('button', { name: 'Save', exact: true }));
         await d.see(d.page.getByRole('region', { name: 'Next of kin' }).getByText('Ssali Robert'), 'the next of kin is listed');
       },

@@ -197,6 +197,8 @@ export function answer(server) {
     const loan = loanOf(book, m[1]);
     mustBeActive(loan);
     const it = loan.items.find((x) => x.no === Number(m[2]));
+    // Only a fee or interest is waived, as the server refuses anything else (principal is written off, never waived).
+    if (!['fee', 'interest'].includes(body.component)) throw new Refusal(422, 'principal_not_waivable', 'Principal is never waived.');
     const part = body.component === 'fee' ? 'fees' : 'interest';
     const left = Math.max(0, it[`${part}_due`] - it[`${part}_paid`] - (it[`${part}_waived`] ?? 0));
     if (body.amount_minor > left) throw new Refusal(422, 'waiver_exceeds_due', 'That is more than is still due.');

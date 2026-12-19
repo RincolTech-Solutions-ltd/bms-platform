@@ -42,7 +42,7 @@ export default {
       caption: 'The new phone and income',
       say: 'Type over the phone number with the new one, and change her usual income a month to 1,100,000.',
       async run(d) {
-        await d.type(d.page.getByLabel(/^Phone number/), '0700 000 035');
+        await d.type(d.page.getByLabel(/^Phone number/), '0799 000 035');
         await d.type(d.page.getByLabel('Usual income a month (UGX)'), '1100000');
       },
     },
@@ -59,9 +59,9 @@ export default {
       say: 'Her page now shows the new number and the new income. Text messages and receipts go to the new number.',
       async run(d) {
         const head = d.page.getByRole('region', { name: 'Member' });
-        await d.see(head.getByText('+256 700 000 035'), 'the new phone number shows');
+        await d.see(head.getByText('+256 799 000 035'), 'the new phone number shows');
         await d.see(head.getByText('UGX 1,100,000'), 'the new income shows');
-        await d.show(head.getByText('+256 700 000 035'), head.getByText('UGX 1,100,000'));
+        await d.show(head.getByText('+256 799 000 035'), head.getByText('UGX 1,100,000'));
       },
     },
   ],

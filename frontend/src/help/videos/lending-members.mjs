@@ -49,13 +49,13 @@ function seed(book) {
     id: uuid('0f1', ++kinNo), member_id: m(memberNo).id, full_name, relationship, phone_e164: phone, location, is_primary,
     link_status: 'none', created_at: stamp(book, -300), updated_at: stamp(book, -300), version: 1,
   });
-  kin('M000101', 'Mukasa John', 'spouse', '+256700000041', 'Kisaasi');
-  kin('M000102', 'Okello Grace', 'spouse', '+256700000042', 'Kyebando');
-  kin('M000104', 'Nalwoga Betty', 'spouse', '+256700000043', 'Ntinda');
-  kin('M000105', 'Achieng Mary', 'parent', '+256700000044', 'Kiwatule');
-  kin('M000106', 'Kobusingye Joan', 'spouse', '+256700000045', 'Kyanja');
-  kin('M000110', 'Byaruhanga Tom', 'sibling', '+256700000046', 'Ggaba');
-  kin('M000112', 'Nansubuga Agnes', 'spouse', '+256700000047', 'Kyanja');
+  kin('M000101', 'Mukasa John', 'spouse', '+256799000041', 'Kisaasi');
+  kin('M000102', 'Okello Grace', 'spouse', '+256799000042', 'Kyebando');
+  kin('M000104', 'Nalwoga Betty', 'spouse', '+256799000043', 'Ntinda');
+  kin('M000105', 'Achieng Mary', 'parent', '+256799000044', 'Kiwatule');
+  kin('M000106', 'Kobusingye Joan', 'spouse', '+256799000045', 'Kyanja');
+  kin('M000110', 'Byaruhanga Tom', 'sibling', '+256799000046', 'Ggaba');
+  kin('M000112', 'Nansubuga Agnes', 'spouse', '+256799000047', 'Kyanja');
   let docNo = 0;
   book.nextDocId = () => uuid('0f2', ++docNo);
   for (const no of ['M000101', 'M000102', 'M000104', 'M000105', 'M000106', 'M000110', 'M000112']) {
