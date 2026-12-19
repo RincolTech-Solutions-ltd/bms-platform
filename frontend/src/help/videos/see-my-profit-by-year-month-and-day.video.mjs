@@ -101,7 +101,8 @@ export default {
       caption: 'What these mean',
       say: 'Tap What these mean to read each line in plain words.',
       async run(d) {
-        await d.tap(d.page.getByText('What these mean'));
+        // The caption bar at the top carries the same words, so the tap is scoped to the drill's own folded panel.
+        await d.tap(d.page.getByTestId('pd-meanings').locator('summary'));
         await d.see(d.page.locator('main').getByText('what the business really made', { exact: false }).first(), 'the meanings are open');
         await d.pause(1500);
       },
