@@ -687,4 +687,133 @@ class DataExportShopsIT extends ReportsItSupport {
         assertThat(row(table(last, "Overview"), "DXZ-CABLE").get("Sales, Total (UGX)"))
                 .isEqualTo("1000");
     }
+
+    /**
+     * Must-fix 1 of the second review of #1291: a branch that keeps no goods is not an open shop, as on Item by shop
+     * (ADR-197): it has no column of zeros and no all-zero row when it has no figure.
+     */
+    @Test
+    void aBranchThatKeepsNoGoodsHasNoColumnAndNoRow() throws Exception {
+        shop("dxng");
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name, stocks_goods)"
+                        + " VALUES (gen_random_uuid(), ?, 'BR0', 'Test Office', false)")
+                .param(t.tenantId())
+                .update();
+        UUID cable = api.product("DXN-CABLE", 600, 1000);
+        restock(today(), cable, "8", "2");
+        ok(api.sell(t.headOffice(), "cash", cable, "1"));
+
+        XlsxReader x = export("this_month");
+
+        for (String sheet : List.of("Overview", "Stock balances", "Restocks")) {
+            assertThat(DataExportIT.header(x.sheet(sheet))).as(sheet).noneMatch(h -> h.contains("Test Office"));
+        }
+        assertThat(table(x, "Shops at a glance"))
+                .extracting(r -> r.get("Shop"))
+                .containsExactly("Test Branch Two", "Head Office", "All shops");
+        assertThat(number(row(table(x, "Overview"), "DXN-CABLE").get("Bought, Total")))
+                .isEqualByComparingTo("10");
+    }
+
+    UUID dispatch(UUID product, String qty) {
+        JsonNode sent = keyed(
+                "/transfers",
+                Map.of(
+                        "from_branch_id",
+                        t.headOffice(),
+                        "to_branch_id",
+                        t.secondBranch(),
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", qty))),
+                RetailTestSupport.ADMIN);
+        return UUID.fromString(sent.get("id").asString());
+    }
+
+    static Map<String, String> sent(List<Map<String, String>> transfers, String qty) {
+        return transfers.stream()
+                .filter(r -> number(r.get("Quantity sent")).compareTo(new BigDecimal(qty)) == 0)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no transfer of " + qty));
+    }
+
+    /**
+     * Must-fix 2 of the second review of #1291: Transfers' stock change per shop for a transfer still on its way, one
+     * received short, and one voided after the period, which still counts in it as received, as a restock voided after the
+     * period does.
+     */
+    @Test
+    void transfersInTransitShortAndVoidedAfterThePeriod() throws Exception {
+        shop("dxtr");
+        DataExportAuditIT.capability(new DataExportAuditIT.Shop(t, api), "transfer_receipt");
+        UUID cable = api.product("DXT-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "20");
+        dispatch(cable, "3");
+        UUID shortOne = dispatch(cable, "4");
+        keyed(
+                "/transfers/" + shortOne + "/receive",
+                Map.of("lines", List.of(Map.of("product_id", cable, "qty", "3"))),
+                RetailTestSupport.ADMIN);
+        UUID later = dispatch(cable, "5");
+        keyed("/transfers/" + later + "/receive", Map.of(), RetailTestSupport.ADMIN);
+        clock.set(clock.instant().plus(Duration.ofDays(31)));
+        ok(api.post(
+                "/transfers/" + later + "/void", Map.of("reason", "Test sent by mistake"), RetailTestSupport.ADMIN));
+
+        List<Map<String, String>> last = table(export("last_month"), "Transfers");
+        assertThat(last).hasSize(3);
+        Map<String, String> onTheWay = sent(last, "3");
+        assertThat(number(onTheWay.get("Stock change, Head Office"))).isEqualByComparingTo("-3");
+        assertThat(number(onTheWay.get("Stock change, Test Branch Two"))).isEqualByComparingTo("0");
+        assertThat(number(onTheWay.get("Stock change, Total")))
+                .as("still on its way")
+                .isEqualByComparingTo("-3");
+        Map<String, String> shortRow = sent(last, "4");
+        assertThat(number(shortRow.get("Stock change, Head Office"))).isEqualByComparingTo("-4");
+        assertThat(number(shortRow.get("Stock change, Test Branch Two"))).isEqualByComparingTo("3");
+        assertThat(number(shortRow.get("Stock change, Total")))
+                .as("1 went missing")
+                .isEqualByComparingTo("-1");
+        Map<String, String> voidedLater = sent(last, "5");
+        assertThat(voidedLater.get("Status")).isEqualTo("Voided");
+        assertThat(number(voidedLater.get("Stock change, Head Office")))
+                .as("voided after the period: received as it stood then")
+                .isEqualByComparingTo("-5");
+        assertThat(number(voidedLater.get("Stock change, Test Branch Two"))).isEqualByComparingTo("5");
+
+        Map<String, String> now = sent(table(export("all_time"), "Transfers"), "5");
+        assertThat(number(now.get("Stock change, Head Office"))).isEqualByComparingTo("0");
+        assertThat(number(now.get("Stock change, Test Branch Two"))).isEqualByComparingTo("0");
+        assertThat(number(now.get("Stock change, Total"))).isEqualByComparingTo("0");
+    }
+
+    /** ADR-022 decision 13, ADR-202 decision 6: without profit, Shops at a glance leaves out savings and cash in hand. */
+    @Test
+    void savingsAndCashInHandAreLeftOutOfACopyWithoutProfit() throws Exception {
+        shop("dxsv");
+        UUID cable = api.product("DXV-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "5");
+        ok(api.sell(t.headOffice(), "cash", cable, "1"));
+        cash("retail_cash_bankings", ", expected_minor, banked_at", ", 0, now()", today(), 700, false);
+        ResponseEntity<JsonNode> posted = http.exchange(
+                "/api/v1/data-export/runs?period=this_month",
+                HttpMethod.POST,
+                new HttpEntity<>(headers(t, api.userId(), DataExportAuditIT.PERM)),
+                JsonNode.class);
+        assertThat(posted.getStatusCode().value()).as("%s", posted.getBody()).isEqualTo(202);
+        drain();
+        XlsxReader x = XlsxReader.read(
+                downloadBytes(t, api.userId(), DataExportAuditIT.PERM, DataExportAuditIT.document(posted.getBody())));
+
+        assertThat(DataExportIT.header(x.sheet("Shops at a glance")))
+                .contains("Shop", "Sales (UGX)", "Banked (UGX)")
+                .doesNotContain(
+                        "Savings set aside (UGX)",
+                        "Cash in hand at the end (UGX)",
+                        "Net profit (UGX)",
+                        "Gross profit (UGX)",
+                        "Stock today at cost (UGX)");
+        assertThat(DataExportIT.header(x.sheet("Overview")))
+                .noneMatch(h -> h.startsWith("Profit after damage") || h.startsWith("Used or damaged at cost"));
+    }
 }

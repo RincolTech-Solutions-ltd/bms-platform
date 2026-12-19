@@ -34,7 +34,14 @@ file and a filter on every sheet.
    `purchase` stock movements of the period, restocks and goods receipts alike, less those a void dated by the period's last
    day reversed; Used or damaged leaves out a report that was undone, whenever the undo; Profit after damage is gross profit
    less what was used or damaged at cost (ADR-194). Restocks and Goods receipts show the quantity in the same unit, with
-   the packs, the pack and its price beside it for a line entered in packs.
+   the packs, the pack and its price beside it for a line entered in packs. Unlike Item by shop, which shows Bought and Used
+   or damaged quantities only to holders of `retail.profit.read`, Overview shows them to everyone who may download the
+   data: restocks and damage reports are already on their own sheets of the same file for that person, so hiding the
+   quantities here would hide nothing. Their money (at cost) stays gated by decision 6. Overview has a row per product; Item
+   by shop puts the sizes of an item with sizes on one row, so for such an item Overview's rows add up to Item by shop's.
+   A shop is open as Item by shop has it: active, keeping goods and not closed. Any other branch (closed, or an office that
+   keeps no goods) is treated as closed: blank cells, and a column only when it has a figure. Transfers are read as of the
+   copy's last day like restocks: one voided, cancelled or received after it counts as it then stood.
 4. **Shops at a glance**, next: a row per shop and one for All shops: stock today at cost and at selling price, sales, cost
    of goods, gross profit, own use and damage, bad debts, expenses, net profit, savings set aside, banked, and cash in hand
    at the end of the period.

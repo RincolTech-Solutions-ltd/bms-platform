@@ -864,7 +864,7 @@ and damaged, Transfers, Stocktakes, Stock movements, Cash book, Price lists. Eve
 | Stock | For every branch and item, the sum of Stock movements quantities equals the Stock balances quantity (opening and imported opening balances are movements); in an all time copy |
 | Sales | Each sale's Total equals the sum of its Sale lines' Line total |
 | Profit | Sales Profit = Total - Cost; Sale lines Line profit = Line total - Line cost |
-| Restocks | The shop columns of a restock line add up to its line total |
+| Restocks | The shop columns of a restock line add up to its Total: the line quantity in the item's own unit and the line amount, both 0 for a restock voided by the copy's last day; an imported line that names no shop has only its Total |
 | Stock value | Value at cost = Quantity x Average cost of the branch (as the stock reports value it) |
 
 **Cost and profit** (ADR-191): Cost, Profit, Unit cost, Line cost, Line profit, Average cost and Value at cost are kept only in

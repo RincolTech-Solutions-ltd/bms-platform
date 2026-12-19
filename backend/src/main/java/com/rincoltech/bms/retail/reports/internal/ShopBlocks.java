@@ -18,8 +18,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * order of the shops' codes ("In stock, Shop A"), then its Total. Every sheet has the same shops in the same order. A business
  * with one shop gets the figure as a single column, since its total would say the same.
  *
- * <p>An open shop with nothing on a row reads 0, so its column is always there; a closed shop's cell is blank, so the column
- * of a shop closed before it held anything is left out as empty (ADR-192).
+ * <p>An open shop with nothing on a row reads 0, so its column is always there; a closed shop's cell, or a zero of it, is
+ * blank, so the column of a shop closed before it held anything is left out as empty (ADR-192).
  *
  * <p>{@link com.rincoltech.bms.core.reporting.ShopColumns} (ADR-196) holds a whole table of one figure in memory; the data
  * export has several figures on a row and every item and line of the business, so this holds one row at a time.
@@ -34,12 +34,16 @@ final class ShopBlocks {
         this.shops = List.copyOf(shops);
     }
 
-    /** The shops of the bound tenant; a name two shops share is told apart by the code. */
+    /**
+     * The shops of the bound tenant; a name two shops share is told apart by the code. A shop is open as Item by shop has it
+     * (ADR-197, {@code ItemByShopRepository.branches}): active, keeping goods and not closed; any other branch (closed, or an
+     * office that keeps no goods) is treated as closed: blank cells, and a column only when it has a figure.
+     */
     static ShopBlocks read(JdbcClient jdbc) {
         return new ShopBlocks(jdbc.sql("""
                         SELECT id, CASE WHEN count(*) OVER (PARTITION BY lower(name)) > 1
                                         THEN name || ' (' || code || ')' ELSE name END AS name,
-                               status = 'active' AS open
+                               status = 'active' AND stocks_goods AND closed_at IS NULL AS open
                           FROM branches ORDER BY code, id
                         """)
                 .query((rs, n) -> new Shop(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("open")))
@@ -136,6 +140,10 @@ final class ShopBlocks {
                 BigDecimal v = values.get(shop.id());
                 if (v == null && adds && shop.open()) {
                     v = BigDecimal.ZERO;
+                }
+                // A zero of a shop that is not open is no figure: blank, so its column can still be dropped.
+                if (v != null && !shop.open() && v.signum() == 0) {
+                    v = null;
                 }
                 // With one shop its column is the total too.
                 cells.add(cell(oneShop() && total != null ? total : v));

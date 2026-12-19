@@ -1313,9 +1313,11 @@ class RetailDataExport implements DataExportSection {
     /**
      * Goods moved between branches, a row per line: what was sent, what arrived, the transfer's state, and what it did to each
      * shop's stock (ADR-202): minus what left the sender, plus what the receiver got, nothing for one cancelled or voided, so
-     * the total is 0, or minus what is on the way or went missing.
+     * the total is 0, or minus what is on the way or went missing. As with restocks, it is read as of the copy's last day:
+     * one voided, cancelled or received after it counts as it then stood.
      */
     private void transfers(DataExportSheets sheets, ShopBlocks shops) {
+        LocalDate last = sheets.to();
         Block change = shops.block("stock_change", "Stock change", Kind.QUANTITY);
         List<Column> columns = new ArrayList<>(List.of(
                 new Column("date", "Date", Kind.DATE),
@@ -1340,7 +1342,7 @@ class RetailDataExport implements DataExportSection {
         each("""
                 SELECT t.transfer_date, t.from_branch_id, t.to_branch_id, fb.name AS from_branch, tb.name AS to_branch, t.status, l.line_no, p.code,
                        p.description, l.qty, l.received_qty, l.unit_cost_minor, l.line_cost_minor, t.note,
-                       u.full_name AS recorded_by, t.voided_at, t.void_reason
+                       u.full_name AS recorded_by, t.voided_at, t.void_reason, t.received_at
                   FROM retail_transfer_lines l
                   JOIN retail_transfers t ON t.tenant_id = l.tenant_id AND t.id = l.transfer_id
                   JOIN branches fb ON fb.tenant_id = t.tenant_id AND fb.id = t.from_branch_id
@@ -1352,9 +1354,20 @@ class RetailDataExport implements DataExportSection {
             String status = rs.getString("status");
             BigDecimal sent = rs.getBigDecimal("qty");
             BigDecimal received = rs.getBigDecimal("received_qty");
-            if (!"cancelled".equals(status) && !"voided".equals(status)) {
+            // As of the copy's last day (ADR-202, the restocks' void rule): a void or a cancel dated after it, or a
+            // receipt dated after it, had not happened yet, so the transfer counts as it then stood.
+            LocalDate ended = sheets.date(rs.getTimestamp("voided_at"));
+            LocalDate arrivedOn = sheets.date(rs.getTimestamp("received_at"));
+            boolean endedInTime = ended != null && (last == null || !ended.isAfter(last));
+            boolean ends = "cancelled".equals(status) || "voided".equals(status);
+            if (!(ends && endedInTime)) {
                 change.add(rs.getObject("from_branch_id", UUID.class), sent.negate());
-                if (!"in_transit".equals(status)) {
+                // Only a received or completed transfer arrived; a voided one was received first (only those can be
+                // voided), a cancelled one never arrived.
+                boolean arrived = !"in_transit".equals(status)
+                        && !"cancelled".equals(status)
+                        && (arrivedOn == null || last == null || !arrivedOn.isAfter(last));
+                if (arrived) {
                     change.add(rs.getObject("to_branch_id", UUID.class), received == null ? sent : received);
                 }
             }

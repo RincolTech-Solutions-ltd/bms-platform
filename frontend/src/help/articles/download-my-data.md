@@ -18,4 +18,4 @@ You can take every table of your business with you in one Excel file, a sheet ea
 
 > When nothing in your business changed since your last file of that period, **Save to my phone** gives you that file at once. Tap **Make a fresh one** for a new one anyway.
 
-> A file is kept for 30 days. The Owner also gets a copy of the month so far by email every week, without phone numbers and ID numbers.
+> A file is kept for 30 days. The Owner also gets a copy of the month so far by email every week, without phone numbers and ID numbers. In the first week of a month that copy also holds the whole of last month, so no day is missed.

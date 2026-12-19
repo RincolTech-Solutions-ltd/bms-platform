@@ -138,7 +138,8 @@ class DataExportReport implements ReportDefinition {
 
     @Override
     public Prepared prepare(Map<String, Object> params) {
-        return prepare(DataExportPeriod.ALL_TIME);
+        // A period given with the parameters is kept (ADR-202); none is all time, as before the periods.
+        return prepare(DataExportPeriod.of(params == null ? Map.of() : params));
     }
 
     /** A copy of the period for the person asking (issue #1272, ADR-202). */
