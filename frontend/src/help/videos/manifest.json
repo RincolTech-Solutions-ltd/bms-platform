@@ -248,14 +248,14 @@
   "change-a-members-details": {
     "title": "How to change a member's details",
     "seconds": 41.5,
-    "bytes": 3080710,
+    "bytes": 3075559,
     "width": 824,
     "height": 1800,
-    "version": "e10f2a75",
+    "version": "1fd2d0c0",
     "sha256": {
-      "mp4": "e10f2a75c16653d6f09f7926c19a7d224a59d4ab8a0b894ddf5efe00b5551145",
-      "jpg": "ee96334552bdaf3fa62cc8b38ce68e18e6b36e437c2922d66abcdb6b02f0358c",
-      "vtt": "205b36a15212e389e8998220f2f7b28ed07a3510cc88e7423013621705bcc44a"
+      "mp4": "1fd2d0c08cd08748dfebcf4b370276b2d88246726755d149a09700ee1310b10c",
+      "jpg": "13fa8d19bf980d2a35c5cc0e14bb3ff509b8dc0dc60c2021938aeeca0b222a6e",
+      "vtt": "7777c0bd3052309aacb7214765965e3498416cae031fc4c85f193dc8507e1b8a"
     },
     "transcript": [
       "Nakato Sarah has a new phone number, and her market stall now brings in more.",
@@ -297,15 +297,15 @@
   },
   "change-or-release-collateral": {
     "title": "How to change or give back collateral",
-    "seconds": 43.8,
-    "bytes": 3544664,
+    "seconds": 43.9,
+    "bytes": 3472627,
     "width": 824,
     "height": 1800,
-    "version": "6fdab475",
+    "version": "bfb4ef75",
     "sha256": {
-      "mp4": "6fdab475c316bb04003b886ea338d477881035814322082ef933ec1edeef0416",
-      "jpg": "fd8bac389c7f9c4a187022a8391dc8c71ce06bb115a1fa6c4fcab71704863c17",
-      "vtt": "c6e6aa403ddcbe9f241b95bf283eb97a45fdbd508d3fc25391263eee530a2fd4"
+      "mp4": "bfb4ef7553b51e061d60c43c34d38dab4b2fe104c875b23739182df7648a1da6",
+      "jpg": "69ef60a247c1d111ab2ddcc5084f09e79d58d9eb62e58924189dfdb7c9babaf7",
+      "vtt": "9a625f016d12dfb936a0acfaf16211fdc8534fa7cb5fcf8c83373c7272f6697c"
     },
     "transcript": [
       "Tumusiime Ronald paid his loan in full, and comes for his land title.",
@@ -321,14 +321,14 @@
   "check-a-members-details": {
     "title": "How to check a new member's details",
     "seconds": 34.8,
-    "bytes": 2632973,
+    "bytes": 2571213,
     "width": 824,
     "height": 1800,
-    "version": "68179175",
+    "version": "a0f5264e",
     "sha256": {
-      "mp4": "68179175b35031a864df9ac978685db2379d8c513f32704cd46e928ddc289544",
-      "jpg": "402eb60e901f9cba4bd29ffd859db29fa810535da08f37ad634edaa09c180224",
-      "vtt": "d8938d6d07737f2bad7f5932dd90d5ff4f4a841eba2f71cdc91b940fba93b55b"
+      "mp4": "a0f5264e466d530c8380bd67a9441c3c0280e77a1b9ab6c69df3fc95db043fdd",
+      "jpg": "c5be9ba7182e79106a405a64c95ff250cfa7535e1fe38ba99f905d16891dc450",
+      "vtt": "3c35678602857a69109cdb83c16c61c650facffe74e76fd30a1f77f56d5980ef"
     },
     "transcript": [
       "Before a new member can borrow, a branch manager checks the details against the ID.",
@@ -369,15 +369,15 @@
   },
   "collect-a-repayment-by-mobile-money": {
     "title": "How to collect a repayment by mobile money or card",
-    "seconds": 43.5,
-    "bytes": 3490985,
+    "seconds": 43.6,
+    "bytes": 3558952,
     "width": 824,
     "height": 1800,
-    "version": "fd85be25",
+    "version": "0816ba0e",
     "sha256": {
-      "mp4": "fd85be25143075d5e483b7920effe99a7e91a888b55b4ab985d427d446cd1822",
-      "jpg": "d299f8b246c5817e857881e1defa5d36ecba61b823dbfcfeb5d04558b65f7957",
-      "vtt": "f6dc4e21ca8bc84829f9adc27044e33f9349ab679261c4cd1d0b2835b83f2e20"
+      "mp4": "0816ba0ea741848887aca45decb6151c7c706c282f85958929a3aadc7b7d7b62",
+      "jpg": "0f61bccf068ab2d5f4d2a2e0c0a8facddf4e725b94b106e8f8df27a3367ec3a1",
+      "vtt": "b759abfcb5b301363f089546fab89062cec6c984c718f293bc54bffaf8f7e74a"
     },
     "transcript": [
       "Kyomuhendo Annet is at her farm and wants to pay one month by mobile money.",
@@ -509,14 +509,14 @@
   "find-a-loan": {
     "title": "How to find a loan and see what is due",
     "seconds": 38.3,
-    "bytes": 3004989,
+    "bytes": 3109834,
     "width": 824,
     "height": 1800,
-    "version": "a82613a5",
+    "version": "c31b45bc",
     "sha256": {
-      "mp4": "a82613a51785728f57ec39b57d2709bfa9ca59ab660eaf13bf12a6b3cb45458b",
-      "jpg": "2dae3a7424e9e89123604e59060fdc8977586512a9c458a536c9cd4d93ba29fd",
-      "vtt": "15c101a8b4262710e877ef1596137e9b73aae0da0df608965c255b22834ad420"
+      "mp4": "c31b45bcbddfa5e4889e98788addfa0b0d5fe77d29e2fd6fc80a47e5140d7ca2",
+      "jpg": "d043322def09e165efb53e0f5e3326813211b3ac4162967e29c6ee495dcda250",
+      "vtt": "34ec67ada0f76e0f665876af45e931c7facf1d11e054ff766e9dd5914b786b6b"
     },
     "transcript": [
       "A member comes in to ask what he owes.",
@@ -804,15 +804,15 @@
   },
   "open-a-savings-account": {
     "title": "How to open a savings account for a member",
-    "seconds": 48.9,
-    "bytes": 3960621,
+    "seconds": 49,
+    "bytes": 3935682,
     "width": 824,
     "height": 1800,
-    "version": "59141572",
+    "version": "18887de4",
     "sha256": {
-      "mp4": "59141572e69fc49efe830fa26501f4ffa0038a6891fd9f4eb213f03357142270",
-      "jpg": "ededc7c00bbd3d125bd0fe527a1600f2e39b9bc9999b2c6582ec5c55d78886b0",
-      "vtt": "2aea9cd4ebc05b74a00bd2f75ba1c893387d6bc0f75de39eb99654b924b66404"
+      "mp4": "18887de40c800ca22dffdbf9166c60fdab773ee2b98edb6a515e617696d2e873",
+      "jpg": "332e72ccab3dcd4cdd5887608581ccd99ccc0fee68f67f55343b08ed161fe42c",
+      "vtt": "c7c5dc434526e10c85433cb407e30977a1d098d62501f75e0217037511f142f0"
     },
     "transcript": [
       "Wasswa Isaac, a carpenter, wants to start saving with the group.",
@@ -1012,14 +1012,14 @@
   "record-a-loan-repayment": {
     "title": "How to record a loan repayment",
     "seconds": 39.6,
-    "bytes": 3091878,
+    "bytes": 3177523,
     "width": 824,
     "height": 1800,
-    "version": "27e96635",
+    "version": "8ed6db23",
     "sha256": {
-      "mp4": "27e96635379d2d00fe022113d9129a6fb4fe04f4368b38e29c410fb13ed05387",
-      "jpg": "266586d5b035fc262933313178d03b3f8c21f13b9991471ccd938bc8d718a180",
-      "vtt": "04cf541502dc7252add19350ce7a7ba6501ab16c3d51ac9bd11a8208a6c6dc8e"
+      "mp4": "8ed6db23faa05be294e272c19fe346b4b4eb46ba04d72cc872e90b710aff7b69",
+      "jpg": "fa00957dc2d3bc9b01ae33e76319ecee4612fa2134114956d4c71746b32c65eb",
+      "vtt": "6726c7e2847139fa6c7290866165c8081369aeb7ad034f8d0f6cc6538094b36a"
     },
     "transcript": [
       "Okello Moses brings 240,000 for his weekly boda boda loan.",
@@ -1118,14 +1118,14 @@
   "register-a-member": {
     "title": "How to register a new member",
     "seconds": 65.3,
-    "bytes": 4573053,
+    "bytes": 4566746,
     "width": 824,
     "height": 1800,
-    "version": "8a59d937",
+    "version": "896551dc",
     "sha256": {
-      "mp4": "8a59d937556298845c8bd59ddb2b29f7f4030517c8c7d0dd20db815837c1553c",
-      "jpg": "92465f45184e1d84e4f1acf0972361bd9440417f234338b4f04290fd2c83bf90",
-      "vtt": "cf3ee4c8321709987a2fe53f62398cef74f32621f69fb27b8b96fd821ba52189"
+      "mp4": "896551dceafb1964d629e44869ccda64f25d36aaf883dcf6c6e538d5e67747a5",
+      "jpg": "94255c5f9de59a8b217e9a11f5d6b707bbd0b916d9d3852ce67f0b4d609eef4a",
+      "vtt": "3b7c65d6f2a65805bafbfc5575657c088553fe4364af25ca9ab2dda69201d028"
     },
     "transcript": [
       "A new member wants to join the group.",
@@ -1147,14 +1147,14 @@
   "register-collateral": {
     "title": "How to register collateral for a loan",
     "seconds": 49.1,
-    "bytes": 3735304,
+    "bytes": 3748159,
     "width": 824,
     "height": 1800,
-    "version": "7dbc2ec8",
+    "version": "fd552918",
     "sha256": {
-      "mp4": "7dbc2ec8b975ec46f660530727493e2c920643dabd407224a139060cbbfd9415",
-      "jpg": "addab35aed5c2621b4396709fc03aaeb47c916b5c2b921591dfabad8fd7dc46d",
-      "vtt": "3ed9f4f9e706597d82aac4fa274d0416911974a7e1b20e779a9845878cf6394e"
+      "mp4": "fd552918e257bab4f31c825f780bc4ff9346c81dbcd0f5f6e52ad8143bd3a7bc",
+      "jpg": "338b640bd7d6498623bf74701db42c194d17d85d487e81ae407ed4bc2cb2ae55",
+      "vtt": "fa39abdb7af3baf8f74da67610d80b6fd7d10574f84a570ed4e7f9b67ba81a88"
     },
     "transcript": [
       "Ssemakula Peter brings the land title for his business loan.",
@@ -1172,15 +1172,15 @@
   },
   "renew-a-loan": {
     "title": "How to renew a loan",
-    "seconds": 53.3,
-    "bytes": 4425034,
+    "seconds": 53.5,
+    "bytes": 4488477,
     "width": 824,
     "height": 1800,
-    "version": "44f9aec3",
+    "version": "0fd7df69",
     "sha256": {
-      "mp4": "44f9aec35b930760c0833cdbcee38ba54ecc16b14ff85205282ac23a8b38728c",
-      "jpg": "2990fa2ec4bc3092192f2f57412ceef57b663e53e0671c48ee2c8390a49a75e7",
-      "vtt": "de0df38b647ab94a7a0b5ed677ff18385add530cb1cf3e0c52a45cb1233040b4"
+      "mp4": "0fd7df69af6969639c651b0f2b2b72042c3616b17dcf340388e1f769f51876e9",
+      "jpg": "1cc3a366370ac8684537537c37b141aebd3c5dfd62760a1629e1ad0eb5719772",
+      "vtt": "18c859e77eab3cf9863b356716dab011eb334ba84176e537e3da35d338487972"
     },
     "transcript": [
       "Byaruhanga Fred has paid half of his business loan on time.",
@@ -1199,14 +1199,14 @@
   "reverse-a-repayment": {
     "title": "How to reverse a repayment entered wrongly",
     "seconds": 37,
-    "bytes": 2397851,
+    "bytes": 2435599,
     "width": 824,
     "height": 1800,
-    "version": "3e920321",
+    "version": "c88a6897",
     "sha256": {
-      "mp4": "3e920321272fed28612d826619d5a362c6730fa02747f26788cbef68eb6906f6",
-      "jpg": "f277549760f58998e48184fed57388d6d8c3676d43824124fdde776168e5c392",
-      "vtt": "49d2358b2c689cf0e95d1d05f098434c647b7dabfdd806394ff600ece7926ca9"
+      "mp4": "c88a689766a30b1e82a5cc0615869b444c290fadb4ed0401d55e5cb02049be20",
+      "jpg": "435c420c0431913a63580086be3ff1a2e0b1486450e7b5707e0d475130751d2e",
+      "vtt": "5fb9eaef203a2b062093b8f487934c72827a7eeed06503f21d445ab1b88f72bb"
     },
     "transcript": [
       "This morning a payment of 220,000 was recorded twice on Tumusiime Ronald's school fees loan.",
@@ -1249,15 +1249,15 @@
   },
   "see-how-my-lending-is-doing": {
     "title": "How to see how your lending is doing",
-    "seconds": 66.2,
-    "bytes": 5596844,
+    "seconds": 66.1,
+    "bytes": 5441054,
     "width": 824,
     "height": 1800,
-    "version": "037d1843",
+    "version": "dba3d7ea",
     "sha256": {
-      "mp4": "037d184386043b959d81a77d14a223340f61a966d1bfb5e895e1a6f75ab6c3fd",
-      "jpg": "b382ff068ba2f139e16b7015874f8c211c8107d92dc6e028dab3532fc447fe40",
-      "vtt": "017f2458fca5519f30cd034b618ad117670d6cd48a0b793e395fe7ad48289bd2"
+      "mp4": "dba3d7ea4dc973f5429d7999a7e560c4abcf1daebbf87c26726cf65c515437cf",
+      "jpg": "8be254cebd669874604cafad67ffcc71ae9b368c4543a4d8301fb944800c475f",
+      "vtt": "653955132ca107e2f490e4434733e1cee57ffdc2f25ce53f7ffe5da353b41fe2"
     },
     "transcript": [
       "How my lending is doing opens from Reports, or from the Lending card on Home.",
@@ -1267,7 +1267,7 @@
       "Here 1,250,000, one farming loan at Lakeside, about 18 percent of the book.",
       "Lower is better.",
       "Under Made so far, a bar for each year, and its name says the best and the lowest.",
-      "Tap this year's bar to see its months.",
+      "Tap a year's bar to see its months.",
       "Gross is the interest and fees collected.",
       "Net takes off the loans written off and the expenses, so it is what the lending really made.",
       "Tap Gross, then Net again.",
@@ -1540,15 +1540,15 @@
   },
   "stop-text-messages-to-a-member": {
     "title": "How to stop reminders or text messages to a member",
-    "seconds": 38.2,
-    "bytes": 2637463,
+    "seconds": 38.3,
+    "bytes": 2676350,
     "width": 824,
     "height": 1800,
-    "version": "59d6e90d",
+    "version": "b48cf455",
     "sha256": {
-      "mp4": "59d6e90d636dacb361c0bcbff8f4c7f86e2e755864d3534b44c306b1743a9bfc",
-      "jpg": "dcbea2bfc2cffe5fe1b36f60a51739eb1513a68945438b6c71d316b8383ec602",
-      "vtt": "da8c91b42e1500d077a20fae0c42b93faa128369627430303ac66a96355b0cce"
+      "mp4": "b48cf455c2784577fa9805d5067602e4cf583df80602ac98b68b4960200ef837",
+      "jpg": "dcab8b6c90041c6e90a068caecdb7ce36dc5b8302e438adc1aa6db6df043034e",
+      "vtt": "30811c8e37e5d4fe8e161bd737d04013f4d7c039012573ce008b9332a7f691c1"
     },
     "transcript": [
       "Achieng Lillian asks the group to stop sending her reminders.",
@@ -1717,15 +1717,15 @@
   },
   "write-off-a-loan": {
     "title": "How to write off a loan",
-    "seconds": 38.1,
-    "bytes": 2889144,
+    "seconds": 38.2,
+    "bytes": 2976095,
     "width": 824,
     "height": 1800,
-    "version": "d609c07c",
+    "version": "6fd40d5e",
     "sha256": {
-      "mp4": "d609c07cfed9d46f0e95b533796a9564d1cef1881e1d7183c54521d297824f5e",
-      "jpg": "ef7b28d88341f10f8b71722a51eaaa35fc3cdeb2bfbf27a4f2ad6625b5df78c4",
-      "vtt": "fb64907c9e14e13aee752e1e4f2693c8e79f93e555d740430bd5c0d3523b9e7c"
+      "mp4": "6fd40d5eef951f5140b7b455d851400a7b49c7fcd9ae921a870f126d5ba18e02",
+      "jpg": "dfeaf0b1476a2bcfe74ba077672f621c8d265be81855bb2abd02916c45d02a92",
+      "vtt": "c092149eef2e77983e5227c8185ab7cdbe1a740471e4a3c7fb4d42f5b8f05fae"
     },
     "transcript": [
       "Kyomuhendo Annet has paid nothing for nine months, and her guarantor cannot pay either.",
