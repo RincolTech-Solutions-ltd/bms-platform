@@ -248,14 +248,14 @@
   "change-a-members-details": {
     "title": "How to change a member's details",
     "seconds": 41.5,
-    "bytes": 3075559,
+    "bytes": 3057606,
     "width": 824,
     "height": 1800,
-    "version": "1fd2d0c0",
+    "version": "60af9901",
     "sha256": {
-      "mp4": "1fd2d0c08cd08748dfebcf4b370276b2d88246726755d149a09700ee1310b10c",
-      "jpg": "13fa8d19bf980d2a35c5cc0e14bb3ff509b8dc0dc60c2021938aeeca0b222a6e",
-      "vtt": "7777c0bd3052309aacb7214765965e3498416cae031fc4c85f193dc8507e1b8a"
+      "mp4": "60af9901ad35e394099377c45c53b972fc1acf87b44c00f2c4d4fe56f9f248d0",
+      "jpg": "4e536a7b25927b4c339d96932d3442fc7794373c4552a5b53641a4669ab52526",
+      "vtt": "daa426c9c4146dd04b36ead72ac1582c83879b32dcee28592223c996e72f452b"
     },
     "transcript": [
       "Nakato Sarah has a new phone number, and her market stall now brings in more.",
@@ -321,14 +321,14 @@
   "check-a-members-details": {
     "title": "How to check a new member's details",
     "seconds": 34.8,
-    "bytes": 2571213,
+    "bytes": 2565785,
     "width": 824,
     "height": 1800,
-    "version": "a0f5264e",
+    "version": "76b41214",
     "sha256": {
-      "mp4": "a0f5264e466d530c8380bd67a9441c3c0280e77a1b9ab6c69df3fc95db043fdd",
-      "jpg": "c5be9ba7182e79106a405a64c95ff250cfa7535e1fe38ba99f905d16891dc450",
-      "vtt": "3c35678602857a69109cdb83c16c61c650facffe74e76fd30a1f77f56d5980ef"
+      "mp4": "76b412142f8aecfa7fe4b18110343737ed3e89aeaa4842872fea68ab6fba1f91",
+      "jpg": "e6b3019281791301110335709b7285630ce947070e3936010245828b4de7647e",
+      "vtt": "64c511b9a54f5696922c5c6488fa2ea62b94890f659ada3b3ebe91746a6f0049"
     },
     "transcript": [
       "Before a new member can borrow, a branch manager checks the details against the ID.",
@@ -369,15 +369,15 @@
   },
   "collect-a-repayment-by-mobile-money": {
     "title": "How to collect a repayment by mobile money or card",
-    "seconds": 43.6,
-    "bytes": 3558952,
+    "seconds": 43.5,
+    "bytes": 3509383,
     "width": 824,
     "height": 1800,
-    "version": "0816ba0e",
+    "version": "d43ca312",
     "sha256": {
-      "mp4": "0816ba0ea741848887aca45decb6151c7c706c282f85958929a3aadc7b7d7b62",
-      "jpg": "0f61bccf068ab2d5f4d2a2e0c0a8facddf4e725b94b106e8f8df27a3367ec3a1",
-      "vtt": "b759abfcb5b301363f089546fab89062cec6c984c718f293bc54bffaf8f7e74a"
+      "mp4": "d43ca312d2b919582d6c85c5f5df3bbc6b92e65fb11c59d5a980b4f61ee69a6a",
+      "jpg": "10fa4447513ed62bc86ff3cdc990d90705e0b7aba78ed2308ad36092c0588028",
+      "vtt": "abdf424bf907014ccfb930ea63e3afe149d0e9bb4803ebef4f1088c768e09c0b"
     },
     "transcript": [
       "Kyomuhendo Annet is at her farm and wants to pay one month by mobile money.",
@@ -804,15 +804,15 @@
   },
   "open-a-savings-account": {
     "title": "How to open a savings account for a member",
-    "seconds": 49,
-    "bytes": 3935682,
+    "seconds": 48.9,
+    "bytes": 3973006,
     "width": 824,
     "height": 1800,
-    "version": "18887de4",
+    "version": "c5e6bf7c",
     "sha256": {
-      "mp4": "18887de40c800ca22dffdbf9166c60fdab773ee2b98edb6a515e617696d2e873",
-      "jpg": "332e72ccab3dcd4cdd5887608581ccd99ccc0fee68f67f55343b08ed161fe42c",
-      "vtt": "c7c5dc434526e10c85433cb407e30977a1d098d62501f75e0217037511f142f0"
+      "mp4": "c5e6bf7c5084d135babc101d6645476499874c616c3e5059f297884209df8fdf",
+      "jpg": "53d2f820f4b9f1913733d040b00801e9fee8434188dfdd74bbfefebf5f92566b",
+      "vtt": "e98276f206302ee93c429014152940d5e7ab43efd1278116b73cecd4024d762c"
     },
     "transcript": [
       "Wasswa Isaac, a carpenter, wants to start saving with the group.",
@@ -1117,15 +1117,15 @@
   },
   "register-a-member": {
     "title": "How to register a new member",
-    "seconds": 65.3,
-    "bytes": 4566746,
+    "seconds": 65.1,
+    "bytes": 4555384,
     "width": 824,
     "height": 1800,
-    "version": "896551dc",
+    "version": "0579f01e",
     "sha256": {
-      "mp4": "896551dceafb1964d629e44869ccda64f25d36aaf883dcf6c6e538d5e67747a5",
-      "jpg": "94255c5f9de59a8b217e9a11f5d6b707bbd0b916d9d3852ce67f0b4d609eef4a",
-      "vtt": "3b7c65d6f2a65805bafbfc5575657c088553fe4364af25ca9ab2dda69201d028"
+      "mp4": "0579f01e28d91e58df6a411199eda34c3aa74613f5b6d4b99c6ecc299de10452",
+      "jpg": "4004e552deab79d0365c71339039e3f7d252b9cf2b560af8e7ce76228e0bcda1",
+      "vtt": "626274a0b589fc090c29bc6d9ae6545c1d6e9919e111483d7201a80ec5fc4b03"
     },
     "transcript": [
       "A new member wants to join the group.",
@@ -1250,14 +1250,14 @@
   "see-how-my-lending-is-doing": {
     "title": "How to see how your lending is doing",
     "seconds": 66.1,
-    "bytes": 5559588,
+    "bytes": 5519929,
     "width": 824,
     "height": 1800,
-    "version": "bb7098d1",
+    "version": "b906015a",
     "sha256": {
-      "mp4": "bb7098d1cc5bdf916388fb22b657cfb365db2aba6959241eeb20db2bf3cc23a1",
-      "jpg": "a9c88f7086b7e7c63d0e6e2f5e370457f7c1b94c29a2255618f549811bea803a",
-      "vtt": "6a52483570ce4fb335b02dc945c7afcf07587cbff58de1d234c861837aa8a4fe"
+      "mp4": "b906015a4fb899ed1a857ec295d5a955b780987cbdb927eb772020b261165471",
+      "jpg": "b33277250e5de921e2d201c1c232a78f3b3207c12905d0f9f09d9908f2aaa8db",
+      "vtt": "18b6d5f2447d72c6ffe650155d4bcb24cc50b18e4ff70e1900abe9a1109822d7"
     },
     "transcript": [
       "How my lending is doing opens from Reports, or from the Lending card on Home.",
