@@ -53,7 +53,9 @@ export default {
         const done = d.page.getByText(/Waived UGX 45,000 of the interest on item 2/);
         await d.see(done, 'the interest is waived');
         // The toast stands over the result for a moment: ring the result once it has gone.
-        await d.page.getByText('Waived on item 2', { exact: true }).waitFor({ state: 'hidden', timeout: 8000 }).catch(() => undefined);
+        const toast = d.page.getByText('Waived on item 2', { exact: true });
+        await toast.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
+        await toast.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => undefined);
         await d.show(done);
       },
     },
