@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { useState, type ReactNode } from 'react';
 import { retailAnalytics, type ItemByShop, type ItemByShopCell } from '../../../api/retail-analytics';
 import { RetailError } from '../../../api/retail';
@@ -172,6 +173,8 @@ export function ItemByShopReport({ from, to, branchId, quietOnForbidden = false,
         <Choice id="ibs-figure" label="Show" value={shown} options={figures} onChange={setFigure} />
         <Choice id="ibs-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
+      {/* Issue #1243 slice 2 (ADR-196): Export takes the days and shop on screen, one sheet per figure, shops as columns. */}
+      <ExportButton exportKey="retail.export.item_by_shop" what="the items by shop on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to }} />
       {data?.profit_visible === true && <Hint>Gross profit is sales less what the items cost. Profit after damage also takes off the cost of what was used or spoilt. Net profit, on each shop's total, also takes off bad debts and expenses, as on the profit drill. Stock is as of today.</Hint>}
       {report.isPending && <SkeletonList label="Loading items by shop" />}
       <Problem error={report.error} />

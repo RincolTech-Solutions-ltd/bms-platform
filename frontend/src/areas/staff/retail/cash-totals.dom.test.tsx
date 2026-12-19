@@ -7,7 +7,7 @@ import { stepBack } from '../../../app/back';
 import type { Expense, Savings } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
-import { RecordsByShop } from './cash-ui';
+import { RecordsByShop, cashExport } from './cash-ui';
 import { cashGroups } from './cash-state';
 import { CASH_ORDER, EXPENSE_ORDER } from './list-chain-state';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -331,5 +331,30 @@ describe('a records list and its Export (issue #1243, ADR-196)', () => {
     expect(within(document.body).getByRole('button', { name: 'Export' })).toBeTruthy();
     // The newest month opens on arrival: Export takes its days, in the shop opened above them.
     await waitFor(() => expect(params).toHaveBeenLastCalledWith('day', expect.objectContaining({ branchId: a })));
+  });
+});
+
+// JUSTIFICATION-A3: issue #1243 slice 2 gives Banking, Savings, Withdrawals and Advances the same Export, fed by cashExport.
+describe('the Export of the cash book record lists (issue #1243 slice 2, ADR-196)', () => {
+  it('sends the level, the shop opened or the shops read, the days, the person opened and the list filter', () => {
+    const banking = cashExport('retail.export.banking', 'the bankings on screen', ['s1', 's2']);
+    expect(banking.key).toBe('retail.export.banking');
+    expect(banking.params('month', { from: '2026-12-01', to: '2026-12-31' }))
+      .toEqual({ level: 'month', branch_id: ['s1', 's2'], from: '2026-12-01', to: '2026-12-31', person_id: undefined });
+    expect(banking.params('day', { branchId: 's2', personId: 'p1', from: '2026-12-14', to: '2026-12-14' }))
+      .toEqual({ level: 'day', branch_id: ['s2'], from: '2026-12-14', to: '2026-12-14', person_id: 'p1' });
+    const owing = cashExport('retail.export.advances', 'the advances on screen', undefined, { open_only: 'true' });
+    expect(owing.params(undefined, {})).toEqual({ level: undefined, branch_id: undefined, from: undefined, to: undefined, person_id: undefined, open_only: 'true' });
+  });
+
+  it('draws the Export on a bankings list that is given one', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
+          <RecordsByShop list="bankings" levels={CASH_ORDER} figures={FIGURES} totalWord="Banked" rows={rows} empty="Nothing banked." what="banking record" renderRow={(r) => <span>{r.item_name}</span>} exporting={cashExport('retail.export.banking', 'the bankings on screen', undefined)} />
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    expect(within(document.body).getByRole('button', { name: 'Export' })).toBeTruthy();
   });
 });

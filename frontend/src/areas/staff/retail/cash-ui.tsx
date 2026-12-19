@@ -276,6 +276,18 @@ function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures
 }
 
 /**
+ * Issue #1243 slice 2 (ADR-196): the Export of a cash book record list, fed the level, shop, days and person on screen; the shops
+ * the list reads (`scope`) when none is opened. `extra` is the list's own filter (Still owing on Advances).
+ */
+export function cashExport(key: string, what: string, scope: string[] | undefined, extra: Record<string, unknown> = {}): ListExport<CashLevel> {
+  return {
+    key,
+    what,
+    params: (level, sel) => ({ level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, person_id: sel.personId, ...extra }),
+  };
+}
+
+/**
  * Records grouped by shop, year, month and day (FR-RET-31; the day of issue #1139, so every list opens as All sales does, the
  * shop left out when one is chosen at the top), with a total at every level (issue #816, as the owner's old app did), in the group tree of the
  * sales, stock and restocks lists. `range` is the period chosen above the list (issue #1139): only the years, months and days in

@@ -72,7 +72,8 @@ describe('the Export button', () => {
       loc.search = new URL(String(url), 'http://test.invalid').search;
     });
     ready = true;
-    const props = { exportKey: 'retail.export.expenses', what: 'the expenses on screen', params: {} };
+    // The notice's export is the button's own (retail.export.sales), as a notice opens the screen it was asked from.
+    const props = { exportKey: 'retail.export.sales', what: 'the sales on screen', params: {} };
 
     const first = render(<ExportButton {...props} />);
     await waitFor(() => expect(screen.getByText(`Your file is ready: ${NAME}`)).toBeTruthy());
@@ -87,6 +88,19 @@ describe('the Export button', () => {
     expect(screen.queryByText(/Your file is ready/)).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.GET).toHaveBeenCalledTimes(1);
+    replaceState.mockRestore();
+  });
+
+  it('leaves a notice for another Export of the same page to that Export (issue #1243 slice 2)', async () => {
+    const loc = { ...window.location, assign: vi.fn(), pathname: '/staff/retail/evaluation', search: `?export=${RUN}`, hash: '' };
+    Object.defineProperty(window, 'location', { value: loc, writable: true });
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation(() => undefined);
+    ready = true;
+    // The notice names retail.export.sales; this page's button is the profit's.
+    render(<ExportButton exportKey="retail.export.profit" what="the profit on screen" params={{}} />);
+    await waitFor(() => expect(client.GET).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByText(/Your file is ready/)).toBeNull();
     replaceState.mockRestore();
   });
 

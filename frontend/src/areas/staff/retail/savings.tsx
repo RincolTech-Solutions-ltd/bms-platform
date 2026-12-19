@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type Savings } from '../../../api/retail';
 import { useStaff } from '../context';
 import { monthLabel } from './cash-state';
-import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
@@ -273,6 +273,7 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
           empty="No savings recorded in this period."
           what="savings record"
           list="savings"
+          exporting={cashExport('retail.export.savings', 'the savings on screen', scope)}
           range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Saved"

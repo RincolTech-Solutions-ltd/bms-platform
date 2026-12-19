@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { businessToday, retail, type Withdrawal } from '../../../api/retail';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, warningWords } from './cash-state';
-import { DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -93,6 +93,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
           empty="No cash withdrawn in this period."
           what="withdrawal"
           list="withdrawals"
+          exporting={cashExport('retail.export.withdrawals', 'the withdrawals on screen', scope)}
           range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Withdrawn"

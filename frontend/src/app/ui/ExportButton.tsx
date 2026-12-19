@@ -134,8 +134,15 @@ export function ExportButton({ exportKey, params, what }: {
     forgetExportInAddress();
     setStarted(Date.now());
     setNow(Date.now());
-    exportsClient.get(id).then(setRun, () => setProblem('That file is no longer here. Export it again.'));
-  }, []);
+    // A page with two Exports (Business evaluation: the profit and the items by shop) opens only the one the notice named.
+    exportsClient.get(id).then((r) => {
+      if (r.export_key !== exportKey) {
+        setOpen(false);
+        return;
+      }
+      setRun(r);
+    }, () => setProblem('That file is no longer here. Export it again.'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Poll while the file is being made; keep polling after the wait, more slowly, while the sheet is open.
   useEffect(() => {

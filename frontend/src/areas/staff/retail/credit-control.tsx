@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
@@ -169,6 +170,8 @@ export function CreditControlPage() {
         <Choice id="cc-sort" label="Overdue list" value={sort} options={[...SORTS]} onChange={setSort} />
         <Choice id="cc-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
+      {/* Issue #1243 slice 2 (ADR-196): Export takes the shop and payment days on screen, every buyer and overdue sale. */}
+      <ExportButton exportKey="retail.export.credit_control" what="credit control on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, sort }} />
       <div data-tour="credit-results">
       {report.isPending && !problem && <SkeletonList label="Loading credit control" />}
       <Problem error={report.error} />
