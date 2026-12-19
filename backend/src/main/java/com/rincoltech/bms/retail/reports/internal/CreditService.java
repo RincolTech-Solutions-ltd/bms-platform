@@ -1,8 +1,8 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
-import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.Window;

@@ -1,20 +1,20 @@
 package com.rincoltech.bms.retail.reports.internal;
 
-import com.rincoltech.bms.core.reporting.ReportOutput;
+import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
 import java.time.LocalDate;
-import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
 

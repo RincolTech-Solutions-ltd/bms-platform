@@ -3,9 +3,9 @@ package com.rincoltech.bms.core.reporting.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
-import com.rincoltech.bms.kernel.BusinessClock;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
