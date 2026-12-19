@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import com.rincoltech.bms.core.reporting.ReportPack;
+import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.internal.RunStore.Run;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -104,6 +105,8 @@ class RunService {
     List<ReportsApi.CatalogueEntry> catalogue() {
         requireEnabled();
         return registry.available(CurrentPrincipal.require()).stream()
+                // A screen's Export is the screen's own button, not a report of the report centre (ADR-196).
+                .filter(d -> !(d instanceof ScreenExport))
                 .map(d -> new ReportsApi.CatalogueEntry(
                         d.key(),
                         d.title(),
@@ -139,8 +142,20 @@ class RunService {
         Principal principal = CurrentPrincipal.require();
         String key = request.reportKey() == null ? "" : request.reportKey();
         ReportDefinition def = registry.findInTenant(key)
+                // A screen's Export is asked for through /exports only (ADR-196).
+                .filter(d -> !(d instanceof ScreenExport))
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.NOT_FOUND, "report_not_found", "Report not found", "No such report is available."));
+        Prepared prepared = checked(principal, def, request.format(), request.params());
+        return insert(def, request.format(), prepared, principal.userId(), true);
+    }
+
+    /**
+     * The checks of a request once its report is found, in order: the caller holds its permission, the format is one it
+     * offers, no parameter is unknown, then the report's own {@link ReportDefinition#prepare}, which freezes the caller's scope;
+     * a required parameter it left out is refused. Shared by the report centre and a screen's Export (ADR-196).
+     */
+    Prepared checked(Principal principal, ReportDefinition def, String requestedFormat, Map<String, Object> params) {
         if (!registry.permitted(principal, def)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -151,12 +166,12 @@ class RunService {
                                     + " permission for one at a time."
                             : "You do not have permission to run this report.");
         }
-        String format = request.format() == null ? "" : request.format();
+        String format = requestedFormat == null ? "" : requestedFormat;
         if (!def.formats().contains(format)) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "format", "invalid", "This report is offered as: " + String.join(", ", def.formats()) + ".")));
         }
-        Map<String, Object> asked = request.params() == null ? Map.of() : request.params();
+        Map<String, Object> asked = params == null ? Map.of() : params;
         List<FieldProblem> unknown = new ArrayList<>();
         for (String name : asked.keySet()) {
             if (def.params().stream().noneMatch(p -> p.name().equals(name))) {
@@ -176,7 +191,7 @@ class RunService {
         if (def instanceof ReportPack pack) {
             prepared = packs.prepare(pack, prepared);
         }
-        return insert(def, format, prepared, principal.userId(), true);
+        return prepared;
     }
 
     /**
@@ -240,7 +255,8 @@ class RunService {
     ReportsApi.RunView get(UUID id) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        Run run = store.find(id).orElseThrow(ApiException::notFound);
+        // A screen's Export is read through /exports only, by its requester (ADR-196; review of #1280).
+        Run run = store.find(id).filter(r -> !registry.isExport(r.reportKey())).orElseThrow(ApiException::notFound);
         if (!run.requestedBy().equals(principal.userId()) && !principal.hasPermission(AUDIT_READ)) {
             throw ApiException.notFound();
         }
@@ -251,7 +267,9 @@ class RunService {
     List<ReportsApi.RunView> list(int limit) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        return store.listByRequester(principal.userId(), Math.max(1, Math.min(limit, 100))).stream()
+        return store
+                .listByRequester(principal.userId(), Math.max(1, Math.min(limit, 100)), registry.exportKeys())
+                .stream()
                 .map(this::view)
                 .toList();
     }
@@ -266,7 +284,7 @@ class RunService {
     ReportsApi.RunView cancel(UUID id) {
         requireEnabled();
         Principal principal = CurrentPrincipal.require();
-        Run run = store.lock(id).orElseThrow(ApiException::notFound);
+        Run run = store.lock(id).filter(r -> !registry.isExport(r.reportKey())).orElseThrow(ApiException::notFound);
         if (!run.requestedBy().equals(principal.userId())) {
             throw ApiException.notFound();
         }

@@ -186,6 +186,27 @@ class ReportRunner {
         }
     }
 
+    /**
+     * A tick now instead of at the next 15 second beat, for a screen's Export someone is waiting on (ADR-196). Called once
+     * the request has committed; the tick runs on the runner's own thread, since a request thread is already bound to its
+     * tenant and a tick binds each tenant itself. If it fails, or the runner is stopping, the scheduled tick claims the run.
+     */
+    void wake() {
+        // JUSTIFICATION-A3: the import guard forbids an after-commit hook, so the wake-up lives with the runner's
+        // threads.
+        try {
+            beat.execute(() -> {
+                try {
+                    tick();
+                } catch (RuntimeException e) {
+                    log.warn("report runner wake-up failed: {}", RunExecutor.describe(e));
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopping) {
+            log.debug("report runner is stopping; no wake-up");
+        }
+    }
+
     /** Tells the database that every run this process is executing is still alive. */
     void beatAll() {
         for (Map.Entry<UUID, UUID> e : active.entrySet()) {

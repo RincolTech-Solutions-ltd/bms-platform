@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Sheet } from '../../../app/ui/Sheet';
 import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -216,6 +217,23 @@ interface Shared<L extends string, G extends TreeGroup> {
   /** The rows of a group (the stock items, the restocks), drawn with the screen's own components. */
   renderRows: (sel: ListSelection) => ReactNode;
   rowsWord?: string;
+  /** Issue #1243: where the drill-down stands now, the level shown (none at the rows) and what was opened above it. */
+  onHere?: (level: L | undefined, sel: ListSelection) => void;
+}
+
+/** Issue #1243 (ADR-196): the list's Export, fed the level and selection on screen. */
+export interface ListExport<L extends string> {
+  key: string;
+  /** What is exported, for the sheet: "the expenses on screen". */
+  what: string;
+  params: (level: L | undefined, sel: ListSelection) => Record<string, unknown>;
+}
+
+/** Tells the chain where it stands, once per place (issue #1243). */
+function Here<L extends string>({ onHere, level, sel }: { onHere?: (level: L | undefined, sel: ListSelection) => void; level: L | undefined; sel: ListSelection }) {
+  const place = JSON.stringify([level ?? null, sel]);
+  useEffect(() => { onHere?.(level, sel); }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
@@ -242,8 +260,9 @@ function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chai
   return { query, items, local: local !== undefined };
 }
 
-export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, ...shared }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode }) {
+export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, exporting, ...shared }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode; exporting?: ListExport<L> }) {
   const { view, chain } = shared;
+  const [here, setHere] = useState<{ level?: L; sel: ListSelection }>({ level: chain[0], sel: range });
   // Review of #1162: a path that does not follow the levels drawn now, in their order (Back onto a step written under an older
   // Group by order: the year first, the supplier now), opens nowhere; it is cut back to the top in place, so the screen never
   // shows a crumb over the rows of another level.
@@ -255,8 +274,9 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
   const crumbs = stale ? [] : trailOf(view.open);
   return (
     <div data-tour="list-groups" className="rt-groups">
+      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} />
-      <LevelList<L, G> index={0} sel={range} parent="" empty={empty} {...shared} />
+      <LevelList<L, G> index={0} sel={range} parent="" empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />
     </div>
   );
 }
@@ -291,7 +311,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // Issue #1060: All skips this level and goes on down the chain with the same choice, as the owner's AppSheet does;
   // only at the end of the chain does it open onto the rows themselves.
   if (chosenKey === ALL_KEY) {
-    if (last) return <>{renderRows(sel)}</>;
+    if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={sel} />{renderRows(sel)}</>;
     const allAbove: Above<G> | undefined = index === 0 ? { rootItems: items, rootHasMore: local ? false : (query.hasNextPage ?? false) } : above;
     return <LevelList<L, G> index={index + 1} sel={sel} parent={pathOf(parent, level, ALL_KEY)} empty={empty} above={allAbove} {...shared} />;
   }
@@ -307,7 +327,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
       return <p className="loading">Loading</p>;
     }
     const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
-    if (last) return <>{renderRows(here)}</>;
+    if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={here} />{renderRows(here)}</>;
     return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { group } : undefined} {...shared} />;
   }
 
@@ -322,12 +342,15 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   }
   if ((local || query.data) && items.length === 0) return <>{empty ?? <p className="empty-state">{kind.nothing}</p>}</>;
   return (
+    <>
+    <Here<L> onHere={shared.onHere} level={level} sel={sel} />
     <LevelPicker<L, G>
       level={level} items={items} sel={sel} parent={parent} query={query} kind={kind} view={view} hideAll={!offersAll}
       allFigures={above?.rootItems
         ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
         : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
     />
+    </>
   );
 }
 

@@ -12,7 +12,7 @@ import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, enteredBy, recordsWord, rowsIn, savedFor, voidLandsOn, voidOffered, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
-import { ListChain, ListGroupBy, useListView, type RowFigures, type TreeKind } from './list-chain';
+import { ListChain, ListGroupBy, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
@@ -284,7 +284,7 @@ function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures
  * drawn by `renderRow`; below it come who entered it, an imported or voided label and, for a holder of retail.cashbook.void in
  * that shop, the Void action when `voidWith` is given.
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, exporting }: {
   rows: T[];
   empty: string;
   what: string;
@@ -310,6 +310,8 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
    * instead of opening the newest records.
    */
   fromTop?: boolean;
+  /** Issue #1243 (ADR-196): the list's Export, fed the level and selection on screen. */
+  exporting?: ListExport<CashLevel>;
 }) {
   const shopName = useBranchName();
   const { me } = useStaff();
@@ -326,10 +328,10 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   // opens its newest groups again instead of keeping the paths of rows no longer there. A report opened from the top keeps
   // its place across new records (the address and the remembered place hold it), and starts again with a new period.
   const newest = `${shown.join(',')}|${fromTop ? `top:${within.from ?? ''}:${within.to ?? ''}` : [...startOpen(rows, shown, figures, shopName, within).keys()].at(-1)}`;
-  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} />;
+  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} voidWith={voidWith} onVoided={onVoided} actions={actions} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} exporting={exporting} />;
 }
 
-function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop }: Parameters<typeof RecordsByShop<T>>[0] & {
+function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidWith, onVoided, actions, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop, exporting }: Parameters<typeof RecordsByShop<T>>[0] & {
   chain: CashLevel[]; levels: readonly CashLevel[]; usual: readonly CashLevel[]; offered: readonly CashLevel[]; onChain: (next: CashLevel[]) => void; figures: CashFigures<T>; within: ListSelection;
 }) {
   const { me } = useStaff();
@@ -376,6 +378,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, voidW
         key draws a fresh tree that opens at the start of that order. */}
     <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>
+      exporting={exporting}
       kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}
       renderRows={(sel) => (
         <ul style={{ listStyle: 'none', padding: 0 }}>

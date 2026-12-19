@@ -97,6 +97,17 @@ class SalesSummaryRepository {
                 .single();
     }
 
+    /** The names of these branches, A to Z: the shop words of an Export (issue #1243). */
+    List<String> branchNames(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT name FROM branches WHERE id IN (:ids) ORDER BY name")
+                .param("ids", ids)
+                .query(String.class)
+                .list();
+    }
+
     List<Group> groups(Spec spec) {
         boolean lines = spec.overLines();
         String level = spec.level();

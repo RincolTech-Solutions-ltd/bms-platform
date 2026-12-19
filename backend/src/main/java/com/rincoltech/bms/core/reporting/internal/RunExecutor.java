@@ -9,6 +9,7 @@ import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportPack;
+import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.internal.Renderers.Header;
 import com.rincoltech.bms.core.reporting.internal.RunStore.Run;
 import com.rincoltech.bms.core.reporting.internal.Spool.Guard;
@@ -70,6 +71,7 @@ class RunExecutor {
     static final String AUDIT_FINISHED = "core.reports.run_finished";
     static final String AUDIT_FAILED = "core.reports.run_failed";
     static final String SUBJECT = "core.report_run";
+    static final String EXPORT_READY = "core.export_ready";
 
     private final RunStore store;
     private final ReportRegistry registry;
@@ -245,8 +247,9 @@ class RunExecutor {
     private ReportDefinition precheck(Run run) {
         ReportDefinition def = registry.find(run.reportKey())
                 .orElseThrow(() -> new ReportFailure("report_unavailable", "The report is no longer offered."));
-        // The business's own copy of its data is made whatever the reports switch says (ADR-074).
-        if (!def.everyBusiness() && !Boolean.TRUE.equals(plain.execute(s -> settings.reportsEnabled()))) {
+        // The business's own copy of its data is made whatever the reports switch says (ADR-074), and so is a screen's
+        // Export (ADR-196).
+        if (!ReportRegistry.switchFree(def) && !Boolean.TRUE.equals(plain.execute(s -> settings.reportsEnabled()))) {
             throw new ReportFailure("reports_disabled", "Reports were switched off.");
         }
         Boolean deactivated = plain.execute(
@@ -635,6 +638,20 @@ class RunExecutor {
                         AuditLog.Entry.created(AUDIT_FINISHED, RunService.ENTITY, run.id(), null, after),
                         run.requestedBy(),
                         "system");
+                // ADR-196 decision 6: a large Export tells its requester when it is ready,
+                // in the transaction that marks it ready; the notice opens the screen it
+                // was asked from, where the file is offered.
+                if (def instanceof ScreenExport export && limits.notifies(run.createdAt(), now, q.rows())) {
+                    events.publishEvent(new PushNotice(
+                            EXPORT_READY,
+                            run.id().toString(),
+                            new PushNotice.Users(java.util.Set.of(run.requestedBy())),
+                            Map.of(
+                                    "report_title",
+                                    export.fileReport(),
+                                    "path",
+                                    export.screenPath() + "?export=" + run.id())));
+                }
                 tellExportReady(run);
                 return true;
             });

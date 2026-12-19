@@ -656,6 +656,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open returns that one (always 202: the file is made by the report runner, at once for a small export) */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One export of the caller: its status, its file and the name the file is saved under */
+        get: operations["getExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback": {
         parameters: {
             query?: never;
@@ -11816,6 +11850,43 @@ export interface components {
             principal_minor?: number;
             register_ref?: string;
             status?: string;
+        };
+        Export: {
+            /**
+             * Format: uuid
+             * @description Set once ready and until the file expires
+             */
+            document_id?: string;
+            error?: string;
+            expired?: boolean;
+            /** Format: date-time */
+            expires_at?: string;
+            export_key?: string;
+            /** @description The name the file is saved under, for example Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx */
+            file_name?: string;
+            format?: string;
+            /** Format: uuid */
+            id?: string;
+            /** @description True when the file is told ready by a push notice as well (a large export) */
+            notifies?: boolean;
+            /** @description The normalised parameters, as printed on the file */
+            params?: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: int32 */
+            row_count?: number;
+            /** @description queued, running, ready, failed or cancelled */
+            status?: string;
+        };
+        ExportRequest: {
+            /** @description The screen's export, for example retail.export.sales */
+            export_key?: string;
+            /** @description xlsx or pdf */
+            format?: string;
+            /** @description The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server */
+            params?: {
+                [key: string]: Record<string, never>;
+            };
         };
         FeedbackItem: {
             /** @description The version of BMS that was running (version and git SHA) */
@@ -27669,6 +27740,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadUrl"];
+                };
+            };
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+        };
+    };
+    getExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
                 };
             };
         };

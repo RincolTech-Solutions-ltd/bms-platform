@@ -21,6 +21,7 @@
             "core.jobs",
             "core.notifications",
             "core.operations",
+            "core.reporting",
             "retail.catalogue",
             "retail.stock"
         })
