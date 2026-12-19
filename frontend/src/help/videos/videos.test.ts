@@ -46,7 +46,8 @@ function script(id: string): Script {
 // How my lending is doing (issue #1256) waits to be recorded on the lending-group seed.
 // The lending videos of slice 3 (issue #1197) wait to be recorded by CI and published, as the wholesale ones did (#1239).
 const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit-by-year-month-and-day', 'download-my-data', 'see-how-my-lending-is-doing',
-  'find-a-loan'];
+  'find-a-loan',
+  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
