@@ -98,7 +98,7 @@ export function groupByShopMonth<T extends { branch_id?: string; business_date?:
 
 // JUSTIFICATION-A3: issue #816 asks for a total at every level of the cash book lists; groupByShopMonth has no totals and fixed levels.
 /** A cash book record as the grouped list needs it. */
-export interface CashRowLike { branch_id?: string; business_date?: string; voided?: boolean; historical?: boolean }
+export interface CashRowLike { branch_id?: string; business_date?: string; voided?: boolean; historical?: boolean; by?: string; by_name?: string }
 
 /** What a list sums (issue #816): the amount of a record, the part still owed, and the category and item of an expense (issue #1142). */
 export interface CashFigures<T> {
@@ -106,7 +106,12 @@ export interface CashFigures<T> {
   owed?: (row: T) => number | undefined;
   category?: (row: T) => { id?: string; name?: string };
   item?: (row: T) => { id?: string; name?: string };
+  /** Issue #1277: the person a record is grouped under; who entered it (`by`, `by_name`) when absent. */
+  person?: (row: T) => { id?: string; name?: string };
 }
+
+/** The person of a record (issue #1277): the list's own, else who entered it. */
+const personOf = <T extends CashRowLike>(row: T, figures: CashFigures<T>) => figures.person?.(row) ?? { id: row.by, name: row.by_name };
 
 /** One group of a cash book list with its totals: the records that were not voided, summed from the rows the list shows. */
 export interface CashGroup {
@@ -124,7 +129,7 @@ export interface CashGroup {
 }
 
 /** What was opened above a level (shop, days, category), as list-chain-state's ListSelection. */
-export interface CashSelection { branchId?: string; from?: string; to?: string; categoryId?: string; itemId?: string }
+export interface CashSelection { branchId?: string; from?: string; to?: string; categoryId?: string; itemId?: string; personId?: string }
 
 const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
 
@@ -136,7 +141,8 @@ export function rowsIn<T extends CashRowLike>(rows: T[], sel: CashSelection, fig
       && (sel.from === undefined || day >= sel.from)
       && (sel.to === undefined || day <= sel.to)
       && (sel.categoryId === undefined || (figures.category?.(r).id ?? '') === sel.categoryId)
-      && (sel.itemId === undefined || (figures.item?.(r).id ?? '') === sel.itemId);
+      && (sel.itemId === undefined || (figures.item?.(r).id ?? '') === sel.itemId)
+      && (sel.personId === undefined || (personOf(r, figures).id ?? '') === sel.personId);
   });
 }
 
@@ -173,6 +179,11 @@ export function cashGroups<T extends CashRowLike>(rows: T[], level: string, sel:
       case 'item': {
         const i = figures.item?.(row) ?? {};
         g = { key: i.id ?? '', label: i.name ?? 'No item' };
+        break;
+      }
+      case 'person': {
+        const p = personOf(row, figures);
+        g = { key: p.id ?? '', label: p.name ?? 'Not recorded' };
         break;
       }
       case 'year': g = { key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` }; break;

@@ -8044,6 +8044,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/repayments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["listRetailRepayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/ask": {
         parameters: {
             query?: never;
@@ -21875,6 +21895,43 @@ export interface components {
             /** Format: date-time */
             voided_at?: string;
         };
+        RetailRepaymentListed: {
+            /** Format: uuid */
+            advance_id?: string;
+            advance_no?: string;
+            /** Format: int64 */
+            amount_minor?: number;
+            /** Format: date-time */
+            at?: string;
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: uuid */
+            by?: string;
+            by_name?: string;
+            currency?: string;
+            historical?: boolean;
+            /** Format: uuid */
+            id?: string;
+            method?: string;
+            /** Format: date */
+            paid_on?: string;
+            /** Format: uuid */
+            party_id?: string;
+            party_name?: string;
+            /**
+             * Format: date
+             * @description Issue #1132, ADR-166: the day a void of this record made now by the caller would correct: the record's own day when it is earlier, its till is not closed (cash records only), it is within 7 days or the caller may back-date, and its month is open; else today. Absent when the record is voided or imported, or the caller may not void it.
+             */
+            void_lands_on?: string;
+            void_reason?: string;
+            voided?: boolean;
+            /** Format: date-time */
+            voided_at?: string;
+        };
+        RetailRepaymentPage: {
+            items?: components["schemas"]["RetailRepaymentListed"][];
+            next_cursor?: string;
+        };
         RetailRepaymentRequest: {
             /** Format: int64 */
             amount_minor: number;
@@ -22139,6 +22196,8 @@ export interface components {
             description?: string;
             /** Format: uuid */
             id?: string;
+            /** @description Issue #1277: the branch's stock of the item just after this line's movement, in base units (the movement's balance after, as on the item page). Only on the read of one sale, and only with retail.stock.read in the sale's branch */
+            left_after_qty?: string;
             /**
              * Format: int64
              * @description Present only with retail.profit.read
@@ -40122,6 +40181,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSupplierLeadDays"];
+                };
+            };
+        };
+    };
+    listRetailRepayments: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                party_id?: string;
+                from?: string;
+                to?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailRepaymentPage"];
                 };
             };
         };

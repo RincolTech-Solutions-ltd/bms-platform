@@ -1594,7 +1594,22 @@ class SalesService {
                         || SalesSummaryService.stillOwed(s))
                 .map(this::visible)
                 .map(s -> withReceiptPhotos(List.of(s)).getFirst())
+                .map(s -> withLeftAfter(s, principal))
                 .orElseThrow(ApiException::notFound);
+    }
+
+    /**
+     * Issue #1277: on the read of one sale, each line says the stock of its item left in the branch just after it, for a
+     * reader of that branch's stock; the lists never carry it (one running sum per line).
+     */
+    private Sale withLeftAfter(Sale s, Principal principal) {
+        if (!principal.may("retail.stock.read", s.branchId())) {
+            return s;
+        }
+        Map<UUID, BigDecimal> left = stock.balancesAfter(SALE, s.id());
+        return s.withLines(s.lines().stream()
+                .map(l -> left.containsKey(l.id()) ? l.withLeftAfter(Quantities.format(left.get(l.id()))) : l)
+                .toList());
     }
 
     /** A void that ran at once, or the request that now waits for an administrator (ADR-091). */
@@ -2252,7 +2267,8 @@ class SalesService {
                                 l.saleQty(),
                                 l.saleUnitPriceMinor(),
                                 l.unitFactor(),
-                                hidePricing ? null : l.price()))
+                                hidePricing ? null : l.price(),
+                                l.leftAfterQty()))
                         .toList(),
                 s.historical(),
                 s.createdAt(),

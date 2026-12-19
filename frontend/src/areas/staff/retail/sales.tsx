@@ -37,6 +37,7 @@ import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures,
 import { useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
+import { showQty } from './maths';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -178,6 +179,8 @@ export function SaleLinesTable({ rows, phone, extra }: {
               <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
               {phone && <><br /><span className="hint">{enteredQty(l)} at {money(enteredPriceMinor(l))}</span></>}
               {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
+              {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
+              {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {showQty(l.left_after_qty)}</span></>}
               {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
             </td>
             {!phone && <td className="num">{enteredQty(l)}</td>}

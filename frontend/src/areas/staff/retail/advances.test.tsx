@@ -84,14 +84,14 @@ describe('advance list, detail and outstanding report', () => {
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
     // Issue #1139: the days at the top, above Show, as on the other cash book lists.
     expect(out.indexOf('period-picker')).toBeGreaterThan(-1);
-    expect(out.indexOf('period-picker')).toBeLessThan(out.indexOf('>All advances<'));
+    expect(out.indexOf('period-picker')).toBeLessThan(out.indexOf('aria-label="All advances"'));
     expect(out).not.toContain('advances-owing-outside');
     // The check of older advances says so while it runs, never nothing.
     expect(out).toContain('Checking older advances');
     expect(out).toContain('owes UGX 400,000');
     expect(out).toContain('fully repaid');
-    expect(out).toMatch(/aria-checked="true"[^>]*>All advances</);
-    expect(out).toContain('>Still owing<');
+    expect(out).toMatch(/<button[^>]*aria-checked="true"[^>]*>All</);
+    expect(out).toMatch(/<button[^>]*aria-label="Still owing"[^>]*>Owing</);
     // Who owes is a view of the list (issue #1142), in the same Show control.
     expect(out).toContain('>Who owes<');
     expect(out).not.toContain('<form');

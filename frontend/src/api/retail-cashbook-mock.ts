@@ -33,7 +33,7 @@ export interface CashbookEnv {
 type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGroups' | 'voidSavings' | 'bankingExpected' | 'createBanking' | 'listBankings' | 'voidBanking'
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
-  | 'createAdvance' | 'listAdvances' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'momoMatch' | 'bankingReport'
+  | 'createAdvance' | 'listAdvances' | 'listRepayments' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'momoMatch' | 'bankingReport'
   | 'expensesReport' | 'savingsReport' | 'advancesReport';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
@@ -421,6 +421,13 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
       })),
     listAdvances: (q) =>
       delay(newestFirst(advances.filter((r) => inWindow(r, q) && (!q.partyId || r.party_id === q.partyId))).map((r) => advanceRow(r)).filter((a) => !q.openOnly || (a.balance_minor ?? 0) > 0)),
+    // Issue #1277: every repayment, dated by the day it was paid, with its advance and who repaid; voided ones listed.
+    listRepayments: (q) =>
+      delay(newestFirst(repayments.filter((r) => inWindow(r, { ...q, includeVoided: true }))).flatMap((r) => {
+        const a = advances.find((x) => x.id === r.advance_id);
+        if (!a || (q.partyId && a.party_id !== q.partyId)) return [];
+        return [{ ...repayRow(r), advance_no: a.advance_no, party_id: a.party_id, party_name: parties.find((p) => p.id === a.party_id)?.name }];
+      })),
     getAdvance: (id) => {
       const a = advances.find((x) => x.id === id);
       return a ? delay(advanceRow(a, true)) : Promise.reject(new RetailError('That could not be found.', 404, 'not_found'));
