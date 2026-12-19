@@ -4,7 +4,7 @@
 // of the lending-group seed; its figures are the server's screens answered in the browser (lending.mjs), since the retail mock
 // holds no loans.
 
-import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
+import { LENDINGDEMO_SKIP, kampalaToday, lendingRoutes } from './lending.mjs';
 
 export default {
   article: 'see-how-my-lending-is-doing',
@@ -37,13 +37,14 @@ export default {
     },
     {
       caption: 'Made so far, year by year',
-      say: 'Under Made so far, a bar for each year, and its name says the best and the lowest. Tap this year\'s bar to see its months.',
+      say: 'Under Made so far, a bar for each year, and its name says the best and the lowest. Tap a year\'s bar to see its months.',
       async run(d) {
-        const bar = d.page.getByTestId('bar-1');
+        // This year's bar, or last year's in January, when this year has hardly begun.
+        const bar = d.page.getByTestId(kampalaToday().slice(5, 7) === '01' ? 'bar-0' : 'bar-1');
         await d.scrollTo(bar);
         await d.tap(bar);
         const months = d.page.getByRole('list', { name: 'Each month' });
-        await d.see(months, 'the months of this year are listed');
+        await d.see(months, 'the months of the year are listed');
         // The drill opens at the top of the page: bring the months back into view.
         await d.scrollTo(months);
       },

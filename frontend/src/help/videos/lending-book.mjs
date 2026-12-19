@@ -37,18 +37,18 @@ const uuid = (prefix, n) => `00000000-0000-4000-8${prefix}-${String(n).padStart(
  * [member_no, full name, first, last, gender, branch, occupation, monthly income, phone, national id, village, joined days ago]
  */
 const MEMBER_ROWS = [
-  ['M000101', 'Nakato Sarah', 'Sarah', 'Nakato', 'female', 'hillside', 'Sells vegetables in the market', 900_000, '+256700000021', 'CF85021001XA2K', 'Kisaasi', 900],
-  ['M000102', 'Okello Moses', 'Moses', 'Okello', 'male', 'hillside', 'Boda boda rider', 750_000, '+256700000022', 'CM90031002XB3L', 'Kyebando', 700],
-  ['M000103', 'Namubiru Florence', 'Florence', 'Namubiru', 'female', 'hillside', 'Tailor', 650_000, '+256700000023', 'CF88041003XC4M', 'Kisaasi', 420],
-  ['M000104', 'Ssemakula Peter', 'Peter', 'Ssemakula', 'male', 'hillside', 'Hardware shop', 2_400_000, '+256700000024', 'CM80051004XD5N', 'Ntinda', 1200],
-  ['M000105', 'Achieng Lillian', 'Lillian', 'Achieng', 'female', 'hillside', 'Hair salon', 800_000, '+256700000025', 'CF92061005XE6P', 'Kiwatule', 300],
-  ['M000106', 'Tumusiime Ronald', 'Ronald', 'Tumusiime', 'male', 'hillside', 'Primary school teacher', 1_100_000, '+256700000026', 'CM86071006XF7Q', 'Kyanja', 1500],
-  ['M000107', 'Kyomuhendo Annet', 'Annet', 'Kyomuhendo', 'female', 'lakeside', 'Grows maize and beans', 600_000, '+256700000027', 'CF83081007XG8R', 'Kigoowa', 800],
-  ['M000108', 'Mugisha Brian', 'Brian', 'Mugisha', 'male', 'hillside', 'Mobile phone repairs', 700_000, '+256700000028', 'CM95091008XH9S', 'Kisaasi', 120],
-  ['M000109', 'Nabirye Rose', 'Rose', 'Nabirye', 'female', 'lakeside', 'Sells second-hand clothes', 500_000, '+256700000029', 'CF87101009XJ1T', 'Kigoowa', 1100],
-  ['M000110', 'Byaruhanga Fred', 'Fred', 'Byaruhanga', 'male', 'lakeside', 'Fish trader', 1_800_000, '+256700000030', 'CM82111010XK2U', 'Ggaba', 1400],
-  ['M000111', 'Atuhaire Doreen', 'Doreen', 'Atuhaire', 'female', 'lakeside', 'Runs a restaurant', 1_300_000, '+256700000031', 'CF89121011XL3V', 'Ggaba', 950],
-  ['M000112', 'Wasswa Isaac', 'Isaac', 'Wasswa', 'male', 'hillside', 'Carpenter', 850_000, '+256700000032', 'CM91011012XM4W', 'Kyanja', 600],
+  ['M000101', 'Nakato Sarah', 'Sarah', 'Nakato', 'female', 'hillside', 'Sells vegetables in the market', 900_000, '+256700000021', 'CF0000000101XX', 'Kisaasi', 900],
+  ['M000102', 'Okello Moses', 'Moses', 'Okello', 'male', 'hillside', 'Boda boda rider', 750_000, '+256700000022', 'CM0000000102XX', 'Kyebando', 700],
+  ['M000103', 'Namubiru Florence', 'Florence', 'Namubiru', 'female', 'hillside', 'Tailor', 650_000, '+256700000023', 'CF0000000103XX', 'Kisaasi', 420],
+  ['M000104', 'Ssemakula Peter', 'Peter', 'Ssemakula', 'male', 'hillside', 'Hardware shop', 2_400_000, '+256700000024', 'CM0000000104XX', 'Ntinda', 1200],
+  ['M000105', 'Achieng Lillian', 'Lillian', 'Achieng', 'female', 'hillside', 'Hair salon', 800_000, '+256700000025', 'CF0000000105XX', 'Kiwatule', 300],
+  ['M000106', 'Tumusiime Ronald', 'Ronald', 'Tumusiime', 'male', 'hillside', 'Primary school teacher', 1_100_000, '+256700000026', 'CM0000000106XX', 'Kyanja', 1500],
+  ['M000107', 'Kyomuhendo Annet', 'Annet', 'Kyomuhendo', 'female', 'lakeside', 'Grows maize and beans', 600_000, '+256700000027', 'CF0000000107XX', 'Kigoowa', 800],
+  ['M000108', 'Mugisha Brian', 'Brian', 'Mugisha', 'male', 'hillside', 'Mobile phone repairs', 700_000, '+256700000028', 'CM0000000108XX', 'Kisaasi', 120],
+  ['M000109', 'Nabirye Rose', 'Rose', 'Nabirye', 'female', 'lakeside', 'Sells second-hand clothes', 500_000, '+256700000029', 'CF0000000109XX', 'Kigoowa', 1100],
+  ['M000110', 'Byaruhanga Fred', 'Fred', 'Byaruhanga', 'male', 'lakeside', 'Fish trader', 1_800_000, '+256700000030', 'CM0000000110XX', 'Ggaba', 1400],
+  ['M000111', 'Atuhaire Doreen', 'Doreen', 'Atuhaire', 'female', 'lakeside', 'Runs a restaurant', 1_300_000, '+256700000031', 'CF0000000111XX', 'Ggaba', 950],
+  ['M000112', 'Wasswa Isaac', 'Isaac', 'Wasswa', 'male', 'hillside', 'Carpenter', 850_000, '+256700000032', 'CM0000000112XX', 'Kyanja', 600],
 ];
 
 /** The loan products: a monthly business loan, a weekly boda boda loan and a short school fees loan, all at a flat rate. */
@@ -200,7 +200,7 @@ export function balancesOf(loan, today = kampalaToday()) {
   const principalLeft = sum((it) => Math.max(0, it.principal_due - it.principal_paid - (it.principal_written_off ?? 0)));
   const interestLeft = sum((it) => Math.max(0, it.interest_due - it.interest_paid - (it.interest_waived ?? 0) - (it.interest_written_off ?? 0)));
   const feesLeft = sum((it) => Math.max(0, it.fees_due - it.fees_paid - (it.fees_waived ?? 0)));
-  const penaltiesLeft = sum((it) => Math.max(0, it.penalties_due - it.penalties_paid));
+  const penaltiesLeft = sum((it) => Math.max(0, it.penalties_due - it.penalties_paid - (it.penalties_waived ?? 0)));
   const late = open.filter((it) => it.due_date < today);
   const ended = ['closed', 'written_off'].includes(loan.status);
   const dpd = !ended && late.length ? daysBetween(late[0].due_date, today) : 0;

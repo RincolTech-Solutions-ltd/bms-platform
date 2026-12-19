@@ -36,7 +36,7 @@ export default {
       caption: 'Her national ID number',
       say: 'Type the national ID number from her card. The app checks that nobody else has it.',
       async run(d) {
-        await d.type(d.page.getByLabel('National ID number (NIN)'), 'CF93021013XN5X');
+        await d.type(d.page.getByLabel('National ID number (NIN)'), 'CF0000000113XX');
       },
     },
     {

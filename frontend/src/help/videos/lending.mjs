@@ -174,7 +174,9 @@ export async function performanceRoutes(context, book) {
     const body = route.request().postDataJSON() ?? {};
     const to = body.to ?? book.today;
     const from = body.from ?? `${to.slice(0, 4)}-01-01`;
-    route.fulfill({ json: { from, to, compared_from: from, compared_to: to, sentences: explanationOf(book, from, to), source: 'ai', reason: null, kept: false } });
+    // Compared with the period of the same length just before it, as the server does.
+    const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
+    route.fulfill({ json: { from, to, compared_from: addDays(from, -length), compared_to: addDays(from, -1), sentences: explanationOf(book, from, to), source: 'ai', reason: null, kept: false } });
   });
 }
 
