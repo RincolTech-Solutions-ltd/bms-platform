@@ -94,6 +94,21 @@ function exportInAddress(): string | null {
   return id && UUID.test(id) ? id : null;
 }
 
+/**
+ * Takes `?export=<id>` out of the address once it is read, so a remount of the screen (a new record re-keys the list) does
+ * not open the sheet again with an old file. Replaces the entry, keeping the router's own state and the rest of the address.
+ */
+export function forgetExportInAddress(): void {
+  const loc = globalThis.location;
+  const history = globalThis.history;
+  if (!loc || !history?.replaceState) return;
+  const search = new URLSearchParams(loc.search ?? '');
+  if (!search.has('export')) return;
+  search.delete('export');
+  const rest = search.toString();
+  history.replaceState(history.state, '', `${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash ?? ''}`);
+}
+
 export function ExportButton({ exportKey, params, what }: {
   /** The screen's export on the server, for example retail.export.sales. */
   exportKey: string;
@@ -102,8 +117,9 @@ export function ExportButton({ exportKey, params, what }: {
   /** What is exported, in a few words, for the sheet: "the sales on screen". */
   what: string;
 }) {
-  const fromNotice = useRef(exportInAddress());
-  const [open, setOpen] = useState(fromNotice.current !== null);
+  const [noticeId] = useState(exportInAddress);
+  const fromNotice = useRef(noticeId);
+  const [open, setOpen] = useState(noticeId !== null);
   const [run, setRun] = useState<ExportRun | null>(null);
   const [started, setStarted] = useState(0);
   const [now, setNow] = useState(0);
@@ -115,6 +131,7 @@ export function ExportButton({ exportKey, params, what }: {
   useEffect(() => {
     const id = fromNotice.current;
     if (!id) return;
+    forgetExportInAddress();
     setStarted(Date.now());
     setNow(Date.now());
     exportsClient.get(id).then(setRun, () => setProblem('That file is no longer here. Export it again.'));

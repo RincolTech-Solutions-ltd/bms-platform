@@ -72,3 +72,9 @@ its way. A table with the shops as columns is held in memory until it is whole, 
 parameters box shows the raw parameters the export declares (level, from, to) as well as the shop and period words.
 
 **Watch for:** the WhatsApp link must carry no figures and must expire and be the owner's only; it is not built here.
+
+**Verified:** the backend compiles and the full CI suite runs on the PR: `ScreenExportsTest`, `ShopColumnsTest`,
+`ExportWakeTest`, the limit tests of the sales and stock exports, `ExportsIT` and `ScreenExportsPrivacyIT` (requester-only
+reads, profit and shops checked again at download, exports kept out of `/report-runs`), the OpenAPI snapshot and the
+frontend's types and `export-button.dom.test.tsx` (including the `?export=<id>` link read once and then taken out of the
+address).

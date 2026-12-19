@@ -64,6 +64,32 @@ describe('the Export button', () => {
     expect(screen.getByText(`Your file is ready: ${NAME}`)).toBeTruthy();
   });
 
+  it('opens the file a notice named once, then takes ?export= out of the address so a remount does not open it again', async () => {
+    const assign = vi.fn();
+    const loc = { ...window.location, assign, pathname: '/retail/expenses', search: `?export=${RUN}&level=month`, hash: '' };
+    Object.defineProperty(window, 'location', { value: loc, writable: true });
+    const replaceState = vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => {
+      loc.search = new URL(String(url), 'http://test.invalid').search;
+    });
+    ready = true;
+    const props = { exportKey: 'retail.export.expenses', what: 'the expenses on screen', params: {} };
+
+    const first = render(<ExportButton {...props} />);
+    await waitFor(() => expect(screen.getByText(`Your file is ready: ${NAME}`)).toBeTruthy());
+    expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/retail/expenses?level=month');
+    expect(loc.search).toBe('?level=month');
+    // A file opened from a notice waits for a tap rather than downloading by itself.
+    expect(assign).not.toHaveBeenCalled();
+
+    // A new expense re-keys the list and remounts the button: the sheet stays shut.
+    first.unmount();
+    render(<ExportButton {...props} />);
+    expect(screen.queryByText(/Your file is ready/)).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(client.GET).toHaveBeenCalledTimes(1);
+    replaceState.mockRestore();
+  });
+
   it('says a file still being made after the wait is on its way, and a failure in words', () => {
     const queued = { ...run(), status: 'queued' };
     expect(stepOf(null, 0)).toBe('choose');
