@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.reporting.internal.RunService.Requested;
 import com.rincoltech.bms.kernel.NoStore;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -59,9 +60,15 @@ class DataExportController {
     ResponseEntity<RunView> request(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestParam(name = "fresh", defaultValue = "false") boolean fresh,
+            @Parameter(
+                            description =
+                                    "The days the dated sheets hold: this_month, last_month, this_year or all_time;"
+                                            + " lists and stock are always as they are today (ADR-202)")
+                    @RequestParam(name = "period", defaultValue = "this_month")
+                    String period,
             HttpServletResponse response) {
         NoStore.apply(response);
-        Requested made = exports.request(idempotencyKey, fresh);
+        Requested made = exports.request(idempotencyKey, fresh, DataExportPeriod.asked(period));
         return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(made.run());
     }

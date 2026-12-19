@@ -114,7 +114,7 @@ class DataExportIT extends LendingBookSupport {
     }
 
     ResponseEntity<JsonNode> ask(TestDatabase.Fixture t, UUID user, String permissions) {
-        return call(HttpMethod.POST, "/api/v1/data-export/runs", t, user, permissions);
+        return call(HttpMethod.POST, "/api/v1/data-export/runs?period=all_time", t, user, permissions);
     }
 
     ResponseEntity<JsonNode> weeklyEmail(TestDatabase.Fixture t, UUID user, boolean on) {
@@ -310,10 +310,10 @@ class DataExportIT extends LendingBookSupport {
 
         Sheet stock = x.sheet("Stock balances");
         assertThat(header(stock))
-                .startsWith("Branch", "Product code", "Product")
-                .contains("Quantity");
-        assertThat(stock.text("B2")).isEqualTo("DX1");
-        assertThat(stock.cell(col(stock, "Quantity") + "2").value())
+                .startsWith("Product code", "Product", "Category")
+                .containsSubsequence("Quantity, Test Branch Two", "Quantity, Head Office", "Quantity, Total");
+        assertThat(stock.text("A2")).isEqualTo("DX1");
+        assertThat(stock.cell(col(stock, "Quantity, Head Office") + "2").value())
                 .as("12 counted, 2 restocked")
                 .isEqualTo("14");
 
@@ -326,10 +326,10 @@ class DataExportIT extends LendingBookSupport {
                         "Oldest due date",
                         "Credit limit (UGX)");
         Sheet restocks = x.sheet("Restocks");
-        assertThat(header(restocks)).startsWith("Date", "Year", "Month", "Restock no", "Branch");
-        assertThat(restocks.text(col(restocks, "Branch") + "2"))
+        assertThat(header(restocks)).startsWith("Date", "Year", "Month", "Restock no");
+        assertThat(restocks.text(col(restocks, "Quantity, Head Office") + "2"))
                 .as("the branch the line was stocked into")
-                .isEqualTo("Head Office");
+                .isEqualTo("2");
         assertThat(header(x.sheet("Cash book")))
                 .as("an empty sheet keeps every heading")
                 .startsWith("Date", "Year", "Month", "Time", "Branch", "Entry", "In or out");

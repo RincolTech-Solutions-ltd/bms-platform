@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ledger.PaymentMethods;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.Agg;
 import com.rincoltech.bms.retail.purchasing.CashPurchases;
+import com.rincoltech.bms.retail.reports.CashOnHand;
 import com.rincoltech.bms.retail.sales.CashSales;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -25,7 +26,7 @@ import org.springframework.stereotype.Component;
  * permission: callers decide which fields a principal may see.
  */
 @Component
-class CashFigures {
+class CashFigures implements CashOnHand {
 
     private final CashbookRepository repo;
     private final CashSales sales;
@@ -253,6 +254,11 @@ class CashFigures {
             out.put(d.date(), running);
         }
         return out;
+    }
+
+    @Override
+    public long at(UUID branchId, LocalDate day) {
+        return cashOnHand(branchId, day);
     }
 
     /** The cash on hand now, from the ledger, for one branch, over {@link #accounts} of the till. */

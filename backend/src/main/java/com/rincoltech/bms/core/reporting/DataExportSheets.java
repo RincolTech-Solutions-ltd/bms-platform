@@ -29,6 +29,12 @@ public interface DataExportSheets {
     /** The business's time zone: every date and time of the workbook is in it. */
     ZoneId zone();
 
+    /** The first day of the copy's period, or null when it holds every day (issue #1272, ADR-202). */
+    LocalDate from();
+
+    /** The last day of the copy's period: today, or the last day of last month. */
+    LocalDate to();
+
     /** The business date of a moment, or null. */
     LocalDate date(Timestamp at);
 
@@ -64,7 +70,9 @@ public interface DataExportSheets {
     Rows table(String key, String title, List<Column> columns, Set<String> personal, Set<String> costs);
 
     /**
-     * A table of dated rows written in date order (sales, repayments). When it holds more than the split size (the run's
+     * A table of dated rows written in date order (sales, repayments). A row dated outside the copy's period
+     * ({@link #from}, {@link #to}) is left out, so a section reads its rows as they are and need not ask for the period
+     * (ADR-202); a list that only happens to be dated (members, loans) is a {@link #register}. When it holds more than the split size (the run's
      * row cap by default), each year gets its own sheet ({@code Sales 2025}, {@code Sales 2026}); otherwise it is one sheet.
      * Year and Month columns, from each row's date, are added after its first date column so a pivot needs no formula
      * (ADR-192).
@@ -87,9 +95,20 @@ public interface DataExportSheets {
     DatedRows dated(
             String key, String title, List<Column> columns, long rowCount, Set<String> personal, Set<String> costs);
 
+    /**
+     * As {@link #dated(String, String, List, long, Set)}, for a list whose rows have a date but stand whatever the period:
+     * the members, or the loans, which are still owed long after the month they were made in (ADR-202).
+     */
+    DatedRows register(String key, String title, List<Column> columns, long rowCount, Set<String> personal);
+
     interface Rows {
         /** One row, a cell per column, typed as {@link ReportOutput.Table#row} says. */
         void row(Object... cells);
+
+        /** The table's last row, set off as a total; no row may follow it. */
+        default void total(Object... cells) {
+            row(cells);
+        }
     }
 
     interface DatedRows {

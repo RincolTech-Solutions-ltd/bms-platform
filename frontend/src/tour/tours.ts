@@ -201,7 +201,8 @@ export const adminWelcome: Tour = {
   // Version 32 adds Edit this sale to the fix a sale step (issue #1010): a wrong price or quantity is corrected on the same date.
   // Version 33 says Retail instead of Buy on the bottom tabs step (issue #1026).
   // Version 34 names the data step Download all my data, the Your data section's one button Get my data in Excel (issue #1241).
-  version: 34,
+  // Version 35 says to pick a period first on the Download all my data step (issue #1272).
+  version: 35,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -247,7 +248,7 @@ export const adminWelcome: Tour = {
       needs: ['core.data_export.run'],
       optional: true,
       title: 'Download all my data',
-      body: 'Tap Get my data in Excel for every table of your business in one file, a sheet each, like your old spreadsheet. We tell you when it is ready. The Owner also gets a copy by email every week; you can switch that off here.',
+      body: 'Pick a period and tap Get my data in Excel. Every table of your business comes in one file, a sheet each, like your old spreadsheet. We tell you when it is ready. The Owner also gets a copy by email every week; you can switch that off here.',
     },
     {
       id: 'staff',

@@ -2,11 +2,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
   dataExport,
+  EXPORT_PERIODS,
+  exportPeriodOf,
+  exportPeriodWords,
   OPEN_STATUSES,
   reports,
   runErrorText,
   type DataExportStatus,
   type DataExportWeeklyResult,
+  type ExportPeriod,
   type ReportRun,
 } from '../../api/reports';
 import { BusyButton } from '../../app/ui/BusyButton';
@@ -21,6 +25,9 @@ import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpe
 // about N seconds" (N from the business's last build) and no button. Ready, Save to my phone, and the save starts by itself
 // when the person watched it build on this page (a browser may still ask). The last file shows with its date and size. A person
 // who left the page is told by the layout's ExportReadyNotice and by a push.
+//
+// ADR-202 (issue #1272): the person picks the period of the dated sheets, This month unless they choose another. The last file
+// is offered as up to date only for the period it was made for; for another period it can still be saved from its own line.
 
 const QUERY = DATA_EXPORT_QUERY;
 
@@ -82,6 +89,11 @@ export function exportWording(modules: string[] | null | undefined): string {
   return tables.length === 0 ? 'your branches' : tables.join('; ');
 }
 
+/** What a business with shops finds first in the workbook (ADR-202); nothing to say without retail. */
+function shopsWording(modules: string[] | null | undefined): string {
+  return !modules || modules.includes('retail') ? 'The first sheets sum up every item and every shop, with a column for each shop. ' : '';
+}
+
 /** A file size in plain words: "850 KB", "2.4 MB". */
 export function sizeText(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || bytes < 0) return '';
@@ -104,6 +116,7 @@ function savable(run: ReportRun | null | undefined): ReportRun | null {
 export function DataExportCard({ modules, zone }: { modules?: string[] | null; zone?: string | null }) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
+  const [period, setPeriod] = useState<ExportPeriod>('this_month');
   const status = useQuery({
     queryKey: QUERY,
     queryFn: dataExport.status,
@@ -123,7 +136,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
   // `fresh` asks for a new file even while the last one is up to date (Make a fresh one). The answer may be the build already
   // running (joined, no second job) or the last file while nothing changed (saved at once, no build), ADR-188.
   const ask = useMutation({
-    mutationFn: (fresh: boolean) => dataExport.request(fresh),
+    mutationFn: (fresh: boolean) => dataExport.request(period, fresh),
     onMutate: () => setMessage(null),
     onSuccess: (run) => {
       const ready = savable(run);
@@ -153,7 +166,9 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
   // The file Save serves: the last one still kept (none while a build runs or after one failed, when the line says so).
   const file = open || failed ? null : (savable(data?.last_file) ?? savable(latest));
   // Up to date: nothing in the business changed since it was asked for, so Save is the one primary action (ADR-188).
-  const upToDate = file !== null && data?.last_file_up_to_date !== false;
+  // Only for the period it was made for: another period is another file (ADR-202).
+  const samePeriod = file !== null && exportPeriodOf(file) === period;
+  const upToDate = samePeriod && data?.last_file_up_to_date !== false;
   // A build this page watched: start the save once it is ready, and say nothing more in the layout (it is on screen here).
   const run = latest?.id ?? null;
   const readyId = savable(latest)?.id ?? null;
@@ -178,12 +193,25 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
     <fieldset data-tour="setup-data-export" className="stack">
       <legend>Download all my data</legend>
       <p>
-        Every table of the business in one Excel file, a sheet each: {exportWording(modules)}. It changes nothing and is kept for
-        30 days.
+        Every table of the business in one Excel file, a sheet each: {exportWording(modules)}. {shopsWording(modules)}It changes
+        nothing and is kept for 30 days.
       </p>
       {status.isError && <p role="alert">Could not load the data export.</p>}
       {data && (
         <>
+          {!open && (
+            <>
+              <label htmlFor="data-export-period">Period</label>
+              <select id="data-export-period" value={period} onChange={(e) => setPeriod(e.target.value as ExportPeriod)}>
+                {EXPORT_PERIODS.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.words}
+                  </option>
+                ))}
+              </select>
+              <p className="hint">Stock and lists are always as they are today.</p>
+            </>
+          )}
           {open ? (
             <p role="status" data-testid="data-export-preparing">
               Preparing your Excel file, {estimateText(data.estimate_seconds)}. You can leave this page: we tell you when it is ready.
@@ -199,7 +227,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
             </>
           ) : (
             <>
-              {file && (
+              {file && samePeriod && (
                 <p data-testid="data-export-state">
                   Your data changed since <strong>{when(file.finished_at, zone)}</strong>.
                 </p>
@@ -212,7 +240,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
           {failed && <p role="alert">{runErrorText(latest.error) || 'The Excel file was not made. Try again.'}</p>}
           {file && (
             <p data-testid="data-export-last-file">
-              Last file: <strong>{when(file.finished_at, zone)}</strong>
+              Last file: {exportPeriodWords(exportPeriodOf(file)).toLowerCase()}, <strong>{when(file.finished_at, zone)}</strong>
               {file.size_bytes ? `, ${sizeText(file.size_bytes)}` : ''}
               {file.expires_at ? `, kept until ${when(file.expires_at, zone)}` : ''}.{' '}
               {upToDate ? (
@@ -221,7 +249,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
                 </BusyButton>
               ) : (
                 <BusyButton className="btn-ghost btn-sm" busy={download.isPending} onClick={() => download.mutate(file.document_id as string)}>
-                  Save this older file
+                  {samePeriod ? 'Save this older file' : 'Save this file'}
                 </BusyButton>
               )}
             </p>

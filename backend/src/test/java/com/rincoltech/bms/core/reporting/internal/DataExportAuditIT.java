@@ -111,7 +111,7 @@ class DataExportAuditIT extends ReportsItSupport {
     /** Asks for the workbook as {@code user} holding {@code permissions}, runs the queue and reads the file back. */
     XlsxReader export(Shop s, UUID user, String permissions) throws InterruptedException {
         ResponseEntity<JsonNode> posted = http.exchange(
-                "/api/v1/data-export/runs",
+                "/api/v1/data-export/runs?period=all_time",
                 HttpMethod.POST,
                 new HttpEntity<>(headers(s.t(), user, permissions)),
                 JsonNode.class);
@@ -207,11 +207,17 @@ class DataExportAuditIT extends ReportsItSupport {
             moved.merge(m.get("Branch") + "|" + m.get("Product code"), number(m.get("Quantity")), BigDecimal::add);
         }
         List<Map<String, String>> balances = table(x, "Stock balances");
-        assertThat(balances).hasSize(3);
+        assertThat(balances).as("a row per item, the shops as columns").hasSize(2);
         for (Map<String, String> b : balances) {
-            assertThat(moved.get(b.get("Branch") + "|" + b.get("Product code")))
-                    .as("movements of %s at %s", b.get("Product code"), b.get("Branch"))
-                    .isEqualByComparingTo(number(b.get("Quantity")));
+            BigDecimal total = BigDecimal.ZERO;
+            for (String branch : List.of("Head Office", "Test Branch Two")) {
+                BigDecimal held = number(b.get("Quantity, " + branch));
+                total = total.add(held);
+                assertThat(moved.getOrDefault(branch + "|" + b.get("Product code"), BigDecimal.ZERO))
+                        .as("movements of %s at %s", b.get("Product code"), branch)
+                        .isEqualByComparingTo(held);
+            }
+            assertThat(number(b.get("Quantity, Total"))).isEqualByComparingTo(total);
         }
         assertThat(table(x, "Stock movements"))
                 .extracting(m -> m.get("Movement"))
@@ -219,8 +225,8 @@ class DataExportAuditIT extends ReportsItSupport {
         // 12 counted, 5 restocked, 4 sold, 2 sent away: 11 at the head office.
         assertThat(balances).anySatisfy(b -> {
             assertThat(b.get("Product code")).isEqualTo("DXA-CABLE");
-            assertThat(b.get("Branch")).isEqualTo("Head Office");
-            assertThat(number(b.get("Quantity"))).isEqualByComparingTo("11");
+            assertThat(number(b.get("Quantity, Head Office"))).isEqualByComparingTo("11");
+            assertThat(number(b.get("Quantity, Test Branch Two"))).isEqualByComparingTo("2");
         });
 
         // Each sale's total is the sum of its lines.
@@ -240,13 +246,18 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(usage).singleElement().satisfies(u -> {
             assertThat(u.get("Kind")).isEqualTo("Damaged");
             assertThat(u.get("Reason")).isEqualTo("Test water damage");
-            assertThat(number(u.get("Quantity"))).isEqualByComparingTo("1");
+            assertThat(number(u.get("Quantity, Head Office"))).isEqualByComparingTo("1");
+            assertThat(number(u.get("Quantity, Test Branch Two"))).isEqualByComparingTo("0");
+            assertThat(number(u.get("Quantity, Total"))).isEqualByComparingTo("1");
             assertThat(u.get("Status")).isEqualTo("Active");
         });
         assertThat(table(x, "Transfers")).singleElement().satisfies(t -> {
             assertThat(t.get("From branch")).isEqualTo("Head Office");
             assertThat(t.get("To branch")).isEqualTo("Test Branch Two");
             assertThat(number(t.get("Quantity sent"))).isEqualByComparingTo("2");
+            assertThat(number(t.get("Stock change, Head Office"))).isEqualByComparingTo("-2");
+            assertThat(number(t.get("Stock change, Test Branch Two"))).isEqualByComparingTo("2");
+            assertThat(number(t.get("Stock change, Total"))).isEqualByComparingTo("0");
         });
         assertThat(DataExportIT.header(x.sheet("Staff")))
                 .contains("Name", "Status")
@@ -324,7 +335,11 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Voided".equals(r.get("Status")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("4");
+                    // ADR-202: a voided restock adds nothing to its shop and Total columns, as on Overview, and
+                    // keeps what it held in Quantity voided.
+                    assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("0");
+                    assertThat(number(r.get("Quantity, Head Office"))).isEqualByComparingTo("0");
+                    assertThat(number(r.get("Quantity voided"))).isEqualByComparingTo("4");
                     assertThat(r.get("Void reason")).isEqualTo("Entered twice");
                     assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
                 });
@@ -332,7 +347,7 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Active".equals(r.get("Status")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("10");
+                    assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("10");
                     assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 01");
                 });
         assertThat(kept).isNotEqualTo(mistake);
@@ -780,11 +795,11 @@ class DataExportAuditIT extends ReportsItSupport {
         s.api().stockUp(s.hq(), cable, "4");
         UUID person = UUID.randomUUID();
         XlsxReader without = export(s, person, PERM);
-        assertThat(DataExportIT.header(without.sheet("Stock balances"))).doesNotContain("Value at cost (UGX)");
+        assertThat(DataExportIT.header(without.sheet("Stock balances"))).doesNotContain("Value at cost, Total (UGX)");
 
         // export() asks for a 202, a new build: a reused file would answer 200.
         XlsxReader with = export(s, person, WITH_COSTS);
-        assertThat(DataExportIT.header(with.sheet("Stock balances"))).contains("Value at cost (UGX)");
+        assertThat(DataExportIT.header(with.sheet("Stock balances"))).contains("Value at cost, Total (UGX)");
     }
 
     @Test
@@ -806,27 +821,30 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(line.get("Line cost (UGX)")).isEqualTo("1800");
         assertThat(line.get("Line profit (UGX)")).isEqualTo("1200");
         Map<String, String> stock = table(full, "Stock balances").getFirst();
-        assertThat(number(stock.get("Quantity"))).isEqualByComparingTo("9");
-        assertThat(stock.get("Average cost (UGX)")).isEqualTo("600");
-        assertThat(stock.get("Value at cost (UGX)")).isEqualTo("5400");
+        assertThat(number(stock.get("Quantity, Total"))).isEqualByComparingTo("9");
+        assertThat(stock.get("Average cost, Head Office (UGX)")).isEqualTo("600");
+        assertThat(stock.get("Value at cost, Head Office (UGX)")).isEqualTo("5400");
+        assertThat(stock.get("Value at cost, Total (UGX)")).isEqualTo("5400");
         assertThat(DataExportIT.header(full.sheet("Stock movements")))
                 .contains("Unit cost (UGX)", "Value at cost (UGX)");
 
         UUID clerk = UUID.randomUUID();
         XlsxReader plain = export(s, clerk, PERM);
-        for (String sheet :
-                List.of("Sales", "Sale lines", "Stock balances", "Stock movements", "Own use and damaged")) {
+        for (String sheet : List.of(
+                "Overview",
+                "Shops at a glance",
+                "Sales",
+                "Sale lines",
+                "Stock balances",
+                "Stock movements",
+                "Own use and damaged")) {
+            // By word, so a column of one shop ("Value at cost, Head Office") is caught as well.
             assertThat(DataExportIT.header(plain.sheet(sheet)))
                     .as(sheet)
-                    .doesNotContain(
-                            "Cost (UGX)",
-                            "Profit (UGX)",
-                            "Unit cost (UGX)",
-                            "Line cost (UGX)",
-                            "Line profit (UGX)",
-                            "Average cost (UGX)",
-                            "Value at cost (UGX)");
+                    .isNotEmpty()
+                    .noneMatch(h -> h.toLowerCase(java.util.Locale.ROOT).matches(".*\\b(cost|profit)\\b.*"));
         }
+        assertThat(DataExportIT.header(plain.sheet("Overview"))).doesNotContain("Buying price (UGX)");
         String all = plain.parts.values().stream().map(String::new).reduce("", String::concat);
         assertThat(all).contains("Cost and profit are left out of this copy");
 
@@ -894,7 +912,7 @@ class DataExportAuditIT extends ReportsItSupport {
     // ---- readable and pivot-ready (issue #1247, ADR-192) -------------------------------------------
 
     /**
-     * FR-RPT-16, FR-RPT-17: a restock split across two branches is a row per branch whose amounts add up to the line; the
+     * FR-RPT-16, FR-RPT-17: a restock split across two branches is one row with the branches as columns (ADR-202); the
      * cash book says In or Out with a signed amount and a running balance per branch; Sale lines carry the seller, payment
      * and category; Read me lists the sheets; every sheet has its heading frozen and a filter.
      */
@@ -948,21 +966,22 @@ class DataExportAuditIT extends ReportsItSupport {
 
         XlsxReader x = export(s, api.userId(), PERM);
 
-        assertThat(DataExportIT.names(x)).startsWith("Parameters", "Read me", "Branches", "Staff");
+        assertThat(DataExportIT.names(x))
+                .startsWith("Parameters", "Read me", "Overview", "Shops at a glance", "Branches", "Staff");
         assertThat(table(x, "Read me"))
                 .extracting(r -> r.get("Sheet"))
                 .contains("Sales", "Sale lines", "Restocks", "Stock movements", "Cash book");
 
         List<Map<String, String>> restocks = table(x, "Restocks");
-        // A row per branch, in branch code order (BR2 before HQ).
-        assertThat(restocks).extracting(r -> r.get("Branch")).containsExactly("Test Branch Two", "Head Office");
-        assertThat(restocks)
-                .extracting(r -> number(r.get("Quantity")).stripTrailingZeros().toPlainString())
-                .containsExactly("12", "8");
-        assertThat(restocks.stream().map(r -> number(r.get("Amount (UGX)"))).reduce(BigDecimal.ZERO, BigDecimal::add))
-                .as("the branch rows add up to the line: 20 at 700")
-                .isEqualByComparingTo("14000");
-        assertThat(restocks).allSatisfy(r -> assertThat(r.get("Year")).isEqualTo("2026"));
+        assertThat(restocks).singleElement().satisfies(r -> {
+            assertThat(number(r.get("Quantity, Head Office"))).isEqualByComparingTo("8");
+            assertThat(number(r.get("Quantity, Test Branch Two"))).isEqualByComparingTo("12");
+            assertThat(number(r.get("Quantity, Total"))).isEqualByComparingTo("20");
+            assertThat(r.get("Amount, Head Office (UGX)")).isEqualTo("5600");
+            assertThat(r.get("Amount, Test Branch Two (UGX)")).isEqualTo("8400");
+            assertThat(r.get("Amount, Total (UGX)")).as("20 at 700").isEqualTo("14000");
+            assertThat(r.get("Year")).isEqualTo("2026");
+        });
 
         List<Map<String, String>> cash = table(x, "Cash book");
         assertThat(cash).extracting(r -> r.get("In or out")).containsExactlyInAnyOrder("In", "Out");
