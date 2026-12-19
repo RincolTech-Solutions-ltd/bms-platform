@@ -69,12 +69,13 @@ export default {
     },
     {
       caption: 'Save to my phone',
-      say: 'When it is ready, the save starts by itself. Later, tap Save to my phone to save it again. Keep the file somewhere safe: it holds every sale, item and customer of the business.',
+      say: 'When it is ready, the save starts by itself. Later, tap Save to my phone to save it again.',
       async run(d) {
         await d.see(d.page.getByRole('button', { name: 'Save to my phone' }), 'the ready file offers Save to my phone');
         await d.scrollTo(d.page.getByRole('button', { name: 'Save to my phone' }));
         await d.hide();
-        await d.pause(1500);
+        // The ready file stays on screen a little longer, so the video reaches the recorder's 30 seconds (it came out at 28).
+        await d.pause(4000);
       },
     },
   ],

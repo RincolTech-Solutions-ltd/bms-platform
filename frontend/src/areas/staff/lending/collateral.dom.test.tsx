@@ -55,6 +55,14 @@ const type = (label: RegExp | string, value: string) => fireEvent.change(screen.
 const save = () => screen.getByRole('button', { name: /Register collateral|Save changes/ }) as HTMLButtonElement;
 
 describe('registering collateral', () => {
+  // Review of #1294 (walkthrough slice 3): an empty new form says nothing is wrong; the banner comes with the first Save.
+  it('shows no error banner on an empty new form, and the banner after Save on an invalid one', () => {
+    mount(<CollateralForm />);
+    expect(screen.queryByText('Some entries need a look. They are marked below.')).toBeNull();
+    fireEvent.click(save());
+    expect(screen.getByText('Some entries need a look. They are marked below.')).toBeTruthy();
+  });
+
   it('needs the member, a description and, for a vehicle, the plate number, each named in plain words', async () => {
     mount(<CollateralForm />);
     fireEvent.click(save());

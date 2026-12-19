@@ -94,7 +94,8 @@
 /* Label and figure pairs: balances and the payoff quote. */
 .ln-facts {
   display: grid;
-  /* A long value (what the loan is for) wraps; it never squeezes its label to a letter a line (walkthrough slice 3, #1197). */
+  /* A long value (what the loan is for) wraps at its spaces; it never squeezes its label to a letter a line (walkthrough slice 3,
+     #1197). Money is never broken inside a figure. */
   grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content);
   gap: var(--space-2) var(--space-3);
   margin: var(--space-3) 0 0;
@@ -108,7 +109,6 @@
 .ln-facts dd {
   margin: 0;
   min-width: 0;
-  overflow-wrap: anywhere;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }

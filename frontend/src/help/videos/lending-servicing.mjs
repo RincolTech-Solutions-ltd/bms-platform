@@ -26,33 +26,41 @@ const currentItem = (loan, date) => {
 };
 
 /**
- * The payoff on `date` of a flat-rate loan: the principal still owed, the interest of the instalments already due and of the
- * current one, and the later interest given back (the product's early settlement rebate).
+ * The payoff on `date`, exactly as the server's Servicing.payoff (R-PAYOFF) works it out for a flat loan whose product rebates
+ * early settlement: every unpaid principal, fee and penalty; the unpaid interest of the instalments due on or before the date and
+ * of the first instalment after it (`charged`); the unpaid interest of the later ones given back as the rebate. `interest` is the
+ * interest still charged and `total` is principal + interest + fees + penalties, as the server's PayoffQuote.
  */
 export function payoffOf(loan, date) {
-  const current = currentItem(loan, date);
   let principal = 0;
   let interest = 0;
   let rebate = 0;
   let fees = 0;
   let penalties = 0;
-  for (const it of loan.items) {
+  const rebated = new Map();
+  let nextTaken = false;
+  for (const it of [...loan.items].sort((x, y) => x.due_date.localeCompare(y.due_date))) {
     principal += Math.max(0, it.principal_due - it.principal_paid);
     fees += Math.max(0, it.fees_due - it.fees_paid - (it.fees_waived ?? 0));
-    penalties += Math.max(0, it.penalties_due - it.penalties_paid);
+    if (it.due_date <= date) penalties += Math.max(0, it.penalties_due - it.penalties_paid);
     const left = Math.max(0, it.interest_due - it.interest_paid - (it.interest_waived ?? 0));
-    interest += left;
-    if (current && it.due_date > current.due_date) rebate += left;
+    const charged = it.due_date <= date || !nextTaken;
+    if (it.due_date > date) nextTaken = true;
+    if (charged) interest += left;
+    else if (left > 0) {
+      rebate += left;
+      rebated.set(it.no, left);
+    }
   }
-  return { principal, interest, fees, penalties, rebate, total: principal + interest + fees + penalties - rebate };
+  return { principal, interest, fees, penalties, rebate, rebated, total: principal + interest + fees + penalties };
 }
 
-/** Gives back the later interest of an early payoff, so the payoff amount closes the loan. */
+/** Gives back the rebated interest of an early payoff, item by item as the quote names it, so the payoff amount closes the loan. */
 function applyRebate(loan, date) {
-  const current = currentItem(loan, date);
+  const { rebated } = payoffOf(loan, date);
   for (const it of loan.items) {
-    if (!current || it.due_date <= current.due_date) continue;
-    const left = Math.max(0, it.interest_due - it.interest_paid - (it.interest_waived ?? 0));
+    const left = rebated.get(it.no) ?? 0;
+    if (left === 0) continue;
     it.interest_waived = (it.interest_waived ?? 0) + left;
     it.waived += left;
   }

@@ -2,10 +2,11 @@
 // group of the `lending-group` seed, Hillside Savings Group, with two branches, Hillside and Lakeside (the session is
 // src/api/retail-mock.ts, lendingGroupMe). The retail mock holds no loans, so the server's lending screens are answered here in the
 // browser: its members, loans, savings and investments by the in-memory lending server of lending-book.mjs (`lendingRoutes`), and
-// How my lending is doing with made-up figures that agree with each other: every period's money is the sum of its days, worked out
-// from one rule per day, so a year, its months, a month's weeks and a week's days always add up. Nothing here is a real business.
+// How my lending is doing from the same book: the cards from its active loans, and every period's money as the sum of its days,
+// each day worked out from the book's transactions, so a year, its months, a month's weeks and a week's days always add up and
+// agree with the loans the other videos show. Nothing here is a real business.
 
-import { kampalaToday, lendingServer } from './lending-book.mjs';
+import { balancesOf, kampalaToday, lendingServer } from './lending-book.mjs';
 import * as applications from './lending-applications.mjs';
 import * as investments from './lending-investments.mjs';
 import * as members from './lending-members.mjs';
@@ -27,7 +28,7 @@ export async function lendingRoutes(context, { setup } = {}) {
   for (const area of AREAS) area.answer(server);
   if (setup) setup(server.book);
   await server.install(context);
-  await performanceRoutes(context);
+  await performanceRoutes(context, server.book);
   return server;
 }
 
@@ -35,44 +36,58 @@ const iso = (d) => d.toISOString().slice(0, 10);
 const day = (s) => new Date(`${s}T00:00:00Z`);
 const addDays = (s, n) => iso(new Date(day(s).getTime() + n * 86_400_000));
 
-/** One day's money in UGX: interest, fees and penalties collected, write-offs, expenses, cash collected and money lent out. */
-export function dayMoney(date) {
-  const d = day(date);
-  const dom = d.getUTCDate();
-  const weekday = d.getUTCDay();
-  const open = weekday !== 0;
-  const interest = open ? 20_000 + (dom % 7) * 3_000 : 0;
-  const fees = open ? 3_000 : 0;
-  const penalties = open && dom % 10 === 0 ? 5_000 : 0;
-  return {
-    interest_minor: interest,
-    fees_minor: fees,
-    penalties_minor: penalties,
-    recovered_minor: 0,
-    written_off_minor: dom === 15 ? 100_000 : 0,
-    expenses_minor: open ? 4_000 : 0,
-    collected_minor: open ? interest * 5 : 0,
-    disbursed_minor: open && weekday !== 6 ? 200_000 : 0,
-    disbursed_loans: open && weekday !== 6 ? 1 : 0,
+const KEYS = ['interest_minor', 'fees_minor', 'penalties_minor', 'recovered_minor', 'written_off_minor', 'expenses_minor', 'collected_minor', 'disbursed_minor', 'disbursed_loans'];
+const zero = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
+const PARTS = { interest: 'interest_minor', fee: 'fees_minor', fees: 'fees_minor', penalty: 'penalties_minor', penalties: 'penalties_minor' };
+
+/** The processing fee a product takes when a loan is paid out (deducted at disbursement), as income of that day. */
+const feeOf = (loan) => (loan.product.fees ?? []).reduce((s, f) => s + (f.calc_method === 'flat' ? f.amount_minor ?? 0 : Math.round((loan.principal * (f.rate_bp ?? 0)) / 10_000)), 0);
+
+/**
+ * Each day's money in UGX, worked out from the book's own transactions: the interest, fees and penalties its repayments paid, the
+ * processing fees taken at disbursement, recoveries, write-offs, the cash collected and the money lent out. The group's running
+ * costs (the payment gateway and the savings interest it pays) are taken as 2 percent of what was collected that day.
+ */
+export function moneyByDay(book) {
+  const days = new Map();
+  const add = (d, k, v) => {
+    if (!days.has(d)) days.set(d, zero());
+    days.get(d)[k] += v;
   };
+  for (const loan of book.loans) {
+    for (const t of loan.txns) {
+      if (t.reversed_by_txn_id) continue;
+      if (t.txn_type === 'repayment') {
+        add(t.value_date, 'collected_minor', t.amount_minor);
+        add(t.value_date, 'expenses_minor', Math.round(t.amount_minor * 0.02));
+        for (const a of t.allocations ?? []) if (PARTS[a.component]) add(t.value_date, PARTS[a.component], a.amount_minor);
+      } else if (t.txn_type === 'recovery') {
+        add(t.value_date, 'collected_minor', t.amount_minor);
+        add(t.value_date, 'recovered_minor', t.amount_minor);
+      } else if (t.txn_type === 'disbursement') {
+        add(t.value_date, 'disbursed_minor', t.amount_minor);
+        add(t.value_date, 'disbursed_loans', 1);
+        add(t.value_date, 'fees_minor', feeOf(loan));
+      } else if (t.txn_type === 'write_off') {
+        add(t.value_date, 'written_off_minor', t.amount_minor);
+      }
+    }
+  }
+  return days;
 }
 
-const KEYS = ['interest_minor', 'fees_minor', 'penalties_minor', 'recovered_minor', 'written_off_minor', 'expenses_minor', 'collected_minor', 'disbursed_minor', 'disbursed_loans'];
-
 /** The money of the days from `from` to `to`, both included, as the server's period row. */
-export function periodRow(from, to) {
-  const sum = Object.fromEntries(KEYS.map((k) => [k, 0]));
-  for (let d = from; d <= to; d = addDays(d, 1)) {
-    const m = dayMoney(d);
-    for (const k of KEYS) sum[k] += m[k];
-  }
+export function periodRow(days, from, to) {
+  const sum = zero();
+  for (const [d, m] of days) if (d >= from && d <= to) for (const k of KEYS) sum[k] += m[k];
   const gross = sum.interest_minor + sum.fees_minor + sum.penalties_minor;
   return { start: from, end: to, ...sum, gross_minor: gross, net_minor: gross + sum.recovered_minor - sum.written_off_minor - sum.expenses_minor };
 }
 
 /** The periods of a level of the drill, each clipped to the range and to today, as the server cuts them. */
-export function periodsOf(grain, from, to) {
-  const today = kampalaToday();
+export function periodsOf(book, grain, from, to) {
+  const days = moneyByDay(book);
+  const today = book.today;
   const end = to && to < today ? to : today;
   const start = from ?? `${Number(today.slice(0, 4)) - 1}-01-01`;
   const rows = [];
@@ -83,56 +98,83 @@ export function periodsOf(grain, from, to) {
       : grain === 'month' ? iso(new Date(Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)), 1)))
         : grain === 'week' ? addDays(b, 7) : addDays(b, 1);
     const last = addDays(next, -1);
-    rows.push(periodRow(b < start ? start : b, last > end ? end : last));
+    rows.push(periodRow(days, b < start ? start : b, last > end ? end : last));
     b = next;
   }
-  return { grain, from: start, to: end, currency: 'UGX', rows, total: periodRow(start, end) };
+  return { grain, from: start, to: end, currency: 'UGX', rows, total: periodRow(days, start, end) };
 }
 
-const card = (branch_id, name, po, io, par30, loans, borrowers, collected) => ({
-  branch_id, name, principal_outstanding_minor: po, interest_expected_minor: io, to_collect_minor: po + io, par30_minor: par30,
-  par30_bp: Math.round((par30 * 10_000) / po), active_loans: loans, active_borrowers: borrowers, collected_this_month_minor: collected,
-  arrears_minor: Math.round(par30 * 1.6), arrears_loans: Math.round(loans / 7),
-});
+/**
+ * The loan book today, from the book's active loans: for each branch and together, the principal out on loan, the interest still
+ * expected, PAR30 (the principal of loans more than 30 days late), the loans and borrowers, the arrears and what came in this month.
+ */
+export function cardsOf(book) {
+  const month = book.today.slice(0, 7);
+  const card = (branch, loans) => {
+    const bal = loans.map((l) => balancesOf(l, book.today));
+    const sum = (f) => bal.reduce((s, b) => s + f(b), 0);
+    const po = sum((b) => b.principal_outstanding_minor);
+    const io = sum((b) => b.interest_outstanding_minor + b.fees_outstanding_minor + b.penalties_outstanding_minor);
+    const par30 = sum((b) => (b.days_past_due > 30 ? b.principal_outstanding_minor : 0));
+    const collected = loans.flatMap((l) => l.txns).filter((t) => ['repayment', 'recovery'].includes(t.txn_type) && !t.reversed_by_txn_id && t.value_date.startsWith(month))
+      .reduce((s, t) => s + t.amount_minor, 0);
+    return {
+      branch_id: branch?.id ?? null, name: branch?.name ?? null, principal_outstanding_minor: po, interest_expected_minor: io, to_collect_minor: po + io,
+      par30_minor: par30, par30_bp: po ? Math.round((par30 * 10_000) / po) : 0, active_loans: loans.length,
+      active_borrowers: new Set(loans.map((l) => l.member_id)).size, collected_this_month_minor: collected,
+      arrears_minor: sum((b) => b.arrears_minor), arrears_loans: bal.filter((b) => b.arrears_minor > 0).length,
+    };
+  };
+  const active = book.loans.filter((l) => l.status === 'active');
+  return {
+    currency: 'UGX', together_label: 'all', as_of: book.today,
+    branches: Object.values(book.branches).map((b) => card(b, active.filter((l) => l.branch_id === b.id))),
+    together: card(null, active),
+  };
+}
 
-/** The loan book today: 14,000,000 out on loan, 700,000 of it more than 30 days late (5 percent). */
-export const CARDS = {
-  currency: 'UGX',
-  together_label: 'all',
-  branches: [
-    card('00000000-0000-4000-8000-0000000000a1', 'Hillside', 8_400_000, 1_260_000, 420_000, 28, 27, 2_150_000),
-    card('00000000-0000-4000-8000-0000000000a2', 'Lakeside', 5_600_000, 840_000, 280_000, 18, 18, 1_450_000),
-  ],
-  together: card(null, null, 14_000_000, 2_100_000, 700_000, 46, 45, 3_600_000),
-};
+/** Explain this: a few plain sentences on the period against the one before it, from the same figures. */
+export function explanationOf(book, from, to) {
+  const days = moneyByDay(book);
+  const length = Math.round((day(to) - day(from)) / 86_400_000) + 1;
+  const now = periodRow(days, from, to);
+  const before = periodRow(days, addDays(from, -length), addDays(from, -1));
+  const income = (r) => r.interest_minor + r.fees_minor + r.penalties_minor;
+  return [
+    income(now) >= income(before)
+      ? 'Interest and fees collected were higher than in the period before, as more loans were paid out and repaid.'
+      : 'Interest and fees collected were lower than in the period before, as fewer instalments were paid.',
+    now.written_off_minor > 0
+      ? 'A loan written off and the running costs took part of it, so net income is lower than gross income.'
+      : 'The running costs took a small part of it, so net income is a little lower than gross income.',
+    'Cash collected is not income: much of it is principal coming back to lend again.',
+  ];
+}
 
-export const EXPLANATION = [
-  'Interest and fees collected were higher than in the period before, because more loans were repaid on time.',
-  'Write-offs and expenses took part of it, so net income is lower than gross income.',
-  'Cash collected is not income: much of it is principal coming back to lend again.',
-];
-
-/** Answers the lending screens of How my lending is doing with the seed's figures. */
-export async function performanceRoutes(context) {
-  await context.route(/\/api\/v1\/lending\/performance\/cards/, (route) => route.fulfill({ json: { ...CARDS, as_of: kampalaToday() } }));
+/** Answers the lending screens of How my lending is doing with the book's own figures. */
+export async function performanceRoutes(context, book) {
+  await context.route(/\/api\/v1\/lending\/performance\/cards/, (route) => route.fulfill({ json: cardsOf(book) }));
   await context.route(/\/api\/v1\/lending\/performance\/periods/, (route) => {
     const q = new URL(route.request().url()).searchParams;
-    route.fulfill({ json: periodsOf(q.get('grain') ?? 'year', q.get('from') ?? undefined, q.get('to') ?? undefined) });
+    route.fulfill({ json: periodsOf(book, q.get('grain') ?? 'year', q.get('from') ?? undefined, q.get('to') ?? undefined) });
   });
   await context.route(/\/api\/v1\/lending\/performance\/statement/, (route) => {
     const q = new URL(route.request().url()).searchParams;
-    const p = periodsOf('day', q.get('from') ?? undefined, q.get('to') ?? undefined);
+    const p = periodsOf(book, 'day', q.get('from') ?? undefined, q.get('to') ?? undefined);
+    const cards = cardsOf(book);
     route.fulfill({
       json: {
         from: p.from, to: p.to, currency: 'UGX', figures: p.total,
-        expense_kinds: [{ name: 'Savings interest expense', amount_minor: Math.round(p.total.expenses_minor * 0.75) }, { name: 'Payment gateway charges', amount_minor: p.total.expenses_minor - Math.round(p.total.expenses_minor * 0.75) }],
-        arrears_now_minor: CARDS.together.arrears_minor, arrears_now_loans: CARDS.together.arrears_loans,
+        expense_kinds: [{ name: 'Payment gateway charges', amount_minor: Math.round(p.total.expenses_minor * 0.4) }, { name: 'Savings interest expense', amount_minor: p.total.expenses_minor - Math.round(p.total.expenses_minor * 0.4) }],
+        arrears_now_minor: cards.together.arrears_minor, arrears_now_loans: cards.together.arrears_loans,
       },
     });
   });
   await context.route(/\/api\/v1\/lending\/performance\/explain/, (route) => {
     const body = route.request().postDataJSON() ?? {};
-    route.fulfill({ json: { from: body.from, to: body.to, compared_from: body.from, compared_to: body.to, sentences: EXPLANATION, source: 'ai', reason: null, kept: false } });
+    const to = body.to ?? book.today;
+    const from = body.from ?? `${to.slice(0, 4)}-01-01`;
+    route.fulfill({ json: { from, to, compared_from: from, compared_to: to, sentences: explanationOf(book, from, to), source: 'ai', reason: null, kept: false } });
   });
 }
 

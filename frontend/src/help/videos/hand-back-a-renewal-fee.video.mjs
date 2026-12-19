@@ -53,6 +53,8 @@ export default {
       async run(d) {
         const back = d.page.getByText('Renewal fee handed back').first();
         await d.see(back, 'the hand-back is on the loan\'s transactions');
+        // The loan no longer asks for the fee: its hand-back panel is gone.
+        await d.page.getByRole('heading', { name: /Hand back UGX 20,000 to the member/ }).waitFor({ state: 'detached' });
         await d.scrollTo(back);
         await d.show(back);
       },

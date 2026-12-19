@@ -57,6 +57,14 @@ const fill = (nin = 'CM000000000099', phone = '0700000099') => {
 };
 
 describe('the new member form', () => {
+  // Review of #1294 (walkthrough slice 3): an empty new form says nothing is wrong; the banner comes with the first Save.
+  it('shows no error banner on an empty new form, and the banner after Save on an invalid one', () => {
+    mount(<MemberForm />, createMembersMock().api);
+    expect(screen.queryByText('Some entries need a look. They are marked below.')).toBeNull();
+    fireEvent.click(save());
+    expect(screen.getByText('Some entries need a look. They are marked below.')).toBeTruthy();
+  });
+
   it('types income in the business currency with the keypad it needs (issue #289): numbers for UGX, a decimal point for KES', () => {
     mount(<MemberForm />, createMembersMock().api);
     expect(screen.getByLabelText(/^Usual income a month \(UGX\)/).getAttribute('inputmode')).toBe('numeric');

@@ -12,26 +12,26 @@ export default {
   seed: 'lending-group',
   start: '/staff/lending/performance',
   stagingSkip: LENDINGDEMO_SKIP,
-  // The whole lending server, so Loans to watch on this page shows the book's findings too.
+  // The whole lending server: the cards and the income are the book's own (lending.mjs).
   routes: (context) => lendingRoutes(context),
   steps: [
     {
       caption: 'Your loan book today',
-      say: 'How my lending is doing opens from Reports, or from the Lending card on Home. At the top, the loan book today. Across both branches, 14,000,000 is out on loan, and 16,100,000 is still to collect with the interest.',
+      say: 'How my lending is doing opens from Reports, or from the Lending card on Home. At the top, the loan book today. Across both branches, 7,100,000 is out on loan, and 8,891,000 is still to collect with the interest.',
       async run(d) {
         await d.pause(900);
         const together = d.page.getByRole('article', { name: 'All branches together' });
-        await d.see(together.getByText('UGX 14,000,000').first(), 'the principal out on loan of both branches is 14,000,000');
+        await d.see(together.getByText('UGX 7,100,000').first(), 'the principal out on loan of both branches is 7,100,000');
         await d.scrollTo(together);
-        await d.show(together.getByText('UGX 16,100,000').first());
+        await d.show(together.getByText('UGX 8,891,000').first());
       },
     },
     {
       caption: 'Loans more than 30 days late',
-      say: 'PAR30 is the money on loans more than 30 days late. Here 700,000, which is 5 percent of the book. Lower is better.',
+      say: 'PAR30 is the money on loans more than 30 days late. Here 1,250,000, one farming loan at Lakeside, about 18 percent of the book. Lower is better.',
       async run(d) {
-        const par = d.page.getByRole('article', { name: 'All branches together' }).getByText('UGX 700,000').first();
-        await d.see(par, 'PAR30 of both branches is 700,000');
+        const par = d.page.getByRole('article', { name: 'All branches together' }).getByText('UGX 1,250,000').first();
+        await d.see(par, 'PAR30 of both branches is 1,250,000');
         await d.show(par);
       },
     },

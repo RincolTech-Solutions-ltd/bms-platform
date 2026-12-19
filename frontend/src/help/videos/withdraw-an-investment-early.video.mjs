@@ -66,6 +66,8 @@ export default {
         const line = d.page.locator('li.rt-card').filter({ hasText: 'Early withdrawal' }).first();
         await d.scrollTo(line);
         await d.see(line, 'the payment is on the statement');
+        await d.see(line.getByText('UGX 1,498,562'), 'he is paid 1,498,562');
+        await d.see(line.getByText(/Penalty UGX 15,000/), 'the penalty of 1 percent, 15,000, is taken');
         await d.show(line);
       },
     },

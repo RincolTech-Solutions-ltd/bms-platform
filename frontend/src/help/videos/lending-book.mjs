@@ -102,6 +102,33 @@ const LOAN_ROWS = [
   { no: 'LN000120', member: 'M000109', product: 'BIZ', principal: 700_000, term: 6, status: 'written_off', disbursed: -560, paid: 1, purpose: 'business', text: 'Bales of second-hand clothes' },
 ];
 
+/**
+ * The group's history: loans of earlier seasons, paid in full and closed, two for most members (and one more Business loan of
+ * Atuhaire Doreen's restaurant, running and paid on time). They give How my lending is doing a believable income by month, worked
+ * out from these same loans. Their numbers come before the loans the videos use.
+ */
+const HISTORY = (() => {
+  const who = ['M000101', 'M000102', 'M000103', 'M000105', 'M000106', 'M000107', 'M000110', 'M000111', 'M000104'];
+  const sizes = [800_000, 1_000_000, 1_200_000, 1_500_000, 600_000, 900_000, 2_000_000, 1_400_000, 2_500_000];
+  const what = ['Stock for the stall', 'A bigger stock of goods', 'Materials for the season', 'Repairs to the business'];
+  const rows = [];
+  let n = 100;
+  for (const round of [0, 1]) {
+    who.forEach((member, i) => {
+      n += 1;
+      if (n === 120) n += 1;
+      rows.push({
+        no: `LN000${n}`, member, product: 'BIZ', principal: sizes[(i + round * 4) % sizes.length], term: 6, status: 'closed',
+        disbursed: (round === 0 ? -720 : -440) + i * 21, paid: 6, purpose: 'business', text: what[(i + round) % what.length],
+      });
+    });
+  }
+  return rows;
+})();
+
+/** Doreen's running loan: paid on time, the next instalment due in 12 days. */
+const RUNNING = [{ no: 'LN000190', member: 'M000111', product: 'BIZ', principal: 3_000_000, term: 12, status: 'active', disbursed: -168, paid: 5, purpose: 'business', text: 'A second fridge and chairs for the restaurant' }];
+
 /** Guarantors and collateral of the seed's loans, by loan number. */
 const GUARANTORS = {
   LN000201: [['M000112', 600_000, 'friend']],
@@ -122,7 +149,7 @@ export const LENDING_GROUP = {
   branches: Object.values(BRANCHES).map((b) => b.name),
   members: MEMBER_ROWS.map((r) => ({ member_no: r[0], full_name: r[1], phone: r[8], national_id: r[9] })),
   products: PRODUCTS.map((p) => p.name),
-  loans: LOAN_ROWS.map((l) => ({ loan_no: l.no, member_no: l.member, status: l.status, principal: l.principal })),
+  loans: [...HISTORY, ...LOAN_ROWS, ...RUNNING].map((l) => ({ loan_no: l.no, member_no: l.member, status: l.status, principal: l.principal })),
 };
 
 const METHODS = ['cash', 'mtn_momo', 'cash', 'airtel_money'];
@@ -246,7 +273,7 @@ export function createBook(today = kampalaToday()) {
   });
   const memberByNo = (no) => members.find((m) => m.member_no === no);
   const productByCode = (code) => PRODUCTS.find((p) => p.code === code);
-  const loans = LOAN_ROWS.map((row, i) => {
+  const loans = [...HISTORY, ...LOAN_ROWS, ...RUNNING].map((row, i) => {
     const product = productByCode(row.product);
     const member = memberByNo(row.member);
     const created = row.disbursed !== undefined ? row.disbursed - 7 : row.created;

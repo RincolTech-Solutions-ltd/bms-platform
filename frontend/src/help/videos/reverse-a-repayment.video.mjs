@@ -3,7 +3,7 @@
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
-import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
+import { LENDINGDEMO_SKIP, balance, lendingRoutes } from './lending.mjs';
 import { openLoan, wrongRepayment } from './lending-servicing.mjs';
 
 export default {
@@ -46,6 +46,8 @@ export default {
       async run(d) {
         const reversed = d.page.getByText('Reversed', { exact: true }).first();
         await d.see(reversed, 'the payment is marked reversed');
+        await d.see(d.page.locator('li.rt-card').filter({ hasText: 'Reversal' }).filter({ hasText: 'UGX 220,000' }).first(), 'a reversal of 220,000 shows');
+        await d.see(balance(d.page, 'Total outstanding').getByText('UGX 660,000'), 'what he owes is back to 660,000');
         await d.scrollTo(reversed);
         await d.show(reversed);
       },

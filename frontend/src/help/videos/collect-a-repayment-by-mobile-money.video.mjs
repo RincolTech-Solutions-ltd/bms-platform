@@ -60,6 +60,7 @@ export default {
         await d.see(d.page.getByText('Paid and recorded on the loan.'), 'the payment is recorded on the loan');
         const receipt = d.page.getByRole('region', { name: 'Payment status' }).getByText(/^Receipt/);
         await d.see(receipt, 'the receipt number shows');
+        await d.see(receipt.filter({ hasText: 'UGX 295,000' }), 'the receipt is for 295,000');
         await d.show(receipt);
       },
     },

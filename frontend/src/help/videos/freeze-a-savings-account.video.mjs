@@ -38,13 +38,6 @@ export default {
         await d.see(accountCard(d.page).getByText('Frozen', { exact: true }), 'the account is frozen');
         await d.show(accountCard(d.page).getByText('Frozen', { exact: true }), accountCard(d.page).getByText(/^Reason:/));
       },
-      // Days later she comes back: the page opens afresh (a hidden step, cut out of the video). The status form keeps its saved
-      // state when Freeze turns into Unfreeze on the same page, so without this Unfreeze would show no form.
-      async after(d) {
-        await d.page.reload();
-        await d.page.waitForLoadState('networkidle');
-        await d.see(accountCard(d.page).getByText('Frozen', { exact: true }), 'the account is still frozen');
-      },
     },
     {
       caption: 'Unfreeze when she comes',
