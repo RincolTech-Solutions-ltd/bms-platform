@@ -56,6 +56,8 @@ export default {
         const toast = d.page.getByText('Waived on item 2', { exact: true });
         await toast.waitFor({ state: 'visible', timeout: 3000 }).catch(() => undefined);
         await toast.waitFor({ state: 'hidden', timeout: 8000 }).catch(() => undefined);
+        // Its fade out lasts a moment after it leaves the page's reading order.
+        await d.pause(900);
         await d.show(done);
       },
     },
