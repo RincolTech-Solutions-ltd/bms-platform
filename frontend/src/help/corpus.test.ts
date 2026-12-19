@@ -69,7 +69,9 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   // Where money is leaking and Explain this (issue #1152, ADR-195) ship as text first.
   'where-money-is-leaking',
   // The lending-group's articles (walkthrough suite slice 3, issue #1197) come with their how-to videos first.
-  'find-a-loan'];
+  'find-a-loan',
+  // Member savings (slice 3).
+  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.
