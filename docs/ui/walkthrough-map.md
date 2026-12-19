@@ -232,8 +232,8 @@ These jobs are the same in every kind of business. The retail seeds are used for
 ## Counts
 
 A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1 are
-published (#1223), and so are the thirteen wholesale videos of slice 2 (#1239); the 34 lending videos of slice 3 are recorded by
-the Help videos workflow and published after the frame check.
+published (#1223), and so are the thirteen wholesale videos of slice 2 (#1239); the 34 lending videos of slice 3 are published
+too (#1294, recorded by the Help videos workflow and frame-checked at 412 px).
 
 | Module | Jobs | Videos that exist | Videos missing | Articles missing |
 | --- | --- | --- | --- | --- |

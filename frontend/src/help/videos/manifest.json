@@ -155,6 +155,32 @@
       "The app adds the romper in six sizes and colours, each with its own code and its own stock."
     ]
   },
+  "appraise-a-loan-application": {
+    "title": "How to appraise a loan application",
+    "seconds": 49.2,
+    "bytes": 4192966,
+    "width": 824,
+    "height": 1800,
+    "version": "d008f22a",
+    "sha256": {
+      "mp4": "d008f22ac41277d3894de581cf89a0c24c6944e2d30750da33e8b293ff3ee4c2",
+      "jpg": "c1bc6697aca9767d752b205d3d27588ca0d8b71b051b9448a5b07e8528a4346e",
+      "vtt": "b0af33de9e2d93ed325eafee03cc68f18810aa72af4d07d8060355e2bbbd6d07"
+    },
+    "transcript": [
+      "Applications sent for appraisal wait under Submitted.",
+      "Tap More, then Loans, and choose Submitted under Status.",
+      "Tap it.",
+      "Namubiru Florence, a tailor, asks for 600,000 over 6 months for a second sewing machine.",
+      "After you visit her, tap Appraise at the bottom.",
+      "The largest payment the loan would mean shows at the top.",
+      "Type what she earns in a month, 650,000, and what she already pays each month, here 120,000 of rent.",
+      "Write what you saw on the visit.",
+      "Tap Appraise.",
+      "The app scores the application out of 100 and says what the score suggests.",
+      "It only advises; a person decides."
+    ]
+  },
   "buy-stock": {
     "title": "How to record stock you bought",
     "seconds": 61.5,
@@ -219,6 +245,102 @@
       "The black T-shirt in M went from 3 to 15, and the red one in extra large from none to 12."
     ]
   },
+  "change-a-members-details": {
+    "title": "How to change a member's details",
+    "seconds": 41.5,
+    "bytes": 3105130,
+    "width": 824,
+    "height": 1800,
+    "version": "2c5717e7",
+    "sha256": {
+      "mp4": "2c5717e75ecf36caa94d7a1f99265f68c44b5cb33a218a98e6f3d59be34c63a9",
+      "jpg": "64b162d8e4c60e6f257e28547bd8a1c7a2e83a58a0e79bf70a25196e46ae30c9",
+      "vtt": "1154e66c5413345868422874ef7cde503ece42c16d9be247beab6497c55e3953"
+    },
+    "transcript": [
+      "Nakato Sarah has a new phone number, and her market stall now brings in more.",
+      "Tap More at the bottom, then Members.",
+      "Type part of her name, her member number or her phone, and tap her name.",
+      "Her page shows what is saved now.",
+      "Tap Change details.",
+      "Type over the phone number with the new one, and change her usual income a month to 1,100,000.",
+      "Tap Save changes.",
+      "Only what you changed is sent, so someone else's change at the same time is not lost.",
+      "Her page now shows the new number and the new income.",
+      "Text messages and receipts go to the new number."
+    ]
+  },
+  "change-an-application": {
+    "title": "How to change a loan application",
+    "seconds": 42.8,
+    "bytes": 3316604,
+    "width": 824,
+    "height": 1800,
+    "version": "1ea41072",
+    "sha256": {
+      "mp4": "1ea410720d4b177ddc93701ff4e4a5cc5cef9d53e7544cebb029994f024a3490",
+      "jpg": "a9342fa85dd9525daeb2ad5960cc2bd9e16fd1ac4066af465cf3b5b5ca75ba5d",
+      "vtt": "3758c162a50c498fbb3670edb7668ac20aebe9aeb69dfbdd717920a50627b6f6"
+    },
+    "transcript": [
+      "An application not sent yet is a draft.",
+      "Tap More, then Loans, and choose Draft under Status.",
+      "Tap it.",
+      "Mugisha Brian asked for 500,000 for school fees, over 3 months.",
+      "He came back to say he needs less, over a longer time.",
+      "Tap Change the application.",
+      "Type the new amount, 400,000, and the new time, 4 months.",
+      "Add a word on why.",
+      "Tap Send for appraisal.",
+      "The changes are saved, and the application goes on to be appraised with the new amount."
+    ]
+  },
+  "change-or-release-collateral": {
+    "title": "How to change or give back collateral",
+    "seconds": 43.8,
+    "bytes": 3544664,
+    "width": 824,
+    "height": 1800,
+    "version": "6fdab475",
+    "sha256": {
+      "mp4": "6fdab475c316bb04003b886ea338d477881035814322082ef933ec1edeef0416",
+      "jpg": "fd8bac389c7f9c4a187022a8391dc8c71ce06bb115a1fa6c4fcab71704863c17",
+      "vtt": "c6e6aa403ddcbe9f241b95bf283eb97a45fdbd508d3fc25391263eee530a2fd4"
+    },
+    "transcript": [
+      "Tumusiime Ronald paid his loan in full, and comes for his land title.",
+      "Tap More, then Members, then Collateral at the top.",
+      "Every item shows who holds it and what it is worth.",
+      "Tap the plot at Kyanja.",
+      "Change details corrects the description, the number or the value, and Record a change notes a move to another place.",
+      "To hand it back, tap Ask to give it back, and type who is collecting it.",
+      "Tap Send the request.",
+      "A second person agrees in the approvals inbox before the title leaves the safe."
+    ]
+  },
+  "check-a-members-details": {
+    "title": "How to check a new member's details",
+    "seconds": 34.8,
+    "bytes": 2680997,
+    "width": 824,
+    "height": 1800,
+    "version": "fd26e5df",
+    "sha256": {
+      "mp4": "fd26e5df6f2af292d1e8653be6f9e32bbbb81ccfce4be6c2c4168b659da0b9f0",
+      "jpg": "dd65e74afaf34dfe46617212f2596fb329e91f05c3ac9719c99a222455122cd1",
+      "vtt": "fa5b7e255cdbe9a33dc1d885bf60de3fe4ccb77272ee71cda8a08ec4b571d30c"
+    },
+    "transcript": [
+      "Before a new member can borrow, a branch manager checks the details against the ID.",
+      "Tap More, then Members.",
+      "A member whose details are complete says Waiting to be checked.",
+      "Tap Wasswa Isaac.",
+      "Compare his name, his ID number and date of birth with the photo of his ID, under Documents and photos.",
+      "When they match, tap Details are correct.",
+      "If not, tap Do not accept and say why, so the officer can fix them.",
+      "His details are now Checked, and a loan application can be made for him."
+    ]
+  },
   "close-the-day": {
     "title": "How to close the day",
     "seconds": 47.3,
@@ -243,6 +365,31 @@
       "Type the amount you took to the bank, and tap Save banking.",
       "The banking is saved, and it says it matches what was expected.",
       "Tap Done to go back to the list."
+    ]
+  },
+  "collect-a-repayment-by-mobile-money": {
+    "title": "How to collect a repayment by mobile money or card",
+    "seconds": 43.5,
+    "bytes": 3490985,
+    "width": 824,
+    "height": 1800,
+    "version": "fd85be25",
+    "sha256": {
+      "mp4": "fd85be25143075d5e483b7920effe99a7e91a888b55b4ab985d427d446cd1822",
+      "jpg": "d299f8b246c5817e857881e1defa5d36ecba61b823dbfcfeb5d04558b65f7957",
+      "vtt": "f6dc4e21ca8bc84829f9adc27044e33f9349ab679261c4cd1d0b2835b83f2e20"
+    },
+    "transcript": [
+      "Kyomuhendo Annet is at her farm and wants to pay one month by mobile money.",
+      "On Loans, find her loan and open it.",
+      "Tap Collect by mobile money or card.",
+      "The arrears are offered first; change the amount to what she will pay, 295,000.",
+      "Type the number she will pay from, and tap Make the payment link.",
+      "Someone at the office can scan the code.",
+      "Annet is far away, so tap Send the link by text message.",
+      "She pays on her own phone, into the business's own account.",
+      "When she has paid, the screen says so by itself, and the repayment is on the loan with its receipt number.",
+      "There is nothing more to type."
     ]
   },
   "count-stock": {
@@ -310,6 +457,108 @@
       "The white bodysuit in 0 to 3 months went down by 2, to your count."
     ]
   },
+  "decide-a-loan-application": {
+    "title": "How to approve or decline a loan application",
+    "seconds": 44,
+    "bytes": 3536685,
+    "width": 824,
+    "height": 1800,
+    "version": "c8f14681",
+    "sha256": {
+      "mp4": "c8f146811d5872c552c3d4c61e5441f7251534d2fa2fd027c93b859f1ebaa54e",
+      "jpg": "7eb4282ee5e9a1c65e5ce6ff5df6d9611ff54f3d57face80fee76147d25ae9dd",
+      "vtt": "a42b03726669778f66f3a99140c5d7207ccc008d8cb5894eed8a8f28a11aa013"
+    },
+    "transcript": [
+      "An appraised application waits for a decision.",
+      "Tap More, then Loans, and choose Appraised under Status.",
+      "Achieng Lillian asks for 900,000 for her salon.",
+      "The appraisal scored 72 of 100 and suggests Approve.",
+      "Tap Decide at the bottom, then choose Approve or Decline.",
+      "You may approve what she asked for, or less.",
+      "Here 800,000 over 6 months, with a note for the file.",
+      "Tap Approve the loan.",
+      "It is approved and ready to pay out.",
+      "To decline, choose Decline and write the reason."
+    ]
+  },
+  "disburse-a-loan": {
+    "title": "How to pay out an approved loan",
+    "seconds": 35.4,
+    "bytes": 2486401,
+    "width": 824,
+    "height": 1800,
+    "version": "b5c3e4e6",
+    "sha256": {
+      "mp4": "b5c3e4e65d3bd5ad7a97accb8abbb1282375fe209c118ee3eb3e254f357ed3e9",
+      "jpg": "0a338ef314115ae9610187a59d0bdfb53345555928dc97c74252720a424efeeb",
+      "vtt": "a543e91dbabb21b62d27dd074c66a13f830f5f5e73a38fd521debfd293aac702"
+    },
+    "transcript": [
+      "An approved loan is ready to pay out.",
+      "Tap More, then Loans, and choose Approved under Status.",
+      "Tap it.",
+      "Ssemakula Peter was approved for 3,000,000 over 10 months, for his hardware shop.",
+      "Tap Disburse.",
+      "The date is today; change it only if the money went out on another day.",
+      "Choose how it was paid, here MTN Mobile Money, and type the transaction number from the phone.",
+      "Tap Disburse.",
+      "The loan is now active, and its schedule of 10 monthly payments is set from today."
+    ]
+  },
+  "find-a-loan": {
+    "title": "How to find a loan and see what is due",
+    "seconds": 38.3,
+    "bytes": 3004989,
+    "width": 824,
+    "height": 1800,
+    "version": "a82613a5",
+    "sha256": {
+      "mp4": "a82613a51785728f57ec39b57d2709bfa9ca59ab660eaf13bf12a6b3cb45458b",
+      "jpg": "2dae3a7424e9e89123604e59060fdc8977586512a9c458a536c9cd4d93ba29fd",
+      "vtt": "15c101a8b4262710e877ef1596137e9b73aae0da0df608965c255b22834ad420"
+    },
+    "transcript": [
+      "A member comes in to ask what he owes.",
+      "Tap More at the bottom, then Loans.",
+      "Type part of his name, his member number, his phone or the loan number.",
+      "Here, Okello.",
+      "Each loan shows what is still owed and whether it is late.",
+      "This one is 18 days past due.",
+      "Tap the loan.",
+      "Its balances show what is outstanding, the arrears and the next due date.",
+      "Under Schedule, every instalment.",
+      "The three weeks he missed are marked Overdue.",
+      "Under Transactions, every payment with its date and receipt number.",
+      "Now you can tell him exactly what to bring."
+    ]
+  },
+  "freeze-a-savings-account": {
+    "title": "How to freeze, unfreeze or close a savings account",
+    "seconds": 53.8,
+    "bytes": 4745292,
+    "width": 824,
+    "height": 1800,
+    "version": "c050f2ea",
+    "sha256": {
+      "mp4": "c050f2eaae19224c3260b35c053be44825f62a9ab831b01556370e3a0c305529",
+      "jpg": "28f0b93d0acfd878efe9e1fdea3950a0f9ca8594aa488387022025a63a50a17e",
+      "vtt": "b5457a3dea74378fe83d9e4ee6ff04bc4b408e424eb68252933178ad075a5de4"
+    },
+    "transcript": [
+      "Achieng Lillian phones to say she lost her passbook.",
+      "Freeze her account so no one can take money out.",
+      "Tap More, then Savings, and find her account.",
+      "Tap Freeze.",
+      "Type why, so the next person knows.",
+      "Then tap Freeze under it.",
+      "The account now says Frozen, with the reason.",
+      "Deposits still come in, but nothing can be paid out.",
+      "When she comes with her national ID, tap Unfreeze, type how she was checked, and tap Unfreeze.",
+      "The account is active again, and she can take money out.",
+      "To close an account for good, use Close account."
+    ]
+  },
   "getting-your-shop-ready": {
     "title": "How to get your shop ready: your first item and your first sale",
     "seconds": 49.1,
@@ -340,6 +589,28 @@
       "It shows in your figures."
     ]
   },
+  "hand-back-a-renewal-fee": {
+    "title": "How to hand back a renewal fee",
+    "seconds": 30.3,
+    "bytes": 2619327,
+    "width": 824,
+    "height": 1800,
+    "version": "e4385f4d",
+    "sha256": {
+      "mp4": "e4385f4dff95d0df31a12775949b9b9034244217221166b29117dc2340a4b94f",
+      "jpg": "fc22ade883641e0570d4fc3c576a91e9a9fe3835a9e09c5e8d75581f4c13b40f",
+      "vtt": "2a77a9028569e48f92401bbb2b428a71290b25a09c02809a95c0616b5fb4a7a6"
+    },
+    "transcript": [
+      "When a renewal is not approved, the member gets the renewal fee back.",
+      "Home lists the loans holding one, under Renewal fees to hand back.",
+      "Tap the loan.",
+      "Byaruhanga Fred paid 20,000 for a renewal that did not go ahead.",
+      "Choose how you give it back, here cash from the till, and tap Hand back 20,000.",
+      "The fee is recorded as handed back, with its own receipt, and the loan no longer asks for it.",
+      "Give him the receipt."
+    ]
+  },
   "invite-someone": {
     "title": "How to invite someone to use the app",
     "seconds": 36,
@@ -365,6 +636,33 @@
       "Tap Invite.",
       "Copy the link, or tap Send on WhatsApp.",
       "The link is shown only now, and it works once."
+    ]
+  },
+  "loan-application": {
+    "title": "How to record a loan application",
+    "seconds": 54.2,
+    "bytes": 4043292,
+    "width": 824,
+    "height": 1800,
+    "version": "4b2a7c0c",
+    "sha256": {
+      "mp4": "4b2a7c0c4b9b53eacbb0ffbd670dc1bec6138ca33adea2653ed7c66508c787ea",
+      "jpg": "d859b2c1422329b5664264cc07c82727ea6e6f80af3f458505c4ca70969cfac6",
+      "vtt": "694df543ad853ec33934b3e563686f2018a07bdc3a95d70cc2d6e037c1ffc3f7"
+    },
+    "transcript": [
+      "A member asks for a loan.",
+      "Tap More at the bottom, then Loans, then New loan application.",
+      "Type part of the member's name, number or phone, and tap them.",
+      "Here, Wasswa Isaac, a carpenter.",
+      "Choose the loan product.",
+      "What it allows shows under it.",
+      "He asks for 800,000 over 6 months.",
+      "Choose what the loan is for, and add a few words: timber and glue for school desks.",
+      "A business loan needs a guarantor.",
+      "Tap Add a guarantor, find the member who stands for him, and type the amount they guarantee, here 400,000.",
+      "Tap Send for appraisal.",
+      "The application is saved with its loan number, and waits for an appraisal."
     ]
   },
   "make-a-purchase-order": {
@@ -504,6 +802,156 @@
       "The hotel can now buy on account up to 1,500,000, and each sale is due 30 days after it is made."
     ]
   },
+  "open-a-savings-account": {
+    "title": "How to open a savings account for a member",
+    "seconds": 48.9,
+    "bytes": 3948621,
+    "width": 824,
+    "height": 1800,
+    "version": "664a61dd",
+    "sha256": {
+      "mp4": "664a61ddaa12e87bf1c24d7d587f8396ef1e19896bdbafa00249fc0f7ddd8201",
+      "jpg": "7b6923c3451f047af72aeeaf21a7fba5311b0b847d1e6a840911f34c589fe30b",
+      "vtt": "52f8a161a96285be47beac8605cc865d499afeb1cc9f05876db615ffc4ba8ea7"
+    },
+    "transcript": [
+      "Wasswa Isaac, a carpenter, wants to start saving with the group.",
+      "Tap More, then Members, and type his name.",
+      "On his page, tap Savings.",
+      "He has no account yet.",
+      "Tap Open a savings account and choose the product, here Ordinary savings.",
+      "Under it, the smallest first deposit: 20,000.",
+      "Tap Open account.",
+      "His new account opens, with its own number and nothing in it yet.",
+      "Tap Deposit, type 20,000, tap Review deposit and then Confirm deposit.",
+      "The receipt shows, and his balance is 20,000.",
+      "He can now save here every week."
+    ]
+  },
+  "pay-an-investment-return": {
+    "title": "How to pay an investment return",
+    "seconds": 41.6,
+    "bytes": 3520296,
+    "width": 824,
+    "height": 1800,
+    "version": "5a80c44b",
+    "sha256": {
+      "mp4": "5a80c44bf45a0ae84a48ca0153d33d907dd0602ef25f4f672495d26f81264457",
+      "jpg": "b26bc67afed8a7fb75f6506a55d0cbf6a14d31dba2249ca89513afab14e68270",
+      "vtt": "60353e7cdd035d540434e62899d71c54a1c770b4ac7848e95c08c68e70a95efd"
+    },
+    "transcript": [
+      "Ssemakula Peter has 10,000,000 shillings on a 12-month deposit that pays its return every month.",
+      "Tap More at the bottom, then Investments.",
+      "An investment with money to pay says Return due.",
+      "His is 108,333 shillings.",
+      "Tap it.",
+      "Balances show the return earned so far, what was already paid, and the return due now.",
+      "Tap Pay return due.",
+      "Choose how it is paid, here MTN Mobile Money, and tap Pay now.",
+      "The return due goes back to nothing until next month.",
+      "The payment is on the statement with its voucher number."
+    ]
+  },
+  "pay-off-a-loan-early": {
+    "title": "How to pay off a loan early",
+    "seconds": 39.7,
+    "bytes": 2868406,
+    "width": 824,
+    "height": 1800,
+    "version": "6e640ff3",
+    "sha256": {
+      "mp4": "6e640ff3ffe3ada22eb8751e9e94a2bc3e88b4b3039aa1cd69caff736f3ab12c",
+      "jpg": "c8c33d77a34b2e6511833927ac5bdbb28c48358b8ffb942f3ea4b73e68eca66f",
+      "vtt": "9dac12ba27ec853ee5c8a9cd7b3caa1cf752faf4403c4a0806001cad6964784a"
+    },
+    "transcript": [
+      "Nakato Sarah sold well this season and wants to clear her business loan early.",
+      "Find her loan and open it.",
+      "Tap Payoff quote.",
+      "It shows what she pays to close the loan today.",
+      "She owes the principal and this month's interest.",
+      "The interest of the later months is taken off as a rebate.",
+      "She pays 836,000.",
+      "When she pays, tap Record repayment, type 836,000 and choose how she paid.",
+      "Tap Record repayment.",
+      "Nothing is outstanding, and the loan is closed.",
+      "Give her the receipt number."
+    ]
+  },
+  "pay-out-a-savings-withdrawal": {
+    "title": "How to pay out a savings withdrawal",
+    "seconds": 46.7,
+    "bytes": 4181670,
+    "width": 824,
+    "height": 1800,
+    "version": "7dbb5cb7",
+    "sha256": {
+      "mp4": "7dbb5cb7cbf0c81633a949209b912b58a902632dd6e7d2b8088cba67ca2627e8",
+      "jpg": "d517b6742383a6b78f302d5cbf87482d1c7fe318b51f1141b2b559e5f7830857",
+      "vtt": "ebeac17e1988b19aae78a72f60d654b2ae6c2152087c64f32a35fb81db3b4225"
+    },
+    "transcript": [
+      "Ssemakula Peter wants 200,000 shillings from his savings to buy cement for his shop.",
+      "Tap More, then Savings, and find his account.",
+      "Can be paid out now is the balance less the minimum the account keeps and the withdrawal fee.",
+      "Tap Withdraw.",
+      "Type 200,000 and choose how he is paid.",
+      "Here, cash from the till.",
+      "Tap Review withdrawal.",
+      "It shows the fee of 1,000 taken from the account, and the balance after.",
+      "Tap Confirm withdrawal.",
+      "When the voucher number shows, count the cash and give it to him.",
+      "Under Transactions, the withdrawal and its fee are at the top, each with the balance after."
+    ]
+  },
+  "print-a-savings-statement": {
+    "title": "How to print a member's savings statement",
+    "seconds": 39.5,
+    "bytes": 2981210,
+    "width": 824,
+    "height": 1800,
+    "version": "c4947a8b",
+    "sha256": {
+      "mp4": "c4947a8b04c1db244d05566023ccb38a7a0fa95d4fa10f1f035a6b54d340232f",
+      "jpg": "8999f6cd0d81d22276ae2de4f5410526b8692ac0f9179f8014bf328173e4d0c9",
+      "vtt": "6f2795acddf7798044008e8cfef6f3cbba947e77f5f0c5aad63d007baee16b4b"
+    },
+    "transcript": [
+      "Tumusiime Ronald, a teacher, asks for a statement of his school fees savings.",
+      "Tap More, then Savings, and find his account.",
+      "Tap Statement.",
+      "It shows the last three months.",
+      "To show other days, tap the dates at the top, or Month or Week.",
+      "The member, the account and the dates are under it.",
+      "It starts with the opening balance.",
+      "Then every deposit and interest payment, with the receipt number and the balance after it.",
+      "At the bottom, the money in and out, and the closing balance.",
+      "To give him a paper copy, print this page from your phone or computer."
+    ]
+  },
+  "print-an-investment-certificate": {
+    "title": "How to print an investment certificate",
+    "seconds": 38.8,
+    "bytes": 3143398,
+    "width": 824,
+    "height": 1800,
+    "version": "5efa155a",
+    "sha256": {
+      "mp4": "5efa155ad3a5e9a120ea3a39234ab646df297a41a5cb839bf7e109ed2554a792",
+      "jpg": "672a7d5fceeb76a26824dbae87879732bb53fe82e2b505874630a525badfc1a2",
+      "vtt": "0dfafc830bacdaf6936318a1346f6cf99997bb680a30eccdeb801e369051d6a7"
+    },
+    "transcript": [
+      "Ssemakula Peter asks for the certificate of his deposit.",
+      "Tap More at the bottom, then Investments.",
+      "Type part of his name, his member number or the account number, and tap the investment.",
+      "Tap Certificate and statement to print.",
+      "The certificate gives the amount, the rate, the term, the dates and the value at maturity: 11,300,000 shillings.",
+      "Under it, the statement: the money he put in and every return earned and paid, with the balance after each.",
+      "Tap Print to print it from the phone, or save it as a file to send him."
+    ]
+  },
   "put-customers-in-a-group": {
     "title": "How to give a group of customers a price list",
     "seconds": 47.1,
@@ -559,6 +1007,32 @@
       "The delivery is saved with its number, and the cartons go into stock.",
       "The order is now partly received: 40 cartons of soda ordered, 25 received.",
       "When the other 15 arrive, receive them the same way."
+    ]
+  },
+  "record-a-loan-repayment": {
+    "title": "How to record a loan repayment",
+    "seconds": 39.6,
+    "bytes": 3091878,
+    "width": 824,
+    "height": 1800,
+    "version": "27e96635",
+    "sha256": {
+      "mp4": "27e96635379d2d00fe022113d9129a6fb4fe04f4368b38e29c410fb13ed05387",
+      "jpg": "266586d5b035fc262933313178d03b3f8c21f13b9991471ccd938bc8d718a180",
+      "vtt": "04cf541502dc7252add19350ce7a7ba6501ab16c3d51ac9bd11a8208a6c6dc8e"
+    },
+    "transcript": [
+      "Okello Moses brings 240,000 for his weekly boda boda loan.",
+      "On Loans, type his name and tap his loan.",
+      "He is three weeks behind, 360,000 in arrears.",
+      "Tap Record repayment.",
+      "Type the amount he gave you, 240,000.",
+      "The date is today.",
+      "Choose how he paid, here cash.",
+      "Tap Record repayment.",
+      "The receipt number shows, and where the money went: interest first, then principal, oldest week first.",
+      "The arrears are now 120,000, one week.",
+      "Give him the receipt number, and remind him of the next week."
     ]
   },
   "record-a-sale": {
@@ -639,6 +1113,167 @@
       "Type the invoice number, the day it is due, and the total printed on it: 2,380,000.",
       "The total matches the lines, so tap Save supplier invoice.",
       "It gets our number, and it is owed to the supplier until it is paid."
+    ]
+  },
+  "register-a-member": {
+    "title": "How to register a new member",
+    "seconds": 65.3,
+    "bytes": 4573053,
+    "width": 824,
+    "height": 1800,
+    "version": "8a59d937",
+    "sha256": {
+      "mp4": "8a59d937556298845c8bd59ddb2b29f7f4030517c8c7d0dd20db815837c1553c",
+      "jpg": "92465f45184e1d84e4f1acf0972361bd9440417f234338b4f04290fd2c83bf90",
+      "vtt": "cf3ee4c8321709987a2fe53f62398cef74f32621f69fb27b8b96fd821ba52189"
+    },
+    "transcript": [
+      "A new member wants to join the group.",
+      "Tap More at the bottom, then Members, and tap Add a member.",
+      "The branch is already chosen.",
+      "Type her full name and her phone number.",
+      "Type the national ID number from her card.",
+      "The app checks that nobody else has it.",
+      "Add what she does, her usual income a month, and her village.",
+      "Take a photo of the front of her ID card.",
+      "It is made smaller before it is sent.",
+      "Tap Save member.",
+      "She gets her member number, and her page opens.",
+      "Every member needs a next of kin.",
+      "Tap Add a next of kin, type the name, who they are and the phone, and tap Save.",
+      "With the ID, the photo and a next of kin, her details now wait for a branch manager to check them."
+    ]
+  },
+  "register-collateral": {
+    "title": "How to register collateral for a loan",
+    "seconds": 49.1,
+    "bytes": 3735304,
+    "width": 824,
+    "height": 1800,
+    "version": "7dbc2ec8",
+    "sha256": {
+      "mp4": "7dbc2ec8b975ec46f660530727493e2c920643dabd407224a139060cbbfd9415",
+      "jpg": "addab35aed5c2621b4396709fc03aaeb47c916b5c2b921591dfabad8fd7dc46d",
+      "vtt": "3ed9f4f9e706597d82aac4fa274d0416911974a7e1b20e779a9845878cf6394e"
+    },
+    "transcript": [
+      "Ssemakula Peter brings the land title for his business loan.",
+      "Tap More, then Members, and open his page.",
+      "Under Collateral, tap Register collateral for this member.",
+      "Choose the kind, here a land title.",
+      "Describe the plot, and type the title number.",
+      "Type what it is worth, your own estimate.",
+      "A valuer's figure can be added later.",
+      "The business keeps the title in its safe until the loan is paid.",
+      "Choose We hold it, and say where it is kept.",
+      "Tap Register collateral.",
+      "Its page shows the value used for loan cover, and that the business holds it."
+    ]
+  },
+  "renew-a-loan": {
+    "title": "How to renew a loan",
+    "seconds": 53.3,
+    "bytes": 4425034,
+    "width": 824,
+    "height": 1800,
+    "version": "44f9aec3",
+    "sha256": {
+      "mp4": "44f9aec35b930760c0833cdbcee38ba54ecc16b14ff85205282ac23a8b38728c",
+      "jpg": "2990fa2ec4bc3092192f2f57412ceef57b663e53e0671c48ee2c8390a49a75e7",
+      "vtt": "de0df38b647ab94a7a0b5ed677ff18385add530cb1cf3e0c52a45cb1233040b4"
+    },
+    "transcript": [
+      "Byaruhanga Fred has paid half of his business loan on time.",
+      "He wants to pay this month's interest and borrow the rest again over six months.",
+      "Open his loan.",
+      "Tap Renew.",
+      "The interest due now is 72,000, and 1,200,000 of principal is still owed.",
+      "Type what he pays now, 72,000, paid in cash.",
+      "Then the new term, 6 months, and why.",
+      "Tap Check the renewal.",
+      "1,200,000 moves to a new loan of 6 months, and the renewal fee of 20,000 is taken with the interest.",
+      "Tap Take 92,000 and send the renewal.",
+      "The money is recorded now, and a branch manager approves the new loan on Approvals."
+    ]
+  },
+  "reverse-a-repayment": {
+    "title": "How to reverse a repayment entered wrongly",
+    "seconds": 37,
+    "bytes": 2397851,
+    "width": 824,
+    "height": 1800,
+    "version": "3e920321",
+    "sha256": {
+      "mp4": "3e920321272fed28612d826619d5a362c6730fa02747f26788cbef68eb6906f6",
+      "jpg": "f277549760f58998e48184fed57388d6d8c3676d43824124fdde776168e5c392",
+      "vtt": "49d2358b2c689cf0e95d1d05f098434c647b7dabfdd806394ff600ece7926ca9"
+    },
+    "transcript": [
+      "This morning a payment of 220,000 was recorded twice on Tumusiime Ronald's school fees loan.",
+      "Find his loan and open it.",
+      "Under Transactions, the newest payment is at the top.",
+      "This one was entered by mistake.",
+      "Tap Reverse on it.",
+      "Say why it is reversed, so the loan's history explains it.",
+      "Then tap Request reversal.",
+      "The payment is marked Reversed, and a reversal shows above it.",
+      "What he owes is back to what it was before.",
+      "A large amount waits for a second person on Approvals first."
+    ]
+  },
+  "roll-over-an-investment": {
+    "title": "How to pay out or roll over an investment at maturity",
+    "seconds": 50.7,
+    "bytes": 4063979,
+    "width": 824,
+    "height": 1800,
+    "version": "4065d545",
+    "sha256": {
+      "mp4": "4065d5454a8e3dc0074508136fa68e094815920f9b8813b26642c7ebfc10b995",
+      "jpg": "1e53dbc730f50981488c8f48dc6b1d46c6bede1993b233b40aec9c86729b6730",
+      "vtt": "992648465eafe76334acbba9e1d8b2d7c1f694370ad0b29dcd467797960968aa"
+    },
+    "transcript": [
+      "To see what falls due, tap More at the bottom, then Investments, then Maturities.",
+      "At the top, the money needed: matured and not yet paid, then within 7 days, 30 days and 90 days.",
+      "Plan the cash from it.",
+      "Tumusiime Ronald's 6-month deposit of 3,000,000 matured two days ago.",
+      "Tap it.",
+      "At maturity shows his choice: roll over principal and return.",
+      "If he wanted his money, you would tap Pay out instead.",
+      "Tap Roll over.",
+      "Principal and return, 3,150,000 shillings, is chosen.",
+      "Tap Roll over.",
+      "A new deposit of 3,150,000 starts on the day the old one matured, for another 6 months."
+    ]
+  },
+  "see-how-my-lending-is-doing": {
+    "title": "How to see how your lending is doing",
+    "seconds": 61.4,
+    "bytes": 5246706,
+    "width": 824,
+    "height": 1800,
+    "version": "808cc9ee",
+    "sha256": {
+      "mp4": "808cc9ee1cbe1d781bd1c488497082b0efa1c59113d2ed5670e57bdb1394d7f4",
+      "jpg": "3f9473edd521da9bbbb2853da7968517d0fb20c7732f08a8724c01a174467173",
+      "vtt": "1a862a5b7908468d16f79b526063bfd1fb6cdc94e8692755c4b411efadb35d2e"
+    },
+    "transcript": [
+      "How my lending is doing opens from Reports, or from the Lending card on Home.",
+      "At the top, the loan book today.",
+      "Across both branches, 14,000,000 is out on loan, and 16,100,000 is still to collect with the interest.",
+      "PAR30 is the money on loans more than 30 days late.",
+      "Here 700,000, which is 5 percent of the book.",
+      "Lower is better.",
+      "Under Made so far, a bar for each year, and its name says the best and the lowest.",
+      "Tap this year's bar to see its months.",
+      "Gross is the interest and fees collected.",
+      "Net takes off the loans written off and the expenses, so it is what the lending really made.",
+      "Tap Gross, then Net again.",
+      "Under the months, the year's statement: income, less write-offs and expenses, gives net income.",
+      "Tap a question mark to see what a line means.",
+      "Tap Explain this for a few plain sentences on what changed against the period before."
     ]
   },
   "see-who-owes-by-age": {
@@ -830,6 +1465,56 @@
       "The carton is sold at its own price, 115,000."
     ]
   },
+  "set-up-investment-products": {
+    "title": "How to set up an investment product",
+    "seconds": 41.9,
+    "bytes": 4024184,
+    "width": 824,
+    "height": 1800,
+    "version": "ba40e6c4",
+    "sha256": {
+      "mp4": "ba40e6c4e1fa3399e345ddc5cb000df3a8a4123de1348496b5188776a54ee5b1",
+      "jpg": "ec39d80efa3ad34a7f56857d32f968e1f6966794c9faca0f3033a319fd917feb",
+      "vtt": "541d0e1b23309449c428da758c1a38ea523f9596b03fc4724936a7b8aa393b0b"
+    },
+    "transcript": [
+      "The group wants a short 3-month deposit.",
+      "Tap More at the bottom, then Investments, then Products setup.",
+      "Tap New product.",
+      "Type a short code, FD3, and the name members will see.",
+      "Type the term in months, 3, and the return rate a year, 8 percent.",
+      "It is paid at maturity.",
+      "Then the smallest amount it takes, 300,000.",
+      "Tick Early withdrawal allowed.",
+      "A member who takes the money early earns 4 percent instead, less a penalty of 1 percent.",
+      "Tap Create product.",
+      "It is on the list now, ready for new investments."
+    ]
+  },
+  "set-up-savings-products": {
+    "title": "How to set up savings products",
+    "seconds": 38.1,
+    "bytes": 3190244,
+    "width": 824,
+    "height": 1800,
+    "version": "2b9b76de",
+    "sha256": {
+      "mp4": "2b9b76dee7786fd3a2a0b74a236d0e318ba1e68f5369ccf2b4fc665a153158ae",
+      "jpg": "a3e46a56c6b3345ec4c40eeb59bc3e5cab428d241c791bb95016861d88167c39",
+      "vtt": "92830f6a52a76ee3da4544b86adff868b994d8138cbe9e8a038032fac8d37d78"
+    },
+    "transcript": [
+      "The group wants a Christmas savings club, where members save all year and take it out in December.",
+      "Tap More, then Savings, then Products.",
+      "Each product shows its interest, the balance it keeps and its fee.",
+      "Tap New product, and type a short code and the name.",
+      "Under Interest, choose On the lowest balance of each month, at 4 percent a year, added yearly.",
+      "The first deposit is at least 10,000, and one withdrawal is allowed a month.",
+      "Leave the rest empty.",
+      "Tap Create product.",
+      "Christmas savings is on the list, ready for new accounts."
+    ]
+  },
   "sizes-running-out": {
     "title": "How to see what sizes are running out",
     "seconds": 34.8,
@@ -851,6 +1536,55 @@
       "The black one in M has 3 left, and the red one in extra large has none.",
       "Tap Out of stock to see only the sizes you have none of at all.",
       "Write these sizes down for your supplier, and when they come, record them on Buy stock."
+    ]
+  },
+  "stop-text-messages-to-a-member": {
+    "title": "How to stop reminders or text messages to a member",
+    "seconds": 38.2,
+    "bytes": 2637463,
+    "width": 824,
+    "height": 1800,
+    "version": "59d6e90d",
+    "sha256": {
+      "mp4": "59d6e90d636dacb361c0bcbff8f4c7f86e2e755864d3534b44c306b1743a9bfc",
+      "jpg": "dcbea2bfc2cffe5fe1b36f60a51739eb1513a68945438b6c71d316b8383ec602",
+      "vtt": "da8c91b42e1500d077a20fae0c42b93faa128369627430303ac66a96355b0cce"
+    },
+    "transcript": [
+      "Achieng Lillian asks the group to stop sending her reminders.",
+      "Tap More, then Members, and open her page.",
+      "At the bottom of her page, Text messages says what she gets now.",
+      "Today she gets every text message.",
+      "Tap Stop reminders.",
+      "Reminders and arrears notices stop, but she still gets a receipt for every payment.",
+      "Stop every text message would stop receipts too.",
+      "The choice is kept on the member, not the number, so it holds if she changes her phone.",
+      "Only an administrator can start reminders again."
+    ]
+  },
+  "take-a-new-investment": {
+    "title": "How to take a new investment and fund it",
+    "seconds": 47.7,
+    "bytes": 4005054,
+    "width": 824,
+    "height": 1800,
+    "version": "67c38ba5",
+    "sha256": {
+      "mp4": "67c38ba5353b32734bef89e3287fd64f8bcfaab0823a37577f9a24564fc2f38e",
+      "jpg": "675707668a5d21dc30b7889bd3ad87fab6d2012fae776540ab5ca2d563bbc345",
+      "vtt": "a06f43477262daba9cfad2cb77dcc665a9464174f508d40228b4d3b001ce2a5d"
+    },
+    "transcript": [
+      "Achieng Lillian wants to put 2,000,000 shillings on a fixed deposit.",
+      "Tap More at the bottom, then Investments, then New investment.",
+      "Type part of her name or her member number, and tap her name.",
+      "Choose the product, here the 6-month fixed deposit at 10 percent a year.",
+      "Type the amount, 2,000,000, and say what she wants at maturity.",
+      "The app works out the return: 100,000 shillings, so 2,100,000 at maturity.",
+      "Tap Open the investment.",
+      "It waits for the money.",
+      "When she pays, tap Record funding, choose how she paid, here cash, and tap Record funding.",
+      "The investment is now active, with its schedule and a certificate to print for her."
     ]
   },
   "take-a-payment-on-account": {
@@ -877,6 +1611,131 @@
       "The customer now owes 100,000, and the older sale is paid in full.",
       "The payment is under Payments taken, with the sales it paid and how much went to each.",
       "It is on the statement too."
+    ]
+  },
+  "take-a-savings-deposit": {
+    "title": "How to take a savings deposit",
+    "seconds": 46.5,
+    "bytes": 3959129,
+    "width": 824,
+    "height": 1800,
+    "version": "9ce1614d",
+    "sha256": {
+      "mp4": "9ce1614d17a85108d3374d1a856cc769b3dc17b73e2990695912d8bd3e74e9d6",
+      "jpg": "c7dbe7bc2661b358532e2008faa170ed36dfd8f6a5034621a4f5b20efcebb284",
+      "vtt": "766e160160140d4b006116a5fa284d514c6ab9e2d56da0e83126a964019b6055"
+    },
+    "transcript": [
+      "Nakato Sarah has brought 50,000 shillings to save.",
+      "Tap More, then Savings, and type her name.",
+      "Her account opens with its balance, and what can be paid out now.",
+      "Tap Deposit.",
+      "Type the amount, 50,000, and choose how she paid.",
+      "Here, cash.",
+      "Tap Review deposit.",
+      "The app shows the account, how she paid, and her balance after.",
+      "Read it to her.",
+      "Tap Confirm deposit.",
+      "The receipt number shows with the new balance.",
+      "Write it in her passbook.",
+      "Under Transactions, the deposit is now at the top, with the date, the receipt and her balance after."
+    ]
+  },
+  "waive-fee-or-interest": {
+    "title": "How to waive interest or a fee",
+    "seconds": 45.6,
+    "bytes": 3211459,
+    "width": 824,
+    "height": 1800,
+    "version": "3146a608",
+    "sha256": {
+      "mp4": "3146a60853b5a52ba5376d34d03f0877a40defc2d54f9e176eaf3be7a85a15b5",
+      "jpg": "cb55cbb683e10c1001f039c050767b5ea91556b5bf411758fe116f907d0efcfc",
+      "vtt": "cb58b9fbce7df00779aeb9a9e17785b8e7d565748e37aa1d821e7cbd50b1b956"
+    },
+    "transcript": [
+      "Dry weather spoiled Kyomuhendo Annet's maize, and the committee agreed to waive one month's interest.",
+      "Open her loan.",
+      "Under Schedule, each instalment with interest or fees still due has a Waive button.",
+      "Tap it on instalment 2.",
+      "Interest is chosen.",
+      "Type the amount, 45,000, the whole month's interest, and say why.",
+      "Check who asks, the loan, the instalment and the reason.",
+      "Tap Send waiver.",
+      "Principal is never waived.",
+      "Tap Done.",
+      "Her arrears are 45,000 less, 840,000."
+    ]
+  },
+  "what-is-loans-to-watch": {
+    "title": "What Loans to watch tells you",
+    "seconds": 43.1,
+    "bytes": 3704627,
+    "width": 824,
+    "height": 1800,
+    "version": "500c1ca4",
+    "sha256": {
+      "mp4": "500c1ca4f1b2195eda711f9d75ea10ede820fbb038c2540cfd7a36fa4fb8402d",
+      "jpg": "68c2b741b5798836264e91c3229d2548c547080695eb0775a6329406108a9bda",
+      "vtt": "b4bda3cb09fa63a5095117b6bd7dfb531489ba9cea02aa601c7a77e1f6c6d226"
+    },
+    "transcript": [
+      "Loans to watch is a short list on Home of the loans worth a look this week, before they become arrears.",
+      "Only the owner and the people who read the lending reports see it.",
+      "Each line says what was found, in plain words, with the money at risk on the right.",
+      "The line with the most money at risk comes first.",
+      "Under each line, how soon to look at it: Look at this first, Look at this soon, or Keep an eye on it.",
+      "Tap a line to open the loan behind it.",
+      "Kyomuhendo Annet has missed three monthly instalments, so 885,000 is late.",
+      "Her loan is 70 days past due.",
+      "Call her or visit her this week, and agree how she will catch up."
+    ]
+  },
+  "withdraw-an-investment-early": {
+    "title": "How to withdraw an investment early",
+    "seconds": 48.6,
+    "bytes": 3910465,
+    "width": 824,
+    "height": 1800,
+    "version": "06e64e4d",
+    "sha256": {
+      "mp4": "06e64e4d7970ca260c98e7084271322eb756980c523442aad303571a03597b84",
+      "jpg": "c56cc22ece0822f5a18638c177d80817546257a8f1bf2370adfe337ddfd5d874",
+      "vtt": "f117d6849183bdbf2238cca75e0ed14f6f5299428b6a957cbd8b269b0bdaa30d"
+    },
+    "transcript": [
+      "Wasswa Isaac put 1,500,000 shillings on a 6-month deposit two months ago, and now needs it back.",
+      "Tap More, then Investments.",
+      "Type part of his name and tap his investment.",
+      "Tap Early withdrawal.",
+      "The app works out what he gets today: his money, a lower return for the time it was held, less a penalty of 1 percent.",
+      "Choose how it is paid, here cash, and type why he withdraws early.",
+      "Tap Request early withdrawal.",
+      "When the amount is above your limit, a second person approves it first.",
+      "The investment now says Withdrawn early, and the payment is on its statement."
+    ]
+  },
+  "write-off-a-loan": {
+    "title": "How to write off a loan",
+    "seconds": 38.1,
+    "bytes": 2889144,
+    "width": 824,
+    "height": 1800,
+    "version": "d609c07c",
+    "sha256": {
+      "mp4": "d609c07cfed9d46f0e95b533796a9564d1cef1881e1d7183c54521d297824f5e",
+      "jpg": "ef7b28d88341f10f8b71722a51eaaa35fc3cdeb2bfbf27a4f2ad6625b5df78c4",
+      "vtt": "fb64907c9e14e13aee752e1e4f2693c8e79f93e555d740430bd5c0d3523b9e7c"
+    },
+    "transcript": [
+      "Kyomuhendo Annet has paid nothing for nine months, and her guarantor cannot pay either.",
+      "Open her loan.",
+      "Writing off is the last step, after every visit and call.",
+      "Tap Request write-off.",
+      "Say why, so the committee and the auditor can read it later.",
+      "Tap Request write-off.",
+      "It waits on Approvals for a second person.",
+      "Once approved, the loan leaves the loan book, and any money she pays later is recorded as a recovery."
     ]
   }
 }
