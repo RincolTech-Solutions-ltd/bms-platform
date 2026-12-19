@@ -19,7 +19,8 @@ import org.springframework.stereotype.Repository;
  * bounded by the 12 week window (counts and stock going below zero look back 12 weeks too), and leaves out imported history
  * ({@code historical}), which no member of staff did in this system. The two exceptions are what is owed now: {@link
  * #overdue} and {@link #overLimit} count imported credit sales too, because an imported debt is still money the business
- * is owed. The rules live in {@link LeakageRules}.
+ * is owed. The stock checks {@link #countShorts} and {@link #belowZero} read every count and movement too, as the balance
+ * after each movement is worked back from today's through every later one. The rules live in {@link LeakageRules}.
  */
 @Repository
 class LeakageRepository {

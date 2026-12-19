@@ -92,4 +92,36 @@ class LeakageRulesTest {
                 .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 17%;"
                         + " their own usual was 40%, a difference of UGX 140,000.");
     }
+
+    // Review of ab6b754, must-fix 1: cost above sales is a margin below cost, never a positive margin.
+    @Test
+    void aSellerWhoseCostWasAboveSalesIsSaidToBeBelowCost() {
+        SellerFigures only = new SellerFigures(SHOP, SELLER, sold(12, 600_000, 700_000), sold(30, 1_000_000, 600_000));
+        List<Draft> found = LeakageRules.findings(input(List.of(only)));
+        assertThat(found).extracting(Draft::kind).containsExactly("seller_margin");
+        assertThat(found.get(0).impactMinor()).isEqualTo(340_000);
+        assertThat(found.get(0).words().apply(CODES))
+                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 17% below"
+                        + " cost; their own usual was 40%, a difference of UGX 340,000.");
+    }
+
+    @Test
+    void aNormalBelowCostIsSaidToBeBelowCostToo() {
+        SellerFigures only =
+                new SellerFigures(SHOP, SELLER, sold(12, 600_000, 700_000), sold(30, 1_000_000, 1_050_000));
+        List<Draft> found = LeakageRules.findings(input(List.of(only)));
+        assertThat(found).extracting(Draft::kind).containsExactly("seller_margin");
+        assertThat(found.get(0).impactMinor()).isEqualTo(70_000);
+        assertThat(found.get(0).words().apply(CODES))
+                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 17% below"
+                        + " cost; their own usual was 5% below cost, a difference of UGX 70,000.");
+    }
+
+    @Test
+    void aMarginIsWordedWithoutASign() {
+        assertThat(LeakageRules.margin(0.35)).isEqualTo("35%");
+        assertThat(LeakageRules.margin(-0.17)).isEqualTo("17% below cost");
+        assertThat(LeakageRules.margin(0)).isEqualTo("0%");
+        assertThat(LeakageRules.margin(-0.004)).isEqualTo("0%");
+    }
 }

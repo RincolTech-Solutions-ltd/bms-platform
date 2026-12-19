@@ -34,7 +34,10 @@ call log every caller uses.
    kernel, `core.ai`, `core.jobs`, `core.notifications`, `core.tenancy` and `retail.catalogue` only) runs one read-only
    aggregate per check over the last 4 weeks and the 8 weeks before (counts and items below zero over all 12), leaving out
    imported history, which nobody did in this system. The two credit checks of what is owed now (overdue, and buyers over
-   their limit) are the exception: they count imported credit sales too, because an imported debt is still owed. The rules (`LeakageRules`) are a pure function of those aggregates:
+   their limit) are the exception: they count imported credit sales too, because an imported debt is still owed. The two
+   stock checks (items counted short, and items below zero) are exceptions too: they read every committed count and every
+   stock movement of the 12 weeks, imported or not, because the balance after each movement is worked back from today's
+   balance through every later movement, and leaving one out would put every balance before it wrong. The rules (`LeakageRules`) are a pure function of those aggregates:
    - **Expenses:** a category growing at least 25 points faster than the shop's sales; one expense at least 3 times its
      category's usual size (the median of at least 5 earlier ones); at least 8 small repeats of one category, twice the
      usual count.
@@ -128,3 +131,6 @@ call log every caller uses.
 - The floors (UGX 20,000 a finding, the severity bands) and the instructions' "with UGX" assume a currency with no minor
   unit, as every business today; a business in a currency with cents needs the floors scaled before it is switched on.
 - A check that fires on every business on staging: raise its floor or its ratio in `LeakageRules`, with a test.
+- The weekly note runs at 18:00 Kampala time for every business, while each business's 4-week windows and days follow its
+  own time zone. Every business on the platform today is in East Africa, so the two agree; a business far from Kampala
+  would get its note at another hour of its Sunday, and the job would need to run per time zone.

@@ -118,6 +118,16 @@ describe('the Where money is leaking card (issue #1152)', () => {
     expect(screen.getByText(DISCOUNTS)).toBeTruthy();
   });
 
+  it('gives no tap into Controls to a profit reader who may not open it (review of ab6b754, item 3)', async () => {
+    vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([discounts, transport]));
+    vi.spyOn(retailLeakage, 'writeUp').mockResolvedValue({ source: 'rules', status: 'off', lines: [] } as LeakageWriteUp);
+    draw({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.controls.read') } as typeof owner);
+    expect((await screen.findAllByText(DISCOUNTS)).length).toBe(2);
+    const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(links).not.toContain('/staff/retail/controls');
+    expect(links).toContain('/staff/retail/expenses-report');
+  });
+
   it('is not drawn for someone who may not read profit', () => {
     const report = vi.spyOn(retailLeakage, 'report');
     draw({ ...owner, permissions: ['retail.sale.read'] } as typeof owner);

@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import type { Me } from '../../../api/client';
 import { retailLeakage, type LeakageFinding, type LeakageLine } from '../../../api/retail-leakage';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { Section } from './analytics-ui';
-import { holds } from './permissions';
+import { canUse, holds, SCREENS } from './permissions';
 import { Problem } from './ui';
 
 // Where money is leaking (issue #1152, ADR-195): the card on Business evaluation. The server's fixed rules compare the last
@@ -18,9 +19,21 @@ export const LEAKAGE_READ = 'retail.profit.read';
 
 const SEVERITY: Record<string, string> = { high: 'Large', medium: 'Medium', low: 'Small' };
 
+/**
+ * Whether the session may open a screen the server linked to: a listed retail screen needs what its menu entry needs (a profit
+ * reader without retail.controls.read gets no tap into a page that refuses them); a screen the list does not name is left as
+ * sent, since every link the server sends is a registered route (leakage-links.test.ts).
+ */
+export function mayOpen(me: Me | undefined, link: string): boolean {
+  if (!me) return true;
+  const entry = SCREENS.find((s) => s.path === link);
+  return !entry || canUse(me, entry.screen);
+}
+
 /** One row: the sentence, and the whole row is one tap to the screen that shows the records (Explain this uses it too). */
 export function Row({ text, link, label }: { text: string | undefined; link: string | undefined; label: string }) {
-  if (!link) return <li className="why-cause"><p>{text}</p></li>;
+  const me = useOptionalStaff()?.me;
+  if (!link || !mayOpen(me, link)) return <li className="why-cause"><p>{text}</p></li>;
   return (
     <li className="why-cause">
       <Link className="why-fix" to={link as never}>

@@ -1745,7 +1745,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `/explain-profit`, all `retail.profit.read` (chapter 7 section 7.11.21c). PWA: `leakage-card.tsx` (the card on Business
   evaluation, the slot #1259 left) and `explain-profit.tsx` (Explain this under the period's figures, nothing asked until tapped); the page tour
   `page-evaluation` version 4; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageRulesTest`,
-  `LeakageWriterTest`, `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`.
+  `LeakageWriterTest`, `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`, `leakage-links.test.ts` (every link the server sends is a registered route).
 - **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
   `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
   each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying
@@ -2523,8 +2523,7 @@ Accepted (this list is the ADR index):
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
 - ADR-195 Where money is leaking: fixed rules first, plain words second, and Explain this for a period's profit (Accepted,
-  #1152; FR-RET-136, FR-RET-137, FR-AIA-14; no migration, no permission; the numbers 188 to 194 are held by open pull
-  requests): `retail.leakage` runs one read-only aggregate per check, the last 4 weeks against the 8 before, over expenses,
+  #1152; FR-RET-136, FR-RET-137, FR-AIA-14; no migration, no permission): `retail.leakage` runs one read-only aggregate per check, the last 4 weeks against the 8 before, over expenses,
   sellers (facts only, against the other sellers of the shop), stock, credit and prices, at least UGX 20,000 each, at most 20,
   largest money first, each a sentence of figures and the screen behind it, for `retail.profit.read` in its own shops; the
   top three in the AI assistant's words through the ADR-037 gate (purpose `leakage`, 12 a day), fixed instructions first and

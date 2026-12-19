@@ -163,9 +163,17 @@ final class LeakageRules {
                         n -> n.shop(c.branchId()) + ": " + c.category() + " expenses were " + m.of(c.recent())
                                 + " in the last 4 weeks, " + percent(growth) + " above the usual "
                                 + m.of(usualMinor)
-                                + ", while sales " + change(ratio - 1) + "."));
+                                + salesWords(sales.get(c.branchId())) + "."));
             }
         }
+    }
+
+    /** ", while sales rose 5%", or nothing when the shop has no sales in the 8 weeks before to set them against. */
+    private static String salesWords(ShopSales s) {
+        if (s == null || s.base() <= 0) {
+            return "";
+        }
+        return ", while sales " + change(salesRatio(s) - 1);
     }
 
     private static void largeExpenses(Input in, Money m, List<Draft> out) {
@@ -289,8 +297,8 @@ final class LeakageRules {
                             s.userId(),
                             "/staff/retail/margins",
                             n -> n.shop(s.branchId()) + ": sales by " + n.seller(s.userId()) + " of "
-                                    + m.of(r.salesMinor()) + " in the last 4 weeks made a margin of " + percent(own)
-                                    + "; " + normalWords(margin) + " " + percent(margin.rate()) + ", a difference of "
+                                    + m.of(r.salesMinor()) + " in the last 4 weeks made a margin of " + margin(own)
+                                    + "; " + normalWords(margin) + " " + margin(margin.rate()) + ", a difference of "
                                     + m.of(gapMinor) + "."));
                 }
             }
@@ -625,6 +633,14 @@ final class LeakageRules {
     }
 
     // ------------------------------------------------------------------------------------------------------ words
+
+    /**
+     * A margin in words: "35%", or "17% below cost" when cost was above sales, so a negative margin never reads as a
+     * positive one (the words of {@link ProfitExplainer}).
+     */
+    static String margin(double rate) {
+        return percent(rate) + (Math.round(rate * 100) < 0 ? " below cost" : "");
+    }
 
     /** "35%", rounded to a whole percent, never with a sign. */
     static String percent(double fraction) {
