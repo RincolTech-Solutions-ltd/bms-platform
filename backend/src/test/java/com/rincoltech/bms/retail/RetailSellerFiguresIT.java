@@ -247,6 +247,7 @@ class RetailSellerFiguresIT extends IntegrationTest {
                 "/reports/dashboard?period=30d",
                 "/reports/dashboard?period=all",
                 "/reports/sales-analysis",
+                "/reports/item-by-shop",
                 "/orders/reports/delivery-fees",
                 "/orders/reports/cancellations",
                 "/reports/profit/daily?from=" + today() + "&to=" + today(),

@@ -9,6 +9,14 @@ import java.util.UUID;
 /** Body of the margin report (issue #149). The whole report needs retail.profit.read, so every figure is cost-bearing. */
 final class MarginApi {
 
+    static final String DAMAGE_AND_USE =
+            "Issue #1275: the cost of what was used or spoilt in the range (usage and damage"
+                    + " entries not undone), at the cost each entry recorded";
+
+    static final String PROFIT_AFTER_DAMAGE =
+            "Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197);"
+                    + " not the net profit, which also takes off bad debts and expenses; may be below zero";
+
     private MarginApi() {}
 
     @Schema(name = "RetailMarginTotals")
@@ -19,7 +27,11 @@ final class MarginApi {
             long profitMinor,
 
             @Schema(description = "Profit over sales in basis points, half up; absent when sales are not above zero")
-            Long marginBp) {}
+            Long marginBp,
+
+            @Schema(description = DAMAGE_AND_USE) long damageAndUseMinor,
+
+            @Schema(description = PROFIT_AFTER_DAMAGE) long profitAfterDamageMinor) {}
 
     @Schema(
             name = "RetailMarginRow",
@@ -38,7 +50,13 @@ final class MarginApi {
             long profitMinor,
 
             @Schema(description = "Absent when the item sold for nothing")
-            Long marginBp) {}
+            Long marginBp,
+
+            @Schema(description = DAMAGE_AND_USE + "; an item row only")
+            Long damageAndUseMinor,
+
+            @Schema(description = PROFIT_AFTER_DAMAGE + "; an item row only")
+            Long profitAfterDamageMinor) {}
 
     @Schema(name = "RetailMarginBelowTarget")
     @JsonInclude(JsonInclude.Include.NON_NULL)

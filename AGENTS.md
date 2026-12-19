@@ -2570,6 +2570,13 @@ Accepted (this list is the ADR index):
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
   of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
   figures only, every number checked, the template otherwise, kept in memory per facts
+- ADR-197 Item by shop: every shop a column, the Total last, and profit after damage per item (Accepted, #1275; no
+  migration): `GET /retail/reports/item-by-shop` (`by_product_branch`), sold, sales, bought in, used or spoilt, gross profit and
+  profit after damage per item and shop, and the net profit of ADR-194 on each shop's total and the grand total (bad debts and
+  expenses belong to a shop, not an item), today's stock per item and shop; scoped and refused as the sales analysis (ADR-055),
+  money other than sales and the quantities bought in and used or spoilt only for `retail.profit.read`; totals over every item
+  carry money only; Shops as columns on Sales analysis, Each item in each shop on Business evaluation, Less damage and use on
+  Margins, Show value on My stock, All branches for a reader of costs; numbered 197 since 196 may go to #1243
 - ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
   cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
   may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later

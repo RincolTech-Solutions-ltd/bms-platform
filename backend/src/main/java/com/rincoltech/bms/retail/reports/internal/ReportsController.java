@@ -28,6 +28,7 @@ class ReportsController {
     private final EvaluationService evaluation;
     private final DashboardService dashboard;
     private final HomeService home;
+    private final ItemByShopService itemByShop;
 
     ReportsController(
             ReportsService service,
@@ -37,7 +38,8 @@ class ReportsController {
             CreditService credit,
             EvaluationService evaluation,
             DashboardService dashboard,
-            HomeService home) {
+            HomeService home,
+            ItemByShopService itemByShop) {
         this.service = service;
         this.salesAnalysis = salesAnalysis;
         this.margins = margins;
@@ -46,6 +48,7 @@ class ReportsController {
         this.evaluation = evaluation;
         this.dashboard = dashboard;
         this.home = home;
+        this.itemByShop = itemByShop;
     }
 
     @GetMapping("/valuation")
@@ -84,6 +87,29 @@ class ReportsController {
             @RequestParam(name = "top", required = false) Integer top,
             @RequestParam(name = "slow_days", required = false) Integer slowDays) {
         return salesAnalysis.analyse(branchIds, from, to, group, top, slowDays);
+    }
+
+    // JUSTIFICATION-A3: the new route issue #1275 asks for (the by_product_branch query), in the shape of its
+    // neighbours.
+    @GetMapping("/item-by-shop")
+    @RequiresPermission("retail.sale.read")
+    @Operation(
+            summary =
+                    "Per item and shop: sold, sales, purchases, used or spoilt, profit net of damage and stock value (issue #1275)",
+            operationId = "getRetailItemByShop",
+            description =
+                    "The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up"
+                            + " every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else"
+                            + " 403 permission_denied. Money other than sales, and the quantities bought in and used or spoilt, need"
+                            + " retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise"
+                            + " those fields are left out. Profit follows ADR-194: gross, after damage, and net on the totals. At"
+                            + " most 366 days; top is 1 to 500 items, 50 by default")
+    ItemByShopApi.Report itemByShop(
+            @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @RequestParam(name = "from", required = false) LocalDate from,
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "top", required = false) Integer top) {
+        return itemByShop.report(branchIds, from, to, top);
     }
 
     @GetMapping("/margins")
