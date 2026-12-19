@@ -105,7 +105,8 @@ class StockRepository {
                             "p.id",
                             ":branch",
                             "coalesce(b.qty, 0)",
-                            ":low"));
+                            ":low",
+                            sellingSince(params)));
             params.put("low", capabilities.lowStockThreshold());
         }
         String statement;
@@ -254,7 +255,8 @@ class StockRepository {
                             "p.id",
                             "lb.id IN (:branchIds)",
                             "coalesce(t.total, 0)",
-                            ":low"));
+                            ":low",
+                            sellingSince(params)));
             params.put("low", capabilities.lowStockThreshold());
         }
         String statement;
@@ -915,5 +917,18 @@ class StockRepository {
     static Instant instant(ResultSet rs, String column) throws SQLException {
         Timestamp t = rs.getTimestamp(column);
         return t == null ? null : t.toInstant();
+    }
+
+    /**
+     * Binds the first day of the low stock selling window as {@code since} and returns its parameter, or returns null when
+     * the owner switched the selling rule off (issue #1289, ADR-203; {@link LowStockRule#sellingSql}).
+     */
+    private String sellingSince(Map<String, Object> params) {
+        java.time.LocalDate since = capabilities.lowStockSellingSince();
+        if (since == null) {
+            return null;
+        }
+        params.put("since", java.sql.Date.valueOf(since));
+        return ":since";
     }
 }

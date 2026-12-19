@@ -27,6 +27,7 @@ import { WORDS } from '../../../app/glossary';
 import { ElsewhereNote, allBranchesKey, noneHere, shopsOf, useStockElsewhere, type Elsewhere } from './stock-elsewhere';
 import { UnfinishedCounts } from './unfinished-counts';
 import { WaitingCounts } from './stocktake-waiting';
+import { NotSellingList, SuggestedMinimums } from './not-selling';
 
 // Stock per branch (FR-RET-03): balances with a negative flag and a search box. The cost column
 // exists only for a session holding retail.profit.read: showCost is the screen's choice and the server
@@ -297,23 +298,27 @@ export function AllBranchesList({ data, showCost, showValue: askedValue = false,
   );
 }
 
-const LEVELS: { value: StockLevel | ''; label: string }[] = [
+/** What My stock shows: a level of the stock list, or the items not selling lately (issue #1289), a list of its own. */
+export type StockShow = StockLevel | '' | 'quiet';
+
+const LEVELS: { value: StockShow; label: string; ariaLabel?: string }[] = [
   { value: '', label: 'All items' },
   { value: 'out', label: 'Out of stock' },
   { value: 'low', label: 'Low stock' },
+  { value: 'quiet', label: 'Not selling', ariaLabel: 'Not selling lately' },
 ];
 
 /**
  * Tabs for the stock lists: everything, out of stock (zero or less) or low stock (at or below the item's minimum, else the business's
- * low stock level of Retail settings, 10 unless the owner chose, issue #1125); out and low keep only items the shop has stocked
- * (issue #490).
+ * low stock level of Retail settings, 10 unless the owner chose, issue #1125, and sold there lately, issue #1289); out and low keep
+ * only items the shop has stocked (issue #490). Not selling is the list of items with no sale lately (issue #1289).
  */
-export function StockLevelFilter({ level, onChange }: { level: StockLevel | ''; onChange: (level: StockLevel | '') => void }) {
+export function StockLevelFilter({ level, onChange }: { level: StockShow; onChange: (level: StockShow) => void }) {
   return (
     <>
       <Segmented label="Show" options={LEVELS} value={level} onChange={onChange} />
       {level === 'out' && <p className="hint">Items you have stocked with none left, or less than none.</p>}
-      {level === 'low' && <Hint>Items you have stocked that are at or below their own level, or at or below your business&apos;s low stock level when they have none.</Hint>}
+      {level === 'low' && <Hint>Items that sold here lately and are at or below their own level, or your business&apos;s low stock level when they have none.</Hint>}
     </>
   );
 }
@@ -395,7 +400,10 @@ export function StockPage() {
   const match = fromAddress.item ?? find.match;
   const looking = find.looking || (oneItem && fromAddress.product.isPending);
   const [negativeOnly, setNegativeOnly] = useState(false);
-  const [level, setLevel] = useState<StockLevel | ''>('');
+  const [showing, setLevel] = useState<StockShow>('');
+  // Issue #1289: Not selling lately is a list of its own, so the stock list behind it asks for every item.
+  const quiet = showing === 'quiet';
+  const level: StockLevel | '' = quiet ? '' : showing;
   // Closed branches that still hold stock are left out of the whole-business list unless asked for (#329).
   const [showClosed, setShowClosed] = useState(false);
   // Issue #1275: All branches can say what each shop's stock is worth, as the old master sheet's stock value columns did.
@@ -418,13 +426,13 @@ export function StockPage() {
   const one = useQuery({
     queryKey: ['retail', 'stock', branchId, query, categoryId, negativeOnly, level, showInactive],
     queryFn: ({ signal }) => retail.listStock({ branchId: branchId ?? '', query, categoryId, negativeOnly, level: level || undefined, includeInactive: showInactive, signal }),
-    enabled: !all && branchId !== null && !grouped && chipReady,
+    enabled: !all && branchId !== null && !grouped && !quiet && chipReady,
     placeholderData: keepPreviousData,
   });
   const many = useQuery({
     queryKey: allBranchesKey({ query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive }),
     queryFn: ({ signal }) => retail.listStockAllBranches({ query, categoryId, negativeOnly, level: level || undefined, includeClosed: showClosed, includeInactive: showInactive, signal }),
-    enabled: all && !grouped && chipReady,
+    enabled: all && !grouped && !quiet && chipReady,
     placeholderData: keepPreviousData,
   });
   // Issue #728: with an item at 0 here, the other shops this person may read are asked what they hold.
@@ -461,36 +469,44 @@ export function StockPage() {
       {!all && branchId !== null && <UnfinishedCounts branchId={branchId} />}
       {/* Review of #1071 (ADR-158): the counts waiting for the owner, at every branch, reachable without opening Count stock. */}
       <WaitingCounts />
-      <ViewSwitch view={list.view} onChange={list.setView} />
-      <StockLevelFilter level={level} onChange={setLevel} />
-      <label style={{ fontWeight: 400 }}>
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
-        Show only negative stock
-      </label>
-      <label style={{ fontWeight: 400 }}>
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-        Show inactive items
-      </label>
-      {all && !grouped && canProfit && (
+      {!quiet && <ViewSwitch view={list.view} onChange={list.setView} />}
+      <StockLevelFilter level={showing} onChange={setLevel} />
+      {/* Review of #1300: Not selling has filters of its own; the stock list's ones are left out there. */}
+      {!quiet && (
+        <>
+          <label style={{ fontWeight: 400 }}>
+            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
+            Show only negative stock
+          </label>
+          <label style={{ fontWeight: 400 }}>
+            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show inactive items
+          </label>
+        </>
+      )}
+      {!quiet && all && !grouped && canProfit && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
           Show value
         </label>
       )}
-      {all && grouped && (
+      {!quiet && all && grouped && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           Include closed shops that still hold stock
         </label>
       )}
-      {all && !grouped && (showClosed || (many.data?.closed_branches ?? 0) > 0) && (
+      {!quiet && all && !grouped && (showClosed || (many.data?.closed_branches ?? 0) > 0) && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           {showClosed ? 'Showing closed branches' : `${many.data?.closed_branches ?? 0} closed ${many.data?.closed_branches === 1 ? 'shop' : 'shops'} with stock hidden. Show them`}
         </label>
       )}
       {!all && branchId === null && <BranchRequired permissions={needsOf('stock')} />}
-      {grouped && (all || branchId !== null) && (
+      {/* Issue #1289: the quiet items and the suggested minimums are a shop's own; All branches asks for one. */}
+      {(quiet || level === 'low') && all && <p className="hint" data-testid="choose-a-shop">Choose a shop to see {quiet ? 'what is not selling there' : 'suggested minimums'}.</p>}
+      {quiet && !all && branchId !== null && <NotSellingList branchId={branchId} />}
+      {!quiet && grouped && (all || branchId !== null) && (
         <>
           <ListGroupBy chain={list.chain} order={STOCK_ORDER} names={STOCK_NAMES} onChange={list.setChain} />
           <div data-tour="stock-list">
@@ -501,9 +517,9 @@ export function StockPage() {
           </div>
         </>
       )}
-      {!grouped && result.isPending && (all || branchId !== null) && <SkeletonList label="Loading stock" />}
-      {!grouped && <Problem error={result.error} />}
-      {!grouped && shown === 0 && search.term && !looking && (
+      {!quiet && !grouped && result.isPending && (all || branchId !== null) && <SkeletonList label="Loading stock" />}
+      {!quiet && !grouped && <Problem error={result.error} />}
+      {!quiet && !grouped && shown === 0 && search.term && !looking && (
         <NoItem
           term={search.term}
           onClear={search.clear}
@@ -512,7 +528,7 @@ export function StockPage() {
           filtered={level !== '' || negativeOnly}
         />
       )}
-      {!grouped && (
+      {!quiet && !grouped && (
       <div data-tour="stock-list">
       <SearchResults fetching={finding}>
         {!all && oneRows && <StockTable rows={oneRows} showCost={canProfit} correctable={mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined} elsewhere={elsewhere} {...narrowing} />}
@@ -520,6 +536,7 @@ export function StockPage() {
       </SearchResults>
       </div>
       )}
+      {level === 'low' && !all && branchId !== null && !oneItem && <SuggestedMinimums branchId={branchId} />}
     </Gate>
   );
 }

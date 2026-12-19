@@ -2709,6 +2709,99 @@ class MigrationOrderIT {
     }
 
     /**
+     * V183 (issue #1289, ADR-203, review of #1300) on a database at the migration before it: a minimum is the owner's only where a
+     * person is known to have set it, a user in updated_by or an audit entry for that item and branch; an imported level, with
+     * neither, is not, so it gets suggestions. A writer that leaves the column out is never taken for the owner.
+     * JUSTIFICATION-A3: a new test case; no existing case migrates the low stock minimums.
+     */
+    @Test
+    void lowStockSellingMigrationMarksOnlyTheMinimumsAPersonSetAsTheOwners() {
+        try (PostgreSQLContainer postgres = database()) {
+            postgres.start();
+            String before = VERSIONS.get(VERSIONS.indexOf("183") - 1);
+            assertThat(flyway(postgres, before).migrate().targetSchemaVersion).isEqualTo(before);
+            JdbcClient owner = JdbcClient.create(
+                    new DriverManagerDataSource(postgres.getJdbcUrl(), "bms_owner", TestDatabase.OWNER_PASSWORD));
+            UUID tenant = UUID.randomUUID();
+            UUID branch = UUID.randomUUID();
+            UUID typed = UUID.randomUUID();
+            UUID audited = UUID.randomUUID();
+            UUID imported = UUID.randomUUID();
+            owner.sql(
+                            "INSERT INTO tenants (id, slug, name, plan_id) VALUES (?, 'test-v183', 'Test Tenant V183', '00000000-0000-4000-8000-000000000001')")
+                    .param(tenant)
+                    .update();
+            owner.sql(
+                            "INSERT INTO branches (id, tenant_id, code, name, is_head_office) VALUES (?, ?, 'HQ', 'Head Office', true)")
+                    .params(branch, tenant)
+                    .update();
+            owner.sql("SELECT platform_set_tenant_modules(?, ?::text[], NULL)")
+                    .params(tenant, "{retail}")
+                    .query((rs, n) -> 1)
+                    .single();
+            owner.sql("""
+                            WITH c AS (INSERT INTO retail_categories (id, tenant_id, name) VALUES (gen_random_uuid(), ?, 'Test')
+                                       RETURNING id),
+                                 u AS (INSERT INTO retail_units (id, tenant_id, name) VALUES (gen_random_uuid(), ?, 'pcs')
+                                       RETURNING id)
+                            INSERT INTO retail_products (id, tenant_id, code, description, category_id, unit_id, cost_minor,
+                                                         sell_minor, currency)
+                            SELECT x.id, ?, x.code, 'Test item ' || x.code, c.id, u.id, 500, 1000, 'UGX'
+                              FROM c, u, (VALUES (?::uuid, 'M1'), (?::uuid, 'M2'), (?::uuid, 'M3')) AS x (id, code)
+                            """)
+                    .params(tenant, tenant, tenant, typed, audited, imported)
+                    .update();
+            // Typed on the item's page: a user in updated_by.
+            owner.sql("INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty, updated_by)"
+                            + " VALUES (gen_random_uuid(), ?, ?, NULL, 5, gen_random_uuid())")
+                    .params(tenant, typed)
+                    .update();
+            // No user, but the audit log says a person set this branch's level.
+            owner.sql("INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, 4)")
+                    .params(tenant, audited, branch)
+                    .update();
+            owner.sql(
+                            "INSERT INTO audit_log (id, tenant_id, actor_kind, branch_id, action, entity_type, entity_id)"
+                                    + " VALUES (gen_random_uuid(), ?, 'staff', ?, 'retail.stock_minimum.changed', 'retail.product', ?)")
+                    .params(tenant, branch, audited)
+                    .update();
+            // Imported: no user and no audit entry for it (an entry for another branch does not count).
+            owner.sql("INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty)"
+                            + " VALUES (gen_random_uuid(), ?, ?, ?, 2)")
+                    .params(tenant, imported, branch)
+                    .update();
+            owner.sql(
+                            "INSERT INTO audit_log (id, tenant_id, actor_kind, branch_id, action, entity_type, entity_id)"
+                                    + " VALUES (gen_random_uuid(), ?, 'staff', NULL, 'retail.stock_minimum.changed', 'retail.product', ?)")
+                    .params(tenant, imported)
+                    .update();
+
+            MigrateResult result =
+                    DatabaseMigrator.migrate(postgres.getJdbcUrl(), "bms_owner", TestDatabase.OWNER_PASSWORD);
+
+            assertThat(result.success).isTrue();
+            assertThat(owner.sql("""
+                                    SELECT p.code || ' ' || m.set_by_owner FROM retail_stock_minimums m
+                                      JOIN retail_products p ON p.id = m.product_id WHERE m.tenant_id = ? ORDER BY p.code
+                                    """).param(tenant).query(String.class).list())
+                    .containsExactly("M1 true", "M2 true", "M3 false");
+            owner.sql("UPDATE retail_stock_minimums SET min_qty = 3 WHERE product_id = ?")
+                    .param(imported)
+                    .update();
+            owner.sql("INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty)"
+                            + " VALUES (gen_random_uuid(), ?, ?, NULL, 6)")
+                    .params(tenant, imported)
+                    .update();
+            assertThat(owner.sql("SELECT bool_or(set_by_owner) FROM retail_stock_minimums WHERE product_id = ?")
+                            .param(imported)
+                            .query(Boolean.class)
+                            .single())
+                    .isFalse();
+        }
+    }
+
+    /**
      * V96 (ADR-081, issue #493) on a database at the migration before it: every category of every business gets a code start
      * suggested from its name and free in that business, the oldest first, and no item's code changes. A writer that leaves the
      * code start out (an old instance during a deploy) gets a suggested one.

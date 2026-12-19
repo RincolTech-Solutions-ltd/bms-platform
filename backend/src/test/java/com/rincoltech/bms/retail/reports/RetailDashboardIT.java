@@ -42,6 +42,8 @@ class RetailDashboardIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-dsh", false, true);
+        // Issue #1289 (ADR-203): these tests pin the level rule, so the selling rule of the low count is off.
+        RetailTestSupport.sellingRuleOff(t);
         api = new RetailTestSupport(http, t);
         d = new AnalyticsData(t, api);
         d.products();

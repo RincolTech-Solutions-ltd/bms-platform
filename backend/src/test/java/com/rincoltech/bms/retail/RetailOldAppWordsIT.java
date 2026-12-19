@@ -48,6 +48,8 @@ class RetailOldAppWordsIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-oldapp", false, true);
+        // Issue #1289 (ADR-203): these tests pin the level rule, so the selling rule of the low count is off.
+        RetailTestSupport.sellingRuleOff(t);
         api = new RetailTestSupport(http, t);
         cash = new CashbookTestSupport(http, t);
         hq = t.headOffice();

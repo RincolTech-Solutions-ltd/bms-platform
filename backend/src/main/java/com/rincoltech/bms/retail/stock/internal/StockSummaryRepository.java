@@ -84,13 +84,19 @@ class StockSummaryRepository {
             // As the stock lists judge it (issue #490): only an item held where it is judged, low at or below its
             // minimum.
             boolean low = spec.stockLevel().equals(StockService.LEVEL_LOW);
+            // Issue #1289 (ADR-203): low also asks that the item sold there within the selling window.
+            java.time.LocalDate sellingFrom = capabilities.lowStockSellingSince();
+            String since = sellingFrom == null ? null : ":since";
+            if (sellingFrom != null) {
+                params.put("since", java.sql.Date.valueOf(sellingFrom));
+            }
             sql.append(" AND ")
                     .append(
                             perRow
                                     ? LowStockRule.atBranchSql(
-                                            low, "p.tenant_id", "p.id", "br.id", "coalesce(b.qty, 0)", ":low")
+                                            low, "p.tenant_id", "p.id", "br.id", "coalesce(b.qty, 0)", ":low", since)
                                     : LowStockRule.overBranchesSql(
-                                            low, "p.tenant_id", "p.id", "lb.id IN (:branchIds)", held, ":low"));
+                                            low, "p.tenant_id", "p.id", "lb.id IN (:branchIds)", held, ":low", since));
             params.put("low", capabilities.lowStockThreshold());
         }
         sql.append(" GROUP BY 1");

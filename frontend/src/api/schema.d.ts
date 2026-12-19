@@ -9248,6 +9248,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/stock/minimum-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Suggested minimums at a branch: about a week of each selling item's sales, at least 1, never over the owner's own (issue #1289) */
+        get: operations["listRetailMinimumSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stock/minimum-suggestions/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept suggested minimums as the branch's own levels, skipping any the owner set; retail.catalogue.manage or retail.stocktake.commit at that branch (issue #1289) */
+        post: operations["acceptRetailMinimumSuggestions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/stock/movements": {
         parameters: {
             query?: never;
@@ -9259,6 +9293,57 @@ export interface paths {
         get: operations["listRetailStockMovements"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stock/not-selling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Not selling lately: items held at the branch with no sale there in the selling window (issue #1289) */
+        get: operations["listRetailQuietItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stock/not-selling/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide an item from Not selling lately at a branch until it sells there again; retail.catalogue.manage or retail.stocktake.commit at that branch (issue #1289) */
+        post: operations["hideRetailQuietItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/stock/not-selling/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show a hidden item on Not selling lately again; retail.catalogue.manage or retail.stocktake.commit at that branch; 404 when it is not hidden (issue #1289) */
+        post: operations["unhideRetailQuietItem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10369,6 +10454,29 @@ export interface components {
         AcceptInvitationRequest: {
             password: string;
             token: string;
+        };
+        AcceptRetailMinimumLine: {
+            /** @example 4 */
+            min_qty: string;
+            /** Format: uuid */
+            product_id: string;
+        };
+        AcceptRetailMinimumsRequest: {
+            /** Format: uuid */
+            branch_id: string;
+            items: components["schemas"]["AcceptRetailMinimumLine"][];
+        };
+        AcceptRetailMinimumsResult: {
+            /**
+             * Format: int32
+             * @description Minimums saved
+             */
+            saved?: number;
+            /**
+             * Format: int32
+             * @description Left alone: the owner set the item's minimum, or the item is unknown or switched off
+             */
+            skipped?: number;
         };
         ActivateApplicationRequest: {
             /** @description Ignored in this release: agents arrive later */
@@ -12053,6 +12161,12 @@ export interface components {
             ledger_minor?: number;
             /** @description More loans hold a fee than the list shows (it shows the oldest 200) */
             more?: boolean;
+        };
+        HideRetailQuietItemRequest: {
+            /** Format: uuid */
+            branch_id: string;
+            /** Format: uuid */
+            product_id: string;
         };
         HostnameCheck: {
             /** @description The business's own host, from the slug and the tenant host pattern */
@@ -16740,6 +16854,11 @@ export interface components {
              * @description FR-RET-120 (issue #1125, ADR-165): an item with no level of its own counts as low at this many or fewer, on the stock lists, Home, the dashboard and the sale screen; 0 to 100,000, default 10; at 0 an item with no level of its own counts as low only when out of stock
              */
             low_stock_level?: number;
+            /**
+             * Format: int32
+             * @description FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the dashboard and the Low filter only when it also sold at that branch in this many days; 0 to 365, default 30; 0 switches the selling rule off
+             */
+            low_stock_selling_days?: number;
             /** @description Issue #807 (ADR-119): My stock shows everyone who may read stock at a shop how many of each item every active shop holds (quantities only); true, the default, unless the owner switched it off */
             other_shops_stock?: boolean;
             price_lists?: boolean;
@@ -19841,6 +19960,33 @@ export interface components {
             top?: number;
             totals?: components["schemas"]["RetailMarginTotals"];
         };
+        /** @description A suggested minimum for an item at a branch (issue #1289) */
+        RetailMinimumSuggestion: {
+            code?: string;
+            /** @description The minimum that applies now; absent when the business's low stock level applies */
+            current_min_qty?: string;
+            description?: string;
+            /** Format: uuid */
+            product_id?: string;
+            /** @description Units sold at the branch in the window */
+            sold_qty?: string;
+            /** @description About a week of sales, at least 1 */
+            suggested_min_qty?: string;
+            unit?: string;
+        };
+        /** @description Suggested minimums at one branch (issue #1289, FR-RET-141) */
+        RetailMinimumSuggestions: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** @description True when the caller may accept them here */
+            can_set?: boolean;
+            items?: components["schemas"]["RetailMinimumSuggestion"][];
+            /**
+             * Format: int32
+             * @description The days of sales the suggestions read
+             */
+            window_days?: number;
+        };
         /** @description One payment into the mobile money line, read from the statement */
         RetailMomoLine: {
             /** Format: int64 */
@@ -21868,6 +22014,51 @@ export interface components {
             qty?: string;
             /** @description What the shop holds now */
             total_qty?: string;
+        };
+        /** @description An item that did not sell at the branch in the window (issue #1289) */
+        RetailQuietItem: {
+            category?: string;
+            code?: string;
+            description?: string;
+            /** @description True on the hidden list: the item is hidden here until it sells again */
+            hidden?: boolean;
+            /**
+             * Format: date
+             * @description The last day it sold at the branch; absent when it never sold there
+             */
+            last_sold_on?: string;
+            /** Format: uuid */
+            product_id?: string;
+            /**
+             * Format: int32
+             * @description The item's version, for Retire (PATCH the item with active false)
+             */
+            product_version?: number;
+            /** @description The stock at the branch, in the item's unit */
+            qty?: string;
+            /** @description The other shops the caller can see where the item sold in the window; Retire switches the item off at every shop, so it is offered only when this is empty */
+            sells_at?: string[];
+            unit?: string;
+        };
+        /** @description Not selling lately at one branch (issue #1289, FR-RET-140) */
+        RetailQuietItems: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** @description True when the caller may hide an item here */
+            can_hide?: boolean;
+            items?: components["schemas"]["RetailQuietItem"][];
+            /** @description True when there are more than the items listed (at most 500) */
+            more?: boolean;
+            /**
+             * Format: date
+             * @description The first day of the window
+             */
+            since?: string;
+            /**
+             * Format: int32
+             * @description The days of the selling window
+             */
+            window_days?: number;
         };
         RetailQuotation: {
             /** Format: uuid */
@@ -26541,6 +26732,11 @@ export interface components {
              * @description A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when out (FR-RET-120). A fraction or a quoted number is refused (422)
              */
             low_stock_level?: number;
+            /**
+             * Format: int32
+             * @description A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off (FR-RET-139). A fraction or a quoted number is refused (422)
+             */
+            low_stock_selling_days?: number;
             /** @description Show every shop's quantity on My stock to everyone who may read stock (issue #807) */
             other_shops_stock?: boolean;
             price_lists?: boolean;
@@ -42477,6 +42673,52 @@ export interface operations {
             };
         };
     };
+    listRetailMinimumSuggestions: {
+        parameters: {
+            query: {
+                branch_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailMinimumSuggestions"];
+                };
+            };
+        };
+    };
+    acceptRetailMinimumSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptRetailMinimumsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptRetailMinimumsResult"];
+                };
+            };
+        };
+    };
     listRetailStockMovements: {
         parameters: {
             query?: {
@@ -42506,6 +42748,73 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RetailStockMovementPage"];
                 };
+            };
+        };
+    };
+    listRetailQuietItems: {
+        parameters: {
+            query: {
+                branch_id: string;
+                hidden?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailQuietItems"];
+                };
+            };
+        };
+    };
+    hideRetailQuietItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideRetailQuietItemRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unhideRetailQuietItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideRetailQuietItemRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

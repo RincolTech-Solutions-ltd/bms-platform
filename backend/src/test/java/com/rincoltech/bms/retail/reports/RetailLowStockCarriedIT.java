@@ -44,6 +44,8 @@ class RetailLowStockCarriedIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("lowcarried", false, true);
+        // Issue #1289 (ADR-203): these tests pin the level rule, so the selling rule of the low count is off.
+        RetailTestSupport.sellingRuleOff(t);
         api = new RetailTestSupport(http, t);
         a = api.product("LOW-A", 600, 1_000);
         b = api.product("LOW-B", 600, 1_000);

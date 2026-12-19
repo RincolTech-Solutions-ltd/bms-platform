@@ -16,6 +16,9 @@ import java.util.Optional;
  * </ul>
  *
  * The low-stock push and the Stock health page both use this rule, the page through the same comparison in its query.
+ * The counts of Home, the My stock badge, the dashboard and the Low filter of the stock lists judge low by the level
+ * instead (the SQL below), and since issue #1289 (ADR-203) count an item only when it also sold at that branch within the
+ * business's selling window, so a shelf of items nobody buys never fills the badge.
  * The minimum is named first when both trip, because it is the number the owner chose.
  */
 public final class LowStockRule {
@@ -119,20 +122,42 @@ public final class LowStockRule {
                 + " AS numeric))";
     }
 
-    /** SQL: true when the item is out ({@code low} false) or low at the branch, {@code qty} being its balance there. */
+    /**
+     * SQL: true when the item sold at the branch on or after {@code since}, a date parameter: a line of a completed sale
+     * there, as the selling pace reads it (issue #1289, ADR-203). With {@code since} null the selling rule is off and this
+     * is plain {@code TRUE}. The sale lines are sought by the (tenant_id, product_id, created_at) index of V104: a line is
+     * never written before its sale's day, so a line from before the window, less a day for the time zone, cannot match.
+     */
+    public static String sellingSql(String tenant, String product, String branch, String since) {
+        if (since == null) {
+            return "TRUE";
+        }
+        return "EXISTS (SELECT 1 FROM retail_sale_lines sel_l JOIN retail_sales sel_s ON sel_s.tenant_id = sel_l.tenant_id"
+                + " AND sel_s.id = sel_l.sale_id WHERE sel_l.tenant_id = " + tenant + " AND sel_l.product_id = "
+                + product
+                + " AND sel_l.created_at >= CAST(" + since + " AS date) - 1 AND sel_s.branch_id = " + branch
+                + " AND sel_s.status = 'completed' AND sel_s.sale_date >= CAST(" + since + " AS date))";
+    }
+
+    /**
+     * SQL: true when the item is out ({@code low} false) or low at the branch, {@code qty} being its balance there. Low
+     * also asks that the item sold at the branch since {@code since} (issue #1289, ADR-203; null for the rule off); out
+     * is out whether it sells or not.
+     */
     public static String atBranchSql(
-            boolean low, String tenant, String product, String branch, String qty, String threshold) {
+            boolean low, String tenant, String product, String branch, String qty, String threshold, String since) {
         return "(" + qty + " <= " + (low ? levelSql(tenant, product, branch, threshold) : "0") + " AND "
-                + heldSql(tenant, product, branch) + ")";
+                + heldSql(tenant, product, branch)
+                + (low && since != null ? " AND " + sellingSql(tenant, product, branch, since) : "") + ")";
     }
 
     /**
      * SQL: true when the item is out or low over the branches of {@code scope} (a condition on the branch {@code lb})
      * together: out when {@code total}, their summed balance, is at zero or below and one of them has held it; low when
-     * it is low at one of them.
+     * it is low at one of them (and selling there since {@code since}, issue #1289).
      */
     public static String overBranchesSql(
-            boolean low, String tenant, String product, String scope, String total, String threshold) {
+            boolean low, String tenant, String product, String scope, String total, String threshold, String since) {
         if (!low) {
             return "(" + total + " <= 0 AND EXISTS (SELECT 1 FROM branches lb WHERE lb.tenant_id = " + tenant + " AND "
                     + scope + " AND " + heldSql(tenant, product, "lb.id") + "))";
@@ -140,7 +165,8 @@ public final class LowStockRule {
         return "EXISTS (SELECT 1 FROM branches lb LEFT JOIN retail_stock_balances lq ON lq.tenant_id = lb.tenant_id"
                 + " AND lq.branch_id = lb.id AND lq.product_id = " + product + " WHERE lb.tenant_id = " + tenant
                 + " AND "
-                + scope + " AND " + atBranchSql(true, tenant, product, "lb.id", "coalesce(lq.qty, 0)", threshold) + ")";
+                + scope + " AND " + atBranchSql(true, tenant, product, "lb.id", "coalesce(lq.qty, 0)", threshold, since)
+                + ")";
     }
 
     /** A quantity without trailing zeros: 10, 2.5. */

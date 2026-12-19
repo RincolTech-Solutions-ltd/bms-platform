@@ -72,6 +72,32 @@ public final class RetailTestSupport {
                 .update();
     }
 
+    /**
+     * Issue #1289 (ADR-203): low stock counts only items that sold at the branch in the selling window, 30 days by default.
+     * A test of the level rule alone (items stocked and never sold) switches the selling rule off first, as the owner's
+     * setting of 0 would.
+     */
+    public static void sellingRuleOff(TestDatabase.Fixture tenant) {
+        sellingDays(tenant, 0);
+    }
+
+    /** Writes the selling window of the low stock count into the tenant's retail settings group, as the owner. */
+    // JUSTIFICATION-A3: one shared setter for the eight ITs that pin the level rule, as askForReasons is for reasons.
+    public static void sellingDays(TestDatabase.Fixture tenant, int days) {
+        String json = "{\"low_stock_selling_days\": " + days + "}";
+        TestDatabase.owner().sql("""
+                        INSERT INTO tenant_settings (id, tenant_id, settings)
+                        VALUES (gen_random_uuid(), ?, jsonb_build_object('module_groups', jsonb_build_object('retail', CAST(? AS jsonb))))
+                        ON CONFLICT (tenant_id) DO UPDATE SET settings = jsonb_set(
+                            CASE WHEN jsonb_typeof(tenant_settings.settings -> 'module_groups') = 'object'
+                                 THEN tenant_settings.settings
+                                 ELSE jsonb_set(tenant_settings.settings, '{module_groups}', '{}'::jsonb) END,
+                            '{module_groups,retail}',
+                            coalesce(tenant_settings.settings #> '{module_groups,retail}', '{}'::jsonb) || CAST(? AS jsonb)),
+                            version = tenant_settings.version + 1
+                        """).params(tenant.tenantId(), json, json).update();
+    }
+
     public RetailTestSupport(TestRestTemplate http, TestDatabase.Fixture tenant) {
         this.http = http;
         this.tenant = tenant;

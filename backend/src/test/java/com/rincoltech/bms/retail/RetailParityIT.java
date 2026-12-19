@@ -35,6 +35,8 @@ class RetailParityIT extends IntegrationTest {
     @BeforeEach
     void setUp() {
         t = TestDatabase.tenant("retail-par", false, true);
+        // Issue #1289 (ADR-203): these tests pin the level rule, so the selling rule of the low count is off.
+        RetailTestSupport.sellingRuleOff(t);
         api = new RetailTestSupport(http, t);
         cable = api.product("PAR-CABLE", 1_000, 1_500);
         bulb = api.product("PAR-BULB", 200, 300);
