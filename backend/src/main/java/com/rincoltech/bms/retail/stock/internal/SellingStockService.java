@@ -322,7 +322,7 @@ class SellingStockService {
                     .optional()
                     .orElse(false);
             Boolean owner = jdbc.sql("""
-                            SELECT bool_or(set_by_owner) FROM (
+                            SELECT coalesce(bool_or(set_by_owner), false) FROM (
                                 SELECT set_by_owner FROM retail_stock_minimums
                                  WHERE product_id = ? AND (branch_id = ? OR branch_id IS NULL) FOR UPDATE) m
                             """)

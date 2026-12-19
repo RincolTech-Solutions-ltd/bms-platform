@@ -67,6 +67,22 @@ describe('the business low stock level', () => {
   });
 });
 
+describe('the selling window of the low count (FR-RET-139, issue #1289)', () => {
+  it('starts at 30 days, saves a new window alone, and refuses one over 365', async () => {
+    change.mockResolvedValue({ capabilities: { profile: 'shops', low_stock_level: 10, low_stock_selling_days: 14 }, version: 8 });
+    const { save } = show(10);
+    const days = screen.getByLabelText('Only if it sold in the last (days)') as HTMLInputElement;
+    expect(days.value).toBe('30');
+    expect(document.getElementById('low-stock-selling-days-hint')?.textContent).toContain('under Not selling on My stock');
+    fireEvent.change(days, { target: { value: '366' } });
+    expect(screen.getByRole('alert').textContent).toBe('Use a whole number of days from 0 to 365.');
+    expect(save.disabled).toBe(true);
+    fireEvent.change(days, { target: { value: '14' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(change).toHaveBeenCalledWith({ low_stock_selling_days: 14 }, 7));
+  });
+});
+
 describe('where the level is explained', () => {
   it('names the level on the Low stock tile, or the own minimum and out of stock at 0', () => {
     expect(lowStockHint('2.000')).toBe('at their minimum, or 2 or fewer without one');

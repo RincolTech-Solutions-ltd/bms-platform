@@ -16,6 +16,50 @@
         },
         "required" : [ "password", "token" ]
       },
+      "AcceptRetailMinimumLine" : {
+        "properties" : {
+          "min_qty" : {
+            "example" : "4",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "min_qty", "product_id" ]
+      },
+      "AcceptRetailMinimumsRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AcceptRetailMinimumLine"
+            },
+            "maxItems" : 500,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [ "branch_id", "items" ]
+      },
+      "AcceptRetailMinimumsResult" : {
+        "properties" : {
+          "saved" : {
+            "description" : "Minimums saved",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "skipped" : {
+            "description" : "Left alone: the owner set the item's minimum, or the item is unknown or switched off",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
       "ActivateApplicationRequest" : {
         "properties" : {
           "agent_code" : {
@@ -3750,6 +3794,19 @@
             "type" : "boolean"
           }
         }
+      },
+      "HideRetailQuietItemRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "branch_id", "product_id" ]
       },
       "HostnameCheck" : {
         "properties" : {
@@ -13805,6 +13862,11 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "low_stock_selling_days" : {
+            "description" : "FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the dashboard and the Low filter only when it also sold at that branch in this many days; 0 to 365, default 30; 0 switches the selling rule off",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "other_shops_stock" : {
             "description" : "Issue #807 (ADR-119): My stock shows everyone who may read stock at a shop how many of each item every active shop holds (quantities only); true, the default, unless the owner switched it off",
             "type" : "boolean"
@@ -19368,6 +19430,60 @@
           }
         }
       },
+      "RetailMinimumSuggestion" : {
+        "description" : "A suggested minimum for an item at a branch (issue #1289)",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "current_min_qty" : {
+            "description" : "The minimum that applies now; absent when the business's low stock level applies",
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sold_qty" : {
+            "description" : "Units sold at the branch in the window",
+            "type" : "string"
+          },
+          "suggested_min_qty" : {
+            "description" : "About a week of sales, at least 1",
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailMinimumSuggestions" : {
+        "description" : "Suggested minimums at one branch (issue #1289, FR-RET-141)",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "can_set" : {
+            "description" : "True when the caller may accept them here",
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailMinimumSuggestion"
+            },
+            "type" : "array"
+          },
+          "window_days" : {
+            "description" : "The days of sales the suggestions read",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailMomoLine" : {
         "description" : "One payment into the mobile money line, read from the statement",
         "properties" : {
@@ -23177,6 +23293,70 @@
           "total_qty" : {
             "description" : "What the shop holds now",
             "type" : "string"
+          }
+        }
+      },
+      "RetailQuietItem" : {
+        "description" : "An item that did not sell at the branch in the window (issue #1289)",
+        "properties" : {
+          "category" : {
+            "type" : "string"
+          },
+          "code" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "last_sold_on" : {
+            "description" : "The last day it sold at the branch; absent when it never sold there",
+            "format" : "date",
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "product_version" : {
+            "description" : "The item's version, for Retire (PATCH the item with active false)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "qty" : {
+            "description" : "The stock at the branch, in the item's unit",
+            "type" : "string"
+          },
+          "unit" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailQuietItems" : {
+        "description" : "Not selling lately at one branch (issue #1289, FR-RET-140)",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "can_hide" : {
+            "description" : "True when the caller may hide an item here",
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailQuietItem"
+            },
+            "type" : "array"
+          },
+          "since" : {
+            "description" : "The first day of the window",
+            "format" : "date",
+            "type" : "string"
+          },
+          "window_days" : {
+            "description" : "The days of the selling window",
+            "format" : "int32",
+            "type" : "integer"
           }
         }
       },
@@ -32505,6 +32685,11 @@
           },
           "low_stock_level" : {
             "description" : "A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when out (FR-RET-120). A fraction or a quoted number is refused (422)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "low_stock_selling_days" : {
+            "description" : "A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off (FR-RET-139). A fraction or a quoted number is refused (422)",
             "format" : "int32",
             "type" : "integer"
           },
@@ -56696,6 +56881,63 @@
         "tags" : [ "retail-stock" ]
       }
     },
+    "/api/v1/retail/stock/minimum-suggestions" : {
+      "get" : {
+        "operationId" : "listRetailMinimumSuggestions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailMinimumSuggestions"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Suggested minimums at a branch: about a week of each selling item's sales, at least 1, never over the owner's own (issue #1289)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stock/minimum-suggestions/accept" : {
+      "post" : {
+        "operationId" : "acceptRetailMinimumSuggestions",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AcceptRetailMinimumsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AcceptRetailMinimumsResult"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Accept suggested minimums as the branch's own levels, skipping any the owner set; retail.catalogue.manage or retail.stocktake.commit at that branch (issue #1289)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
     "/api/v1/retail/stock/movements" : {
       "get" : {
         "operationId" : "listRetailStockMovements",
@@ -56791,6 +57033,56 @@
           }
         },
         "summary" : "Stock movements in the caller's branch scope",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stock/not-selling" : {
+      "get" : {
+        "operationId" : "listRetailQuietItems",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailQuietItems"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Not selling lately: items held at the branch with no sale there in the selling window (issue #1289)",
+        "tags" : [ "retail-stock" ]
+      }
+    },
+    "/api/v1/retail/stock/not-selling/hide" : {
+      "post" : {
+        "operationId" : "hideRetailQuietItem",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HideRetailQuietItemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "summary" : "Hide an item from Not selling lately at a branch until it sells there again; retail.catalogue.manage or retail.stocktake.commit at that branch (issue #1289)",
         "tags" : [ "retail-stock" ]
       }
     },
