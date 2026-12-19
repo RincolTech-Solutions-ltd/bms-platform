@@ -101,7 +101,8 @@ export default {
       caption: 'What these mean',
       say: 'Tap What these mean to read each line in plain words.',
       async run(d) {
-        await d.tap(d.page.getByText('What these mean', { exact: true }).last());
+        // In main: the caption bar of a video says the same words, and it takes no taps.
+        await d.tap(d.page.locator('main summary', { hasText: 'What these mean' }).first());
         await d.see(d.page.locator('main').getByText('what the business really made', { exact: false }).first(), 'the meanings are open');
         await d.pause(1500);
       },
