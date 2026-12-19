@@ -102,9 +102,13 @@ component; slice 2 puts it on the remaining reports. **Decision:**
 4. **Shops as columns.** With more than one shop each export adds the rows of its level again with a column per shop and a
    Total last: the record lists' amounts, the drill's gross and net profit, the categories' and items' sales (sales analysis)
    or gross profit (margins), and what each buyer owes (credit control), each shop read on its own. Item by shop is already
-   shops as columns, one sheet per figure.
+   shops as columns, one sheet per figure (no Total with one shop). A closed shop in scope with figures keeps its column,
+   so the shop columns add up to the file's own Total; one without figures has none (review of #1302).
 5. **Sensitive figures.** The expected banking and a saved amount follow the screen (ADR-055, ADR-115): a column only when
-   some shop's figure may be seen, blank in the other shops' rows; savings level tables count a hidden shop's records at nil.
+   some shop's figure may be seen, blank in the other shops' rows. A saved amount is the amount itself: the level tables sum
+   only the shops whose amounts may be seen, a group of hidden shops' records is blank (never 0), a hidden shop has no
+   column, and with no amount to be seen the file has no Saved column at all. The advances' person level is who recorded
+   the advance, as on the screen.
    The sales analysis and item by shop keep their screens' rule: cost and profit only with `retail.profit.read` in every shop
    covered, stock only with `retail.stock.read` there. A file made with them is refused once they are taken away.
 6. **One notice, one button.** A page with two exports (Business evaluation: the profit drill and Item by shop) opens the
