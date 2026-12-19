@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import java.time.LocalDate;
@@ -40,10 +41,12 @@ public class RetailCapabilities {
 
     private final ModuleSettings settings;
     private final CurrentTenant tenant;
+    private final BusinessClock clock;
 
-    RetailCapabilities(ModuleSettings settings, CurrentTenant tenant) {
+    RetailCapabilities(ModuleSettings settings, CurrentTenant tenant, BusinessClock clock) {
         this.settings = settings;
         this.tenant = tenant;
+        this.clock = clock;
     }
 
     public boolean enabled(String capability) {
@@ -119,6 +122,24 @@ public class RetailCapabilities {
      */
     public java.math.BigDecimal lowStockThreshold() {
         return RetailCatalogue.lowStockThreshold(settings.group(MODULE));
+    }
+
+    /**
+     * Issue #1289 (ADR-203): the selling window of the low stock count in days, 30 unless the owner chose; 0 means the
+     * selling rule is off and every item at or below its level counts.
+     */
+    public int lowStockSellingDays() {
+        return RetailCatalogue.lowStockSellingDays(settings.group(MODULE));
+    }
+
+    /**
+     * The first day of the selling window, the business's today counting as its last day: an item that sold at the branch
+     * on this day or later is selling. Null when the owner switched the rule off. The low stock SQL of {@link LowStockRule}
+     * binds it as {@code :since}.
+     */
+    public LocalDate lowStockSellingSince() {
+        int days = lowStockSellingDays();
+        return days <= 0 ? null : clock.today(tenant.profile().timezone()).minusDays(days - 1L);
     }
 
     /** Units sold in 90 days below which an item is a slow mover (issue #414); 0, the default, means the rule is off. */

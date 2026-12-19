@@ -87,6 +87,22 @@ public interface RetailCatalogue {
     }
 
     /**
+     * Issue #1289 (ADR-203): the key of the selling window of the low stock count in the retail settings group. An item is
+     * counted as low at a branch only when it also sold there in this many days; 0 to 365, 30 unless the owner chose, 0
+     * switching the selling rule off (every item at or below its level counts, as before).
+     */
+    String LOW_STOCK_SELLING_DAYS = "low_stock_selling_days";
+
+    int LOW_STOCK_SELLING_DAYS_DEFAULT = 30;
+
+    /** The selling window of the low stock count in {@code retailGroup}, the normalised retail settings group (#1289). */
+    static int lowStockSellingDays(Map<String, Object> retailGroup) {
+        return retailGroup.get(LOW_STOCK_SELLING_DAYS) instanceof Number n
+                ? n.intValue()
+                : LOW_STOCK_SELLING_DAYS_DEFAULT;
+    }
+
+    /**
      * The level the low stock SQL compares with for an item with no level of its own: the setting as a numeric, never null
      * (issue #1125, ADR-165). At 0 only a balance at zero or below is at or below it, so an out of stock item still counts
      * as low, as low has always included out.
