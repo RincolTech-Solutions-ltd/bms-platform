@@ -112,7 +112,7 @@ class SalesAnalysisExport implements ScreenExport {
                 ScreenExports.periodWords(w.from(), w.to(), today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names);
+        ReportShops.freeze(scope, filter, names, shops.closedOf(SALE_READ, names));
         scope.put("profit", profit);
         return new Prepared(normal, scope, today);
     }
@@ -154,7 +154,6 @@ class SalesAnalysisExport implements ScreenExport {
     @Override
     public void query(Prepared run, ReportOutput out) {
         List<UUID> filter = ReportShops.branches(run);
-        Map<UUID, String> shopNames = ReportShops.shops(run);
         boolean profit = Boolean.TRUE.equals(run.scope().get("profit"));
         LocalDate from = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.FROM)));
         LocalDate to = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.TO)));
@@ -170,7 +169,7 @@ class SalesAnalysisExport implements ScreenExport {
                 repo,
                 Dimension.CATEGORY,
                 Order.SALES,
-                shopNames,
+                run,
                 from,
                 to,
                 categories,
@@ -186,7 +185,7 @@ class SalesAnalysisExport implements ScreenExport {
                 repo,
                 Dimension.ITEM,
                 Order.SALES,
-                shopNames,
+                run,
                 from,
                 to,
                 items,

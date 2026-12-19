@@ -8,7 +8,11 @@ import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
 import java.time.LocalDate;
+import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -117,7 +121,7 @@ final class SalesTables {
             SalesAnalysisRepository repo,
             Dimension dimension,
             Order order,
-            Map<UUID, String> shops,
+            Prepared run,
             LocalDate from,
             LocalDate to,
             List<Agg> whole,
@@ -126,10 +130,26 @@ final class SalesTables {
             String word,
             String valueLabel,
             ToLongFunction<Agg> value) {
+        Map<UUID, String> shops = ReportShops.shops(run);
         if (shops.size() < 2) {
             return;
         }
-        List<ShopColumns.Shop> columns = ReportShops.columns(shops);
+        // Each shop read on its own first, so a closed shop with figures keeps its column and one without has none.
+        Map<UUID, List<Agg>> each = new LinkedHashMap<>();
+        for (UUID shop : shops.keySet()) {
+            out.checkpoint();
+            each.put(shop, repo.grouped(dimension, List.of(shop), from, to, order, null, ROWS));
+        }
+        Set<UUID> withFigures = new HashSet<>();
+        each.forEach((shop, rows) -> {
+            if (!rows.isEmpty()) {
+                withFigures.add(shop);
+            }
+        });
+        List<ShopColumns.Shop> columns = ReportShops.columns(run, withFigures);
+        if (columns.size() < 2) {
+            return;
+        }
         ShopColumns table = new ShopColumns(
                 columns, List.of(new Column("name", word, Kind.TEXT)), valueLabel, Kind.MONEY, ShopColumns.HELD_ROWS);
         // The whole's order first, so every row keeps its place whatever shop sold it.
@@ -140,16 +160,15 @@ final class SalesTables {
                     columns.getFirst().id(),
                     null);
         }
-        for (UUID shop : shops.keySet()) {
-            out.checkpoint();
-            for (Agg a : repo.grouped(dimension, List.of(shop), from, to, order, null, ROWS)) {
+        each.forEach((shop, rows) -> {
+            for (Agg a : rows) {
                 table.add(
                         String.valueOf(a.id()),
                         List.of(a.label() == null ? "" : a.label()),
                         shop,
                         value.applyAsLong(a));
             }
-        }
+        });
         table.write(out, key, title, "Total");
     }
 }

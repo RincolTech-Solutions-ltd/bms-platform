@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.kernel.BusinessClock;
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -51,6 +54,30 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
 
     static final String HQ = "Head Office";
     static final String TWO = "Test Branch Two";
+
+    /** The business's today: the test clock's day, never a year written into the test (review of #1302). */
+    static final LocalDate TODAY = LocalDate.ofInstant(TestReports.START, BusinessClock.DEFAULT_ZONE);
+
+    /** The branches every permission of the next request covers ({@code *} for all) and any permission's own scope. */
+    String branches = "*";
+
+    String scopes = null;
+
+    @BeforeEach
+    void everyBranch() {
+        branches = "*";
+        scopes = null;
+    }
+
+    @Override
+    HttpHeaders headers(TestDatabase.Fixture t, UUID user, String permissions) {
+        HttpHeaders h = super.headers(t, user, permissions);
+        h.set("X-Dev-Branch-Ids", branches);
+        if (scopes != null) {
+            h.set("X-Dev-Scopes", scopes);
+        }
+        return h;
+    }
 
     /** A business with two shops, an item sold in each, and the cash book's records in each. */
     record Biz(TestDatabase.Fixture t, RetailTestSupport api, CashbookTestSupport cb) {}
@@ -199,6 +226,24 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                 .isEqualTo(403);
         assertThat(downloadUrl(b.t(), owner, till, withProfit).getStatusCode().is4xxClientError())
                 .isTrue();
+
+        // The days on screen: a month with no banking has none of these records.
+        assertThat(data(b, clerk, till, key, params("from", "2020-01-01", "to", "2020-01-31")))
+                .doesNotContain("Test ref HQ", "Test ref BR2");
+
+        // Mixed access: profit read at the head office only, so the expected amounts are blank for the other shop.
+        scopes = PROFIT + "=" + b.t().headOffice();
+        UUID mixed = UUID.randomUUID();
+        assertThat(export(b, mixed, full, key, Map.of()))
+                .contains(
+                        "Expected to bank (UGX)", "Some figures are blank for the shops whose profit you may not see.");
+        scopes = null;
+
+        // A file made over every shop is refused once the person's shops are narrowed to one.
+        JsonNode every = made(b.t(), clerk, till, key, Map.of());
+        branches = b.t().headOffice().toString();
+        assertThat(downloadUrl(b.t(), clerk, till, every).getStatusCode().is4xxClientError())
+                .isTrue();
     }
 
     // ---- withdrawals, advances, savings
@@ -210,16 +255,16 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
         post(b, "/withdrawals", b.t().headOffice(), Map.of("amount_minor", 4_000, "purpose", "Test float HQ"));
         post(b, "/withdrawals", b.t().secondBranch(), Map.of("amount_minor", 3_000, "purpose", "Test float BR2"));
         UUID staff = b.cb().party("Test Staff 01", "staff");
-        post(
-                b,
-                "/advances",
-                b.t().headOffice(),
-                Map.of("party_id", staff, "principal_minor", 2_000, "purpose", "Test lunch HQ"));
-        post(
-                b,
-                "/advances",
-                b.t().secondBranch(),
-                Map.of("party_id", staff, "principal_minor", 1_000, "purpose", "Test lunch BR2"));
+        JsonNode hqAdvance = advance(b, b.t().headOffice(), staff, 2_000, "Test lunch HQ");
+        JsonNode repaid = advance(b, b.t().headOffice(), staff, 500, "Test lunch repaid");
+        advance(b, b.t().secondBranch(), staff, 1_000, "Test lunch BR2");
+        Map<String, Object> repayment = new LinkedHashMap<>();
+        repayment.put("branch_id", b.t().headOffice());
+        repayment.put("amount_minor", 500);
+        repayment.put("method", "cash");
+        ResponseEntity<JsonNode> paid = b.cb().post(
+                        "/advances/" + repaid.get("id").asString() + "/repayments", repayment, CashbookTestSupport.ALL);
+        assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
         UUID clerk = UUID.randomUUID();
         String till = perms(CASH_READ, TILL);
 
@@ -236,6 +281,23 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
 
         assertThat(export(b, clerk, till, "retail.export.advances", params("level", "person")))
                 .contains("Test lunch HQ", "Test lunch BR2", "Test Staff 01", TWO + " (UGX)", "Still owed (UGX)");
+        // Still owing leaves out the advance repaid in full, and the file says the days do not apply.
+        JsonNode owing = made(b.t(), clerk, till, "retail.export.advances", params("open_only", "true"));
+        assertThat(owing.get("file_name").asString()).contains("Still owing, any day");
+        assertThat(text(b.t(), clerk, till, owing, false))
+                .contains("Test lunch HQ", "Test lunch BR2")
+                .doesNotContain("Test lunch repaid");
+        // The person opened above is who recorded the advance, as on the screen: their advances, and no one else's.
+        String recorder = hqAdvance.get("by").asString();
+        assertThat(data(b, clerk, till, "retail.export.advances", params("level", "day", "person_id", recorder)))
+                .contains("Test lunch HQ", "Test lunch BR2");
+        assertThat(data(
+                        b,
+                        clerk,
+                        till,
+                        "retail.export.advances",
+                        params("person_id", UUID.randomUUID().toString())))
+                .doesNotContain("Test lunch HQ", "Test lunch BR2");
         assertThat(data(
                         b,
                         clerk,
@@ -252,22 +314,76 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                         .getStatusCode()
                         .value())
                 .isEqualTo(403);
+        assertThat(ask(b.t(), clerk, perms(CASH_READ), "retail.export.withdrawals", Map.of())
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(403);
+    }
+
+    JsonNode advance(Biz b, UUID shop, UUID party, long amount, String purpose) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", shop);
+        body.put("party_id", party);
+        body.put("principal_minor", amount);
+        body.put("purpose", purpose);
+        ResponseEntity<JsonNode> r = b.cb().post("/advances", body, CashbookTestSupport.ALL);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return r.getBody();
+    }
+
+    /** Today's suggested savings at a shop, saved by a holder of every cash book permission. */
+    void save(Biz b, UUID shop) {
+        JsonNode s = b.cb().get("/savings/suggestion?branch_id=" + shop + "&date=" + TODAY, CashbookTestSupport.ALL)
+                .getBody();
+        Map<String, Object> saving = new LinkedHashMap<>();
+        saving.put("branch_id", shop);
+        saving.put("business_date", TODAY.toString());
+        saving.put("suggestion_token", s.get("suggestion_token").asString());
+        ResponseEntity<JsonNode> saved = b.cb().post("/savings", saving, CashbookTestSupport.ALL);
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
     }
 
     @Test
     void savingsCarryTheSavedAmountOnlyForThoseWhoMaySeeIt() throws Exception {
         Biz b = biz();
+        save(b, b.t().headOffice());
+        save(b, b.t().secondBranch());
         String key = "retail.export.savings";
         UUID owner = UUID.randomUUID();
         String full = perms(CASH_READ, TILL, PROFIT);
         JsonNode withAmounts = made(b.t(), owner, full, key, params("level", "month"));
-        assertThat(text(b.t(), owner, full, withAmounts)).contains("Saved (UGX)", "Sold that day (UGX)");
+        assertThat(text(b.t(), owner, full, withAmounts))
+                .contains("Saved (UGX)", "Sold that day (UGX)", "Savings by shop", HQ + " (UGX)", TWO + " (UGX)");
 
+        // One shop on screen: the other shop's savings are not in the file, and there are no shop columns.
+        assertThat(data(
+                        b,
+                        owner,
+                        full,
+                        key,
+                        params(
+                                "level",
+                                "month",
+                                "branch_id",
+                                List.of(b.t().secondBranch().toString()))))
+                .contains("Saved (UGX)", TWO)
+                .doesNotContain(HQ, "Savings by shop");
+
+        // No amount may be seen: no Saved column at all, not a column of zeros, and no shop columns of amounts.
         UUID clerk = UUID.randomUUID();
         String till = perms(CASH_READ, TILL);
-        assertThat(export(b, clerk, till, key, Map.of()))
-                .contains("Sold that day (UGX)")
-                .doesNotContain("Saved (UGX)");
+        assertThat(export(b, clerk, till, key, params("level", "month")))
+                .contains("Sold that day (UGX)", "Savings by month")
+                .doesNotContain("Saved (UGX)", "Savings by shop");
+
+        // Mixed: the head office's amounts only; the other shop has no column and the file says so.
+        scopes = PROFIT + "=" + b.t().headOffice();
+        UUID mixed = UUID.randomUUID();
+        assertThat(export(b, mixed, full, key, params("level", "month")))
+                .contains("Saved (UGX)", "The amounts cover only the shops whose saved amounts you may see")
+                .doesNotContain("Savings by shop");
+        scopes = null;
+
         assertThat(downloadUrl(b.t(), owner, till, withAmounts).getStatusCode().is4xxClientError())
                 .isTrue();
     }
@@ -284,7 +400,15 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
         JsonNode file = made(b.t(), owner, full, key, params("level", "year"));
         assertThat(text(b.t(), owner, full, file))
                 .contains(
-                        "Net profit (UGX)", "Gross profit (UGX)", HQ + " (UGX)", TWO + " (UGX)", "Total (UGX)", "2026");
+                        "Net profit (UGX)",
+                        "Gross profit (UGX)",
+                        HQ + " (UGX)",
+                        TWO + " (UGX)",
+                        "Total (UGX)",
+                        // The year of the business's day of the export, as the drill's row names it.
+                        String.valueOf(LocalDate.parse(
+                                        file.get("params").get("exported_on").asString())
+                                .getYear()));
 
         // One shop on screen: one value column, no other shop's column.
         assertThat(data(
@@ -298,9 +422,9 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                                 "branch_id",
                                 List.of(b.t().headOffice().toString()),
                                 "from",
-                                "2026-01-01",
+                                TODAY.withDayOfYear(1).toString(),
                                 "to",
-                                "2026-12-31")))
+                                TODAY.toString())))
                 .contains("Net profit (UGX)")
                 .doesNotContain(TWO);
 
@@ -326,7 +450,13 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
         String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
         JsonNode withProfit = made(b.t(), owner, full, key, params("group", "month"));
         assertThat(text(b.t(), owner, full, withProfit))
-                .contains("SX2-01", "Gross profit (UGX)", HQ + " (UGX)", TWO + " (UGX)", "Total (UGX)");
+                .contains(
+                        "SX2-01", "Gross profit (UGX)", HQ + " (UGX)", TWO + " (UGX)", "Total (UGX)", "Sales by month");
+        // The grouping on screen: by week, the rows are weeks.
+        assertThat(export(b, owner, full, key, params("group", "week"))).contains("Sales by week", "Week of");
+        // The days on screen: a month with no sale has no item row.
+        assertThat(data(b, owner, full, key, params("from", "2020-01-01", "to", "2020-01-31")))
+                .doesNotContain("SX2-01");
 
         UUID manager = UUID.randomUUID();
         String noProfit = perms(SALE_READ, ALL_SELLERS);
@@ -395,6 +525,10 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
                 .doesNotContain("Gross profit", "In stock today", "Stock at buying price");
         assertThat(downloadUrl(b.t(), owner, noProfit, file).getStatusCode().is4xxClientError())
                 .isTrue();
+        assertThat(ask(b.t(), manager, perms(CASH_READ), key, Map.of())
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(403);
     }
 
     // ---- credit control
@@ -403,9 +537,28 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
     @Test
     void creditControlKeepsToTheShopsTheCallerMayReadAndHasNoCost() throws Exception {
         Biz b = biz();
+        UUID product = b.api().product("SX2-02", 600, 1000);
+        for (UUID shop : List.of(b.t().headOffice(), b.t().secondBranch())) {
+            b.api().stockUp(shop, product, "5");
+            ResponseEntity<JsonNode> sold = b.api().sell(shop, "credit", product, "1");
+            assertThat(sold.getStatusCode().is2xxSuccessful())
+                    .as("%s", sold.getBody())
+                    .isTrue();
+        }
         String key = "retail.export.credit_control";
         UUID manager = UUID.randomUUID();
         String read = perms(SALE_READ);
+        // What each buyer owes, each shop in its own column with a Total.
+        assertThat(export(b, manager, read, key, Map.of()))
+                .contains("Test Buyer 01", "What buyers owe by shop", HQ + " (UGX)", TWO + " (UGX)", "Total (UGX)");
+        assertThat(data(
+                        b,
+                        manager,
+                        read,
+                        key,
+                        params("branch_id", List.of(b.t().secondBranch().toString()))))
+                .contains("Test Buyer 01")
+                .doesNotContain(HQ, "What buyers owe by shop");
         assertThat(export(b, manager, read, key, params("sort", "age")))
                 .contains("Owed (UGX)", "Over 90 days (UGX)", "Overdue sales", "Payments received")
                 .doesNotContain("Cost of goods", "Gross profit");

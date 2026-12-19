@@ -110,7 +110,7 @@ class MarginsExport implements ScreenExport {
                 ScreenExports.periodWords(w.from(), w.to(), today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names);
+        ReportShops.freeze(scope, filter, names, shops.closedOf(PROFIT_READ, names));
         return new Prepared(normal, scope, today);
     }
 
@@ -127,7 +127,6 @@ class MarginsExport implements ScreenExport {
     @Override
     public void query(Prepared run, ReportOutput out) {
         List<UUID> filter = ReportShops.branches(run);
-        Map<UUID, String> shopNames = ReportShops.shops(run);
         LocalDate from = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.FROM)));
         LocalDate to = LocalDate.parse(String.valueOf(run.params().get(ScreenExports.TO)));
         int target = ((Number) run.params().get(TARGET)).intValue();
@@ -140,7 +139,7 @@ class MarginsExport implements ScreenExport {
                 repo,
                 Dimension.ITEM,
                 Order.PROFIT,
-                shopNames,
+                run,
                 from,
                 to,
                 items,
@@ -156,7 +155,7 @@ class MarginsExport implements ScreenExport {
                 repo,
                 Dimension.CATEGORY,
                 Order.PROFIT,
-                shopNames,
+                run,
                 from,
                 to,
                 categories,

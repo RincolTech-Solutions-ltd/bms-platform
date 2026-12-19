@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 /**
  * Export on Advances (issue #1243 slice 2, ADR-196): the advances of {@code GET /retail/advances} under the shop, days and
  * person on screen, with what each has repaid and still owes; {@code open_only} keeps the advances with a balance, as the
- * screen's switch does. The person level is the one who took the advance. No figure of it carries profit.
+ * screen's switch does. The person level is who recorded the advance, as on the screen. No figure of it carries profit.
  */
 @Component
 class AdvancesExport extends CashRecordsExport<AdvanceRow> {
@@ -67,6 +67,11 @@ class AdvancesExport extends CashRecordsExport<AdvanceRow> {
     }
 
     @Override
+    boolean anyDay(Map<String, Object> normal) {
+        return "true".equals(normal.get(OPEN_ONLY));
+    }
+
+    @Override
     List<AdvanceRow> page(
             Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
         // Still owing is every advance with a balance whatever its day, as on the screen: the days do not cut it.
@@ -87,7 +92,8 @@ class AdvancesExport extends CashRecordsExport<AdvanceRow> {
 
     @Override
     Rec rec(AdvanceRow a) {
-        return new Rec(a.id(), a.branchId(), a.businessDate(), a.partyId(), a.partyName(), a.principalMinor());
+        // The person level is who recorded the advance, as the screen's Group by has it (review of #1302).
+        return new Rec(a.id(), a.branchId(), a.businessDate(), a.by(), a.byName(), a.principalMinor());
     }
 
     @Override

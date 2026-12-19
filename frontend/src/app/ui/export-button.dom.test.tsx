@@ -77,7 +77,8 @@ describe('the Export button', () => {
 
     const first = render(<ExportButton {...props} />);
     await waitFor(() => expect(screen.getByText(`Your file is ready: ${NAME}`)).toBeTruthy());
-    expect(replaceState).toHaveBeenCalledWith(window.history.state, '', '/retail/expenses?level=month');
+    // Taken out before the sheet opens (it opens once the run is known to be this button's), keeping the rest of the address.
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/retail/expenses?level=month');
     expect(loc.search).toBe('?level=month');
     // A file opened from a notice waits for a tap rather than downloading by itself.
     expect(assign).not.toHaveBeenCalled();

@@ -114,7 +114,7 @@ class ProfitDrillExport implements ScreenExport {
                 from == null ? "Every year" : ScreenExports.periodWords(from, to, today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names);
+        ReportShops.freeze(scope, filter, names, shops.closedOf(PROFIT_READ, names));
         return new Prepared(normal, scope, today);
     }
 
@@ -150,8 +150,24 @@ class ProfitDrillExport implements ScreenExport {
 
             // ADR-196 decision 4: more than one shop, each its own column, the Total last.
             Map<UUID, String> shopNames = ReportShops.shops(run);
+            // Each shop read on its own first, so a closed shop with figures keeps its column and one without has none.
+            Map<UUID, List<Period>> each = new LinkedHashMap<>();
             if (shopNames.size() > 1) {
-                List<ShopColumns.Shop> columns = ReportShops.columns(shopNames);
+                for (UUID shop : shopNames.keySet()) {
+                    out.checkpoint();
+                    each.put(
+                            shop,
+                            drill.drillOf(List.of(shop), group, from, start, to).periods());
+                }
+            }
+            java.util.Set<UUID> withFigures = new java.util.HashSet<>();
+            each.forEach((shop, periods) -> {
+                if (!periods.isEmpty()) {
+                    withFigures.add(shop);
+                }
+            });
+            List<ShopColumns.Shop> columns = ReportShops.columns(run, withFigures);
+            if (columns.size() > 1) {
                 ShopColumns gross = new ShopColumns(
                         columns,
                         List.of(new Column("period", word, Kind.TEXT)),
@@ -171,16 +187,14 @@ class ProfitDrillExport implements ScreenExport {
                     gross.add(key, lead, columns.getFirst().id(), null);
                     net.add(key, lead, columns.getFirst().id(), null);
                 }
-                for (UUID shop : shopNames.keySet()) {
-                    out.checkpoint();
-                    for (Period period :
-                            drill.drillOf(List.of(shop), group, from, start, to).periods()) {
+                each.forEach((shop, periods) -> {
+                    for (Period period : periods) {
                         String key = period.start().toString();
                         List<Object> lead = List.of(title(level, period.start()));
                         gross.add(key, lead, shop, period.figures().grossMinor());
                         net.add(key, lead, shop, period.figures().netMinor());
                     }
-                }
+                });
                 gross.write(out, "gross_by_shop", "Gross profit by shop", "Total");
                 net.write(out, "net_by_shop", "Net profit by shop", "Total");
             }

@@ -19,7 +19,8 @@ import org.springframework.stereotype.Component;
  * Export on Savings (issue #1243 slice 2, ADR-196): the savings records of {@code GET /retail/savings} under the shop, days
  * and person on screen. A saved amount is a share of the profit (ADR-080, ADR-115): it is in the file only for the shops where
  * the caller may see it on the screen ({@link SavingsService#amountShown}), and the amount level tables then count only those
- * shops' records; elsewhere the record is listed with its day and what was sold, the amount blank.
+ * shops' amounts, a hidden shop's group is blank and has no column; elsewhere the record is listed with its day and what
+ * was sold, the amount blank. With no shop's amount to be seen, the file has no Saved column at all.
  */
 @Component
 class SavingsExport extends CashRecordsExport<SavingsRow> {
@@ -77,34 +78,14 @@ class SavingsExport extends CashRecordsExport<SavingsRow> {
     }
 
     @Override
-    List<SavingsRow> page(
-            Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
-        // A saved amount outside the shops whose amounts the caller may see is never read into a level table.
-        Set<UUID> shown = sensitive(run);
-        return repo.savingsPage(branches, from, to, false, after, afterId, PAGE).stream()
-                .map(r -> shown.contains(r.branchId()) ? r : hidden(r))
-                .toList();
+    boolean amountSensitive() {
+        return true;
     }
 
-    /** The record with its amount taken out, for a shop whose saved amounts the caller may not see. */
-    private static SavingsRow hidden(SavingsRow r) {
-        return new SavingsRow(
-                r.id(),
-                r.branchId(),
-                r.businessDate(),
-                0L,
-                r.currency(),
-                null,
-                false,
-                r.totalSoldMinor(),
-                r.createdAt(),
-                r.by(),
-                r.byName(),
-                r.journalEntryId(),
-                r.historical(),
-                r.voided(),
-                null,
-                null);
+    @Override
+    List<SavingsRow> page(
+            Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
+        return repo.savingsPage(branches, from, to, false, after, afterId, PAGE);
     }
 
     @Override

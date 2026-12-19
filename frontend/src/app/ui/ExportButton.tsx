@@ -119,7 +119,8 @@ export function ExportButton({ exportKey, params, what }: {
 }) {
   const [noticeId] = useState(exportInAddress);
   const fromNotice = useRef(noticeId);
-  const [open, setOpen] = useState(noticeId !== null);
+  // A notice's sheet opens once its run is known to be this button's (two Exports on a page never both flash open).
+  const [open, setOpen] = useState(false);
   const [run, setRun] = useState<ExportRun | null>(null);
   const [started, setStarted] = useState(0);
   const [now, setNow] = useState(0);
@@ -136,12 +137,13 @@ export function ExportButton({ exportKey, params, what }: {
     setNow(Date.now());
     // A page with two Exports (Business evaluation: the profit and the items by shop) opens only the one the notice named.
     exportsClient.get(id).then((r) => {
-      if (r.export_key !== exportKey) {
-        setOpen(false);
-        return;
-      }
+      if (r.export_key !== exportKey) return;
       setRun(r);
-    }, () => setProblem('That file is no longer here. Export it again.'));
+      setOpen(true);
+    }, () => {
+      setProblem('That file is no longer here. Export it again.');
+      setOpen(true);
+    });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Poll while the file is being made; keep polling after the wait, more slowly, while the sheet is open.

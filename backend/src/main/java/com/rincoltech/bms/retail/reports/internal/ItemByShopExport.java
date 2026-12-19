@@ -109,7 +109,7 @@ class ItemByShopExport implements ScreenExport {
                 ScreenExports.periodWords(w.from(), w.to(), today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names);
+        ReportShops.freeze(scope, filter, names, shops.closedOf(SALE_READ, names));
         scope.put("profit", profit);
         scope.put("stock", stock);
         return new Prepared(normal, scope, today);
@@ -184,7 +184,11 @@ class ItemByShopExport implements ScreenExport {
         for (int i = 0; i < shopList.size(); i++) {
             columns.add(new Column("shop_" + (i + 1), shopList.get(i).name(), kind));
         }
-        columns.add(new Column("total", "Total", kind));
+        // One shop: its column is the whole, so no Total column (ADR-196 decision 4).
+        boolean many = shopList.size() > 1;
+        if (many) {
+            columns.add(new Column("total", "Total", kind));
+        }
         ReportOutput.Table table = out.table(key, title, columns);
         for (Item item : report.byProductBranch()) {
             out.checkpoint();
@@ -193,7 +197,9 @@ class ItemByShopExport implements ScreenExport {
                     item.code() == null ? "" : item.code(),
                     item.unit() == null ? "" : item.unit()));
             item.shops().forEach(c -> cells.add(value.apply(c)));
-            cells.add(value.apply(item.total()));
+            if (many) {
+                cells.add(value.apply(item.total()));
+            }
             table.row(cells.toArray());
         }
         List<Object> total = new ArrayList<>();
@@ -201,7 +207,9 @@ class ItemByShopExport implements ScreenExport {
         total.add(null);
         total.add(null);
         report.shopTotals().forEach(c -> total.add(value.apply(c)));
-        total.add(report.total() == null ? null : value.apply(report.total()));
+        if (many) {
+            total.add(report.total() == null ? null : value.apply(report.total()));
+        }
         table.total(total.toArray());
     }
 

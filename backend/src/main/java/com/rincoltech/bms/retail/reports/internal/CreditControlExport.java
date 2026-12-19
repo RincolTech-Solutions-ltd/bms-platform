@@ -109,7 +109,7 @@ class CreditControlExport implements ScreenExport {
                 ScreenExports.periodWords(w.from(), w.to(), today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
-        ReportShops.freeze(scope, filter, names);
+        ReportShops.freeze(scope, filter, names, shops.closedOf(SALE_READ, names));
         return new Prepared(normal, scope, today);
     }
 
@@ -143,8 +143,24 @@ class CreditControlExport implements ScreenExport {
         buyers.total(ageingCells("Total", report.buyerCount(), null, report.totals()));
 
         // ADR-196 decision 4: more than one shop, what each buyer owes there in its own column, the Total last.
+        // Each shop read on its own first, so a closed shop with figures keeps its column and one without has none.
+        Map<UUID, List<Buyer>> each = new java.util.LinkedHashMap<>();
         if (shopNames.size() > 1) {
-            List<ShopColumns.Shop> columns = ReportShops.columns(shopNames);
+            for (UUID shop : shopNames.keySet()) {
+                out.checkpoint();
+                each.put(
+                        shop,
+                        service.reportOf(List.of(shop), w, today, ROWS, sort).buyers());
+            }
+        }
+        java.util.Set<UUID> withFigures = new java.util.HashSet<>();
+        each.forEach((shop, list) -> {
+            if (!list.isEmpty()) {
+                withFigures.add(shop);
+            }
+        });
+        List<ShopColumns.Shop> columns = ReportShops.columns(run, withFigures);
+        if (columns.size() > 1) {
             ShopColumns byShop = new ShopColumns(
                     columns,
                     List.of(new Column("buyer", "Buyer", Kind.TEXT)),
@@ -158,17 +174,15 @@ class CreditControlExport implements ScreenExport {
                         columns.getFirst().id(),
                         null);
             }
-            for (UUID shop : shopNames.keySet()) {
-                out.checkpoint();
-                for (Buyer b :
-                        service.reportOf(List.of(shop), w, today, ROWS, sort).buyers()) {
+            each.forEach((shop, list) -> {
+                for (Buyer b : list) {
                     byShop.add(
                             String.valueOf(b.customerId()) + b.name(),
                             List.of(b.name() == null ? "" : b.name()),
                             shop,
                             b.ageing().owedMinor());
                 }
-            }
+            });
             byShop.write(out, "owed_by_shop", "What buyers owe by shop", "Total");
         }
 

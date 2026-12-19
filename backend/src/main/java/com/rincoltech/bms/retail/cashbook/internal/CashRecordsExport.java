@@ -60,6 +60,11 @@ abstract class CashRecordsExport<R> implements ScreenExport {
         return List.of();
     }
 
+    /** True when the list's own filter makes the days not apply (Advances' Still owing): the file says so in its name. */
+    boolean anyDay(Map<String, Object> normal) {
+        return false;
+    }
+
     /** Copies the records' own parameters, validated, into the normalised ones. */
     void normaliseOwn(Map<String, Object> params, Map<String, Object> normal) {}
 
@@ -69,6 +74,15 @@ abstract class CashRecordsExport<R> implements ScreenExport {
      */
     Set<UUID> sensitiveIn(Map<UUID, String> shops) {
         return Set.of();
+    }
+
+    /**
+     * True when the amount itself is sensitive (a saved amount, ADR-115): the level tables then sum only the shops in
+     * {@link #sensitiveIn}, leave a group of hidden shops' records blank, give a hidden shop no column, and have no amount
+     * column at all when no shop's amount may be seen.
+     */
+    boolean amountSensitive() {
+        return false;
     }
 
     /** True while the caller may still see the sensitive figures of {@code shop}. */
@@ -142,7 +156,7 @@ abstract class CashRecordsExport<R> implements ScreenExport {
         ScreenExports.stamp(
                 normal,
                 ScreenExports.shopWords(List.copyOf(names.names().values()), asked.isEmpty()),
-                ScreenExports.periodWords(range[0], range[1], today),
+                anyDay(normal) ? "Still owing, any day" : ScreenExports.periodWords(range[0], range[1], today),
                 today);
         Map<String, Object> scope = new LinkedHashMap<>();
         scope.put(
@@ -205,46 +219,66 @@ abstract class CashRecordsExport<R> implements ScreenExport {
 
     private void writeLevel(Prepared run, ReportOutput out, String level, Map<UUID, String> shops) {
         String word = level.equals("person") ? "Person" : ScreenExports.levelWord(level);
+        Set<UUID> shown = amountSensitive() ? sensitive(run) : null;
+        boolean withAmount = shown == null || !shown.isEmpty();
         Map<String, String> titles = new LinkedHashMap<>();
+        // Per group: the amount of the records whose amount may be seen, the records, and how many of them may be seen.
         Map<String, long[]> sums = new LinkedHashMap<>();
         Map<UUID, String> seen = new LinkedHashMap<>();
         Map<String, Map<UUID, Long>> perShop = new LinkedHashMap<>();
         boolean pivot = !level.equals("branch");
         each(run, out, r -> {
             Rec x = rec(r);
+            boolean visible = shown == null || shown.contains(x.branchId());
             String key = key(level, x);
             titles.putIfAbsent(key, title(level, x, shops));
-            long[] s = sums.computeIfAbsent(key, k -> new long[2]);
-            s[0] += x.amount();
+            long[] s = sums.computeIfAbsent(key, k -> new long[3]);
             s[1]++;
-            seen.putIfAbsent(x.branchId(), shops.getOrDefault(x.branchId(), "Closed shop"));
-            if (pivot) {
-                perShop.computeIfAbsent(key, k -> new LinkedHashMap<>()).merge(x.branchId(), x.amount(), Long::sum);
+            if (visible) {
+                s[0] += x.amount();
+                s[2]++;
+                seen.putIfAbsent(x.branchId(), shops.getOrDefault(x.branchId(), "Closed shop"));
+                if (pivot) {
+                    perShop.computeIfAbsent(key, k -> new LinkedHashMap<>()).merge(x.branchId(), x.amount(), Long::sum);
+                }
             }
         });
-        ReportOutput.Table table = out.table(
-                "groups",
-                recordsTitle() + " by " + word.toLowerCase(Locale.ENGLISH),
-                List.of(
-                        new Column("group", word, Kind.TEXT),
-                        new Column("count", "Records", Kind.COUNT),
-                        new Column("amount_minor", amountWord(), Kind.MONEY)));
+        List<Column> columns = new ArrayList<>(
+                List.of(new Column("group", word, Kind.TEXT), new Column("count", "Records", Kind.COUNT)));
+        if (withAmount) {
+            columns.add(new Column("amount_minor", amountWord(), Kind.MONEY));
+        }
+        ReportOutput.Table table =
+                out.table("groups", recordsTitle() + " by " + word.toLowerCase(Locale.ENGLISH), columns);
         long total = 0;
         long count = 0;
+        long counted = 0;
         for (Map.Entry<String, long[]> e : sums.entrySet()) {
             out.checkpoint();
-            table.row(titles.get(e.getKey()), e.getValue()[1], e.getValue()[0]);
-            total += e.getValue()[0];
-            count += e.getValue()[1];
+            long[] s = e.getValue();
+            if (withAmount) {
+                // A group whose every record is of a shop whose amounts the caller may not see is blank, never 0.
+                table.row(titles.get(e.getKey()), s[1], s[2] > 0 ? (Object) s[0] : null);
+            } else {
+                table.row(titles.get(e.getKey()), s[1]);
+            }
+            total += s[0];
+            count += s[1];
+            counted += s[2];
         }
-        table.total("Total", count, total);
-        // ADR-196 decision 4: more than one shop, each its own column, the Total last.
+        if (withAmount) {
+            table.total("Total", count, counted > 0 ? (Object) total : null);
+        } else {
+            table.total("Total", count);
+        }
+        // ADR-196 decision 4: more than one shop, each its own column, the Total last; only shops whose amounts may be
+        // seen.
         if (pivot && seen.size() > 1) {
-            List<ShopColumns.Shop> columns = seen.entrySet().stream()
+            List<ShopColumns.Shop> shopColumns = seen.entrySet().stream()
                     .map(x -> new ShopColumns.Shop(x.getKey(), x.getValue()))
                     .toList();
             ShopColumns byShop = new ShopColumns(
-                    columns,
+                    shopColumns,
                     List.of(new Column("group", word, Kind.TEXT)),
                     amountWord(),
                     Kind.MONEY,
@@ -252,6 +286,10 @@ abstract class CashRecordsExport<R> implements ScreenExport {
             perShop.forEach((key, amounts) -> amounts.forEach(
                     (shop, amount) -> byShop.add(key, Collections.singletonList(titles.get(key)), shop, amount)));
             byShop.write(out, "by_shop", recordsTitle() + " by shop", "Total");
+        }
+        if (shown != null && withAmount && seen.size() < shops.size()) {
+            out.note("The amounts cover only the shops whose " + amountWord().toLowerCase(Locale.ENGLISH)
+                    + " amounts you may see; the other shops' are blank.");
         }
     }
 
