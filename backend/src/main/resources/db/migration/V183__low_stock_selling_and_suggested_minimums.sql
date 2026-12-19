@@ -23,6 +23,9 @@ ALTER TABLE retail_stock_minimums ADD COLUMN set_by_owner boolean NOT NULL DEFAU
 -- retail_stock_minimums and audit_log have FORCE ROW LEVEL SECURITY and no app.tenant_id is bound here: as V94, row_security off
 -- makes PostgreSQL raise instead of silently updating no rows, and an owner without BYPASSRLS drops FORCE for this transaction
 -- only. audit_log is only read.
+-- Dropping FORCE takes the strongest lock on audit_log, the busiest write table; as V100/V101, a bounded wait makes a busy
+-- deploy fail fast and retry instead of queueing every audited request behind it.
+SET LOCAL lock_timeout = '5s';
 SET LOCAL row_security = off;
 DO $$
 BEGIN
