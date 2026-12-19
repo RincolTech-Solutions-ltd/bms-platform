@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { action, fact, olderBy, openLoan } from './lending-servicing.mjs';
+import { action, atLakeside, fact, olderBy, openLoan } from './lending-servicing.mjs';
 
 export default {
   article: 'write-off-a-loan',
@@ -13,7 +13,11 @@ export default {
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
   // The farming loan is older here: nothing has come in for nine months.
-  routes: (context) => lendingRoutes(context, { setup: (book) => olderBy(book.loan('LN000203'), 200) }),
+  // The member's loan is at Lakeside, the branch chosen at the top.
+  routes: async (context) => {
+    await atLakeside(context);
+    return lendingRoutes(context, { setup: (book) => olderBy(book.loan('LN000203'), 200) });
+  },
   steps: [
     {
       caption: 'Open the loan',

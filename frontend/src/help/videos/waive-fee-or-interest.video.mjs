@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { fact, openLoan } from './lending-servicing.mjs';
+import { atLakeside, fact, openLoan } from './lending-servicing.mjs';
 
 export default {
   article: 'waive-fee-or-interest',
@@ -12,7 +12,11 @@ export default {
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
-  routes: (context) => lendingRoutes(context),
+  // The member's loan is at Lakeside, the branch chosen at the top.
+  routes: async (context) => {
+    await atLakeside(context);
+    return lendingRoutes(context);
+  },
   steps: [
     {
       caption: 'Open the loan',

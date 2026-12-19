@@ -4,7 +4,7 @@
 // handed back. Money is put on the loan as the server does it (penalties, fees, interest, principal, oldest instalment first). Every
 // person and figure here is invented.
 
-import { Refusal, addDays, allocate, balancesOf, itemLeft } from './lending-book.mjs';
+import { BRANCHES, Refusal, addDays, allocate, balancesOf, itemLeft } from './lending-book.mjs';
 
 /** The allocation parts as the server names them. */
 const PART = { penalties: 'penalty', fees: 'fee', interest: 'interest', principal: 'principal' };
@@ -225,8 +225,10 @@ export function answer(server) {
   });
 
   // Renewal fees no renewal used: Home's list, and the hand-back with its own receipt.
-  on('GET', /^\/api\/v1\/lending\/renewal-fees\/held$/, ({ book }) => {
+  on('GET', /^\/api\/v1\/lending\/renewal-fees\/held$/, ({ q, book }) => {
+    const branches = q.getAll('branch_id');
     const items = book.loans
+      .filter((l) => branches.length === 0 || branches.includes(l.branch_id))
       .filter((l) => (l.renewal?.fee_held_minor ?? 0) > 0 && !l.renewal.pending_approval_id)
       .map((l) => ({ loan_id: l.id, loan_no: l.loan_no, loan_status: l.status, member_no: l.member_no, branch_id: l.branch_id, currency: 'UGX', held_minor: l.renewal.fee_held_minor, taken_on: l.renewal.fee_taken_on }));
     return { items, balanced: true, difference_minor: 0, ledger_minor: items.reduce((s, i) => s + i.held_minor, 0), more: false };
@@ -300,3 +302,14 @@ export const action = (page, name) => page.getByRole('group', { name: 'Actions' 
 
 /** A fact of the loan's Balances card, by its label. */
 export const fact = (page, label) => page.getByRole('region', { name: 'Balances' }).locator('dt', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd[1]');
+
+/** Opens the app at the Lakeside branch, where the member's loan is, as the owner chose it there before (the branch at the top). */
+export async function atLakeside(context) {
+  await context.addInitScript(([key, id]) => {
+    try {
+      if (!localStorage.getItem(key)) localStorage.setItem(key, id);
+    } catch {
+      // A page that keeps nothing opens at its default branch.
+    }
+  }, ['bms.activeBranch.demo.00000000-0000-4000-8000-0000000000f1', BRANCHES.lakeside.id]);
+}

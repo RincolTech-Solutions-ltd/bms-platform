@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { heldRenewalFee } from './lending-servicing.mjs';
+import { atLakeside, heldRenewalFee } from './lending-servicing.mjs';
 
 export default {
   article: 'hand-back-a-renewal-fee',
@@ -13,7 +13,11 @@ export default {
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
   // Twelve days ago Byaruhanga Fred paid the 20,000 renewal fee; the branch manager did not approve that renewal.
-  routes: (context) => lendingRoutes(context, { setup: (book) => heldRenewalFee(book, 'LN000205', 20_000, 12) }),
+  // His loan is at Lakeside, the branch chosen at the top.
+  routes: async (context) => {
+    await atLakeside(context);
+    return lendingRoutes(context, { setup: (book) => heldRenewalFee(book, 'LN000205', 20_000, 12) });
+  },
   steps: [
     {
       caption: 'Renewal fees to hand back',
