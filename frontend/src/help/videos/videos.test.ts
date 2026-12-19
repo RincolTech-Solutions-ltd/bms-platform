@@ -49,6 +49,7 @@ const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit
   'find-a-loan',
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
   'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member'];
 =======
   'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee'];
@@ -57,6 +58,9 @@ const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'see-my-profit
   // Member savings (slice 3).
   'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
 >>>>>>> origin/wip/walkthrough-slice-3-savings
+=======
+  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
+>>>>>>> origin/wip/walkthrough-slice-3-investments
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {

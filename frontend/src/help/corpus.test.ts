@@ -72,6 +72,7 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   'find-a-loan',
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
   'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member'];
 =======
   'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee'];
@@ -80,6 +81,9 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   // Member savings (slice 3).
   'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products'];
 >>>>>>> origin/wip/walkthrough-slice-3-savings
+=======
+  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
+>>>>>>> origin/wip/walkthrough-slice-3-investments
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.
