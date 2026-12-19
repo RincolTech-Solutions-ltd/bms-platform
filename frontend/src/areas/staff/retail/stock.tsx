@@ -198,18 +198,33 @@ const totalsSubtotal = (rows: AllBranchesStock['items']) => stockSubtotal(rows.m
 
 const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `${branchLabel(b)}${b.closed ? ' (closed)' : ''}`;
 
-/** All branches on a wide screen: a column per branch and a total, the negative flag on each cell. */
-export function AllBranchesTable({ data, showCost: mayCost, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean } & Narrowing) {
+/**
+ * Issue #1275: Show value. What the quantities are worth at the selling price and at the average buying price, each shop's
+ * valued on its own and none or less than none counting nothing (ADR-197), so the Total adds up the shops' cells; nothing
+ * without a price. ADR-055: the worth of the stock at the selling price is the owner's figure, so it is drawn only for a reader
+ * of costs (`showCost`), never for a seller who receives prices to sell.
+ */
+function ValueLine({ qtys, sell, cost }: { qtys: (string | undefined)[]; sell?: number; cost?: number }) {
+  const millis = qtys.map((q) => milliOf(q ?? '0')).filter((m) => m > 0);
+  if (millis.length === 0 || sell === undefined) return null;
+  const worth = (each: number) => millis.reduce((sum, m) => sum + lineTotalMinor(each, m), 0);
+  return <div className="hint">worth {money(worth(sell))}{cost !== undefined ? `, cost ${money(worth(cost))}` : ''}</div>;
+}
+
+/** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
+export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
+  // Only a reader of costs sees what the stock is worth (ADR-055).
+  const showValue = askedValue && mayCost;
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (data.items.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
   const row = (r: AllBranchesStock['items'][number]) => (
     <tr key={r.product_id}>
       <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div></td>
-      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong></td>
+      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       {(r.balances ?? []).map((c) => (
-        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} /></td>
+        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
       ))}
       {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
       <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
@@ -235,7 +250,9 @@ export function AllBranchesTable({ data, showCost: mayCost, searching = false, f
 }
 
 /** All branches on a phone: one card per product with the total, and a button that opens its branches. */
-export function AllBranchesList({ data, showCost, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean } & Narrowing) {
+export function AllBranchesList({ data, showCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
+  // Only a reader of costs sees what the stock is worth (ADR-055).
+  const showValue = askedValue && showCost;
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
@@ -252,7 +269,7 @@ export function AllBranchesList({ data, showCost, searching = false, filterKey =
                 {!grouping && <><br /><CategoryLabel category={r.category} /></>}
                 <br /><ItemPageLink productId={r.product_id} name={r.description} />
               </span>
-              <span className="num"><strong>Total <Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong></span>
+              <span className="num"><strong>Total <Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
             </div>
             {r.sell_minor !== undefined && <p className="hint"><PriceLine cost={showCost ? r.cost_minor : undefined} sell={r.sell_minor} /></p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
@@ -263,7 +280,7 @@ export function AllBranchesList({ data, showCost, searching = false, filterKey =
                 {(r.balances ?? []).map((c) => (
                   <div key={c.branch_id} className="rt-row">
                     <span>{names[c.branch_id ?? '']}</span>
-                    <span className="num"><Qty qty={c.qty ?? '0'} unit={r.unit} negative={c.negative} pack={r.standard_pack} /></span>
+                    <span className="num"><Qty qty={c.qty ?? '0'} unit={r.unit} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
                   </div>
                 ))}
               </div>
@@ -381,6 +398,8 @@ export function StockPage() {
   const [level, setLevel] = useState<StockLevel | ''>('');
   // Closed branches that still hold stock are left out of the whole-business list unless asked for (#329).
   const [showClosed, setShowClosed] = useState(false);
+  // Issue #1275: All branches can say what each shop's stock is worth, as the old master sheet's stock value columns did.
+  const [showValue, setShowValue] = useState(false);
   // An inactive item (issue #342) leaves the list unless asked for; its history and the reports keep it. One item from the address shows even when inactive.
   const [inactiveChosen, setShowInactive] = useState(false);
   const showInactive = inactiveChosen || oneItem;
@@ -452,6 +471,12 @@ export function StockPage() {
         <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
         Show inactive items
       </label>
+      {all && !grouped && canProfit && (
+        <label style={{ fontWeight: 400 }}>
+          <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
+          Show value
+        </label>
+      )}
       {all && grouped && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
@@ -491,7 +516,7 @@ export function StockPage() {
       <div data-tour="stock-list">
       <SearchResults fetching={finding}>
         {!all && oneRows && <StockTable rows={oneRows} showCost={canProfit} correctable={mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined} elsewhere={elsewhere} {...narrowing} />}
-        {all && manyData && (phone ? <AllBranchesList data={manyData} showCost={canProfit} {...narrowing} /> : <AllBranchesTable data={manyData} showCost={canProfit} {...narrowing} />)}
+        {all && manyData && (phone ? <AllBranchesList data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} />)}
       </SearchResults>
       </div>
       )}

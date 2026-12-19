@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
@@ -180,10 +181,17 @@ class RunStore {
                 .optional();
     }
 
-    List<Run> listByRequester(UUID requestedBy, int limit) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM report_runs WHERE requested_by = ?"
-                        + " ORDER BY created_at DESC, id LIMIT ?")
-                .params(requestedBy, limit)
+    /**
+     * The requester's newest runs, leaving out the reports named in {@code except} (a screen's Export, ADR-196). The names go
+     * as one typed {@code text[]}, so the named parameter is never expanded into a list and an empty set stays valid SQL.
+     */
+    List<Run> listByRequester(UUID requestedBy, int limit, java.util.Collection<String> except) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM report_runs WHERE requested_by = :by"
+                        + " AND report_key <> ALL (:except)"
+                        + " ORDER BY created_at DESC, id LIMIT :limit")
+                .param("by", requestedBy)
+                .param("except", new SqlArrayValue("text", except.toArray()))
+                .param("limit", limit)
                 .query(this::map)
                 .list();
     }

@@ -310,3 +310,26 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
     expect(head(/^2026/).textContent).toContain('UGX 5,500');
   });
 });
+
+// JUSTIFICATION-A3: issue #1243's records lists hand their Export the level on screen; a list without one draws none.
+describe('a records list and its Export (issue #1243, ADR-196)', () => {
+  it('offers Export with the level and the shop open on screen, and none where the list has no export', async () => {
+    const params = vi.fn((level: string | undefined, sel: { branchId?: string }) => ({ level, branch_id: sel.branchId ? [sel.branchId] : undefined }));
+    const list = (exporting?: Parameters<typeof RecordsByShop<Expense>>[0]['exporting']) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
+          <RecordsByShop list="expenses" levels={CASH_ORDER} figures={FIGURES} totalWord="Spent" rows={rows} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} exporting={exporting} />
+        </StaffContext.Provider>
+      </QueryClientProvider>
+    );
+    render(list());
+    expect(head(/^Wednesday 7 October 2026/)).toBeTruthy();
+    expect(within(document.body).queryByRole('button', { name: 'Export' })).toBeNull();
+    cleanup();
+
+    render(list({ key: 'retail.export.expenses', what: 'the expenses on screen', params }));
+    expect(within(document.body).getByRole('button', { name: 'Export' })).toBeTruthy();
+    // The newest month opens on arrival: Export takes its days, in the shop opened above them.
+    await waitFor(() => expect(params).toHaveBeenLastCalledWith('day', expect.objectContaining({ branchId: a })));
+  });
+});

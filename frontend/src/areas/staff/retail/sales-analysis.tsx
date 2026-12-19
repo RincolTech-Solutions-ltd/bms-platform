@@ -11,6 +11,8 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { useStaff } from '../context';
 import { ALL_SELLERS } from './permissions';
+import { Segmented } from '../../../app/ui/Segmented';
+import { ItemByShopReport } from './item-by-shop';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
@@ -103,8 +105,17 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
   );
 }
 
-export function SalesAnalysisView({ data, view = 'profit' }: { data: SalesAnalysis; /** Issue #975: which figures lead; profit shows only when the server sent it. */ view?: ReportView }) {
+const ITEM_VIEWS = [{ value: 'list', label: 'List' }, { value: 'shops', label: 'Shops as columns' }] as const;
+
+export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
+  data: SalesAnalysis;
+  /** Issue #975: which figures lead; profit shows only when the server sent it. */
+  view?: ReportView;
+  /** Issue #1275: the period and shop of the report, for its Shops as columns view of By item; absent, only the list (a saved copy). */
+  itemsByShop?: { from: string; to: string; branchId?: string };
+}) {
   const phone = useIsPhone();
+  const [itemView, setItemView] = useState<'list' | 'shops'>('list');
   const profit = data.profit_visible === true && view === 'profit';
   const totals = data.totals ?? { sales_minor: 0, sale_count: 0 };
   const series = data.series ?? [];
@@ -147,7 +158,10 @@ export function SalesAnalysisView({ data, view = 'profit' }: { data: SalesAnalys
           <Bars label="Top items by sales" rows={(data.by_product ?? []).slice(0, 10).map((r) => ({ key: r.id ?? '', name: r.label ?? '', value: r.sales_minor ?? 0, text: money(r.sales_minor ?? 0) }))} />
         )}
       </Section>
-      <Section title="By item"><RowsTable title="Item" rows={data.by_product ?? []} profit={profit} /></Section>
+      <Section title="By item">
+        {itemsByShop && <Segmented label="Show the items as" options={[...ITEM_VIEWS]} value={itemView} onChange={setItemView} />}
+        {itemsByShop && itemView === 'shops' ? <ItemByShopReport {...itemsByShop} /> : <RowsTable title="Item" rows={data.by_product ?? []} profit={profit} />}
+      </Section>
       <Section title="Best sellers by quantity"><RowsTable title="Item" rows={data.top_by_quantity ?? []} profit={profit} /></Section>
       {/* by_branch lists every shop for the shop list (issue #975); the table keeps the Rows to show number, as before. */}
       <Section title="By branch"><RowsTable title="Branch" rows={(data.by_branch ?? []).slice(0, data.top ?? 10)} profit={profit} /></Section>
@@ -212,7 +226,7 @@ export function SalesAnalysisPage() {
           <Problem error={shownError(shown)} />
         </>
       )}
-      {shown.data && <SalesAnalysisView data={shown.data} view={view} />}
+      {shown.data && <SalesAnalysisView data={shown.data} view={view} itemsByShop={offline ? undefined : { from, to, branchId: all ? (shop ?? undefined) : (branchId ?? undefined) }} />}
     </div>
   );
   return (

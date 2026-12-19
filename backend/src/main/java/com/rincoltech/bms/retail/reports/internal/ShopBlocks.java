@@ -20,20 +20,23 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  *
  * <p>An open shop with nothing on a row reads 0, so its column is always there; a closed shop's cell is blank, so the column
  * of a shop closed before it held anything is left out as empty (ADR-192).
+ *
+ * <p>{@link com.rincoltech.bms.core.reporting.ShopColumns} (ADR-196) holds a whole table of one figure in memory; the data
+ * export has several figures on a row and every item and line of the business, so this holds one row at a time.
  */
-final class ShopColumns {
+final class ShopBlocks {
 
     record Shop(UUID id, String name, boolean open) {}
 
     private final List<Shop> shops;
 
-    ShopColumns(List<Shop> shops) {
+    ShopBlocks(List<Shop> shops) {
         this.shops = List.copyOf(shops);
     }
 
     /** The shops of the bound tenant; a name two shops share is told apart by the code. */
-    static ShopColumns read(JdbcClient jdbc) {
-        return new ShopColumns(jdbc.sql("""
+    static ShopBlocks read(JdbcClient jdbc) {
+        return new ShopBlocks(jdbc.sql("""
                         SELECT id, CASE WHEN count(*) OVER (PARTITION BY lower(name)) > 1
                                         THEN name || ' (' || code || ')' ELSE name END AS name,
                                status = 'active' AS open

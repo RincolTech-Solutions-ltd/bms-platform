@@ -51,7 +51,28 @@ class ReportsProperties {
     /** A running run with no heartbeat for this long has lost its process and is failed as interrupted (1 minute). */
     final Duration heartbeatStale;
 
+    /**
+     * A screen's Export with at least this many rows tells its requester when its file is ready, by a push notice
+     * ({@code BMS_REPORTS_EXPORT_NOTIFY_ROWS}, 5,000; ADR-196 decision 6): a smaller one is ready while the screen still waits.
+     */
+    final int exportNotifyRows;
+
+    /**
+     * A screen's Export still not ready this long after it was asked for also tells its requester by a push notice
+     * ({@code BMS_REPORTS_EXPORT_NOTIFY_AFTER}, 20 seconds): the screen stops waiting then and says the file is on its way.
+     */
+    final Duration exportNotifyAfter;
+
+    /** Whether an Export of {@code rows} rows, asked at {@code asked} and ready at {@code ready}, is told by a notice. */
+    boolean notifies(java.time.Instant asked, java.time.Instant ready, Number rows) {
+        boolean large = rows != null && rows.longValue() >= exportNotifyRows;
+        boolean slow = asked != null && ready != null && !ready.isBefore(asked.plus(exportNotifyAfter));
+        return large || slow;
+    }
+
     ReportsProperties(
+            @Value("${bms.reports.export-notify-rows:5000}") int exportNotifyRows,
+            @Value("${bms.reports.export-notify-after:PT20S}") Duration exportNotifyAfter,
             @Value("${bms.reports.max-concurrent-runs:2}") int maxConcurrentRuns,
             @Value("${bms.reports.xlsx-row-cap:200000}") int tableRowCap,
             @Value("${bms.reports.pdf-row-cap:3000}") int pdfRowCap,
@@ -62,6 +83,8 @@ class ReportsProperties {
             @Value("${bms.reports.cancel-poll:PT2S}") Duration cancelPoll,
             @Value("${bms.reports.heartbeat:PT10S}") Duration heartbeat,
             @Value("${bms.reports.heartbeat-stale:PT1M}") Duration heartbeatStale) {
+        this.exportNotifyRows = Math.max(1, exportNotifyRows);
+        this.exportNotifyAfter = exportNotifyAfter;
         this.maxConcurrentRuns = Math.max(1, maxConcurrentRuns);
         this.tableRowCap = Math.max(1, tableRowCap);
         this.pdfRowCap = Math.max(1, pdfRowCap);

@@ -8,8 +8,8 @@ import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.retail.reports.CashOnHand;
 import com.rincoltech.bms.retail.reports.internal.ProfitDrillRepository.Group;
 import com.rincoltech.bms.retail.reports.internal.ProfitDrillRepository.SalesCost;
-import com.rincoltech.bms.retail.reports.internal.ShopColumns.Block;
-import com.rincoltech.bms.retail.reports.internal.ShopColumns.Shop;
+import com.rincoltech.bms.retail.reports.internal.ShopBlocks.Block;
+import com.rincoltech.bms.retail.reports.internal.ShopBlocks.Shop;
 import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -118,7 +118,7 @@ class RetailShopSheets {
     }
 
     void write(DataExportSheets sheets) {
-        ShopColumns shops = ShopColumns.read(jdbc);
+        ShopBlocks shops = ShopBlocks.read(jdbc);
         LocalDate from = sheets.from() == null ? EARLIEST : sheets.from();
         overview(sheets, shops, from, sheets.to());
         sheets.checkpoint();
@@ -130,7 +130,7 @@ class RetailShopSheets {
         return rs.getObject(column, Long.class);
     }
 
-    private void overview(DataExportSheets sheets, ShopColumns shops, LocalDate from, LocalDate to) {
+    private void overview(DataExportSheets sheets, ShopBlocks shops, LocalDate from, LocalDate to) {
         Set<String> costs = new HashSet<>(Set.of("unit_cost"));
         Block stock = shops.block("in_stock", "In stock today", Kind.QUANTITY);
         Block sold = shops.block("sold", "Sold", Kind.QUANTITY);
@@ -146,7 +146,7 @@ class RetailShopSheets {
                 new Column("unit", "Unit", Kind.TEXT),
                 new Column("unit_cost", "Buying price", Kind.MONEY),
                 new Column("selling_price", "Selling price", Kind.MONEY)));
-        columns.addAll(ShopColumns.columns(stock, sold, bought, used, sales, cost, gross));
+        columns.addAll(ShopBlocks.columns(stock, sold, bought, used, sales, cost, gross));
         Rows rows = sheets.table("overview", OVERVIEW, columns, Set.of(), costs);
 
         // The rows of an item come together, so one item is held at a time.
@@ -248,7 +248,7 @@ class RetailShopSheets {
         }
     }
 
-    private void glance(DataExportSheets sheets, ShopColumns shops, LocalDate from, LocalDate to) {
+    private void glance(DataExportSheets sheets, ShopBlocks shops, LocalDate from, LocalDate to) {
         Rows rows = sheets.table(
                 "shops_at_a_glance",
                 SHOPS,

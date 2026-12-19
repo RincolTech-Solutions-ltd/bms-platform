@@ -47,7 +47,12 @@ final class AnalyticsSupport {
      * shown for a part of them.
      */
     static boolean profitVisible(Principal principal, List<UUID> filter) {
-        var scope = principal.scopeOf(PROFIT_READ);
+        return heldEverywhere(principal, PROFIT_READ, filter);
+    }
+
+    /** True when {@code permission} holds in every branch of the filter (every branch of the business when null). */
+    static boolean heldEverywhere(Principal principal, String permission, List<UUID> filter) {
+        var scope = principal.scopeOf(permission);
         if (scope.isEmpty()) {
             return false;
         }

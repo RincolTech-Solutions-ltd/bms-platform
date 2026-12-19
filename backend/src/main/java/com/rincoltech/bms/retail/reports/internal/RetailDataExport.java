@@ -6,7 +6,7 @@ import com.rincoltech.bms.core.reporting.DataExportSheets.DatedRows;
 import com.rincoltech.bms.core.reporting.DataExportSheets.Rows;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
-import com.rincoltech.bms.retail.reports.internal.ShopColumns.Block;
+import com.rincoltech.bms.retail.reports.internal.ShopBlocks.Block;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -281,7 +281,7 @@ class RetailDataExport implements DataExportSection {
 
     @Override
     public void write(DataExportSheets sheets) {
-        ShopColumns shops = ShopColumns.read(jdbc);
+        ShopBlocks shops = ShopBlocks.read(jdbc);
         products(sheets);
         suppliers(sheets);
         customers(sheets);
@@ -548,7 +548,7 @@ class RetailDataExport implements DataExportSection {
      * cost and the value the app's stock reports use (quantity times the shop's average cost). Each level is a scalar read of
      * one row, so a balance is read once whatever {@code retail_stock_minimums} holds (review of #1250).
      */
-    private void stock(DataExportSheets sheets, ShopColumns shops) {
+    private void stock(DataExportSheets sheets, ShopBlocks shops) {
         Set<String> costs = new HashSet<>();
         Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
         Block reserved = shops.block("reserved", "Kept for orders", Kind.QUANTITY);
@@ -911,7 +911,7 @@ class RetailDataExport implements DataExportSection {
      * One row per line of a restock, the shops it was stocked into as columns (ADR-202). The total is the line's own, so a line
      * of an imported restock that names no shop still says how much was bought.
      */
-    private void restocks(DataExportSheets sheets, ShopColumns shops) {
+    private void restocks(DataExportSheets sheets, ShopBlocks shops) {
         Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
         Block amount = shops.block("amount", "Amount", Kind.MONEY);
         List<Column> columns = new ArrayList<>(List.of(
@@ -1166,7 +1166,7 @@ class RetailDataExport implements DataExportSection {
     // ---- stock -------------------------------------------------------------------------------------
 
     /** Stock that left without a sale: a row per line of each own use or damage report, valued at cost. */
-    private void usage(DataExportSheets sheets, ShopColumns shops) {
+    private void usage(DataExportSheets sheets, ShopBlocks shops) {
         Set<String> costs = new HashSet<>(COSTS);
         Block quantity = shops.block("quantity", "Quantity", Kind.QUANTITY);
         Block value = shops.block("value_at_cost", "Value at cost", Kind.MONEY).keysTo(costs);
@@ -1231,7 +1231,7 @@ class RetailDataExport implements DataExportSection {
      * shop's stock (ADR-202): minus what left the sender, plus what the receiver got, nothing for one cancelled or voided, so
      * the total is 0, or minus what is on the way or went missing.
      */
-    private void transfers(DataExportSheets sheets, ShopColumns shops) {
+    private void transfers(DataExportSheets sheets, ShopBlocks shops) {
         Block change = shops.block("stock_change", "Stock change", Kind.QUANTITY);
         List<Column> columns = new ArrayList<>(List.of(
                 new Column("date", "Date", Kind.DATE),

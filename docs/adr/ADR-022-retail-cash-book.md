@@ -52,7 +52,8 @@ only retail has this need.
    prefixed `retail_`, copying the shape of `lending.members` and of `retail.sales`. It uses core
    modules only and never touches lending packages. Its declared `allowedDependencies` (Spring
    Modulith, `ModularityTest`) are exactly: `kernel`, `core.tenancy`, `core.approvals` (the expense approval, added by #343, ADR-091), `core.audit`, `core.ledger`,
-   `core.documents`, `core.operations` (the shared Idempotency, added by #177), `retail.sales` (the day's cash sales and payments), `retail.purchasing` (cash
+   `core.documents`, `core.operations` (the shared Idempotency, added by #177), `core.reporting` (the Cash summary and
+   Expenses exports, added by #1243, ADR-196), `retail.sales` (the day's cash sales and payments), `retail.purchasing` (cash
    restocks), `retail.reports` (the daily profit, read only for callers with `retail.profit.read`) and
    `retail.stock` (the posting helpers; the idempotency helper moved to `core.operations` in #177); it must not depend on `lending.*`, and
    `retail.imports` adds `retail.cashbook` to its own allowed list for the cash book import. No

@@ -3,13 +3,16 @@ package com.rincoltech.bms.core.reporting.internal;
 import com.rincoltech.bms.core.documents.DocumentAccess;
 import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportPack;
+import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.internal.RunStore.Run;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.Principal;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -26,19 +29,24 @@ import org.springframework.stereotype.Component;
 class ReportDocumentAccess implements DocumentAccess {
 
     private final RunStore store;
-    private final ReportRegistry registry;
+    private final ObjectProvider<ReportRegistry> registry;
     private final BusinessClock clock;
     private final TenantSettings settings;
-    private final Packs packs;
+    private final ObjectProvider<Packs> packs;
+    private final CurrentTenant tenant;
 
     ReportDocumentAccess(
             RunStore store,
-            ReportRegistry registry,
+            ObjectProvider<ReportRegistry> registry,
             BusinessClock clock,
             @org.springframework.context.annotation.Lazy TenantSettings settings,
-            Packs packs) {
+            ObjectProvider<Packs> packs,
+            @org.springframework.context.annotation.Lazy CurrentTenant tenant) {
         // Lazy: the settings service uses the documents module, which collects every DocumentAccess, this one included.
+        // The registry and packs too: a screen's Export (ADR-196) reaches the settings service through its module's
+        // services, so taking the registry here at start would close that loop.
         this.packs = packs;
+        this.tenant = tenant;
         this.store = store;
         this.registry = registry;
         this.clock = clock;
@@ -69,18 +77,20 @@ class ReportDocumentAccess implements DocumentAccess {
         if (run == null || !run.requestedBy().equals(principal.userId())) {
             return false;
         }
-        Optional<ReportDefinition> def = registry.find(run.reportKey());
+        ReportRegistry reports = registry.getObject();
+        Optional<ReportDefinition> def = reports.find(run.reportKey());
         // A pack's files need every part's permission still held (ADR-038 decision 4).
-        if (def.isEmpty() || !registry.permitted(principal, def.get())) {
+        if (def.isEmpty() || !reports.permitted(principal, def.get())) {
             return false;
         }
-        // The business's own copy of its data is fetched whatever the reports switch says (ADR-074).
-        if (!def.get().everyBusiness() && !settings.reportsEnabled()) {
+        // The business's own copy of its data is fetched whatever the reports switch says (ADR-074), and so is a
+        // screen's Export (ADR-196): whoever may still open the screen may still take its file.
+        if (!ReportRegistry.switchFree(def.get()) && !settings.reportsEnabled()) {
             return false;
         }
         ReportDefinition.Prepared prepared = new ReportDefinition.Prepared(run.params(), run.scope(), run.asOf());
         boolean allowed = def.get() instanceof ReportPack pack
-                ? packs.stillAllowed(pack, prepared)
+                ? packs.getObject().stillAllowed(pack, prepared)
                 : def.get().stillAllowed(prepared);
         if (!allowed) {
             return false;
@@ -94,5 +104,15 @@ class ReportDocumentAccess implements DocumentAccess {
                     "Report files are kept for 30 days. Run the report again.");
         }
         return true;
+    }
+
+    /** A screen's Export is saved under its people's name (ADR-196 decision 3); every other report keeps the server's. */
+    @Override
+    public Optional<String> downloadName(UUID subjectId, UUID documentId) {
+        return store.find(subjectId)
+                .flatMap(run -> registry.getObject()
+                        .find(run.reportKey())
+                        .filter(ScreenExport.class::isInstance)
+                        .map(def -> ExportsApi.fileName(tenant.profile().name(), (ScreenExport) def, run)));
     }
 }

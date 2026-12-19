@@ -656,6 +656,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export what a screen shows, as xlsx or pdf; an identical request by the same user while one is open returns that one (always 202: the file is made by the report runner, at once for a small export) */
+        post: operations["createExport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One export of the caller: its status, its file and the name the file is saved under */
+        get: operations["getExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback": {
         parameters: {
             query?: never;
@@ -8329,6 +8363,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reports/item-by-shop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Per item and shop: sold, sales, purchases, used or spoilt, profit net of damage and stock value (issue #1275)
+         * @description The by_product_branch matrix (ADR-197): one row per item, one cell per shop and a total. ADR-055: it adds up every seller's sales, so the caller also needs retail.sale.all_sellers in every branch it covers, else 403 permission_denied. Money other than sales, and the quantities bought in and used or spoilt, need retail.profit.read in every branch covered, and the stock needs retail.stock.read there; otherwise those fields are left out. Profit follows ADR-194: gross, after damage, and net on the totals. At most 366 days; top is 1 to 500 items, 50 by default
+         */
+        get: operations["getRetailItemByShop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/margins": {
         parameters: {
             query?: never;
@@ -11796,6 +11850,43 @@ export interface components {
             principal_minor?: number;
             register_ref?: string;
             status?: string;
+        };
+        Export: {
+            /**
+             * Format: uuid
+             * @description Set once ready and until the file expires
+             */
+            document_id?: string;
+            error?: string;
+            expired?: boolean;
+            /** Format: date-time */
+            expires_at?: string;
+            export_key?: string;
+            /** @description The name the file is saved under, for example Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx */
+            file_name?: string;
+            format?: string;
+            /** Format: uuid */
+            id?: string;
+            /** @description True when the file is told ready by a push notice as well (a large export) */
+            notifies?: boolean;
+            /** @description The normalised parameters, as printed on the file */
+            params?: {
+                [key: string]: Record<string, never>;
+            };
+            /** Format: int32 */
+            row_count?: number;
+            /** @description queued, running, ready, failed or cancelled */
+            status?: string;
+        };
+        ExportRequest: {
+            /** @description The screen's export, for example retail.export.sales */
+            export_key?: string;
+            /** @description xlsx or pdf */
+            format?: string;
+            /** @description The level and the filters on screen: level, branch_id, from, to and the screen's own; shop, period and exported_on are set by the server */
+            params?: {
+                [key: string]: Record<string, never>;
+            };
         };
         FeedbackItem: {
             /** @description The version of BMS that was running (version and git SHA) */
@@ -19018,6 +19109,117 @@ export interface components {
             /** Format: date */
             transfer_date?: string;
         };
+        RetailItemByShop: {
+            /** @description The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row */
+            branches?: components["schemas"]["RetailItemByShopBranch"][];
+            /** @description The items with the largest sales first, then the largest stock at cost; at most top */
+            by_product_branch?: components["schemas"]["RetailItemByShopRow"][];
+            currency?: string;
+            /** Format: date */
+            from?: string;
+            /**
+             * Format: int32
+             * @description Items with a figure in any shop, before the row limit
+             */
+            items_total?: number;
+            /** @description True when the cost-bearing figures are included */
+            profit_visible?: boolean;
+            /** @description Every item of each shop, in the order of branches; not cut by top */
+            shop_totals?: components["schemas"]["RetailItemByShopCell"][];
+            /** @description True when the stock quantities are included */
+            stock_visible?: boolean;
+            /** Format: date */
+            to?: string;
+            /** Format: int32 */
+            top?: number;
+            total?: components["schemas"]["RetailItemByShopCell"];
+        };
+        /** @description The columns: every open branch that stocks goods in the report's scope, and a closed one with figures; by code. The Total column is the total cell of each row */
+        RetailItemByShopBranch: {
+            /** @description A closed shop, listed only because it has figures in the period or stock */
+            closed?: boolean;
+            code?: string;
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        /** @description The figures of one item (or of every item) in one shop, or in every shop for a total cell */
+        RetailItemByShopCell: {
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: credit sales written off in the period, as in the profit drill (ADR-194)
+             */
+            bad_debts_minor?: number;
+            /**
+             * Format: uuid
+             * @description The shop; absent on a total cell
+             */
+            branch_id?: string;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: the expenses of the period, voided ones left out, as in the profit drill (ADR-194)
+             */
+            expenses_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; gross profit (ADR-194 decision 3): sales less the cost snapshots of the sale lines
+             */
+            gross_profit_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; a shop's total or the grand total only: net profit (ADR-194 decision 3), the profit after damage less bad debts and expenses; equals the profit drill's for the same days and shops
+             */
+            net_profit_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; profit after damage: the gross profit less the cost of what was used or spoilt, the own use and damage of ADR-194; may be below zero
+             */
+            profit_after_damage_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; the delivered units at their buying price
+             */
+            purchases_minor?: number;
+            /** @description Present only with retail.stock.read in every branch the report covers; on hand today, whatever the period; absent on a total over every item */
+            qty_in_stock?: string;
+            /** @description Present only with retail.profit.read in every branch the report covers; units delivered in the period by a restock that was not voided by its last day; absent on a total over every item */
+            qty_purchased?: string;
+            /** @description Units sold in the period, net of customer returns; absent on a total over every item */
+            qty_sold?: string;
+            /** @description Present only with retail.profit.read in every branch the report covers; units used or spoilt in the period (usage and damage entries not undone), as the damage share (ADR-127); absent on a total over every item */
+            qty_used_or_spoilt?: string;
+            /**
+             * Format: int64
+             * @description Sales in the period, net of customer returns
+             */
+            sales_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at its average buying price, none below zero
+             */
+            stock_at_cost_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers, and retail.stock.read there; stock on hand today at today's selling price, none below zero
+             */
+            stock_at_price_minor?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers; the used or spoilt units at the cost each entry recorded
+             */
+            used_or_spoilt_cost_minor?: number;
+        };
+        /** @description One item; an item with sizes and colours is one row, all its sizes added up, with its base code */
+        RetailItemByShopRow: {
+            code?: string;
+            /** Format: uuid */
+            id?: string;
+            label?: string;
+            /** @description One cell per shop, in the order of branches */
+            shops?: components["schemas"]["RetailItemByShopCell"][];
+            total?: components["schemas"]["RetailItemByShopCell"];
+            unit?: string;
+        };
         RetailItemDraft: {
             /**
              * Format: int32
@@ -19466,6 +19668,11 @@ export interface components {
             code?: string;
             /** Format: int64 */
             cost_minor?: number;
+            /**
+             * Format: int64
+             * @description Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded; an item row only
+             */
+            damage_and_use_minor?: number;
             /** Format: uuid */
             id?: string;
             label?: string;
@@ -19474,6 +19681,11 @@ export interface components {
              * @description Absent when the item sold for nothing
              */
             margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero; an item row only
+             */
+            profit_after_damage_minor?: number;
             /** Format: int64 */
             profit_minor?: number;
             qty?: string;
@@ -19486,9 +19698,19 @@ export interface components {
             cost_minor?: number;
             /**
              * Format: int64
+             * @description Issue #1275: the cost of what was used or spoilt in the range (usage and damage entries not undone), at the cost each entry recorded
+             */
+            damage_and_use_minor?: number;
+            /**
+             * Format: int64
              * @description Profit over sales in basis points, half up; absent when sales are not above zero
              */
             margin_bp?: number;
+            /**
+             * Format: int64
+             * @description Profit less damage and use: the gross profit less the own use and damage of ADR-194 decision 3 (ADR-197); not the net profit, which also takes off bad debts and expenses; may be below zero
+             */
+            profit_after_damage_minor?: number;
             /** Format: int64 */
             profit_minor?: number;
             /** Format: int64 */
@@ -27520,6 +27742,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadUrl"];
+                };
+            };
+        };
+    };
+    createExport: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
+                };
+            };
+        };
+    };
+    getExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Export"];
                 };
             };
         };
@@ -40554,6 +40824,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailHomeSummary"];
+                };
+            };
+        };
+    };
+    getRetailItemByShop: {
+        parameters: {
+            query?: {
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+                top?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailItemByShop"];
                 };
             };
         };

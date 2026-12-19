@@ -663,7 +663,16 @@ class DocumentService implements Documents {
                 .param(documentId)
                 .query(String.class)
                 .single();
-        String url = storage.signedGetUrl(key, URL_TTL, downloadName(d), d.contentType());
+        // Issue #1243 (ADR-196): a screen's Export is saved under the name its owning module gives it.
+        String name = access.stream()
+                .filter(a -> a.subjectType().equals(d.subjectType()))
+                .map(a -> a.downloadName(d.subjectId(), d.id()))
+                .flatMap(java.util.Optional::stream)
+                .map(DocumentService::quoteSafe)
+                .filter(n -> !n.isBlank())
+                .findFirst()
+                .orElseGet(() -> downloadName(d));
+        String url = storage.signedGetUrl(key, URL_TTL, name, d.contentType());
         audit.record(AuditLog.Entry.created(
                 "core.document.download_url_issued",
                 "core.document",
@@ -671,6 +680,18 @@ class DocumentService implements Documents {
                 d.branchId(),
                 Map.of("subject_type", d.subjectType(), "subject_id", d.subjectId())));
         return new DownloadUrl(url, clock.now().plus(URL_TTL));
+    }
+
+    /**
+     * A module's file name made safe for the download's Content-Disposition (ADR-196; review of #1280): quotes, back and
+     * forward slashes, control characters and anything outside printable ASCII are dropped, spaces are squeezed, and the
+     * name is cut to 200 characters. A name left blank falls back to the server's own.
+     */
+    static String quoteSafe(String name) {
+        String kept = name.replaceAll("[^\\x20-\\x7E]|[\"\\\\/]", "")
+                .replaceAll(" {2,}", " ")
+                .strip();
+        return kept.length() > 200 ? kept.substring(0, 200).strip() : kept;
     }
 
     /** A name the server makes up (doc type + id + an extension for the sniffed type), never the uploader's. */

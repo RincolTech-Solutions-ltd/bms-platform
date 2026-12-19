@@ -1111,6 +1111,7 @@ export const FIXED_RUN_TIME: Record<string, string> = {
   'areas/staff/reports/page.tsx select p.values': 'a report parameter that is an enum: the values come with the report, 7 or fewer',
   'areas/staff/reports/page.tsx select entry.formats': 'the file types of a report: PDF, CSV and the like',
   'areas/staff/two-step/page.tsx select graceChoices(choice.graceDays)': 'a fixed set of days to set up two-step sign in',
+  'areas/staff/retail/item-by-shop.tsx Choice figures': 'the fixed FIGURES list, less the money and stock figures the user may not see',
 };
 
 /** The expression of the first `options={...}` of `tag`, braces balanced; '' when there is none. */
@@ -1185,7 +1186,7 @@ export const stale = (found: string[], ...lists: Record<string, string>[]) => li
 /** The lines the allowlist holds, exactly: each conversion pull request lowers it, so a builder cannot add a line to pass. */
 export const PICKER_ALLOWLIST_CEILING = 46;
 /** The lines of FIXED_RUN_TIME: a new fixed list is a reviewed change to this number. */
-export const FIXED_RUN_TIME_SIZE = 6;
+export const FIXED_RUN_TIME_SIZE = 7;
 
 describe('design guard, one picker for data lists (issue #1008)', () => {
   const sources = components.map((f) => relative(SRC, f)).filter((f) => f !== 'app/ui/ItemCombobox.tsx');
