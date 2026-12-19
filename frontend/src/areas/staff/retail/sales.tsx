@@ -2,7 +2,7 @@ import { hashKey, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient }
 import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
@@ -11,7 +11,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
-import { useStaff } from '../context';
+import { StaffContext, useStaff } from '../context';
 import { ENTRY_LOCATION, SALE_CREATE, SALE_RETURN, SALE_VOID, canRankSellers, canUse, holdsAt } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
@@ -66,6 +66,31 @@ export function saleState(sale: Sale, today: string): SaleState {
   return (sale.paid_minor ?? 0) > 0 ? { label: 'Part paid', tone: 'warning' } : { label: 'Unpaid', tone: 'info' };
 }
 
+/**
+ * Issue #1287: Return goods as a button wherever a sale or a sale line shows, so an owner finds it from the sale, its card or
+ * a line. Only for a completed sale, while returns are on, to whoever may take goods back at its branch (as the form itself
+ * checks), and never on a saved copy. From a line the form opens with that line first and its quantity box ready.
+ */
+export function ReturnGoodsButton({ sale, lineId, small = false }: { sale: Sale; lineId?: string; small?: boolean }) {
+  // Read without useStaff: a sale card may be drawn outside the staff layout (a server-rendered list), and then has no button.
+  const me = useContext(StaffContext)?.me;
+  const offline = useReportOffline();
+  if (!me || offline || sale.status !== 'completed' || !sale.id || !canUse(me, 'returns') || !holdsAt(me, SALE_RETURN, sale.branch_id)) return null;
+  const line = sale.lines?.find((l) => l.id === lineId);
+  return (
+    <Link
+      className={small ? 'btn btn-sm' : 'btn'}
+      to="/staff/retail/returns/new/$saleId"
+      params={{ saleId: sale.id }}
+      search={lineId ? { line: lineId } : {}}
+      aria-label={line ? `Return ${line.description ?? 'this item'} from sale ${sale.sale_no ?? ''}` : `Return goods from sale ${sale.sale_no ?? ''}`}
+      data-testid="return-goods"
+    >
+      Return goods
+    </Link>
+  );
+}
+
 /** One sale as a card: buyer, date, amount, and for credit the due date and what is still owed, with an Open button. */
 export function SaleList({ items, today, onOpen, credit, branchOf, term = '', action, saved = false }: {
   items: Sale[];
@@ -110,6 +135,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
             <button type="button" className="btn-sm" aria-label={`Open the sale of ${showDate(s.sale_date)}${s.buyer_name ? ` to ${s.buyer_name}` : ''}`} onClick={() => onOpen(s.id ?? '')}>
               Open
             </button>
+            {!saved && <ReturnGoodsButton sale={s} small />}
             {!offline && !saved && action?.(s)}
           </li>
         );
@@ -248,11 +274,10 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
       )}
       {sale.data && <SaleDetail sale={sale.data} today={businessToday()} branchName={nameOf(sale.data.branch_id)} />}
       {live && <PaySaleAction sale={sale.data!} today={businessToday()} />}
+      {/* Issue #1287: a real button with the sale's main actions, above Share, Edit and Delete, not a link under the receipt. */}
+      {live && mayReturn && sale.data?.status === 'completed' && <p className="cluster"><ReturnGoodsButton sale={sale.data!} /></p>}
       {live && <ShareReceipt sale={sale.data!} />}
       {live && sale.data?.id && <SaleDocuments saleId={sale.data.id} status={sale.data.status} branchId={sale.data.branch_id} />}
-      {live && mayReturn && sale.data?.status === 'completed' && (
-        <p><Link className="btn-sm" to="/staff/retail/returns/new/$saleId" params={{ saleId: id }}>Return goods</Link></p>
-      )}
       {live && <EditSaleAction sale={sale.data!} today={businessToday()} />}
       {live && <VoidSaleAction sale={sale.data!} branchName={nameOf(sale.data!.branch_id)} />}
       {live && <WriteOffSaleAction sale={sale.data!} />}
@@ -365,6 +390,9 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
   const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
   const offline = useReportOffline();
   const phone = useIsPhone();
+  // Issue #1287: a Return column only for someone who may take goods back somewhere; each cell checks the sale's own branch.
+  const { me } = useStaff();
+  const returnsHere = !offline && canUse(me, 'returns') && (me.branches ?? []).some((b) => holdsAt(me, SALE_RETURN, b.id));
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = query;
   // Within a month the lines are read whole (ADR-139): the total above is the group's own figure, so every page is in
   // before the lines show, or they would sum to less than it while a later page is still on its way. `incomplete`
@@ -410,6 +438,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
                   <button type="button" className="btn-link" aria-label={`Open sale ${sale.sale_no ?? ''}`} onClick={() => onOpen(sale.id ?? '')}>{sale.sale_no}</button>
                 ),
               }] : []),
+              ...(returnsHere ? [{ head: 'Return', cell: ({ sale, line }: SaleLineRow) => <ReturnGoodsButton sale={sale} lineId={line.id} small /> }] : []),
             ]}
           />
           {!whole && !offline && <More query={query} />}
