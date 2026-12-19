@@ -42,6 +42,7 @@ import { RowList } from '../../../app/ui/ListRow';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
+import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
@@ -185,12 +186,17 @@ export const PRICE_NOT_ON_PHONE = 'You are offline and this item is not on this 
 
 /** Issue #1286: at most this many other names per item; the server refuses more (CatalogueService.MAX_OTHER_NAMES). */
 export const MAX_OTHER_NAMES = 5;
+/** The longest other name the server keeps (CatalogueService.MAX_OTHER_NAME_LENGTH). */
+export const MAX_OTHER_NAME_LENGTH = 120;
 
-/** The other names typed in one box: split at commas, semicolons or slashes, trimmed, blanks and repeats (any case) dropped. */
-export function namesOf(typed: string): string[] {
-  const seen = new Set<string>();
+/**
+ * The other names typed in one box: split at commas, semicolons or slashes, trimmed; blanks, repeats (any case or accent) and the
+ * item's own name dropped, as the server does, so both count the same names.
+ */
+export function namesOf(typed: string, own = ''): string[] {
+  const seen = new Set<string>([foldText(own.trim().replace(/\s+/g, ' '))]);
   return typed.split(/[,;/]/).map((n) => n.trim().replace(/\s+/g, ' ')).filter((n) => {
-    const key = n.toLowerCase();
+    const key = foldText(n);
     if (n === '' || seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -224,9 +230,10 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const [description, setDescription] = useState(product?.description ?? '');
   // Issue #1286 (ADR-201): the local names a seller may search by, typed with commas between them.
   const [otherNames, setOtherNames] = useState((product?.also_called ?? []).join(', '));
-  const otherList = namesOf(otherNames);
+  const otherList = namesOf(otherNames, description);
   const othersChanged = otherList.join('|') !== (product?.also_called ?? []).join('|');
-  const othersProblem = otherList.length > MAX_OTHER_NAMES ? `At most ${MAX_OTHER_NAMES} other names.` : null;
+  const othersProblem = otherList.length > MAX_OTHER_NAMES ? `At most ${MAX_OTHER_NAMES} other names.`
+    : otherList.some((n) => n.length > MAX_OTHER_NAME_LENGTH) ? `Use at most ${MAX_OTHER_NAME_LENGTH} letters for each name.` : null;
   const [categoryId, setCategoryId] = useState(product?.category_id ?? fixed?.id ?? '');
   const [showErrors, setShowErrors] = useState(false);
   const [unitId, setUnitId] = useState(product?.unit_id ?? '');
@@ -441,7 +448,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
               error={othersProblem}
               showError={showErrors}
               value={otherNames}
-              maxLength={MAX_OTHER_NAMES * 121}
+              maxLength={MAX_OTHER_NAMES * (MAX_OTHER_NAME_LENGTH + 2)}
               onChange={(e) => setOtherNames(e.target.value)}
               autoComplete="off"
             />

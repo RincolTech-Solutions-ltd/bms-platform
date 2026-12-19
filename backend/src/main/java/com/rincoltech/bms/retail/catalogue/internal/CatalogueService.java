@@ -1079,10 +1079,12 @@ class CatalogueService {
         diff(was, now, "category_id", before.categoryId(), after.categoryId());
         diff(was, now, "unit_id", before.unitId(), after.unitId());
         diff(was, now, "active", before.active(), after.active());
-        // Issue #1286 (ADR-201): the other names, when sent; checked against the name the item will have.
+        // Issue #1286 (ADR-201): the other names sent, else those kept, checked against the name the item will have: an
+        // item
+        // renamed to one of its other names no longer carries it as another.
         List<String> namesBefore = repo.otherNamesOf(List.of(id)).getOrDefault(id, List.of());
         List<String> namesAfter =
-                r.alsoCalled() == null ? namesBefore : otherNames(r.alsoCalled(), after.description());
+                otherNames(r.alsoCalled() == null ? namesBefore : r.alsoCalled(), after.description());
         boolean namesChanged = !namesAfter.equals(namesBefore);
         if (namesChanged) {
             was.put("also_called", namesBefore);

@@ -247,17 +247,12 @@ class ProductImportService {
             // "Let the app make the codes" ticked every row's code is made and the file's codes are not read at all.
             String rawCode = makeCodes ? "" : fileCode;
             boolean auto = rawCode.isBlank();
-            // Issue #1286 (ADR-201): a name with words in brackets at its end, "Chain Adjuster (local name)", is the
-            // item
-            // "Chain Adjuster" also called "local name"; the also_called column adds more. Brackets that hold a digit
-            // are a
-            // size or a model and stay in the name: "Bulb (60W)".
-            NameSplit split = splitOtherNames(cell(cells, columns, "description"));
-            String description = split.name();
-            List<String> otherNames = new ArrayList<>(split.others());
-            if (columns.containsKey("also_called")) {
-                otherNames.addAll(listOfNames(cell(cells, columns, "also_called")));
-            }
+            // Issue #1286 (ADR-201): the name is kept whole, brackets and all: they often tell two items apart (a make,
+            // a
+            // side). Other names come only from their own column.
+            String description = cell(cells, columns, "description");
+            List<String> otherNames =
+                    columns.containsKey("also_called") ? listOfNames(cell(cells, columns, "also_called")) : List.of();
             String shown = rawCode.strip();
             String problem = null;
             String code = RetailCatalogue.normaliseCode(rawCode).orElse(null);
@@ -840,30 +835,6 @@ class ProductImportService {
             String barcodeFormat,
             java.math.BigDecimal qty,
             List<String> otherNames) {}
-
-    /** Issue #1286: an item name and the other names its brackets held. */
-    record NameSplit(String name, List<String> others) {}
-
-    /** Brackets that close the name: "Chain Adjuster (local name)" holds "local name". */
-    private static final java.util.regex.Pattern TRAILING_BRACKETS =
-            java.util.regex.Pattern.compile("^(.*\\S)\\s*\\(([^()]*)\\)\\s*$");
-
-    /**
-     * Issue #1286 (ADR-201): splits the words in brackets at the end of a name off as other names, several when they are
-     * separated by a slash, a comma or a semicolon. Brackets holding a digit (a size or a model: "Bulb (60W)", "Piston
-     * (110cc)"), empty ones and brackets that are the whole name are left in the name.
-     */
-    static NameSplit splitOtherNames(String raw) {
-        String text = raw == null ? "" : raw.strip();
-        java.util.regex.Matcher m = TRAILING_BRACKETS.matcher(text);
-        if (!m.matches() || m.group(2).chars().anyMatch(Character::isDigit)) {
-            return new NameSplit(text, List.of());
-        }
-        List<String> others = listOfNames(m.group(2));
-        return others.isEmpty()
-                ? new NameSplit(text, List.of())
-                : new NameSplit(m.group(1).strip(), others);
-    }
 
     /** Names separated by a slash, a comma or a semicolon, blanks left out. */
     static List<String> listOfNames(String text) {

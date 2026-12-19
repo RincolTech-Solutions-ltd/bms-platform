@@ -28,19 +28,9 @@ class OtherNamesTest {
     }
 
     @Test
-    void frRet134TheImportTakesTrailingBracketsWithoutDigitsAsOtherNames() {
-        ProductImportService.NameSplit split =
-                ProductImportService.splitOtherNames("Test Chain Adjuster (kifuba / gogo)");
-        assertThat(split.name()).isEqualTo("Test Chain Adjuster");
-        assertThat(split.others()).containsExactly("kifuba", "gogo");
-        assertThat(ProductImportService.splitOtherNames("Test Lever (a, b; c)").others())
-                .containsExactly("a", "b", "c");
-        // A size or a model, empty brackets, brackets that are not at the end or are the whole name stay in the name.
-        for (String kept :
-                List.of("Test Bulb (60W)", "Test Piston (110cc)", "Test Bolt ()", "Test (x) Bolt", "(only)")) {
-            ProductImportService.NameSplit same = ProductImportService.splitOtherNames(kept);
-            assertThat(same.name()).isEqualTo(kept);
-            assertThat(same.others()).isEmpty();
-        }
+    void frRet134TheImportReadsSeveralNamesFromOneCell() {
+        assertThat(ProductImportService.listOfNames("kifuba / gogo, a; b ,"))
+                .containsExactly("kifuba", "gogo", "a", "b");
+        assertThat(ProductImportService.listOfNames(null)).isEmpty();
     }
 }

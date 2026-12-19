@@ -70,6 +70,25 @@ describe('other names', () => {
     expect(namesOf(' Test Kifuba, test kifuba ;Test Gogo / ,')).toEqual(['Test Kifuba', 'Test Gogo']);
   });
 
+  it('drops the repeats the server drops: another accent, and the item itself', () => {
+    expect(namesOf('Test Gögo, test gogo, TEST  CHAIN cover', 'Test Chain Cover')).toEqual(['Test Gögo']);
+  });
+
+  // Review of #1288: a size or colour takes its name from its item, so the box is not offered where a save would drop it.
+  it('offers no other names on one size of an item', () => {
+    const size = { id: 's1', code: 'ROMP-S', description: 'Test Romper (S)', category: 'Fittings', category_id: 'c1', unit: 'piece', unit_id: 'u1', active: true, version: 1, variant: { family_id: 'f9', family_name: 'Test Romper', size: 'S', position: 0 } };
+    screenOf(admin, <ProductForm product={size as never} onSaved={() => undefined} onCancel={() => undefined} />);
+    expect(screen.getByLabelText('Size')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Also called/)).toBeNull();
+  });
+
+  it('refuses a name over 120 letters before anything is sent', async () => {
+    screenOf(admin, <ProductForm onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText(/^Also called/), { target: { value: 'a'.repeat(121) } });
+    fireEvent.blur(screen.getByLabelText(/^Also called/));
+    expect(await screen.findByText(/Use at most 120 letters/)).toBeTruthy();
+  });
+
   it('sends the typed names with a new item', async () => {
     similarProducts.mockResolvedValue({ exact: [], similar: [] });
     createProduct.mockResolvedValue({ id: 'p9', code: 'FIT-0009', description: 'Test Chain Cover', version: 1 });

@@ -885,7 +885,8 @@ class CatalogueRepository {
 
     /** Issue #1286: replaces the item's other names with {@code names} (already checked and in the item name style). */
     // clock_timestamp(), not now(): every name saved in one request gets its own time, so they read back in the
-    // order the seller typed them.
+    // order the seller typed them. A name the database folds to one already saved (bms_fold folds letters Java's accent
+    // strip does not, such as a crossed l) is a repeat, dropped like any other.
     void replaceOtherNames(UUID productId, List<String> names, UUID createdBy) {
         jdbc.sql("DELETE FROM retail_product_names WHERE product_id = :id")
                 .param("id", productId)
@@ -895,6 +896,7 @@ class CatalogueRepository {
                             INSERT INTO retail_product_names (id, tenant_id, created_at, created_by, product_id, name)
                             VALUES (:id, current_setting('app.tenant_id')::uuid, clock_timestamp(), :by, :productId,
                                     :name)
+                            ON CONFLICT (tenant_id, product_id, name_key) DO NOTHING
                             """)
                     .param("id", UUID.randomUUID())
                     .param("by", createdBy)

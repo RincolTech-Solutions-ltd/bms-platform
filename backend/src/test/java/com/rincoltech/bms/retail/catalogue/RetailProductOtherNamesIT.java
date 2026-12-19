@@ -158,26 +158,88 @@ class RetailProductOtherNamesIT extends IntegrationTest {
                 .isEmpty();
     }
 
+    /** Review of #1288: brackets often hold the make, so two rows that differ only by them are two items. */
     @Test
-    void frRet134TheImportTakesWordsInBracketsAsOtherNamesButKeepsASizeInTheName() {
-        String csv = "description,category,unit,cost price,sell price,also called\n"
-                + "Test Chain Adjuster (test kifuba / test gogo),Test Spares,pc,60,100,\n"
-                + "Test Bulb (60W),Test Spares,pc,60,100,\n"
-                + "Test Hub Bolt,Test Spares,pc,60,100,test nkokoto\n";
-        ResponseEntity<JsonNode> dry =
-                api.post("/products/import?dry_run=true", Map.of("csv", csv), ADMIN + ",core.settings.manage");
-        assertThat(dry.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(dry.getBody().get("rows").get(0).get("message").asString())
-                .contains("Also called Test Kifuba, Test Gogo.");
+    void frRet134TheImportKeepsBracketsInTheNameAndTakesOtherNamesOnlyFromTheirColumn() {
+        String csv = "description,category,unit,cost price,sell price,other_names\n"
+                + "Test Ball Race (Test Make A),Test Spares,pc,60,100,\n"
+                + "Test Ball Race (Test Make B),Test Spares,pc,60,100,\n"
+                + "Test Hub Bolt (Test Make A),Test Spares,pc,60,100,test nkokoto / test gogo\n";
+        JsonNode dry = importItems(csv, true);
+        assertThat(dry.get("rows").get(0).get("message").asString()).doesNotContain("Also called");
+        assertThat(dry.get("rows").get(2).get("message").asString()).contains("Also called Test Nkokoto, Test Gogo.");
 
-        ResponseEntity<JsonNode> applied =
-                api.post("/products/import?dry_run=false", Map.of("csv", csv), ADMIN + ",core.settings.manage");
-        assertThat(applied.getBody().get("added").asInt()).isEqualTo(3);
-        JsonNode adjuster =
-                api.get("/products?query=gogo", SALES).getBody().get("items").get(0);
-        assertThat(adjuster.get("description").asString()).isEqualTo("Test Chain Adjuster");
-        assertThat(names(adjuster)).containsExactly("Test Kifuba", "Test Gogo");
-        assertThat(found("/products?query=60w")).containsExactly("Test Bulb (60W)");
-        assertThat(found("/products?query=nkokoto")).containsExactly("Test Hub Bolt");
+        assertThat(importItems(csv, false).get("added").asInt()).isEqualTo(3);
+        assertThat(found("/products?query=ball race"))
+                .containsExactlyInAnyOrder("Test Ball Race (Test Make A)", "Test Ball Race (Test Make B)");
+        JsonNode bolt =
+                api.get("/products?query=nkokoto", SALES).getBody().get("items").get(0);
+        assertThat(bolt.get("description").asString()).isEqualTo("Test Hub Bolt (Test Make A)");
+        assertThat(names(bolt)).containsExactly("Test Nkokoto", "Test Gogo");
+        api.get("/products?query=ball race", SALES)
+                .getBody()
+                .get("items")
+                .forEach(i -> assertThat(names(i)).isEmpty());
+    }
+
+    /** Review of #1288: an item already held under its full name, brackets and all, is matched when its file comes again. */
+    @Test
+    void frRet134AnItemHeldWithBracketsInItsNameIsMatchedWhenItsFileIsImportedAgain() {
+        String file = "description,category,unit,cost price,sell price\n"
+                + "Test Chain Cover (Test Kifuba),Test Spares,piece,60,100\n";
+        assertThat(importItems(file, false).get("added").asInt()).isEqualTo(1);
+        JsonNode applied = importItems(file, false);
+        assertThat(applied.get("added").asInt()).isZero();
+        assertThat(applied.get("skipped").asInt()).isEqualTo(1);
+        assertThat(found("/products?query=chain cover")).containsExactly("Test Chain Cover (Test Kifuba)");
+
+        ResponseEntity<JsonNode> stock = api.post(
+                "/products/import?dry_run=true",
+                Map.of(
+                        "csv",
+                        "description,category,unit,qty,cost price,sell price,stock_only\n"
+                                + "Test Chain Cover (Test Kifuba),Test Spares,piece,4,60,100,yes\n",
+                        "branch_id",
+                        t.headOffice()),
+                IMPORTER + ",retail.stocktake.commit");
+        assertThat(stock.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(stock.getBody().get("rows").get(0).get("outcome").asString()).isEqualTo("stock");
+    }
+
+    /** Review of #1288: the cursor carries the rank of a row found only by an other name. */
+    @Test
+    void frRet134LoadMoreGoesOnThroughItemsFoundOnlyByAnOtherName() {
+        for (String n : List.of("Test Item One", "Test Item Two", "Test Item Three")) {
+            create(n, List.of("Test Shared Name"));
+        }
+        List<String> all = new ArrayList<>();
+        String cursor = "";
+        for (int page = 0; page < 3; page++) {
+            JsonNode body =
+                    api.get("/products?query=shared&limit=1" + cursor, SALES).getBody();
+            body.get("items").forEach(i -> all.add(i.get("description").asString()));
+            JsonNode next = body.get("next_cursor");
+            cursor = next == null || next.isNull() ? "" : "&cursor=" + next.asString();
+        }
+        assertThat(all).containsExactlyInAnyOrder("Test Item One", "Test Item Two", "Test Item Three");
+    }
+
+    @Test
+    void frRet134ARenameToAnOtherNameDropsItAndALetterOnlyTheDatabaseFoldsIsARepeat() {
+        UUID item = id(create("Test Fork Oil", List.of("Test Local", "Test Second")));
+        assertThat(names(patch(item, Map.of("description", "Test Local")).getBody()))
+                .containsExactly("Test Second");
+        // The crossed l folds to l in bms_fold but not in Java: kept once, never a 500.
+        assertThat(names(create("Test Crossed", List.of("Test \u0141os", "Test Los"))
+                        .getBody()))
+                .containsExactly("Test \u0141os");
+    }
+
+    private static final String IMPORTER = ADMIN + ",core.settings.manage";
+
+    private JsonNode importItems(String csv, boolean dryRun) {
+        ResponseEntity<JsonNode> r = api.post("/products/import?dry_run=" + dryRun, Map.of("csv", csv), IMPORTER);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
     }
 }

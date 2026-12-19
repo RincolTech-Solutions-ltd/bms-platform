@@ -8,8 +8,8 @@ and ADR-070 (barcodes, the shape this table copies); it supersedes neither. Migr
 ## Context
 
 A spares shop names its parts the way the supplier's list does ("Brake shoe"), while the sellers and the buyers ask for them
-by a local name ("mpapula"). The list a new client hands over carries those local names in brackets after many parts, for
-example "Chain cover (kifuba)". Today the only place for them is the item's name, which makes the name long, puts the local
+by a local name ("mpapula"). A list handed over by a shop may carry such a name in brackets after a part, but brackets there
+more often hold the make, the side or the size that tells two parts apart. Today the only place for them is the item's name, which makes the name long, puts the local
 word into receipts and reports, and still finds an item by only one of its names. Sellers then search, find nothing and sell
 under the wrong item or add a duplicate.
 
@@ -27,17 +27,18 @@ under the wrong item or add a duplicate.
    found only through an other name 4, so a local name never pushes down an item really called that. The stock lists use the
    same fields. The phone's own filter (the whole list in memory, and the offline copy) ranks them the same way and shows
    "Also called ..." under an item found only by one.
-4. **The import splits them out.** A trailing bracket in an item's name becomes its other names (split at `/`, `,` or `;`),
-   unless the bracket holds a digit (a size or model such as "(60W)" stays in the name). An `also_called` column (or
-   `other_names`, `local_name`) is read too. The report says "Also called ..." on the row.
+4. **The import takes them only from their own column.** An `also_called` column (or `other_names`, `local_name`) fills them,
+   split at `/`, `,` or `;`, and the report says "Also called ..." on the row. Text in brackets is never taken out of a name:
+   cutting a make off would give two items one name, so one would be skipped as a repeat and lost, and an item already held
+   under its full name would no longer match when its file is imported again (review of #1288).
 
 ## Consequences
 
 **Better:** a seller finds a part by the name the buyer used; the item's name, receipts and reports stay clean; an import
-of a list with local names in brackets needs no hand editing.
+fills the other names of a whole list at once.
 
 **Worse:** every item read carries one more small query (batched per page, as the barcodes and packs are); the item search
 joins one more table through `EXISTS`.
 
-**Watch for:** a bracket that is part of a real name with no digit (for example a colour) is split off on import; the report
-line shows it, and the owner can move it back. Feature search and receipts do not use other names.
+**Watch for:** a list with local names in brackets needs them moved to the column before the import. An import skips an item
+already held, so its other names are added on the item page, not by importing the list again. Feature search and receipts do not use other names.
