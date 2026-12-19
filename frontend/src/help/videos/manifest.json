@@ -248,14 +248,14 @@
   "change-a-members-details": {
     "title": "How to change a member's details",
     "seconds": 41.5,
-    "bytes": 3105130,
+    "bytes": 3080710,
     "width": 824,
     "height": 1800,
-    "version": "2c5717e7",
+    "version": "e10f2a75",
     "sha256": {
-      "mp4": "2c5717e75ecf36caa94d7a1f99265f68c44b5cb33a218a98e6f3d59be34c63a9",
-      "jpg": "64b162d8e4c60e6f257e28547bd8a1c7a2e83a58a0e79bf70a25196e46ae30c9",
-      "vtt": "1154e66c5413345868422874ef7cde503ece42c16d9be247beab6497c55e3953"
+      "mp4": "e10f2a75c16653d6f09f7926c19a7d224a59d4ab8a0b894ddf5efe00b5551145",
+      "jpg": "ee96334552bdaf3fa62cc8b38ce68e18e6b36e437c2922d66abcdb6b02f0358c",
+      "vtt": "205b36a15212e389e8998220f2f7b28ed07a3510cc88e7423013621705bcc44a"
     },
     "transcript": [
       "Nakato Sarah has a new phone number, and her market stall now brings in more.",
@@ -321,14 +321,14 @@
   "check-a-members-details": {
     "title": "How to check a new member's details",
     "seconds": 34.8,
-    "bytes": 2680997,
+    "bytes": 2632973,
     "width": 824,
     "height": 1800,
-    "version": "fd26e5df",
+    "version": "68179175",
     "sha256": {
-      "mp4": "fd26e5df6f2af292d1e8653be6f9e32bbbb81ccfce4be6c2c4168b659da0b9f0",
-      "jpg": "dd65e74afaf34dfe46617212f2596fb329e91f05c3ac9719c99a222455122cd1",
-      "vtt": "fa5b7e255cdbe9a33dc1d885bf60de3fe4ccb77272ee71cda8a08ec4b571d30c"
+      "mp4": "68179175b35031a864df9ac978685db2379d8c513f32704cd46e928ddc289544",
+      "jpg": "402eb60e901f9cba4bd29ffd859db29fa810535da08f37ad634edaa09c180224",
+      "vtt": "d8938d6d07737f2bad7f5932dd90d5ff4f4a841eba2f71cdc91b940fba93b55b"
     },
     "transcript": [
       "Before a new member can borrow, a branch manager checks the details against the ID.",
@@ -535,15 +535,15 @@
   },
   "freeze-a-savings-account": {
     "title": "How to freeze, unfreeze or close a savings account",
-    "seconds": 53.8,
-    "bytes": 4745292,
+    "seconds": 54,
+    "bytes": 4715454,
     "width": 824,
     "height": 1800,
-    "version": "c050f2ea",
+    "version": "11fe3001",
     "sha256": {
-      "mp4": "c050f2eaae19224c3260b35c053be44825f62a9ab831b01556370e3a0c305529",
-      "jpg": "28f0b93d0acfd878efe9e1fdea3950a0f9ca8594aa488387022025a63a50a17e",
-      "vtt": "b5457a3dea74378fe83d9e4ee6ff04bc4b408e424eb68252933178ad075a5de4"
+      "mp4": "11fe30019ffdafc26e1e823d622cf36f6a71d187faa2a52171888b22569b54ed",
+      "jpg": "753f990df377722ca3a7b51415e2bf9348dac17976723cbb9109c9ea2bf2a972",
+      "vtt": "94a0820447838780150b34944f270ab5f44df031f59fa6896d2523713678ef76"
     },
     "transcript": [
       "Achieng Lillian phones to say she lost her passbook.",
@@ -805,14 +805,14 @@
   "open-a-savings-account": {
     "title": "How to open a savings account for a member",
     "seconds": 48.9,
-    "bytes": 3948621,
+    "bytes": 3960621,
     "width": 824,
     "height": 1800,
-    "version": "664a61dd",
+    "version": "59141572",
     "sha256": {
-      "mp4": "664a61ddaa12e87bf1c24d7d587f8396ef1e19896bdbafa00249fc0f7ddd8201",
-      "jpg": "7b6923c3451f047af72aeeaf21a7fba5311b0b847d1e6a840911f34c589fe30b",
-      "vtt": "52f8a161a96285be47beac8605cc865d499afeb1cc9f05876db615ffc4ba8ea7"
+      "mp4": "59141572e69fc49efe830fa26501f4ffa0038a6891fd9f4eb213f03357142270",
+      "jpg": "ededc7c00bbd3d125bd0fe527a1600f2e39b9bc9999b2c6582ec5c55d78886b0",
+      "vtt": "2aea9cd4ebc05b74a00bd2f75ba1c893387d6bc0f75de39eb99654b924b66404"
     },
     "transcript": [
       "Wasswa Isaac, a carpenter, wants to start saving with the group.",
@@ -856,14 +856,14 @@
   "pay-off-a-loan-early": {
     "title": "How to pay off a loan early",
     "seconds": 39.7,
-    "bytes": 2868406,
+    "bytes": 2969116,
     "width": 824,
     "height": 1800,
-    "version": "6e640ff3",
+    "version": "52622d6a",
     "sha256": {
-      "mp4": "6e640ff3ffe3ada22eb8751e9e94a2bc3e88b4b3039aa1cd69caff736f3ab12c",
-      "jpg": "c8c33d77a34b2e6511833927ac5bdbb28c48358b8ffb942f3ea4b73e68eca66f",
-      "vtt": "9dac12ba27ec853ee5c8a9cd7b3caa1cf752faf4403c4a0806001cad6964784a"
+      "mp4": "52622d6ae54f15050a202a7600ba93d5484bd2975690ee8da59d36000c459cae",
+      "jpg": "54a4ade575b2d5d5c4c95457abd62f08a00ca73e0f175c8801233be77c9e6115",
+      "vtt": "491525558ac79c15bfa728149a71ed72a735e49f0fa0abe556b2899fa6a2c8a8"
     },
     "transcript": [
       "Nakato Sarah sold well this season and wants to clear her business loan early.",
@@ -932,15 +932,15 @@
   },
   "print-an-investment-certificate": {
     "title": "How to print an investment certificate",
-    "seconds": 38.8,
-    "bytes": 3143398,
+    "seconds": 38.9,
+    "bytes": 3620081,
     "width": 824,
     "height": 1800,
-    "version": "5efa155a",
+    "version": "8a1bfd1d",
     "sha256": {
-      "mp4": "5efa155ad3a5e9a120ea3a39234ab646df297a41a5cb839bf7e109ed2554a792",
-      "jpg": "672a7d5fceeb76a26824dbae87879732bb53fe82e2b505874630a525badfc1a2",
-      "vtt": "0dfafc830bacdaf6936318a1346f6cf99997bb680a30eccdeb801e369051d6a7"
+      "mp4": "8a1bfd1d095c26d38c6ee1c6a19052aa951d1817a079399482c816d1a4c29a3b",
+      "jpg": "4340ace8561c2218528629163822a92aea870b7f03c08e67f30dafd618407c41",
+      "vtt": "d75435815d07e50fefa929d31f57a7d8fda1c1a4c04eb9a0a325a3914775fa89"
     },
     "transcript": [
       "Ssemakula Peter asks for the certificate of his deposit.",
@@ -1224,14 +1224,14 @@
   "roll-over-an-investment": {
     "title": "How to pay out or roll over an investment at maturity",
     "seconds": 50.7,
-    "bytes": 4063979,
+    "bytes": 4225973,
     "width": 824,
     "height": 1800,
-    "version": "4065d545",
+    "version": "898bbab8",
     "sha256": {
-      "mp4": "4065d5454a8e3dc0074508136fa68e094815920f9b8813b26642c7ebfc10b995",
-      "jpg": "1e53dbc730f50981488c8f48dc6b1d46c6bede1993b233b40aec9c86729b6730",
-      "vtt": "992648465eafe76334acbba9e1d8b2d7c1f694370ad0b29dcd467797960968aa"
+      "mp4": "898bbab8a62a84a60b0f8e1550fadd67db361c79ea88badf95556662ea47ba8a",
+      "jpg": "3e862fafe2a4f572dc4d34c7a8250e6fbafcfdd3ac738173230611a06e366d03",
+      "vtt": "317a0daaa676d47e25726a900f18b9dc3694cc94b3174980600836963ca8d175"
     },
     "transcript": [
       "To see what falls due, tap More at the bottom, then Investments, then Maturities.",
@@ -1249,22 +1249,22 @@
   },
   "see-how-my-lending-is-doing": {
     "title": "How to see how your lending is doing",
-    "seconds": 61.4,
-    "bytes": 5246706,
+    "seconds": 66.2,
+    "bytes": 5596844,
     "width": 824,
     "height": 1800,
-    "version": "808cc9ee",
+    "version": "037d1843",
     "sha256": {
-      "mp4": "808cc9ee1cbe1d781bd1c488497082b0efa1c59113d2ed5670e57bdb1394d7f4",
-      "jpg": "3f9473edd521da9bbbb2853da7968517d0fb20c7732f08a8724c01a174467173",
-      "vtt": "1a862a5b7908468d16f79b526063bfd1fb6cdc94e8692755c4b411efadb35d2e"
+      "mp4": "037d184386043b959d81a77d14a223340f61a966d1bfb5e895e1a6f75ab6c3fd",
+      "jpg": "b382ff068ba2f139e16b7015874f8c211c8107d92dc6e028dab3532fc447fe40",
+      "vtt": "017f2458fca5519f30cd034b618ad117670d6cd48a0b793e395fe7ad48289bd2"
     },
     "transcript": [
       "How my lending is doing opens from Reports, or from the Lending card on Home.",
       "At the top, the loan book today.",
-      "Across both branches, 14,000,000 is out on loan, and 16,100,000 is still to collect with the interest.",
+      "Across both branches, 7,100,000 is out on loan, and 8,891,000 is still to collect with the interest.",
       "PAR30 is the money on loans more than 30 days late.",
-      "Here 700,000, which is 5 percent of the book.",
+      "Here 1,250,000, one farming loan at Lakeside, about 18 percent of the book.",
       "Lower is better.",
       "Under Made so far, a bar for each year, and its name says the best and the lowest.",
       "Tap this year's bar to see its months.",
@@ -1644,14 +1644,14 @@
   "waive-fee-or-interest": {
     "title": "How to waive interest or a fee",
     "seconds": 45.6,
-    "bytes": 3211459,
+    "bytes": 3266755,
     "width": 824,
     "height": 1800,
-    "version": "3146a608",
+    "version": "7ebaf630",
     "sha256": {
-      "mp4": "3146a60853b5a52ba5376d34d03f0877a40defc2d54f9e176eaf3be7a85a15b5",
-      "jpg": "cb55cbb683e10c1001f039c050767b5ea91556b5bf411758fe116f907d0efcfc",
-      "vtt": "cb58b9fbce7df00779aeb9a9e17785b8e7d565748e37aa1d821e7cbd50b1b956"
+      "mp4": "7ebaf630dc0bbb3217d660edf287bd51c4bebd676dab02e39c14bb71616569ae",
+      "jpg": "e17f199d1cd10f4d43c11d8658608e191e2f731c37b70732a6832a77a0bd0bf8",
+      "vtt": "a66d5cd35ef73782f97c36a1e03dd147ee61e08a923071a942e843a4ca5a0337"
     },
     "transcript": [
       "Dry weather spoiled Kyomuhendo Annet's maize, and the committee agreed to waive one month's interest.",
