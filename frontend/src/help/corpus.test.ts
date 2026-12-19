@@ -69,7 +69,15 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   // How my lending is doing (issue #1256) comes with its how-to video first, on the lending-group seed.
   'see-how-my-lending-is-doing',
   // Where money is leaking and Explain this (issue #1152, ADR-195) ship as text first.
-  'where-money-is-leaking'];
+  'where-money-is-leaking',
+  // The lending-group's articles (walkthrough suite slice 3, issue #1197) come with their how-to videos first.
+  'find-a-loan',
+  // Members and collateral, applications, servicing, savings and investments.
+  'register-a-member', 'change-a-members-details', 'check-a-members-details', 'register-collateral', 'change-or-release-collateral', 'stop-text-messages-to-a-member',
+  'change-an-application', 'appraise-a-loan-application', 'disburse-a-loan',
+  'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee',
+  'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products',
+  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

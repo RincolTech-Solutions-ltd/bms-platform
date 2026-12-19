@@ -6,11 +6,12 @@ there should be three things: a help article (`frontend/src/help/articles/<id>.m
 against the mock on every pull request, and against staging every night once the script names its staging tenant
 (`staging`); until then it says why in `stagingSkip`. In slice 1 two scripts run nightly on staging: `record-a-sale`
 (demoshop) and `add-an-item-with-sizes` (retaildemo). The thirteen wholesale scripts of slice 2 run on the mock only until
-`tradedemo` holds the wholesaler seed and its walkthrough login is added (their `stagingSkip` says so). When a screen changes so that a job no longer
+`tradedemo` holds the wholesaler seed and its walkthrough login is added (their `stagingSkip` says so), and the 34 lending scripts
+of slice 3 likewise until `lendingdemo` holds the lending-group seed and its login is added. When a screen changes so that a job no longer
 works the way the video shows, the test fails, so the video and the article are fixed in the same pull request.
 
 Parent issue: Walkthrough suite (#1197). This map is part of slice 1 (#1198); slice 2 (#1213) filled the wholesale rows, and the
-ten wholesale jobs it left are #1214. The decision is in ADR-185.
+ten wholesale jobs it left are #1214; slice 3 (#1197) filled the lending rows, and the four lending jobs it left are #1293. The decision is in ADR-185.
 
 The suite is built in four slices:
 
@@ -36,8 +37,8 @@ comes first.
 
 ## Seeds and staging tenants
 
-A seed is the made-up business a video starts from. The mock seeds live in `src/api/retail-mock-demo-shop.ts`, `src/api/retail-mock-clothes-shop.ts` and
-`src/api/retail-mock-wholesaler.ts`. Each video
+A seed is the made-up business a video starts from. The mock seeds live in `src/api/retail-mock-demo-shop.ts`, `src/api/retail-mock-clothes-shop.ts`,
+`src/api/retail-mock-wholesaler.ts` and, for lending, `src/help/videos/lending-book.mjs`. Each video
 script names its seed (`seed`, default `demo-shop`). The nightly staging run uses the staging tenant of the same kind.
 
 | Seed | What it is | Staging tenant |
@@ -47,7 +48,7 @@ script names its seed (`seed`, default `demo-shop`). The nightly staging run use
 | unnamed-shop | A retail business whose one branch is still called Head Office | retaildemo |
 | clothes-shop | A clothes and bedding shop with items in sizes and colours | retaildemo |
 | wholesaler | A distributor of drinks, food and soap selling by the carton and the piece: Retail and Wholesale price lists, customer groups on them, credit customers with limits, terms and sales of different ages, suppliers and a forwarder, and orders sent, received and billed. Its trade part is made through the mock's own API when the mock starts | tradedemo (once it holds this seed) |
-| lending-group (started, #1256; the rest is slice 3) | A savings and loans group with two branches, Hillside and Lakeside. So far its owner's session (`lendingGroupMe` in the retail mock) and, answered in the browser by `src/help/videos/lending.mjs`, the figures of How my lending is doing; members, loans, savings and investments come with slice 3 | lendingdemo (once it holds this seed) |
+| lending-group | Hillside Savings Group, a savings and loans group with two branches, Hillside and Lakeside: twelve members (traders, a boda boda rider, a teacher, farmers), three loan products (Business, Boda boda, School fees), loans in every state (a draft, sent, appraised, approved, paid on time, in arrears, more than 30 days late, closed, written off), two earlier seasons of loans paid in full and closed for most members (so a member's search finds their past loans too, and How my lending is doing has an income by month worked out from them), collateral, savings and investment products and accounts. The owner's session is `lendingGroupMe` in the retail mock; every lending screen is answered in the browser by the seed's in-memory lending server (`src/help/videos/lending-book.mjs` and its `lending-<area>.mjs` files), a fresh copy for each script | lendingdemo (once it holds this seed and its login is added) |
 | none (signed out) | Pages before sign-in: sign up, sign in, invitations | any tenant's sign-in page |
 
 ## Retail shops
@@ -144,43 +145,52 @@ documents, returns, two-step stock moves, purchasing, landed costs, and customer
 
 ## Lending
 
+Slice 3 (#1197) scripted these on the `lending-group` seed (`src/help/videos/lending-book.mjs`): the owner of a made-up savings
+and loans group does every job, and the server's lending screens are answered in the browser by the seed's in-memory lending
+server, one area per file (`lending-members.mjs`, `lending-applications.mjs`, `lending-servicing.mjs`, `lending-savings.mjs`,
+`lending-investments.mjs`). The four jobs left are #1293. Collect credit, the reminder screen of the credit collector (#1151), is a
+retail screen and has its row in slice 4; for a lending business the collector is Collect by mobile money or card on the loan.
+
 | Job | Role | Priority | Help article | Video script | Seed | Slice |
 | --- | --- | --- | --- | --- | --- | --- |
-| Record a loan repayment | Loan officer, Cashier | P1 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Collect a repayment by mobile money or card | Loan officer, Cashier | P1 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Find a loan and see what is due and in arrears | Loan officer | P1 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Record a loan application | Loan officer | P1 | loan-application | missing | lending-group (to build, slice 3) | 3 |
-| Take a savings deposit | Cashier, Loan officer | P1 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Pay out a savings withdrawal | Cashier | P1 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Register a new member with next of kin, photo and documents | Loan officer | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Appraise a loan application and approve or decline it | Branch manager, Credit officer | P2 | decide-a-loan-application | missing | lending-group (to build, slice 3) | 3 |
-| Disburse an approved loan | Cashier, Branch manager | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Register collateral for a loan | Loan officer | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Renew a loan | Loan officer | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Open a savings account for a member | Loan officer | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Change an application before it is decided | Loan officer | P2 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Give a payoff amount and close a loan early | Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Change a member's details | Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Change or release collateral | Loan officer, Branch manager | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Waive a fee or interest | Branch manager | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Reverse a repayment entered wrongly | Branch manager | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Print a member's savings statement | Cashier, Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Take a new investment and fund it | Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Pay an investment's return | Cashier | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Pay out or roll over an investment at maturity | Cashier, Branch manager | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Print an investment certificate | Loan officer | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Run the lending reports (loan book, collections, regulator) | Branch manager, Owner | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| See how my lending is doing: the loan book, income by period, the statement, Explain this | Owner, Branch manager, Accountant | P2 | see-how-my-lending-is-doing | see-how-my-lending-is-doing | lending-group | done (#1256, not yet recorded) |
-| Place payments that no loan or account would take | Accountant | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Reconcile payments with the provider's statement | Accountant | P3 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Hand back a renewal fee that was not used | Cashier | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Write off a loan | Branch manager, Owner | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Withdraw an investment early | Cashier, Branch manager | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Freeze, unfreeze or close a savings account | Branch manager | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Stop reminders or text messages to a member | Loan officer | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Bring in loans from the old system | Owner, Administrator | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Set up savings products | Owner, Administrator | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
-| Set up investment products | Owner, Administrator | P4 | missing | missing | lending-group (to build, slice 3) | 3 |
+| Record a loan repayment | Loan officer, Cashier | P1 | record-a-loan-repayment | record-a-loan-repayment | lending-group | done (3) |
+| Collect a repayment by mobile money or card (the lending collector) | Loan officer, Cashier | P1 | collect-a-repayment-by-mobile-money | collect-a-repayment-by-mobile-money | lending-group | done (3) |
+| Find a loan and see what is due and in arrears | Loan officer | P1 | find-a-loan | find-a-loan | lending-group | done (3) |
+| Record a loan application | Loan officer | P1 | loan-application | loan-application | lending-group | done (3) |
+| Take a savings deposit | Cashier, Loan officer | P1 | take-a-savings-deposit | take-a-savings-deposit | lending-group | done (3) |
+| Pay out a savings withdrawal | Cashier | P1 | pay-out-a-savings-withdrawal | pay-out-a-savings-withdrawal | lending-group | done (3) |
+| Register a new member with next of kin, photo and documents | Loan officer | P2 | register-a-member | register-a-member | lending-group | done (3) |
+| Check a new member's details (KYC) and verify them | Branch manager | P2 | check-a-members-details | check-a-members-details | lending-group | done (3) |
+| Appraise a loan application | Credit officer, Loan officer | P2 | appraise-a-loan-application | appraise-a-loan-application | lending-group | done (3) |
+| Approve or decline a loan application | Branch manager, Owner | P2 | decide-a-loan-application | decide-a-loan-application | lending-group | done (3) |
+| Disburse an approved loan | Cashier, Branch manager | P2 | disburse-a-loan | disburse-a-loan | lending-group | done (3) |
+| Register collateral for a loan | Loan officer | P2 | register-collateral | register-collateral | lending-group | done (3) |
+| Renew a loan | Loan officer | P2 | renew-a-loan | renew-a-loan | lending-group | done (3) |
+| Open a savings account for a member | Loan officer | P2 | open-a-savings-account | open-a-savings-account | lending-group | done (3) |
+| Change an application before it is decided | Loan officer | P2 | change-an-application | change-an-application | lending-group | done (3) |
+| See how my lending is doing: the loan book, income by period, the statement, Explain this | Owner, Branch manager, Accountant | P2 | see-how-my-lending-is-doing | see-how-my-lending-is-doing | lending-group | done (3) |
+| Read Loans to watch, the week's early warning, and open the loan behind a finding | Owner, Branch manager | P2 | what-is-loans-to-watch | what-is-loans-to-watch | lending-group | done (3) |
+| Give a payoff amount and close a loan early | Loan officer | P3 | pay-off-a-loan-early | pay-off-a-loan-early | lending-group | done (3) |
+| Change a member's details | Loan officer | P3 | change-a-members-details | change-a-members-details | lending-group | done (3) |
+| Change or release collateral | Loan officer, Branch manager | P3 | change-or-release-collateral | change-or-release-collateral | lending-group | done (3) |
+| Waive a fee or interest | Branch manager | P3 | waive-fee-or-interest | waive-fee-or-interest | lending-group | done (3) |
+| Reverse a repayment entered wrongly | Branch manager | P3 | reverse-a-repayment | reverse-a-repayment | lending-group | done (3) |
+| Print a member's savings statement | Cashier, Loan officer | P3 | print-a-savings-statement | print-a-savings-statement | lending-group | done (3) |
+| Take a new investment and fund it | Loan officer | P3 | take-a-new-investment | take-a-new-investment | lending-group | done (3) |
+| Pay an investment's return | Cashier | P3 | pay-an-investment-return | pay-an-investment-return | lending-group | done (3) |
+| Pay out or roll over an investment at maturity | Cashier, Branch manager | P3 | roll-over-an-investment | roll-over-an-investment | lending-group | done (3) |
+| Print an investment certificate | Loan officer | P3 | print-an-investment-certificate | print-an-investment-certificate | lending-group | done (3) |
+| Run the lending reports (loan book, collections, regulator) | Branch manager, Owner | P3 | missing | missing | lending-group | 3b (#1293) |
+| Place payments that no loan or account would take | Accountant | P3 | missing | missing | lending-group | 3b (#1293) |
+| Reconcile payments with the provider's statement | Accountant | P3 | missing | missing | lending-group | 3b (#1293) |
+| Hand back a renewal fee that was not used | Cashier | P4 | hand-back-a-renewal-fee | hand-back-a-renewal-fee | lending-group | done (3) |
+| Write off a loan | Branch manager, Owner | P4 | write-off-a-loan | write-off-a-loan | lending-group | done (3) |
+| Withdraw an investment early | Cashier, Branch manager | P4 | withdraw-an-investment-early | withdraw-an-investment-early | lending-group | done (3) |
+| Freeze, unfreeze or close a savings account | Branch manager | P4 | freeze-a-savings-account | freeze-a-savings-account | lending-group | done (3) |
+| Stop reminders or text messages to a member | Loan officer | P4 | stop-text-messages-to-a-member | stop-text-messages-to-a-member | lending-group | done (3) |
+| Bring in loans from the old system | Owner, Administrator | P4 | missing | missing | lending-group | 3b (#1293) |
+| Set up savings products | Owner, Administrator | P4 | set-up-savings-products | set-up-savings-products | lending-group | done (3) |
+| Set up investment products | Owner, Administrator | P4 | set-up-investment-products | set-up-investment-products | lending-group | done (3) |
 
 ## Everyone
 
@@ -222,15 +232,16 @@ These jobs are the same in every kind of business. The retail seeds are used for
 ## Counts
 
 A video counts as existing when its script is in `frontend/src/help/videos/`. The five clothes shop videos of slice 1 are
-published (#1223); the thirteen wholesale videos of slice 2 count as existing too (recorded locally, published after review).
+published (#1223), and so are the thirteen wholesale videos of slice 2 (#1239); the 34 lending videos of slice 3 are published
+too (#1294, recorded by the Help videos workflow and frame-checked at 412 px).
 
 | Module | Jobs | Videos that exist | Videos missing | Articles missing |
 | --- | --- | --- | --- | --- |
-| Retail shops | 55 | 16 | 39 | 28 |
+| Retail shops | 56 | 18 | 38 | 27 |
 | Wholesale and trade | 23 | 13 | 10 | 10 |
-| Lending | 34 | 0 | 34 | 32 |
-| Everyone | 30 | 1 | 29 | 17 |
-| Total | 142 | 30 | 112 | 87 |
+| Lending | 38 | 34 | 4 | 4 |
+| Everyone | 30 | 2 | 28 | 16 |
+| Total | 147 | 67 | 80 | 57 |
 
-Every one of the 55 help articles (37 before slice 1, the 5 clothes shop articles and the 13 wholesale articles of slice 2) is
-on exactly one row, and so is every one of the 30 video scripts.
+Every help article of a job (the 37 before slice 1, the 5 clothes shop articles, the 13 wholesale articles of slice 2 and the
+lending articles of slice 3) is on exactly one row, and so is every video script.

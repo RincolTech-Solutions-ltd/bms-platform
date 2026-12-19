@@ -10,8 +10,7 @@ import { money } from './loan-state';
 // ranks them by the money at risk and writes each as one plain sentence; this card lists the first five, each linking to the
 // screen behind it, with the money at risk on the right and the priority in words (never colour alone). When the week's note
 // exists and the AI assistant wrote it, its lines come first under an advisory label; without it the sentences are the card.
-// It mounts on the lending performance page when that page exists, else on Home; it is the owner's and the lending report
-// readers' only (lending.reports.portfolio).
+// It is shown on Home (home-cards.tsx), to the owner and the lending report readers only (lending.reports.portfolio).
 
 export const loanWatchKey = (branchIds: string[] | undefined) => ['lending', 'loan-watch', branchIds ?? 'all'];
 

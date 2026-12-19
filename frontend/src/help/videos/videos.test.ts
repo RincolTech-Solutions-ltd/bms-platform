@@ -10,6 +10,8 @@ import { inWords, totalInWords } from '../../api/retail-documents-mock';
 import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
 import { WHOLESALER } from '../../api/retail-mock-wholesaler';
+import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
+import { comparedWith } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
 import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
@@ -43,8 +45,9 @@ function script(id: string): Script {
 // Scripts in the house style of ADR-183 that have not been recorded and published yet (issue #1098): they are recorded and their
 // files published once the owner has seen the style on record-a-sale, then they leave this list. A pending script (a screen that
 // has not shipped) waits here too.
-// How my lending is doing (issue #1256) waits to be recorded on the lending-group seed.
-const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'download-my-data', 'see-how-my-lending-is-doing'];
+// The lending videos of slice 3 (issue #1197), How my lending is doing among them, are recorded and published, and so is the profit
+// drill (#1297).
+const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'download-my-data'];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
@@ -431,5 +434,44 @@ describe('the wholesaler seed is fabricated (walkthrough suite slice 2)', () => 
     const soda = trade.priceLists.find((l) => l.name === 'Wholesale')?.prices.WS01?.carton ?? 0;
     expect((sunrise?.owes ?? []).reduce((s, o) => s + o.cartons * soda, 0)).toBe(240_000);
     expect(sunrise?.limit).toBe(300_000);
+  });
+});
+
+describe('the lending-group seed is fabricated (walkthrough suite slice 3, issue #1197)', () => {
+  it('is a made-up savings and loans group: no real name, no "demo" on the screen, made-up phones', () => {
+    expect(LENDING_GROUP.fabricated).toBe(true);
+    expect(BUSINESS['lending-group']).toBe(LENDING_GROUP.business);
+    const shown = [LENDING_GROUP.business, LENDING_GROUP.owner, ...LENDING_GROUP.officers, ...LENDING_GROUP.branches, ...LENDING_GROUP.products, ...LENDING_GROUP.members.map((m) => m.full_name)];
+    for (const name of shown) expect(name).not.toMatch(UNSAID);
+    expect(JSON.stringify(LENDING_GROUP)).not.toMatch(REAL_NAMES);
+    // A range no network gives out (79x, the closed Africell range), so no real phone is ever shown.
+    for (const m of LENDING_GROUP.members) expect(m.phone).toMatch(/^\+2567990000\d\d$/);
+    // Every file of the seed's lending server and every lending script is free of real names too.
+    for (const n of readdirSync(HERE).filter((f) => /^lending.*\.mjs$/.test(f) || (f.endsWith('.video.mjs') && modules[f.replace('.video.mjs', '')]?.seed === 'lending-group'))) {
+      expect(readFileSync(new URL(n, HERE), 'utf8'), n).not.toMatch(REAL_NAMES);
+    }
+  });
+
+  it('has a loan in every state, with the arrears the videos say counted from today', () => {
+    const book = createBook('2026-12-19');
+    expect(new Set(book.loans.map((l: { status: string }) => l.status))).toEqual(new Set(['active', 'approved', 'appraised', 'submitted', 'draft', 'closed', 'written_off']));
+    const late = (no: string) => balancesOf(book.loan(no), book.today);
+    expect(late('LN000201').arrears_minor).toBe(0);
+    expect(late('LN000202')).toMatchObject({ arrears_minor: 360_000, days_past_due: 18 });
+    expect(late('LN000203')).toMatchObject({ arrears_minor: 885_000, days_past_due: 70 });
+    expect(late('LN000150').total_outstanding_minor).toBe(0);
+  });
+});
+
+describe('Explain this on the lending-group seed compares as the server does (review of #1294)', () => {
+  it('sets year to date against the same days last year, a whole month against the month before, month to date against the same days', () => {
+    expect(comparedWith('2026-01-01', '2026-12-19')).toEqual(['2025-01-01', '2025-12-19']);
+    expect(comparedWith('2026-11-01', '2026-11-30')).toEqual(['2026-10-01', '2026-10-31']);
+    expect(comparedWith('2026-03-01', '2026-03-31')).toEqual(['2026-02-01', '2026-02-28']);
+    expect(comparedWith('2026-12-01', '2026-12-19')).toEqual(['2026-11-01', '2026-11-19']);
+    expect(comparedWith('2026-03-01', '2026-03-30')).toEqual(['2026-02-01', '2026-02-28']);
+    expect(comparedWith('2026-01-01', '2026-01-19')).toEqual(['2025-12-01', '2025-12-19']);
+    expect(comparedWith('2026-03-10', '2026-03-20')).toEqual(['2026-02-27', '2026-03-09']);
+    expect(comparedWith('2024-01-01', '2024-02-29')).toEqual(['2023-01-01', '2023-02-28']);
   });
 });
