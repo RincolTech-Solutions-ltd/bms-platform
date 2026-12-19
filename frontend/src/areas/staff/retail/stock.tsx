@@ -469,29 +469,34 @@ export function StockPage() {
       {!all && branchId !== null && <UnfinishedCounts branchId={branchId} />}
       {/* Review of #1071 (ADR-158): the counts waiting for the owner, at every branch, reachable without opening Count stock. */}
       <WaitingCounts />
-      <ViewSwitch view={list.view} onChange={list.setView} />
+      {!quiet && <ViewSwitch view={list.view} onChange={list.setView} />}
       <StockLevelFilter level={showing} onChange={setLevel} />
-      <label style={{ fontWeight: 400 }}>
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
-        Show only negative stock
-      </label>
-      <label style={{ fontWeight: 400 }}>
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-        Show inactive items
-      </label>
-      {all && !grouped && canProfit && (
+      {/* Review of #1300: Not selling has filters of its own; the stock list's ones are left out there. */}
+      {!quiet && (
+        <>
+          <label style={{ fontWeight: 400 }}>
+            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
+            Show only negative stock
+          </label>
+          <label style={{ fontWeight: 400 }}>
+            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show inactive items
+          </label>
+        </>
+      )}
+      {!quiet && all && !grouped && canProfit && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
           Show value
         </label>
       )}
-      {all && grouped && (
+      {!quiet && all && grouped && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           Include closed shops that still hold stock
         </label>
       )}
-      {all && !grouped && (showClosed || (many.data?.closed_branches ?? 0) > 0) && (
+      {!quiet && all && !grouped && (showClosed || (many.data?.closed_branches ?? 0) > 0) && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           {showClosed ? 'Showing closed branches' : `${many.data?.closed_branches ?? 0} closed ${many.data?.closed_branches === 1 ? 'shop' : 'shops'} with stock hidden. Show them`}

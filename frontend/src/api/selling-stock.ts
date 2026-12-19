@@ -14,13 +14,21 @@ export type MinimumSuggestion = components['schemas']['RetailMinimumSuggestion']
 export type AcceptedMinimums = components['schemas']['AcceptRetailMinimumsResult'];
 
 export const sellingStockApi = {
-  async quiet(branchId: string): Promise<QuietItems> {
-    return unwrap(await api.GET('/api/v1/retail/stock/not-selling', { params: { query: { branch_id: branchId } } }));
+  /** hidden: the items hidden from the list at this branch instead. */
+  async quiet(branchId: string, hidden = false): Promise<QuietItems> {
+    return unwrap(await api.GET('/api/v1/retail/stock/not-selling', { params: { query: { branch_id: branchId, hidden: hidden || undefined } } }));
   },
 
   /** Keeps the item off the list at the branch until it sells there again. */
   async hide(branchId: string, productId: string): Promise<void> {
     const result = await api.POST('/api/v1/retail/stock/not-selling/hide', { body: { branch_id: branchId, product_id: productId } });
+    // 204 has no body, so unwrap is only for the refusal.
+    if (!result.response.ok) unwrap(result);
+  },
+
+  /** Puts a hidden item back on the list at the branch. */
+  async unhide(branchId: string, productId: string): Promise<void> {
+    const result = await api.POST('/api/v1/retail/stock/not-selling/unhide', { body: { branch_id: branchId, product_id: productId } });
     // 204 has no body, so unwrap is only for the refusal.
     if (!result.response.ok) unwrap(result);
   },

@@ -14,6 +14,7 @@ vi.setConfig({ testTimeout: 20000 });
 
 const quiet = vi.fn();
 const hide = vi.fn();
+const unhide = vi.fn();
 const suggestions = vi.fn();
 const accept = vi.fn();
 const setBranch = vi.fn();
@@ -26,6 +27,7 @@ vi.mock('../../../api/selling-stock', async (original) => {
     sellingStockApi: {
       quiet: (...a: unknown[]) => quiet(...a),
       hide: (...a: unknown[]) => hide(...a),
+      unhide: (...a: unknown[]) => unhide(...a),
       suggestions: (...a: unknown[]) => suggestions(...a),
       accept: (...a: unknown[]) => accept(...a),
     },
@@ -47,7 +49,7 @@ const { DoneToast, doneToasts } = await import('./toast');
 
 afterEach(() => {
   cleanup();
-  for (const f of [quiet, hide, suggestions, accept, setBranch, updateProduct]) f.mockReset();
+  for (const f of [quiet, hide, unhide, suggestions, accept, setBranch, updateProduct]) f.mockReset();
 });
 
 const quietItems: QuietItems = {
@@ -55,9 +57,10 @@ const quietItems: QuietItems = {
   window_days: 30,
   since: '2026-11-20',
   can_hide: true,
+  more: false,
   items: [
-    { product_id: 'p1', code: 'QT-1', description: 'Test Lamp 01', category: 'Test Lights', unit: 'piece', qty: '12.000', last_sold_on: '2026-09-02', product_version: 3 },
-    { product_id: 'p2', code: 'QT-2', description: 'Test Hinge 02', unit: 'piece', qty: '3.000', product_version: 1 },
+    { product_id: 'p1', code: 'QT-1', description: 'Test Lamp 01', category: 'Test Lights', unit: 'piece', qty: '12.000', last_sold_on: '2026-09-02', product_version: 3, sells_at: [], hidden: false },
+    { product_id: 'p2', code: 'QT-2', description: 'Test Hinge 02', unit: 'piece', qty: '3.000', product_version: 1, sells_at: ['Test Branch B'], hidden: false },
   ],
 };
 
@@ -95,7 +98,7 @@ describe('Not selling lately', () => {
     expect(screen.getByText('12 piece')).toBeTruthy();
     expect(screen.getByText('Never sold here')).toBeTruthy();
     expect(screen.getByText('Last sold 2 Sep 2026')).toBeTruthy();
-    expect(quiet).toHaveBeenCalledWith('b1');
+    expect(quiet).toHaveBeenCalledWith('b1', false);
   });
 
   it('hides an item from the list with one tap and says so', async () => {
@@ -117,6 +120,30 @@ describe('Not selling lately', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, retire it' }));
     await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('p1', 3, { active: false }));
     await waitFor(() => expect(screen.queryByText('Test Lamp 01')).toBeNull());
+  });
+
+  it('offers no Retire for an item that still sells at another shop, and says where', async () => {
+    quiet.mockResolvedValue(quietItems);
+    on(<NotSellingList branchId="b1" />);
+    expect(await screen.findByText('Still sells at Test Branch B.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retire Test Hinge 02' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retire Test Lamp 01' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retire Test Lamp 01' }));
+    expect(screen.getByText('Retire Test Lamp 01 at every shop?')).toBeTruthy();
+  });
+
+  it('lists the hidden items under Show hidden, and Unhide puts one back', async () => {
+    quiet.mockImplementation((_b: string, hidden?: boolean) =>
+      Promise.resolve(hidden ? { ...quietItems, items: [{ ...quietItems.items![1], hidden: true }] } : { ...quietItems, items: [quietItems.items![0]] }));
+    unhide.mockResolvedValue(undefined);
+    on(<NotSellingList branchId="b1" />);
+    expect(await screen.findByText('Test Lamp 01')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Show hidden'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Unhide Test Hinge 02' }));
+    await waitFor(() => expect(unhide).toHaveBeenCalledWith('b1', 'p2'));
+    expect(quiet).toHaveBeenCalledWith('b1', true);
+    await waitFor(() => expect(screen.queryByText('Test Hinge 02')).toBeNull());
+    expect(screen.queryByRole('button', { name: /^Hide / })).toBeNull();
   });
 
   it('offers no Hide or Retire to a seller who may only read', async () => {
@@ -144,11 +171,14 @@ describe('Suggested minimums', () => {
     expect(screen.getByText(/Minimums you typed yourself are left alone/)).toBeTruthy();
   });
 
-  it('accepts all of them at once and says how many were set', async () => {
+  it('accepts all of them at once after asking, and says how many were set', async () => {
     suggestions.mockResolvedValue(suggested);
     accept.mockResolvedValue({ saved: 2, skipped: 0 });
     on(<SuggestedMinimums branchId="b1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Accept all 2' }));
+    expect(accept).not.toHaveBeenCalled();
+    expect(screen.getByText('Set 2 minimums at this shop?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, set them' }));
     await waitFor(() => expect(accept).toHaveBeenCalledWith('b1', [{ product_id: 's1', min_qty: '7.000' }, { product_id: 's2', min_qty: '1.000' }]));
     await waitFor(() => expect(toasts()).toEqual(['2 minimums set']));
     expect(await screen.findByText('No new suggestions.')).toBeTruthy();

@@ -3117,9 +3117,10 @@ after each movement out (by the item and branch) and by the Stock health reorder
 (`retail.stock_minimum.changed`).
 
 Built: migration `V183` (issue #1289, ADR-203, FR-RET-139 to FR-RET-141). `retail_stock_minimums.set_by_owner boolean NOT NULL DEFAULT
-true`: true for a level a person typed (the item's page, Edit on a suggestion), false for an accepted suggested minimum; every row before
-V183 came from the item's page and keeps true. A suggestion never replaces a row with true: accept upserts with
-`ON CONFLICT ... DO UPDATE ... WHERE NOT set_by_owner`. `retail_stock_quiet_hides` (`bms_app` SELECT, INSERT, UPDATE; forced RLS):
+false`: true for a level a person typed (the item's page writes true itself, and Edit on a suggestion goes through it), false for an
+accepted suggested minimum or a level that came in another way (an import). The backfill (under `row_security` off, as V94) sets true only
+where `updated_by` holds a user or `audit_log` holds `retail.stock_minimum.changed` for that item and branch. A suggestion never replaces a row with true: accept upserts with
+`ON CONFLICT ... DO UPDATE ... WHERE NOT set_by_owner`. `retail_stock_quiet_hides` (`bms_app` SELECT, INSERT, UPDATE, DELETE; forced RLS; unhide deletes the row):
 `tenant_id`, `branch_id` (FK `(tenant_id, branch_id)`), `product_id` (FK `(tenant_id, product_id)`), `hidden_at`, `hidden_by`, primary key
 `(tenant_id, branch_id, product_id)`: an item hidden from Not selling lately at a branch, until a sale line of it at that branch is
 written after `hidden_at`. No index is added: the low count's selling question reads `retail_sale_lines_product_recent` of V104.

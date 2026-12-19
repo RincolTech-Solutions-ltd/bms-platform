@@ -28,20 +28,27 @@ selling pace already exists (the Stock health page and the low stock push read t
    the selling rule off and every item at or below its level counts, as before.
 3. **Not selling lately.** `GET /retail/stock/not-selling?branch_id=` lists every active item the branch has held that did not
    sell there in the window (30 days when the rule is off), added before the window began, with its stock and the last day it
-   sold, the most stock first, at most 500. On My stock it is a list of its own under the stock list. Hide
+   sold, the most stock first, at most 500 (`more` says when there are more). "Added before the window" compares the item's
+   creation on the business's own calendar day. On My stock it is a list of its own under the stock list. Hide
    (`POST /retail/stock/not-selling/hide`, the new table `retail_stock_quiet_hides`) keeps an item off the list at that branch
-   until it sells there again. Retire switches the item off with the existing item update (`active` false,
-   `retail.catalogue.manage`).
+   until it sells there again; `?hidden=true` lists the hidden ones (Show hidden) and `POST .../unhide` puts one back.
+   Retire switches the item off with the existing item update (`active` false, `retail.catalogue.manage`), which stops it at
+   every shop, so it is offered only when the item sold at none of the other shops the person can see in the window; each row
+   carries `sells_at`, those shops, and says "Still sells at ..." instead (review of #1300).
 4. **Suggested minimums.** `GET /retail/stock/minimum-suggestions?branch_id=` offers each active item that sold at the
    branch in the window a minimum of about a week of those sales: units sold times 7 divided by the window's days, rounded up
-   to a whole number, at least 1. `POST /retail/stock/minimum-suggestions/accept` saves the accepted ones as the branch's own
-   levels. The owner accepts all, one at a time, or edits one, which saves it as his own through the item's level route.
+   to a whole number, at least 1, the units sold net of the returns that stand. `POST /retail/stock/minimum-suggestions/accept`
+   saves the accepted ones as the branch's own levels. The owner accepts all (after a confirm that says each becomes the shop's
+   own level), one at a time, or edits one, which saves it as his own through the item's level route.
 5. **The owner's own minimum is never replaced.** `retail_stock_minimums.set_by_owner` is true for a level a person typed
-   (the item's page, Edit on a suggestion) and false for an accepted suggestion. An item whose level that applies at the
-   branch is the owner's (the branch's own, else the one for every branch) is not suggested, and accept skips it under the
-   row's lock, so a level saved meanwhile is kept. Every row before V183 came from the item's page, so every one is the
-   owner's.
-6. **Who may do what.** Both lists are read with `retail.stock.read` at the branch. Hide and accept need what setting the
+   (the item's page, Edit on a suggestion) and false for an accepted suggestion and for a level that came in any other way
+   (an import, a data fix): the column's default is false and the item's page writes true itself. An item whose level that
+   applies at the branch is the owner's (the branch's own, else the one for every branch; `SellingStockService.ownerSetSql`,
+   the one predicate the suggestions and accept share) is not suggested, and accept skips it under the rows' lock, so a level
+   saved meanwhile is kept. V183 backfills a row as the owner's only where a person is known to have set it: `updated_by`
+   holds a user, or the audit log holds `retail.stock_minimum.changed` for that item and branch. Imported levels carry
+   neither, so they get suggestions (review of #1300: the pilot's imported minimums have no user and no audit entry).
+6. **Who may do what.** Both lists are read with `retail.stock.read` at the branch. Hide, unhide and accept need what setting the
    branch's own level needs: `retail.catalogue.manage` or `retail.stocktake.commit` at that branch.
 
 ## Consequences

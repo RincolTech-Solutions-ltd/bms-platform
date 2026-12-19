@@ -94,7 +94,16 @@ class SellingStockService {
             LocalDate lastSoldOn,
 
             @Schema(description = "The item's version, for Retire (PATCH the item with active false)")
-            int productVersion) {}
+            int productVersion,
+
+            @Schema(
+                    description =
+                            "The other shops the caller can see where the item sold in the window; Retire switches the item"
+                                    + " off at every shop, so it is offered only when this is empty")
+            List<String> sellsAt,
+
+            @Schema(description = "True on the hidden list: the item is hidden here until it sells again")
+            boolean hidden) {}
 
     @Schema(name = "RetailQuietItems", description = "Not selling lately at one branch (issue #1289, FR-RET-140)")
     record QuietList(
@@ -108,6 +117,9 @@ class SellingStockService {
 
             @Schema(description = "True when the caller may hide an item here")
             boolean canHide,
+
+            @Schema(description = "True when there are more than the items listed (at most " + LIMIT + ")")
+            boolean more,
 
             List<QuietItem> items) {}
 
@@ -144,6 +156,16 @@ class SellingStockService {
 
             List<Suggestion> items) {}
 
+    /**
+     * SQL: true when the minimum that applies at the branch is the owner's own: the branch's own row when it has one, else the
+     * row for every branch. {@code mb} and {@code ma} are those two rows, left joined. The one predicate the suggestions and
+     * accept share (review of #1300): a suggestion may replace an imported or suggested branch level even under an owner's
+     * level for every branch, and never a level the owner typed that applies here.
+     */
+    static String ownerSetSql(String mb, String ma) {
+        return "coalesce(" + mb + ".set_by_owner, " + ma + ".set_by_owner, false)";
+    }
+
     @Schema(name = "HideRetailQuietItemRequest")
     record HideRequest(@NotNull UUID branchId, @NotNull UUID productId) {}
 
@@ -179,11 +201,15 @@ class SellingStockService {
     }
 
     @Transactional(readOnly = true)
-    QuietList quiet(UUID branchId) {
+    QuietList quiet(UUID branchId, boolean hidden) {
         requireReadable(branchId);
         int days = windowDays();
         LocalDate since = since(days);
-        List<QuietItem> items = jdbc.sql("WITH last AS (SELECT l.product_id, max(s.sale_date) AS sold_on,"
+        // The last completed sale at the branch, net of nothing: a sale is a sale even if part of it came back later.
+        String hiddenRow = "EXISTS (SELECT 1 FROM retail_stock_quiet_hides h WHERE h.tenant_id = p.tenant_id"
+                + " AND h.branch_id = :branch AND h.product_id = p.id"
+                + " AND (last.sold_at IS NULL OR h.hidden_at > last.sold_at))";
+        List<QuietItem> rows = jdbc.sql("WITH last AS (SELECT l.product_id, max(s.sale_date) AS sold_on,"
                         + " max(l.created_at) AS sold_at"
                         + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
                         + " WHERE s.branch_id = :branch AND s.status = 'completed' GROUP BY l.product_id)"
@@ -195,17 +221,17 @@ class SellingStockService {
                         + "       AND b.branch_id = :branch"
                         + "  LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id"
                         + "  LEFT JOIN retail_units u ON u.tenant_id = p.tenant_id AND u.id = p.unit_id"
-                        + " WHERE p.active AND p.created_at < :since"
+                        // Added on a business day before the window: it has had the whole window to sell.
+                        + " WHERE p.active AND CAST(p.created_at AT TIME ZONE :zone AS date) < :since"
                         + "   AND (last.sold_on IS NULL OR last.sold_on < :since)"
                         + "   AND " + LowStockRule.heldSql("p.tenant_id", "p.id", ":branch")
                         // Hidden until it sells there again: a hide older than its last sale no longer counts.
-                        + "   AND NOT EXISTS (SELECT 1 FROM retail_stock_quiet_hides h WHERE h.tenant_id = p.tenant_id"
-                        + "       AND h.branch_id = :branch AND h.product_id = p.id"
-                        + "       AND (last.sold_at IS NULL OR h.hidden_at > last.sold_at))"
+                        + "   AND " + (hidden ? "" : "NOT ") + hiddenRow
                         + " ORDER BY coalesce(b.qty, 0) DESC, lower(p.description), p.id LIMIT :limit")
                 .param("branch", branchId)
                 .param("since", Date.valueOf(since))
-                .param("limit", LIMIT)
+                .param("zone", tenant.profile().timezone().getId())
+                .param("limit", LIMIT + 1)
                 .query((rs, n) -> new QuietItem(
                         rs.getObject("id", UUID.class),
                         rs.getString("code"),
@@ -214,9 +240,57 @@ class SellingStockService {
                         rs.getString("unit"),
                         Quantities.format(rs.getBigDecimal("qty")),
                         rs.getObject("sold_on", LocalDate.class),
-                        rs.getInt("version")))
+                        rs.getInt("version"),
+                        List.of(),
+                        hidden))
                 .list();
-        return new QuietList(branchId, days, since, mayAt(branchId), items);
+        boolean more = rows.size() > LIMIT;
+        List<QuietItem> page = more ? rows.subList(0, LIMIT) : rows;
+        Map<UUID, List<String>> elsewhere = sellsElsewhere(branchId, since, page);
+        List<QuietItem> items = page.stream()
+                .map(i -> new QuietItem(
+                        i.productId(),
+                        i.code(),
+                        i.description(),
+                        i.category(),
+                        i.unit(),
+                        i.qty(),
+                        i.lastSoldOn(),
+                        i.productVersion(),
+                        elsewhere.getOrDefault(i.productId(), List.of()),
+                        hidden))
+                .toList();
+        return new QuietList(branchId, days, since, mayAt(branchId), more, items);
+    }
+
+    /**
+     * The other shops the caller can see where each item sold in the window, by name (review of #1300): Retire switches an
+     * item off at every shop, so the list says where it still sells instead of offering it.
+     */
+    private Map<UUID, List<String>> sellsElsewhere(UUID branchId, LocalDate since, List<QuietItem> items) {
+        Map<UUID, String> names = new LinkedHashMap<>();
+        branches.visible(StockMinimumService.READ).stream()
+                .filter(b -> !b.id().equals(branchId))
+                .forEach(b -> names.put(b.id(), b.name()));
+        Map<UUID, List<String>> out = new LinkedHashMap<>();
+        if (names.isEmpty() || items.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("SELECT DISTINCT l.product_id, s.branch_id"
+                        + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
+                        + " WHERE s.branch_id IN (:others) AND s.status = 'completed' AND s.sale_date >= :since"
+                        + "   AND l.product_id IN (:items)")
+                .param("others", List.copyOf(names.keySet()))
+                .param("since", Date.valueOf(since))
+                .param("items", items.stream().map(QuietItem::productId).toList())
+                .query((rs, n) -> {
+                    out.computeIfAbsent(rs.getObject("product_id", UUID.class), k -> new ArrayList<>())
+                            .add(names.get(rs.getObject("branch_id", UUID.class)));
+                    return null;
+                })
+                .list();
+        out.values().forEach(l -> l.sort(String.CASE_INSENSITIVE_ORDER));
+        return out;
     }
 
     @Transactional
@@ -242,6 +316,20 @@ class SellingStockService {
                 "retail.quiet_item.hidden", "retail.product", r.productId(), r.branchId(), Map.of(), Map.of()));
     }
 
+    @Transactional
+    void unhide(HideRequest r) {
+        requireReadable(r.branchId());
+        requireSetter(r.branchId());
+        int removed = jdbc.sql("DELETE FROM retail_stock_quiet_hides WHERE branch_id = ? AND product_id = ?")
+                .params(r.branchId(), r.productId())
+                .update();
+        if (removed == 0) {
+            throw ApiException.notFound();
+        }
+        audit.record(new AuditLog.Entry(
+                "retail.quiet_item.shown", "retail.product", r.productId(), r.branchId(), Map.of(), Map.of()));
+    }
+
     /**
      * The suggested minimum of an item that sold {@code sold} in {@code days}: about {@value #WEEK_DAYS} days of those sales,
      * rounded up to a whole number, and at least 1.
@@ -258,7 +346,11 @@ class SellingStockService {
         requireReadable(branchId);
         int days = windowDays();
         List<Suggestion> items = new ArrayList<>();
-        jdbc.sql("WITH sold AS (SELECT l.product_id, sum(l.qty) AS qty"
+        // Net of what came back on returns that stand, so a sale undone by a return does not raise the minimum.
+        jdbc.sql("WITH sold AS (SELECT l.product_id, sum(l.qty - coalesce((SELECT sum(rl.qty)"
+                        + "  FROM retail_sale_return_lines rl JOIN retail_sale_returns r ON r.tenant_id = rl.tenant_id"
+                        + "       AND r.id = rl.return_id WHERE rl.tenant_id = l.tenant_id AND rl.sale_line_id = l.id"
+                        + "       AND r.status = 'completed'), 0)) AS qty"
                         + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
                         + " WHERE s.branch_id = :branch AND s.status = 'completed' AND s.sale_date >= :since"
                         + " GROUP BY l.product_id)"
@@ -272,7 +364,7 @@ class SellingStockService {
                         + "       AND ma.branch_id IS NULL"
                         + " WHERE p.active AND sold.qty > 0"
                         // The minimum the owner typed is left alone: the branch's own, else the one for every branch.
-                        + "   AND NOT coalesce(mb.set_by_owner, ma.set_by_owner, false)"
+                        + "   AND NOT " + ownerSetSql("mb", "ma")
                         + " ORDER BY sold.qty DESC, lower(p.description), p.id LIMIT :limit")
                 .param("branch", branchId)
                 .param("since", Date.valueOf(since(days)))
@@ -321,12 +413,18 @@ class SellingStockService {
                     .query(Boolean.class)
                     .optional()
                     .orElse(false);
-            Boolean owner = jdbc.sql("""
-                            SELECT coalesce(bool_or(set_by_owner), false) FROM (
-                                SELECT set_by_owner FROM retail_stock_minimums
-                                 WHERE product_id = ? AND (branch_id = ? OR branch_id IS NULL) FOR UPDATE) m
-                            """)
+            // The rows are locked first, so a level the owner saves meanwhile waits and is then kept.
+            jdbc.sql("SELECT 1 FROM retail_stock_minimums WHERE product_id = ? AND (branch_id = ? OR branch_id IS NULL)"
+                            + " FOR UPDATE")
                     .params(line.productId(), r.branchId())
+                    .query(Integer.class)
+                    .list();
+            Boolean owner = jdbc.sql(
+                            "SELECT " + ownerSetSql("mb", "ma") + " FROM (SELECT 1) one"
+                                    + " LEFT JOIN retail_stock_minimums mb ON mb.product_id = :product AND mb.branch_id = :branch"
+                                    + " LEFT JOIN retail_stock_minimums ma ON ma.product_id = :product AND ma.branch_id IS NULL")
+                    .param("product", line.productId())
+                    .param("branch", r.branchId())
                     .query(Boolean.class)
                     .single();
             if (!active || Boolean.TRUE.equals(owner)) {

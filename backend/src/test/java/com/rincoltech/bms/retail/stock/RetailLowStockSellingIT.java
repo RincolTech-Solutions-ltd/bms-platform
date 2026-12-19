@@ -291,6 +291,187 @@ class RetailLowStockSellingIT extends IntegrationTest {
                 .contains("SELL-B");
     }
 
+    /** Moves every sale of the item at {@code branch} to {@code days} business days back. */
+    void soldDaysAgo(UUID product, int days) {
+        java.time.LocalDate day = java.time.LocalDate.now(com.rincoltech.bms.kernel.BusinessClock.DEFAULT_ZONE)
+                .minusDays(days);
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_sales s SET sale_date = DATE '" + day + "' WHERE s.tenant_id = '"
+                        + t.tenantId() + "' AND EXISTS (SELECT 1 FROM retail_sale_lines l WHERE l.sale_id = s.id"
+                        + " AND l.product_id = '" + product + "'); END $$")
+                .update();
+    }
+
+    @Test
+    void frRet139TheWindowEdgesAreItsFirstBusinessDayInAndTheDayBeforeOut() {
+        // A 30 day window, today its last day: the first day is 29 days back.
+        UUID first = item("EDGE-IN", "6");
+        sell(first, "1");
+        soldDaysAgo(first, 29);
+        UUID before = item("EDGE-OUT", "6");
+        sell(before, "1");
+        soldDaysAgo(before, 30);
+        assertThat(codes(get("/stock?branch_id=" + t.headOffice() + "&stock_level=low", ADMIN)))
+                .containsExactly("EDGE-IN");
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .containsExactly("EDGE-OUT");
+    }
+
+    @Test
+    void frRet139ASaleAtAnotherShopOrAVoidedSaleIsNoSaleHere() {
+        UUID there = item("ELSE-1", "5");
+        api.stockUp(t.secondBranch(), there, "5");
+        sell2(there);
+        UUID voided = item("VOID-1", "5");
+        ResponseEntity<JsonNode> sale = api.sell(t.headOffice(), "cash", voided, "1");
+        assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> undone =
+                api.post("/sales/" + RetailTestSupport.id(sale) + "/void", Map.of("reason", "Test wrong item"), ADMIN);
+        assertThat(undone.getStatusCode().is2xxSuccessful())
+                .as("%s", undone.getBody())
+                .isTrue();
+
+        assertThat(badge()).isZero();
+        assertThat(get("/reports/home?branch_id=" + t.secondBranch(), ADMIN)
+                        .get("low_stock")
+                        .asInt())
+                .isEqualTo(1);
+        JsonNode quiet = get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN);
+        assertThat(codes(quiet)).containsExactlyInAnyOrder("ELSE-1", "VOID-1");
+        // Retire would switch the item off at every shop, so the list says where it still sells.
+        for (JsonNode i : quiet.get("items")) {
+            if (i.get("code").asString().equals("ELSE-1")) {
+                assertThat(i.get("sells_at")).hasSize(1);
+            } else {
+                assertThat(i.get("sells_at")).isEmpty();
+            }
+        }
+    }
+
+    void sell2(UUID product) {
+        ResponseEntity<JsonNode> sold = api.sell(t.secondBranch(), "cash", product, "1");
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    void frRet139TheStockSummaryCountsOnlySellingItemsWithTheRuleOn() {
+        UUID a = item("SUM-A", "6");
+        sell(a, "1");
+        item("SUM-B", "3");
+        JsonNode summary =
+                get("/stock/summary?group_by=branch&stock_level=low", ADMIN).get("items");
+        assertThat(summary).hasSize(1);
+        assertThat(summary.get(0).get("items_count").asLong()).isEqualTo(1);
+    }
+
+    @Test
+    void frRet139EachSizeIsJudgedOnItsOwn() {
+        UUID category = api.category("Test Category Sizes");
+        UUID unit = api.unit("u-sizes");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", "Test Sized Shirt");
+        body.put("category_id", category);
+        body.put("unit_id", unit);
+        body.put("cost_minor", 2_000);
+        body.put("sell_minor", 4_000);
+        body.put("variants", List.of(Map.of("size", "S"), Map.of("size", "M")));
+        body.put("packs", List.of());
+        ResponseEntity<JsonNode> made = api.post("/product-families", body, ADMIN);
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID small =
+                UUID.fromString(made.getBody().get("variants").get(0).get("id").asString());
+        UUID medium =
+                UUID.fromString(made.getBody().get("variants").get(1).get("id").asString());
+        for (UUID size : List.of(small, medium)) {
+            api.stockUp(t.headOffice(), size, "4");
+            TestDatabase.owner()
+                    .sql("UPDATE retail_products SET created_at = now() - interval '60 days' WHERE id = ?")
+                    .param(size)
+                    .update();
+        }
+        sell(small, "1");
+        assertThat(badge()).isEqualTo(1);
+        List<String> low = new ArrayList<>();
+        get("/stock?branch_id=" + t.headOffice() + "&stock_level=low", ADMIN)
+                .get("items")
+                .forEach(i -> low.add(i.get("product_id").asString()));
+        assertThat(low).containsExactly(small.toString());
+        List<String> quiet = new ArrayList<>();
+        get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)
+                .get("items")
+                .forEach(i -> quiet.add(i.get("product_id").asString()));
+        assertThat(quiet).containsExactly(medium.toString());
+    }
+
+    @Test
+    void frRet140AHiddenItemIsListedUnderShowHiddenAndUnhideBringsItBack() {
+        UUID b = item("HID-1", "3");
+        Map<String, Object> hide = Map.of("branch_id", t.headOffice(), "product_id", b);
+        assertThat(api.call(HttpMethod.POST, "/stock/not-selling/hide", hide, ADMIN, "*", Map.of())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .isEmpty();
+        JsonNode hidden = get("/stock/not-selling?branch_id=" + t.headOffice() + "&hidden=true", ADMIN);
+        assertThat(codes(hidden)).containsExactly("HID-1");
+        assertThat(hidden.get("items").get(0).get("hidden").asBoolean()).isTrue();
+        assertThat(api.call(HttpMethod.POST, "/stock/not-selling/unhide", hide, SALES, "*", Map.of())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(api.call(HttpMethod.POST, "/stock/not-selling/unhide", hide, ADMIN, "*", Map.of())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .containsExactly("HID-1");
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice() + "&hidden=true", ADMIN)))
+                .isEmpty();
+        // Nothing hidden: unhide finds nothing.
+        assertThat(api.call(HttpMethod.POST, "/stock/not-selling/unhide", hide, ADMIN, "*", Map.of())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /** A level written as an import writes it: no user, no audit entry, so not the owner's (review of #1300). */
+    void importedLevel(UUID product, UUID branch, String qty) {
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_stock_minimums (id, tenant_id, product_id, branch_id, min_qty)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, CAST(? AS numeric))")
+                .params(t.tenantId(), product, branch, qty)
+                .update();
+    }
+
+    @Test
+    void frRet141AnImportedMinimumGetsASuggestionAndAcceptReplacesIt() {
+        UUID x = item("IMP-X", "100");
+        sell(x, "30");
+        importedLevel(x, null, "2");
+        Map<String, String> offered = suggested(get("/stock/minimum-suggestions?branch_id=" + t.headOffice(), ADMIN));
+        assertThat(offered).containsEntry("IMP-X", "7.000");
+        assertThat(accept(Map.of(x.toString(), "7")).get("saved").asInt()).isEqualTo(1);
+        assertThat(branchLevel(get("/products/" + x + "/stock-minimum", ADMIN))).isEqualTo("7.000");
+    }
+
+    @Test
+    void frRet141ABranchsImportedLevelUnderTheOwnersLevelForEveryBranchMayBeReplacedTheOwnersNever() {
+        UUID x = item("TWO-X", "100");
+        sell(x, "30");
+        ResponseEntity<JsonNode> own = api.call(
+                HttpMethod.PUT, "/products/" + x + "/stock-minimum", Map.of("min_qty", "5"), ADMIN, "*", Map.of());
+        assertThat(own.getStatusCode()).isEqualTo(HttpStatus.OK);
+        // The owner's level for every branch applies here: no suggestion.
+        assertThat(suggested(get("/stock/minimum-suggestions?branch_id=" + t.headOffice(), ADMIN)))
+                .doesNotContainKey("TWO-X");
+        // An imported level of this branch applies here instead: it may be replaced, and the owner's stays.
+        importedLevel(x, t.headOffice(), "2");
+        assertThat(suggested(get("/stock/minimum-suggestions?branch_id=" + t.headOffice(), ADMIN)))
+                .containsEntry("TWO-X", "7.000");
+        assertThat(accept(Map.of(x.toString(), "7")).get("saved").asInt()).isEqualTo(1);
+        JsonNode level = get("/products/" + x + "/stock-minimum", ADMIN);
+        assertThat(branchLevel(level)).isEqualTo("7.000");
+        assertThat(level.get("min_qty").asString()).isEqualTo("5.000");
+    }
+
     JsonNode accept(Map<String, String> minimums) {
         List<Map<String, Object>> items = new ArrayList<>();
         minimums.forEach((product, qty) -> items.add(Map.of("product_id", product, "min_qty", qty)));

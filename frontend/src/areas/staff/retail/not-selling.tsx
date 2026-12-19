@@ -32,15 +32,25 @@ function lastSoldWords(day: string | undefined): string {
 export function NotSellingList({ branchId }: { branchId: string }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const key = quietKey(branchId);
-  const list = useQuery({ queryKey: key, queryFn: () => sellingStockApi.quiet(branchId) });
+  // Review of #1300: a hide can be undone; Show hidden lists the hidden items with Unhide.
+  const [showHidden, setShowHidden] = useState(false);
+  const key = [...quietKey(branchId), showHidden ? 'hidden' : 'shown'];
+  const list = useQuery({ queryKey: key, queryFn: () => sellingStockApi.quiet(branchId, showHidden) });
   const [asking, setAsking] = useState<string | null>(null);
-  const drop = (productId: string | undefined) =>
+  const drop = (productId: string | undefined) => {
     queryClient.setQueryData<QuietItems>(key, (d) => d && { ...d, items: (d.items ?? []).filter((i) => i.product_id !== productId) });
+    // The other list (shown or hidden) asks again when it is opened.
+    void queryClient.invalidateQueries({ queryKey: quietKey(branchId), refetchType: 'none' });
+  };
   const hide = useMutation({
     mutationFn: (item: QuietItem) => sellingStockApi.hide(branchId, item.product_id ?? ''),
     onSuccess: (_done, item) => drop(item.product_id),
     meta: { success: (_done: unknown, item: QuietItem) => `Hidden "${item.description ?? ''}" until it sells again` },
+  });
+  const unhide = useMutation({
+    mutationFn: (item: QuietItem) => sellingStockApi.unhide(branchId, item.product_id ?? ''),
+    onSuccess: (_done, item) => drop(item.product_id),
+    meta: { success: (_done: unknown, item: QuietItem) => `"${item.description ?? ''}" is back on the list` },
   });
   const retire = useMutation({
     mutationFn: (item: QuietItem) => retail.updateProduct(item.product_id ?? '', item.product_version ?? 1, { active: false }),
@@ -49,59 +59,82 @@ export function NotSellingList({ branchId }: { branchId: string }) {
       drop(item.product_id);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'stock'] });
     },
-    meta: { success: (_done: unknown, item: QuietItem) => `Retired "${item.description ?? ''}". Show inactive items brings it back.` },
+    meta: { success: (_done: unknown, item: QuietItem) => `Retired "${item.description ?? ''}" at every shop. Show inactive items brings it back.` },
   });
-  if (list.isPending) return <SkeletonList label="Loading items not selling" />;
-  if (!list.data) return <Problem error={list.error} />;
+  const canRetire = holds(me, 'retail.catalogue.manage');
+  const toggle = (
+    <label style={{ fontWeight: 400 }}>
+      <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+      Show hidden
+    </label>
+  );
+  const header = (
+    <>
+      <h2 id="not-selling-title">Not selling lately</h2>
+      {list.data && <p className="hint">No sale here in the last {list.data.window_days} days. These never count as low stock.</p>}
+      {toggle}
+    </>
+  );
+  if (list.isPending) return <section className="stack" data-testid="not-selling" aria-labelledby="not-selling-title">{header}<SkeletonList label="Loading items not selling" /></section>;
+  if (!list.data) return <section className="stack" data-testid="not-selling" aria-labelledby="not-selling-title">{header}<Problem error={list.error} /></section>;
   const data = list.data;
   const items = data.items ?? [];
-  const canRetire = holds(me, 'retail.catalogue.manage');
   return (
     <section className="stack" data-testid="not-selling" aria-labelledby="not-selling-title">
-      <h2 id="not-selling-title">Not selling lately</h2>
-      <p className="hint">No sale here in the last {data.window_days} days. These never count as low stock.</p>
-      <Problem error={hide.error ?? retire.error} />
+      {header}
+      <Problem error={hide.error ?? unhide.error ?? retire.error} />
       {items.length === 0 ? (
-        <EmptyState title="Everything here sold lately." />
+        <EmptyState title={showHidden ? 'Nothing hidden here.' : 'Everything here sold lately.'} />
       ) : (
         <ul className="stock-cards">
-          {items.map((i) => (
-            <li key={i.product_id} className="rt-card stock-card">
-              <strong>{i.description}</strong>
-              {i.category && <span className="hint">{i.category}</span>}
-              <p className="stock-card-qty">In stock: <span className="num">{qtyWords(i.qty, i.unit)}</span></p>
-              <p className="hint">{lastSoldWords(i.last_sold_on)}</p>
-              <ItemPageLink productId={i.product_id} name={i.description} />
-              {asking === i.product_id ? (
-                <div className="stack">
-                  <p className="alert alert-warning">
-                    <strong>Retire {i.description}?</strong> It is hidden from lists and pickers. Its sales and stock history keep it, and Show inactive items brings it back.
-                  </p>
-                  <p className="cluster">
-                    <BusyButton busy={retire.isPending} type="button" className="btn-danger btn-sm" onClick={() => retire.mutate(i)}>Yes, retire it</BusyButton>
-                    <button type="button" /* busy-exempt: keep waits for the retire */ className="btn-ghost btn-sm" disabled={retire.isPending} onClick={() => setAsking(null)}>Keep it</button>
-                  </p>
-                </div>
-              ) : (
-                (data.can_hide || canRetire) && (
-                  <p className="cluster">
-                    {data.can_hide && (
-                      <BusyButton busy={hide.isPending && hide.variables?.product_id === i.product_id} type="button" className="btn-sm" aria-label={`Hide ${i.description ?? ''}`} disabled={hide.isPending} onClick={() => hide.mutate(i)}>
-                        Hide
-                      </BusyButton>
-                    )}
-                    {canRetire && (
-                      <button type="button" /* busy-exempt: asks first, the retire is the confirm's */ className="btn-ghost btn-sm" aria-label={`Retire ${i.description ?? ''}`} onClick={() => setAsking(i.product_id ?? null)}>
-                        Retire
-                      </button>
-                    )}
-                  </p>
-                )
-              )}
-            </li>
-          ))}
+          {items.map((i) => {
+            const elsewhere = i.sells_at ?? [];
+            return (
+              <li key={i.product_id} className="rt-card stock-card">
+                <strong>{i.description}</strong>
+                {i.category && <span className="hint">{i.category}</span>}
+                <p className="stock-card-qty">In stock: <span className="num">{qtyWords(i.qty, i.unit)}</span></p>
+                <p className="hint">{lastSoldWords(i.last_sold_on)}</p>
+                {elsewhere.length > 0 && <p className="hint" data-testid={`sells-at-${i.product_id}`}>Still sells at {elsewhere.join(', ')}.</p>}
+                <ItemPageLink productId={i.product_id} name={i.description} />
+                {asking === i.product_id ? (
+                  <div className="stack">
+                    <p className="alert alert-warning">
+                      <strong>Retire {i.description} at every shop?</strong> It is hidden from lists and pickers in every shop. Its sales and stock history keep it, and Show inactive items brings it back.
+                    </p>
+                    <p className="cluster">
+                      <BusyButton busy={retire.isPending} type="button" className="btn-danger btn-sm" onClick={() => retire.mutate(i)}>Yes, retire it</BusyButton>
+                      <button type="button" /* busy-exempt: keep waits for the retire */ className="btn-ghost btn-sm" disabled={retire.isPending} onClick={() => setAsking(null)}>Keep it</button>
+                    </p>
+                  </div>
+                ) : (
+                  data.can_hide || (canRetire && elsewhere.length === 0) ? (
+                    <p className="cluster">
+                      {data.can_hide && !i.hidden && (
+                        <BusyButton busy={hide.isPending && hide.variables?.product_id === i.product_id} type="button" className="btn-sm" aria-label={`Hide ${i.description ?? ''}`} disabled={hide.isPending} onClick={() => hide.mutate(i)}>
+                          Hide
+                        </BusyButton>
+                      )}
+                      {data.can_hide && i.hidden && (
+                        <BusyButton busy={unhide.isPending && unhide.variables?.product_id === i.product_id} type="button" className="btn-sm" aria-label={`Unhide ${i.description ?? ''}`} disabled={unhide.isPending} onClick={() => unhide.mutate(i)}>
+                          Unhide
+                        </BusyButton>
+                      )}
+                      {/* Review of #1300: Retire switches the item off at every shop, so only an item quiet everywhere offers it. */}
+                      {canRetire && elsewhere.length === 0 && (
+                        <button type="button" /* busy-exempt: asks first, the retire is the confirm's */ className="btn-ghost btn-sm" aria-label={`Retire ${i.description ?? ''}`} onClick={() => setAsking(i.product_id ?? null)}>
+                          Retire
+                        </button>
+                      )}
+                    </p>
+                  ) : null
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
+      {data.more && <p className="hint">Showing the {items.length} with the most stock.</p>}
     </section>
   );
 }
@@ -117,6 +150,7 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
   const key = suggestionsKey(branchId);
   const list = useQuery({ queryKey: key, queryFn: () => sellingStockApi.suggestions(branchId) });
   const [editing, setEditing] = useState<Record<string, string>>({});
+  const [confirming, setConfirming] = useState(false);
   const settled = (ids: (string | undefined)[]) => {
     queryClient.setQueryData<MinimumSuggestions>(key, (d) => d && { ...d, items: (d.items ?? []).filter((s) => !ids.includes(s.product_id)) });
     // The low count reads the minimums: Home, the badge and the stock lists ask again.
@@ -151,12 +185,23 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
         <EmptyState title="No new suggestions." />
       ) : (
         <>
-          {data.can_set && (
+          {data.can_set && !confirming && (
             <p>
-              <BusyButton busy={accept.isPending && (accept.variables?.length ?? 0) > 1} type="button" disabled={accept.isPending} onClick={() => accept.mutate(items)}>
+              <button type="button" /* busy-exempt: asks first, the confirm writes */ onClick={() => setConfirming(true)}>
                 Accept all {items.length}
-              </BusyButton>
+              </button>
             </p>
+          )}
+          {data.can_set && confirming && (
+            <div className="stack">
+              <p className="alert alert-warning">
+                <strong>Set {items.length} {items.length === 1 ? 'minimum' : 'minimums'} at this shop?</strong> Each becomes this shop&apos;s own level, in place of the level for every shop here. Levels you typed yourself are left alone.
+              </p>
+              <p className="cluster">
+                <BusyButton busy={accept.isPending} type="button" onClick={() => accept.mutate(items, { onSettled: () => setConfirming(false) })}>Yes, set them</BusyButton>
+                <button type="button" /* busy-exempt: cancel waits for the accept */ className="btn-ghost" disabled={accept.isPending} onClick={() => setConfirming(false)}>Cancel</button>
+              </p>
+            </div>
           )}
           <ul className="stock-cards">
             {items.map((s) => {

@@ -41,8 +41,10 @@ class SellingStockController {
             summary =
                     "Not selling lately: items held at the branch with no sale there in the selling window (issue #1289)",
             operationId = "listRetailQuietItems")
-    QuietList quiet(@RequestParam("branch_id") UUID branchId) {
-        return service.quiet(branchId);
+    QuietList quiet(
+            @RequestParam("branch_id") UUID branchId,
+            @RequestParam(name = "hidden", defaultValue = "false") boolean hidden) {
+        return service.quiet(branchId, hidden);
     }
 
     @PostMapping(path = "/not-selling/hide", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -54,6 +56,17 @@ class SellingStockController {
             operationId = "hideRetailQuietItem")
     void hide(@Valid @RequestBody HideRequest request) {
         service.hide(request);
+    }
+
+    @PostMapping(path = "/not-selling/unhide", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @RequiresPermission("retail.stock.read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            summary =
+                    "Show a hidden item on Not selling lately again; retail.catalogue.manage or retail.stocktake.commit at that branch; 404 when it is not hidden (issue #1289)",
+            operationId = "unhideRetailQuietItem")
+    void unhide(@Valid @RequestBody HideRequest request) {
+        service.unhide(request);
     }
 
     @GetMapping("/minimum-suggestions")

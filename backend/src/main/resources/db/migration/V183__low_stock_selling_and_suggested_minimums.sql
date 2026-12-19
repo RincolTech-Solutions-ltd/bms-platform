@@ -3,19 +3,50 @@
 -- may not have sold for a month, so the My stock badge counted hundreds of items when only a few really needed buying.
 -- Above every open claim; renumbered at merge time if another migration merges first.
 --
--- Expand only, safe on a populated database: one new column with a default, one new table, nothing dropped or renamed. A
--- running instance of the previous build neither reads nor writes the new table, and its writes of a minimum get the
--- column's default, true, which is what they are: the owner's own choice on the item's page.
+-- Expand only, safe on a populated database: one new column with a backfill, one new table, nothing dropped or renamed. A
+-- running instance of the previous build neither reads nor writes the new table.
 --
---   1. retail_stock_minimums.set_by_owner: true when the owner (or the storekeeper of that branch) typed the level, false
---      when it was a suggestion the app made and the owner accepted. A new suggestion may replace only a level that is not
---      the owner's own. Every row before this migration was written by the item's page (StockMinimumService, the only
---      writer), so every one is the owner's and keeps true.
+--   1. retail_stock_minimums.set_by_owner: true when a person typed the level (the item's page, or Edit on a suggestion),
+--      false when the app suggested it or it came in another way (an import, a data fix), so a suggestion may replace it.
+--      The column default is false, so a writer that names nobody is never taken for the owner; the item's page writes true
+--      itself. The backfill marks a row the owner's only where there is evidence a person set it: updated_by holds a user
+--      (the item's page always names one), or the audit log holds a retail.stock_minimum.changed entry for that item and that
+--      branch (null for every branch). An imported level, with neither, is not the owner's and gets suggestions. A level the
+--      previous build writes during the deploy names its user, but takes the default false until the next save on the page:
+--      the deploy window is minutes and the page writes true from then on.
 --   2. retail_stock_quiet_hides: an item the owner hid from "Not selling lately" at a branch. The hide lasts until the item
 --      sells there again: an item that sells after hidden_at leaves the list anyway, and if it stops selling again it comes
---      back. One row per item and branch; hiding again moves hidden_at.
+--      back. Unhide deletes the row. One row per item and branch; hiding again moves hidden_at.
 
-ALTER TABLE retail_stock_minimums ADD COLUMN set_by_owner boolean NOT NULL DEFAULT true;
+ALTER TABLE retail_stock_minimums ADD COLUMN set_by_owner boolean NOT NULL DEFAULT false;
+
+-- retail_stock_minimums and audit_log have FORCE ROW LEVEL SECURITY and no app.tenant_id is bound here: as V94, row_security off
+-- makes PostgreSQL raise instead of silently updating no rows, and an owner without BYPASSRLS drops FORCE for this transaction
+-- only. audit_log is only read.
+SET LOCAL row_security = off;
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_stock_minimums NO FORCE ROW LEVEL SECURITY;
+        ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
+UPDATE retail_stock_minimums m
+   SET set_by_owner = true
+ WHERE m.updated_by IS NOT NULL
+    OR EXISTS (SELECT 1 FROM audit_log a
+                WHERE a.tenant_id = m.tenant_id AND a.entity_type = 'retail.product' AND a.entity_id = m.product_id
+                  AND a.action = 'retail.stock_minimum.changed' AND a.branch_id IS NOT DISTINCT FROM m.branch_id);
+DO $$
+BEGIN
+    IF NOT (SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user) THEN
+        ALTER TABLE retail_stock_minimums FORCE ROW LEVEL SECURITY;
+        ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
+    END IF;
+END
+$$;
+SET LOCAL row_security = on;
 
 CREATE TABLE retail_stock_quiet_hides (
     tenant_id  uuid        NOT NULL REFERENCES tenants (id),
@@ -28,4 +59,4 @@ CREATE TABLE retail_stock_quiet_hides (
     FOREIGN KEY (tenant_id, branch_id) REFERENCES branches (tenant_id, id)
 );
 SELECT bms_apply_tenant_rls('retail_stock_quiet_hides');
-SELECT bms_grant_app('retail_stock_quiet_hides', 'SELECT, INSERT, UPDATE');
+SELECT bms_grant_app('retail_stock_quiet_hides', 'SELECT, INSERT, UPDATE, DELETE');
