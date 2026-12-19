@@ -101,7 +101,7 @@ export default {
       caption: 'What these mean',
       say: 'Tap What these mean to read each line in plain words.',
       async run(d) {
-        await d.tap(d.page.getByText('What these mean'));
+        await d.tap(d.page.getByText('What these mean', { exact: true }).last());
         await d.see(d.page.locator('main').getByText('what the business really made', { exact: false }).first(), 'the meanings are open');
         await d.pause(1500);
       },

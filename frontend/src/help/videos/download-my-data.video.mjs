@@ -69,7 +69,7 @@ export default {
     },
     {
       caption: 'Save to my phone',
-      say: 'When it is ready, the save starts by itself. Later, tap Save to my phone to save it again.',
+      say: 'When it is ready, the save starts by itself. Later, tap Save to my phone to save it again. Keep the file somewhere safe: it holds every sale, item and customer of the business.',
       async run(d) {
         await d.see(d.page.getByRole('button', { name: 'Save to my phone' }), 'the ready file offers Save to my phone');
         await d.scrollTo(d.page.getByRole('button', { name: 'Save to my phone' }));
