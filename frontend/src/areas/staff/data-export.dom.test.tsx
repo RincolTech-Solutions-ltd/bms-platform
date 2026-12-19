@@ -80,6 +80,7 @@ const READY = {
   finished_at: '2026-10-05T03:10:00Z',
   expires_at: '2026-11-04T03:10:00Z',
   size_bytes: 2_516_582,
+  params: { period: 'this_month' },
 };
 
 function spyOnAssign() {
@@ -185,6 +186,32 @@ describe('an up-to-date file is reused (ADR-188)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Get my data in Excel' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/files/workbook'));
     expect(window.localStorage.getItem('bms.dataExport.pending')).toBeNull();
+  });
+});
+
+describe('the period of the copy (ADR-202)', () => {
+  it('offers This month, Last month, This year and All time, This month chosen, and asks for the one picked', async () => {
+    show();
+    await screen.findByRole('button', { name: 'Get my data in Excel' });
+    expect(screen.getAllByRole('radio').map((b) => b.textContent)).toEqual(['This month', 'Last month', 'This year', 'All time']);
+    expect(screen.getByRole('radio', { name: 'This month' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(/Stock sheets always show today/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Last month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get my data in Excel' }));
+    await waitFor(() => expect(client.POST).toHaveBeenCalled());
+    const [, init] = client.POST.mock.calls[0] as unknown as [string, { params: { query?: unknown } }];
+    expect(init.params.query).toEqual({ period: 'last_month' });
+  });
+
+  it('serves the last file only for its own period: another period asks for a new file', async () => {
+    status.latest = { ...READY, params: { period: 'all_time' } };
+    status.last_file = { ...READY, params: { period: 'all_time' } };
+    status.last_file_up_to_date = true;
+    show();
+    expect(await screen.findByRole('button', { name: 'Get my data in Excel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save to my phone' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'All time' }));
+    expect(await screen.findByRole('button', { name: 'Save to my phone' })).toBeTruthy();
   });
 });
 

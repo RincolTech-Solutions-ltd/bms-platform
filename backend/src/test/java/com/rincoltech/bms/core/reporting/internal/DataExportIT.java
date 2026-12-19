@@ -113,8 +113,9 @@ class DataExportIT extends LendingBookSupport {
         return call(HttpMethod.GET, "/api/v1/data-export", t, user, permissions);
     }
 
+    /** Asks for a copy of every day (ADR-202), so the sheets hold rows of any date the test writes. */
     ResponseEntity<JsonNode> ask(TestDatabase.Fixture t, UUID user, String permissions) {
-        return call(HttpMethod.POST, "/api/v1/data-export/runs", t, user, permissions);
+        return call(HttpMethod.POST, "/api/v1/data-export/runs?period=all_time", t, user, permissions);
     }
 
     ResponseEntity<JsonNode> weeklyEmail(TestDatabase.Fixture t, UUID user, boolean on) {
@@ -309,13 +310,17 @@ class DataExportIT extends LendingBookSupport {
         assertThat(products.text("B2")).isEqualTo("Test Product DX1");
 
         Sheet stock = x.sheet("Stock balances");
+        // A row per item with a column per shop and a Total (ADR-202), never a Branch column.
         assertThat(header(stock))
-                .startsWith("Branch", "Product code", "Product")
-                .contains("Quantity");
-        assertThat(stock.text("B2")).isEqualTo("DX1");
-        assertThat(stock.cell(col(stock, "Quantity") + "2").value())
+                .startsWith("Product code", "Product")
+                .contains("Head Office", "Test Branch Two", "Total")
+                .doesNotContain("Branch", "Quantity");
+        assertThat(stock.text("A2")).isEqualTo("DX1");
+        assertThat(stock.cell(col(stock, "Head Office") + "2").value())
                 .as("12 counted, 2 restocked")
                 .isEqualTo("14");
+        assertThat(stock.cell(col(stock, "Test Branch Two") + "2").value()).isEqualTo("0");
+        assertThat(stock.cell(col(stock, "Total") + "2").value()).isEqualTo("14");
 
         assertThat(header(x.sheet("Credit buyers")))
                 .containsExactly(
@@ -326,10 +331,13 @@ class DataExportIT extends LendingBookSupport {
                         "Oldest due date",
                         "Credit limit (UGX)");
         Sheet restocks = x.sheet("Restocks");
-        assertThat(header(restocks)).startsWith("Date", "Year", "Month", "Restock no", "Branch");
-        assertThat(restocks.text(col(restocks, "Branch") + "2"))
-                .as("the branch the line was stocked into")
-                .isEqualTo("Head Office");
+        assertThat(header(restocks))
+                .startsWith("Date", "Year", "Month", "Restock no")
+                .contains("Head Office", "Test Branch Two", "Total")
+                .doesNotContain("Branch");
+        assertThat(restocks.cell(col(restocks, "Head Office") + "2").value())
+                .as("the shop the line was stocked into has its own column")
+                .isEqualTo("2");
         assertThat(header(x.sheet("Cash book")))
                 .as("an empty sheet keeps every heading")
                 .startsWith("Date", "Year", "Month", "Time", "Branch", "Entry", "In or out");

@@ -629,7 +629,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   FR-RPT-17, no migration): one sheet per table (`split-rows` 1,000,000, so the row cap rules), Year and Month after the date,
   Restocks a row per branch, the Cash book In or out with a running balance, plain words, the `TIME` column kind, a filter on
   every workbook table (`XlsxWriter`), `ReportOutput.compactTable` (empty columns left out where a section opts in with
-  `DataExportSection.dropEmptyColumns`) and the Read me sheet (`DataExportSection.readMe`); the integration tests
+  `DataExportSection.dropEmptyColumns`) and the Read me sheet (`DataExportSection.readMe`). The shop's layout, the
+  default (issue #1272, ADR-202, FR-RPT-18 and FR-RPT-19, no migration): Overview and Shops at a glance right after Read me
+  (`DataExportSection.writeSummary`, retail's `RetailDataOverview`), a column per shop and a Total on Restocks, Stock balances,
+  Own use and damaged and Transfers, and a period on the card (`period` this_month by default, last_month, this_year, all_time;
+  stored in the run's parameters, so in its dedupe key; the weekly copy is month to date, the closing copy all time; a section
+  opts in to the row filter with `DataExportSection.followsPeriod`); the integration tests
   switch it off (`bms.data-export.weekly-enabled=false`) and call `DataExportWeekly.tick`. The card is in Business set-up.
 - **Built (client extras C1, issue #220, ADR-037):** migration `V51` (`ai_calls`, `ai_platform_usage`); `core.ai`, the
   language model gateway: nothing is sent unless `BMS_AI_PROVIDER=openai_compatible` with a base URL, key and model, the tenant
@@ -2593,6 +2598,11 @@ Accepted (this list is the ADR index):
   money other than sales and the quantities bought in and used or spoilt only for `retail.profit.read`; totals over every item
   carry money only; Shops as columns on Sales analysis, Each item in each shop on Business evaluation, Less damage and use on
   Margins, Show value on My stock, All branches for a reader of costs; numbered 197 since 196 may go to #1243
+- ADR-202 Download my data opens with an Overview and Shops at a glance, a column per shop and a chosen period (Accepted,
+  #1272, FR-RPT-18 and FR-RPT-19; amends ADR-192 decision 3 and ADR-074 decision 4; no migration): Overview one row per item
+  with a block per shop and a Total block, Shops at a glance one row per shop with an All shops row, the profit figures of
+  ADR-194, every sheet that spans shops with a column per shop and a Total, the period This month (default), Last month,
+  This year or All time on the card, the weekly copy month to date, cost, profit, savings and cash in hand as ADR-191
 - ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
   cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
   may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later

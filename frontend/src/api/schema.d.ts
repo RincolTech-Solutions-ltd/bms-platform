@@ -597,7 +597,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing) */
+        /** Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing); period is this_month (default), last_month, this_year or all_time (422 invalid_period) */
         post: operations["createDataExport"];
         delete?: never;
         options?: never;
@@ -27656,6 +27656,7 @@ export interface operations {
         parameters: {
             query?: {
                 fresh?: boolean;
+                period?: string;
             };
             header?: {
                 "Idempotency-Key"?: string;

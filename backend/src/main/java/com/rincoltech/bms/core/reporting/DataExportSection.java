@@ -44,6 +44,29 @@ public interface DataExportSection {
         return false;
     }
 
+    /**
+     * The section's combined sheets (issue #1272, ADR-202), written straight after Read me and before every other sheet of
+     * the workbook, the core's included: for retail, Overview (one row per item, a block of figures per shop, then the
+     * totals) and Shops at a glance (one row per shop). The same rules apply as in {@link #write}: cost and profit columns
+     * named in {@code costs} are dropped from a copy whose reader may not see them. Columns are never dropped for being
+     * empty, so every shop keeps its block. Nothing by default.
+     */
+    default void writeSummary(DataExportSheets sheets) {}
+
+    /** The Read me lines of {@link #writeSummary}'s sheets, listed before the core's sheets. Empty by default. */
+    default java.util.List<ReadMe> summaryReadMe() {
+        return java.util.List.of();
+    }
+
+    /**
+     * True when the section's dated sheets keep only the rows of the period the copy was asked for ({@link
+     * DataExportSheets#from}, ADR-202); its undated sheets, stock balances among them, always show today. False by default:
+     * the section writes every row whatever the period.
+     */
+    default boolean followsPeriod() {
+        return false;
+    }
+
     /** One line of the Read me sheet. */
     record ReadMe(String sheet, String holds, String keys) {}
 }

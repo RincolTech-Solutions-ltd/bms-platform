@@ -41,6 +41,23 @@ public interface DataExportSheets {
      */
     boolean costs();
 
+    /**
+     * The first day of the period the copy was asked for (issue #1272, ADR-202): the first of this month, of last month or
+     * of this year; null for All time. A section that follows the period ({@link DataExportSection#followsPeriod}) has its
+     * dated rows outside the period left out of its sheets; its summary sheets read the same days.
+     */
+    default LocalDate from() {
+        return null;
+    }
+
+    /**
+     * The last day of the period (ADR-202): the business's today for This month, This year and All time, the last day of last
+     * month for Last month. Stock sheets show today whatever the period.
+     */
+    default LocalDate to() {
+        return null;
+    }
+
     /** Throws when the run was cancelled or is over time; call it between long reads. */
     void checkpoint();
 

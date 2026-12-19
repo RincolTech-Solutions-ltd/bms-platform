@@ -14,7 +14,7 @@ export default {
   async routes(context) {
     let asked = 0;
     const run = (status) => ({
-      id: RUN, report_key: 'core.data_export', title: 'Download my data', format: 'xlsx', status, params: {}, as_of: new Date().toISOString().slice(0, 10),
+      id: RUN, report_key: 'core.data_export', title: 'Download my data', format: 'xlsx', status, params: { period: 'this_month' }, as_of: new Date().toISOString().slice(0, 10),
       snapshot_at: null, requested_at: new Date(asked).toISOString(), started_at: new Date(asked).toISOString(),
       finished_at: status === 'ready' ? new Date(asked + 6000).toISOString() : null, row_count: status === 'ready' ? 240 : null,
       size_bytes: status === 'ready' ? 48_640 : null, document_id: status === 'ready' ? DOC : null,

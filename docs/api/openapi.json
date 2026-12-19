@@ -34158,6 +34158,14 @@
             "default" : false,
             "type" : "boolean"
           }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : false,
+          "schema" : {
+            "default" : "this_month",
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -34171,7 +34179,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing)",
+        "summary" : "Ask for a workbook of the whole business, made in the background; an identical one still queued or running, or the caller's last file while nothing changed since it was asked for (unless fresh), is returned (202 new, 200 existing); period is this_month (default), last_month, this_year or all_time (422 invalid_period)",
         "tags" : [ "reports" ]
       }
     },

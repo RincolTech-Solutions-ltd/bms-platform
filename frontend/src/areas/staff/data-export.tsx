@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import {
   dataExport,
   OPEN_STATUSES,
+  periodOf,
   reports,
   runErrorText,
+  type DataExportPeriod,
   type DataExportStatus,
   type DataExportWeeklyResult,
   type ReportRun,
 } from '../../api/reports';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { Segmented, type SegmentedOption } from '../../app/ui/Segmented';
 import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpen } from './export-notice';
 
 // "Download all my data", the Your data section of Business set-up (issue #334 step 1, ADR-074; one button, issue #1241,
@@ -23,6 +26,14 @@ import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpe
 // who left the page is told by the layout's ExportReadyNotice and by a push.
 
 const QUERY = DATA_EXPORT_QUERY;
+
+// ADR-202: the days the copy holds, this month first and chosen by default; stock sheets always show today.
+const PERIODS: readonly SegmentedOption<DataExportPeriod>[] = [
+  { value: 'this_month', label: 'This month' },
+  { value: 'last_month', label: 'Last month' },
+  { value: 'this_year', label: 'This year' },
+  { value: 'all_time', label: 'All time' },
+];
 
 /** A moment as the business's own date and time (its time zone, not the device's), or "never". */
 export function when(at: string | null, zone?: string | null): string {
@@ -104,6 +115,7 @@ function savable(run: ReportRun | null | undefined): ReportRun | null {
 export function DataExportCard({ modules, zone }: { modules?: string[] | null; zone?: string | null }) {
   const queryClient = useQueryClient();
   const [message, setMessage] = useState<string | null>(null);
+  const [period, setPeriod] = useState<DataExportPeriod>('this_month');
   const status = useQuery({
     queryKey: QUERY,
     queryFn: dataExport.status,
@@ -123,7 +135,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
   // `fresh` asks for a new file even while the last one is up to date (Make a fresh one). The answer may be the build already
   // running (joined, no second job) or the last file while nothing changed (saved at once, no build), ADR-188.
   const ask = useMutation({
-    mutationFn: (fresh: boolean) => dataExport.request(fresh),
+    mutationFn: (fresh: boolean) => dataExport.request(fresh, period),
     onMutate: () => setMessage(null),
     onSuccess: (run) => {
       const ready = savable(run);
@@ -150,8 +162,10 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
   const latest = data?.latest ?? null;
   const open = latest !== null && OPEN_STATUSES.includes(latest.status);
   const failed = latest !== null && (latest.status === 'failed' || latest.status === 'cancelled');
-  // The file Save serves: the last one still kept (none while a build runs or after one failed, when the line says so).
-  const file = open || failed ? null : (savable(data?.last_file) ?? savable(latest));
+  // The file Save serves: the last one still kept, of the chosen period (none while a build runs or after one failed, when the
+  // line says so).
+  const ofPeriod = (r: ReportRun | null) => (r !== null && periodOf(r) === period ? r : null);
+  const file = open || failed ? null : (ofPeriod(savable(data?.last_file)) ?? ofPeriod(savable(latest)));
   // Up to date: nothing in the business changed since it was asked for, so Save is the one primary action (ADR-188).
   const upToDate = file !== null && data?.last_file_up_to_date !== false;
   // A build this page watched: start the save once it is ready, and say nothing more in the layout (it is on screen here).
@@ -178,12 +192,18 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
     <fieldset data-tour="setup-data-export" className="stack">
       <legend>Download all my data</legend>
       <p>
-        Every table of the business in one Excel file, a sheet each: {exportWording(modules)}. It changes nothing and is kept for
-        30 days.
+        One Excel file: an Overview of every item with a column for each shop, Shops at a glance, then a sheet for each table:{' '}
+        {exportWording(modules)}. It changes nothing and is kept for 30 days.
       </p>
       {status.isError && <p role="alert">Could not load the data export.</p>}
       {data && (
         <>
+          {!open && (
+            <>
+              <Segmented<DataExportPeriod> label="Period" options={PERIODS} value={period} onChange={setPeriod} />
+              <p className="hint">Sales, purchases and the other dated sheets hold this period. Stock sheets always show today.</p>
+            </>
+          )}
           {open ? (
             <p role="status" data-testid="data-export-preparing">
               Preparing your Excel file, {estimateText(data.estimate_seconds)}. You can leave this page: we tell you when it is ready.

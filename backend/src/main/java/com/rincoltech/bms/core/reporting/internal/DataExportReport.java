@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantModules;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Component;
@@ -55,6 +57,20 @@ class DataExportReport implements ReportDefinition {
      * every such module when the Owner ticked "Include cost and profit in the weekly copy". Absent or empty: none.
      */
     static final String COSTS = "costs";
+
+    /**
+     * The stored parameter that names the period the copy holds (issue #1272, ADR-202): {@link #THIS_MONTH} (the default on
+     * the card and the weekly copy, month to date), {@link #LAST_MONTH}, {@link #THIS_YEAR} or {@link #ALL_TIME} (the copy
+     * made when the Owner closes the business). A run made before the choice existed has none and held All time.
+     */
+    static final String PERIOD = "period";
+
+    static final String THIS_MONTH = "this_month";
+    static final String LAST_MONTH = "last_month";
+    static final String THIS_YEAR = "this_year";
+    static final String ALL_TIME = "all_time";
+
+    static final List<String> PERIODS = List.of(THIS_MONTH, LAST_MONTH, THIS_YEAR, ALL_TIME);
 
     /** Rows fetched from the server at a time by the reads of the workbook. */
     static final int FETCH = 2000;
@@ -128,7 +144,68 @@ class DataExportReport implements ReportDefinition {
 
     @Override
     public List<Param> params() {
-        return List.of();
+        return List.of(new Param(
+                PERIOD,
+                "enum",
+                false,
+                "The days the copy holds: this month (the default), last month, this year or all time. Stock sheets"
+                        + " show today.",
+                PERIODS));
+    }
+
+    /**
+     * The period a request names, checked: absent or blank is {@link #THIS_MONTH}; a value that is not one of {@link
+     * #PERIODS} is refused (422 {@code invalid_period}).
+     */
+    static String period(Object asked) {
+        String period = asked == null ? "" : String.valueOf(asked).trim();
+        if (period.isEmpty()) {
+            return THIS_MONTH;
+        }
+        if (!PERIODS.contains(period)) {
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "invalid_period",
+                    "Choose a period",
+                    "Choose this month, last month, this year or all time.");
+        }
+        return period;
+    }
+
+    /** The period a stored run holds: one made before the choice existed held All time. */
+    static String periodOf(Map<String, Object> params) {
+        Object period = params.get(PERIOD);
+        return period == null ? ALL_TIME : String.valueOf(period);
+    }
+
+    /**
+     * The first and last day of a period on the business's {@code today} (ADR-202): the first is null for All time; the last
+     * is today, or the last day of last month for Last month.
+     */
+    static LocalDate[] range(String period, LocalDate today) {
+        return switch (period) {
+            case LAST_MONTH -> {
+                LocalDate first = today.withDayOfMonth(1).minusMonths(1);
+                yield new LocalDate[] {first, first.withDayOfMonth(first.lengthOfMonth())};
+            }
+            case THIS_YEAR -> new LocalDate[] {today.withDayOfYear(1), today};
+            case ALL_TIME -> new LocalDate[] {null, today};
+            default -> new LocalDate[] {today.withDayOfMonth(1), today};
+        };
+    }
+
+    /** The period in words for the Read me: "This month, 1 Oct 2026 to 8 Oct 2026", "All time, up to 8 Oct 2026". */
+    static String periodWords(String period, LocalDate today) {
+        LocalDate[] r = range(period, today);
+        String name = switch (period) {
+            case LAST_MONTH -> "Last month";
+            case THIS_YEAR -> "This year";
+            case ALL_TIME -> "All time";
+            default -> "This month";
+        };
+        return r[0] == null
+                ? name + ", up to " + ReportFormats.date(r[1])
+                : name + ", " + ReportFormats.date(r[0]) + " to " + ReportFormats.date(r[1]);
     }
 
     @Override
@@ -145,12 +222,14 @@ class DataExportReport implements ReportDefinition {
                 .distinct()
                 .toList();
         return new Prepared(
-                Map.of(), Map.of(COSTS, costs), clock.today(tenant.profile().timezone()));
+                Map.of(PERIOD, period(params.get(PERIOD))),
+                Map.of(COSTS, costs),
+                clock.today(tenant.profile().timezone()));
     }
 
     /**
      * The weekly copy for the email: the same workbook without the columns of personal data, and with the cost and profit
-     * columns only when the Owner asked for them ({@code costs}, ADR-191).
+     * columns only when the Owner asked for them ({@code costs}, ADR-191). It holds this month to date (ADR-202).
      */
     Prepared weekly(boolean costs) {
         List<String> modules = costs
@@ -161,7 +240,7 @@ class DataExportReport implements ReportDefinition {
                         .toList()
                 : List.of();
         return new Prepared(
-                Map.of(COPY, WEEKLY),
+                Map.of(COPY, WEEKLY, PERIOD, THIS_MONTH),
                 Map.of(COSTS, modules),
                 clock.today(tenant.profile().timezone()));
     }
@@ -243,14 +322,32 @@ class DataExportReport implements ReportDefinition {
         if (anyCosts) {
             out.note(costNote(costs.isEmpty(), !personal));
         }
+        String period = periodOf(prepared.params());
+        LocalDate[] range = range(period, prepared.asOf());
+        out.note("Period: " + periodWords(period, prepared.asOf()) + ". Stock sheets show today.");
         Sheets sheets = new Sheets(out, tenant.profile().timezone(), splitRows, personal);
-        readMe(out);
+        sheets.period(range[0], range[1]);
+        readMe(out, periodWords(period, prepared.asOf()));
+        // The combined sheets come straight after Read me, before every detail sheet (ADR-202). Every column is kept,
+        // so each shop has its block even where it is empty.
+        for (DataExportSection section : sections) {
+            if (modules.isEnabled(section.module())) {
+                sheets.costs(costs.contains(section.module()));
+                sheets.compact(false);
+                sheets.filter(section.followsPeriod());
+                section.writeSummary(sheets);
+            }
+        }
+        sheets.costs(false);
+        sheets.compact(true);
+        sheets.filter(false);
         branches(sheets);
         staff(sheets);
         for (DataExportSection section : sections) {
             if (modules.isEnabled(section.module())) {
                 sheets.costs(costs.contains(section.module()));
                 sheets.compact(section.dropEmptyColumns());
+                sheets.filter(section.followsPeriod());
                 section.write(sheets);
             }
         }
@@ -261,7 +358,7 @@ class DataExportReport implements ReportDefinition {
      * section the business has on, with what it holds and the columns that link it to the others. Written whole, never cut
      * or narrowed.
      */
-    private void readMe(ReportOutput out) {
+    private void readMe(ReportOutput out, String period) {
         ReportOutput.Table t = out.table(
                 "read_me",
                 "Read me",
@@ -285,6 +382,18 @@ class DataExportReport implements ReportDefinition {
                 "A sheet with only its headings means the business has none of that yet. A column that is empty on every"
                         + " row is left out.",
                 null);
+        t.row(
+                "Period",
+                period + ". The combined sheets and every dated sheet of the shop hold these days; stock sheets show"
+                        + " today. Choose another period on the Download card.",
+                null);
+        for (DataExportSection section : sections) {
+            if (modules.isEnabled(section.module())) {
+                for (DataExportSection.ReadMe line : section.summaryReadMe()) {
+                    t.row(line.sheet(), line.holds(), line.keys());
+                }
+            }
+        }
         t.row("Branches", "Every branch or shop of the business.", "Name");
         t.row(
                 "Staff",
@@ -377,6 +486,10 @@ class DataExportReport implements ReportDefinition {
         private final boolean personal;
         private boolean costs;
         private boolean compact = true;
+        private LocalDate from;
+        private LocalDate to;
+        /** Whether the section writing now keeps only the dated rows of the period (ADR-202). */
+        private boolean filter;
 
         Sheets(ReportOutput out, ZoneId zone, int split) {
             this(out, zone, split, true);
@@ -410,6 +523,32 @@ class DataExportReport implements ReportDefinition {
         @Override
         public boolean costs() {
             return costs;
+        }
+
+        @Override
+        public LocalDate from() {
+            return from;
+        }
+
+        @Override
+        public LocalDate to() {
+            return to;
+        }
+
+        /** The period of the copy: {@code from} null for All time (ADR-202). */
+        void period(LocalDate from, LocalDate to) {
+            this.from = from;
+            this.to = to;
+        }
+
+        /** Whether the tables about to be written keep only the dated rows of the period (ADR-202). */
+        void filter(boolean on) {
+            this.filter = on;
+        }
+
+        /** True when a dated row falls outside the period; All time has none outside. */
+        boolean outside(LocalDate date) {
+            return from != null && (date.isBefore(from) || (to != null && date.isAfter(to)));
         }
 
         /** Whether the tables about to be written leave out the columns empty on every row (ADR-192). */
@@ -453,6 +592,7 @@ class DataExportReport implements ReportDefinition {
                 }
             }
             int insert = at;
+            boolean filtered = filter;
             List<Column> wide = columns;
             if (insert > 0) {
                 List<Column> c = new java.util.ArrayList<>(columns);
@@ -466,6 +606,9 @@ class DataExportReport implements ReportDefinition {
             }
             return (date, cells) -> {
                 Objects.requireNonNull(date, "a dated row needs its date");
+                if (filtered && outside(date)) {
+                    return;
+                }
                 if (insert <= 0) {
                     s.write(date, cells);
                     return;

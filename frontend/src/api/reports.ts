@@ -185,20 +185,31 @@ export interface DataExportWeeklyResult {
 
 export type GeneratedDataExportStatus = components['schemas']['DataExportStatus'];
 
+/** The days a copy holds (issue #1272, ADR-202): stock sheets always show today. */
+export type DataExportPeriod = 'this_month' | 'last_month' | 'this_year' | 'all_time';
+
+/** The period a workbook holds; one made before the choice existed held every day. */
+export function periodOf(run: ReportRun | null | undefined): DataExportPeriod {
+  const period = run?.params?.period;
+  return typeof period === 'string' ? (period as DataExportPeriod) : 'all_time';
+}
+
 export const dataExport = {
   async status(): Promise<DataExportStatus> {
     return unwrap(await api.GET('/api/v1/data-export'), 'Could not load the data export.') as DataExportStatus;
   },
 
   /**
-   * Asks for the workbook. The answer is the build already running, or the last file while nothing changed since it was asked
-   * for (status ready, saved at once), unless `fresh` asks for a new one anyway (ADR-188).
+   * Asks for the workbook. The answer is the build already running, or the last file of the same period while nothing changed
+   * since it was asked for (status ready, saved at once), unless `fresh` asks for a new one anyway (ADR-188). `period` is the
+   * days the copy holds (ADR-202); this month, the default, is not sent.
    */
-  async request(fresh = false): Promise<ReportRun> {
+  async request(fresh = false, period: DataExportPeriod = 'this_month'): Promise<ReportRun> {
     const key = `data-export-${crypto.randomUUID()}`;
+    const query = { ...(fresh ? { fresh: true } : {}), ...(period !== 'this_month' ? { period } : {}) };
     return unwrap(
       await api.POST('/api/v1/data-export/runs', {
-        params: { header: { 'Idempotency-Key': key }, ...(fresh ? { query: { fresh: true } } : {}) },
+        params: { header: { 'Idempotency-Key': key }, ...(Object.keys(query).length > 0 ? { query } : {}) },
       }),
       'Could not start the export.',
     ) as ReportRun;

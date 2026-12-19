@@ -111,7 +111,7 @@ class DataExportAuditIT extends ReportsItSupport {
     /** Asks for the workbook as {@code user} holding {@code permissions}, runs the queue and reads the file back. */
     XlsxReader export(Shop s, UUID user, String permissions) throws InterruptedException {
         ResponseEntity<JsonNode> posted = http.exchange(
-                "/api/v1/data-export/runs",
+                "/api/v1/data-export/runs?period=all_time",
                 HttpMethod.POST,
                 new HttpEntity<>(headers(s.t(), user, permissions)),
                 JsonNode.class);
@@ -201,17 +201,23 @@ class DataExportAuditIT extends ReportsItSupport {
 
         XlsxReader x = export(s, api.userId(), PERM);
 
-        // Opening balance plus movements equals the balance, for every branch and item.
+        // Opening balance plus movements equals the balance, for every shop and item: a row per item, a column per
+        // shop.
         Map<String, BigDecimal> moved = new HashMap<>();
         for (Map<String, String> m : table(x, "Stock movements")) {
             moved.merge(m.get("Branch") + "|" + m.get("Product code"), number(m.get("Quantity")), BigDecimal::add);
         }
         List<Map<String, String>> balances = table(x, "Stock balances");
-        assertThat(balances).hasSize(3);
+        assertThat(balances).hasSize(2);
         for (Map<String, String> b : balances) {
-            assertThat(moved.get(b.get("Branch") + "|" + b.get("Product code")))
-                    .as("movements of %s at %s", b.get("Product code"), b.get("Branch"))
-                    .isEqualByComparingTo(number(b.get("Quantity")));
+            BigDecimal total = BigDecimal.ZERO;
+            for (String shop : List.of("Head Office", "Test Branch Two")) {
+                assertThat(moved.getOrDefault(shop + "|" + b.get("Product code"), BigDecimal.ZERO))
+                        .as("movements of %s at %s", b.get("Product code"), shop)
+                        .isEqualByComparingTo(number(b.get(shop)));
+                total = total.add(number(b.get(shop)));
+            }
+            assertThat(number(b.get("Total"))).isEqualByComparingTo(total);
         }
         assertThat(table(x, "Stock movements"))
                 .extracting(m -> m.get("Movement"))
@@ -219,8 +225,7 @@ class DataExportAuditIT extends ReportsItSupport {
         // 12 counted, 5 restocked, 4 sold, 2 sent away: 11 at the head office.
         assertThat(balances).anySatisfy(b -> {
             assertThat(b.get("Product code")).isEqualTo("DXA-CABLE");
-            assertThat(b.get("Branch")).isEqualTo("Head Office");
-            assertThat(number(b.get("Quantity"))).isEqualByComparingTo("11");
+            assertThat(number(b.get("Head Office"))).isEqualByComparingTo("11");
         });
 
         // Each sale's total is the sum of its lines.
@@ -240,13 +245,16 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(usage).singleElement().satisfies(u -> {
             assertThat(u.get("Kind")).isEqualTo("Damaged");
             assertThat(u.get("Reason")).isEqualTo("Test water damage");
-            assertThat(number(u.get("Quantity"))).isEqualByComparingTo("1");
+            assertThat(number(u.get("Head Office"))).isEqualByComparingTo("1");
+            assertThat(number(u.get("Test Branch Two"))).isEqualByComparingTo("0");
+            assertThat(number(u.get("Total"))).isEqualByComparingTo("1");
             assertThat(u.get("Status")).isEqualTo("Active");
         });
         assertThat(table(x, "Transfers")).singleElement().satisfies(t -> {
             assertThat(t.get("From branch")).isEqualTo("Head Office");
             assertThat(t.get("To branch")).isEqualTo("Test Branch Two");
             assertThat(number(t.get("Quantity sent"))).isEqualByComparingTo("2");
+            assertThat(number(t.get("Head Office"))).as("sent: a minus").isEqualByComparingTo("-2");
         });
         assertThat(DataExportIT.header(x.sheet("Staff")))
                 .contains("Name", "Status")
@@ -324,7 +332,7 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Voided".equals(r.get("Status")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("4");
+                    assertThat(number(r.get("Total"))).isEqualByComparingTo("4");
                     assertThat(r.get("Void reason")).isEqualTo("Entered twice");
                     assertThat(r.get("Voided on")).as("a real date").matches("\\d+");
                 });
@@ -332,7 +340,7 @@ class DataExportAuditIT extends ReportsItSupport {
                 .filteredOn(r -> "Active".equals(r.get("Status")))
                 .singleElement()
                 .satisfies(r -> {
-                    assertThat(number(r.get("Quantity"))).isEqualByComparingTo("10");
+                    assertThat(number(r.get("Total"))).isEqualByComparingTo("10");
                     assertThat(r.get("Recorded by")).isEqualTo("Test Cashier 01");
                 });
         assertThat(kept).isNotEqualTo(mistake);
@@ -806,7 +814,7 @@ class DataExportAuditIT extends ReportsItSupport {
         assertThat(line.get("Line cost (UGX)")).isEqualTo("1800");
         assertThat(line.get("Line profit (UGX)")).isEqualTo("1200");
         Map<String, String> stock = table(full, "Stock balances").getFirst();
-        assertThat(number(stock.get("Quantity"))).isEqualByComparingTo("9");
+        assertThat(number(stock.get("Total"))).isEqualByComparingTo("9");
         assertThat(stock.get("Average cost (UGX)")).isEqualTo("600");
         assertThat(stock.get("Value at cost (UGX)")).isEqualTo("5400");
         assertThat(DataExportIT.header(full.sheet("Stock movements")))
@@ -948,21 +956,21 @@ class DataExportAuditIT extends ReportsItSupport {
 
         XlsxReader x = export(s, api.userId(), PERM);
 
-        assertThat(DataExportIT.names(x)).startsWith("Parameters", "Read me", "Branches", "Staff");
+        assertThat(DataExportIT.names(x))
+                .startsWith("Parameters", "Read me", "Overview", "Shops at a glance", "Branches", "Staff");
         assertThat(table(x, "Read me"))
                 .extracting(r -> r.get("Sheet"))
                 .contains("Sales", "Sale lines", "Restocks", "Stock movements", "Cash book");
 
-        List<Map<String, String>> restocks = table(x, "Restocks");
-        // A row per branch, in branch code order (BR2 before HQ).
-        assertThat(restocks).extracting(r -> r.get("Branch")).containsExactly("Test Branch Two", "Head Office");
-        assertThat(restocks)
-                .extracting(r -> number(r.get("Quantity")).stripTrailingZeros().toPlainString())
-                .containsExactly("12", "8");
-        assertThat(restocks.stream().map(r -> number(r.get("Amount (UGX)"))).reduce(BigDecimal.ZERO, BigDecimal::add))
-                .as("the branch rows add up to the line: 20 at 700")
-                .isEqualByComparingTo("14000");
-        assertThat(restocks).allSatisfy(r -> assertThat(r.get("Year")).isEqualTo("2026"));
+        // One row for the line, a column per shop (ADR-202): never "Head Office (8), Test Branch Two (12)" in one cell.
+        assertThat(table(x, "Restocks")).singleElement().satisfies(r -> {
+            assertThat(r).doesNotContainKey("Branch");
+            assertThat(number(r.get("Head Office"))).isEqualByComparingTo("8");
+            assertThat(number(r.get("Test Branch Two"))).isEqualByComparingTo("12");
+            assertThat(number(r.get("Total"))).isEqualByComparingTo("20");
+            assertThat(number(r.get("Amount (UGX)"))).as("the line: 20 at 700").isEqualByComparingTo("14000");
+            assertThat(r.get("Year")).isEqualTo("2026");
+        });
 
         List<Map<String, String>> cash = table(x, "Cash book");
         assertThat(cash).extracting(r -> r.get("In or out")).containsExactlyInAnyOrder("In", "Out");

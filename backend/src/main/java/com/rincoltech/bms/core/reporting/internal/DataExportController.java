@@ -54,14 +54,16 @@ class DataExportController {
     @Operation(
             summary = "Ask for a workbook of the whole business, made in the background; an identical one"
                     + " still queued or running, or the caller's last file while nothing changed since"
-                    + " it was asked for (unless fresh), is returned (202 new, 200 existing)",
+                    + " it was asked for (unless fresh), is returned (202 new, 200 existing); period is this_month"
+                    + " (default), last_month, this_year or all_time (422 invalid_period)",
             operationId = "createDataExport")
     ResponseEntity<RunView> request(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestParam(name = "fresh", defaultValue = "false") boolean fresh,
+            @RequestParam(name = "period", defaultValue = DataExportReport.THIS_MONTH) String period,
             HttpServletResponse response) {
         NoStore.apply(response);
-        Requested made = exports.request(idempotencyKey, fresh);
+        Requested made = exports.request(idempotencyKey, fresh, period);
         return ResponseEntity.status(made.created() ? HttpStatus.ACCEPTED : HttpStatus.OK)
                 .body(made.run());
     }

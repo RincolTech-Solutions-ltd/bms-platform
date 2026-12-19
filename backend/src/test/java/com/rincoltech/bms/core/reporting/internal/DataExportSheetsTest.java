@@ -237,4 +237,63 @@ class DataExportSheetsTest {
                 .containsExactly("sale_no", "date", "year", "month", "amount");
         assertThat(out.rows.get("sales").get(0)).containsExactly("S1", LocalDate.of(2026, 10, 8), 2026, 10, 5L);
     }
+
+    // ---- the period of the copy (issue #1272, ADR-202) ---------------------------------------------
+
+    @Test
+    void eachPeriodRunsFromItsFirstDayToTodayOrTheEndOfLastMonth() {
+        LocalDate today = LocalDate.of(2026, 3, 8);
+        assertThat(DataExportReport.range("this_month", today)).containsExactly(LocalDate.of(2026, 3, 1), today);
+        assertThat(DataExportReport.range("last_month", today))
+                .as("February of a year that is not a leap year")
+                .containsExactly(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28));
+        assertThat(DataExportReport.range("last_month", LocalDate.of(2026, 1, 15)))
+                .as("January's last month is December of the year before")
+                .containsExactly(LocalDate.of(2025, 12, 1), LocalDate.of(2025, 12, 31));
+        assertThat(DataExportReport.range("this_year", today)).containsExactly(LocalDate.of(2026, 1, 1), today);
+        assertThat(DataExportReport.range("all_time", today)).containsExactly(null, today);
+        assertThat(DataExportReport.periodWords("last_month", today))
+                .isEqualTo("Last month, 1 Feb 2026 to 28 Feb 2026");
+        assertThat(DataExportReport.periodWords("all_time", today)).isEqualTo("All time, up to 8 Mar 2026");
+    }
+
+    @Test
+    void aMissingPeriodIsThisMonthAnUnknownOneIsRefusedAndAnOldRunHeldAllTime() {
+        assertThat(DataExportReport.period(null)).isEqualTo("this_month");
+        assertThat(DataExportReport.period(" ")).isEqualTo("this_month");
+        assertThat(DataExportReport.period("last_month")).isEqualTo("last_month");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> DataExportReport.period("forever"))
+                .isInstanceOf(com.rincoltech.bms.kernel.ApiException.class);
+        assertThat(DataExportReport.periodOf(Map.of())).isEqualTo("all_time");
+        assertThat(DataExportReport.periodOf(Map.of("period", "this_year"))).isEqualTo("this_year");
+    }
+
+    @Test
+    void aSectionThatFollowsThePeriodKeepsOnlyItsDatedRowsInsideItAndAnUndatedTableKeepsEveryRow() {
+        sheets.period(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+        sheets.filter(true);
+        DataExportSheets.DatedRows sales = sheets.dated("sales", "Sales", COLUMNS, 2);
+        for (LocalDate d : List.of(
+                LocalDate.of(2026, 8, 31),
+                LocalDate.of(2026, 9, 1),
+                LocalDate.of(2026, 9, 30),
+                LocalDate.of(2026, 10, 1))) {
+            sales.row(d, d, 1L);
+        }
+        DataExportSheets.Rows products = sheets.table("products", "Products", COLUMNS);
+        products.row(LocalDate.of(2020, 1, 1), 1L);
+        sheets.filter(false);
+        DataExportSheets.DatedRows loans = sheets.dated("loans", "Loans", COLUMNS, 1);
+        loans.row(LocalDate.of(2020, 1, 1), LocalDate.of(2020, 1, 1), 1L);
+
+        assertThat(out.rows.get("sales"))
+                .extracting(r -> r[0])
+                .containsExactly(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
+        assertThat(out.rows.get("products")).hasSize(1);
+        assertThat(out.rows.get("loans"))
+                .as("a section that does not follow the period")
+                .hasSize(1);
+        assertThat(sheets.from()).isEqualTo(LocalDate.of(2026, 9, 1));
+        assertThat(sheets.to()).isEqualTo(LocalDate.of(2026, 9, 30));
+    }
 }
