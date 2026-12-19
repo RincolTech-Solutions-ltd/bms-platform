@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue;
 
 import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.kernel.Search;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -36,6 +37,20 @@ public interface RetailCatalogue {
      * the one marker of a pre-rule client: no calendar date, no temporary id.
      */
     int COST_RULES = 2;
+
+    /**
+     * ADR-201, issue #1286: the other names an item is known by (local-language and shop names), as search columns for
+     * {@link Search.Fields#secondary}, reached from the item id {@code productIdSql} of the caller's query. A search over
+     * items in any module matches them through this, so every item search finds an item by the same names.
+     */
+    static Search.Fields otherNames(String productIdSql) {
+        return Search.Fields.of()
+                .related(
+                        productIdSql,
+                        "retail_product_names n",
+                        "n.product_id",
+                        Search.Fields.of().names("n.name"));
+    }
 
     /**
      * Issue #1161: an add (Quick add, Add many) a phone kept offline with a build from before the rule, taken without a buying

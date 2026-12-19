@@ -42,6 +42,7 @@ import { RowList } from '../../../app/ui/ListRow';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
+import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
@@ -183,6 +184,25 @@ export const PRICE_WAITS = 'A price change or a delivery of this item is saved o
 /** Issue #1055 (ADR-152): offline a price is changed only on an item the phone has a copy of (the items of the shops you sell in). */
 export const PRICE_NOT_ON_PHONE = 'You are offline and this item is not on this phone, so its price cannot be changed now. Change it when the phone is back online.';
 
+/** Issue #1286: at most this many other names per item; the server refuses more (CatalogueService.MAX_OTHER_NAMES). */
+export const MAX_OTHER_NAMES = 5;
+/** The longest other name the server keeps (CatalogueService.MAX_OTHER_NAME_LENGTH). */
+export const MAX_OTHER_NAME_LENGTH = 120;
+
+/**
+ * The other names typed in one box: split at commas, semicolons or slashes, trimmed; blanks, repeats (any case or accent) and the
+ * item's own name dropped, as the server does, so both count the same names.
+ */
+export function namesOf(typed: string, own = ''): string[] {
+  const seen = new Set<string>([foldText(own.trim().replace(/\s+/g, ' '))]);
+  return typed.split(/[,;/]/).map((n) => n.trim().replace(/\s+/g, ' ')).filter((n) => {
+    const key = foldText(n);
+    if (n === '' || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpen }: {
   product?: Product;
   /** Issue #493: the category the item is added in; the form then has no category dropdown. */
@@ -208,6 +228,12 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
   const units = useQuery({ queryKey: ['retail', 'catalogue', 'units'], queryFn: () => retail.listUnits() });
   const [description, setDescription] = useState(product?.description ?? '');
+  // Issue #1286 (ADR-201): the local names a seller may search by, typed with commas between them.
+  const [otherNames, setOtherNames] = useState((product?.also_called ?? []).join(', '));
+  const otherList = namesOf(otherNames, description);
+  const othersChanged = otherList.join('|') !== (product?.also_called ?? []).join('|');
+  const othersProblem = otherList.length > MAX_OTHER_NAMES ? `At most ${MAX_OTHER_NAMES} other names.`
+    : otherList.some((n) => n.length > MAX_OTHER_NAME_LENGTH) ? `Use at most ${MAX_OTHER_NAME_LENGTH} letters for each name.` : null;
   const [categoryId, setCategoryId] = useState(product?.category_id ?? fixed?.id ?? '');
   const [showErrors, setShowErrors] = useState(false);
   const [unitId, setUnitId] = useState(product?.unit_id ?? '');
@@ -263,7 +289,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
     return { key, row, unitId: k.unitId, label, valueMinor, hint: belowCostHint(valueMinor, cost) };
   }));
   const sizeProblem = !sized ? null : sizesProblem(preview.rows) ?? (sizePacks.some((p) => p.valueMinor === null) ? 'Type the price of every package.' : null);
-  const complete = description.trim() !== '' && categoryId !== '' && unitProblem === null && (product ? true : sellOf !== null && (!profit || (costOf !== null && costOf > 0)))
+  const complete = othersProblem === null && description.trim() !== '' && categoryId !== '' && unitProblem === null && (product ? true : sellOf !== null && (!profit || (costOf !== null && costOf > 0)))
     && (!variant || size.trim() !== '' || colour.trim() !== '') && packages.every((r) => rowProblem(r, packages) === null) && sizeProblem === null;
   const movedFrom = product && !variant && categoryId !== product.category_id ? product.category : null;
   // The name is kept once per unit (issue #352): a close name is a warning, the same name is refused, an administrator may add it anyway.
@@ -279,7 +305,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
     mutationFn: async (duplicateReason?: string): Promise<{ saved: Product; made?: number; photoNote: string | null; kept?: string }> => {
       const reason = duplicateReason ? { duplicate_reason: duplicateReason } : {};
       if (product && variant) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { active, variant_size: size.trim(), variant_colour: colour.trim() }), photoNote: null };
-      if (product) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { description: description.trim(), category_id: categoryId, unit_id: unitId, active, ...reason }), photoNote: null };
+      if (product) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { description: description.trim(), category_id: categoryId, unit_id: unitId, active, ...reason, ...(othersChanged ? { also_called: otherList } : {}) }), photoNote: null };
       // Issue #699: the level it is usually sold at keeps the price typed for one of it; Buy stock opens on the usual buying level.
       const packs = packages.length > 0 ? { packs: packsToSend(priced, mayPrice, buyPieces !== null ? buyAt.key : null) } : {};
       if (sized) {
@@ -289,12 +315,14 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
         const first = (family.variants ?? [])[0] ?? {};
         return { saved: { ...first, description: family.name }, made: family.variants?.length ?? 0, photoNote: await sendNewPhoto(family.id ?? '', photo, (id, f) => retail.setFamilyPhoto(id, f)) };
       }
-      const body = { description: description.trim(), category_id: categoryId, unit_id: unitId, sell_minor: sellOf ?? 0, cost_minor: profit ? (costOf ?? 0) : 0, ...reason, ...packs, ...(keeps && packages.length === 0 ? { client_ref: clientRef } : {}) };
+      const body = { description: description.trim(), category_id: categoryId, unit_id: unitId, sell_minor: sellOf ?? 0, cost_minor: profit ? (costOf ?? 0) : 0, ...reason, ...packs,
+        ...(otherList.length > 0 ? { also_called: otherList } : {}), ...(keeps && packages.length === 0 ? { client_ref: clientRef } : {}) };
       if (keeps && packages.length === 0) {
         // Offline, or when the network drops with no answer, the item is kept on the phone under its temporary id.
         const shown: Product = {
           id: clientRef, code: 'New item', description: body.description, category_id: categoryId, category: chosen?.name ?? keptCategories.find((c) => c.id === categoryId)?.name,
           unit_id: unitId, unit: (units.data ?? []).find((u) => u.id === unitId)?.name ?? keptUnits.find((u) => u.id === unitId)?.name,
+          ...(otherList.length > 0 ? { also_called: otherList } : {}),
           sell_minor: body.sell_minor, ...(profit ? { cost_minor: body.cost_minor } : {}), active: true, qty: '0', version: 1,
         };
         const answer = await entries.save({ kind: 'item', body, key: clientRef, branchId: branch ?? '', detail: body.description, newItem: shown }, () => retail.createProduct(body));
@@ -409,6 +437,22 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
             onChange={(e) => { setDescription(e.target.value); forget(); }}
             autoComplete="off"
           />
+          {/* Issue #1286: other names are the item's own, so a size or colour of an item has none here; a new item made in
+              sizes saves none either (each size is its own item). */}
+          {!sized && (
+            <Field
+              id="item-also-called"
+              label="Also called"
+              optional
+              hint="Other names sellers search by, with commas between them. For example: kifuba, chain cover."
+              error={othersProblem}
+              showError={showErrors}
+              value={otherNames}
+              maxLength={MAX_OTHER_NAMES * (MAX_OTHER_NAME_LENGTH + 2)}
+              onChange={(e) => setOtherNames(e.target.value)}
+              autoComplete="off"
+            />
+          )}
           {!product && !exists && !similar && (
             <NameHintsPanel id="item" hints={hints} categoryId={categoryId} categoryFixed={fixed !== undefined}
               choosable={(c) => categoryChoices.some((x) => x.id === c)} openLabel="Open" onOpen={(id) => (onOpen ?? (() => undefined))(id)} onUseCategory={setCategoryId} />

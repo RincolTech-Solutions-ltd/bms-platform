@@ -207,4 +207,26 @@ class SearchTest {
                 .isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> Search.unwrap(kato, "!!not base64!!")).isInstanceOf(ApiException.class);
     }
+
+    @Test
+    void secondaryColumnsMatchButNeverRaiseTheRank() {
+        Search.Fields withOther = Search.Fields.of()
+                .names("p.description")
+                .secondary(Search.Fields.of()
+                        .related(
+                                "p.id",
+                                "retail_product_names n",
+                                "n.product_id",
+                                Search.Fields.of().names("n.name")));
+        Search.Match m = Search.parse("kifuba").match(withOther);
+        // ADR-201: the other names are part of the condition, through the subquery that runs once.
+        assertThat(m.where()).contains("p.id IN (SELECT n.product_id FROM retail_product_names n WHERE");
+        // They are in no rank arm; a row found only through them is 4, after any match of its own name (3).
+        String beforeLast = m.rank().substring(0, m.rank().indexOf(" THEN 3 ELSE 4 END"));
+        assertThat(m.rank()).endsWith(" THEN 3 ELSE 4 END");
+        assertThat(m.rank().substring(0, m.rank().indexOf("THEN 2"))).doesNotContain("n.name");
+        assertThat(beforeLast).contains("bms_fold(p.description)");
+        // Without secondary columns the rank stays 0 to 3, as before.
+        assertThat(Search.parse("kifuba").match(NAME_AND_PHONE).rank()).endsWith(" THEN 2 ELSE 3 END");
+    }
 }

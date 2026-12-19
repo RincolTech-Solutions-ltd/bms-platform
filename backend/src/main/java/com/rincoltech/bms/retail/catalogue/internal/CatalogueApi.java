@@ -209,7 +209,25 @@ final class CatalogueApi {
                                     + " The item is made once under it: sent again, the item already made is answered (200 with"
                                     + " Idempotent-Replayed). A sale or a delivery that names it as product_id is recorded"
                                     + " against this item")
-            UUID clientRef) {}
+            UUID clientRef,
+
+            @Size(max = CatalogueService.MAX_OTHER_NAMES) @Schema(description = OTHER_NAMES)
+            List<@Size(max = CatalogueService.MAX_OTHER_NAME_LENGTH) String> alsoCalled) {
+
+        /** Every field but the other names, the shape of the request before issue #1286. */
+        CreateProductRequest(
+                String code,
+                String description,
+                UUID categoryId,
+                UUID unitId,
+                Long costMinor,
+                Long sellMinor,
+                String duplicateReason,
+                List<PackRequest> packs,
+                UUID clientRef) {
+            this(code, description, categoryId, unitId, costMinor, sellMinor, duplicateReason, packs, clientRef, null);
+        }
+    }
 
     @Schema(
             name = "UpdateRetailProductRequest",
@@ -239,7 +257,32 @@ final class CatalogueApi {
 
             @Size(max = 30)
             @Schema(description = "Issue #384, a variant only: its new colour or print; an empty string removes it")
-            String variantColour) {}
+            String variantColour,
+
+            @Size(max = CatalogueService.MAX_OTHER_NAMES)
+            @Schema(
+                    description =
+                            OTHER_NAMES + " Left out, the item keeps the ones it has; an empty list removes them all.")
+            List<@Size(max = CatalogueService.MAX_OTHER_NAME_LENGTH) String> alsoCalled) {
+
+        /** Every field but the other names, the shape of the request before issue #1286. */
+        UpdateProductRequest(
+                String code,
+                String description,
+                UUID categoryId,
+                UUID unitId,
+                Boolean active,
+                String duplicateReason,
+                String variantSize,
+                String variantColour) {
+            this(code, description, categoryId, unitId, active, duplicateReason, variantSize, variantColour, null);
+        }
+    }
+
+    static final String OTHER_NAMES =
+            "Issue #1286 (ADR-201): other names the item is known by (a local-language or shop name), up to five, each up to 120"
+                    + " characters, saved in the item name style; one that is the item's own name, or a repeat ignoring case and"
+                    + " accents, is dropped. Every item search finds the item by them, ranked after its own name.";
 
     static final String DUPLICATE_REASON =
             "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a"
@@ -381,7 +424,75 @@ final class CatalogueApi {
                     description =
                             "Issue #967: the stock per branch the caller may read, where it is not zero; sent only by"
                                     + " GET /retail/products/{id}, so Buy stock can say what each branch holds now and after")
-            List<BranchStock> stockByBranch) {
+            List<BranchStock> stockByBranch,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "Issue #1286 (ADR-201): other names the item is known by, such as a local-language or shop name;"
+                                    + " every item search also finds the item by them, ranked after its own name. Sent by the"
+                                    + " list and the get; absent when the item has none")
+            List<String> alsoCalled) {
+
+        /** Every field but the other names, the shape every read had before issue #1286. */
+        // JUSTIFICATION-A3: a record component needs the old canonical shape kept for its callers, as the stock per
+        // branch did.
+        Product(
+                UUID id,
+                String code,
+                String description,
+                UUID categoryId,
+                String category,
+                UUID unitId,
+                String unit,
+                Long sellMinor,
+                Long costMinor,
+                String currency,
+                boolean active,
+                Instant createdAt,
+                Instant updatedAt,
+                int version,
+                String qty,
+                Boolean negative,
+                List<Pack> packs,
+                String stockOnHand,
+                Integer stockBranches,
+                VariantOf variant,
+                String reservedQty,
+                UUID photoId,
+                UUID itemPhotoId,
+                List<Barcode> barcodes,
+                String lowStockLevel,
+                List<BranchStock> stockByBranch) {
+            this(
+                    id,
+                    code,
+                    description,
+                    categoryId,
+                    category,
+                    unitId,
+                    unit,
+                    sellMinor,
+                    costMinor,
+                    currency,
+                    active,
+                    createdAt,
+                    updatedAt,
+                    version,
+                    qty,
+                    negative,
+                    packs,
+                    stockOnHand,
+                    stockBranches,
+                    variant,
+                    reservedQty,
+                    photoId,
+                    itemPhotoId,
+                    barcodes,
+                    lowStockLevel,
+                    stockByBranch,
+                    null);
+        }
 
         /** Every field but the stock per branch, the shape every read had before issue #967. */
         // JUSTIFICATION-A3: a record component needs the old canonical shape kept for its callers, as the low stock
@@ -794,7 +905,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         Product withStock(String total, int branches) {
@@ -824,7 +936,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         /** ADR-055: no selling price and no cost, for a caller who may see neither (a storekeeper). */
@@ -859,7 +972,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         Product withoutCost() {
@@ -889,7 +1003,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         /** The same product with what customer orders keep aside of the branch balance (issue #385). */
@@ -920,7 +1035,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         Product withVariant(VariantOf v) {
@@ -950,7 +1066,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         Product withPhoto(UUID photo, UUID itemPhoto) {
@@ -980,7 +1097,8 @@ final class CatalogueApi {
                     itemPhoto,
                     barcodes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         Product withBarcodes(List<Barcode> codes) {
@@ -1010,7 +1128,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     codes,
                     lowStockLevel,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
 
         // JUSTIFICATION-A3: issue #967, the record's with-method shape, as withLowStockLevel.
@@ -1041,7 +1160,40 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     lowStockLevel,
-                    stock);
+                    stock,
+                    alsoCalled);
+        }
+
+        /** Issue #1286 (ADR-201): the item with its other names; null or empty sends none. */
+        Product withAlsoCalled(List<String> names) {
+            return new Product(
+                    id,
+                    code,
+                    description,
+                    categoryId,
+                    category,
+                    unitId,
+                    unit,
+                    sellMinor,
+                    costMinor,
+                    currency,
+                    active,
+                    createdAt,
+                    updatedAt,
+                    version,
+                    qty,
+                    negative,
+                    packs,
+                    stockOnHand,
+                    stockBranches,
+                    variant,
+                    reservedQty,
+                    photoId,
+                    itemPhotoId,
+                    barcodes,
+                    lowStockLevel,
+                    stockByBranch,
+                    names == null || names.isEmpty() ? null : List.copyOf(names));
         }
 
         // JUSTIFICATION-A3: the record's with-method shape, as withReserved and withBarcodes.
@@ -1072,7 +1224,8 @@ final class CatalogueApi {
                     itemPhotoId,
                     barcodes,
                     level,
-                    stockByBranch);
+                    stockByBranch,
+                    alsoCalled);
         }
     }
 

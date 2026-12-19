@@ -44,9 +44,14 @@ class StockRepository {
         this.capabilities = capabilities;
     }
 
-    /** What a stock search matches (ADR-039): the code, the description and the category name. */
-    static final Search.Fields SEARCH =
-            Search.Fields.of().names("p.description", "c.name").codes("p.code");
+    /**
+     * What a stock search matches (ADR-039): the code, the description and the category name; and the item's other names
+     * (ADR-201, issue #1286), ranked after them.
+     */
+    static final Search.Fields SEARCH = Search.Fields.of()
+            .names("p.description", "c.name")
+            .codes("p.code")
+            .secondary(RetailCatalogue.otherNames("p.id"));
 
     /**
      * Active products (inactive ones too when {@code includeInactive}, issue #342), with the branch balance; ordered by code,

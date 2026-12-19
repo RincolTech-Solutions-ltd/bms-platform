@@ -6,7 +6,7 @@ import { ItemCombobox } from '../app/ui/ItemCombobox';
 import { Highlight } from '../app/ui/SearchBox';
 import { useLiveSearch } from '../app/ui/useLiveSearch';
 import { showQty } from '../areas/staff/retail/maths';
-import { StockWarning, money } from '../areas/staff/retail/ui';
+import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/staff/retail/ui';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import type { OutboxItem } from './outbox';
@@ -44,7 +44,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
   const phone = useIsPhone();
   const everything = useMemo(() => (phone ? [...(catalogue?.products[branchId] ?? [])].sort((a, b) => (a.description ?? '').localeCompare(b.description ?? '')) : []), [phone, catalogue, branchId]);
   const found = useMemo(
-    () => (phone ? filterItems(everything, search.text, (p) => [p.description ?? '', p.code ?? '', p.category ?? '']) : search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term)),
+    () => (phone ? filterItems(everything, search.text, (p) => [p.description ?? '', p.code ?? '', p.category ?? ''], productOtherNames) : search.term === '' ? undefined : searchCatalogue(catalogue, branchId, search.term)),
     [phone, everything, search.text, search.term, catalogue, branchId],
   );
   return (
@@ -63,6 +63,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
         <>
           <span className="cb-text">
             <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
+            <AlsoCalled product={p} term={search.term} />
             <span className="cb-meta">
               {p.sell_minor !== undefined && `${money(p.sell_minor)} each, `}
               in stock when saved: {showQty(p.qty ?? '0')} {p.unit}
