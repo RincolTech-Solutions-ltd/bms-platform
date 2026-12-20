@@ -125,6 +125,23 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
     /** The data sheets and every cell, as one text; the Parameters sheet, which names the shop asked for, is left out. */
     String data(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
             throws Exception {
+        return text(t, user, permissions, key, p, false);
+    }
+
+    /** As {@link #data}, with the Parameters sheet, where the file's notes are printed. */
+    String withNotes(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
+            throws Exception {
+        return text(t, user, permissions, key, p, true);
+    }
+
+    String text(
+            TestDatabase.Fixture t,
+            UUID user,
+            String permissions,
+            String key,
+            Map<String, Object> p,
+            boolean parameters)
+            throws Exception {
         JsonNode export = made(t, user, permissions, key, p);
         ResponseEntity<JsonNode> url = downloadUrl(t, user, permissions, export);
         assertThat(url.getStatusCode().value()).as("%s", url.getBody()).isEqualTo(200);
@@ -137,7 +154,7 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
                 byte[].class);
         assertThat(file.getStatusCode().value()).isEqualTo(200);
         return XlsxReader.read(file.getBody()).sheets.stream()
-                .filter(s -> !s.name().equals("Parameters"))
+                .filter(s -> parameters || !s.name().equals("Parameters"))
                 .flatMap(s -> Stream.concat(
                         Stream.of(s.name()),
                         s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
@@ -205,7 +222,7 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
 
         // Cost in the head office only: the other shop's figures are blank, and the file says so.
         scopes = PROFIT + "=" + b.t().headOffice();
-        assertThat(data(b.t(), UUID.randomUUID(), full, key, rule))
+        assertThat(withNotes(b.t(), UUID.randomUUID(), full, key, rule))
                 .contains("Worth at cost (UGX)", "Some figures are blank for the shops whose cost you may not see.");
         scopes = null;
 
@@ -398,7 +415,7 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         String key = "lending.export.members";
 
         UUID clerk = UUID.randomUUID();
-        String file = data(t, clerk, MEMBERS, key, Map.of());
+        String file = withNotes(t, clerk, MEMBERS, key, Map.of());
         assertThat(file)
                 .contains(
                         "MLN0001",
