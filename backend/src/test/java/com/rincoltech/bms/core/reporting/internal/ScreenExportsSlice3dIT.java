@@ -215,11 +215,12 @@ class ScreenExportsSlice3dIT extends ScreenExportsItSupport {
         assertThat(changed.getStatusCode().is2xxSuccessful())
                 .as("%s", changed.getBody())
                 .isTrue();
-        // The change three days before the business day: the four sold today are from the change.
+        // The change three days before the business day: the four sold today are from the change. The price history is
+        // append-only, so it is moved back with bms.allow_mutation on, the guard's one way round.
         TestDatabase.owner()
-                .sql("UPDATE retail_price_history SET created_at = TIMESTAMPTZ '2026-10-05 08:00:00+00'"
-                        + " WHERE product_id = ? AND source <> 'initial'")
-                .param(b.sold())
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_price_history SET created_at = TIMESTAMPTZ '2026-10-05 08:00:00+00'"
+                        + " WHERE product_id = '" + b.sold() + "' AND source <> 'initial'; END $$")
                 .update();
 
         String key = "retail.export.margins";
