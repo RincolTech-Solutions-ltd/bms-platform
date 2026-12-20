@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -56,9 +57,6 @@ class SalesExport implements ScreenExport {
     /** Sales read per statement for the third table. */
     static final int PAGE = 500;
 
-    /** The most sales one buyer search may freeze; a wider search is refused with a request to narrow it. */
-    static final int MATCHES_HELD = 20_000;
-
     /** A search longer than this is cut, as the list's search box would never send more. */
     static final int SEARCH_LENGTH = 100;
 
@@ -71,12 +69,20 @@ class SalesExport implements ScreenExport {
     private final SalesRepository sales;
     private final BusinessClock clock;
     private final CurrentTenant tenant;
+    /** The most sales one buyer search may freeze ({@code bms.exports.search-matches}); a wider search is refused. */
+    private final int matchesHeld;
 
-    SalesExport(SalesSummaryRepository summaries, SalesRepository sales, BusinessClock clock, CurrentTenant tenant) {
+    SalesExport(
+            SalesSummaryRepository summaries,
+            SalesRepository sales,
+            BusinessClock clock,
+            CurrentTenant tenant,
+            @Value(ScreenExports.SEARCH_MATCHES_SETTING) int matchesHeld) {
         this.summaries = summaries;
         this.sales = sales;
         this.clock = clock;
         this.tenant = tenant;
+        this.matchesHeld = matchesHeld;
     }
 
     /** True for Credit sales: credit sales only, with the screen's Show filter. */
@@ -204,7 +210,7 @@ class SalesExport implements ScreenExport {
 
     /**
      * The sales the search finds under every other filter of the file, as the caller would page through the list now:
-     * run once, at the request (the #1309 lesson). More than {@link #MATCHES_HELD} is refused with a request to narrow it.
+     * run once, at the request (the #1309 lesson). More than {@code bms.exports.search-matches} is refused with a request to narrow it.
      */
     private List<UUID> matches(Prepared run, List<UUID> branches, Search.Query search) {
         if (branches != null && branches.isEmpty()) {
@@ -236,7 +242,7 @@ class SalesExport implements ScreenExport {
                     afterId,
                     PAGE);
             page.forEach(s -> found.add(s.id()));
-            if (found.size() > MATCHES_HELD) {
+            if (found.size() > matchesHeld) {
                 throw new ApiException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "search_too_wide",

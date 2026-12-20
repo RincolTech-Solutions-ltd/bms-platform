@@ -230,16 +230,6 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
                 });
         scopes = null;
 
-        // A caller who reads only the head office: the other shop's stock is not theirs to see, and it does not blank
-        // the totals (review of #1318): 8 left at 600 and 5 at 400 is 6,800 at cost.
-        branches = b.t().headOffice().toString();
-        XlsxReader own = workbook(b.t(), UUID.randomUUID(), full, key, Map.of());
-        assertThat(text(own, false)).doesNotContain(TWO);
-        assertThat(ScreenExportsSlice2IT.totalRow(
-                        ScreenExportsSlice2IT.sheet(own, "Stock value by item"), "At buying price (UGX)"))
-                .isEqualByComparingTo("6800");
-        branches = "*";
-
         // A file of the head office keeps its cost when profit read is taken away in another shop only (review of
         // #1320), and is refused once it is taken away in the head office.
         UUID narrowed = UUID.randomUUID();
@@ -268,6 +258,34 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         assertThat(ask(b.t(), clerk, SALE_READ, key, Map.of()).getStatusCode().value())
                 .isEqualTo(403);
         refusedOnceNarrowed(b.t(), STOCK_READ, key, Map.of());
+
+        // Stock read and profit in every shop, and a shop opened between the request and the run, holding stock: it is
+        // missing from the shops frozen at the request, and it must not blank the totals, since cost was frozen for
+        // every
+        // shop (review of #1318, test asked for by the review of #1322). 6,800 at cost in each of the two shops and one
+        // more at 600 in the new one.
+        UUID everyShop = UUID.randomUUID();
+        ResponseEntity<JsonNode> asked = ask(b.t(), everyShop, full, key, Map.of());
+        assertThat(asked.getStatusCode().value()).as("%s", asked.getBody()).isEqualTo(202);
+        UUID late = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name) VALUES (?, ?, 'LT3', 'Test Late Shop')")
+                .params(late, b.t().tenantId())
+                .update();
+        b.api().stockUp(late, b.product(), "1");
+        drain();
+        JsonNode lateFile = call(
+                        HttpMethod.GET,
+                        "/api/v1/exports/" + asked.getBody().get("id").asString(),
+                        b.t(),
+                        everyShop,
+                        full)
+                .getBody();
+        assertThat(lateFile.get("status").asString()).as("%s", lateFile).isEqualTo("ready");
+        XlsxReader withLate = workbook(b.t(), everyShop, full, lateFile);
+        assertThat(ScreenExportsSlice2IT.totalRow(
+                        ScreenExportsSlice2IT.sheet(withLate, "Stock value by item"), "At buying price (UGX)"))
+                .isEqualByComparingTo("14200");
     }
 
     // ---- not selling lately

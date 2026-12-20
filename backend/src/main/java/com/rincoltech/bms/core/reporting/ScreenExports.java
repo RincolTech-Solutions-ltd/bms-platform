@@ -16,6 +16,15 @@ import java.util.Map;
  */
 public final class ScreenExports {
 
+    /**
+     * The most records one search of an Export may freeze at the request (setting {@code bms.exports.search-matches}); a wider
+     * search is refused with 422 {@code search_too_wide} and a request to narrow it (review of #1322).
+     */
+    public static final int SEARCH_MATCHES = 20_000;
+
+    /** The setting that overrides {@link #SEARCH_MATCHES}, as a placeholder with its default. */
+    public static final String SEARCH_MATCHES_SETTING = "${bms.exports.search-matches:20000}";
+
     private ScreenExports() {}
 
     /** The level on screen whose rows are exported; absent at the end of the chain, where the records themselves are shown. */

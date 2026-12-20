@@ -3,6 +3,7 @@ import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { retail, type GoodsReceipt } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
@@ -62,6 +63,8 @@ export function GoodsReceivedPage() {
       <Problem error={list.query.error} />
       <div data-tour="receipts-search">
         <SearchBox id="search-receipts" label="Search by receipt, order, delivery note or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
+        {/* Issue #1321 (ADR-196): every delivery under the search and status on screen; the search is kept masked. */}
+        <ExportButton exportKey="retail.export.goods_received" what="the deliveries on screen" params={{ q: query || undefined, status: status || undefined }} />
         <label htmlFor="receipts-status">Show</label>
         <select id="receipts-status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All deliveries</option>

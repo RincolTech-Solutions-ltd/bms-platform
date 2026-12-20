@@ -1723,6 +1723,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3g of issue #1243, issue #1321, ADR-196 addendum slice 3g, FR-RPT-20, FR-RPT-21):** no migration,
+  no new permission, no new route. Exports `retail.export.restocks`, `retail.export.goods_received` and
+  `retail.export.purchase_orders` (`retail.purchasing`, `RestocksExport`, `GoodsReceivedExport`, `PurchaseOrdersExport`,
+  shared helpers in `PurchaseExports`; `retail.purchase.create`): the days, status, shop and search on screen, voided and
+  cancelled records listed and left out of the totals, a column per shop; without profit read a person's own records only
+  (frozen `own_records`, refused at download to a non-profit reader). Searches frozen at the request and kept masked; the
+  limit is the setting `bms.exports.search-matches` (default 20,000), also read by All sales and Credit sales.
+  `PurchasingRepository.supplierNames`. PWA: Export on Restocks, Goods received and Purchase orders. Not built (slice 3e,
+  #1317): lending performance and repayments, advances' repayments, the main lists. Tests: `ScreenExportsSlice3gIT`,
+  `ScreenExportsSlice3fIT`, `ScreenExportsSlice3cIT`, `purchasing-export.dom.test.tsx`.
 - **Built (Export, slice 3f of issue #1243, issue #1319, ADR-196 addendum slice 3f, FR-RPT-20, FR-RPT-21):** no migration,
   no new permission, no new route. Export `retail.export.credit_sales` (`retail.sales`, `CreditSalesExport` extends
   `SalesExport`): credit only, the Show filter (`owing`), the due date; debts still owing are every seller's to collect.

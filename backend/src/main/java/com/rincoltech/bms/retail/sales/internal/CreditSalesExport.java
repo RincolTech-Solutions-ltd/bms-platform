@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -19,8 +20,12 @@ class CreditSalesExport extends SalesExport {
     static final String KEY = "retail.export.credit_sales";
 
     CreditSalesExport(
-            SalesSummaryRepository summaries, SalesRepository sales, BusinessClock clock, CurrentTenant tenant) {
-        super(summaries, sales, clock, tenant);
+            SalesSummaryRepository summaries,
+            SalesRepository sales,
+            BusinessClock clock,
+            CurrentTenant tenant,
+            @Value(ScreenExports.SEARCH_MATCHES_SETTING) int matchesHeld) {
+        super(summaries, sales, clock, tenant, matchesHeld);
     }
 
     @Override
