@@ -149,6 +149,25 @@ public final class ScreenExports {
         };
     }
 
+    /**
+     * Says in the file that a list was cut (review of #1309): {@code shown} of its {@code total} rows are in it. Nothing when
+     * every row is. An export never stops short without saying so.
+     */
+    public static void cutNote(ReportOutput out, String list, long shown, long total) {
+        if (total > shown) {
+            out.note(cutWords(list, shown, total));
+        }
+    }
+
+    static String cutWords(String list, long shown, long total) {
+        return String.format(
+                Locale.ENGLISH,
+                "%s: the first %,d of %,d rows are in this file. Narrow the shop or the filters for the rest.",
+                list,
+                shown,
+                total);
+    }
+
     public static String day(LocalDate date) {
         return date.format(DAY);
     }

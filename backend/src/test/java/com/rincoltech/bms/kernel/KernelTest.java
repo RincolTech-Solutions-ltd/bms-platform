@@ -99,6 +99,19 @@ class KernelTest {
     }
 
     @Test
+    void aSearchKeepsNamesAndMasksWhatCouldBeAPhoneOrAnId() {
+        assertThat(Masking.search("Test Borrower")).isEqualTo("Test Borrower");
+        assertThat(Masking.search(" Test  +256700000042 ")).isEqualTo("Test *********0042");
+        assertThat(Masking.search("CMTEST00000012")).isEqualTo("**********0012");
+        assertThat(Masking.search("0772 123456")).isEqualTo("**** **3456");
+        assertThat(Masking.search("LN12")).isEqualTo("LN12");
+        // A phone typed in groups leaves no group whole but the last four.
+        assertThat(Masking.search("0772 123 456")).isEqualTo("**** *** ***");
+        assertThat(Masking.search("Test 0772 1234567")).isEqualTo("Test **** ***4567");
+        assertThat(Masking.search(null)).isNull();
+    }
+
+    @Test
     void moneyIsExactAndRefusesMixedCurrencies() {
         assertThat(Money.of(150_000, "UGX").plus(Money.of(50_000, "UGX"))).isEqualTo(Money.of(200_000, "UGX"));
         assertThatThrownBy(() -> Money.of(1, "UGX").plus(Money.of(1, "KES")))

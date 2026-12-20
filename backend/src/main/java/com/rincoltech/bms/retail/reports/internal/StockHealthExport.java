@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -46,19 +47,29 @@ class StockHealthExport implements ScreenExport {
     static final String STOCK_READ = "retail.stock.read";
     static final String LEAD = "lead_days";
     static final String COVER = "cover_days";
-    /** Every row of each list, not only the screen's top rows; bounded for the runner's heap. */
+    /**
+     * Every row of each list, not only the screen's top rows; bounded for the runner's heap at {@code bms.exports.list-rows}
+     * (5,000), and the file says when a list was cut there (review of #1309).
+     */
     static final int ROWS = 5_000;
 
     private final StockHealthService service;
     private final ReportShops shops;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int rows;
 
-    StockHealthExport(StockHealthService service, ReportShops shops, CurrentTenant tenant, BusinessClock clock) {
+    StockHealthExport(
+            StockHealthService service,
+            ReportShops shops,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.list-rows:" + ROWS + "}") int rows) {
         this.service = service;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
+        this.rows = rows;
     }
 
     @Override
@@ -203,7 +214,7 @@ class StockHealthExport implements ScreenExport {
                 Boolean.TRUE.equals(run.scope().get("admin")),
                 stockScope(run));
         // As of the export's business day, frozen at the request: the job reads no clock.
-        Report report = service.reportOf(sight, w, run.asOf(), ROWS, lead, cover);
+        Report report = service.reportOf(sight, w, run.asOf(), rows, lead, cover);
 
         ReportOutput.Table low = out.table(
                 "running_low",
@@ -287,6 +298,15 @@ class StockHealthExport implements ScreenExport {
             dead.row(cells.toArray());
         }
         if (anyCost) {
+            // A list cut at the limit totals every row from the report's own shop totals, never only the rows kept.
+            if (report.deadStock().itemsTotal() > report.deadStock().items().size()) {
+                deadPrice = 0;
+                deadCost = 0;
+                for (StockHealthApi.DeadBranch branch : report.deadStock().branches()) {
+                    deadPrice += branch.valueAtPriceMinor() == null ? 0 : branch.valueAtPriceMinor();
+                    deadCost += branch.valueAtCostMinor() == null ? 0 : branch.valueAtCostMinor();
+                }
+            }
             dead.total("Total", null, null, null, null, deadPrice, deadCost);
         }
 
@@ -296,7 +316,8 @@ class StockHealthExport implements ScreenExport {
                 new Column("item", "Item", Kind.TEXT),
                 new Column("unit", "Unit", Kind.TEXT),
                 new Column("in_stock", "In stock", Kind.QUANTITY),
-                new Column("sold_90", "Sold in 90 days", Kind.QUANTITY),
+                new Column("sold_90", "Sold", Kind.QUANTITY),
+                new Column("days_counted", "Over days", Kind.COUNT),
                 new Column("last_sold", "Last sold", Kind.DATE),
                 new Column("months", "Months of stock", Kind.QUANTITY)));
         if (anyCost) {
@@ -310,6 +331,7 @@ class StockHealthExport implements ScreenExport {
             List<Object> cells = new ArrayList<>(Arrays.asList(
                     shop(names, s.branchId()), nz(s.code()), nz(s.description()), nz(s.unit()), number(s.qtyOnHand())));
             cells.add(number(s.soldLast90()));
+            cells.add((long) s.daysCounted());
             cells.add(s.lastSoldOn());
             cells.add(number(s.monthsOfStock()));
             if (anyCost) {
@@ -345,7 +367,29 @@ class StockHealthExport implements ScreenExport {
             shrink.row(cells.toArray());
         }
 
+        ScreenExports.cutNote(
+                out,
+                "Running low",
+                report.reorder().items().size(),
+                report.reorder().total());
+        ScreenExports.cutNote(
+                out,
+                "Lowest cover",
+                report.cover().items().size(),
+                report.cover().total());
+        ScreenExports.cutNote(
+                out,
+                "Not selling",
+                report.deadStock().items().size(),
+                report.deadStock().itemsTotal());
+        ScreenExports.cutNote(
+                out,
+                "Slow movers",
+                report.slowMovers().items().size(),
+                report.slowMovers().total());
         out.note("Days of cover above 365 are shown as 365.0; months of stock above 120 as 120.0.");
+        out.note("Slow movers: sold over the last 90 days, or over fewer days for an item newer to the shop.");
+        out.note("The damaged and used share of the screen is not in this file yet.");
         if (anyCost && costIn.size() < names.size()) {
             out.note("Some figures are blank for the shops whose cost you may not see.");
         }

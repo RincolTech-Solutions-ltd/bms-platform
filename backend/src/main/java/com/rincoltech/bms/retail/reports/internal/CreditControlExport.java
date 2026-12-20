@@ -22,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -36,19 +37,29 @@ class CreditControlExport implements ScreenExport {
     static final String KEY = "retail.export.credit_control";
     static final String SALE_READ = "retail.sale.read";
     static final String SORT = "sort";
-    /** Every buyer and overdue sale, not only the screen's top rows; bounded for the runner's heap. */
+    /**
+     * Every buyer and overdue sale, not only the screen's top rows; bounded for the runner's heap at {@code
+     * bms.exports.list-rows} (5,000), and the file says when a list was cut there (review of #1309).
+     */
     static final int ROWS = 5_000;
 
     private final CreditService service;
     private final ReportShops shops;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int rows;
 
-    CreditControlExport(CreditService service, ReportShops shops, CurrentTenant tenant, BusinessClock clock) {
+    CreditControlExport(
+            CreditService service,
+            ReportShops shops,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.list-rows:" + ROWS + "}") int rows) {
         this.service = service;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
+        this.rows = rows;
     }
 
     @Override
@@ -133,7 +144,7 @@ class CreditControlExport implements ScreenExport {
         String sort = String.valueOf(run.params().get(SORT));
         // As of the export's business day, frozen at the request: the job reads no clock.
         LocalDate today = run.asOf();
-        Report report = service.reportOf(filter, w, today, ROWS, sort);
+        Report report = service.reportOf(filter, w, today, rows, sort);
 
         ReportOutput.Table buyers = out.table("buyers", "What buyers owe", ageingColumns("Buyer"));
         for (Buyer b : report.buyers()) {
@@ -150,7 +161,7 @@ class CreditControlExport implements ScreenExport {
                 out.checkpoint();
                 each.put(
                         shop,
-                        service.reportOf(List.of(shop), w, today, ROWS, sort).buyers());
+                        service.reportOf(List.of(shop), w, today, rows, sort).buyers());
             }
         }
         java.util.Set<UUID> withFigures = new java.util.HashSet<>();
@@ -212,7 +223,20 @@ class CreditControlExport implements ScreenExport {
                     o.outstandingMinor());
             owed += o.outstandingMinor();
         }
-        overdue.total("Total", null, null, null, null, null, null, owed);
+        // A list cut at the limit totals every overdue sale from the report's own ageing, never only the rows kept.
+        boolean cut = report.overdueCount() > report.overdue().size();
+        Ageing all = report.totals();
+        overdue.total(
+                "Total",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                cut ? all.days1To30Minor() + all.days31To60Minor() + all.days61To90Minor() + all.over90Minor() : owed);
+        ScreenExports.cutNote(out, "What buyers owe", report.buyers().size(), report.buyerCount());
+        ScreenExports.cutNote(out, "Overdue sales", report.overdue().size(), report.overdueCount());
 
         ReportOutput.Table payments = out.table(
                 "payments",

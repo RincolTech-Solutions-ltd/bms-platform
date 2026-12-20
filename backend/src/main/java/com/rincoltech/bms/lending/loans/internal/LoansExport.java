@@ -10,8 +10,10 @@ import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanListItem;
@@ -19,6 +21,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,13 +29,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
  * Export on the Loans register (issue #1243 slice 3, ADR-196): every loan the list on screen would page through, under the
  * shop, status and search on screen, in the list's own order, read a page at a time; then, with more than one shop, what is
  * outstanding by status with each shop in its own column and a Total last. The branches the caller may read loans in, and
- * those where a search may match a member's phone or ID, are frozen at the request and checked again at download.
+ * those where a search may match a member's phone or ID, are frozen at the request and checked again at download. A search
+ * is run once, at the request, under the caller's own access: the loans it found are frozen in order, and the search text is
+ * stored masked (a phone or a national ID never reaches the audit log, the run, or the file).
  */
 @Component
 class LoansExport implements ScreenExport {
@@ -47,17 +54,26 @@ class LoansExport implements ScreenExport {
             "approved", "active", "closed", "written_off", "submitted", "appraised", "draft", "rejected", "cancelled");
 
     static final int PAGE = 500;
+    /** The most loans one search may freeze; a wider search is refused with a request to narrow it. */
+    static final int MATCHES_HELD = 20_000;
 
     private final LoanRepository repo;
     private final Branches branches;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int page;
 
-    LoansExport(LoanRepository repo, Branches branches, CurrentTenant tenant, BusinessClock clock) {
+    LoansExport(
+            LoanRepository repo,
+            Branches branches,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.register-page:" + PAGE + "}") int page) {
         this.repo = repo;
         this.branches = branches;
         this.tenant = tenant;
         this.clock = clock;
+        this.page = page;
     }
 
     @Override
@@ -122,16 +138,24 @@ class LoansExport implements ScreenExport {
         }
         String q = search(params);
         if (q != null) {
-            normal.put(SEARCH, q);
+            // Never the raw text: a search by phone or national ID is stored with all but its last four masked.
+            normal.put(SEARCH, Masking.search(q));
         }
         List<String> names = shops.values().stream().map(String::valueOf).toList();
         ScreenExports.stamp(normal, ScreenExports.shopWords(names, asked.isEmpty()), null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
         scope.put("branches", ids(filter));
         // ADR-039: a search matches a member's phone and ID only in the branches where the caller may read members.
-        scope.put("member_branches", ids(principal.branchFilter(MEMBERS_READ, null)));
+        List<UUID> memberBranches = principal.branchFilter(MEMBERS_READ, null);
+        scope.put("member_branches", ids(memberBranches));
         scope.put("shops", shops);
         scope.put("closed", List.copyOf(closed.keySet()));
+        if (q != null) {
+            scope.put(
+                    "matches",
+                    ids(matches(
+                            filter, status == null ? List.of() : List.of(status), Search.parse(q), memberBranches)));
+        }
         return new Prepared(normal, scope, today);
     }
 
@@ -145,7 +169,39 @@ class LoansExport implements ScreenExport {
     public Map<String, Object> dedupeScope(Prepared run) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("member_branches", run.scope().get("member_branches"));
+        // Two searches that mask alike (two phones ending the same) are still two files.
+        out.put("matches", run.scope().get("matches"));
         return out;
+    }
+
+    /** The loans a search finds, in the list's order, as the caller would page through them now. */
+    private List<UUID> matches(
+            List<UUID> filter, List<String> statuses, Search.Query search, List<UUID> memberBranches) {
+        List<UUID> found = new ArrayList<>();
+        int rank = 0;
+        Instant afterCreated = null;
+        UUID afterId = null;
+        while (true) {
+            List<Search.Ranked<LoanListItem>> rows = repo.page(
+                    filter, statuses, null, null, null, search, memberBranches, rank, afterCreated, afterId, page);
+            for (Search.Ranked<LoanListItem> ranked : rows) {
+                found.add(ranked.row().id());
+            }
+            if (found.size() > MATCHES_HELD) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "search_too_wide",
+                        "The search finds too many loans",
+                        "Narrow the search, the status or the shop and try again.");
+            }
+            if (rows.size() < page) {
+                return found;
+            }
+            Search.Ranked<LoanListItem> last = rows.getLast();
+            rank = last.rank();
+            afterCreated = last.row().createdAt();
+            afterId = last.row().id();
+        }
     }
 
     @Override
@@ -162,7 +218,11 @@ class LoansExport implements ScreenExport {
         List<UUID> memberBranches = uuids(run, "member_branches");
         String status = (String) run.params().get(STATUS);
         List<String> statuses = status == null ? List.of() : List.of(status);
-        Search.Query search = Search.parse((String) run.params().get(SEARCH));
+        // A search was run at the request; here the frozen loans are read without it and kept in the order it found
+        // them.
+        List<UUID> matches = uuids(run, "matches");
+        Set<UUID> wanted = matches == null ? Set.of() : new HashSet<>(matches);
+        Map<UUID, LoanListItem> found = new HashMap<>();
 
         ReportOutput.Table table = out.table(
                 "loans",
@@ -183,46 +243,73 @@ class LoansExport implements ScreenExport {
                         new Column("next_due", "Next due", Kind.DATE)));
         Map<String, Map<UUID, Long>> byStatus = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
-        long count = 0;
-        long outstanding = 0;
+        long[] count = {0};
+        long[] outstanding = {0};
+        java.util.function.Consumer<LoanListItem> emit = l -> {
+            table.row(
+                    l.loanNo(),
+                    shops.getOrDefault(l.branchId(), "Closed shop"),
+                    l.memberNo(),
+                    l.memberName(),
+                    words(l.status()),
+                    words(l.purposeCategory()),
+                    l.requestedPrincipalMinor(),
+                    (long) l.requestedTermCount(),
+                    l.approvedPrincipalMinor(),
+                    l.disbursedOn(),
+                    l.totalOutstandingMinor(),
+                    (long) l.daysPastDue(),
+                    l.nextDueDate());
+            count[0]++;
+            outstanding[0] += l.totalOutstandingMinor();
+            byStatus.computeIfAbsent(l.status(), k -> new LinkedHashMap<>())
+                    .merge(l.branchId(), l.totalOutstandingMinor(), Long::sum);
+            withFigures.add(l.branchId());
+        };
         int rank = 0;
         Instant afterCreated = null;
         UUID afterId = null;
-        while (true) {
+        while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
-            List<Search.Ranked<LoanListItem>> page = repo.page(
-                    filter, statuses, null, null, null, search, memberBranches, rank, afterCreated, afterId, PAGE);
-            for (Search.Ranked<LoanListItem> ranked : page) {
-                LoanListItem l = ranked.row();
-                table.row(
-                        l.loanNo(),
-                        shops.getOrDefault(l.branchId(), "Closed shop"),
-                        l.memberNo(),
-                        l.memberName(),
-                        words(l.status()),
-                        words(l.purposeCategory()),
-                        l.requestedPrincipalMinor(),
-                        (long) l.requestedTermCount(),
-                        l.approvedPrincipalMinor(),
-                        l.disbursedOn(),
-                        l.totalOutstandingMinor(),
-                        (long) l.daysPastDue(),
-                        l.nextDueDate());
-                count++;
-                outstanding += l.totalOutstandingMinor();
-                byStatus.computeIfAbsent(l.status(), k -> new LinkedHashMap<>())
-                        .merge(l.branchId(), l.totalOutstandingMinor(), Long::sum);
-                withFigures.add(l.branchId());
+            List<Search.Ranked<LoanListItem>> rows = repo.page(
+                    filter, statuses, null, null, null, null, memberBranches, rank, afterCreated, afterId, page);
+            for (Search.Ranked<LoanListItem> ranked : rows) {
+                if (matches == null) {
+                    emit.accept(ranked.row());
+                } else if (wanted.contains(ranked.row().id())) {
+                    found.put(ranked.row().id(), ranked.row());
+                }
             }
-            if (page.size() < PAGE) {
+            if (rows.size() < page) {
                 break;
             }
-            Search.Ranked<LoanListItem> last = page.getLast();
+            Search.Ranked<LoanListItem> last = rows.getLast();
             rank = last.rank();
             afterCreated = last.row().createdAt();
             afterId = last.row().id();
         }
-        table.total("Total", null, null, count + " loans", null, null, null, null, null, null, outstanding, null, null);
+        if (matches != null) {
+            for (UUID id : matches) {
+                LoanListItem l = found.get(id);
+                if (l != null) {
+                    emit.accept(l);
+                }
+            }
+        }
+        table.total(
+                "Total",
+                null,
+                null,
+                count[0] + " loans",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                outstanding[0],
+                null,
+                null);
 
         // ADR-196 decision 4: more than one shop, what is outstanding by status with each shop in its own column.
         List<String> closed = closed(run);

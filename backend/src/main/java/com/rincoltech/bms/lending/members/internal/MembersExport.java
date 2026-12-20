@@ -10,14 +10,17 @@ import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.lending.members.internal.MemberApi.MemberListItem;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,13 +28,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
  * Export on Members (issue #1243 slice 3, ADR-196): every member the list on screen would page through, under the shop,
  * status and search on screen, in the list's own order, read a page at a time, with the phone and national ID masked as the
  * list shows them; then, with more than one shop, the members by status with each shop in its own column and a Total last.
- * The branches the caller may read members in are frozen at the request and checked again at download.
+ * The branches the caller may read members in are frozen at the request and checked again at download. A search is run
+ * once, at the request, under the caller's own access: the members it found are frozen in order, and the search text is
+ * stored masked (a phone or a national ID never reaches the audit log, the run, or the file).
  */
 @Component
 class MembersExport implements ScreenExport {
@@ -44,17 +51,26 @@ class MembersExport implements ScreenExport {
     static final List<String> STATUSES = List.of("active", "inactive", "exited");
 
     static final int PAGE = 500;
+    /** The most members one search may freeze; a wider search is refused with a request to narrow it. */
+    static final int MATCHES_HELD = 20_000;
 
     private final MemberRepository repo;
     private final Branches branches;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int page;
 
-    MembersExport(MemberRepository repo, Branches branches, CurrentTenant tenant, BusinessClock clock) {
+    MembersExport(
+            MemberRepository repo,
+            Branches branches,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.register-page:" + PAGE + "}") int page) {
         this.repo = repo;
         this.branches = branches;
         this.tenant = tenant;
         this.clock = clock;
+        this.page = page;
     }
 
     @Override
@@ -118,9 +134,12 @@ class MembersExport implements ScreenExport {
             normal.put(STATUS, status);
         }
         Object q = params.get(SEARCH);
+        String text = null;
         if (q != null && !String.valueOf(q).isBlank()) {
-            String text = String.valueOf(q).strip();
-            normal.put(SEARCH, text.length() > 100 ? text.substring(0, 100) : text);
+            text = String.valueOf(q).strip();
+            text = text.length() > 100 ? text.substring(0, 100) : text;
+            // Never the raw text: a search by phone or national ID is stored with all but its last four masked.
+            normal.put(SEARCH, Masking.search(text));
         }
         List<String> names = shops.values().stream().map(String::valueOf).toList();
         ScreenExports.stamp(normal, ScreenExports.shopWords(names, asked.isEmpty()), null, today);
@@ -130,7 +149,46 @@ class MembersExport implements ScreenExport {
                 filter == null ? null : filter.stream().map(UUID::toString).toList());
         scope.put("shops", shops);
         scope.put("closed", closed);
+        if (text != null) {
+            scope.put(
+                    "matches",
+                    matches(filter, status == null ? List.of() : List.of(status), Search.parse(text)).stream()
+                            .map(UUID::toString)
+                            .toList());
+        }
         return new Prepared(normal, scope, today);
+    }
+
+    /** Two searches that mask alike (two phones ending the same) are still two files. */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("matches", run.scope().get("matches"));
+        return out;
+    }
+
+    /** The members a search finds, in the list's order, as the caller would page through them now. */
+    private List<UUID> matches(List<UUID> filter, List<String> statuses, Search.Query search) {
+        List<UUID> found = new ArrayList<>();
+        Search.After after = new Search.After(0, null);
+        while (true) {
+            List<Search.Ranked<MemberListItem>> rows = repo.page(filter, statuses, search, after, page);
+            for (Search.Ranked<MemberListItem> ranked : rows) {
+                found.add(ranked.row().id());
+            }
+            if (found.size() > MATCHES_HELD) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "search_too_wide",
+                        "The search finds too many members",
+                        "Narrow the search, the status or the shop and try again.");
+            }
+            if (rows.size() < page) {
+                return found;
+            }
+            Search.Ranked<MemberListItem> last = rows.getLast();
+            after = new Search.After(last.rank(), last.row().memberNo());
+        }
     }
 
     @Override
@@ -151,7 +209,11 @@ class MembersExport implements ScreenExport {
         List<UUID> filter = branches(run);
         String status = (String) run.params().get(STATUS);
         List<String> statuses = status == null ? List.of() : List.of(status);
-        Search.Query search = Search.parse((String) run.params().get(SEARCH));
+        // A search was run at the request; here the frozen members are read without it and kept in the order it found
+        // them.
+        List<UUID> matches = matches(run);
+        Set<UUID> wanted = matches == null ? Set.of() : new HashSet<>(matches);
+        Map<UUID, MemberListItem> found = new HashMap<>();
 
         ReportOutput.Table table = out.table(
                 "members",
@@ -167,33 +229,47 @@ class MembersExport implements ScreenExport {
                         new Column("blacklisted", "Blacklisted", Kind.TEXT)));
         Map<String, Map<UUID, Long>> byStatus = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
-        long count = 0;
+        long[] count = {0};
+        java.util.function.Consumer<MemberListItem> emit = m -> {
+            table.row(
+                    m.memberNo(),
+                    m.fullName(),
+                    shops.getOrDefault(m.branchId(), "Closed shop"),
+                    m.phoneE164Masked(),
+                    m.nationalIdMasked(),
+                    words(m.kycStatus()),
+                    words(m.status()),
+                    m.isBlacklisted() ? "Yes" : "");
+            count[0]++;
+            byStatus.computeIfAbsent(m.status(), k -> new LinkedHashMap<>()).merge(m.branchId(), 1L, Long::sum);
+            withFigures.add(m.branchId());
+        };
         Search.After after = new Search.After(0, null);
-        while (true) {
+        while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
-            List<Search.Ranked<MemberListItem>> page = repo.page(filter, statuses, search, after, PAGE);
-            for (Search.Ranked<MemberListItem> ranked : page) {
-                MemberListItem m = ranked.row();
-                table.row(
-                        m.memberNo(),
-                        m.fullName(),
-                        shops.getOrDefault(m.branchId(), "Closed shop"),
-                        m.phoneE164Masked(),
-                        m.nationalIdMasked(),
-                        words(m.kycStatus()),
-                        words(m.status()),
-                        m.isBlacklisted() ? "Yes" : "");
-                count++;
-                byStatus.computeIfAbsent(m.status(), k -> new LinkedHashMap<>()).merge(m.branchId(), 1L, Long::sum);
-                withFigures.add(m.branchId());
+            List<Search.Ranked<MemberListItem>> rows = repo.page(filter, statuses, null, after, page);
+            for (Search.Ranked<MemberListItem> ranked : rows) {
+                if (matches == null) {
+                    emit.accept(ranked.row());
+                } else if (wanted.contains(ranked.row().id())) {
+                    found.put(ranked.row().id(), ranked.row());
+                }
             }
-            if (page.size() < PAGE) {
+            if (rows.size() < page) {
                 break;
             }
-            Search.Ranked<MemberListItem> last = page.getLast();
+            Search.Ranked<MemberListItem> last = rows.getLast();
             after = new Search.After(last.rank(), last.row().memberNo());
         }
-        table.total("Total", count + " members", null, null, null, null, null, null);
+        if (matches != null) {
+            for (UUID id : matches) {
+                MemberListItem m = found.get(id);
+                if (m != null) {
+                    emit.accept(m);
+                }
+            }
+        }
+        table.total("Total", count[0] + " members", null, null, null, null, null, null);
 
         // ADR-196 decision 4: more than one shop, the members by status with each shop in its own column.
         List<?> closed = (List<?>) run.scope().get("closed");
@@ -237,6 +313,15 @@ class MembersExport implements ScreenExport {
         return b == null
                 ? null
                 : ((List<Object>) b)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<UUID> matches(Prepared run) {
+        Object m = run.scope().get("matches");
+        return m == null
+                ? null
+                : ((List<Object>) m)
                         .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
     }
 

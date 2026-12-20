@@ -1732,7 +1732,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `MemberRepository.page` with the frozen branches. PWA: `ExportButton` on Stock health, Customer ageing, What I owe
   suppliers, Loans and Members. Not built (slice 3b, issue #1307): daily profit, credit sales, purchases and goods received,
   the lending performance and repayments lists, the other main lists, Stock health's damage share, and the evening WhatsApp
-  report's signed link. Tests: `ScreenExportsSlice3IT`, `application.dom.test.tsx`.
+  report's signed link. A search on Loans or Members is run at the request and its ids frozen; the text is stored masked
+  (`Masking.search`). Lists cut at `bms.exports.list-rows` say so in the file and total every row (credit control too);
+  the registers read `bms.exports.register-page` rows a page. Tests: `ScreenExportsSlice3IT`, `KernelTest`,
+  `application.dom.test.tsx`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API

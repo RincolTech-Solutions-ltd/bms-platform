@@ -146,9 +146,19 @@ is slice 3b, issue #1307. **Decision:**
    now call. The loans and members exports call the lists' repositories with the branches frozen at the request; the loans
    export also freezes the branches where a search may match a member's phone or ID (ADR-039). Figures are as of the run's
    business day (`asOf`), not the clock.
-4. **Every row.** Stock health and customer ageing hold every row up to 5,000 per list, not the screen's top rows. The
-   registers page through every row the list would load, 500 at a time, so a "Load more" list exports whole. The members
-   file has the phone and national ID masked as the list shows them; the full numbers stay in Download my data.
+4. **Every row, and a cut is said.** Stock health, customer ageing and (slice 2) credit control hold every row up to
+   `bms.exports.list-rows` (5,000) per list, not the screen's top rows. A list cut there says so in the file ("the first N
+   of M rows"), and its Total is the report's own total over every row, never the sum of the rows kept. Customer ageing
+   runs its search (folded as the screen folds it) before the cut. The registers page through every row the list would
+   load, `bms.exports.register-page` (500) at a time, so a "Load more" list exports whole. The members file has the phone
+   and national ID masked as the list shows them; the full numbers stay in Download my data.
+7. **A search is never stored in full.** The loans and members exports run the search once, at the request, under the
+   caller's own access (on Loans a phone or ID matches only where the caller may read members, ADR-039), and freeze the
+   ids it found, in order, in the run's scope (at most 20,000; a wider search is refused). The search text is stored
+   masked (`Masking.search`: a word that could be a phone or an ID keeps only its last four), so the audit entry, the
+   run's parameters, the Parameters sheet and the PDF heading never hold a phone number or national ID in full. The
+   frozen ids are part of the dedupe hash, so two searches that mask alike are two files. Customer ageing is refused at
+   download once customer accounts are switched off, as the screen is.
 5. **Shops as columns.** With more than one shop: the stock of the items running low per shop (quantities), what each
    customer owes per shop, what each supplier is owed per shop, the loans' outstanding by status per shop, and the members
    by status per shop, each with a Total last; a closed shop keeps a column only with figures. A supplier invoice for goods
@@ -165,4 +175,5 @@ per shop). The Stock health file leaves out the damage and use share section (pr
 adds it. **Not built here (slice 3b, issue #1307):** daily profit and valuation, credit sales, purchases and goods received,
 the lending performance and repayments lists, the advances' repayments, the other main lists, and the evening WhatsApp
 report's signed owner-only link. **Verified:** `ScreenExportsSlice3IT` (permissions, filters, shops as columns, masking, cost
-only where allowed, refusal at download), `application.dom.test.tsx` (the loans list's Export carries the status on screen).
+only where allowed and blank elsewhere, refusal at download, cut notes and totals, a search by phone or ID kept nowhere in
+full, paging across pages), `KernelTest` (`Masking.search`), `application.dom.test.tsx` (the loans list's Export carries the status on screen).

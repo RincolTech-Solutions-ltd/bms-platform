@@ -29,7 +29,8 @@ import tools.jackson.databind.JsonNode;
  * may not see it, and refusal at download once the shops are narrowed. Every business, person and figure is fabricated; the
  * business date is the movable clock's 8 October 2026.
  *
- * <p>Same {@code @Import} and properties as {@link ScreenExportsSlice2IT}, so the application context is shared.
+ * <p>Same {@code @Import} as {@link ScreenExportsSlice2IT}; the lists are cut at two rows and the registers read two rows a
+ * page here, so a cut and a paging loop that crosses a page are both seen with a handful of rows.
  */
 @Import(TestReports.class)
 @TestPropertySource(
@@ -38,7 +39,9 @@ import tools.jackson.databind.JsonNode;
             "bms.reports.timeout=PT30S",
             "bms.reports.runner-enabled=false",
             "bms.push.ephemeral-keys=true",
-            "db-scheduler.enabled=false"
+            "db-scheduler.enabled=false",
+            "bms.exports.list-rows=2",
+            "bms.exports.register-page=2"
         })
 class ScreenExportsSlice3IT extends LendingBookSupport {
 
@@ -142,7 +145,19 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
             Map<String, Object> p,
             boolean parameters)
             throws Exception {
-        JsonNode export = made(t, user, permissions, key, p);
+        return text(workbook(t, user, permissions, made(t, user, permissions, key, p)), parameters);
+    }
+
+    static String text(XlsxReader book, boolean parameters) {
+        return book.sheets.stream()
+                .filter(s -> parameters || !s.name().equals("Parameters"))
+                .flatMap(s -> Stream.concat(
+                        Stream.of(s.name()),
+                        s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
+                .collect(Collectors.joining(" | "));
+    }
+
+    XlsxReader workbook(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export) {
         ResponseEntity<JsonNode> url = downloadUrl(t, user, permissions, export);
         assertThat(url.getStatusCode().value()).as("%s", url.getBody()).isEqualTo(200);
         HttpHeaders h = new HttpHeaders();
@@ -153,12 +168,74 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
                 new HttpEntity<>(h),
                 byte[].class);
         assertThat(file.getStatusCode().value()).isEqualTo(200);
-        return XlsxReader.read(file.getBody()).sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
-                .flatMap(s -> Stream.concat(
-                        Stream.of(s.name()),
-                        s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
-                .collect(Collectors.joining(" | "));
+        return XlsxReader.read(file.getBody());
+    }
+
+    XlsxReader workbook(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
+            throws InterruptedException {
+        return workbook(t, user, permissions, made(t, user, permissions, key, p));
+    }
+
+    /**
+     * Everywhere a search could be kept: the whole file with its Parameters sheet (the PDF heading prints the same
+     * parameters), the run's stored parameters and scope, and its audit entry, as one text.
+     */
+    String everywhere(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
+            throws Exception {
+        JsonNode export = made(t, user, permissions, key, p);
+        String file = text(workbook(t, user, permissions, export), true);
+        UUID id = UUID.fromString(export.get("id").asString());
+        String run = TestDatabase.owner()
+                .sql("SELECT params::text || ' ' || scope::text FROM report_runs WHERE id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
+        String audit = TestDatabase.owner()
+                .sql("SELECT string_agg(data::text, ' ') FROM audit_log WHERE entity_id = ?")
+                .param(id)
+                .query(String.class)
+                .single();
+        assertThat(audit).as("the request is audited").isNotNull().contains("\"q\"");
+        return file + " || " + run + " || " + audit;
+    }
+
+    /** The cells of a sheet's rows whose first column is {@code first}, by column letter. */
+    static List<Map<String, String>> rowsOf(XlsxReader.Sheet sheet, String first) {
+        List<Map<String, String>> out = new java.util.ArrayList<>();
+        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
+            Map<String, String> byColumn = new java.util.HashMap<>();
+            row.forEach((ref, c) -> byColumn.put(ScreenExportsSlice2IT.column(ref), c.value()));
+            if (first.equals(byColumn.get("A"))) {
+                out.add(byColumn);
+            }
+        }
+        return out;
+    }
+
+    /** The column letter of a heading. */
+    static String columnOf(XlsxReader.Sheet sheet, String heading) {
+        return ScreenExportsSlice2IT.headings(sheet, heading).entrySet().stream()
+                .filter(e -> heading.equals(e.getValue()))
+                .findFirst()
+                .orElseThrow()
+                .getKey();
+    }
+
+    /** The sum of a money column over the rows that are not the Total. */
+    static java.math.BigDecimal sumOf(XlsxReader.Sheet sheet, String heading) {
+        String col = columnOf(sheet, heading);
+        java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
+        boolean below = false;
+        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
+            Map<String, String> byColumn = new java.util.HashMap<>();
+            row.forEach((ref, c) -> byColumn.put(ScreenExportsSlice2IT.column(ref), c.value()));
+            if (heading.equals(byColumn.get(col))) {
+                below = true;
+            } else if (below && !"Total".equals(byColumn.get("A")) && byColumn.get(col) != null) {
+                sum = sum.add(new java.math.BigDecimal(byColumn.get(col)));
+            }
+        }
+        return sum;
     }
 
     /** A file made over every shop is refused at download once the person's shops are narrowed to the head office. */
@@ -222,9 +299,29 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
 
         // Cost in the head office only: the other shop's figures are blank, and the file says so.
         scopes = PROFIT + "=" + b.t().headOffice();
-        assertThat(withNotes(b.t(), UUID.randomUUID(), full, key, rule))
+        UUID partner = UUID.randomUUID();
+        XlsxReader mixed = workbook(b.t(), partner, full, key, rule);
+        assertThat(text(mixed, true))
                 .contains("Worth at cost (UGX)", "Some figures are blank for the shops whose cost you may not see.");
+        XlsxReader.Sheet notSelling = ScreenExportsSlice2IT.sheet(mixed, "Not selling");
+        String atCost = columnOf(notSelling, "Worth at cost (UGX)");
+        String atPrice = columnOf(notSelling, "Worth at selling price (UGX)");
+        assertThat(rowsOf(notSelling, "Head Office"))
+                .isNotEmpty()
+                .allSatisfy(r -> assertThat(r.get(atCost)).isNotBlank());
+        assertThat(rowsOf(notSelling, TWO)).isNotEmpty().allSatisfy(r -> {
+            assertThat(r.get(atCost)).as("the second shop's cost").isNullOrEmpty();
+            assertThat(r.get(atPrice)).as("the second shop's value").isNullOrEmpty();
+        });
         scopes = null;
+
+        // A file made with profit read is refused at download once profit read is taken away.
+        UUID manager = UUID.randomUUID();
+        JsonNode withCost = made(b.t(), manager, full, key, rule);
+        assertThat(downloadUrl(b.t(), manager, STOCK_READ, withCost)
+                        .getStatusCode()
+                        .is4xxClientError())
+                .isTrue();
 
         // One shop on screen: the other shop is not in the file.
         assertThat(data(
@@ -251,6 +348,18 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
                 .isEqualTo(422);
 
         refusedOnceNarrowed(b.t(), STOCK_READ, key, rule);
+
+        // A third item that does not sell: the list is cut at two rows here, the file says so, and its Total is every
+        // row's, not only the two kept.
+        UUID third = b.api().product("SX3-STILL", 50, 100);
+        b.api().stockUp(b.t().headOffice(), third, "1");
+        XlsxReader cut = workbook(b.t(), UUID.randomUUID(), full, key, rule);
+        assertThat(text(cut, true))
+                .contains(
+                        "Not selling: the first 2 of 3 rows are in this file. Narrow the shop or the filters for the rest.");
+        XlsxReader.Sheet dead = ScreenExportsSlice2IT.sheet(cut, "Not selling");
+        assertThat(ScreenExportsSlice2IT.totalRow(dead, "Worth at cost (UGX)"))
+                .isGreaterThan(sumOf(dead, "Worth at cost (UGX)"));
     }
 
     @Test
@@ -301,6 +410,43 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         assertThat(ask(b.t(), clerk, STOCK_READ, key, Map.of()).getStatusCode().value())
                 .isEqualTo(403);
         refusedOnceNarrowed(b.t(), SALE_READ, key, Map.of());
+
+        // A third customer: the list is cut at two rows here. The file says so, its Total is the report's own (every
+        // customer's), and a search runs before the cut, so each customer is found whichever was cut.
+        UUID buyerC = RetailTestSupport.id(b.api().post("/customers", Map.of("name", "Test Buyer Gamma"), ADMIN));
+        creditSale(b, b.t().headOffice(), buyerC);
+        XlsxReader cut = workbook(b.t(), UUID.randomUUID(), SALE_READ, key, Map.of());
+        assertThat(text(cut, true))
+                .contains(
+                        "Customers who owe: the first 2 of 3 rows are in this file. Narrow the shop or the filters for"
+                                + " the rest.");
+        XlsxReader.Sheet owed = ScreenExportsSlice2IT.sheet(cut, "Customers who owe");
+        assertThat(ScreenExportsSlice2IT.totalRow(owed, "Owed (UGX)")).isGreaterThan(sumOf(owed, "Owed (UGX)"));
+        assertThat(data(b.t(), clerk, SALE_READ, key, params("q", "beta"))).contains("Test Buyer Beta");
+        assertThat(data(b.t(), clerk, SALE_READ, key, params("q", "GAMMA"))).contains("Test Buyer Gamma");
+        // Accents folded as on screen.
+        assertThat(data(b.t(), clerk, SALE_READ, key, params("q", "gámma"))).contains("Test Buyer Gamma");
+
+        // Slice 2's Credit control is cut the same way and says so.
+        assertThat(withNotes(b.t(), UUID.randomUUID(), SALE_READ, "retail.export.credit_control", Map.of()))
+                .contains("What buyers owe: the first 2 of 3 rows are in this file.");
+
+        // Customer accounts switched off: a file made before is refused at download, as the screen is gone.
+        UUID late = UUID.randomUUID();
+        JsonNode before = made(b.t(), late, SALE_READ, key, Map.of());
+        String now =
+                b.api().get("/settings/capabilities", settings).getHeaders().getETag();
+        ResponseEntity<JsonNode> off = b.api()
+                .call(
+                        HttpMethod.PUT,
+                        "/settings/capabilities",
+                        Map.of("customer_accounts", false),
+                        settings,
+                        "*",
+                        now == null ? Map.of() : Map.of("If-Match", now));
+        assertThat(off.getStatusCode()).as("%s", off.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(downloadUrl(b.t(), late, SALE_READ, before).getStatusCode().is4xxClientError())
+                .isTrue();
     }
 
     void creditSale(Biz b, UUID shop, UUID customer) {
@@ -364,6 +510,15 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
     // ---- lending
     // -----------------------------------------------------------------------------------------------------
 
+    /** The fixture's national ID for a member number. */
+    static String nationalId(TestDatabase.Fixture t, String memberNo) {
+        return TestDatabase.owner()
+                .sql("SELECT national_id FROM lending_members WHERE tenant_id = ? AND member_no = ?")
+                .params(t.tenantId(), memberNo)
+                .query(String.class)
+                .single();
+    }
+
     @Test
     void theLoansRegisterKeepsToTheShopStatusAndSearchOnScreenWithAColumnPerShop() throws Exception {
         Book book = goldenBook();
@@ -372,10 +527,17 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         String read = perms(LOANS, MEMBERS);
 
         UUID officer = UUID.randomUUID();
+        // Two loans a page here: the file pages through all seven.
         assertThat(data(t, officer, read, key, Map.of()))
                 .contains(
                         "LN0001",
+                        "LN0002",
+                        "LN0003",
+                        "LN0004",
+                        "LN0005",
                         "LN0006",
+                        "LN0007",
+                        "7 loans",
                         "Test Borrower LN0004",
                         "Written off",
                         "Outstanding (UGX)",
@@ -399,6 +561,31 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
                 .contains("LN0003")
                 .doesNotContain("LN0002");
 
+        // A search by a member's national ID or phone finds the loan, and neither is kept anywhere: not in the file
+        // (nor
+        // its Parameters sheet, which the PDF heading prints), the run, or the audit log.
+        String nin = nationalId(t, "MLN0003");
+        assertThat(everywhere(t, officer, read, key, params("q", nin)))
+                .contains("LN0003", nin.substring(nin.length() - 4))
+                .doesNotContain("LN0002", nin, "CMTEST");
+        assertThat(everywhere(t, officer, read, key, params("q", "+256700000001")))
+                .contains("LN0001", "LN0007", "7 loans")
+                .doesNotContain("256700000001");
+
+        // Loans read without members read: a phone or a national ID matches no loan (ADR-039).
+        UUID loansOnly = UUID.randomUUID();
+        assertThat(data(t, loansOnly, LOANS, key, params("q", nin)))
+                .contains("0 loans")
+                .doesNotContain("LN0003");
+        assertThat(data(t, loansOnly, LOANS, key, params("q", "+256700000001")))
+                .contains("0 loans")
+                .doesNotContain("LN0001");
+        // A search made with members read is refused at download once members read is taken away.
+        UUID searcher = UUID.randomUUID();
+        JsonNode searched = made(t, searcher, read, key, params("q", nin));
+        assertThat(downloadUrl(t, searcher, LOANS, searched).getStatusCode().is4xxClientError())
+                .isTrue();
+
         assertThat(ask(t, officer, MEMBERS, key, Map.of()).getStatusCode().value())
                 .isEqualTo(403);
         assertThat(ask(t, officer, read, key, params("status", "lost"))
@@ -419,6 +606,13 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         assertThat(file)
                 .contains(
                         "MLN0001",
+                        "MLN0002",
+                        "MLN0003",
+                        "MLN0004",
+                        "MLN0005",
+                        "MLN0006",
+                        "MLN0007",
+                        "7 members",
                         "Test Borrower LN0005",
                         "Members by status and shop",
                         TWO,
@@ -437,6 +631,16 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         assertThat(data(t, clerk, MEMBERS, key, params("q", "MLN0002")))
                 .contains("MLN0002")
                 .doesNotContain("MLN0001");
+
+        // A search by national ID or phone: the member is found, and neither is kept in the file, the run or the audit
+        // log.
+        String nin = nationalId(t, "MLN0005");
+        assertThat(everywhere(t, clerk, MEMBERS, key, params("q", nin)))
+                .contains("MLN0005", "1 members")
+                .doesNotContain("MLN0004", nin, "CMTEST");
+        assertThat(everywhere(t, clerk, MEMBERS, key, params("q", "+256700000001")))
+                .contains("MLN0001", "MLN0007", "7 members")
+                .doesNotContain("256700000001");
 
         assertThat(ask(t, clerk, LOANS, key, Map.of()).getStatusCode().value()).isEqualTo(403);
         refusedOnceNarrowed(t, MEMBERS, key, Map.of());

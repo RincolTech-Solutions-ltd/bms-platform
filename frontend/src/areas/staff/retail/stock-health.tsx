@@ -215,7 +215,7 @@ export function StockHealthPage() {
         <Choice id="sh-cover" label="Buy enough for" value={cover} options={COVERS} onChange={setCover} />
         <Choice id="sh-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
-      <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />
+      {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       <Problem error={report.error} />
