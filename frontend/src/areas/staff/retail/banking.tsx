@@ -6,7 +6,7 @@ import { businessToday, retail, type Banking, type BankingDay, type BankingExpec
 import { useStaff } from '../context';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, warningWords, type BankingFlag } from './cash-state';
-import { DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, Warnings, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -151,6 +151,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
           empty="Nothing banked in this period."
           what="banking record"
           list="bankings"
+          exporting={cashExport('retail.export.banking', 'the bankings on screen', scope)}
           range={window.query}
           figures={{ amount: (r) => r.amount_minor }}
           totalWord="Banked"

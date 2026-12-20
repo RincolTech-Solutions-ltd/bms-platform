@@ -60,7 +60,14 @@ class ProfitDrillService {
             throw ApiException.validation(
                     List.of(new FieldProblem("from", "invalid", "from must be on or before to.")));
         }
+        return drillOf(filter, group, from, start, end);
+    }
 
+    /**
+     * The drill of the branches in {@code filter} (null for every branch), read with no principal: the Export's job runs it
+     * with the scope frozen at the request (issue #1243 slice 2). {@code from} is as asked, null for every year.
+     */
+    Report drillOf(List<UUID> filter, Group group, LocalDate from, LocalDate start, LocalDate end) {
         Map<LocalDate, SalesCost> sales = repo.sales(group, filter, start, end);
         Map<LocalDate, Long> ownUse = repo.ownUse(group, filter, start, end);
         Map<LocalDate, Long> badDebts = repo.badDebts(group, filter, start, end);

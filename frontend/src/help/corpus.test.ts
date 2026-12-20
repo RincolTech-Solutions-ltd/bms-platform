@@ -77,7 +77,9 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   'change-an-application', 'appraise-a-loan-application', 'disburse-a-loan',
   'record-a-loan-repayment', 'collect-a-repayment-by-mobile-money', 'reverse-a-repayment', 'pay-off-a-loan-early', 'renew-a-loan', 'waive-fee-or-interest', 'write-off-a-loan', 'hand-back-a-renewal-fee',
   'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products',
-  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products'];
+  'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products',
+  // Export on every report (issue #1243 slice 2, ADR-196) ships as text first; its walkthrough follows with slice 3.
+  'export-a-report'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

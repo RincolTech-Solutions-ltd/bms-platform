@@ -7,6 +7,7 @@ import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { DrillTrail, useDrillOpen, type DrillOpen } from './drill-ui';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { showPercent } from './maths';
 import { RangeChart } from './range-ui';
 import { stepWords } from './range-state';
@@ -211,6 +212,12 @@ export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string;
       <div className="pd-controls">
         <Segmented label="Profit to show" options={BASES} value={basis} onChange={onBasis} tour="evaluation-basis" />
       </div>
+      {/* Issue #1243 slice 2 (ADR-196): Export takes the level, shop and days on screen, the statement with them. */}
+      <ExportButton
+        exportKey="retail.export.profit"
+        what="the profit on screen"
+        params={{ level: place.group ?? undefined, branch_id: shop ? [shop] : undefined, from: place.from, to: place.to }}
+      />
       <DrillTrail
         crumbs={crumbs}
         onRoot={() => drill.go(() => new Map())}

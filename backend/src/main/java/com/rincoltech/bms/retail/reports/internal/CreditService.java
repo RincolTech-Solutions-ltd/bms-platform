@@ -54,7 +54,14 @@ class CreditService {
         LocalDate today = clock.today(tenant.profile().timezone());
         Window w = AnalyticsSupport.window(from, to, today);
         int top = AnalyticsSupport.top(topParam);
+        return reportOf(filter, w, today, top, sort);
+    }
 
+    /**
+     * The credit control report of the branches in {@code filter} (null for every branch) as of {@code today}, read with no
+     * principal: the Export's job runs it with the branches frozen at the request (issue #1243 slice 2).
+     */
+    Report reportOf(List<UUID> filter, Window w, LocalDate today, int top, String sort) {
         BuyerRow total = repo.totals(filter, today);
         // Issue #196: the credit limit joins the buyer's row only while customer accounts are on; off, the row is as
         // before.

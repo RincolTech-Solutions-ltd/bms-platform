@@ -58,10 +58,17 @@ export function exportParams(raw: Record<string, unknown>): Record<string, unkno
   return out;
 }
 
+/** A failed export request, with the HTTP status: only a 404 means the file is gone. */
+export class ExportError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
 function unwrapExport<T>(result: { data?: T; error?: unknown; response: Response }, words: string): T {
   if (result.data === undefined || result.error !== undefined || !result.response.ok) {
     const problem = problemOf(result.error);
-    throw new Error(problem.detail ?? words);
+    throw new ExportError(problem.detail ?? words, result.response.status);
   }
   return result.data;
 }
@@ -109,6 +116,12 @@ export function forgetExportInAddress(): void {
   history.replaceState(history.state, '', `${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash ?? ''}`);
 }
 
+/**
+ * The notices a button of the mounted page has already answered with a failure, so two Exports on a page (Business evaluation)
+ * say it once. A button's claim ends when it unmounts, so the set holds only the page on screen.
+ */
+const failedNoticesShown = new Set<string>();
+
 export function ExportButton({ exportKey, params, what }: {
   /** The screen's export on the server, for example retail.export.sales. */
   exportKey: string;
@@ -119,7 +132,8 @@ export function ExportButton({ exportKey, params, what }: {
 }) {
   const [noticeId] = useState(exportInAddress);
   const fromNotice = useRef(noticeId);
-  const [open, setOpen] = useState(noticeId !== null);
+  // A notice's sheet opens once its run is known to be this button's (two Exports on a page never both flash open).
+  const [open, setOpen] = useState(false);
   const [run, setRun] = useState<ExportRun | null>(null);
   const [started, setStarted] = useState(0);
   const [now, setNow] = useState(0);
@@ -131,11 +145,29 @@ export function ExportButton({ exportKey, params, what }: {
   useEffect(() => {
     const id = fromNotice.current;
     if (!id) return;
+    let claimed = false;
     forgetExportInAddress();
     setStarted(Date.now());
     setNow(Date.now());
-    exportsClient.get(id).then(setRun, () => setProblem('That file is no longer here. Export it again.'));
-  }, []);
+    // A page with two Exports (Business evaluation: the profit and the items by shop) opens only the one the notice named.
+    exportsClient.get(id).then((r) => {
+      if (r.export_key !== exportKey) return;
+      setRun(r);
+      setOpen(true);
+    }, (e: unknown) => {
+      // One button of the page says it, never both: the run could not be read, so no key tells whose it was.
+      if (failedNoticesShown.has(id)) return;
+      failedNoticesShown.add(id);
+      claimed = true;
+      // Only a 404 means the file is gone; any other failure says what went wrong.
+      const gone = e instanceof ExportError && e.status === 404;
+      setProblem(gone ? 'That file is no longer here. Export it again.' : e instanceof Error ? e.message : 'Could not read the export.');
+      setOpen(true);
+    });
+    return () => {
+      if (claimed) failedNoticesShown.delete(id);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Poll while the file is being made; keep polling after the wait, more slowly, while the sheet is open.
   useEffect(() => {

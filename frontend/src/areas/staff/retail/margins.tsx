@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
@@ -169,6 +170,8 @@ export function MarginsPage() {
         <Choice id="mg-target" label="Margin target" value={target} options={TARGETS} onChange={setTarget} />
         <Choice id="mg-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
+      {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and target on screen, every item, not only the top ones. */}
+      <ExportButton exportKey="retail.export.margins" what="the margins on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, target_bp: target * 100 }} />
       <div data-tour="margins-results">
       {report.isPending && !problem && <SkeletonList label="Loading margins" />}
       <Problem error={report.error} />

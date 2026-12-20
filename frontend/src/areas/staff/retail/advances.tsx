@@ -7,7 +7,7 @@ import { businessToday, retail, type Advance, type AdvanceReport, type Repayment
 import { REPAYMENT_ORDER } from './list-chain-state';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
-import { DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { forgetDraft, restoredDraft, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
@@ -391,6 +391,7 @@ export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) =>
           empty={openOnly ? 'No advance has a balance.' : 'No advances recorded in this period.'}
           what="advance"
           list="advances"
+          exporting={cashExport('retail.export.advances', 'the advances on screen', scope, openOnly ? { open_only: 'true' } : {})}
           range={range}
           figures={{ amount: (a) => a.principal_minor, owed: (a) => a.balance_minor }}
           totalWord="Advanced"

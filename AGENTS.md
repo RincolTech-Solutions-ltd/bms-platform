@@ -1713,6 +1713,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`exporting`), on All sales, the Cash summary, Expenses, the Expenses report and grouped My stock. Not built (slice 2): the
   other reports and lists, the lending registers, the evening WhatsApp report's signed link and its "excel"/"pdf" reply.
   Tests: `ScreenExportsTest`, `ShopColumnsTest`, `ExportsIT`, `export-button.dom.test.tsx`.
+- **Built (Export, slice 2 of issue #1243, ADR-196 addendum, FR-RPT-20, FR-RPT-21):** no migration, no new permission, no
+  new module dependency. Exports `retail.export.banking`, `.savings`, `.withdrawals`, `.advances` (`retail.cashbook`, the shared
+  abstract `CashRecordsExport`), `retail.export.profit`, `.sales_analysis`, `.margins`, `.item_by_shop`, `.credit_control`
+  (`retail.reports`; `ReportShops` freezes the shops and checks them at download, `SalesTables` writes the ranked tables and
+  their shops-as-columns copy). Principal-free service methods for the job: `ProfitDrillService.drillOf`,
+  `ItemByShopService.reportOf`, `CreditService.reportOf`. PWA: `cashExport` in `cash-ui.tsx` (Banking, Savings, Withdrawals,
+  Advances), `ExportButton` on the profit drill, Sales analysis, Margins, Item by shop and Credit control; a ready notice opens
+  only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
+  credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
+  WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API
