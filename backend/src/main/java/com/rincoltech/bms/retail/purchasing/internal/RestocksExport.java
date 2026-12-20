@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 
 /**
@@ -141,6 +142,9 @@ class RestocksExport implements ScreenExport {
         String status = (String) p.get(STATUS);
         UUID own = PurchaseExports.own(run);
 
+        // The report output streams one table at a time, so the restocks are read twice: once for their own sheet and
+        // its total, once for their lines.
+        Map<UUID, String> suppliers = new LinkedHashMap<>();
         ReportOutput.Table restocks = out.table(
                 "restocks",
                 "Past purchases",
@@ -152,6 +156,34 @@ class RestocksExport implements ScreenExport {
                         new Column("status", "Status", Kind.TEXT),
                         new Column("lines", "Lines", Kind.COUNT),
                         new Column("total_minor", "Total", Kind.MONEY)));
+        long[] total = {0};
+        boolean[] partial = {false};
+        pages(out, filter, from, to, status, own, page -> {
+            Set<UUID> unknown = new HashSet<>();
+            page.forEach(x -> {
+                if (x.supplierId() != null && !suppliers.containsKey(x.supplierId())) {
+                    unknown.add(x.supplierId());
+                }
+            });
+            suppliers.putAll(repo.supplierNames(unknown));
+            for (Purchase x : page) {
+                boolean voided = "voided".equals(x.status());
+                partial[0] |= Boolean.TRUE.equals(x.partial());
+                restocks.row(
+                        x.purchasedOn(),
+                        PurchaseExports.nonNull(x.purchaseNo()),
+                        x.supplierId() == null ? "" : suppliers.getOrDefault(x.supplierId(), ""),
+                        PAID_BY.getOrDefault(x.paymentMethod(), PurchaseExports.words(x.paymentMethod())),
+                        voided ? "Voided" : "Recorded",
+                        (long) x.lines().size(),
+                        x.totalMinor());
+                if (!voided) {
+                    total[0] += x.totalMinor();
+                }
+            }
+        });
+        restocks.total(null, "Total of purchases not voided", null, null, null, null, total[0]);
+
         ReportOutput.Table lines = out.table(
                 "lines",
                 "Purchase lines",
@@ -169,53 +201,13 @@ class RestocksExport implements ScreenExport {
         Map<String, List<Object>> itemLead = new LinkedHashMap<>();
         Map<String, Map<UUID, BigDecimal>> bought = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
-        Map<UUID, String> suppliers = new LinkedHashMap<>();
-        long total = 0;
-        boolean partial = false;
-        Instant after = null;
-        UUID afterId = null;
-        while (true) {
-            out.checkpoint();
-            List<Purchase> page = repo.page(
-                    filter,
-                    filter,
-                    from,
-                    to,
-                    null,
-                    null,
-                    null,
-                    status,
-                    false,
-                    after,
-                    afterId,
-                    PurchaseExports.PAGE,
-                    own);
-            Set<UUID> unknown = new HashSet<>();
-            page.forEach(x -> {
-                if (x.supplierId() != null && !suppliers.containsKey(x.supplierId())) {
-                    unknown.add(x.supplierId());
-                }
-            });
-            suppliers.putAll(repo.supplierNames(unknown));
+        pages(out, filter, from, to, status, own, page -> {
             for (Purchase x : page) {
                 boolean voided = "voided".equals(x.status());
                 String state = voided ? "Voided" : "Recorded";
-                partial |= Boolean.TRUE.equals(x.partial());
-                restocks.row(
-                        x.purchasedOn(),
-                        PurchaseExports.nonNull(x.purchaseNo()),
-                        x.supplierId() == null ? "" : suppliers.getOrDefault(x.supplierId(), ""),
-                        PAID_BY.getOrDefault(x.paymentMethod(), PurchaseExports.words(x.paymentMethod())),
-                        state,
-                        (long) x.lines().size(),
-                        x.totalMinor());
-                if (!voided) {
-                    total += x.totalMinor();
-                }
                 for (PurchaseLine l : x.lines()) {
                     for (LineBranch b : l.qtyByBranch()) {
                         BigDecimal qty = new BigDecimal(b.qty());
-                        Long amount = amount(qty, l.costMinor());
                         lines.row(
                                 x.purchasedOn(),
                                 PurchaseExports.nonNull(x.purchaseNo()),
@@ -225,7 +217,7 @@ class RestocksExport implements ScreenExport {
                                 PurchaseExports.nonNull(l.baseUnit()),
                                 qty,
                                 l.costMinor(),
-                                amount,
+                                amount(qty, l.costMinor()),
                                 state);
                         if (!voided && shops.containsKey(b.branchId())) {
                             String key = String.valueOf(l.productId());
@@ -241,13 +233,7 @@ class RestocksExport implements ScreenExport {
                     }
                 }
             }
-            if (page.size() < PurchaseExports.PAGE) {
-                break;
-            }
-            after = page.getLast().createdAt();
-            afterId = page.getLast().id();
-        }
-        restocks.total(null, "Total of purchases not voided", null, null, null, null, total);
+        });
 
         // ADR-196 decision 4: what was bought of each item, a column per shop and a Total last. Items are in their own
         // units, so the table has no Total row.
@@ -266,10 +252,46 @@ class RestocksExport implements ScreenExport {
         }
         out.note("Quantities are in each item's usual unit, and the buying price is per that unit. Voided purchases are"
                 + " listed and left out of every total.");
-        if (partial) {
+        if (partial[0]) {
             out.note(
                     "Some purchases also stocked shops outside this file: their lines and totals here are for these shops"
                             + " only.");
+        }
+    }
+
+    /** Each page of the restocks of the file, oldest first, as the screen pages them. */
+    private void pages(
+            ReportOutput out,
+            List<UUID> filter,
+            LocalDate from,
+            LocalDate to,
+            String status,
+            UUID own,
+            Consumer<List<Purchase>> each) {
+        Instant after = null;
+        UUID afterId = null;
+        while (true) {
+            out.checkpoint();
+            List<Purchase> page = repo.page(
+                    filter,
+                    filter,
+                    from,
+                    to,
+                    null,
+                    null,
+                    null,
+                    status,
+                    false,
+                    after,
+                    afterId,
+                    PurchaseExports.PAGE,
+                    own);
+            each.accept(page);
+            if (page.size() < PurchaseExports.PAGE) {
+                return;
+            }
+            after = page.getLast().createdAt();
+            afterId = page.getLast().id();
         }
     }
 

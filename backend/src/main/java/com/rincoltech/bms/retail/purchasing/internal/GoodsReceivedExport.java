@@ -239,7 +239,7 @@ class GoodsReceivedExport implements ScreenExport {
                     byShop.add(supplier, List.of(supplierNames.get(supplier)), shop, amount);
                 }
             }));
-            byShop.write(out, "received_by_shop", "Received from each supplier by shop", "Total");
+            byShop.write(out, "received_by_shop", "Received by supplier and shop", "Total");
         }
         out.note("Voided deliveries are listed and left out of every total.");
     }

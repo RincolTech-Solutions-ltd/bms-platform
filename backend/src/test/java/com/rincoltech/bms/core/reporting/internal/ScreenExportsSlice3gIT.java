@@ -227,7 +227,7 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
         assertThat(rowsWith(received, "Received")).isEqualTo(3);
         assertThat(figure(received, "Total of deliveries not voided", "Total (UGX)"))
                 .isEqualByComparingTo("900");
-        assertThat(text(book, false)).contains("Received from each supplier by shop", TWO + " (UGX)");
+        assertThat(text(book, false)).contains("Received by supplier and shop", TWO + " (UGX)");
         assertThat(data(b.t(), owner, full, RECEIVED, params("status", "voided")))
                 .doesNotContain(SUPPLIER_ONE, SUPPLIER_TWO);
 
@@ -274,7 +274,7 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
         assertThat(rowsWith(orders, "Cancelled")).isEqualTo(1);
         assertThat(figure(orders, "Total of orders not cancelled", "Total (UGX)"))
                 .isEqualByComparingTo("450");
-        assertThat(text(book, false)).contains("Ordered from each supplier by shop", TWO + " (UGX)");
+        assertThat(text(book, false)).contains("Ordered by supplier and shop", TWO + " (UGX)");
         assertThat(data(b.t(), owner, full, ORDERS, params("status", "cancelled")))
                 .contains(SUPPLIER_TWO)
                 .doesNotContain(SUPPLIER_ONE);

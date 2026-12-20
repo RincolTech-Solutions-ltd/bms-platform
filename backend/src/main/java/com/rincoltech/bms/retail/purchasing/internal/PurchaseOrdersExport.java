@@ -233,7 +233,7 @@ class PurchaseOrdersExport implements ScreenExport {
                     byShop.add(supplier, List.of(supplierNames.get(supplier)), shop, amount);
                 }
             }));
-            byShop.write(out, "ordered_by_shop", "Ordered from each supplier by shop", "Total");
+            byShop.write(out, "ordered_by_shop", "Ordered by supplier and shop", "Total");
         }
         out.note("Cancelled orders are listed and left out of every total.");
     }
