@@ -45,7 +45,8 @@ jobs:
     runs-on: ${{ fromJSON(github.event_name == 'schedule' && '["ubuntu-latest"]' || vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
     # Every video is recorded one after another, about a minute and a half each: 31 videos ran past the old 45 minutes on #1267, so
     # the limit leaves room for the whole set and some more (docs/runbooks/help-videos.md).
-    timeout-minutes: 90
+    # Slice 3 of the walkthrough suite (#1197) adds about 35 lending videos: room for 85 at two minutes each.
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: frontend

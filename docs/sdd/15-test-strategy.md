@@ -839,7 +839,7 @@ once in the plain words of its video and run three ways (parent issue #1197, sli
 
 | Run | Where | When | What it proves |
 |---|---|---|---|
-| Video | The script's fabricated mock seed (`demo-shop`, `new-shop`, `unnamed-shop`, `clothes-shop`, `wholesaler`), with the overlay and the voice | By hand and weekly (Help videos workflow) | The video can be recorded |
+| Video | The script's fabricated mock seed (`demo-shop`, `new-shop`, `unnamed-shop`, `clothes-shop`, `wholesaler`, `lending-group`), with the overlay and the voice | By hand and weekly (Help videos workflow) | The video can be recorded |
 | Mock test | The same seed, its own Vite dev server, no backend, no tenant, no secret; no overlay, no voice, pauses of 150 ms | Every pull request that changes `frontend/src` (Walkthrough tests workflow) | The screens still do every job, with the labels the video and the article use |
 | Staging test | The staging demo business the script names (`demoshop`, `retaildemo`, `tradedemo`, `lendingdemo`), signed in with the `WALKTHROUGH_<TENANT>_LOGIN` and `_PASSWORD` secrets | Nightly at 00:30 UTC and by hand | The job works end to end against the real server and database |
 
@@ -853,9 +853,14 @@ once in the plain words of its video and run three ways (parent issue #1197, sli
   with neither `staging` nor `stagingSkip`.
 - Slice 2 (#1213) added the `wholesaler` seed and thirteen wholesale and trade scripts (price lists, accounts, quotations,
   purchasing); they run on the mock, and on `tradedemo` once it holds the seed (the other ten wholesale jobs are #1214).
-- Still to come (slices 3 and 4 of #1197): the lending scripts with their seed, and the staff loan flow above
-  (sign in, register a member, apply, appraise, approve as a second user, disburse, repay, check the schedule and the trial
-  balance). The staging run becomes a deploy gate for production once it has been stable for two sprints.
+- Slice 3 (#1197) added the lending scripts (34, the map's Lending table) on the `lending-group` seed, whose lending screens are
+  answered in the browser by the seed's in-memory lending server (`help/videos/lending-book.mjs`, a fresh book per script):
+  members, applications, appraisal, decision, disbursement, repayments, collection by mobile money, savings, investments, Loans to
+  watch and How my lending is doing. They run on the mock, and on `lendingdemo` once it holds the seed and its login is added. The
+  Help videos record job allows 180 minutes for the larger set (about two minutes a video).
+- Still to come (slice 4 of #1197, and #1293): the rest of retail, the four lending jobs left, and the staff loan flow above
+  against staging (sign in, register a member, apply, appraise, approve as a second user, disburse, repay, check the schedule and
+  the trial balance). The staging run becomes a deploy gate for production once it has been stable for two sprints.
 
 ## 15.11 CI gates
 

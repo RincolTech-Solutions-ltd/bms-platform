@@ -161,7 +161,8 @@ export function AccountView({ account }: { account: SavingsAccount }) {
           {open === 'collect' && <SavingsCollectPanel account={account} />}
           {open === 'withdraw' && <MoneyForm account={account} kind="withdraw" />}
           {open === 'close' && <CloseForm account={account} />}
-          {(open === 'freeze' || open === 'unfreeze' || open === 'reactivate') && <StatusForm account={account} change={open} />}
+          {/* A new form for each change: the one that froze the account must not stay in its saved state when Unfreeze opens. */}
+          {(open === 'freeze' || open === 'unfreeze' || open === 'reactivate') && <StatusForm key={open} account={account} change={open} />}
         </section>
       )}
       <p>

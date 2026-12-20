@@ -9,11 +9,11 @@ words: loan, application, apply, borrow, member, guarantor, collateral, appraisa
 ---
 A loan starts as an application for a member. You send it for appraisal when it is complete.
 
-1. Open **Loans** under Lending in the menu and tap **New loan application**.
+1. Tap **More** at the bottom, then **Loans**, and tap **New loan application**.
    ![Tap New loan application](loan-application-1.webp)
-2. Find the member, choose the loan product, and type how much and for how long. The product's limits show under it.
+2. Find the member, choose the loan product, and type how much and for how long. The product's limits show under it. Choose **What the loan is for**.
    ![Choose the member and the product](loan-application-2.webp)
-3. Add a guarantor and tick the collateral if the product needs them. Then tap **Send for appraisal**.
+3. If the product needs them, tap **Add a guarantor** and type the amount they guarantee, and tick the collateral. Then tap **Send for appraisal**.
    ![Tap Send for appraisal](loan-application-3.webp)
 
 > If something stops it, the application stays saved as a draft and the page says what to fix.

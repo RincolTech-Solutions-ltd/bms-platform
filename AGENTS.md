@@ -1507,6 +1507,21 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `base_unit` on order lines, as the server does. The driver now clears a ring left by `show` before it points elsewhere, and
   after each tap ripple changes a 2 px corner dot twice so the screencast sends a frame without the ripple (it could stay frozen).
   The other ten wholesale jobs are #1214.
+- **Built (walkthrough suite slice 3, lending, issue #1197, ADR-185, FR-HLP-27):** the `lending-group` seed is now a whole loan
+  book: `frontend/src/help/videos/lending-book.mjs` (Hillside Savings Group, branches Hillside and Lakeside, twelve made-up members,
+  the Business, Boda boda and School fees products, eleven loans from a draft to written off with flat-rate schedules, allocations
+  and transactions, dates counted from today so the arrears read the same every day) and its in-memory lending server
+  (`lendingServer`, installed by `lendingRoutes(context, { setup })` in `lending.mjs`): one browser route answers `/lending`,
+  `/payments`, `/documents` and `/approvals`, a fresh book per script, balances, arrears and days past due worked out from the
+  schedule, repayments allocated penalties, fees, interest then principal. Each area adds its answers and seed in its own file:
+  `lending-members.mjs` (members, next of kin, documents, KYC, text messages, collateral register), `lending-applications.mjs`
+  (create, change, guarantors, pledges, submit, appraise, decide, disburse), `lending-servicing.mjs` (repay, collect by mobile
+  money or card, reverse, payoff, renew, waive, write off, held renewal fees), `lending-savings.mjs`, `lending-investments.mjs`.
+  The owner (`lendingGroupMe`) holds every lending permission. 34 lending scripts and articles (the walkthrough map's Lending
+  table), Loans to watch and How my lending is doing among them; `openFromMore`, `loanRow` and `balance` in `lending.mjs`.
+  Not yet recorded until CI records and publishes them (`NOT_YET_RECORDED`); staging skipped (`LENDINGDEMO_SKIP`) until
+  `lendingdemo` holds the seed and `WALKTHROUGH_LENDINGDEMO_LOGIN`/`_PASSWORD` are added. The Help videos record job allows
+  180 minutes. The four lending jobs left are #1293.
 - **Built (the demo business for prospects, issue #1106, ADR-163, FR-DEMO-01 to FR-DEMO-06, migration `V168`):**
   `tenants.is_demo` (set only by `deploy/sql/create-demo-tenant.sql` as `bms_owner`), the role `demo_shop` (column DS of the
   chapter 8 matrix; never listed by `GET /roles`, refused to people), `app_demo_reset_wipe()` (refuses any business not flagged)

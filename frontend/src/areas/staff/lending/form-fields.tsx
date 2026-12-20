@@ -62,7 +62,8 @@ export function useFormErrors(problems: FieldMessages, prefix: string): FormErro
       const name = first(fields, order);
       if (name !== undefined) setFocus((f) => ({ id: idOf(name), n: (f?.n ?? 0) + 1 }));
     },
-    count: (order) => order.filter((n) => problems[n] || server[n]).length,
+    // Only the entries marked on the screen: an empty new form, not yet tried, says nothing is wrong (walkthrough slice 3, #1197).
+    count: (order) => order.filter((n) => server[n] || ((attempted || touched.has(n)) && problems[n])).length,
   };
 }
 
