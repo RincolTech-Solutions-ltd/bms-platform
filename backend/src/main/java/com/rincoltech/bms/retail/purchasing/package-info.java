@@ -19,6 +19,7 @@
             "core.documents",
             "core.ledger",
             "core.operations",
+            "core.reporting",
             "retail.catalogue",
             "retail.reports",
             "retail.stock"

@@ -92,22 +92,62 @@ class StockHealthService {
             Integer topParam,
             Integer leadParam,
             Integer coverParam) {
-        int lead = leadParam == null ? DEFAULT_LEAD_DAYS : leadParam;
-        int cover = coverParam == null ? DEFAULT_COVER_DAYS : coverParam;
-        if (lead < 1 || lead > MAX_DAYS) {
-            throw ApiException.validation(
-                    List.of(new FieldProblem("lead_days", "invalid", "lead_days is from 1 to 365.")));
-        }
-        if (cover < lead || cover > MAX_DAYS) {
-            throw ApiException.validation(
-                    List.of(new FieldProblem("cover_days", "invalid", "cover_days is from lead_days to 365.")));
-        }
+        int lead = leadDays(leadParam);
+        int cover = coverDays(coverParam, lead);
         Principal principal = CurrentPrincipal.require();
         List<UUID> filter = principal.branchFilter("retail.stock.read", branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
         Window w = AnalyticsSupport.window(from, to, today);
         int top = AnalyticsSupport.top(topParam);
-        boolean costEverywhere = AnalyticsSupport.profitVisible(principal, filter);
+        Sight sight = new Sight(
+                filter,
+                b -> principal.may(PROFIT_READ, b),
+                AnalyticsSupport.profitVisible(principal, filter),
+                principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false),
+                principal.branchFilter("retail.stock.read", null));
+        return reportOf(sight, w, today, top, lead, cover);
+    }
+
+    /** {@code lead_days}, 14 when absent; 422 outside 1 to 365. */
+    static int leadDays(Integer leadParam) {
+        int lead = leadParam == null ? DEFAULT_LEAD_DAYS : leadParam;
+        if (lead < 1 || lead > MAX_DAYS) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("lead_days", "invalid", "lead_days is from 1 to 365.")));
+        }
+        return lead;
+    }
+
+    /** {@code cover_days}, 30 when absent; 422 below {@code lead} or above 365. */
+    static int coverDays(Integer coverParam, int lead) {
+        int cover = coverParam == null ? DEFAULT_COVER_DAYS : coverParam;
+        if (cover < lead || cover > MAX_DAYS) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("cover_days", "invalid", "cover_days is from lead_days to 365.")));
+        }
+        return cover;
+    }
+
+    /**
+     * What a caller may see in the report, resolved at the request (issue #1243 slice 3, ADR-196): the branches read
+     * ({@code filter}, null for every branch), the branches whose cost figures are shown ({@code cost}), cost in every
+     * branch reported ({@code costEverywhere}), profit read over the whole business ({@code admin}, for the slow stock's
+     * total) and every branch the caller may read stock in ({@code stockScope}, where "sells better at" looks).
+     */
+    record Sight(
+            List<UUID> filter,
+            java.util.function.Predicate<UUID> cost,
+            boolean costEverywhere,
+            boolean admin,
+            List<UUID> stockScope) {}
+
+    /**
+     * The body of {@link #report}, reading no principal: the screen's route and the Export's job (issue #1243 slice 3,
+     * ADR-196) both call it, the job with what was frozen at the request.
+     */
+    Report reportOf(Sight sight, Window w, LocalDate today, int top, int lead, int cover) {
+        List<UUID> filter = sight.filter();
+        boolean costEverywhere = sight.costEverywhere();
 
         LocalDate since = today.minusDays(VELOCITY_DAYS - 1L);
         List<Pace> lowest = repo.pace(filter, since, today, VELOCITY_DAYS, null, top);
@@ -125,7 +165,7 @@ class StockHealthService {
         long atCost = 0;
         List<DeadBranch> deadBranches = new ArrayList<>();
         for (DeadTotal d : totals) {
-            boolean cost = principal.may(PROFIT_READ, d.branchId());
+            boolean cost = sight.cost().test(d.branchId());
             atPrice = Math.addExact(atPrice, d.atPrice());
             atCost = Math.addExact(atCost, d.atCost());
             // ADR-055: the value of the stock, even at the selling price, goes with the cost permission.
@@ -141,8 +181,8 @@ class StockHealthService {
                         r.description(),
                         r.unit(),
                         Quantities.format(r.qty()),
-                        principal.may(PROFIT_READ, r.branchId()) ? r.atPrice() : null,
-                        principal.may(PROFIT_READ, r.branchId()) ? r.atCost() : null))
+                        sight.cost().test(r.branchId()) ? r.atPrice() : null,
+                        sight.cost().test(r.branchId()) ? r.atCost() : null))
                 .toList();
         DeadStock dead = new DeadStock(
                 DEAD_DAYS,
@@ -164,8 +204,8 @@ class StockHealthService {
                 coverList,
                 reorderList,
                 dead,
-                slowMovers(principal, filter, today, top, cover),
-                shrinkage(principal, filter, w));
+                slowMovers(sight, today, top, cover),
+                shrinkage(sight, w));
     }
 
     /**
@@ -173,13 +213,14 @@ class StockHealthService {
      * the total only for a caller who holds it in every branch. "Sells better at" looks across every branch the
      * caller may read stock in, not only the ones asked for, and never beyond.
      */
-    private SlowMovers slowMovers(Principal principal, List<UUID> filter, LocalDate today, int top, int coverDays) {
+    private SlowMovers slowMovers(Sight sight, LocalDate today, int top, int coverDays) {
+        List<UUID> filter = sight.filter();
         int months = settings.slowMoverMonths();
         int minSold = settings.slowMoverMinSold();
         LocalDate since = today.minusDays(SLOW_DAYS - 1L);
         List<SlowRow> rows = repo.slow(filter, since, today, SLOW_DAYS, months, minSold, top);
         List<UUID> products = rows.stream().map(SlowRow::productId).distinct().toList();
-        List<UUID> scope = principal.branchFilter("retail.stock.read", null);
+        List<UUID> scope = sight.stockScope();
         Map<UUID, List<BranchPace>> elsewhere = new LinkedHashMap<>();
         for (BranchPace p : repo.paceOf(scope, products, since, today, SLOW_DAYS)) {
             elsewhere.computeIfAbsent(p.productId(), k -> new ArrayList<>()).add(p);
@@ -202,11 +243,11 @@ class StockHealthService {
                             r.days(),
                             AnalyticsSupport.oneDecimal(capped ? MONTHS_CAP : monthsOfStock),
                             capped,
-                            principal.may(PROFIT_READ, r.branchId()) ? r.atCost() : null,
+                            sight.cost().test(r.branchId()) ? r.atCost() : null,
                             sellsBetterAt(r, elsewhere.getOrDefault(r.productId(), List.of()), months, coverDays));
                 })
                 .toList();
-        boolean admin = principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false);
+        boolean admin = sight.admin();
         return new SlowMovers(
                 SLOW_DAYS,
                 months,
@@ -351,7 +392,8 @@ class StockHealthService {
         return share(s.damagedQty(), s.usedQty(), s.baseQty());
     }
 
-    private List<Shrinkage> shrinkage(Principal principal, List<UUID> filter, Window w) {
+    private List<Shrinkage> shrinkage(Sight sight, Window w) {
+        List<UUID> filter = sight.filter();
         Map<UUID, long[]> usage = new LinkedHashMap<>();
         for (Usage u : repo.usage(filter, w.from(), w.to())) {
             long[] f = usage.computeIfAbsent(u.branchId(), b -> new long[4]);
@@ -370,7 +412,7 @@ class StockHealthService {
             Count c = counts.get(b);
             long loss = c == null ? 0 : c.loss();
             long gain = c == null ? 0 : c.gain();
-            boolean cost = principal.may(PROFIT_READ, b);
+            boolean cost = sight.cost().test(b);
             rows.add(new Shrinkage(
                     b,
                     (int) u[0],
