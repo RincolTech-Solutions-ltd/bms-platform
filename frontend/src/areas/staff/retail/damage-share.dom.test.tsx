@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -23,6 +23,7 @@ vi.mock('../../../api/retail-analytics', async (original) => {
 });
 
 const { BASE_HINT, DamageShareSection, DamageShareView, percentWords } = await import('./damage-share');
+const { exportsClient } = await import('../../../app/ui/ExportButton');
 
 afterEach(() => {
   cleanup();
@@ -88,6 +89,25 @@ describe('damage and use share (#822)', () => {
     const asked = damageShare.mock.calls[0]?.[0] as { from: string; to: string };
     expect(asked.from.endsWith('-01')).toBe(true);
     expect(asked.from.slice(0, 7)).toBe(asked.to.slice(0, 7));
+  });
+
+  it('exports the shop on screen and the days picked, every item (issue #1316)', async () => {
+    damageShare.mockResolvedValue(data);
+    const run = { id: 'run-1', export_key: 'retail.export.damage_share', format: 'xlsx', status: 'queued', file_name: 'Damage and use.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
+    const get = vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    try {
+      show(<DamageShareSection nameOf={nameOf} />);
+      await waitFor(() => expect(screen.getByTestId('damage-share')).toBeTruthy());
+      const asked = damageShare.mock.calls[0]?.[0] as { from: string; to: string };
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledWith('retail.export.damage_share', 'xlsx', { branch_id: [BRANCH_A], from: asked.from, to: asked.to });
+    } finally {
+      create.mockRestore();
+      get.mockRestore();
+    }
   });
 
   it('asks nothing and shows nothing without retail.profit.read', () => {

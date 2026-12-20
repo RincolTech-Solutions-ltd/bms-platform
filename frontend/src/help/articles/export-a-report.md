@@ -6,7 +6,7 @@ module: retail
 screens: /staff/retail/sales, /staff/retail/cash-summary, /staff/retail/expenses-report, /staff/retail/stock, /staff/retail/banking, /staff/retail/savings, /staff/retail/withdrawals, /staff/retail/advances, /staff/retail/evaluation, /staff/retail/sales-analysis, /staff/retail/margins, /staff/retail/credit-control, /staff/retail/stock-health, /staff/retail/customer-ageing, /staff/retail/supplier-payables, /staff/retail/evening-report, /staff/retail/profit, /staff/retail/valuation
 words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, report, shops as columns, total column
 ---
-Most reports have a small **Export** button: All sales, the cash summary, expenses, stock, banking, savings, withdrawals, advances, Business evaluation, sales analysis, profit by item, credit control, stock health, customer ageing, what you owe suppliers, the evening report, daily profit and stock value. On My stock, the Not selling list has it too. In lending, the loans and members lists have it too. It makes a file of what is on the screen: the same shop, days, level, status and search.
+Most reports have a small **Export** button: All sales, the cash summary, expenses, stock, banking, savings, withdrawals, advances, Business evaluation, sales analysis, profit by item, credit control, stock health, customer ageing, what you owe suppliers, the evening report, daily profit and stock value. On My stock, the Not selling list has it too, and on stock health the damage and use part has its own, for its own days. In lending, the loans and members lists have it too. It makes a file of what is on the screen: the same shop, days, level, status and search.
 
 1. Open the report and go to what you want: a year, a month, a day, or one shop.
 2. Tap the **Export** icon at the right of the days line, or above the list on a screen without days.
@@ -17,4 +17,4 @@ Most reports have a small **Export** button: All sales, the cash summary, expens
 
 > A list that loads a page at a time, such as loans or members, exports every row that matches, not only the rows already loaded. The members file shows phone and ID numbers partly hidden, as the list does.
 
-> The sales analysis file does not yet have the slow movers or the items not sold, and the profit by item file does not yet have the price changes. They come in a later update.
+> The sales analysis file has the slow movers and the items not sold when you may see stock, and the profit by item file has the price changes in the days you picked. A very long list stops at a limit, and the file says how many rows it left out.

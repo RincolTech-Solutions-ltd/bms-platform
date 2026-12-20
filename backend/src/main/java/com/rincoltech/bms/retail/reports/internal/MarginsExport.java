@@ -4,6 +4,8 @@ import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT
 
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import com.rincoltech.bms.core.reporting.ReportOutput;
+import com.rincoltech.bms.core.reporting.ReportOutput.Column;
+import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.core.reporting.ReportParams;
 import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
@@ -11,14 +13,17 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.Window;
+import com.rincoltech.bms.retail.reports.internal.MarginRepository.Impact;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -38,18 +43,21 @@ class MarginsExport implements ScreenExport {
     private final ReportShops shops;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int rows;
 
     MarginsExport(
             SalesAnalysisRepository repo,
             MarginRepository prices,
             ReportShops shops,
             CurrentTenant tenant,
-            BusinessClock clock) {
+            BusinessClock clock,
+            @Value("${bms.exports.list-rows:" + SalesTables.ROWS + "}") int rows) {
         this.repo = repo;
         this.prices = prices;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
+        this.rows = rows;
     }
 
     @Override
@@ -166,5 +174,61 @@ class MarginsExport implements ScreenExport {
                 a -> a.sales() - a.cost());
         List<Agg> below = repo.grouped(Dimension.ITEM, filter, from, to, Order.MARGIN, target, SalesTables.ROWS);
         SalesTables.write(out, "below_target", "Items below the margin target", "Item", below, true, true, lost);
+        writePriceChanges(out, filter, from, to);
+    }
+
+    /**
+     * The screen's price-change impact (issue #1316): each item whose selling price changed in the period, its sales and
+     * margin before the last change and from it. Every item up to {@code bms.exports.list-rows}, the rest said in a note.
+     */
+    private void writePriceChanges(ReportOutput out, List<UUID> filter, LocalDate from, LocalDate to) {
+        ZoneId zone = tenant.profile().timezone();
+        List<Impact> impacts = prices.priceChanges(
+                filter,
+                from,
+                to,
+                zone.getId(),
+                from.atStartOfDay(zone).toInstant(),
+                to.plusDays(1).atStartOfDay(zone).toInstant(),
+                rows);
+        ReportOutput.Table table = out.table(
+                "price_changes",
+                "Price changes in the period",
+                List.of(
+                        new Column("item", "Item", Kind.TEXT),
+                        new Column("code", "Code", Kind.TEXT),
+                        new Column("unit", "Unit", Kind.TEXT),
+                        new Column("changed_on", "Price changed on", Kind.DATE),
+                        new Column("old_sell_minor", "Old price", Kind.MONEY),
+                        new Column("new_sell_minor", "New price", Kind.MONEY),
+                        new Column("units_before", "Sold before", Kind.QUANTITY),
+                        new Column("sales_before_minor", "Sales before", Kind.MONEY),
+                        new Column("margin_before_bp", "Margin before", Kind.BASIS_POINTS),
+                        new Column("units_after", "Sold from the change", Kind.QUANTITY),
+                        new Column("sales_after_minor", "Sales from the change", Kind.MONEY),
+                        new Column("margin_after_bp", "Margin from the change", Kind.BASIS_POINTS)));
+        for (Impact i : impacts) {
+            out.checkpoint();
+            table.row(
+                    i.description() == null ? "" : i.description(),
+                    i.code() == null ? "" : i.code(),
+                    i.unit() == null ? "" : i.unit(),
+                    i.changedOn(),
+                    i.oldSell(),
+                    i.newSell(),
+                    i.qtyBefore(),
+                    i.salesBefore(),
+                    AnalyticsSupport.marginBp(i.salesBefore() - i.costBefore(), i.salesBefore()),
+                    i.qtyAfter(),
+                    i.salesAfter(),
+                    AnalyticsSupport.marginBp(i.salesAfter() - i.costAfter(), i.salesAfter()));
+        }
+        ScreenExports.cutNote(
+                out,
+                "Price changes",
+                impacts.size(),
+                impacts.isEmpty() ? 0 : impacts.getFirst().total());
+        out.note(
+                "A price change splits an item's sales at the last change in the period; cost is the cost on each sale.");
     }
 }
