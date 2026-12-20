@@ -15,6 +15,7 @@ import type { ApplicationsApi, LoanAppraisal, LoanProduct } from '../../../api/l
 import { createCollateralMock, createMembersMock } from '../../../api/members-mock';
 import type { MemberRecord } from '../../../api/members';
 import { router as appRouter } from '../../../app/router';
+import { exportsClient } from '../../../app/ui/ExportButton';
 import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { StaffContext } from '../context';
 import { ApplicationForm, EditApplicationBody } from './application-form';
@@ -473,6 +474,24 @@ describe('the application on the loan page', () => {
     cleanup();
     mount(<Loans />, { me: READER });
     expect(screen.queryByRole('link', { name: 'New loan application' })).toBeNull();
+  });
+
+  it('offers Export of every loan on screen, with the status and search chosen (issue #1243 slice 3)', async () => {
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue({ id: 'run-1', export_key: 'lending.export.loans', format: 'xlsx', status: 'queued', file_name: 'Loans.xlsx' });
+    const get = vi.spyOn(exportsClient, 'get').mockResolvedValue({ id: 'run-1', export_key: 'lending.export.loans', format: 'xlsx', status: 'queued', file_name: 'Loans.xlsx' });
+    try {
+      mount(<Loans />);
+      fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'active' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      expect(create.mock.calls[0][0]).toBe('lending.export.loans');
+      expect(create.mock.calls[0][1]).toBe('xlsx');
+      expect(create.mock.calls[0][2]).toMatchObject({ status: 'active' });
+    } finally {
+      create.mockRestore();
+      get.mockRestore();
+    }
   });
 });
 

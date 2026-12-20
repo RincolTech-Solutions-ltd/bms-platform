@@ -25,7 +25,8 @@
             "core.identity",
             "core.audit",
             "core.documents",
-            "core.notifications"
+            "core.notifications",
+            "core.reporting"
         })
 package com.rincoltech.bms.lending.members;
 

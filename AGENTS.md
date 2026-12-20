@@ -1723,6 +1723,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3a of issue #1243, ADR-196 addendum slice 3a, FR-RPT-20, FR-RPT-21):** no migration, no new
+  permission. Exports `retail.export.stock_health` and `retail.export.customer_ageing` (`retail.reports`),
+  `retail.export.supplier_payables` (`retail.purchasing`), `lending.export.loans` (`lending.loans`) and
+  `lending.export.members` (`lending.members`); `retail.purchasing`, `lending.loans` and `lending.members` now depend on
+  `core.reporting`. Principal-free bodies for the job: `StockHealthService.reportOf` (its `Sight`),
+  `CreditService.customerAgeingOf`, `PayablesService.reportOf`; the registers page through `LoanRepository.page` and
+  `MemberRepository.page` with the frozen branches. PWA: `ExportButton` on Stock health, Customer ageing, What I owe
+  suppliers, Loans and Members. Not built (slice 3b, issue #1307): daily profit, credit sales, purchases and goods received,
+  the lending performance and repayments lists, the other main lists, Stock health's damage share, and the evening WhatsApp
+  report's signed link. Tests: `ScreenExportsSlice3IT`, `application.dom.test.tsx`.
 - **Built (the public page that explains the app, issue #1107, ADR-164, FR-TEN-14):** PWA only, no migration, no API change.
   `/about` (`frontend/src/areas/public/about-the-app.tsx`), public, the owner's D5 words word for word, linked from sign-in as
   "What is this app?"; the root layout gives it the Rincol Tech brand without reading the host's branding, so it makes no API

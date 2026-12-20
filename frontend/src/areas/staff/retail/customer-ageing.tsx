@@ -12,6 +12,7 @@ import { oldestLateWords, termsWords } from './account-state';
 import { canOpenAccount } from './permissions';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Customer ageing (customer_accounts capability, ADR-033, issue #196): what each credit buyer with a record owes, by days past
 // the due date, with their limit and terms. It reads the same sales and buckets as Credit control. A buyer is marked over the
@@ -107,6 +108,7 @@ export function CustomerAgeingPage() {
       <div data-tour="ageing-search">
         <SearchBox id="search-ageing" label="Find a buyer in this list" search={search} fetching={false} count={report.data ? rows.length : undefined} />
       </div>
+      <ExportButton exportKey="retail.export.customer_ageing" what="the customers who owe on screen, every one" params={{ branch_id: !all && branchId ? [branchId] : undefined, q: search.term }} />
       {report.isPending && <SkeletonList label="Loading customer ageing" />}
       <Problem error={report.error} />
       <div data-tour="ageing-report">

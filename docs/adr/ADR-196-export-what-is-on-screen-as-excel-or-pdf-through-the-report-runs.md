@@ -127,3 +127,42 @@ loans register, members), the advances' repayments list, and the evening WhatsAp
 "excel"/"pdf" reply. **Verified:** `ScreenExportsSlice2IT` (permissions, filters, shops as columns, refusal at download for
 each new export), `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
 
+## Addendum: slice 3a (issue #1243, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** slice 2 left stock health, credit sales, purchases, the lending registers, the main lists
+and the evening report's link. Slice 3a takes the retail lists the owner reads most and the two lending registers; the rest
+is slice 3b, issue #1307. **Decision:**
+
+1. **Same component, one bean per screen.** New exports: `retail.export.stock_health` and `retail.export.customer_ageing`
+   (`retail.reports`), `retail.export.supplier_payables` (`retail.purchasing`), `lending.export.loans` (`lending.loans`) and
+   `lending.export.members` (`lending.members`). No migration, no new permission.
+2. **Three new module dependencies on `core.reporting`:** `retail.purchasing`, `lending.loans` and `lending.members` each
+   register their screen's export, as `retail.sales`, `retail.stock` and `retail.cashbook` did in slice 1. The export lives
+   beside the list's own repository, so the file pages through exactly the query the screen pages through (the same
+   filters, search and order), never a copy of it. `core.reporting` still depends on no vertical (ADR-001).
+3. **The job reads no principal.** `StockHealthService.reportOf` (with a `Sight`: the branches, the shops whose cost may be
+   seen, cost everywhere, profit over the whole business, and every branch the caller may read stock in for "sells better
+   at"), `CreditService.customerAgeingOf` and `PayablesService.reportOf` are the principal-free bodies the screens' routes
+   now call. The loans and members exports call the lists' repositories with the branches frozen at the request; the loans
+   export also freezes the branches where a search may match a member's phone or ID (ADR-039). Figures are as of the run's
+   business day (`asOf`), not the clock.
+4. **Every row.** Stock health and customer ageing hold every row up to 5,000 per list, not the screen's top rows. The
+   registers page through every row the list would load, 500 at a time, so a "Load more" list exports whole. The members
+   file has the phone and national ID masked as the list shows them; the full numbers stay in Download my data.
+5. **Shops as columns.** With more than one shop: the stock of the items running low per shop (quantities), what each
+   customer owes per shop, what each supplier is owed per shop, the loans' outstanding by status per shop, and the members
+   by status per shop, each with a Total last; a closed shop keeps a column only with figures. A supplier invoice for goods
+   of more than one shop counts in the payables table but in no shop's column (the screen's rule in a limited scope); the
+   file says so when that happens.
+6. **Sensitive figures.** Stock health shows cost, the value of stock and the money tied up only for the shops where the
+   caller holds `retail.profit.read` (blank elsewhere, with a note), and the slow stock's total only for a caller who
+   holds it over the whole business; each is checked again at download. Customer ageing says "over the limit" only in a
+   file of every shop, as the screen. Customer ageing, payables and the registers carry no cost or profit.
+
+**Consequences.** Better: the owner can take stock health, who owes, what we owe and the lending registers into Excel or a
+printed page. Worse: three more modules depend on `core.reporting`; the per-shop tables read each shop again (one query set
+per shop). The Stock health file leaves out the damage and use share section (profit read only, its own route); slice 3b
+adds it. **Not built here (slice 3b, issue #1307):** daily profit and valuation, credit sales, purchases and goods received,
+the lending performance and repayments lists, the advances' repayments, the other main lists, and the evening WhatsApp
+report's signed owner-only link. **Verified:** `ScreenExportsSlice3IT` (permissions, filters, shops as columns, masking, cost
+only where allowed, refusal at download), `application.dom.test.tsx` (the loans list's Export carries the status on screen).

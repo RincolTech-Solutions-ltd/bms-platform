@@ -21,6 +21,7 @@
             "core.ledger",
             "core.approvals",
             "core.operations",
+            "core.reporting",
             "core.notifications",
             "core.payments",
             "core.identity",

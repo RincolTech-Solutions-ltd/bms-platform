@@ -11,6 +11,7 @@ import { loanStatusWords, money, statusBadge, words } from './loan-state';
 import { canBringIn } from './existing-loans-state';
 import { mayApply, showLending } from './permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
 // status, and open it. The search runs as you type (useLiveSearch, #241). The list follows the branch
@@ -89,6 +90,7 @@ export function Loans() {
           ))}
         </select>
       </form>
+      <ExportButton exportKey="lending.export.loans" what="the loans on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status, q: search.term }} />
       {pages.isPending && branch !== null && <p className="loading">Loading loans</p>}
       <Problem error={pages.error} />
       {pages.data && (

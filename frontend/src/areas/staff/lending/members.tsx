@@ -13,6 +13,7 @@ import { words } from './loan-state';
 import { mayCreateMember } from './member-permissions';
 import { kycBadge, kycWords } from './member-state';
 import { CustomerNav, MembersGate } from './member-ui';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Members (FR-MEM-11): find a member as you type by number, name, phone or national ID (the words never go in the address),
 // filter by status, open one, or add a new one. The list follows the branch chosen at the top and pages with the server's
@@ -75,6 +76,7 @@ export function Members() {
           {STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </select>
       </form>
+      <ExportButton exportKey="lending.export.members" what="the members on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status, q: search.term }} />
       {pages.isPending && branch !== null && <p className="loading">Loading members</p>}
       <Problem error={pages.error} />
       {pages.data && (

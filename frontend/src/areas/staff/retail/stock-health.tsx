@@ -11,6 +11,7 @@ import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Stock health (issue #149, step 3): how long the stock lasts at the pace of the last 30 days, what to
 // buy, what sells too slowly (issue #414), what has not sold in 90 days, and what was used, damaged or found
@@ -214,6 +215,7 @@ export function StockHealthPage() {
         <Choice id="sh-cover" label="Buy enough for" value={cover} options={COVERS} onChange={setCover} />
         <Choice id="sh-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>
+      <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       <Problem error={report.error} />

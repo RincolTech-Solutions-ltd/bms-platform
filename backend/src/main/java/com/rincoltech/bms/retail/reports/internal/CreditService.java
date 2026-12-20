@@ -133,7 +133,15 @@ class CreditService {
         var principal = CurrentPrincipal.require();
         List<UUID> filter = principal.branchFilter("retail.sale.read", branchIds);
         LocalDate today = clock.today(tenant.profile().timezone());
-        int top = AnalyticsSupport.top(topParam);
+        return customerAgeingOf(filter, today, AnalyticsSupport.top(topParam));
+    }
+
+    /**
+     * The body of {@link #customerAgeing}, reading no principal: the screen's route and the Export's job (issue #1243 slice
+     * 3, ADR-196) both call it, the job with the branches frozen at the request and as of the run's business day.
+     */
+    @Transactional(readOnly = true)
+    CustomerReport customerAgeingOf(List<UUID> filter, LocalDate today, int top) {
         // The limit is measured across every branch: "over limit" is said only to a caller who sees every branch.
         boolean wholeBook = filter == null;
         BuyerRow total = repo.customerTotals(filter, today);

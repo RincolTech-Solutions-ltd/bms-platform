@@ -74,7 +74,15 @@ class PayablesService {
     @Transactional(readOnly = true)
     Payables report(List<UUID> branchIds, UUID supplierId) {
         List<UUID> filter = CurrentPrincipal.require().branchFilter(OrdersService.PAYABLE, branchIds);
-        LocalDate today = clock.today(tenant.profile().timezone());
+        return reportOf(filter, supplierId, clock.today(tenant.profile().timezone()));
+    }
+
+    /**
+     * The body of {@link #report}, reading no principal: the screen's route and the Export's job (issue #1243 slice 3,
+     * ADR-196) both call it, the job with the branches frozen at the request and as of the run's business day.
+     */
+    @Transactional(readOnly = true)
+    Payables reportOf(List<UUID> filter, UUID supplierId, LocalDate today) {
         Map<UUID, Sums> bySupplier = new LinkedHashMap<>();
         Sums all = new Sums(null, "All suppliers");
         Set<UUID> allowed = filter == null ? null : new HashSet<>(filter);

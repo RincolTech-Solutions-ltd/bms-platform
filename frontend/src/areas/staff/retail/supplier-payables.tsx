@@ -9,6 +9,7 @@ import { AGEING_COLUMNS } from './payables-state';
 import { showDate } from './transfers';
 import { Gate, Problem, Money, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // What I owe suppliers (ADR-033, issue #198; under the Money tab without any capability since issue #557, ADR-084): one balance per
 // supplier, from what was bought on credit in Buy stock (and, with the purchasing capability, supplier invoices) less what was
@@ -139,6 +140,7 @@ export function SupplierPayablesPage() {
         <Link className="btn btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
         {purchasing && <Link className="btn btn-sm" to="/staff/retail/supplier-bills">Supplier invoices</Link>}
       </p>
+      <ExportButton exportKey="retail.export.supplier_payables" what="what you owe each supplier" params={{}} />
       {report.isPending && <SkeletonList label="Loading what you owe" />}
       <Problem error={report.error} />
       {report.data && (purchasing ? <PayablesReport report={report.data} phone={phone} /> : <OwedList report={report.data} />)}
