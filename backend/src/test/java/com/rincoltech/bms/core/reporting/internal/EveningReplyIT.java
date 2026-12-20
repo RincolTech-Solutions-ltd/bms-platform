@@ -4,11 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
@@ -20,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The owner replies "excel" or "pdf" to the evening WhatsApp message and gets that day's file (issue #1331, slice 3e-4 of
@@ -38,12 +44,13 @@ import tools.jackson.databind.JsonNode;
             "bms.reports.runner-enabled=false",
             "bms.push.ephemeral-keys=true",
             "db-scheduler.enabled=false",
-            "bms.retail.evening-report.tenants=" + EveningReplyIT.OPEN,
+            "bms.retail.evening-report.tenants=" + EveningReplyIT.OPEN + "," + EveningReplyIT.OPEN_FAILS,
             "bms.notifications.whatsapp-relay.token=" + EveningReplyIT.TOKEN
         })
 class EveningReplyIT extends ReportsItSupport {
 
     static final String OPEN = "0e7e0000-0000-4000-8000-000000001331";
+    static final String OPEN_FAILS = "0e7e0000-0000-4000-8000-000000001332";
     static final String TOKEN = "test-relay-token-" + "fedcba9876543210fedcba9876543210";
     static final String ADMIN = RetailTestSupport.ADMIN;
 
@@ -54,6 +61,9 @@ class EveningReplyIT extends ReportsItSupport {
     static final String THIRD = "+256700000054";
     static final String CLOSED_LIST = "+256700000053";
     static final String STRANGER = "+256700000059";
+    static final String FAILED_RUN = "+256700000061";
+    static final String TOO_LARGE = "+256700000062";
+    static final String SLOW = "+256700000063";
 
     ResponseEntity<JsonNode> relay(HttpMethod method, String path, Object body, String token) {
         HttpHeaders h = new HttpHeaders();
@@ -128,6 +138,10 @@ class EveningReplyIT extends ReportsItSupport {
                         + " VALUES (?, ?, DATE '2026-10-08', CAST(? AS jsonb), '\\x00'::bytea, '\\x00'::bytea, ?)")
                 .params(UUID.randomUUID(), t.tenantId(), report, Timestamp.from(clock.instant()))
                 .update();
+        // A sale after the message went: the live day now differs from the copy sent.
+        UUID late = api.product("EVR-LATE", 1_000, 2_000);
+        api.stockUp(t.headOffice(), late, "5");
+        api.sell(t.headOffice(), "cash", late, "1");
         return t;
     }
 
@@ -147,7 +161,7 @@ class EveningReplyIT extends ReportsItSupport {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
 
-        assertThat(reply(FIRST, " Excel. "))
+        assertThat(reply(FIRST, " Excel "))
                 .isEqualTo("Making the Excel file of your evening report for 8 Oct 2026. It will come here in a few"
                         + " minutes.");
         assertThat(reply(FIRST, "excel")).as("asked again while it is made").startsWith("Making the Excel file");
@@ -177,7 +191,34 @@ class EveningReplyIT extends ReportsItSupport {
         assertThat(book.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(book.getHeaders().getContentDisposition().getFilename()).contains("Evening report");
         XlsxReader read = XlsxReader.read(book.getBody());
-        assertThat(EveningReportExportIT.text(read)).contains("Sales", "EVX-1", "The figures as sent to WhatsApp");
+        assertThat(EveningReportExportIT.text(read))
+                .contains("Sales", "EVX-1", "The figures as sent to WhatsApp")
+                .doesNotContain("EVR-LATE");
+        // The list may hold a manager's number, and the file is made with the Owner's access: so it holds nothing
+        // beyond
+        // the message itself. Every figure of the day is the copy sent's, not the live day's (a sale came after it).
+        XlsxReader.Sheet day = ScreenExportsSlice2IT.sheet(read, "The day");
+        String total = ScreenExportsSlice3IT.columnOf(day, "Total (UGX)");
+        assertThat(ScreenExportsSlice3IT.rowsOf(day, "Sales"))
+                .singleElement()
+                .satisfies(r -> assertThat(new BigDecimal(r.get(total))).isEqualByComparingTo("4500"));
+        Set<String> sent = new HashSet<>();
+        numbers(
+                JsonMapper.builder()
+                        .build()
+                        .readTree(TestDatabase.owner()
+                                .sql("SELECT report::text FROM retail_evening_reports WHERE tenant_id = ?")
+                                .param(t.tenantId())
+                                .query(String.class)
+                                .single()),
+                sent);
+        for (Map<String, XlsxReader.Cell> row : day.rows()) {
+            for (XlsxReader.Cell c : row.values()) {
+                if (!c.isText() && c.value() != null && !c.value().isEmpty()) {
+                    assertThat(sent).as("a figure the message did not hold").contains(plain(c.value()));
+                }
+            }
+        }
         JsonNode pdf = byType.get("application/pdf");
         ResponseEntity<byte[]> printed = http.exchange(
                 pdf.get("files").get(0).get("path").asString(), HttpMethod.GET, HttpEntity.EMPTY, byte[].class);
@@ -236,7 +277,10 @@ class EveningReplyIT extends ReportsItSupport {
 
         // Any other word from a listed number: one short line. A number on no list, a WhatsApp internal id, and a
         // number on the list of a business the operator has not opened: nothing.
-        assertThat(reply(SECOND, "thank you")).isEqualTo("Reply excel or pdf to get this evening report as a file.");
+        // Any other word is chat with us and gets nothing, not even a hint (review of #1332).
+        assertThat(reply(SECOND, "thank you")).isNull();
+        assertThat(reply(SECOND, "pdf please")).isNull();
+        assertThat(reply(SECOND, null)).isNull();
         assertThat(reply(STRANGER, "excel")).isNull();
         assertThat(replyFrom("1234567890123@lid", "excel")).isNull();
         business("evr-closed", UUID.randomUUID(), List.of(CLOSED_LIST));
@@ -258,17 +302,101 @@ class EveningReplyIT extends ReportsItSupport {
                         .single())
                 .isEqualTo("dropped number_not_listed");
 
-        // The limit per number: ten messages in ten minutes, then nothing (eleven so far from the second number: one).
-        for (int i = 0; i < 9; i++) {
-            assertThat(reply(SECOND, "hello")).as("message %s", i + 2).isNotNull();
+        // The limit per number: ten messages in ten minutes, then nothing (three so far from the second number).
+        for (int i = 0; i < 7; i++) {
+            assertThat(reply(SECOND, "excel")).as("message %s", i + 4).startsWith("Making the Excel file");
         }
         assertThat(reply(SECOND, "excel")).as("over the limit").isNull();
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM retail_evening_replies WHERE tenant_id = ? AND business_date ="
-                                + " DATE '2026-10-08' AND status = 'waiting'")
+                        .sql("SELECT count(*) FROM retail_evening_replies WHERE tenant_id = ? AND status = 'waiting'")
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())
-                .isZero();
+                .as("one file for the second number, however often asked")
+                .isEqualTo(1);
+    }
+
+    /**
+     * A file that cannot go gets one plain line instead, never a caption with no file: a run that failed, a file over the
+     * size limit, and a run still not made after 30 minutes.
+     */
+    @Test
+    void aFileThatCannotGoGetsOneLineInstead() throws Exception {
+        TestDatabase.Fixture t =
+                business("evr-fails", UUID.fromString(OPEN_FAILS), List.of(FAILED_RUN, TOO_LARGE, SLOW));
+
+        assertThat(reply(FAILED_RUN, "excel")).startsWith("Making the Excel file");
+        TestDatabase.owner()
+                .sql("UPDATE report_runs SET status = 'failed', error = 'run_failed', finished_at = now()"
+                        + " WHERE tenant_id = ? AND status = 'queued'")
+                .param(t.tenantId())
+                .update();
+        assertThat(pendingFor(FAILED_RUN)).singleElement().satisfies(row -> {
+            assertThat(row.get("files")).isEmpty();
+            assertThat(row.get("text").asString())
+                    .isEqualTo(
+                            "The Excel file of your evening report for 8 Oct 2026 could not be made. Reply excel to try"
+                                    + " again.");
+        });
+        assertThat(outcome(t)).containsExactly("failed run_failed");
+
+        assertThat(reply(TOO_LARGE, "pdf")).startsWith("Making the PDF file");
+        drain();
+        TestDatabase.owner()
+                .sql("UPDATE report_runs SET size_bytes = 999999999999 WHERE tenant_id = ? AND format = 'pdf'")
+                .param(t.tenantId())
+                .update();
+        assertThat(pendingFor(TOO_LARGE)).singleElement().satisfies(row -> {
+            assertThat(row.get("files")).isEmpty();
+            assertThat(row.get("text").asString()).contains("could not be made. Reply pdf to try again.");
+        });
+        assertThat(outcome(t)).containsExactlyInAnyOrder("failed run_failed", "failed too_large");
+
+        assertThat(reply(SLOW, "excel")).startsWith("Making the Excel file");
+        assertThat(pendingFor(SLOW)).as("still being made").isEmpty();
+        Instant before = clock.instant();
+        clock.set(before.plus(Duration.ofMinutes(31)));
+        try {
+            assertThat(pendingFor(SLOW))
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.get("text").asString()).contains("could not be made"));
+        } finally {
+            clock.set(before);
+        }
+        assertThat(outcome(t)).containsExactlyInAnyOrder("failed run_failed", "failed too_large", "failed timed_out");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = ?")
+                        .params(t.tenantId(), "retail.evening_report.reply_not_sent")
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(3);
+        TestDatabase.owner()
+                .sql("UPDATE report_runs SET status = 'cancelled', finished_at = now()"
+                        + " WHERE tenant_id = ? AND status IN ('queued', 'running')")
+                .param(t.tenantId())
+                .update();
+    }
+
+    static List<String> outcome(TestDatabase.Fixture t) {
+        return TestDatabase.owner()
+                .sql("SELECT status || ' ' || coalesce(reason, '') FROM retail_evening_replies WHERE tenant_id = ?"
+                        + " AND status <> 'waiting' ORDER BY created_at")
+                .param(t.tenantId())
+                .query(String.class)
+                .list();
+    }
+
+    /** Every number in a stored report, written plainly. */
+    static void numbers(JsonNode node, Set<String> out) {
+        if (node.isNumber()) {
+            out.add(plain(node.asString()));
+        }
+        for (JsonNode child : node) {
+            numbers(child, out);
+        }
+    }
+
+    static String plain(String number) {
+        return new BigDecimal(number).stripTrailingZeros().toPlainString();
     }
 }

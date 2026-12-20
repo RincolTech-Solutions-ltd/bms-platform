@@ -1735,7 +1735,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `RunService.insert` without a request, `state`, `file`) queues it for the Owner; `retail_evening_replies` keeps the run by
   a 16 hex hash of the number; when ready, one `whatsapp` row (template `retail.evening_reply`, attachment kinds
   `retail_evening_reply_xlsx` and `_pdf` in `EveningFiles`) goes to the number found again on the list. Audit
-  `retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`. Carry-overs of #1330: a prices-without-buying-price
+  `retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`. Only excel, xlsx, xls or pdf are
+  answered, checked before any lookup; anything else gets null (review of #1332). A failed, slow (30 minutes) or too large
+  file (`ScreenExportJobs.fits`) gets one line. HMAC for number hashes is #1333. Carry-overs of #1330: a prices-without-buying-price
   test for Items, the masking tests read the stored run, the audit rows and the Parameters sheet, a savings phone search
   without member access, one-shop totals by status for Savings and Investments, and a comment on why
   `SavingsAccountsExport` is not `SavingsExport`. The box's sender must forward replies (runbook `evening-report.md`

@@ -173,6 +173,9 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
                 .contains("3456")
                 .doesNotContain(PHONE);
         assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);
+        // A search file is refused at download (hidden, 404) once the downloader may no longer read members.
+        assertThat(downloadUrl(t, owner, perms(SAVINGS_READ), file).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
 
         // Someone who may read savings but not members (review of #1330): their search matches no member's phone, so
         // the saver with that phone is not in their file.
@@ -245,6 +248,9 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
                 .contains("3456")
                 .doesNotContain(PHONE);
         assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);
+        assertThat(downloadUrl(t, owner, perms(INVESTMENTS_READ), file).getStatusCode())
+                .as("a search file, once member access is gone")
+                .isEqualTo(HttpStatus.NOT_FOUND);
         ResponseEntity<JsonNode> wide = ask(t, owner, reader, INVESTMENTS, params("q", "Test Saver"));
         assertThat(wide.getStatusCode().value()).as("%s", wide.getBody()).isEqualTo(422);
 

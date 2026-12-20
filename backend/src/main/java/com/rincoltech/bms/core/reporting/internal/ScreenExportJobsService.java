@@ -86,6 +86,14 @@ class ScreenExportJobsService implements ScreenExportJobs {
     }
 
     @Override
+    public boolean fits(UUID runId, long maxBytes) {
+        return reading.execute(s -> store.find(runId))
+                .filter(r -> "ready".equals(r.status()) && live(r))
+                .map(r -> r.sizeBytes() != null && r.sizeBytes() <= maxBytes)
+                .orElse(false);
+    }
+
+    @Override
     public Optional<File> file(UUID runId, long maxBytes) {
         Optional<Run> found =
                 reading.execute(s -> store.find(runId)).filter(r -> "ready".equals(r.status()) && live(r));
@@ -99,7 +107,7 @@ class ScreenExportJobsService implements ScreenExportJobs {
         try {
             return documents.readReportObject(run.documentId(), maxBytes).map(bytes -> new File(name, type, bytes));
         } catch (IllegalArgumentException e) {
-            // Larger than the limit: empty, so the caller says the file could not be sent rather than retrying it.
+            // Larger than the limit: empty. The caller checks fits first and sends its line instead of an empty row.
             return Optional.empty();
         }
     }

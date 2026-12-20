@@ -27,6 +27,9 @@ public interface ScreenExportJobs {
      */
     Optional<String> state(UUID runId);
 
+    /** Whether the run is ready, has not expired and its file is at most {@code maxBytes}, without reading the file. */
+    boolean fits(UUID runId, long maxBytes);
+
     /**
      * The file of a ready run that has not expired, named as the Export names it (ADR-196 decision 3), when it is at most
      * {@code maxBytes}; else empty.

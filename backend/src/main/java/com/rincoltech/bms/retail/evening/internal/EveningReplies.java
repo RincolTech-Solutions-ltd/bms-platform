@@ -44,8 +44,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li><b>Back on WhatsApp.</b> When the run is ready, before the sender's next poll, one WhatsApp row carries the file to
  *       the number, found again on the list by its hash; a number taken off the list meanwhile gets nothing. A run that
  *       fails, or takes longer than {@link #WAIT}, gets one short line instead.
- *   <li><b>Limits.</b> Any other word gets one short line saying what to reply; at most {@link #PER_DAY} files a number in a
- *       day, after which the reply gets nothing; the relay's own limits per number and in all come first.
+ *   <li><b>Only four words.</b> "excel", "xlsx", "xls" or "pdf", in any case and trimmed; anything else, a text to us
+ *       included, gets nothing, before any lookup.
+ *   <li><b>Limits.</b> At most {@link #PER_DAY} files a number in a day, after which the reply gets nothing; the relay's own
+ *       limits per number and in all come first. A file larger than the limit gets the one line too.
  * </ul>
  */
 @Service
@@ -71,8 +73,6 @@ class EveningReplies implements WhatsAppReplies {
     static final String ASKED = "retail.evening_report.reply_asked";
     static final String SENT = "retail.evening_report.reply_queued";
     static final String NOT_SENT = "retail.evening_report.reply_not_sent";
-
-    static final String HELP = "Reply excel or pdf to get this evening report as a file.";
 
     private final JdbcClient jdbc;
     private final TenantJobs tenantJobs;
@@ -111,14 +111,9 @@ class EveningReplies implements WhatsAppReplies {
         this.maxBytes = maxBytes;
     }
 
-    /** {@code xlsx} for "excel", {@code pdf} for "pdf", in any case and with stray spaces or a full stop; else null. */
+    /** {@code xlsx} for "excel", "xlsx" or "xls", {@code pdf} for "pdf", in any case and trimmed; anything else null. */
     static String format(String text) {
-        String word = text == null
-                ? ""
-                : text.strip()
-                        .toLowerCase(Locale.ENGLISH)
-                        .replaceAll("[\\s.!?]+$", "")
-                        .strip();
+        String word = text == null ? "" : text.strip().toLowerCase(Locale.ENGLISH);
         return switch (word) {
             case "excel", "xlsx", "xls" -> "xlsx";
             case "pdf" -> "pdf";
@@ -130,6 +125,13 @@ class EveningReplies implements WhatsAppReplies {
 
     @Override
     public Optional<Answer> answer(String from, String text) {
+        // Only the four words are answered; anything else is chat with us and gets no automatic line. Checked before
+        // any
+        // lookup, so chat costs no query and says nothing about whether the number is on a list (review of #1332).
+        String format = format(text);
+        if (format == null) {
+            return Optional.empty();
+        }
         List<Match> matches = jdbc.sql("SELECT tenant_id, business_date FROM retail_evening_reply_days(?, ?)")
                 .params(from, Timestamp.from(clock.now().minus(MESSAGE_LIFE)))
                 .query((rs, n) -> new Match(
@@ -140,10 +142,6 @@ class EveningReplies implements WhatsAppReplies {
                 matches.stream().filter(m -> settings.allowed(m.tenantId())).findFirst();
         if (match.isEmpty()) {
             return Optional.empty();
-        }
-        String format = format(text);
-        if (format == null) {
-            return Optional.of(new Answer(HELP));
         }
         String key = EveningReportService.numberKey(from);
         String line = tenantJobs.callAs(
@@ -259,7 +257,7 @@ class EveningReplies implements WhatsAppReplies {
                 continue;
             }
             String state = exports.state(w.run()).orElse("gone");
-            if ("ready".equals(state)) {
+            if ("ready".equals(state) && exports.fits(w.run(), maxBytes)) {
                 Map<String, String> params = new LinkedHashMap<>();
                 params.put(
                         "text",
@@ -273,7 +271,10 @@ class EveningReplies implements WhatsAppReplies {
                     && w.createdAt().isAfter(now.minus(WAIT))) {
                 continue;
             } else {
-                String reason = "queued".equals(state) || "running".equals(state) ? "timed_out" : "run_" + state;
+                // A ready file over the size limit would reach the owner as a caption with no file: the line instead.
+                String reason = "ready".equals(state)
+                        ? "too_large"
+                        : "queued".equals(state) || "running".equals(state) ? "timed_out" : "run_" + state;
                 Map<String, String> params = new LinkedHashMap<>();
                 params.put(
                         "text",

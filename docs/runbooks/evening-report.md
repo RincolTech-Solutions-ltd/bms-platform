@@ -60,8 +60,10 @@ Base URL: the platform host, for example `https://rincoltech.com`. Every call bu
    `POST /api/v1/channels/whatsapp/replies` with `{"from": "2567000000NN@s.whatsapp.net", "text": "excel"}`. `from` is the
    sender's WhatsApp address or plain number; a WhatsApp internal id (`...@lid`) is not a number, so resolve it to the phone
    number first or the reply is ignored. The answer is `{"reply": "<one short line>"}`: send that line back to `from` as it
-   is. When `reply` is null or missing, send nothing. A reply of "excel" or "pdf" from a number on an opened business's
-   list, within 36 hours of its evening message, is answered with a line saying the file is being made; the file itself
+   is. When `reply` is null or missing, send nothing: every message that is not exactly "excel", "xlsx", "xls" or "pdf"
+   (any case, trimmed) gets null, so chat with us is never answered automatically. A reply of one of those words from a
+   number on an opened business's list, within 36 hours of its evening message, is answered with a line saying the file
+   is being made; the file itself
    comes on a later `/pending` as a row with one file (`report.xlsx` or `report.pdf`) and its caption. Send it as a document.
    Poll `/pending` at least every minute so the file follows within a few minutes.
 
@@ -74,7 +76,7 @@ queued; both then show in the operator portal's failed messages.
 - **The message has no link.** Making the link failed, so the report went without it (issue #1313). Look for `evening report link failed` in the API log and the audit action `retail.evening_report.link_failed`; the monitor check `evening_link` alerts on it. The next report makes a new link.
 - **A reply got no file.** Each file asked for is a row of `retail_evening_replies` (kept by a hash of the number, never the
   number): `waiting` while the Export is made, `queued` once its WhatsApp row is written, `failed` (reason `timed_out` after
-  30 minutes, or `run_failed`; the owner gets one line saying so) or `dropped` (`number_not_listed`: the number left the
+  30 minutes, `run_failed`, or `too_large` over `bms.retail.evening-report.reply-max-bytes`, 16 MiB; the owner gets one line saying so) or `dropped` (`number_not_listed`: the number left the
   list or the report was switched off). The audit actions are `retail.evening_report.reply_asked`,
   `retail.evening_report.reply_queued` and `retail.evening_report.reply_not_sent`. A number gets at most 10 messages
   answered in 10 minutes and 10 files a day; beyond that the relay answers nothing.

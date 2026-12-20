@@ -24,31 +24,43 @@ answer strangers with nothing, and keep numbers out of everything it stores.
 2. **Only a number on a list, about a recent message.** The definer function `retail_evening_reply_days(phone, since)`
    answers the businesses whose evening report is on with the number on its list, each with the day of its last evening
    message queued since `since` (36 hours ago, the message's own life). The operator's list (`BMS_EVENING_REPORT_TENANTS`)
-   is checked too. A number that matches nothing is unknown and gets nothing.
+   is checked too. A number that matches nothing is unknown and gets nothing. A number on the lists of two businesses gets
+   the file of the business whose message went out last.
 3. **The same Export, queued for the Owner.** The file is the Evening report's own Export (`retail.export.evening_report`,
    ADR-204) of the copy sent, as Excel or PDF. No one is signed in, so `EveningReportExport.forReply` prepares it without a
    principal: the access frozen is the Owner's, which the evening message itself carries, and the scope says
    `asked_by: whatsapp_reply`. The new public port `core.reporting.ScreenExportJobs` queues it through the report engine's
    own insert (`RunService.insert` without a request, as the weekly data export of ADR-074): the same dedupe, the run
-   audited for the Owner by the system, the button's parameters with no number among them.
+   audited for the Owner by the system, the button's parameters with no number among them. The list may hold a manager's
+   number as well as the Owner's; the file is still made with the Owner's access, which is safe because it is the copy
+   sent (`figures=as_sent`), read from the stored day: it holds nothing beyond what that number already got in the
+   message.
 4. **Kept by a hash of the number.** `retail_evening_replies` (V185) keeps one row per file asked for: the day, the format,
-   the run and the first 16 hex digits of the SHA-256 of the number (the evening outbox key's hash, ADR-170), never the
-   number. Its own audit rows (`retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`) name the day, the
+   the run and the first 16 hex digits of the SHA-256 of the number (the evening outbox key's hash, ADR-170), so the number
+   is not written. The hash is unkeyed, and a Uganda mobile number has about 10^8 candidates, so anyone holding the table can
+   reverse it by brute force in minutes: it avoids writing the number, it does not hide it. Moving every number hash to
+   HMAC with a server secret, in one change, is issue #1333. Its own audit rows (`retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`) name the day, the
    format and the run.
 5. **Back on the next poll.** Before each `/pending` the relay asks the port to deliver what is ready. A ready run becomes
    one WhatsApp row to the number, found again on the list by its hash (a number taken off the list meanwhile gets nothing,
    and the row is `dropped`), with the file as its one attachment (`retail_evening_reply_xlsx:<id>` or `_pdf`), read from
-   the run only while that row is pending and the number still listed. A run that fails, or takes more than 30 minutes,
-   gets one short line instead.
-6. **Short answers and limits.** "excel" (or xlsx, xls) and "pdf", in any case, with a stray full stop: a line saying the
-   file is being made, again while it is. Any other word from a listed number: "Reply excel or pdf to get this evening
-   report as a file." A number gets 10 messages answered in 10 minutes and the line 300 a minute in all; beyond either the
-   relay answers nothing and looks nothing up. At most 10 files a number a day.
+   the run only while that row is pending and the number still listed. A run that fails, takes more than 30 minutes, or
+   makes a file over the size limit (`bms.retail.evening-report.reply-max-bytes`, 16 MiB) gets one short line instead,
+   never a caption with no file.
+6. **Only four words, and limits.** "excel", "xlsx", "xls" and "pdf", in any case and trimmed, get a line saying the
+   file is being made, again while it is. Anything else gets nothing, not even a hint: owners also talk to us on this
+   line, and an automatic answer under our name to a real message reads as being ignored. The word is checked before any
+   lookup, so chat costs no query and tells a caller nothing about whether a number is listed. A number gets 10 messages
+   answered in 10 minutes and the line 300 a minute in all; beyond either the relay answers nothing and looks nothing up.
+   These counts are kept in memory by each running instance, so with several instances the limits multiply. At most 10
+   files a number a day.
+7. **A forged number is harmless.** The file only ever goes to the number on the business's own list, never to whoever
+   sent the reply, so someone who forges a listed number can only make the real owner receive their own file.
 
 ## Consequences
 
 Better: the owner gets the day in Excel or PDF from the chat itself, with the same figures, file name and access rules as
-the Export button, and nothing new stores a number. Worse: one more table, two definer functions, a public port in each of
+the Export button, and nothing new writes a number (only its reversible hash, issue #1333). Worse: one more table, two definer functions, a public port in each of
 `core.notifications` and `core.reporting`, and the reply depends on the sender forwarding messages and polling often (the
 change on our box is described in the pull request and the runbook, section 3). Watch for: owners whose WhatsApp shows them
 by an internal id rather than a number; the sender must resolve it, or the reply is ignored. The reply lines are plain
