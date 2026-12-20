@@ -177,7 +177,10 @@ class ScreenExportsSlice3e2IT extends ScreenExportsItSupport {
         assertThat(rowsWith(ScreenExportsSlice2IT.sheet(found, "Supplier invoices"), ALPHA))
                 .isEqualTo(1);
         assertThat(text(found, false)).doesNotContain(BETA);
-        assertThat(text(found, true)).doesNotContain(INVOICE.substring(0, 8));
+        // The invoice row holds its own number; the Parameters sheet holds the search only masked.
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(found, "Parameters")))
+                .contains("1041")
+                .doesNotContain(INVOICE);
         assertThat(stored(b.t(), file)).contains("1041").doesNotContain(INVOICE);
 
         // A search wider than bms.exports.search-matches (2 here) is refused, with a request to narrow it.
