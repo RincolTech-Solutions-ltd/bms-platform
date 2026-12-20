@@ -131,6 +131,18 @@ class NotSellingExport implements ScreenExport {
         return String.valueOf(run.params().get(ScreenExports.SHOP));
     }
 
+    /**
+     * Two files of equal parameters made by people who see different shops are different files: Still sells at names the
+     * shops the maker could see (review of #1318).
+     */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("stock_scope", run.scope().get("stock_scope"));
+        out.put("others", run.scope().get("others"));
+        return out;
+    }
+
     /** The shop and every shop Still sells at may name are still the downloader's to read, else the file is theirs no longer. */
     @Override
     @SuppressWarnings("unchecked")

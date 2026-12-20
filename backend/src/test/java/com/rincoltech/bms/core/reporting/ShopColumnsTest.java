@@ -101,4 +101,35 @@ class ShopColumnsTest {
                 .isInstanceOfSatisfying(
                         ReportFailure.class, f -> assertThat(f.code()).isEqualTo("report_too_large"));
     }
+
+    @Test
+    void theTotalWordGoesInTheFirstTextColumnSoADayCanLeadAsADate() {
+        List<Column> lead =
+                List.of(new Column("day", "Day", Kind.DATE), new Column("weekday", "Day of the week", Kind.TEXT));
+        ShopColumns table = new ShopColumns(
+                List.of(new ShopColumns.Shop(A, "Test Shop A"), new ShopColumns.Shop(B, "Test Shop B")),
+                lead,
+                "Profit",
+                Kind.MONEY,
+                ShopColumns.HELD_ROWS);
+        java.time.LocalDate day = java.time.LocalDate.of(2026, 10, 8);
+        table.add("d", List.of(day, "Thursday"), A, 300L);
+        table.add("d", List.of(day, "Thursday"), B, 200L);
+        Recorded out = new Recorded();
+        table.write(out, "by_day", "Profit by day and shop", "Total");
+        assertThat(out.rows).containsExactly(List.of(day, "Thursday", 300L, 200L, 500L));
+        assertThat(out.total).containsExactly(null, "Total", 300L, 200L, 500L);
+    }
+
+    @Test
+    void aTableWithNoTextColumnIsRefused() {
+        assertThatThrownBy(() -> new ShopColumns(
+                        List.of(new ShopColumns.Shop(A, "Test Shop A")),
+                        List.of(new Column("day", "Day", Kind.DATE)),
+                        "Profit",
+                        Kind.MONEY,
+                        ShopColumns.HELD_ROWS))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("text column");
+    }
 }

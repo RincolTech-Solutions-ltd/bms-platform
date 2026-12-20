@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type DamageShare, type DamageShareItem } from '../../../api/retail-analytics';
 import { PeriodPicker, presetRange } from '../../../app/ui/PeriodPicker';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { Empty, Section, ToStock } from './analytics-ui';
@@ -95,6 +96,8 @@ export function DamageShareSection({ nameOf }: { nameOf: NameOf }) {
     <Section title="Damage and use as a share of stock" hint={BASE_HINT}>
       <div data-tour="health-damage-share">
         <PeriodPicker from={days.from} to={days.to} label="Days of damage and use" maxDays={366} onChange={setDays} />
+        {/* Issue #1316 (ADR-196): Export takes this section's days and the shop on screen, every item. */}
+        <ExportButton exportKey="retail.export.damage_share" what="the damage and use on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined, from: days.from, to: days.to }} />
         {report.isPending && <SkeletonList label="Loading damage and use" />}
         <Problem error={report.error} />
         {report.data && <DamageShareView data={report.data} nameOf={nameOf} />}

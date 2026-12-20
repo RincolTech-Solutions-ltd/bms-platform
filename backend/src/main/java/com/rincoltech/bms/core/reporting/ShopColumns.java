@@ -46,6 +46,11 @@ public final class ShopColumns {
         if (kind != Kind.MONEY && kind != Kind.COUNT && kind != Kind.QUANTITY) {
             throw new IllegalArgumentException("A shop column holds money, a count or a quantity.");
         }
+        // The Total row's word goes in the first text column; a table without one could not say Total (review of
+        // #1318).
+        if (lead.stream().noneMatch(c -> c.kind() == Kind.TEXT)) {
+            throw new IllegalArgumentException("A table of shops as columns needs a text column before the shops.");
+        }
         this.shops = List.copyOf(shops);
         this.lead = List.copyOf(lead);
         this.valueLabel = valueLabel;

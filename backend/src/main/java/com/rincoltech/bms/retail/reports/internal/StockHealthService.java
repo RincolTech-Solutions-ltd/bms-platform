@@ -302,6 +302,14 @@ class StockHealthService {
     DamageShare damageShare(List<UUID> branchIds, LocalDate from, LocalDate to) {
         // JUSTIFICATION-A3: issue #822 asks for this report: one read, grouped per shop, beside the shrinkage.
         Principal principal = CurrentPrincipal.require();
+        requireDamageShops(principal, branchIds);
+        List<UUID> filter = principal.branchFilter(PROFIT_READ, branchIds);
+        return damageShareOf(
+                filter, damageWindow(from, to, clock.today(tenant.profile().timezone())));
+    }
+
+    /** A shop asked for outside the caller's profit read, or of another business, is 404 as if it did not exist. */
+    void requireDamageShops(Principal principal, List<UUID> branchIds) {
         if (branchIds != null && !branchIds.isEmpty()) {
             List<UUID> known = branches.all().stream().map(Branches.Branch::id).toList();
             for (UUID b : branchIds) {
@@ -315,10 +323,20 @@ class StockHealthService {
                 }
             }
         }
-        List<UUID> filter = principal.branchFilter(PROFIT_READ, branchIds);
-        LocalDate today = clock.today(tenant.profile().timezone());
+    }
+
+    /** The damage share's days: this month by default, at most 366 days. */
+    static Window damageWindow(LocalDate from, LocalDate to, LocalDate today) {
         LocalDate start = from != null ? from : (to == null ? today : to).withDayOfMonth(1);
-        Window w = AnalyticsSupport.window(start, to, today);
+        return AnalyticsSupport.window(start, to, today);
+    }
+
+    /**
+     * The damage share of the branches {@code filter} (null for every branch) over {@code w}. It reads no principal, so the
+     * Export's job (issue #1316, ADR-196) gets the screen's figures from the branch filter frozen at the request.
+     */
+    @Transactional(readOnly = true)
+    DamageShare damageShareOf(List<UUID> filter, Window w) {
         Map<UUID, List<Flow>> byBranch = new LinkedHashMap<>();
         for (Flow f : repo.flow(filter, w.from(), w.to())) {
             byBranch.computeIfAbsent(f.branchId(), k -> new ArrayList<>()).add(f);

@@ -214,3 +214,37 @@ analysis's slow movers and items not sold, Margins' price-change impact, the len
 advances' repayments and the other main lists. **Verified:** `ScreenExportsSlice3cIT` (permissions, one shop, shops as
 columns with the report's totals, a day as a date, cost blank per shop, refusal at download once profit read or the selling
 price is taken or the shops narrowed, the item cut and its total, hidden items, Still sells at), `not-selling.dom.test.tsx`.
+
+## Addendum: slice 3d (issue #1316, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** issue #1316 holds credit sales, purchases and goods received, Stock health's damage and
+use share, the sales analysis's slow movers and items not sold, Margins' price-change impact, and four carry-overs from the
+review of slice 3c (#1318). Credit sales needs its buyer search masked and frozen at the request, and purchases covers three
+lists, so both move to slice 3f (#1319) to keep this change reviewable. **Decision:**
+
+1. **One new export, two screens complete.** `retail.export.damage_share` (`retail.reports`, Stock health's section, for
+   `retail.profit.read` as on screen). The sales analysis's file adds its slow movers (the screen's `slow_days`, 7 to 180,
+   counted back from the export's business day) and items not sold, and Margins' file adds the price changes in the period
+   with the sales and margin before and from the last change. No migration, no new permission, no new route.
+2. **The job reads no principal.** `StockHealthService.damageShareOf` takes the branch filter frozen at the request and the
+   window from `damageWindow` (this month by default, as on screen); a shop outside the caller's profit read is not found
+   (404), as on the route. The stocked lists use the shops where the caller reads both the sales and the stock, frozen in
+   the scope; without stock read anywhere they are left out, and their value at selling price shows only with profit.
+3. **Cut lists say so.** The damage items, the two stocked lists and the price changes stop at `bms.exports.list-rows`
+   with the note "the first N of M rows", M being the query's own count. With more than one shop, the damage file adds
+   what was damaged of each item with a column per shop and a Total last.
+4. **Checked again at download.** Damage share: profit read over its shops. Sales analysis: stock read over the stocked
+   lists' shops when the file has them, and that scope is part of the dedupe hash. Margins: as before.
+5. **Review carry-overs from #1318.** Stock value freezes the shops whose cost may be seen from every shop the caller may
+   see profit in (or "every shop" for an all-shops grant), so an unseen branch with stock cannot blank the totals, and that
+   set is checked at download and part of the dedupe hash. Not selling lately puts the caller's shops in its reuse key.
+   `ShopColumns` refuses a lead with no text column. The mixed-cost test also checks the blank shop's item and category rows.
+
+**Consequences.** Better: Stock health and the sales analysis and Margins files now carry everything on their screens.
+Worse: a business with many items and shops gets long damage and stocked lists, cut at the list limit with a note. **Not built
+here (slices 3e, #1317, and 3f, #1319):** credit sales, purchases and goods received, the lending performance and repayments
+lists, the advances' repayments and the other main lists. **Verified:** `ScreenExportsSlice3dIT` (permissions, one shop,
+shops as columns, a shop outside profit read not found, the cut notes, stocked lists only with stock read and their value only
+with profit, `slow_days` refused outside 7 to 180, the price change's sales before and from it, refusal at download once profit
+or stock read is taken or the shops narrowed), `ScreenExportsSlice3cIT` (the blank shop's item and category rows),
+`ShopColumnsTest`, `damage-share.dom.test.tsx`.

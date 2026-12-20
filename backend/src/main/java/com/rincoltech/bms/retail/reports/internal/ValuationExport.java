@@ -113,15 +113,19 @@ class ValuationExport implements ScreenExport {
         ScreenExports.stamp(normal, ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()), null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
         ReportShops.freeze(scope, filter, names, shops.closedOf(STOCK_READ, names));
-        // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal.
+        // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal. Cost is frozen
+        // for every shop the caller may read profit in, not only the shops on screen: the valuation also reports a
+        // branch with an inventory balance and no stock, and an unseen shop must not blank the totals (review of
+        // #1318).
         ValuationSight sight = ValuationSight.of(principal);
+        boolean costAll = principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false);
+        List<UUID> profitShops = costAll ? List.of() : principal.branchFilter(PROFIT_READ, null);
+        scope.put("cost_all", costAll);
         scope.put(
                 "cost_in",
-                names.keySet().stream()
-                        .filter(sight.costIn())
-                        .map(UUID::toString)
-                        .sorted()
-                        .toList());
+                profitShops == null
+                        ? List.of()
+                        : profitShops.stream().map(UUID::toString).sorted().toList());
         scope.put("sell_price", sight.sellPrice());
         scope.put("profit_read", sight.profitRead());
         return new Prepared(normal, scope, today);
@@ -136,6 +140,7 @@ class ValuationExport implements ScreenExport {
     @Override
     public Map<String, Object> dedupeScope(Prepared run) {
         Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cost_all", run.scope().get("cost_all"));
         out.put("cost_in", run.scope().get("cost_in"));
         out.put("sell_price", run.scope().get("sell_price"));
         out.put("profit_read", run.scope().get("profit_read"));
@@ -149,6 +154,9 @@ class ValuationExport implements ScreenExport {
         if (!ReportShops.stillCovers(STOCK_READ, ReportShops.branches(run))) {
             return false;
         }
+        if (costAll(run) && !principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false)) {
+            return false;
+        }
         if (!costIn(run).stream().allMatch(b -> principal.may(PROFIT_READ, b))) {
             return false;
         }
@@ -160,14 +168,16 @@ class ValuationExport implements ScreenExport {
 
     @Override
     public void query(Prepared run, ReportOutput out) {
-        Set<UUID> costIn = costIn(run);
+        Set<UUID> frozenCost = costIn(run);
+        boolean costAll = costAll(run);
+        java.util.function.Predicate<UUID> costIn = b -> costAll || frozenCost.contains(b);
         boolean sellPrice = Boolean.TRUE.equals(run.scope().get("sell_price"));
         ValuationSight sight = new ValuationSight(
-                costIn::contains, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
+                costIn, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
         // The stock now, as the screen reads it, dated the business day frozen at the request (the job reads no clock).
         Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight);
-        boolean anyCost = !costIn.isEmpty();
         Map<UUID, String> names = ReportShops.shops(run);
+        boolean anyCost = names.keySet().stream().anyMatch(costIn);
         Set<UUID> withFigures = new HashSet<>();
         report.rows().forEach(r -> withFigures.add(r.branchId()));
         report.branches().forEach(b -> withFigures.add(b.branchId()));
@@ -181,7 +191,7 @@ class ValuationExport implements ScreenExport {
             report.branches().forEach(b -> byBranch.put(b.branchId(), b));
             for (ShopColumns.Shop shop : columns) {
                 BranchTotal b = byBranch.get(shop.id());
-                if (!costIn.contains(shop.id())) {
+                if (!costIn.test(shop.id())) {
                     table.row(shop.name(), null, null, null, null);
                 } else if (b == null) {
                     table.row(shop.name(), 0L, 0L, 0L, null);
@@ -277,7 +287,7 @@ class ValuationExport implements ScreenExport {
 
         // ADR-196 decision 4: each category's stock at selling price, a column per shop and a Total last, only where
         // the caller may see the stock's value in every shop of the file.
-        if (manyShops && columns.stream().allMatch(s -> costIn.contains(s.id()))) {
+        if (manyShops && columns.stream().allMatch(s -> costIn.test(s.id()))) {
             ShopColumns byShop = new ShopColumns(
                     columns,
                     List.of(new Column("category", "Category", Kind.TEXT)),
@@ -305,7 +315,7 @@ class ValuationExport implements ScreenExport {
 
         out.note("The stock as of " + ScreenExports.day(report.asOf())
                 + ", valued at today's buying price and selling price.");
-        if (anyCost && costIn.size() < names.size()) {
+        if (anyCost && !names.keySet().stream().allMatch(costIn)) {
             out.note("Some figures are blank for the shops whose cost you may not see.");
         }
         if (outOfRange) {
@@ -338,6 +348,10 @@ class ValuationExport implements ScreenExport {
 
     private static String nonNull(String s) {
         return s == null ? "" : s;
+    }
+
+    static boolean costAll(Prepared run) {
+        return Boolean.TRUE.equals(run.scope().get("cost_all"));
     }
 
     @SuppressWarnings("unchecked")

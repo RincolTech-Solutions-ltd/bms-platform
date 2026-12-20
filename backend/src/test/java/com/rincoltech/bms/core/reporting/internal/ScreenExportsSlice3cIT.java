@@ -5,22 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.math.BigDecimal;
-import java.net.URI;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -44,7 +35,7 @@ import tools.jackson.databind.JsonNode;
             "db-scheduler.enabled=false",
             "bms.exports.list-rows=2"
         })
-class ScreenExportsSlice3cIT extends ReportsItSupport {
+class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
 
     static final String PROFIT = "retail.profit.read";
     static final String SALE_READ = "retail.sale.read";
@@ -52,150 +43,6 @@ class ScreenExportsSlice3cIT extends ReportsItSupport {
     static final String ADMIN = RetailTestSupport.ADMIN;
     static final String TWO = "Test Branch Two";
     static final LocalDate TODAY = LocalDate.of(2026, 10, 8);
-
-    /** The branches every permission of the next request covers ({@code *} for all) and any permission's own scope. */
-    String branches = "*";
-
-    String scopes = null;
-
-    @BeforeEach
-    void everyBranch() {
-        branches = "*";
-        scopes = null;
-    }
-
-    @Override
-    HttpHeaders headers(TestDatabase.Fixture t, UUID user, String permissions) {
-        HttpHeaders h = super.headers(t, user, permissions);
-        h.set("X-Dev-Branch-Ids", branches);
-        if (scopes != null) {
-            h.set("X-Dev-Scopes", scopes);
-        }
-        return h;
-    }
-
-    static String perms(String... p) {
-        return String.join(",", p);
-    }
-
-    static Map<String, Object> params(Object... pairs) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        for (int i = 0; i < pairs.length; i += 2) {
-            out.put(String.valueOf(pairs[i]), pairs[i + 1]);
-        }
-        return out;
-    }
-
-    ResponseEntity<JsonNode> ask(
-            TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("export_key", key);
-        body.put("format", "xlsx");
-        body.put("params", p);
-        return http.exchange(
-                "/api/v1/exports",
-                HttpMethod.POST,
-                new HttpEntity<>(body, headers(t, user, permissions)),
-                JsonNode.class);
-    }
-
-    JsonNode made(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
-            throws InterruptedException {
-        ResponseEntity<JsonNode> posted = ask(t, user, permissions, key, p);
-        assertThat(posted.getStatusCode().value()).as("%s", posted.getBody()).isEqualTo(202);
-        drain();
-        JsonNode done = call(
-                        HttpMethod.GET,
-                        "/api/v1/exports/" + posted.getBody().get("id").asString(),
-                        t,
-                        user,
-                        permissions)
-                .getBody();
-        assertThat(done.get("status").asString()).as("%s", done).isEqualTo("ready");
-        return done;
-    }
-
-    ResponseEntity<JsonNode> downloadUrl(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export) {
-        return http.exchange(
-                "/api/v1/documents/" + export.get("document_id").asString() + "/download-url",
-                HttpMethod.POST,
-                new HttpEntity<>(headers(t, user, permissions)),
-                JsonNode.class);
-    }
-
-    XlsxReader workbook(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export) {
-        ResponseEntity<JsonNode> url = downloadUrl(t, user, permissions, export);
-        assertThat(url.getStatusCode().value()).as("%s", url.getBody()).isEqualTo(200);
-        HttpHeaders h = new HttpHeaders();
-        h.add("X-Tenant", t.slug());
-        ResponseEntity<byte[]> file = http.exchange(
-                URI.create(http.getRootUri() + url.getBody().get("url").asString()),
-                HttpMethod.GET,
-                new HttpEntity<>(h),
-                byte[].class);
-        assertThat(file.getStatusCode().value()).isEqualTo(200);
-        return XlsxReader.read(file.getBody());
-    }
-
-    XlsxReader workbook(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
-            throws InterruptedException {
-        return workbook(t, user, permissions, made(t, user, permissions, key, p));
-    }
-
-    /** Every sheet's name and cells as one text; with {@code parameters} the Parameters sheet, where the notes are. */
-    static String text(XlsxReader book, boolean parameters) {
-        return book.sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
-                .flatMap(s -> Stream.concat(
-                        Stream.of(s.name()),
-                        s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
-                .collect(Collectors.joining(" | "));
-    }
-
-    String data(TestDatabase.Fixture t, UUID user, String permissions, String key, Map<String, Object> p)
-            throws Exception {
-        return text(workbook(t, user, permissions, key, p), false);
-    }
-
-    /** The rows of a sheet by column letter. */
-    static List<Map<String, String>> rows(XlsxReader.Sheet sheet) {
-        List<Map<String, String>> out = new ArrayList<>();
-        for (Map<String, XlsxReader.Cell> row : sheet.rows()) {
-            Map<String, String> byColumn = new HashMap<>();
-            row.forEach((ref, c) -> byColumn.put(ScreenExportsSlice2IT.column(ref), c.value()));
-            out.add(byColumn);
-        }
-        return out;
-    }
-
-    /** The column letter of a heading. */
-    static String columnOf(XlsxReader.Sheet sheet, String heading) {
-        return ScreenExportsSlice2IT.headings(sheet, heading).entrySet().stream()
-                .filter(e -> heading.equals(e.getValue()))
-                .findFirst()
-                .orElseThrow()
-                .getKey();
-    }
-
-    /** The figure under {@code heading} on the first row that holds {@code key} in any cell. */
-    static BigDecimal figure(XlsxReader.Sheet sheet, String key, String heading) {
-        String col = columnOf(sheet, heading);
-        return rows(sheet).stream()
-                .filter(r -> r.containsValue(key) && r.get(col) != null)
-                .findFirst()
-                .map(r -> new BigDecimal(r.get(col)))
-                .orElseThrow(() -> new AssertionError("no row " + key + " under " + heading + " in " + sheet.name()));
-    }
-
-    /** A file made over every shop is refused at download (hidden, 404) once the person's shops are narrowed. */
-    void refusedOnceNarrowed(TestDatabase.Fixture t, String permissions, String key, Map<String, Object> p)
-            throws Exception {
-        UUID user = UUID.randomUUID();
-        JsonNode every = made(t, user, permissions, key, p);
-        branches = t.headOffice().toString();
-        assertThat(downloadUrl(t, user, permissions, every).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-        branches = "*";
-    }
 
     record Biz(TestDatabase.Fixture t, RetailTestSupport api, UUID product, UUID still) {}
 
@@ -337,6 +184,50 @@ class ScreenExportsSlice3cIT extends ReportsItSupport {
             assertThat(r.get(atCost)).as("the second shop's cost").isNullOrEmpty();
         });
         assertThat(figure(mixedShops, "Head Office", "At buying price (UGX)")).isEqualByComparingTo("6800");
+        // A shop's item rows carry no cost or value where its cost may not be seen (review of #1318). The items are cut
+        // at
+        // two rows, the first shop's in database order, so cost is given in the other shop and the first shop's rows,
+        // all in the file, must be blank.
+        boolean headFirst =
+                b.t().headOffice().toString().compareTo(b.t().secondBranch().toString()) < 0;
+        UUID blankShop = headFirst ? b.t().headOffice() : b.t().secondBranch();
+        UUID costShop = headFirst ? b.t().secondBranch() : b.t().headOffice();
+        String blankName = headFirst ? "Head Office" : TWO;
+        scopes = PROFIT + "=" + costShop;
+        XlsxReader.Sheet mixedItems = ScreenExportsSlice2IT.sheet(
+                workbook(b.t(), UUID.randomUUID(), full, key, Map.of()), "Stock value by item");
+        scopes = PROFIT + "=" + b.t().headOffice();
+        String itemCost = columnOf(mixedItems, "At buying price (UGX)");
+        String itemValue = columnOf(mixedItems, "At selling price (UGX)");
+        String itemPrice = columnOf(mixedItems, "Buying price (UGX)");
+        assertThat(blankShop).isNotEqualTo(costShop);
+        assertThat(rows(mixedItems).stream()
+                        .filter(r -> r.containsValue(blankName))
+                        .toList())
+                .hasSize(2)
+                .allSatisfy(r -> {
+                    assertThat(r.get(itemCost))
+                            .as("the blank shop's value at cost")
+                            .isNullOrEmpty();
+                    assertThat(r.get(itemValue))
+                            .as("the blank shop's value at price")
+                            .isNullOrEmpty();
+                    assertThat(r.get(itemPrice))
+                            .as("the blank shop's buying price")
+                            .isNullOrEmpty();
+                });
+        // A category that spans both shops shows no figure: its cost is not the caller's to see everywhere.
+        XlsxReader.Sheet mixedCategories = ScreenExportsSlice2IT.sheet(mixed, "Stock value by category");
+        String categoryCost = columnOf(mixedCategories, "At buying price (UGX)");
+        String categoryValue = columnOf(mixedCategories, "At selling price (UGX)");
+        assertThat(rows(mixedCategories).stream()
+                        .filter(r -> r.values().stream().anyMatch(v -> v != null && v.startsWith("Test Category")))
+                        .toList())
+                .isNotEmpty()
+                .allSatisfy(r -> {
+                    assertThat(r.get(categoryCost)).as("a category's cost").isNullOrEmpty();
+                    assertThat(r.get(categoryValue)).as("a category's value").isNullOrEmpty();
+                });
         scopes = null;
 
         // Made with cost, fetched without it: refused, as one that does not exist.

@@ -17,12 +17,15 @@ import com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.Window;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
+import com.rincoltech.bms.retail.stock.Quantities;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,17 +43,26 @@ class SalesAnalysisExport implements ScreenExport {
     static final String ALL_SELLERS = "retail.sale.all_sellers";
     static final String GROUP = "group";
     static final List<String> GROUPS = List.of("day", "week", "month");
+    static final String SLOW_DAYS = "slow_days";
+    static final String STOCK_BRANCHES = "stock_branches";
 
     private final SalesAnalysisRepository repo;
     private final ReportShops shops;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final int rows;
 
-    SalesAnalysisExport(SalesAnalysisRepository repo, ReportShops shops, CurrentTenant tenant, BusinessClock clock) {
+    SalesAnalysisExport(
+            SalesAnalysisRepository repo,
+            ReportShops shops,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.list-rows:" + SalesTables.ROWS + "}") int rows) {
         this.repo = repo;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
+        this.rows = rows;
     }
 
     @Override
@@ -81,7 +93,11 @@ class SalesAnalysisExport implements ScreenExport {
     @Override
     public List<Param> params() {
         return ScreenExports.common(
-                List.of(), true, List.of(new Param(GROUP, "enum", false, "The sales by day, week or month.", GROUPS)));
+                List.of(),
+                true,
+                List.of(
+                        new Param(GROUP, "enum", false, "The sales by day, week or month.", GROUPS),
+                        new Param(SLOW_DAYS, "integer", false, "Slow means no sale in this many days, 7 to 180.")));
     }
 
     @Override
@@ -97,6 +113,8 @@ class SalesAnalysisExport implements ScreenExport {
                 today);
         boolean profit = AnalyticsSupport.profitVisible(principal, filter);
         String group = ReportParams.choice(params, GROUP, GROUPS, "day");
+        int slowDays = ReportParams.integer(
+                params, SLOW_DAYS, SalesAnalysisService.MIN_SLOW_DAYS, SalesAnalysisService.MAX_SLOW_DAYS, 30);
         Map<UUID, String> names = within(shops.visible(SALE_READ, asked), filter);
         Map<String, Object> normal = new LinkedHashMap<>();
         if (!asked.isEmpty()) {
@@ -106,6 +124,7 @@ class SalesAnalysisExport implements ScreenExport {
         normal.put(ScreenExports.FROM, w.from().toString());
         normal.put(ScreenExports.TO, w.to().toString());
         normal.put(GROUP, group);
+        normal.put(SLOW_DAYS, slowDays);
         ScreenExports.stamp(
                 normal,
                 ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()),
@@ -114,6 +133,15 @@ class SalesAnalysisExport implements ScreenExport {
         Map<String, Object> scope = new LinkedHashMap<>();
         ReportShops.freeze(scope, filter, names, shops.closedOf(SALE_READ, names));
         scope.put("profit", profit);
+        // The two stocked lists show stock, so they need stock read too: the shops both permissions cover, as on screen
+        // (issue #1316). Absent: the caller reads no stock there and the lists are left out.
+        List<UUID> stock = SalesAnalysisService.bothScopes(
+                filter, principal.branchFilter(SalesAnalysisService.STOCK_READ, asked.isEmpty() ? null : asked));
+        boolean stocked = stock == null || !stock.isEmpty();
+        scope.put("stocked", stocked);
+        scope.put(
+                STOCK_BRANCHES,
+                stock == null ? null : stock.stream().map(UUID::toString).toList());
         return new Prepared(normal, scope, today);
     }
 
@@ -138,7 +166,11 @@ class SalesAnalysisExport implements ScreenExport {
 
     @Override
     public Map<String, Object> dedupeScope(Prepared run) {
-        return Map.of("profit", run.scope().get("profit"));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("profit", run.scope().get("profit"));
+        out.put("stocked", run.scope().get("stocked"));
+        out.put(STOCK_BRANCHES, run.scope().get(STOCK_BRANCHES));
+        return out;
     }
 
     /** Every seller's sales and, for a file with profit, profit read: still held over the shops it covers. */
@@ -148,7 +180,9 @@ class SalesAnalysisExport implements ScreenExport {
         return ReportShops.stillCovers(SALE_READ, filter)
                 && ReportShops.stillHeldEverywhere(ALL_SELLERS, filter)
                 && (!Boolean.TRUE.equals(run.scope().get("profit"))
-                        || ReportShops.stillHeldEverywhere(PROFIT_READ, filter));
+                        || ReportShops.stillHeldEverywhere(PROFIT_READ, filter))
+                && (!Boolean.TRUE.equals(run.scope().get("stocked"))
+                        || ReportShops.stillCovers(SalesAnalysisService.STOCK_READ, stockBranches(run)));
     }
 
     @Override
@@ -196,6 +230,56 @@ class SalesAnalysisExport implements ScreenExport {
                 Agg::sales);
         List<Agg> sellers = repo.grouped(Dimension.SELLER, filter, from, to, Order.SALES, null, SalesTables.ROWS);
         SalesTables.write(out, "by_seller", "Sales by salesperson", "Salesperson", sellers, false, profit, null);
+        if (Boolean.TRUE.equals(run.scope().get("stocked"))) {
+            List<UUID> stock = stockBranches(run);
+            int slowDays = ((Number) run.params().get(SLOW_DAYS)).intValue();
+            // Counted back from the export's business day, as the screen counts back from today, whatever the dates.
+            LocalDate today = run.asOf();
+            writeStocked(
+                    out,
+                    "slow_movers",
+                    "Slow movers, no sale in " + slowDays + " days",
+                    repo.slowMovers(stock, today.minusDays(slowDays - 1L), today, rows),
+                    profit);
+            writeStocked(out, "not_sold", "Items not sold in the period", repo.noSales(stock, from, to, rows), profit);
+        }
+    }
+
+    /** One of the two stocked lists: every item up to the list limit, the rest said; its value at price with profit. */
+    private static void writeStocked(
+            ReportOutput out, String key, String title, List<SalesAnalysisRepository.Stocked> items, boolean profit) {
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("item", "Item", Kind.TEXT),
+                new Column("code", "Code", Kind.TEXT),
+                new Column("unit", "Unit", Kind.TEXT),
+                new Column("qty", "In stock", Kind.QUANTITY)));
+        if (profit) {
+            columns.add(new Column("stock_at_price_minor", "Stock at selling price", Kind.MONEY));
+        }
+        ReportOutput.Table table = out.table(key, title, columns);
+        for (SalesAnalysisRepository.Stocked s : items) {
+            out.checkpoint();
+            List<Object> cells = new ArrayList<>(List.of(
+                    s.description() == null ? "" : s.description(),
+                    s.code() == null ? "" : s.code(),
+                    s.unit() == null ? "" : s.unit(),
+                    s.qty()));
+            if (profit) {
+                cells.add(Quantities.value(s.qty(), s.sellMinor()));
+            }
+            table.row(cells.toArray());
+        }
+        ScreenExports.cutNote(
+                out, title, items.size(), items.isEmpty() ? 0 : items.getFirst().total());
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<UUID> stockBranches(Prepared run) {
+        Object b = run.scope().get(STOCK_BRANCHES);
+        return b == null
+                ? null
+                : ((List<Object>) b)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
     }
 
     private void writeSeries(
@@ -207,7 +291,7 @@ class SalesAnalysisExport implements ScreenExport {
             b[1] += d.cost();
             b[2] += d.saleCount();
         }
-        List<Column> columns = new java.util.ArrayList<>(List.of(
+        List<Column> columns = new ArrayList<>(List.of(
                 new Column(
                         "period",
                         group.equals("week") ? "Week of" : group.equals("month") ? "Month" : "Day",

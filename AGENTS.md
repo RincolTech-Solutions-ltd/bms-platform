@@ -1723,6 +1723,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3d of issue #1243, issue #1316, ADR-196 addendum slice 3d, FR-RPT-20, FR-RPT-21):** no migration,
+  no new permission, no new route. Export `retail.export.damage_share` (`retail.reports`, Stock health's damage and use
+  section, profit read); the sales analysis's file adds slow movers (`slow_days`) and items not sold for a caller with stock
+  read, and Margins' file adds the price changes in the period. Principal-free body: `StockHealthService.damageShareOf` with
+  `damageWindow` and `requireDamageShops`. Review carry-overs of #1318: Stock value freezes the cost-visible shops from every
+  shop with profit read (`cost_all` / `cost_in`), Not selling lately has its shops in the reuse key, `ShopColumns` refuses a
+  lead with no text column. Test helpers moved to `ScreenExportsItSupport`. Not built (slices 3e, #1317, and 3f, #1319):
+  credit sales, purchases and goods received, lending performance and repayments, advances' repayments, the main lists.
+  Tests: `ScreenExportsSlice3dIT`, `ScreenExportsSlice3cIT`, `ShopColumnsTest`, `damage-share.dom.test.tsx`.
 - **Built (Export, slice 3c of issue #1243, issue #1311, ADR-196 addendum slice 3c, FR-RPT-20, FR-RPT-21):** no migration,
   no new permission, no new route. Exports `retail.export.daily_profit` and `retail.export.valuation` (`retail.reports`),
   `retail.export.not_selling` (`retail.stock`). Principal-free bodies for the job: `ReportsService.dailyProfitOf`,
