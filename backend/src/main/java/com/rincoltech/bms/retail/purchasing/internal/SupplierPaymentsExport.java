@@ -150,7 +150,7 @@ class SupplierPaymentsExport extends PayableListExport<Row> {
     }
 
     @Override
-    Object[] totalCells(long total) {
+    Object[] totalCells(long total, long owed) {
         return new Object[] {null, "Total of payments not reversed", null, null, null, null, null, total};
     }
 

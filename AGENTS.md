@@ -1723,6 +1723,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3e-3 of issue #1243, issue #1317, ADR-196 addendum slice 3e-3, FR-RPT-20, FR-RPT-21):** no
+  migration, no new permission, no new route. Exports `retail.export.items` (`retail.catalogue`, `ItemsExport`,
+  `retail.stock.read`; selling price only with `RetailCatalogue.maySeePrices`, buying price only with profit read, both
+  frozen and re-checked at download), `lending.export.savings` (`lending.savings`, `SavingsExport`) and
+  `lending.export.investments` (`lending.investments`, `InvestmentsExport`), shaped as the Loans register's Export (frozen
+  shops and member branches, a column per shop by status). `retail.catalogue`, `lending.savings` and `lending.investments`
+  now depend on `core.reporting`. Carry-overs of #1328: the Customers export refuses at download a file with terms once
+  customer accounts are off; Customer ageing's 422 is tested; Supplier invoices' total row carries what is still owed; the
+  payables lists use one shop check for rows, total and shop columns; How my lending is doing names the one open shop's card
+  and keeps a closed shop's column whenever its days hold anything. PWA: Export on Items, Savings and Investments. Not
+  built (#1317): the evening message reply. Tests: `ScreenExportsSlice3e3IT`, `ScreenExportsSlice3e2IT`,
+  `ScreenExportsSlice3eIT`, `PerformanceExportTest`, `lists-export.dom.test.tsx`, `lending-lists-export.dom.test.tsx`.
 - **Built (Export, slice 3e-2 of issue #1243, issue #1317, ADR-196 addendum slice 3e-2, FR-RPT-20, FR-RPT-21):** no
   migration, no new permission, no new route. Exports `retail.export.supplier_bills` and `retail.export.supplier_payments`
   (`retail.purchasing`, `SupplierBillsExport`, `SupplierPaymentsExport` on the shared `PayableListExport`, under

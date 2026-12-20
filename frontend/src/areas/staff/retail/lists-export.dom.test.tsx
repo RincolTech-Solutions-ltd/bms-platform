@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 20000 });
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
-  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+  return { ...real, useNavigate: () => vi.fn(), Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 
 const { exportsClient } = await import('../../../app/ui/ExportButton');
@@ -23,6 +23,7 @@ const { SupplierBillsPage } = await import('./supplier-bills');
 const { SupplierPaymentsPage } = await import('./supplier-payments');
 const { SuppliersPage } = await import('./suppliers');
 const { BuyersPage } = await import('./catalogue-people');
+const { ProductsPage } = await import('./catalogue-products');
 
 beforeEach(async () => {
   Object.assign(retail, createMockRetail());
@@ -83,6 +84,14 @@ describe('the main lists export what is on screen (issue #1317)', () => {
     const call = await exported('retail.export.suppliers');
     expect(call?.[0]).toBe('retail.export.suppliers');
     expect(call?.[2]).toMatchObject({ q: 'Wholesaler' });
+  });
+
+  it('Items sends the in use switch on screen (issue #1317, slice 3e-3)', async () => {
+    screenOf(<ProductsPage />);
+    const call = await exported('retail.export.items');
+    expect(call?.[0]).toBe('retail.export.items');
+    expect(call?.[2]).toMatchObject({ active: 'true' });
+    expect(call?.[2]).not.toHaveProperty('q', expect.anything());
   });
 
   it('the customers list sends its search, and nothing when there is none', async () => {

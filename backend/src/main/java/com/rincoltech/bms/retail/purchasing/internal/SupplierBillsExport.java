@@ -116,7 +116,7 @@ class SupplierBillsExport extends PayableListExport<Row> {
     }
 
     /** What the invoice still owes: its total less what was paid and credited against it, never below nothing. */
-    static long owed(Row row) {
+    static long owedOf(Row row) {
         return "voided".equals(row.status())
                 ? 0
                 : Math.max(0, row.totalMinor() - row.paidMinor() - row.creditedMinor());
@@ -152,17 +152,22 @@ class SupplierBillsExport extends PayableListExport<Row> {
             shop,
             PurchaseExports.nonNull(b.supplierName()),
             b.dueDate(),
-            "voided".equals(b.status()) ? "Voided" : owed(b) == 0 ? "Paid" : "Owing",
+            "voided".equals(b.status()) ? "Voided" : owedOf(b) == 0 ? "Paid" : "Owing",
             b.totalMinor(),
             b.paidMinor(),
             b.creditedMinor(),
-            owed(b)
+            owedOf(b)
         };
     }
 
     @Override
-    Object[] totalCells(long total) {
-        return new Object[] {null, "Total of invoices not voided", null, null, null, null, null, total, null, null, null
+    long owed(Row row) {
+        return owedOf(row);
+    }
+
+    @Override
+    Object[] totalCells(long total, long owed) {
+        return new Object[] {null, "Total of invoices not voided", null, null, null, null, null, total, null, null, owed
         };
     }
 

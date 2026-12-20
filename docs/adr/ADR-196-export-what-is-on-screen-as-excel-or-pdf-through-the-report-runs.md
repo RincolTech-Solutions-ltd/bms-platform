@@ -391,3 +391,38 @@ and one shop, refusal once the payables permission is taken; suppliers with and 
 masked; customers owed, terms only while accounts are on, a phone search masked), `ScreenExportsSlice3IT` (Customer
 ageing's search), `ScreenExportsSlice3eIT` (one shop, a closed shop, repayments by person and days),
 `lists-export.dom.test.tsx`.
+
+## Addendum: slice 3e-3 (issue #1317, 21 Dec 2026)
+
+**Status:** Accepted. **Context:** the last main lists of #1317 (Items, Savings accounts, Investments) and five carry-overs
+from the review of slice 3e-2 (#1328). **Decision:**
+
+1. **Items.** `retail.export.items` (`retail.catalogue`, under `retail.stock.read`, as the list): every item under the
+   search, category, unit and in use switch on screen, by code, with its category and unit. Items are the business's, so
+   there are no shop columns; My stock's Export has the stock by shop. The selling price is in the file only for someone who
+   may see prices (ADR-055) and the buying price only with profit read; both are frozen at the request, in the dedupe hash,
+   and checked again at download.
+2. **Savings accounts and Investments.** `lending.export.savings` (`lending.savings.read`) and `lending.export.investments`
+   (`lending.investments.read`) follow the Loans register's Export: every record under the shop, status and search on
+   screen by account number, the shops and the member branches a search may match a phone or ID in frozen at the request
+   (ADR-039) and checked at download, and with more than one shop the balance (or the principal held) by status with a
+   column per shop, a closed shop only with figures. `retail.catalogue`, `lending.savings` and `lending.investments` now
+   depend on `core.reporting`.
+3. **Searches as before.** Run once at the request, the records found frozen (at most `bms.exports.search-matches`, else
+   422 `search_too_wide`), only `Masking.search` of the text kept.
+4. **Review carry-overs from #1328.** The Customers export refuses at download (hidden, 404) a file made with credit limits
+   and terms once customer accounts are off, as Customer ageing refuses its files. Customer ageing's 422 for a wide search
+   is tested. Supplier invoices' total row carries what is still owed, so the Still owing file totals what is owed. The
+   payables lists list, total and spread over the shop columns only the records of the file's frozen shops, one check for
+   all three. How my lending is doing names the together card for the one open shop when the others in scope are closed
+   with no loans (never "Your shops"), and a closed shop keeps its column whenever its days hold any figure, not only when
+   its net is not zero.
+
+**Consequences.** Better: every main list of the screens now goes to Excel or a page. Worse: the items file has no stock;
+two files of Items for people with different rights differ in shape. Runs queued before this deploy keep the behaviour they
+were made with. **Not built here (#1317):** the reply "excel" or "pdf" to the evening WhatsApp message. **Verified:**
+`ScreenExportsSlice3e3IT` (items with and without prices, refusal at download, a code search masked, 422, 403; savings and
+investments totals, shop columns, status, one shop, a phone search masked, 422, 403, refusal once narrowed),
+`ScreenExportsSlice3e2IT` (the owed total, Customer ageing's 422, the Customers refusal once accounts are off),
+`ScreenExportsSlice3eIT` and `PerformanceExportTest` (the card's name, a closed shop's column), `lists-export.dom.test.tsx`,
+`lending-lists-export.dom.test.tsx`.

@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { savings, type SavingsAccount } from '../../../api/savings';
@@ -104,6 +105,8 @@ export function Accounts() {
           ))}
         </select>
       </form>
+      {/* Issue #1317 (ADR-196): every account under the shop, status and search on screen; the search is kept masked. */}
+      <ExportButton exportKey="lending.export.savings" what="the savings accounts on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />
       {pages.isPending && branch !== null && <p className="loading">Loading savings accounts</p>}
       <Problem error={pages.error} />
       {pages.data && (

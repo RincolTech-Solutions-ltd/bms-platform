@@ -165,9 +165,15 @@ class CustomersExport implements ScreenExport {
         return shop == null ? "All shops" : String.valueOf(shop);
     }
 
-    /** A file made for more shops than the downloader may now read is theirs no longer. */
+    /**
+     * A file made for more shops than the downloader may now read is theirs no longer; nor is a file with credit limits and
+     * terms once customer accounts are off, as the screen no longer shows them (review of #1328).
+     */
     @Override
     public boolean stillAllowed(Prepared run) {
+        if (Boolean.TRUE.equals(run.scope().get(ACCOUNTS)) && !accounts.on()) {
+            return false;
+        }
         List<UUID> branches = uuids(run, "branches");
         List<UUID> now = CurrentPrincipal.require().branchFilter(PERMISSION, branches);
         return branches == null ? now == null : now.containsAll(branches);

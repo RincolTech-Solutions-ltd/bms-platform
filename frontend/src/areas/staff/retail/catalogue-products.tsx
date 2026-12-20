@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
@@ -794,6 +795,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         <div data-tour="product-search"><SearchBox id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={page.data ? items.length : undefined} more={page.hasNextPage} /></div>
         <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
       </FindBar>
+      {/* Issue #1317 (ADR-196): every item under the search, category, unit and in use switch on screen; the search is kept masked. */}
+      <ExportButton exportKey="retail.export.items" what="the items on screen, every one, not only the ones loaded" params={{ q: query || undefined, category_id: categoryId || undefined, unit_id: shownUnit || undefined, active: active === undefined ? undefined : String(active) }} />
       {unknownCategory && <p className="hint" role="status" data-testid="category-not-found">That category could not be found, so every category is shown.</p>}
       {unknownUnit && <p className="hint" role="status" data-testid="unit-not-found">That unit could not be found, so the items of every unit are shown.</p>}
       {shownUnit !== '' && (unitName !== undefined || units.isError) && (

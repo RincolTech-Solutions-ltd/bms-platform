@@ -163,12 +163,19 @@ class ScreenExportsSlice3e2IT extends ScreenExportsItSupport {
         assertThat(rowsWith(bills, "Voided")).isEqualTo(1);
         assertThat(figure(bills, "Total of invoices not voided", "Total (UGX)")).isEqualByComparingTo("1500");
         assertThat(figure(bills, "TS-INV-42", "Still owed (UGX)")).isEqualByComparingTo("500");
+        // Review of #1328: the total row says what is still owed as well.
+        assertThat(figure(bills, "Total of invoices not voided", "Still owed (UGX)"))
+                .isEqualByComparingTo("500");
         assertThat(text(book, false)).contains("Invoiced by supplier and shop", TWO + " (UGX)");
 
-        // The switch on screen: only the invoices still owed.
-        assertThat(data(b.t(), owner, PAYABLE, BILLS, params("open_only", "true")))
-                .contains("TS-INV-42")
-                .doesNotContain(INVOICE, "TS-INV-43");
+        // The switch on screen: only the invoices still owed, with what they still owe in the total row.
+        XlsxReader owing = workbook(b.t(), owner, PAYABLE, BILLS, params("open_only", "true"));
+        assertThat(text(owing, false)).contains("TS-INV-42").doesNotContain(INVOICE, "TS-INV-43");
+        assertThat(figure(
+                        ScreenExportsSlice2IT.sheet(owing, "Supplier invoices"),
+                        "Total of invoices not voided",
+                        "Still owed (UGX)"))
+                .isEqualByComparingTo("500");
 
         // A search by the supplier's invoice number finds the one invoice; the text is never kept in full.
         JsonNode file = made(b.t(), owner, PAYABLE, BILLS, params("q", INVOICE));
@@ -305,7 +312,7 @@ class ScreenExportsSlice3e2IT extends ScreenExportsItSupport {
         UUID alpha = RetailTestSupport.id(
                 api.post("/customers", Map.of("name", "Test Buyer Alpha", "contact", PHONE), admin));
         UUID beta = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Buyer Beta"), admin));
-        api.post("/customers", Map.of("name", "Test Buyer Gamma"), admin);
+        UUID gamma = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Buyer Gamma"), admin));
         creditSale(api, t.headOffice(), item, alpha);
         creditSale(api, t.secondBranch(), item, alpha);
         creditSale(api, t.secondBranch(), item, beta);
@@ -329,8 +336,19 @@ class ScreenExportsSlice3e2IT extends ScreenExportsItSupport {
         assertThat(wide.getStatusCode().value()).isEqualTo(422);
         assertThat(wide.getBody().get("code").asString()).isEqualTo("search_too_wide");
 
-        // Customer accounts off: no credit limit or terms, as on screen.
+        // Review of #1328: Customer ageing refuses a search wider than bms.exports.search-matches (2 here) too, once a
+        // third customer owes.
+        creditSale(api, t.headOffice(), item, gamma);
+        ResponseEntity<JsonNode> ageing =
+                ask(t, clerk, SALE_READ, "retail.export.customer_ageing", params("q", "Test Buyer"));
+        assertThat(ageing.getStatusCode().value()).as("%s", ageing.getBody()).isEqualTo(422);
+        assertThat(ageing.getBody().get("code").asString()).isEqualTo("search_too_wide");
+
+        // Customer accounts off: no credit limit or terms, as on screen, and a file made with them is refused at
+        // download (hidden, 404; review of #1328).
+        JsonNode withTerms = made(t, clerk, SALE_READ, CUSTOMERS, Map.of());
         capability(api, "customer_accounts", false);
+        assertThat(downloadUrl(t, clerk, SALE_READ, withTerms).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(data(t, clerk, SALE_READ, CUSTOMERS, Map.of()))
                 .contains("Test Buyer Alpha")
                 .doesNotContain("Credit limit", "Days to pay");

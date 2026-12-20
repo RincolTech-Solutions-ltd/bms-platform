@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { investments, type Investment } from '../../../api/investments';
@@ -99,6 +100,7 @@ function MoreButton({ pages }: { pages: ReturnType<typeof useInvestmentPages>['p
 }
 
 export function Investments() {
+  const { branch } = useStaff();
   const search = useLiveSearch();
   const [status, setStatus] = useState('');
   const { pages, items, waiting, fetching } = useInvestmentPages(search.term, status);
@@ -115,6 +117,8 @@ export function Investments() {
           ))}
         </select>
       </form>
+      {/* Issue #1317 (ADR-196): every investment under the shop, status and search on screen; the search is kept masked. */}
+      <ExportButton exportKey="lending.export.investments" what="the investments on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />
       {waiting && <p className="loading">Loading investments</p>}
       <Problem error={pages.error} />
       {pages.data && (
