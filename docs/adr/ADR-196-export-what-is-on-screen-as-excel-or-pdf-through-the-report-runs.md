@@ -154,8 +154,9 @@ is slice 3b, issue #1307. **Decision:**
    and national ID masked as the list shows them; the full numbers stay in Download my data.
 7. **A search is never stored in full.** The loans and members exports run the search once, at the request, under the
    caller's own access (on Loans a phone or ID matches only where the caller may read members, ADR-039), and freeze the
-   ids it found, in order, in the run's scope (at most 20,000; a wider search is refused). The search text is stored
-   masked (`Masking.search`: a word that could be a phone or an ID keeps only its last four), so the audit entry, the
+   ids it found, in order, in the run's scope (at most `bms.exports.search-matches`, 20,000 by default; a wider search is refused). The search text is stored
+   masked (`Masking.search`: every word holding a digit keeps at most its last four characters, and one of four or fewer
+   is starred whole, as amended in slice 3e), so the audit entry, the
    run's parameters, the Parameters sheet and the PDF heading never hold a phone number or national ID in full. The
    frozen ids are part of the dedupe hash, so two searches that mask alike are two files. Customer ageing is refused at
    download once customer accounts are switched off, as the screen is.
@@ -317,3 +318,36 @@ shop, shops as columns, 403 and 422, own records only, a file of everyone's refu
 an order search frozen at the request, refusal once the shops are narrowed), `ScreenExportsSlice3fIT` (the 422 at the
 setting, the run and audit rows masked, a seller's own paid sales), `ScreenExportsSlice3cIT` (a shop opened after the
 request), `purchasing-export.dom.test.tsx`.
+
+## Addendum: slice 3e-1 (issue #1317, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** issue #1317 holds the lending reports, the advances' repayments, the main lists and a
+reply to the evening WhatsApp message, and five carry-overs from the review of slice 3g (#1323). That is too much for one
+reviewable change, so slice 3e-1 takes the carry-overs, How my lending is doing and the advances' repayments; the main lists
+and the WhatsApp reply follow in their own pull requests under #1317. Lending has no repayments list on screen (repayments
+are recorded on a loan, not listed), so there is nothing of it to export. **Decision:**
+
+1. **How my lending is doing.** `lending.export.performance` (`lending.insights`, `PerformanceExport`, under
+   `lending.reports.portfolio`): the loan book today (a row per shop and the together card as its Total row, since a member
+   with loans in two shops is one borrower), the money figures again with a column per shop and no Total row, then at the
+   level on screen (year, month, week or day) each period's income with its total and, with more than one shop, the income
+   shown on screen (net or gross) with a column per shop, and the statement of the days with the expenses by kind and the
+   arrears today. A level by day or week needs its days, and more than 400 periods are refused at the request, as the
+   screen's route refuses them. `PerformanceService.cardsOf`, `periodsOf` and `statementOf` read with the branches frozen
+   at the request; the job has no caller.
+2. **The advances' repayments.** `retail.export.repayments` (`retail.cashbook`, `RepaymentsExport`, a `CashRecordsExport`
+   under the cash book and the till, ADR-055): every live repayment of the shop, days and person on screen, the person being
+   who repaid, as the Repaid list groups them.
+3. **Review carry-overs from #1323.** The loans and members exports read their search limit from
+   `bms.exports.search-matches`. `Masking.search` keeps at most the last four characters of every word holding a digit and
+   stars a word of four or fewer whole, so "LN12" is never stored as typed and decision 7's wording is true. Goods received
+   and Purchase orders check the purchasing capability again at download. Tests: the 3g masking test reads the audit rows;
+   a file is refused at download once `retail.purchase.create` is taken and once purchasing is turned off.
+
+**Consequences.** Better: the lending owner can take the loan book and the income into Excel or a page. Worse: a search for
+a short reference shows only stars in the file's Parameters sheet. **Not built here (slices 3e-2 and 3e-3, #1317):** the
+main lists (items, customers, suppliers, supplier invoices and payments, savings accounts, investments) and the evening
+message reply. **Verified:** `ScreenExportsSlice3eIT` (the book, the level and the statement against the screen's routes,
+shops as columns, one shop, 422 and 403, refusal once narrowed, the repayments by person with a voided one left out, the
+lending searches refused at the setting), `ScreenExportsSlice3gIT` (audit rows, the permission and the capability at
+download), `KernelTest` (`Masking.search`), `performance.dom.test.tsx`.

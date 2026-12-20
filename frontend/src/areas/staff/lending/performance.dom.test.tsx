@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Grain, IncomePeriod, IncomePeriods, LendingExplanation, LendingStatement, PortfolioCards } from '../../../api/lending-performance';
@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 });
 
 const { LendingPerformancePage } = await import('./performance');
+const { exportsClient } = await import('../../../app/ui/ExportButton');
 
 const BRANCH_A = '00000000-0000-4000-8000-0000000000a1';
 const BRANCH_B = '00000000-0000-4000-8000-0000000000a2';
@@ -314,5 +315,22 @@ describe('the drill helpers', () => {
     expect(rangeOf('week', '2026-12-06~2026-12-01')).toBeUndefined();
     expect(shortRange('2026-11-01', '2026-11-18')).toBe('1 Nov to 18 Nov 2026');
     expect(bestAndLowest('year', [LEVELS.year[0] as IncomePeriod], 'net', String)).toBe('');
+  });
+});
+
+describe('the Export (issue #1317, ADR-196)', () => {
+  it('sends the level, days, shop and income shown on screen', async () => {
+    shell();
+    await screen.findByRole('article', { name: 'All branches together' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Gross' }));
+    const run = { id: 'run-1', export_key: 'lending.export.performance', format: 'xlsx', status: 'queued', file_name: 'File.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
+    vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]).toBe('lending.export.performance');
+    expect(create.mock.calls[0]?.[2]).toMatchObject({ level: 'year', basis: 'gross' });
+    vi.restoreAllMocks();
   });
 });

@@ -23,9 +23,10 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * The calls the screen Export tests share (slices 3c and 3d of #1243): ask for an Export as a person with some permissions over
- * some shops, wait for the file, download it as the person and read its sheets back by heading.
+ * some shops, wait for the file, download it as the person and read its sheets back by heading. It extends the lending
+ * book so a test of the lending Exports has the golden dataset (slice 3e).
  */
-abstract class ScreenExportsItSupport extends ReportsItSupport {
+abstract class ScreenExportsItSupport extends LendingBookSupport {
 
     /** The branches every permission of the next request covers ({@code *} for all) and any permission's own scope. */
     String branches = "*";

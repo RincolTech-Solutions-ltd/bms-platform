@@ -242,10 +242,6 @@ class PurchasingRepository {
                         """).param(purchaseId).query(UUID.class).list();
     }
 
-    /**
-     * {@code branchIds} null means every branch; otherwise purchases that moved stock into one of them. {@code status} is
-     * posted or voided, or null for both; {@code newestFirst} reverses the order and the cursor (issue #351).
-     */
     /** The names of these suppliers by id, for an Export's rows (issue #1321). */
     Map<UUID, String> supplierNames(java.util.Collection<UUID> ids) {
         Map<UUID, String> out = new LinkedHashMap<>();
@@ -260,6 +256,10 @@ class PurchasingRepository {
         return out;
     }
 
+    /**
+     * {@code branchIds} null means every branch; otherwise purchases that moved stock into one of them. {@code status} is
+     * posted or voided, or null for both; {@code newestFirst} reverses the order and the cursor (issue #351).
+     */
     List<Purchase> page(
             List<UUID> branchIds,
             List<UUID> listedBranches,

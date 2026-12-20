@@ -51,8 +51,9 @@ class MembersExport implements ScreenExport {
     static final List<String> STATUSES = List.of("active", "inactive", "exited");
 
     static final int PAGE = 500;
-    /** The most members one search may freeze; a wider search is refused with a request to narrow it. */
-    static final int MATCHES_HELD = 20_000;
+
+    /** The most records one search may freeze (bms.exports.search-matches); a wider search is refused. */
+    private final int matchesHeld;
 
     private final MemberRepository repo;
     private final Branches branches;
@@ -65,12 +66,14 @@ class MembersExport implements ScreenExport {
             Branches branches,
             CurrentTenant tenant,
             BusinessClock clock,
-            @Value("${bms.exports.register-page:" + PAGE + "}") int page) {
+            @Value("${bms.exports.register-page:" + PAGE + "}") int page,
+            @Value(ScreenExports.SEARCH_MATCHES_SETTING) int matchesHeld) {
         this.repo = repo;
         this.branches = branches;
         this.tenant = tenant;
         this.clock = clock;
         this.page = page;
+        this.matchesHeld = matchesHeld;
     }
 
     @Override
@@ -176,7 +179,7 @@ class MembersExport implements ScreenExport {
             for (Search.Ranked<MemberListItem> ranked : rows) {
                 found.add(ranked.row().id());
             }
-            if (found.size() > MATCHES_HELD) {
+            if (found.size() > matchesHeld) {
                 throw new ApiException(
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "search_too_wide",

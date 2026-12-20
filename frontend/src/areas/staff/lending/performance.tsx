@@ -9,6 +9,7 @@ import {
   type PortfolioCard,
 } from '../../../api/lending-performance';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -281,6 +282,8 @@ function MadeSoFar({ focus }: { focus: string | null }) {
     <section className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
       <h2 id="lp-made-title">Made so far</h2>
       <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />
+      {/* Issue #1317 (ADR-196): the loan book, the level and days on screen, and their statement. */}
+      <ExportButton exportKey="lending.export.performance" what="how your lending is doing" params={{ level, branch_id: branchIds, from: range?.from, to: range?.to, basis }} />
       <DrillTrail
         crumbs={crumbs}
         onRoot={() => drill.go(() => new Map())}

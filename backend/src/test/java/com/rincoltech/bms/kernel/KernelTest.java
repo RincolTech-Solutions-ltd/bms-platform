@@ -104,7 +104,11 @@ class KernelTest {
         assertThat(Masking.search(" Test  +256700000042 ")).isEqualTo("Test *********0042");
         assertThat(Masking.search("CMTEST00000012")).isEqualTo("**********0012");
         assertThat(Masking.search("0772 123456")).isEqualTo("**** **3456");
-        assertThat(Masking.search("LN12")).isEqualTo("LN12");
+        // A short reference is starred whole, a longer one keeps only its last four (review of #1323).
+        assertThat(Masking.search("LN12")).isEqualTo("****");
+        assertThat(Masking.search("Test PO7")).isEqualTo("Test ***");
+        assertThat(Masking.search("GR-123")).isEqualTo("**-123");
+        assertThat(Masking.search("DN20261008")).isEqualTo("******1008");
         // A phone typed in groups leaves no group whole but the last four.
         assertThat(Masking.search("0772 123 456")).isEqualTo("**** *** ***");
         assertThat(Masking.search("Test 0772 1234567")).isEqualTo("Test **** ***4567");

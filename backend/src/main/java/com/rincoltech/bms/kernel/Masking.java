@@ -17,7 +17,8 @@ public final class Masking {
 
     /**
      * A search as it may be stored or printed (issue #1243 slice 3a, review of #1309): a name is kept, and what could be a
-     * phone number or an ID is masked. A word of eight letters and digits mixed is masked to its last four; when the words
+     * phone number, an ID or a reference is masked. Every word holding a digit keeps at most its last four characters, and a
+     * word of four characters or fewer is starred whole (review of #1323: "LN12" is not stored as typed); when the words
      * holding digits hold four digits or more between them (a phone typed in groups, "0772 123 456"), each is starred and
      * only the last keeps its last four. A search for a member by phone or national ID never reaches an audit row, a run's
      * parameters or a file in full.
@@ -41,10 +42,8 @@ public final class Masking {
                 continue;
             }
             String shown = word;
-            if (digits >= 4 && hasDigit(word)) {
-                shown = i == last ? lastFour(word) : "*".repeat(word.length());
-            } else if (word.length() >= 8 && hasDigit(word) && word.chars().anyMatch(Character::isLetter)) {
-                shown = lastFour(word);
+            if (hasDigit(word)) {
+                shown = digits >= 4 && i != last ? "*".repeat(word.length()) : lastFour(word);
             }
             out.append(out.isEmpty() ? "" : " ").append(shown);
         }

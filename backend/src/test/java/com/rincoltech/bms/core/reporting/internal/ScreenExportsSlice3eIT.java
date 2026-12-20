@@ -1,0 +1,228 @@
+package com.rincoltech.bms.core.reporting.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * The Exports of How my lending is doing and of Advances' Repaid list (issue #1317, slice 3e of #1243, ADR-196 addendum), and
+ * the lending registers' search limit read from {@code bms.exports.search-matches}. The lending figures are the golden
+ * dataset's and are checked against the screen's own routes; every business, person and figure is fabricated. The business
+ * date is the movable clock's 8 October 2026.
+ */
+@Import(TestReports.class)
+@TestPropertySource(
+        properties = {
+            "bms.reports.max-concurrent-runs=1",
+            "bms.reports.timeout=PT30S",
+            "bms.reports.runner-enabled=false",
+            "bms.push.ephemeral-keys=true",
+            "db-scheduler.enabled=false",
+            "bms.exports.list-rows=2",
+            "bms.exports.search-matches=2"
+        })
+class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
+
+    static final String KEY = "lending.export.performance";
+    static final String REPAYMENTS = "retail.export.repayments";
+    static final String LOANS = "lending.loans.read";
+    static final String MEMBERS = "lending.members.read";
+    static final String CASH_READ = "retail.cashbook.read";
+    static final String TILL = "retail.till.close";
+    static final String TWO = "Test Branch Two";
+
+    JsonNode screen(TestDatabase.Fixture t, UUID user, String path) {
+        ResponseEntity<JsonNode> r = call(HttpMethod.GET, "/api/v1/lending/performance" + path, t, user, PORTFOLIO);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        return r.getBody();
+    }
+
+    static BigDecimal minor(JsonNode n, String field) {
+        return BigDecimal.valueOf(n.get(field).asLong());
+    }
+
+    @Test
+    void performanceHoldsTheLoanBookTheLevelAndTheStatementAsTheScreenShowsThem() throws Exception {
+        Book book = goldenBook();
+        TestDatabase.Fixture t = book.t();
+        UUID owner = UUID.randomUUID();
+        JsonNode cards = screen(t, owner, "/cards");
+        JsonNode statement = screen(t, owner, "/statement");
+
+        XlsxReader file = workbook(t, owner, PORTFOLIO, KEY, params("level", "month"));
+        XlsxReader.Sheet bookSheet = ScreenExportsSlice2IT.sheet(file, "Loan book today");
+        assertThat(figure(bookSheet, "All shops together", "Principal out on loan (UGX)"))
+                .isEqualByComparingTo(minor(cards.get("together"), "principal_outstanding_minor"));
+        assertThat(figure(bookSheet, "All shops together", "Still to collect (UGX)"))
+                .isEqualByComparingTo(minor(cards.get("together"), "to_collect_minor"));
+        JsonNode second = null;
+        for (JsonNode c : cards.get("branches")) {
+            if (TWO.equals(c.get("name").asString())) {
+                second = c;
+            }
+        }
+        assertThat(second).isNotNull();
+        assertThat(figure(bookSheet, TWO, "Arrears (UGX)")).isEqualByComparingTo(minor(second, "arrears_minor"));
+        // Each shop in its own column.
+        assertThat(text(file, false)).contains("Loan book by shop", TWO + " (UGX)", "Net income by shop");
+        // The level's total and the statement's net income are the screen's.
+        XlsxReader.Sheet months = ScreenExportsSlice2IT.sheet(file, "Made by month");
+        assertThat(figure(months, "Total", "Net income (UGX)"))
+                .isEqualByComparingTo(minor(statement.get("figures"), "net_minor"));
+        XlsxReader.Sheet statementSheet = ScreenExportsSlice2IT.sheet(file, "Statement");
+        assertThat(figure(statementSheet, "Net income", "Amount (UGX)"))
+                .isEqualByComparingTo(minor(statement.get("figures"), "net_minor"));
+        assertThat(figure(statementSheet, "Arrears today", "Amount (UGX)"))
+                .isEqualByComparingTo(minor(statement, "arrears_now_minor"));
+
+        // One shop: its own book, no shop columns.
+        assertThat(data(
+                        t,
+                        owner,
+                        PORTFOLIO,
+                        KEY,
+                        params("branch_id", List.of(t.secondBranch().toString()))))
+                .contains("Loan book today")
+                .doesNotContain("Loan book by shop", "Net income by shop");
+        // No level: the book and the statement only.
+        assertThat(data(t, owner, PORTFOLIO, KEY, Map.of())).doesNotContain("Made by");
+        // A level by day needs its days; days the wrong way round are refused.
+        assertThat(ask(t, owner, PORTFOLIO, KEY, params("level", "day"))
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(422);
+        assertThat(ask(t, owner, PORTFOLIO, KEY, params("from", "2026-10-08", "to", "2026-10-01"))
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(422);
+        assertThat(data(t, owner, PORTFOLIO, KEY, params("level", "day", "from", "2026-10-01", "to", "2026-10-08")))
+                .contains("Made by day", "1 Oct 2026");
+
+        // Not their screen without the lending reports.
+        assertThat(ask(t, owner, LOANS, KEY, Map.of()).getStatusCode().value()).isEqualTo(403);
+        refusedOnceNarrowed(t, PORTFOLIO, KEY, Map.of());
+    }
+
+    @Test
+    void theLendingRegistersReadTheirSearchLimitFromTheSetting() throws Exception {
+        Book book = goldenBook();
+        TestDatabase.Fixture t = book.t();
+        UUID clerk = UUID.randomUUID();
+        // Seven members and seven loans match; the setting holds two here (review of #1323).
+        ResponseEntity<JsonNode> members =
+                ask(t, clerk, MEMBERS, "lending.export.members", params("q", "Test Borrower"));
+        assertThat(members.getStatusCode().value()).as("%s", members.getBody()).isEqualTo(422);
+        assertThat(members.getBody().get("code").asString()).isEqualTo("search_too_wide");
+        ResponseEntity<JsonNode> loans =
+                ask(t, clerk, perms(LOANS, MEMBERS), "lending.export.loans", params("q", "LN000"));
+        assertThat(loans.getStatusCode().value()).as("%s", loans.getBody()).isEqualTo(422);
+        assertThat(loans.getBody().get("code").asString()).isEqualTo("search_too_wide");
+        // A narrow search is still made.
+        assertThat(data(t, clerk, MEMBERS, "lending.export.members", params("q", "MLN0002")))
+                .contains("MLN0002");
+    }
+
+    @Test
+    void repaymentsHoldEveryLiveRepaymentOfTheDaysWithAColumnPerShop() throws Exception {
+        TestDatabase.Fixture t = TestDatabase.tenant("sx3e", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        CashbookTestSupport cb = new CashbookTestSupport(http, t);
+        UUID item = api.product("SX3E-01", 600, 1000);
+        for (UUID shop : List.of(t.headOffice(), t.secondBranch())) {
+            api.stockUp(shop, item, "10");
+            assertThat(api.sell(shop, "cash", item, "2").getStatusCode().is2xxSuccessful())
+                    .isTrue();
+        }
+        UUID staff = cb.party("Test Staff 01", "staff");
+        UUID other = cb.party("Test Staff 02", "staff");
+        JsonNode hq = advance(cb, t.headOffice(), staff, 900);
+        JsonNode two = advance(cb, t.secondBranch(), other, 700);
+        repay(cb, hq, t.headOffice(), 400);
+        repay(cb, hq, t.headOffice(), 100);
+        JsonNode mistake = repay(cb, two, t.secondBranch(), 300);
+        ResponseEntity<JsonNode> voided = cb.post(
+                "/advances/" + two.get("id").asString() + "/repayments/"
+                        + mistake.get("id").asString() + "/void",
+                Map.of("reason", "Test entered twice"),
+                CashbookTestSupport.ALL);
+        assertThat(voided.getStatusCode().is2xxSuccessful())
+                .as("%s", voided.getBody())
+                .isTrue();
+        repay(cb, two, t.secondBranch(), 200);
+
+        String till = perms(CASH_READ, TILL);
+        UUID clerk = UUID.randomUUID();
+        XlsxReader file = workbook(t, clerk, till, REPAYMENTS, params("level", "person"));
+        XlsxReader.Sheet records = named(file, "Repayments");
+        // The voided repayment is left out, as the totals leave it out.
+        assertThat(rows(records).stream()
+                        .filter(r -> r.containsValue("Test Staff 01") || r.containsValue("Test Staff 02"))
+                        .count())
+                .isEqualTo(3);
+        XlsxReader.Sheet people = named(file, "Repayments by person");
+        assertThat(figure(people, "Test Staff 01", "Repaid (UGX)")).isEqualByComparingTo("500");
+        assertThat(figure(people, "Test Staff 02", "Repaid (UGX)")).isEqualByComparingTo("200");
+        assertThat(figure(people, "Total", "Repaid (UGX)")).isEqualByComparingTo("700");
+        assertThat(text(file, false)).contains("Repayments by shop", TWO + " (UGX)");
+
+        // The shop on screen.
+        assertThat(data(
+                        t,
+                        clerk,
+                        till,
+                        REPAYMENTS,
+                        params("branch_id", List.of(t.headOffice().toString()))))
+                .contains("Test Staff 01")
+                .doesNotContain("Test Staff 02");
+        // The cash book is the till's (ADR-055).
+        assertThat(ask(t, clerk, CASH_READ, REPAYMENTS, Map.of())
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(403);
+        refusedOnceNarrowed(t, till, REPAYMENTS, Map.of());
+    }
+
+    /** The sheet of exactly this name. */
+    static XlsxReader.Sheet named(XlsxReader book, String name) {
+        return book.sheets.stream()
+                .filter(s -> s.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no sheet " + name));
+    }
+
+    static JsonNode advance(CashbookTestSupport cb, UUID shop, UUID party, long amount) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", shop);
+        body.put("party_id", party);
+        body.put("principal_minor", amount);
+        body.put("purpose", "Test lunch");
+        ResponseEntity<JsonNode> r = cb.post("/advances", body, CashbookTestSupport.ALL);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return r.getBody();
+    }
+
+    static JsonNode repay(CashbookTestSupport cb, JsonNode advance, UUID shop, long amount) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", shop);
+        body.put("amount_minor", amount);
+        body.put("method", "cash");
+        ResponseEntity<JsonNode> r =
+                cb.post("/advances/" + advance.get("id").asString() + "/repayments", body, CashbookTestSupport.ALL);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return r.getBody();
+    }
+}

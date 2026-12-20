@@ -21,6 +21,7 @@
             "core.audit",
             "core.jobs",
             "core.notifications",
+            "core.reporting",
             "lending.savings",
             "lending.investments"
         })

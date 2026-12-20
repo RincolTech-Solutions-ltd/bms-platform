@@ -1723,6 +1723,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3e-1 of issue #1243, issue #1317, ADR-196 addendum slice 3e-1, FR-RPT-20, FR-RPT-21):** no
+  migration, no new permission, no new route. Exports `lending.export.performance` (`lending.insights`, `PerformanceExport`:
+  the loan book, the level and days on screen, the statement; principal-free `PerformanceService.cardsOf`, `periodsOf`,
+  `statementOf`) and `retail.export.repayments` (`retail.cashbook`, `RepaymentsExport`, a `CashRecordsExport`). Carry-overs of
+  #1323: lending search limits read `bms.exports.search-matches`; `Masking.search` keeps at most the last four of a word with
+  a digit and stars short ones whole; Goods received and Purchase orders re-check the purchasing capability at download.
+  `ScreenExportsItSupport` now extends `LendingBookSupport`. PWA: Export on How my lending is doing and on Advances' Repaid
+  list. Not built (#1317): the main lists, the evening message reply. Tests: `ScreenExportsSlice3eIT`,
+  `ScreenExportsSlice3gIT`, `KernelTest`, `performance.dom.test.tsx`.
 - **Built (Export, slice 3g of issue #1243, issue #1321, ADR-196 addendum slice 3g, FR-RPT-20, FR-RPT-21):** no migration,
   no new permission, no new route. Exports `retail.export.restocks`, `retail.export.goods_received` and
   `retail.export.purchase_orders` (`retail.purchasing`, `RestocksExport`, `GoodsReceivedExport`, `PurchaseOrdersExport`,
