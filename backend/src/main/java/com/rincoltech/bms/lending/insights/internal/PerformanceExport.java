@@ -21,10 +21,12 @@ import com.rincoltech.bms.lending.insights.internal.PerformanceApi.Periods;
 import com.rincoltech.bms.lending.insights.internal.PerformanceApi.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.ToLongFunction;
 import org.springframework.stereotype.Component;
@@ -102,9 +104,13 @@ class PerformanceExport implements ScreenExport {
             checkLength(level, from, to, today);
         }
         Map<String, Object> shops = new LinkedHashMap<>();
+        List<String> closed = new ArrayList<>();
         for (Branches.Branch b : branches.all()) {
             if ((asked.isEmpty() || asked.contains(b.id())) && (filter == null || filter.contains(b.id()))) {
                 shops.put(b.id().toString(), b.name());
+                if (!b.active()) {
+                    closed.add(b.id().toString());
+                }
             }
         }
         Map<String, Object> normal = new LinkedHashMap<>();
@@ -133,6 +139,7 @@ class PerformanceExport implements ScreenExport {
                 "branches",
                 filter == null ? null : filter.stream().map(UUID::toString).toList());
         scope.put("shops", shops);
+        scope.put("closed", closed);
         return new Prepared(normal, scope, today);
     }
 
@@ -191,7 +198,7 @@ class PerformanceExport implements ScreenExport {
 
         writeBook(out, service.cardsOf(filter), shops);
         if (level != null) {
-            writeLevel(out, level, from, to, filter, shops, gross, run.asOf());
+            writeLevel(out, level, from, to, filter, shops, closed(run), gross, run.asOf());
         }
         writeStatement(out, service.statementOf(from, to, filter), run.asOf());
         out.note(
@@ -219,8 +226,12 @@ class PerformanceExport implements ScreenExport {
             book.row(cardCells(shops.getOrDefault(c.branchId(), c.name()), c));
         }
         // A member with loans in two shops is one borrower of the business: the together card, not a sum.
-        Object[] together = cardCells("All shops together", cards.together());
-        book.total(together);
+        if (cards.branches().isEmpty()) {
+            // One shop in the file (issue #1326): its own card, named, not "All shops together".
+            book.row(cardCells(shops.size() == 1 ? shops.values().iterator().next() : "Your shops", cards.together()));
+        } else {
+            book.total(cardCells("All shops together", cards.together()));
+        }
 
         // ADR-196 decision 4: more than one shop, each its own column, the Total last.
         if (cards.branches().size() > 1) {
@@ -273,6 +284,7 @@ class PerformanceExport implements ScreenExport {
             LocalDate to,
             List<UUID> filter,
             Map<UUID, String> shops,
+            Set<UUID> closed,
             boolean gross,
             LocalDate today) {
         out.checkpoint();
@@ -302,27 +314,37 @@ class PerformanceExport implements ScreenExport {
 
         // ADR-196 decision 4: more than one shop, each its own column, the Total last: the income shown on screen.
         if (shops.size() > 1) {
-            List<ShopColumns.Shop> columns = new ArrayList<>();
-            shops.forEach((id, name) -> columns.add(new ShopColumns.Shop(id, name)));
-            ShopColumns byShop = new ShopColumns(
-                    columns,
-                    List.of(new Column("period", word, Kind.TEXT)),
-                    gross ? "Gross income" : "Net income",
-                    Kind.MONEY,
-                    ShopColumns.HELD_ROWS);
+            // A closed shop with nothing in the days gets no column of zeros (issue #1326).
+            Map<UUID, List<Period>> each = new LinkedHashMap<>();
             for (UUID shop : shops.keySet()) {
                 out.checkpoint();
-                for (Period r :
-                        service.periodsOf(level, from, to, List.of(shop)).rows()) {
-                    String key = r.start().toString();
-                    byShop.add(
-                            key,
-                            List.of(ScreenExports.periodWords(r.start(), r.end(), today)),
-                            shop,
-                            gross ? r.grossMinor() : r.netMinor());
+                List<Period> rows =
+                        service.periodsOf(level, from, to, List.of(shop)).rows();
+                boolean empty = rows.stream().allMatch(r -> (gross ? r.grossMinor() : r.netMinor()) == 0);
+                if (!(closed.contains(shop) && empty)) {
+                    each.put(shop, rows);
                 }
             }
-            byShop.write(out, "periods_by_shop", (gross ? "Gross" : "Net") + " income by shop", "Total");
+            if (each.size() > 1) {
+                List<ShopColumns.Shop> columns = new ArrayList<>();
+                each.keySet().forEach(id -> columns.add(new ShopColumns.Shop(id, shops.get(id))));
+                ShopColumns byShop = new ShopColumns(
+                        columns,
+                        List.of(new Column("period", word, Kind.TEXT)),
+                        gross ? "Gross income" : "Net income",
+                        Kind.MONEY,
+                        ShopColumns.HELD_ROWS);
+                each.forEach((shop, rows) -> {
+                    for (Period r : rows) {
+                        byShop.add(
+                                r.start().toString(),
+                                List.of(ScreenExports.periodWords(r.start(), r.end(), today)),
+                                shop,
+                                gross ? r.grossMinor() : r.netMinor());
+                    }
+                });
+                byShop.write(out, "periods_by_shop", (gross ? "Gross" : "Net") + " income by shop", "Total");
+            }
         }
     }
 
@@ -380,6 +402,17 @@ class PerformanceExport implements ScreenExport {
                 ? null
                 : ((List<Object>) b)
                         .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+    }
+
+    /** The closed shops of the file, as frozen at the request. */
+    @SuppressWarnings("unchecked")
+    static Set<UUID> closed(Prepared run) {
+        Set<UUID> out = new HashSet<>();
+        Object c = run.scope().get("closed");
+        if (c != null) {
+            ((List<Object>) c).forEach(id -> out.add(UUID.fromString(String.valueOf(id))));
+        }
+        return out;
     }
 
     @SuppressWarnings("unchecked")

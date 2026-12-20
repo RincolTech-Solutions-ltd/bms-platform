@@ -351,3 +351,43 @@ message reply. **Verified:** `ScreenExportsSlice3eIT` (the book, the level and t
 shops as columns, one shop, 422 and 403, refusal once narrowed, the repayments by person with a voided one left out, the
 lending searches refused at the setting), `ScreenExportsSlice3gIT` (audit rows, the permission and the capability at
 download), `KernelTest` (`Masking.search`), `performance.dom.test.tsx`.
+
+## Addendum: slice 3e-2 (issue #1317, 21 Dec 2026)
+
+**Status:** Accepted. **Context:** slice 3e-2 of #1317 holds the main lists and five carry-overs from the review of slice
+3e-1 (#1326). Seven lists are one change too big to review well, so this slice takes the payables and people lists (Supplier
+invoices, Supplier payments, Suppliers, the customers list) with the carry-overs; items, savings accounts and investments
+follow in their own pull request under #1317, and the evening message reply after that. **Decision:**
+
+1. **Supplier invoices and Supplier payments.** `retail.export.supplier_bills` (the Still owing switch and the search on
+   screen; each invoice with what was paid, credited and is still owed) and `retail.export.supplier_payments` (status and
+   search on screen) are `retail.purchasing` ScreenExports on one base, `PayableListExport`, under `retail.payable.manage`
+   (ADR-084). They are the administrator's lists of every record of the shops, so there is no own-records rule;
+   `PurchaseExports.freeze` gains an overload under a given permission without it. Voided invoices and reversed payments are
+   listed and left out of every total; with more than one shop each supplier's amount has a column per shop. Supplier
+   invoices need the purchasing capability at the request and again at download.
+2. **Suppliers.** `retail.export.suppliers` (under `retail.purchase.create`, as the list): every supplier the search finds,
+   by name, with the details the screen shows and the last delivery at the caller's shops (their own only without profit
+   read, ADR-055). Suppliers are the business's, so there are no shop columns. The bank account is in the file only for
+   someone who may edit suppliers (ADR-125); that is frozen as `with_bank` in the scope and the dedupe hash, and checked
+   again at download.
+3. **The customers list.** `retail.export.customers` (`retail.sales`, under `retail.sale.read`): every customer the search
+   finds, by name, with what each owes on credit sales at the shops of the file and, while customer accounts are on (frozen
+   at the request), the credit limit and the days to pay (issue #196). What a customer owes is one figure over the shops,
+   as on screen, so there are no shop columns; Customer ageing has them.
+4. **Searches as before.** Each search runs once at the request, the records found are frozen (at most
+   `bms.exports.search-matches`, else 422 `search_too_wide`) and only `Masking.search` of the text is kept.
+5. **Review carry-overs from #1326.** Customer ageing's search is run once at the request, frozen and kept masked, like the
+   others; its test reads the stored run and the audit rows. How my lending is doing writes the one shop's name, not "All
+   shops together", on a one-shop file, and leaves a closed shop out of the shop columns when it has no income. Tests cover
+   the lending performance file for one shop in scope, and the repayments filtered by person and by days.
+
+**Consequences.** Better: the payables and people lists go to Excel or a page, with the same search as the screen. Worse:
+the customers file has no column per shop; the bank account column comes and goes with the caller's rights, so two files of
+the same list may differ in shape. **Not built here (#1317):** items, savings accounts, investments and the evening message
+reply. **Verified:** `ScreenExportsSlice3e2IT` (paid, owing and voided invoices, the switch, a search by invoice number
+masked in the run and the audit rows, 422, 403, refusal once narrowed and once purchasing is off; payments by status, search
+and one shop, refusal once the payables permission is taken; suppliers with and without the bank account, a phone search
+masked; customers owed, terms only while accounts are on, a phone search masked), `ScreenExportsSlice3IT` (Customer
+ageing's search), `ScreenExportsSlice3eIT` (one shop, a closed shop, repayments by person and days),
+`lists-export.dom.test.tsx`.

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierPayment } from '../../../api/retail';
@@ -67,6 +68,8 @@ export function SupplierPaymentsPage() {
           <option value="reversed">Reversed</option>
         </select>
       </div>
+      {/* Issue #1317 (ADR-196): every payment under the search and the status on screen; the search is kept masked. */}
+      <ExportButton exportKey="retail.export.supplier_payments" what="the payments on screen" params={{ q: query || undefined, status: status || undefined }} />
       {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">No payments to suppliers yet. Record one with Pay a supplier.</p>)}
       <div data-tour="payments-list">
         <SearchResults fetching={list.finding}>

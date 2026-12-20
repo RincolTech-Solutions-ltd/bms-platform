@@ -9,13 +9,16 @@ import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.AgeingCustomer;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.CustomerReport;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.text.Normalizer;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,6 +43,8 @@ class CustomerAgeingExport implements ScreenExport {
     static final String KEY = "retail.export.customer_ageing";
     static final String SALE_READ = "retail.sale.read";
     static final String SEARCH = "q";
+    static final String MATCHES = "matches";
+    static final String LOOKED_THROUGH = "looked_through";
     /**
      * Every customer who owes, not only the screen's top rows; bounded for the runner's heap at {@code bms.exports.list-rows}
      * (5,000), and the file says when the list was cut there (review of #1309).
@@ -51,6 +57,8 @@ class CustomerAgeingExport implements ScreenExport {
     private final BusinessClock clock;
     private final RetailCapabilities capabilities;
     private final int rows;
+    /** The most customers one search may freeze (bms.exports.search-matches); a wider search is refused. */
+    private final int matchesHeld;
 
     CustomerAgeingExport(
             CreditService service,
@@ -58,13 +66,15 @@ class CustomerAgeingExport implements ScreenExport {
             CurrentTenant tenant,
             BusinessClock clock,
             RetailCapabilities capabilities,
-            @Value("${bms.exports.list-rows:" + ROWS + "}") int rows) {
+            @Value("${bms.exports.list-rows:" + ROWS + "}") int rows,
+            @Value(ScreenExports.SEARCH_MATCHES_SETTING) int matchesHeld) {
         this.service = service;
         this.shops = shops;
         this.tenant = tenant;
         this.clock = clock;
         this.capabilities = capabilities;
         this.rows = rows;
+        this.matchesHeld = matchesHeld;
     }
 
     @Override
@@ -112,14 +122,42 @@ class CustomerAgeingExport implements ScreenExport {
                     ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
         }
         Object q = params.get(SEARCH);
-        if (q != null && !String.valueOf(q).isBlank()) {
-            String text = String.valueOf(q).strip();
-            normal.put(SEARCH, text.length() > 100 ? text.substring(0, 100) : text);
-        }
         ScreenExports.stamp(normal, ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()), null, today);
         Map<String, Object> scope = new LinkedHashMap<>();
         ReportShops.freeze(scope, filter, names, shops.closedOf(SALE_READ, names));
+        if (q != null && !String.valueOf(q).isBlank()) {
+            String text = String.valueOf(q).strip();
+            text = text.length() > 100 ? text.substring(0, 100) : text;
+            // Issue #1326: the search often is a phone number. It runs once, here, and only its masked text is kept;
+            // the job
+            // reads the customers it found.
+            normal.put(SEARCH, Masking.search(text));
+            CustomerReport report = service.customerAgeingOf(filter, today, ShopColumns.HELD_ROWS);
+            List<String> found = new ArrayList<>();
+            for (AgeingCustomer c : report.customers()) {
+                if (matches(c.name(), text)) {
+                    found.add(String.valueOf(c.customerId()));
+                }
+            }
+            if (found.size() > matchesHeld) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "search_too_wide",
+                        "The search finds too many customers",
+                        "Narrow the search or the shop and try again.");
+            }
+            scope.put(MATCHES, found);
+            scope.put(LOOKED_THROUGH, List.of((long) report.customers().size(), report.customerCount()));
+        }
         return new Prepared(normal, scope, today);
+    }
+
+    /** Two searches that mask alike (two phones ending the same) are two files. */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put(MATCHES, run.scope().get(MATCHES));
+        return out;
     }
 
     @Override
@@ -138,15 +176,16 @@ class CustomerAgeingExport implements ScreenExport {
     public void query(Prepared run, ReportOutput out) {
         List<UUID> filter = ReportShops.branches(run);
         Map<UUID, String> shopNames = ReportShops.shops(run);
-        String q = run.params().get(SEARCH) == null
-                ? null
-                : String.valueOf(run.params().get(SEARCH));
+        // The customers the search found at the request, never its text (issue #1326).
+        Set<UUID> found = matches(run);
+        boolean q = found != null;
         // As of the export's business day, frozen at the request: the job reads no clock.
         LocalDate today = run.asOf();
         // The search runs before the cut, over every customer the runner may hold, so a match past the cut is not lost.
-        CustomerReport report = service.customerAgeingOf(filter, today, q == null ? rows : ShopColumns.HELD_ROWS);
-        List<AgeingCustomer> matched =
-                report.customers().stream().filter(c -> matches(c.name(), q)).toList();
+        CustomerReport report = service.customerAgeingOf(filter, today, q ? ShopColumns.HELD_ROWS : rows);
+        List<AgeingCustomer> matched = report.customers().stream()
+                .filter(c -> !q || found.contains(c.customerId()))
+                .toList();
         List<AgeingCustomer> kept = matched.size() > rows ? matched.subList(0, rows) : matched;
         boolean limits = filter == null;
 
@@ -185,8 +224,8 @@ class CustomerAgeingExport implements ScreenExport {
         }
         // The Total is every customer's: the report's own total without a search, every match with one; never only the
         // rows kept (review of #1309).
-        CreditApi.Ageing total = q == null ? report.totals() : sum(matched);
-        boolean whole = q == null ? report.customerCount() <= kept.size() : true;
+        CreditApi.Ageing total = !q ? report.totals() : sum(matched);
+        boolean whole = !q ? report.customerCount() <= kept.size() : true;
         Long sales =
                 whole ? matched.stream().mapToLong(AgeingCustomer::saleCount).sum() : null;
         table.total(
@@ -202,14 +241,18 @@ class CustomerAgeingExport implements ScreenExport {
                 total.days61To90Minor(),
                 total.over90Minor(),
                 "");
-        ScreenExports.cutNote(
-                out, "Customers who owe", kept.size(), q == null ? report.customerCount() : matched.size());
-        if (q != null && report.customerCount() > report.customers().size()) {
-            out.note(String.format(
-                    Locale.ENGLISH,
-                    "The search looked through the first %,d of %,d customers who owe.",
-                    report.customers().size(),
-                    report.customerCount()));
+        ScreenExports.cutNote(out, "Customers who owe", kept.size(), !q ? report.customerCount() : matched.size());
+        List<?> lookedThrough = (List<?>) run.scope().get(LOOKED_THROUGH);
+        if (q && lookedThrough != null) {
+            long seen = ((Number) lookedThrough.get(0)).longValue();
+            long all = ((Number) lookedThrough.get(1)).longValue();
+            if (all > seen) {
+                out.note(String.format(
+                        Locale.ENGLISH,
+                        "The search looked through the first %,d of %,d customers who owe.",
+                        seen,
+                        all));
+            }
         }
 
         // ADR-196 decision 4: more than one shop, what each customer owes there in its own column, the Total last.
@@ -279,6 +322,18 @@ class CustomerAgeingExport implements ScreenExport {
 
     private static String name(AgeingCustomer c) {
         return c.name() == null ? "" : c.name();
+    }
+
+    /** The customers a search found at the request, or null without a search. */
+    @SuppressWarnings("unchecked")
+    static Set<UUID> matches(Prepared run) {
+        Object m = run.scope().get(MATCHES);
+        if (m == null) {
+            return null;
+        }
+        Set<UUID> out = new HashSet<>();
+        ((List<Object>) m).forEach(id -> out.add(UUID.fromString(String.valueOf(id))));
+        return out;
     }
 
     /** As the screen's search ({@code matchingBuyers}): every word typed is in the name, folded as the screen folds it. */

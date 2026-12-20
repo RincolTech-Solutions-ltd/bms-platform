@@ -1723,6 +1723,19 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3e-2 of issue #1243, issue #1317, ADR-196 addendum slice 3e-2, FR-RPT-20, FR-RPT-21):** no
+  migration, no new permission, no new route. Exports `retail.export.supplier_bills` and `retail.export.supplier_payments`
+  (`retail.purchasing`, `SupplierBillsExport`, `SupplierPaymentsExport` on the shared `PayableListExport`, under
+  `retail.payable.manage`, no own-records rule; invoices need purchasing at the request and at download),
+  `retail.export.suppliers` (`SuppliersExport`, `retail.purchase.create`; the bank account only with
+  `retail.catalogue.manage`, frozen as `with_bank` and re-checked at download) and `retail.export.customers`
+  (`retail.sales`, `CustomersExport`, `retail.sale.read`; credit limit and terms only while customer accounts are on).
+  `PurchaseExports.freeze` gains a permission overload without the own-records rule, and `covers`. Carry-overs of #1326:
+  Customer ageing's search runs once at the request, is frozen and kept masked; How my lending is doing writes the one shop's
+  name rather than "All shops together" and leaves out a closed shop with no income. PWA: Export on Supplier invoices,
+  Supplier payments, Suppliers and Customers who owe (`PeopleList` takes an `exportKey`). Not built (#1317): items, savings
+  accounts, investments, the evening message reply. Tests: `ScreenExportsSlice3e2IT`, `ScreenExportsSlice3eIT`,
+  `ScreenExportsSlice3IT`, `lists-export.dom.test.tsx`.
 - **Built (Export, slice 3e-1 of issue #1243, issue #1317, ADR-196 addendum slice 3e-1, FR-RPT-20, FR-RPT-21):** no
   migration, no new permission, no new route. Exports `lending.export.performance` (`lending.insights`, `PerformanceExport`:
   the loan book, the level and days on screen, the statement; principal-free `PerformanceService.cardsOf`, `periodsOf`,

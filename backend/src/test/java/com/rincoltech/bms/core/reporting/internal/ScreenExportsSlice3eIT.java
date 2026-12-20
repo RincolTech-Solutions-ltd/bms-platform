@@ -89,15 +89,32 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
         assertThat(figure(statementSheet, "Arrears today", "Amount (UGX)"))
                 .isEqualByComparingTo(minor(statement, "arrears_now_minor"));
 
-        // One shop: its own book, no shop columns.
-        assertThat(data(
-                        t,
-                        owner,
-                        PORTFOLIO,
-                        KEY,
-                        params("branch_id", List.of(t.secondBranch().toString()))))
-                .contains("Loan book today")
-                .doesNotContain("Loan book by shop", "Net income by shop");
+        // One shop: its own book, named for the shop, no shop columns (issue #1326).
+        XlsxReader one = workbook(
+                t,
+                owner,
+                PORTFOLIO,
+                KEY,
+                params("branch_id", List.of(t.secondBranch().toString())));
+        assertThat(figure(ScreenExportsSlice2IT.sheet(one, "Loan book today"), TWO, "Principal out on loan (UGX)"))
+                .isEqualByComparingTo(minor(second, "principal_outstanding_minor"));
+        assertThat(text(one, false)).doesNotContain("All shops together", "Loan book by shop", "Net income by shop");
+
+        // A person who reads the lending reports at the head office only never gets the second shop (issue #1326).
+        branches = t.headOffice().toString();
+        String own = data(t, UUID.randomUUID(), PORTFOLIO, KEY, params("level", "month"));
+        branches = "*";
+        assertThat(own).contains("Head Office").doesNotContain(TWO, "All shops together", "Net income by shop");
+
+        // A closed shop with nothing in the days gets no column of zeros (issue #1326).
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name, status, closed_at)"
+                        + " VALUES (gen_random_uuid(), ?, 'BR3', 'Test Branch Three', 'inactive', now())")
+                .param(t.tenantId())
+                .update();
+        assertThat(data(t, owner, PORTFOLIO, KEY, params("level", "month")))
+                .contains("Net income by shop", TWO + " (UGX)")
+                .doesNotContain("Test Branch Three");
         // No level: the book and the statement only.
         assertThat(data(t, owner, PORTFOLIO, KEY, Map.of())).doesNotContain("Made by");
         // A level by day needs its days; days the wrong way round are refused.
@@ -188,6 +205,14 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
                         params("branch_id", List.of(t.headOffice().toString()))))
                 .contains("Test Staff 01")
                 .doesNotContain("Test Staff 02");
+        // The person opened on screen, and the days (issue #1326): every repayment was made on 8 October.
+        assertThat(data(t, clerk, till, REPAYMENTS, params("person_id", other.toString())))
+                .contains("Test Staff 02")
+                .doesNotContain("Test Staff 01");
+        assertThat(data(t, clerk, till, REPAYMENTS, params("from", "2026-10-01", "to", "2026-10-07")))
+                .doesNotContain("Test Staff 01", "Test Staff 02");
+        assertThat(data(t, clerk, till, REPAYMENTS, params("from", "2026-10-08", "to", "2026-10-08")))
+                .contains("Test Staff 01", "Test Staff 02");
         // The cash book is the till's (ADR-055).
         assertThat(ask(t, clerk, CASH_READ, REPAYMENTS, Map.of())
                         .getStatusCode()

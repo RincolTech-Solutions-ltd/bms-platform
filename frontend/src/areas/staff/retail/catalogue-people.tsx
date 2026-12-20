@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from 
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type Customer, type Supplier } from '../../../api/retail';
@@ -83,8 +84,10 @@ export function PersonRow({ row, busy, extra, onSave, onToggle }: {
 
 interface PersonPage { items?: Person[]; next_cursor?: string | null }
 
-function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canSwitch, note, searchable }: {
+function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canSwitch, note, searchable, exportKey }: {
   noun: string;
+  /** Issue #1317 (ADR-196): the list's Export, sent the search on screen. */
+  exportKey?: string;
   note?: string;
   plural: string;
   queryKey: string;
@@ -156,6 +159,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           <SearchBox id={`search-${queryKey}`} label="Search by name or phone" search={search} fetching={finding} count={rows.data ? people.length : undefined} more={rows.hasNextPage} />
         </div>
       )}
+      {exportKey && <ExportButton exportKey={exportKey} what={`the ${plural} on screen`} params={{ q: query || undefined }} />}
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun={plural} /> : <p className="empty-state">{`No ${plural} yet. Add the first one above.`}</p>)}
       <div data-tour="person-list">
       <SearchResults fetching={finding}>
@@ -203,7 +207,7 @@ export function BuyersPage() {
         noun="customer" plural="customers who owe" queryKey="buyers"
         list={(q) => retail.listCustomerPage(q)} create={(b) => retail.createCustomer(b)}
         update={(id, v, b) => retail.updateCustomer(id, v, b)}
-        canAdd canSwitch={false} searchable
+        canAdd canSwitch={false} searchable exportKey="retail.export.customers"
       />
     </Gate>
   );

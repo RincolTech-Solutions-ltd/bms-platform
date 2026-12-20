@@ -6,6 +6,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { Card, ListRow, RowChevron, RowList } from '../../../app/ui/ListRow';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -228,6 +229,8 @@ export function SuppliersPage() {
       <div data-tour="person-search">
         <SearchBox id="search-suppliers" label="Search by name, phone or type" search={search} fetching={finding} count={rows.data ? people.length : undefined} />
       </div>
+      {/* Issue #1317 (ADR-196): every supplier the search finds, with the details shown here; the search is kept masked. */}
+      <ExportButton exportKey="retail.export.suppliers" what="the suppliers on screen" params={{ q: query || undefined }} />
       {rows.isPending && <p className="loading">Loading</p>}
       <Problem error={rows.error} />
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="suppliers" /> : <p className="empty-state">No suppliers yet. Add the first one above.</p>)}
