@@ -38,6 +38,7 @@ import org.springframework.stereotype.Component;
  * held by status with each shop in its own column and a Total last. As the Loans register's Export, the branches the caller may read
  * investments in, and those where a search may match a member's phone or ID (ADR-039), are frozen at the request and checked
  * again at download; a search is run once there, the investments it found are frozen in order and the text is kept masked.
+ * With one shop, the principal held by status follows as a short table of their own.
  */
 @Component
 class InvestmentsExport implements ScreenExport {
@@ -230,6 +231,7 @@ class InvestmentsExport implements ScreenExport {
                         new Column("return_accrued_minor", "Return earned", Kind.MONEY),
                         new Column("return_paid_minor", "Return paid", Kind.MONEY)));
         Map<String, Map<UUID, Long>> byStatus = new LinkedHashMap<>();
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
         long[] count = {0};
         long[] held = {0};
@@ -251,6 +253,7 @@ class InvestmentsExport implements ScreenExport {
                     i.returnPaidMinor());
             count[0]++;
             held[0] += i.principalHeldMinor();
+            countByStatus.merge(i.status(), 1L, Long::sum);
             byStatus.computeIfAbsent(i.status(), k -> new LinkedHashMap<>())
                     .merge(i.branchId(), i.principalHeldMinor(), Long::sum);
             withFigures.add(i.branchId());
@@ -319,6 +322,27 @@ class InvestmentsExport implements ScreenExport {
                 }
             }));
             byShop.write(out, "by_shop", "Held by status and shop", "Total");
+        } else {
+            // One shop: the same totals by status, without shop columns (review of #1330).
+            ReportOutput.Table totals = out.table(
+                    "by_status",
+                    "Held by status",
+                    List.of(
+                            new Column("status", "Status", Kind.TEXT),
+                            new Column("count", "Investments", Kind.COUNT),
+                            new Column("amount_minor", "Held now", Kind.MONEY)));
+            long allCount = 0;
+            long allAmount = 0;
+            for (Map.Entry<String, Map<UUID, Long>> e : byStatus.entrySet()) {
+                long amount = e.getValue().values().stream()
+                        .mapToLong(Long::longValue)
+                        .sum();
+                long n = countByStatus.getOrDefault(e.getKey(), 0L);
+                totals.row(words(e.getKey()), n, amount);
+                allCount += n;
+                allAmount += amount;
+            }
+            totals.total("Total", allCount, allAmount);
         }
         out.note("Held now is the principal still invested; return earned is the return accrued so far.");
     }

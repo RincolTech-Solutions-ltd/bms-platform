@@ -58,3 +58,8 @@ issue #1243, and the "reply excel or pdf" follow-up.
 2. **A network blip keeps the link.** The page forgets a waiting token only on a definite answer: the day (200), unknown
    (404), expired (410) or not the owner's (403). Any other failure keeps it for the next try in that tab.
 3. In the Export, a day before or last week with no figures is an empty cell, not 0.
+
+## Addendum: the reply is built (issue #1331, 2026-12-21)
+
+The "reply excel or pdf" follow-up named under Consequences is built in ADR-205: the reply queues this Export of the copy
+sent for the Owner and sends the file back on WhatsApp.

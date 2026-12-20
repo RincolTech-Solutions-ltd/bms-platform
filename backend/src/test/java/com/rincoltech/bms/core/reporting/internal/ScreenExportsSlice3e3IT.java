@@ -67,12 +67,28 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
         JsonNode priced = made(t, owner, full, ITEMS, Map.of());
         assertThat(downloadUrl(t, owner, STOCK_READ, priced).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
 
-        // A search by code: run at the request, kept only masked.
+        // Someone who may see prices but not buying prices (review of #1330): a file with buying prices is refused to
+        // them
+        // at download on that check alone, and their own file has the selling price and no buying price.
+        String seller = perms(STOCK_READ, "retail.sale.create");
+        assertThat(downloadUrl(t, owner, seller, priced).getStatusCode())
+                .as("the buying price check at download, on its own")
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        XlsxReader selling = workbook(t, owner, seller, ITEMS, Map.of());
+        assertThat(figure(ScreenExportsSlice2IT.sheet(selling, "Items"), "SX3E3-01", "Selling price (UGX)"))
+                .isEqualByComparingTo("1000");
+        assertThat(text(selling, false)).doesNotContain("Buying price");
+
+        // A search by code: run at the request, kept only masked, in the stored run, the audit rows and the Parameters
+        // sheet as in the answer (review of #1330).
         JsonNode file = made(t, owner, full, ITEMS, params("q", "SX3E3-02"));
         assertThat(file.toString()).doesNotContain("SX3E3-02");
-        assertThat(text(workbook(t, owner, full, file), false))
-                .contains("SX3E3-02")
-                .doesNotContain("SX3E3-01", "SX3E3-03");
+        XlsxReader searched = workbook(t, owner, full, file);
+        assertThat(text(searched, false)).contains("SX3E3-02").doesNotContain("SX3E3-01", "SX3E3-03");
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+                .contains("****3-02")
+                .doesNotContain("SX3E3-02");
+        assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("****3-02").doesNotContain("SX3E3-02");
         ResponseEntity<JsonNode> wide = ask(t, owner, full, ITEMS, params("q", "SX3E3"));
         assertThat(wide.getStatusCode().value()).as("%s", wide.getBody()).isEqualTo(422);
         assertThat(wide.getBody().get("code").asString()).isEqualTo("search_too_wide");
@@ -135,22 +151,34 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
         assertThat(data(t, owner, reader, SAVINGS, params("status", "dormant")))
                 .contains("SV300003")
                 .doesNotContain("SV300001", "SV300002");
-        // One shop: no shop columns.
-        assertThat(data(
-                        t,
-                        owner,
-                        reader,
-                        SAVINGS,
-                        params("branch_id", List.of(t.secondBranch().toString()))))
-                .contains("SV300002")
-                .doesNotContain("SV300001", "Balances by status and shop");
+        // One shop: no shop columns, and the totals by status on their own (review of #1330).
+        XlsxReader oneShop = workbook(
+                t,
+                owner,
+                reader,
+                SAVINGS,
+                params("branch_id", List.of(t.secondBranch().toString())));
+        assertThat(text(oneShop, false)).contains("SV300002").doesNotContain("SV300001", "Balances by status and shop");
+        XlsxReader.Sheet byStatus = ScreenExportsSlice2IT.sheet(oneShop, "Balances by status");
+        assertThat(figure(byStatus, "Active", "Balance (UGX)")).isEqualByComparingTo("40000");
+        assertThat(figure(byStatus, "Total", "Balance (UGX)")).isEqualByComparingTo("40000");
 
-        // A search by phone: run at the request, kept only masked.
+        // A search by phone: run at the request, kept only masked, in the stored run, the audit rows and the Parameters
+        // sheet as in the answer (review of #1330).
         JsonNode file = made(t, owner, reader, SAVINGS, params("q", PHONE));
         assertThat(file.toString()).doesNotContain(PHONE);
-        assertThat(text(workbook(t, owner, reader, file), false))
-                .contains("SV300001")
-                .doesNotContain("SV300002", "SV300003");
+        XlsxReader searched = workbook(t, owner, reader, file);
+        assertThat(text(searched, false)).contains("SV300001").doesNotContain("SV300002", "SV300003");
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+                .contains("3456")
+                .doesNotContain(PHONE);
+        assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);
+
+        // Someone who may read savings but not members (review of #1330): their search matches no member's phone, so
+        // the saver with that phone is not in their file.
+        String savingsOnly = perms(SAVINGS_READ);
+        JsonNode byPhone = made(t, owner, savingsOnly, SAVINGS, params("q", PHONE));
+        assertThat(text(workbook(t, owner, savingsOnly, byPhone), false)).doesNotContain("SV300001");
         ResponseEntity<JsonNode> wide = ask(t, owner, reader, SAVINGS, params("q", "Test Saver"));
         assertThat(wide.getStatusCode().value()).as("%s", wide.getBody()).isEqualTo(422);
         assertThat(wide.getBody().get("code").asString()).isEqualTo("search_too_wide");
@@ -197,11 +225,26 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
                 .contains("IV300003")
                 .doesNotContain("IV300001", "IV300002");
 
+        // One shop: the principal held by status on its own (review of #1330).
+        XlsxReader oneShop = workbook(
+                t,
+                owner,
+                reader,
+                INVESTMENTS,
+                params("branch_id", List.of(t.headOffice().toString())));
+        XlsxReader.Sheet byStatus = ScreenExportsSlice2IT.sheet(oneShop, "Held by status");
+        assertThat(figure(byStatus, "Active", "Held now (UGX)")).isEqualByComparingTo("500000");
+        assertThat(figure(byStatus, "Matured", "Held now (UGX)")).isEqualByComparingTo("100000");
+        assertThat(figure(byStatus, "Total", "Held now (UGX)")).isEqualByComparingTo("600000");
+
         JsonNode file = made(t, owner, reader, INVESTMENTS, params("q", PHONE));
         assertThat(file.toString()).doesNotContain(PHONE);
-        assertThat(text(workbook(t, owner, reader, file), false))
-                .contains("IV300001")
-                .doesNotContain("IV300002", "IV300003");
+        XlsxReader searched = workbook(t, owner, reader, file);
+        assertThat(text(searched, false)).contains("IV300001").doesNotContain("IV300002", "IV300003");
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+                .contains("3456")
+                .doesNotContain(PHONE);
+        assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);
         ResponseEntity<JsonNode> wide = ask(t, owner, reader, INVESTMENTS, params("q", "Test Saver"));
         assertThat(wide.getStatusCode().value()).as("%s", wide.getBody()).isEqualTo(422);
 

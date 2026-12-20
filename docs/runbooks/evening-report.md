@@ -56,6 +56,15 @@ Base URL: the platform host, for example `https://rincoltech.com`. Every call bu
    `{"outcome": "failed", "error": "not_on_whatsapp"}`. The error is a short lower-case code (`[a-z0-9_]`, up to 40 characters);
    anything else is stored as `relay_failed`. A second report of the same row is a 404, which the sender treats as done.
 
+5. **Replies (issue #1331, ADR-205).** Forward every message someone sends to the business line:
+   `POST /api/v1/channels/whatsapp/replies` with `{"from": "2567000000NN@s.whatsapp.net", "text": "excel"}`. `from` is the
+   sender's WhatsApp address or plain number; a WhatsApp internal id (`...@lid`) is not a number, so resolve it to the phone
+   number first or the reply is ignored. The answer is `{"reply": "<one short line>"}`: send that line back to `from` as it
+   is. When `reply` is null or missing, send nothing. A reply of "excel" or "pdf" from a number on an opened business's
+   list, within 36 hours of its evening message, is answered with a line saying the file is being made; the file itself
+   comes on a later `/pending` as a row with one file (`report.xlsx` or `report.pdf`) and its caption. Send it as a document.
+   Poll `/pending` at least every minute so the file follows within a few minutes.
+
 A row not reported within its 10 minutes is handed out again, so the sender must remember the ids it has sent and report them
 again rather than send twice. A failed row is retried by the outbox up to its attempt limit and expires 36 hours after it was
 queued; both then show in the operator portal's failed messages.
@@ -63,6 +72,12 @@ queued; both then show in the operator portal's failed messages.
 ## 4. Checks
 
 - **The message has no link.** Making the link failed, so the report went without it (issue #1313). Look for `evening report link failed` in the API log and the audit action `retail.evening_report.link_failed`; the monitor check `evening_link` alerts on it. The next report makes a new link.
+- **A reply got no file.** Each file asked for is a row of `retail_evening_replies` (kept by a hash of the number, never the
+  number): `waiting` while the Export is made, `queued` once its WhatsApp row is written, `failed` (reason `timed_out` after
+  30 minutes, or `run_failed`; the owner gets one line saying so) or `dropped` (`number_not_listed`: the number left the
+  list or the report was switched off). The audit actions are `retail.evening_report.reply_asked`,
+  `retail.evening_report.reply_queued` and `retail.evening_report.reply_not_sent`. A number gets at most 10 messages
+  answered in 10 minutes and 10 files a day; beyond that the relay answers nothing.
 - **Nothing arrives.** In the operator portal, look for `whatsapp` rows in the failed messages. Rows still pending that never leave
   mean the sender is not polling, or its token differs from the API's (it gets 404). Check the sender's log first.
 - **The owner switched on but nothing was queued.** The time must have passed in the business's time zone, the business must be

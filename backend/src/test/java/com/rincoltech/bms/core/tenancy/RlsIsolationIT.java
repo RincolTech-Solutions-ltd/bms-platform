@@ -1417,6 +1417,11 @@ public class RlsIsolationIT {
                         t.tenantId(),
                         (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""))
                 .update();
+        // A file asked for by replying to the evening message (issue #1331, ADR-205): kept by a hash of the number.
+        owner.sql("INSERT INTO retail_evening_replies (id, tenant_id, business_date, format, number_key, run_id)"
+                        + " VALUES (?, ?, DATE '2026-12-15', 'xlsx', '0123456789abcdef', ?)")
+                .params(UUID.randomUUID(), t.tenantId(), UUID.randomUUID())
+                .update();
     }
 
     /**

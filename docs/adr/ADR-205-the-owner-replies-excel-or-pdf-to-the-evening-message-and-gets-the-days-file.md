@@ -1,0 +1,55 @@
+# ADR-205: The owner replies excel or pdf to the evening message and gets the day's file
+
+## Status
+
+Accepted (2026-12-21, issue #1331, slice 3e-4 of issue #1317 and of issue #1243, FR-RPT-24). Builds on ADR-170 (the evening
+close report on the owner's WhatsApp, and its relay), ADR-196 (Export on every screen) and ADR-204 (the evening link and the
+Evening report's Export). Migration V185, no new permission.
+
+## Context
+
+Issue #1243 asks that the owner can reply "excel" or "pdf" to the evening WhatsApp message and get that day's file. The
+evening message goes out through our business line's sender, which polls the relay (ADR-170); nothing came back the other
+way. A reply carries only the number it came from and its text: no business, no day, no sign-in. A WhatsApp number is easy
+to type and its messages are easy to forge in a test tool, so the platform must treat the number as the only fact it has,
+answer strangers with nothing, and keep numbers out of everything it stores.
+
+## Decision
+
+1. **The relay takes replies.** `POST /api/v1/channels/whatsapp/replies` with `{"from", "text"}`, the relay token as on
+   every relay route (a wrong one is 404). The answer is `{"reply": "<one short line>"}` for the sender to send back, or
+   `{"reply": null}` to send nothing. The sender is normalised as a number typed into the evening settings is (ADR-036);
+   a WhatsApp internal id (`@lid`) is not a number and is ignored. The relay names no vertical: it asks the beans of the new
+   public port `core.notifications.WhatsAppReplies`, and the first that knows the number answers.
+2. **Only a number on a list, about a recent message.** The definer function `retail_evening_reply_days(phone, since)`
+   answers the businesses whose evening report is on with the number on its list, each with the day of its last evening
+   message queued since `since` (36 hours ago, the message's own life). The operator's list (`BMS_EVENING_REPORT_TENANTS`)
+   is checked too. A number that matches nothing is unknown and gets nothing.
+3. **The same Export, queued for the Owner.** The file is the Evening report's own Export (`retail.export.evening_report`,
+   ADR-204) of the copy sent, as Excel or PDF. No one is signed in, so `EveningReportExport.forReply` prepares it without a
+   principal: the access frozen is the Owner's, which the evening message itself carries, and the scope says
+   `asked_by: whatsapp_reply`. The new public port `core.reporting.ScreenExportJobs` queues it through the report engine's
+   own insert (`RunService.insert` without a request, as the weekly data export of ADR-074): the same dedupe, the run
+   audited for the Owner by the system, the button's parameters with no number among them.
+4. **Kept by a hash of the number.** `retail_evening_replies` (V185) keeps one row per file asked for: the day, the format,
+   the run and the first 16 hex digits of the SHA-256 of the number (the evening outbox key's hash, ADR-170), never the
+   number. Its own audit rows (`retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`) name the day, the
+   format and the run.
+5. **Back on the next poll.** Before each `/pending` the relay asks the port to deliver what is ready. A ready run becomes
+   one WhatsApp row to the number, found again on the list by its hash (a number taken off the list meanwhile gets nothing,
+   and the row is `dropped`), with the file as its one attachment (`retail_evening_reply_xlsx:<id>` or `_pdf`), read from
+   the run only while that row is pending and the number still listed. A run that fails, or takes more than 30 minutes,
+   gets one short line instead.
+6. **Short answers and limits.** "excel" (or xlsx, xls) and "pdf", in any case, with a stray full stop: a line saying the
+   file is being made, again while it is. Any other word from a listed number: "Reply excel or pdf to get this evening
+   report as a file." A number gets 10 messages answered in 10 minutes and the line 300 a minute in all; beyond either the
+   relay answers nothing and looks nothing up. At most 10 files a number a day.
+
+## Consequences
+
+Better: the owner gets the day in Excel or PDF from the chat itself, with the same figures, file name and access rules as
+the Export button, and nothing new stores a number. Worse: one more table, two definer functions, a public port in each of
+`core.notifications` and `core.reporting`, and the reply depends on the sender forwarding messages and polling often (the
+change on our box is described in the pull request and the runbook, section 3). Watch for: owners whose WhatsApp shows them
+by an internal id rather than a number; the sender must resolve it, or the reply is ignored. The reply lines are plain
+English; a business that wants them in another language is a later decision.

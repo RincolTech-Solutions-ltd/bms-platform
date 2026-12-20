@@ -124,6 +124,26 @@ class EveningReportExport implements ScreenExport {
         return new Prepared(normal, Map.of(), today);
     }
 
+    /** The scope of a file asked for by replying to the evening message: who asked is the number, not a signed-in person. */
+    static final String ASKED_BY = "asked_by";
+
+    static final String BY_REPLY = "whatsapp_reply";
+
+    /**
+     * The copy sent to WhatsApp of {@code day}, prepared for a file asked for by replying to the evening message (issue #1331,
+     * ADR-205). No one is signed in: the reply has already been matched to a number on the owner's list and to the day of the
+     * message, so the access frozen is the owner's, as the message itself is; the parameters are the button's, with no
+     * number among them. Runs bound to the business, in the caller's transaction.
+     */
+    Prepared forReply(LocalDate day) {
+        LocalDate today = clock.today(tenant.profile().timezone());
+        Map<String, Object> normal = new LinkedHashMap<>();
+        normal.put(DATE, day.toString());
+        normal.put(FIGURES, "as_sent");
+        ScreenExports.stamp(normal, shopWords(settings.read().branchIds()), ScreenExports.day(day), today);
+        return new Prepared(normal, Map.of(ASKED_BY, BY_REPLY), today);
+    }
+
     private String shopWords(List<UUID> chosen) {
         if (chosen == null) {
             return "All shops";
