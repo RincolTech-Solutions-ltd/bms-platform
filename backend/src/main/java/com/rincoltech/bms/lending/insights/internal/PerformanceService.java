@@ -134,7 +134,12 @@ class PerformanceService implements LendingPerformance {
      */
     @Transactional(readOnly = true)
     Cards cards(List<UUID> requested) {
-        List<UUID> branchIds = branches(requested);
+        return cardsOf(branches(requested));
+    }
+
+    /** As {@link #cards}, for branches already resolved (null for every branch): the Export's job has no caller. */
+    @Transactional(readOnly = true)
+    Cards cardsOf(List<UUID> branchIds) {
         boolean everyBranch = branchIds == null;
         LocalDate today = today();
         String label = everyBranch ? "all" : "yours";
@@ -241,7 +246,12 @@ class PerformanceService implements LendingPerformance {
         if (grain == null || !GRAINS.contains(grain)) {
             throw ApiException.rule("invalid_grain", "Choose year, month, week or day.");
         }
-        List<UUID> branchIds = branches(requested);
+        return periodsOf(grain, from, to, branches(requested));
+    }
+
+    /** As {@link #periods}, for branches already resolved (null for every branch): the Export's job has no caller. */
+    @Transactional(readOnly = true)
+    Periods periodsOf(String grain, LocalDate from, LocalDate to, List<UUID> branchIds) {
         LocalDate[] w = window(from, to, branchIds);
         LocalDate start = w[0];
         LocalDate end = w[1];
@@ -285,7 +295,12 @@ class PerformanceService implements LendingPerformance {
 
     @Transactional(readOnly = true)
     Statement statement(LocalDate from, LocalDate to, List<UUID> requested) {
-        List<UUID> branchIds = branches(requested);
+        return statementOf(from, to, branches(requested));
+    }
+
+    /** As {@link #statement}, for branches already resolved (null for every branch): the Export's job has no caller. */
+    @Transactional(readOnly = true)
+    Statement statementOf(LocalDate from, LocalDate to, List<UUID> branchIds) {
         LocalDate[] w = window(from, to, branchIds);
         Period figures = period(w[0], w[1], sum(w[0], w[1], branchIds));
         List<PerformanceApi.ExpenseKind> kinds = new ArrayList<>();

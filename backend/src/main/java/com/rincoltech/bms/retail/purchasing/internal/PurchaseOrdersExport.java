@@ -154,7 +154,11 @@ class PurchaseOrdersExport implements ScreenExport {
 
     @Override
     public boolean stillAllowed(Prepared run) {
-        return PurchaseExports.stillAllowed(CurrentPrincipal.require(), run);
+        // The purchasing capability is checked again at download (review of #1323): a business that turned it off sees
+        // no
+        // file of its screens.
+        return capabilities.enabled(RetailCapabilities.PURCHASING)
+                && PurchaseExports.stillAllowed(CurrentPrincipal.require(), run);
     }
 
     @Override

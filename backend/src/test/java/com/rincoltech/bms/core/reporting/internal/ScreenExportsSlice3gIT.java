@@ -245,6 +245,14 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
                 .query(String.class)
                 .single();
         assertThat(run).contains("1008").doesNotContain(NOTE);
+        // Nor do the audit rows of the export and its download (review of #1323).
+        List<String> audit = TestDatabase.owner()
+                .sql("SELECT data::text FROM audit_log WHERE tenant_id = ? AND data IS NOT NULL"
+                        + " AND (action LIKE 'core.reports.%' OR action LIKE 'core.documents.%')")
+                .param(b.t().tenantId())
+                .query(String.class)
+                .list();
+        assertThat(audit).isNotEmpty().noneMatch(a -> a.contains(NOTE));
 
         // A search wider than bms.exports.search-matches (2 here) is refused, with a request to narrow it.
         ResponseEntity<JsonNode> wide = ask(b.t(), owner, full, RECEIVED, params("q", "Test Supplier"));
@@ -306,6 +314,24 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
                         .value())
                 .isEqualTo(403);
         refusedOnceNarrowed(b.t(), full, ORDERS, Map.of());
+
+        // Refused at download (hidden, 404) once the restock permission is taken, and once purchasing is turned off
+        // (review of #1323).
+        JsonNode mine = made(b.t(), owner, full, ORDERS, Map.of());
+        assertThat(downloadUrl(b.t(), owner, PROFIT, mine).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        JsonNode delivered = made(b.t(), owner, full, RECEIVED, Map.of());
+        String etag =
+                b.api().get("/settings/capabilities", SETTINGS).getHeaders().getETag();
+        ok(b.api()
+                .call(
+                        HttpMethod.PUT,
+                        "/settings/capabilities",
+                        Map.of("purchasing", false),
+                        SETTINGS,
+                        "*",
+                        etag == null ? Map.of() : Map.of("If-Match", etag)));
+        assertThat(downloadUrl(b.t(), owner, full, mine).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(downloadUrl(b.t(), owner, full, delivered).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     /** A sheet's cells as one text. */

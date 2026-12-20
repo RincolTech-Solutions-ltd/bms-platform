@@ -311,6 +311,8 @@ export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) =
           what="repayment"
           list="repayments"
           levels={REPAYMENT_ORDER}
+          // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
+          exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
           range={window.query}
           figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
           totalWord="Repaid"
