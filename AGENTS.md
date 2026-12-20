@@ -1723,6 +1723,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3c of issue #1243, issue #1311, ADR-196 addendum slice 3c, FR-RPT-20, FR-RPT-21):** no migration,
+  no new permission, no new route. Exports `retail.export.daily_profit` and `retail.export.valuation` (`retail.reports`),
+  `retail.export.not_selling` (`retail.stock`). Principal-free bodies for the job: `ReportsService.dailyProfitOf`,
+  `ReportsService.valuationOf` (its `ValuationSight`), `SellingStockService.quietOf`. `ShopColumns` writes Total in the
+  first text lead column, so a day can lead as a real date. PWA: `ExportButton` on Daily profit, Stock value and the Not
+  selling list. Not built (slices 3d, #1316, and 3e, #1317): credit sales, purchases and goods received, damage share,
+  slow movers and price-change impact, lending performance and repayments, advances' repayments, the main lists. Tests:
+  `ScreenExportsSlice3cIT`, `not-selling.dom.test.tsx`.
 - **Built (Export, slice 3b of issue #1243, issue #1307, ADR-204, FR-RPT-22, FR-RPT-23):** migration V184
   (`retail_evening_links`), no new permission. The evening WhatsApp caption ends with
   `<tenant origin>/staff/retail/evening-report#link=<token>` (`EveningLinks`: 32 random bytes, only the SHA-256 kept, seven

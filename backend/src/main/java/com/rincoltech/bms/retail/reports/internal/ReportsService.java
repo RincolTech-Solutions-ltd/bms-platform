@@ -79,12 +79,41 @@ class ReportsService {
             throw ApiException.validation(
                     List.of(new FieldProblem("as_of", "invalid", "A valuation cannot be dated in the future.")));
         }
+        return valuationOf(filter, asOf, today, ValuationSight.of(principal));
+    }
+
+    /**
+     * What a valuation shows its reader (ADR-055): cost and the stock's value in the branches of {@code costIn}, the selling
+     * price when {@code sellPrice}, and the inventory account and the totals over every branch only when {@code profitRead}
+     * (retail.profit.read held somewhere). The Export (issue #1311) freezes it at the request and checks it again at download.
+     */
+    record ValuationSight(java.util.function.Predicate<UUID> costIn, boolean sellPrice, boolean profitRead) {
+
+        static ValuationSight of(Principal principal) {
+            return new ValuationSight(
+                    branch -> principal.may(PROFIT_READ, branch),
+                    sellPriceVisible(principal),
+                    principal.hasPermission(PROFIT_READ));
+        }
+    }
+
+    /** ADR-055: a storekeeper sees no selling price; whoever sells, oversees selling, sets prices or reads cost does. */
+    static boolean sellPriceVisible(Principal principal) {
+        return principal.hasPermission("retail.sale.create")
+                || principal.hasPermission("retail.price.edit")
+                || principal.hasPermission("retail.sale.all_sellers")
+                || principal.hasPermission(PROFIT_READ);
+    }
+
+    /** FR-RET-09 for the branches {@code filter} (null for every branch), as {@code sight} lets its reader see it. */
+    @Transactional(readOnly = true)
+    Valuation valuationOf(List<UUID> filter, LocalDate asOf, LocalDate today, ValuationSight sight) {
         List<ValuationRow> rows = new ArrayList<>();
         Map<UUID, long[]> byBranch = new LinkedHashMap<>();
         // Per category: sales, cost (cost-visible rows only) and whether every row's cost is visible.
         Map<UUID, CategoryAcc> byCategory = new LinkedHashMap<>();
         for (Holding h : repo.holdings(filter, asOf)) {
-            boolean cost = principal.may(PROFIT_READ, h.branchId());
+            boolean cost = sight.costIn().test(h.branchId());
             long[] t = byBranch.computeIfAbsent(h.branchId(), b -> new long[2]);
             Long expected;
             Long atCost;
@@ -118,12 +147,7 @@ class ReportsService {
                     Quantities.format(h.qty()),
                     h.qty().signum() < 0,
                     // ADR-055: a storekeeper sees no selling price.
-                    principal.hasPermission("retail.sale.create")
-                                    || principal.hasPermission("retail.price.edit")
-                                    || principal.hasPermission("retail.sale.all_sellers")
-                                    || principal.hasPermission(PROFIT_READ)
-                            ? h.sellMinor()
-                            : null,
+                    sight.sellPrice() ? h.sellMinor() : null,
                     // ADR-055: the value of the stock, even at the selling price, is the owner's figure.
                     cost ? expected : null,
                     expected == null,
@@ -132,16 +156,15 @@ class ReportsService {
                     cost && expected != null ? Math.subtractExact(expected, atCost) : null,
                     cost && expected != null ? basisPoints(Math.subtractExact(expected, atCost), atCost) : null));
         }
-        Map<UUID, Long> inventory = principal.hasPermission(PROFIT_READ)
-                ? accounts.balanceByBranch("inventory", asOf == null ? today : asOf)
-                : Map.of();
+        Map<UUID, Long> inventory =
+                sight.profitRead() ? accounts.balanceByBranch("inventory", asOf == null ? today : asOf) : Map.of();
         // Review F3: a branch that holds no stock but whose inventory account is not zero is reported
         // too, with value at cost 0, so its revaluation difference is not hidden.
         Set<UUID> reported = new LinkedHashSet<>(byBranch.keySet());
         inventory.entrySet().stream()
                 .filter(e -> e.getValue() != 0
                         && (filter == null || filter.contains(e.getKey()))
-                        && principal.may(PROFIT_READ, e.getKey()))
+                        && sight.costIn().test(e.getKey()))
                 .map(Map.Entry::getKey)
                 .sorted()
                 .forEach(reported::add);
@@ -150,7 +173,7 @@ class ReportsService {
         long atCostTotal = 0;
         boolean costEverywhere = true;
         for (UUID branch : reported) {
-            boolean cost = principal.may(PROFIT_READ, branch);
+            boolean cost = sight.costIn().test(branch);
             costEverywhere &= cost;
             long[] t = byBranch.getOrDefault(branch, new long[2]);
             expectedTotal = Math.addExact(expectedTotal, t[0]);
@@ -165,13 +188,13 @@ class ReportsService {
                     cost ? Math.subtractExact(t[0], t[1]) : null,
                     cost ? basisPoints(Math.subtractExact(t[0], t[1]), t[1]) : null));
         }
-        boolean costTotal = costEverywhere && principal.hasPermission(PROFIT_READ);
+        boolean costTotal = costEverywhere && sight.profitRead();
         List<CategoryTotal> categories = new ArrayList<>();
         byCategory.entrySet().stream()
                 .sorted(Comparator.comparing(e -> e.getValue().name.toLowerCase(Locale.ROOT)))
                 .forEach(e -> {
                     CategoryAcc c = e.getValue();
-                    boolean cost = c.costEverywhere && principal.hasPermission(PROFIT_READ);
+                    boolean cost = c.costEverywhere && sight.profitRead();
                     categories.add(new CategoryTotal(
                             e.getKey(),
                             c.name,
@@ -229,6 +252,16 @@ class ReportsService {
             throw ApiException.validation(List.of(
                     new FieldProblem("from", "invalid", "from must be on or before to, at most 366 days apart.")));
         }
+        return dailyProfitOf(filter, start, end, today);
+    }
+
+    /**
+     * The daily profit of the branches {@code filter} (null for every branch), for days already checked, as of the business
+     * day {@code today}. It reads no principal, so the Export's job (issue #1311, ADR-196) gets the same figures as the screen
+     * from the branch filter frozen at the request.
+     */
+    @Transactional(readOnly = true)
+    DailyProfit dailyProfitOf(List<UUID> filter, LocalDate start, LocalDate end, LocalDate today) {
         Map<String, long[]> days = new java.util.TreeMap<>();
         Map<String, UUID> branchOf = new LinkedHashMap<>();
         Map<String, LocalDate> dateOf = new LinkedHashMap<>();

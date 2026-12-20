@@ -1,0 +1,352 @@
+package com.rincoltech.bms.retail.reports.internal;
+
+import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT_READ;
+
+import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
+import com.rincoltech.bms.core.reporting.ReportOutput;
+import com.rincoltech.bms.core.reporting.ReportOutput.Column;
+import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.core.reporting.ReportParams;
+import com.rincoltech.bms.core.reporting.ScreenExport;
+import com.rincoltech.bms.core.reporting.ScreenExports;
+import com.rincoltech.bms.core.reporting.ShopColumns;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.retail.reports.internal.ReportsApi.BranchTotal;
+import com.rincoltech.bms.retail.reports.internal.ReportsApi.CategoryTotal;
+import com.rincoltech.bms.retail.reports.internal.ReportsApi.Valuation;
+import com.rincoltech.bms.retail.reports.internal.ReportsApi.ValuationRow;
+import com.rincoltech.bms.retail.reports.internal.ReportsService.ValuationSight;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+/**
+ * Export on Stock value (issue #1311, slice 3c of #1243, ADR-196): the shop on screen, read by the same figures as {@code GET
+ * /retail/valuation} as of the export's business day. With more than one shop, each shop's totals; then each category; then
+ * every item in each shop, cut at {@code bms.exports.list-rows} with a note, its Total the report's own; then, when the caller
+ * may see cost in every shop of the file, each category's stock at selling price with every shop in its own column and a
+ * Total last. ADR-055 as on screen: cost and the stock's value only in the shops where the caller holds {@code
+ * retail.profit.read}, the selling price only to whoever sells, sets prices or reads cost. That sight is frozen at the request
+ * and checked again at download.
+ */
+@Component
+class ValuationExport implements ScreenExport {
+
+    static final String KEY = "retail.export.valuation";
+    static final String STOCK_READ = "retail.stock.read";
+
+    /** The most item rows in the file; the rest are said in a note (review of #1309). */
+    static final int ROWS = 5_000;
+
+    private final ReportsService service;
+    private final ReportShops shops;
+    private final CurrentTenant tenant;
+    private final BusinessClock clock;
+    private final int rows;
+
+    ValuationExport(
+            ReportsService service,
+            ReportShops shops,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            @Value("${bms.exports.list-rows:" + ROWS + "}") int rows) {
+        this.service = service;
+        this.shops = shops;
+        this.tenant = tenant;
+        this.clock = clock;
+        this.rows = rows;
+    }
+
+    @Override
+    public String key() {
+        return KEY;
+    }
+
+    @Override
+    public String fileReport() {
+        return "Stock value";
+    }
+
+    @Override
+    public String screenPath() {
+        return "/staff/retail/valuation";
+    }
+
+    @Override
+    public String module() {
+        return "retail";
+    }
+
+    @Override
+    public String permission() {
+        return STOCK_READ;
+    }
+
+    @Override
+    public List<Param> params() {
+        return ScreenExports.common(List.of(), false, List.of());
+    }
+
+    @Override
+    public Prepared prepare(Map<String, Object> params) {
+        Principal principal = CurrentPrincipal.require();
+        List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
+        List<UUID> filter = principal.branchFilter(STOCK_READ, asked.isEmpty() ? null : asked);
+        LocalDate today = clock.today(tenant.profile().timezone());
+        Map<UUID, String> names = SalesAnalysisExport.within(shops.visible(STOCK_READ, asked), filter);
+        Map<String, Object> normal = new LinkedHashMap<>();
+        if (!asked.isEmpty()) {
+            normal.put(
+                    ScreenExports.BRANCHES, asked.stream().map(UUID::toString).toList());
+        }
+        ScreenExports.stamp(normal, ScreenExports.shopWords(List.copyOf(names.values()), asked.isEmpty()), null, today);
+        Map<String, Object> scope = new LinkedHashMap<>();
+        ReportShops.freeze(scope, filter, names, shops.closedOf(STOCK_READ, names));
+        // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal.
+        ValuationSight sight = ValuationSight.of(principal);
+        scope.put(
+                "cost_in",
+                names.keySet().stream()
+                        .filter(sight.costIn())
+                        .map(UUID::toString)
+                        .sorted()
+                        .toList());
+        scope.put("sell_price", sight.sellPrice());
+        scope.put("profit_read", sight.profitRead());
+        return new Prepared(normal, scope, today);
+    }
+
+    @Override
+    public String describeScope(Prepared run) {
+        return String.valueOf(run.params().get(ScreenExports.SHOP));
+    }
+
+    /** Two files of equal parameters made under different sight are different files. */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cost_in", run.scope().get("cost_in"));
+        out.put("sell_price", run.scope().get("sell_price"));
+        out.put("profit_read", run.scope().get("profit_read"));
+        return out;
+    }
+
+    /** The shops still read, and every figure the file shows still the downloader's to see: else it is theirs no longer. */
+    @Override
+    public boolean stillAllowed(Prepared run) {
+        Principal principal = CurrentPrincipal.require();
+        if (!ReportShops.stillCovers(STOCK_READ, ReportShops.branches(run))) {
+            return false;
+        }
+        if (!costIn(run).stream().allMatch(b -> principal.may(PROFIT_READ, b))) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(run.scope().get("sell_price")) && !ReportsService.sellPriceVisible(principal)) {
+            return false;
+        }
+        return !Boolean.TRUE.equals(run.scope().get("profit_read")) || principal.hasPermission(PROFIT_READ);
+    }
+
+    @Override
+    public void query(Prepared run, ReportOutput out) {
+        Set<UUID> costIn = costIn(run);
+        boolean sellPrice = Boolean.TRUE.equals(run.scope().get("sell_price"));
+        ValuationSight sight = new ValuationSight(
+                costIn::contains, sellPrice, Boolean.TRUE.equals(run.scope().get("profit_read")));
+        // The stock now, as the screen reads it, dated the business day frozen at the request (the job reads no clock).
+        Valuation report = service.valuationOf(ReportShops.branches(run), null, run.asOf(), sight);
+        boolean anyCost = !costIn.isEmpty();
+        Map<UUID, String> names = ReportShops.shops(run);
+        Set<UUID> withFigures = new HashSet<>();
+        report.rows().forEach(r -> withFigures.add(r.branchId()));
+        report.branches().forEach(b -> withFigures.add(b.branchId()));
+        List<ShopColumns.Shop> columns = ReportShops.columns(run, withFigures);
+        boolean manyShops = columns.size() > 1;
+
+        // Without cost in any shop the totals have no figure to show: the items carry the stock.
+        if (manyShops && anyCost) {
+            ReportOutput.Table table = out.table("by_shop", "Stock value by shop", SUMS_BY_SHOP);
+            Map<UUID, BranchTotal> byBranch = new LinkedHashMap<>();
+            report.branches().forEach(b -> byBranch.put(b.branchId(), b));
+            for (ShopColumns.Shop shop : columns) {
+                BranchTotal b = byBranch.get(shop.id());
+                if (!costIn.contains(shop.id())) {
+                    table.row(shop.name(), null, null, null, null);
+                } else if (b == null) {
+                    table.row(shop.name(), 0L, 0L, 0L, null);
+                } else {
+                    table.row(
+                            shop.name(),
+                            b.valueAtCostMinor(),
+                            b.expectedSalesMinor(),
+                            b.expectedProfitMinor(),
+                            b.expectedProfitBp());
+                }
+            }
+            table.total(totalCells(report));
+        }
+
+        if (anyCost && !report.categories().isEmpty()) {
+            ReportOutput.Table table = out.table("by_category", "Stock value by category", SUMS_BY_CATEGORY);
+            for (CategoryTotal c : report.categories()) {
+                out.checkpoint();
+                table.row(
+                        nonNull(c.category()),
+                        c.valueAtCostMinor(),
+                        c.expectedSalesMinor(),
+                        c.expectedProfitMinor(),
+                        c.expectedProfitBp());
+            }
+            table.total(totalCells(report));
+        }
+
+        List<Column> itemColumns = new ArrayList<>(List.of(
+                new Column("item", "Item", Kind.TEXT),
+                new Column("code", "Code", Kind.TEXT),
+                new Column("category", "Category", Kind.TEXT)));
+        if (manyShops) {
+            itemColumns.add(new Column("shop", "Shop", Kind.TEXT));
+        }
+        itemColumns.add(new Column("unit", "Unit", Kind.TEXT));
+        itemColumns.add(new Column("qty", "In stock", Kind.QUANTITY));
+        if (sellPrice) {
+            itemColumns.add(new Column("sell_minor", "Selling price", Kind.MONEY));
+        }
+        if (anyCost) {
+            itemColumns.add(new Column("cost_minor", "Buying price", Kind.MONEY));
+            itemColumns.add(new Column("value_at_cost_minor", "At buying price", Kind.MONEY));
+            itemColumns.add(new Column("expected_sales_minor", "At selling price", Kind.MONEY));
+            itemColumns.add(new Column("expected_profit_minor", "Expected profit", Kind.MONEY));
+            itemColumns.add(new Column("expected_profit_bp", "Profit % (over buying price)", Kind.BASIS_POINTS));
+        }
+        ReportOutput.Table items = out.table("by_item", "Stock value by item", itemColumns);
+        int written = 0;
+        boolean outOfRange = false;
+        for (ValuationRow r : report.rows()) {
+            outOfRange |= r.amountOutOfRange();
+            if (written >= rows) {
+                continue;
+            }
+            out.checkpoint();
+            List<Object> cells =
+                    new ArrayList<>(List.of(nonNull(r.description()), nonNull(r.code()), nonNull(r.category())));
+            if (manyShops) {
+                cells.add(names.getOrDefault(r.branchId(), ""));
+            }
+            cells.add(nonNull(r.unit()));
+            cells.add(new BigDecimal(r.qty()));
+            if (sellPrice) {
+                cells.add(r.sellMinor());
+            }
+            if (anyCost) {
+                cells.add(r.costMinor());
+                cells.add(r.valueAtCostMinor());
+                cells.add(r.expectedSalesMinor());
+                cells.add(r.expectedProfitMinor());
+                cells.add(r.expectedProfitBp());
+            }
+            items.row(cells.toArray());
+            written++;
+        }
+        if (anyCost) {
+            // The report's own totals, never a sum of the rows kept.
+            List<Object> total = new ArrayList<>();
+            total.add("Total");
+            // Blank down to the four totals: the item, its details and the buying price have none.
+            while (total.size() < itemColumns.size() - 4) {
+                total.add(null);
+            }
+            total.add(report.valueAtCostMinor());
+            total.add(report.expectedSalesMinor());
+            total.add(report.expectedProfitMinor());
+            total.add(report.expectedProfitBp());
+            items.total(total.toArray());
+        }
+        ScreenExports.cutNote(out, "Stock value by item", written, report.rows().size());
+
+        // ADR-196 decision 4: each category's stock at selling price, a column per shop and a Total last, only where
+        // the caller may see the stock's value in every shop of the file.
+        if (manyShops && columns.stream().allMatch(s -> costIn.contains(s.id()))) {
+            ShopColumns byShop = new ShopColumns(
+                    columns,
+                    List.of(new Column("category", "Category", Kind.TEXT)),
+                    "At selling price",
+                    Kind.MONEY,
+                    ShopColumns.HELD_ROWS);
+            for (CategoryTotal c : report.categories()) {
+                byShop.add(
+                        String.valueOf(c.categoryId()),
+                        List.of(nonNull(c.category())),
+                        columns.getFirst().id(),
+                        null);
+            }
+            for (ValuationRow r : report.rows()) {
+                if (r.expectedSalesMinor() != null) {
+                    byShop.add(
+                            String.valueOf(r.categoryId()),
+                            List.of(nonNull(r.category())),
+                            r.branchId(),
+                            r.expectedSalesMinor());
+                }
+            }
+            byShop.write(out, "category_by_shop", "Stock at selling price by category and shop", "Total");
+        }
+
+        out.note("The stock as of " + ScreenExports.day(report.asOf())
+                + ", valued at today's buying price and selling price.");
+        if (anyCost && costIn.size() < names.size()) {
+            out.note("Some figures are blank for the shops whose cost you may not see.");
+        }
+        if (outOfRange) {
+            out.note("An item's stock is too large to value; its row has no value and is left out of the totals.");
+        }
+    }
+
+    static final List<Column> SUMS_BY_SHOP = sums("shop", "Shop");
+    static final List<Column> SUMS_BY_CATEGORY = sums("category", "Category");
+
+    private static List<Column> sums(String key, String label) {
+        return List.of(
+                new Column(key, label, Kind.TEXT),
+                new Column("value_at_cost_minor", "At buying price", Kind.MONEY),
+                new Column("expected_sales_minor", "At selling price", Kind.MONEY),
+                new Column("expected_profit_minor", "Expected profit", Kind.MONEY),
+                new Column("expected_profit_bp", "Profit % (over buying price)", Kind.BASIS_POINTS));
+    }
+
+    /** The report's own totals, never a sum of the rows written; blank unless cost shows in every shop, as on screen. */
+    private static Object[] totalCells(Valuation report) {
+        return new Object[] {
+            "Total",
+            report.valueAtCostMinor(),
+            report.expectedSalesMinor(),
+            report.expectedProfitMinor(),
+            report.expectedProfitBp()
+        };
+    }
+
+    private static String nonNull(String s) {
+        return s == null ? "" : s;
+    }
+
+    @SuppressWarnings("unchecked")
+    static Set<UUID> costIn(Prepared run) {
+        Set<UUID> out = new HashSet<>();
+        Object c = run.scope().get("cost_in");
+        if (c != null) {
+            ((List<Object>) c).forEach(id -> out.add(UUID.fromString(String.valueOf(id))));
+        }
+        return out;
+    }
+}

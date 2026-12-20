@@ -205,6 +205,45 @@ class SellingStockService {
         requireReadable(branchId);
         int days = windowDays();
         LocalDate since = since(days);
+        Quiet q = quietOf(branchId, hidden, since, LIMIT, otherShops(branchId));
+        return new QuietList(branchId, days, since, mayAt(branchId), q.more(), q.items());
+    }
+
+    /** One page of the quiet items: at most {@code limit}, and whether there are more. */
+    record Quiet(List<QuietItem> items, boolean more) {}
+
+    /** The shops other than {@code branchId} the caller can see, by name: where an item may still sell. */
+    Map<UUID, String> otherShops(UUID branchId) {
+        Map<UUID, String> names = new LinkedHashMap<>();
+        branches.visible(StockMinimumService.READ).stream()
+                .filter(b -> !b.id().equals(branchId))
+                .forEach(b -> names.put(b.id(), b.name()));
+        return names;
+    }
+
+    /** The shop's name as the caller sees it, for the Export's file name; empty when it is out of sight. */
+    String shopName(UUID branchId) {
+        return branches.visible(StockMinimumService.READ).stream()
+                .filter(b -> b.id().equals(branchId))
+                .map(Branches.Branch::name)
+                .findFirst()
+                .orElse("");
+    }
+
+    /** True when the caller may read the stock list of {@code branchId}: an active shop that stocks goods, in scope. */
+    boolean readable(UUID branchId) {
+        return branches.visible(StockMinimumService.READ).stream()
+                .filter(Branches.Branch::stocksGoods)
+                .anyMatch(b -> b.id().equals(branchId));
+    }
+
+    /**
+     * Not selling lately at {@code branchId} since {@code since}, the most stock first, at most {@code limit}, with the shops
+     * of {@code others} where each still sells. It reads no principal, so the Export's job (issue #1311, ADR-196) lists the
+     * same items as the screen from what was frozen at the request.
+     */
+    @Transactional(readOnly = true)
+    Quiet quietOf(UUID branchId, boolean hidden, LocalDate since, int limit, Map<UUID, String> others) {
         // The last completed sale at the branch, net of nothing: a sale is a sale even if part of it came back later.
         String hiddenRow = "EXISTS (SELECT 1 FROM retail_stock_quiet_hides h WHERE h.tenant_id = p.tenant_id"
                 + " AND h.branch_id = :branch AND h.product_id = p.id"
@@ -231,7 +270,7 @@ class SellingStockService {
                 .param("branch", branchId)
                 .param("since", Date.valueOf(since))
                 .param("zone", tenant.profile().timezone().getId())
-                .param("limit", LIMIT + 1)
+                .param("limit", limit + 1)
                 .query((rs, n) -> new QuietItem(
                         rs.getObject("id", UUID.class),
                         rs.getString("code"),
@@ -244,9 +283,9 @@ class SellingStockService {
                         List.of(),
                         hidden))
                 .list();
-        boolean more = rows.size() > LIMIT;
-        List<QuietItem> page = more ? rows.subList(0, LIMIT) : rows;
-        Map<UUID, List<String>> elsewhere = sellsElsewhere(branchId, since, page);
+        boolean more = rows.size() > limit;
+        List<QuietItem> page = more ? rows.subList(0, limit) : rows;
+        Map<UUID, List<String>> elsewhere = sellsElsewhere(others, since, page);
         List<QuietItem> items = page.stream()
                 .map(i -> new QuietItem(
                         i.productId(),
@@ -260,18 +299,14 @@ class SellingStockService {
                         elsewhere.getOrDefault(i.productId(), List.of()),
                         hidden))
                 .toList();
-        return new QuietList(branchId, days, since, mayAt(branchId), more, items);
+        return new Quiet(items, more);
     }
 
     /**
      * The other shops the caller can see where each item sold in the window, by name (review of #1300): Retire switches an
      * item off at every shop, so the list says where it still sells instead of offering it.
      */
-    private Map<UUID, List<String>> sellsElsewhere(UUID branchId, LocalDate since, List<QuietItem> items) {
-        Map<UUID, String> names = new LinkedHashMap<>();
-        branches.visible(StockMinimumService.READ).stream()
-                .filter(b -> !b.id().equals(branchId))
-                .forEach(b -> names.put(b.id(), b.name()));
+    private Map<UUID, List<String>> sellsElsewhere(Map<UUID, String> names, LocalDate since, List<QuietItem> items) {
         Map<UUID, List<String>> out = new LinkedHashMap<>();
         if (names.isEmpty() || items.isEmpty()) {
             return out;
@@ -469,10 +504,7 @@ class SellingStockService {
     }
 
     private void requireReadable(UUID branchId) {
-        boolean visible = branches.visible(StockMinimumService.READ).stream()
-                .filter(Branches.Branch::stocksGoods)
-                .anyMatch(b -> b.id().equals(branchId));
-        if (!visible) {
+        if (!readable(branchId)) {
             throw ApiException.validation(
                     List.of(new FieldProblem("branch_id", "unknown_branch", "No such active branch in your scope.")));
         }

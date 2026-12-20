@@ -177,3 +177,40 @@ the lending performance and repayments lists, the advances' repayments, the othe
 report's signed owner-only link. **Verified:** `ScreenExportsSlice3IT` (permissions, filters, shops as columns, masking, cost
 only where allowed and blank elsewhere, refusal at download, cut notes and totals, a search by phone or ID kept nowhere in
 full, paging across pages), `KernelTest` (`Masking.search`), `application.dom.test.tsx` (the loans list's Export carries the status on screen).
+
+## Addendum: slice 3c (issue #1311, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** after slices 3a and 3b, issue #1311 holds the rest of #1243: daily profit and the stock
+valuation, credit sales, purchases and goods received, Stock health's damage share, the sales analysis and Margins
+leftovers, the lending performance and repayments, the advances' repayments, the main lists and My stock's Not selling
+lately. That is too much for one reviewable change, so slice 3c takes the three screens the owner reads for money and stock
+every day: Daily profit, Stock value and Not selling lately. The rest is filed as slices 3d (#1316) and 3e (#1317). **Decision:**
+
+1. **Three exports, no new module dependency.** `retail.export.daily_profit` and `retail.export.valuation`
+   (`retail.reports`), `retail.export.not_selling` (`retail.stock`). Both modules already depend on `core.reporting`. No
+   migration, no new permission, no new route.
+2. **The job reads no principal.** `ReportsService.dailyProfitOf` (the branch filter, the days and the business day) and
+   `ReportsService.valuationOf` (with a `ValuationSight`: the shops whose cost may be seen, the selling price, and profit
+   read anywhere for the totals and the inventory account) are the principal-free bodies the routes now call.
+   `SellingStockService.quietOf` takes the shop, the hidden switch, the first day of the window, a row limit and the other
+   shops by name for Still sells at. Everything the caller could see is frozen at the request.
+3. **The report's own totals.** The daily profit's Total is the report's total, the stock value's Totals are the
+   valuation's (blank unless cost shows in every shop, as on screen), never a sum of the rows written. The stock value's
+   items are cut at `bms.exports.list-rows` with the note "the first N of M rows"; Not selling lately stops one row past it
+   and says there are more, as the screen's list does.
+4. **Shops as columns.** With more than one shop: the daily profit by shop and each day's profit with a column per shop
+   and a Total last; the stock value by shop and, only when cost shows in every shop of the file, each category's stock at
+   selling price with a column per shop and a Total last. Not selling lately is one shop's list. A day is a real date
+   with its weekday beside it; `ShopColumns` now writes the word Total in the first text column, so a date can lead a row.
+5. **Checked again at download.** Daily profit: profit read over every shop of the file. Stock value: stock read over
+   the shops, profit read in each shop whose cost the file shows, the selling price still seen, and profit read anywhere
+   when the file has totals; the sight is part of the dedupe hash. Not selling lately: stock read at the shop and over
+   every shop the caller could see when it was made, since Still sells at names them.
+
+**Consequences.** Better: the owner can take the daily profit, the stock value and the quiet items into Excel or a page.
+Worse: the stock value's item table can be long (a row per item and shop), so it is cut at the list limit with a note. **Not
+built here (slices 3d, #1316, and 3e, #1317):** credit sales, purchases and goods received, Stock health's damage share, the sales
+analysis's slow movers and items not sold, Margins' price-change impact, the lending performance and repayments lists, the
+advances' repayments and the other main lists. **Verified:** `ScreenExportsSlice3cIT` (permissions, one shop, shops as
+columns with the report's totals, a day as a date, cost blank per shop, refusal at download once profit read or the selling
+price is taken or the shops narrowed, the item cut and its total, hidden items, Still sells at), `not-selling.dom.test.tsx`.

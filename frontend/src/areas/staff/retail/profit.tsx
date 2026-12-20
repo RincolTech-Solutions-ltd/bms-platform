@@ -12,6 +12,7 @@ import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Stock value (FR-RET-09) is a stock read; its cost columns arrive only with retail.profit.read.
 // Daily profit (FR-RET-10) needs retail.profit.read (the Gate), and the server refuses it otherwise.
@@ -181,6 +182,8 @@ export function ValuationPage() {
         <>
           {/* The key figure carries valuation-total once loaded; until then the skeleton holds its place for the tour. */}
           {valuation.isPending && <div data-tour="valuation-total"><SkeletonList label="Loading stock value" /></div>}
+          {/* Issue #1311 (ADR-196): Export takes the shop on screen; cost only where this person may see it. */}
+          <ExportButton exportKey="retail.export.valuation" what="the stock value on screen, every item" params={{ branch_id: !all && branchId ? [branchId] : undefined }} />
           <div data-tour="valuation-figures">
           <Problem error={valuation.error} />
           {valuation.data && (
@@ -338,6 +341,8 @@ export function ProfitPage() {
         <>
           <PeriodPicker from={from} to={to} tour="profit-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
           {from > to && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
+          {/* Issue #1311 (ADR-196): Export takes the days and the shop on screen. */}
+          {from <= to && <ExportButton exportKey="retail.export.daily_profit" what="the daily profit on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to }} />}
           <div data-tour="profit-figures">
           {nothingSaved(profit, offline, from <= to) ? <NothingSaved /> : (
             <>
