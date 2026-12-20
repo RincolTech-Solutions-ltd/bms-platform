@@ -29,6 +29,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -85,6 +87,9 @@ class EveningReportIT extends IntegrationTest {
 
     @MockitoSpyBean
     EveningLinks links;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @MockitoSpyBean
     PolicyChangeGuard guard;
@@ -517,9 +522,13 @@ class EveningReportIT extends IntegrationTest {
                         + " VALUES (?, ?, true, '00:00', '{+256700000045}', 1)")
                 .params(UUID.randomUUID(), OPEN_NO_LINK)
                 .update();
-        doThrow(new org.springframework.dao.DataAccessResourceFailureException("test: no link today"))
-                .when(links)
-                .make(any());
+        // make() needs a transaction (MANDATORY) and the transaction proxy sits in front of the spy, so the stub is
+        // recorded inside one.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> doThrow(
+                                new org.springframework.dao.DataAccessResourceFailureException("test: no link today"))
+                        .when(links)
+                        .make(any()));
         try {
             assertThat(tenantJobs.callAs(OPEN_NO_LINK, reports::sendIfDue))
                     .isEqualTo(EveningReportService.Outcome.QUEUED);
