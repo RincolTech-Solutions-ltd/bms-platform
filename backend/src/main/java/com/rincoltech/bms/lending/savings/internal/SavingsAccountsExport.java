@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * again at download; a search is run once there, the accounts it found are frozen in order and the text is kept masked.
  */
 @Component
-class SavingsExport implements ScreenExport {
+class SavingsAccountsExport implements ScreenExport {
 
     static final String KEY = "lending.export.savings";
     static final String READ = "lending.savings.read";
@@ -59,7 +59,7 @@ class SavingsExport implements ScreenExport {
     private final int page;
     private final int matchesHeld;
 
-    SavingsExport(
+    SavingsAccountsExport(
             SavingsRepository repo,
             Branches branches,
             CurrentTenant tenant,

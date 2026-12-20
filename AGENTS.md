@@ -1726,7 +1726,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (Export, slice 3e-3 of issue #1243, issue #1317, ADR-196 addendum slice 3e-3, FR-RPT-20, FR-RPT-21):** no
   migration, no new permission, no new route. Exports `retail.export.items` (`retail.catalogue`, `ItemsExport`,
   `retail.stock.read`; selling price only with `RetailCatalogue.maySeePrices`, buying price only with profit read, both
-  frozen and re-checked at download), `lending.export.savings` (`lending.savings`, `SavingsExport`) and
+  frozen and re-checked at download), `lending.export.savings` (`lending.savings`, `SavingsAccountsExport`; the retail cash book already has a `SavingsExport` bean) and
   `lending.export.investments` (`lending.investments`, `InvestmentsExport`), shaped as the Loans register's Export (frozen
   shops and member branches, a column per shop by status). `retail.catalogue`, `lending.savings` and `lending.investments`
   now depend on `core.reporting`. Carry-overs of #1328: the Customers export refuses at download a file with terms once
