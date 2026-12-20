@@ -115,7 +115,8 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
         XlsxReader.Sheet sales = ScreenExportsSlice2IT.sheet(book, "Credit sales");
         assertThat(ScreenExportsSlice2IT.headings(sales, "Due")).containsValue("Due");
         // The report's own total of what is still owed: Buyer 03 paid, the two others owe 1,000 each.
-        assertThat(ScreenExportsSlice2IT.totalRow(sales, "Still owed (UGX)")).isEqualByComparingTo("2000");
+        assertThat(figure(sales, "Total of completed sales", "Still owed (UGX)"))
+                .isEqualByComparingTo("2000");
 
         // The Show filter on screen.
         assertThat(buyers(workbook(b.t(), owner, full, KEY, params("owing", "overdue"))))
