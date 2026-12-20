@@ -29,7 +29,8 @@ import tools.jackson.databind.JsonNode;
             "bms.reports.runner-enabled=false",
             "bms.push.ephemeral-keys=true",
             "db-scheduler.enabled=false",
-            "bms.exports.list-rows=2"
+            "bms.exports.list-rows=2",
+            "bms.exports.search-matches=2"
         })
 class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
 
@@ -161,6 +162,27 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
         XlsxReader allBook = workbook(b.t(), owner, full, all);
         assertThat(text(allBook, true)).doesNotContain("700000202").contains("Test Buyer 02");
         assertThat(text(allBook, false)).doesNotContain("Test Buyer 01", "Test Buyer 03");
+
+        // Read straight from the database (review of #1322): the stored run and the audit rows of the export hold the
+        // number masked, never in full.
+        String run = TestDatabase.owner()
+                .sql("SELECT row_to_json(r)::text FROM report_runs r WHERE r.id = ?")
+                .param(UUID.fromString(file.get("id").asString()))
+                .query(String.class)
+                .single();
+        assertThat(run).contains("0202").doesNotContain("700000202");
+        List<String> audit = TestDatabase.owner()
+                .sql("SELECT data::text FROM audit_log WHERE tenant_id = ? AND data IS NOT NULL"
+                        + " AND (action LIKE 'core.reports.%' OR action LIKE 'core.documents.%')")
+                .param(b.t().tenantId())
+                .query(String.class)
+                .list();
+        assertThat(audit).isNotEmpty().noneMatch(a -> a.contains("700000202"));
+
+        // A search wider than bms.exports.search-matches (2 here) is refused, with a request to narrow it.
+        ResponseEntity<JsonNode> wide = ask(b.t(), owner, full, KEY, params("buyer", "Test Buyer"));
+        assertThat(wide.getStatusCode().value()).isEqualTo(422);
+        assertThat(wide.getBody().get("code").asString()).isEqualTo("search_too_wide");
     }
 
     @Test
@@ -172,6 +194,27 @@ class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
         assertThat(buyers(workbook(b.t(), clerk, seller, KEY, Map.of()))).isEmpty();
         JsonNode debts = made(b.t(), clerk, seller, KEY, params("owing", "owing"));
         assertThat(buyers(workbook(b.t(), clerk, seller, debts))).containsExactly("Test Buyer 01", "Test Buyer 02");
+
+        // Paid sales are not debts: a salesperson exporting them gets their own sales only (review of #1322). Buyer
+        // 04's
+        // sale is theirs and paid; Buyer 03's, paid too, is another person's.
+        RetailTestSupport theirs = new RetailTestSupport(http, b.t());
+        UUID item = TestDatabase.owner()
+                .sql("SELECT id FROM retail_products WHERE tenant_id = ? AND code = 'SX3F-01'")
+                .param(b.t().tenantId())
+                .query(UUID.class)
+                .single();
+        UUID own = credit(theirs, b.t().headOffice(), item, "Test Buyer 04", "+256700000404");
+        assertThat(theirs.postKeyed(
+                                "/sales/" + own + "/payments",
+                                Map.of("amount_minor", 1_000, "method", "cash"),
+                                ADMIN,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(buyers(workbook(b.t(), theirs.userId(), seller, KEY, params("owing", "paid"))))
+                .containsExactly("Test Buyer 04");
 
         // A file of every seller's credit sales is refused to a downloader who now sees only their own.
         UUID manager = UUID.randomUUID();

@@ -282,3 +282,38 @@ run and the file and its level grouped over the sales found, All sales' search m
 file of every seller's refused to a seller, refusal once the shops are narrowed), `ScreenExportsSlice3cIT` (an unseen shop,
 profit narrowed outside the file), `ScreenExportsSlice3dIT` (no Total row, stock read narrowed), `ShopColumnsTest`,
 `SalesAnalysisExportValueTest`, `sales-wiring.dom.test.tsx`.
+
+## Addendum: slice 3g (issue #1321, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** issue #1321 holds the three purchasing lists (Restocks, Goods received, Purchase orders)
+and three carry-overs from the review of slice 3f (#1322): the search limit was a constant no test could reach, the test of a
+shop missing from Stock value's frozen list passed before the fix, and the masking test read only the file. **Decision:**
+
+1. **The three purchasing lists export what is on screen.** `retail.export.restocks` (titled Past purchases, the screen's
+   glossary word; days, shop and status on screen; a
+   sheet of restocks, a sheet of their lines with one row per shop, and the quantity bought by item with a column per shop and
+   no Total row, since items are counted in different units), `retail.export.goods_received` and
+   `retail.export.purchase_orders` (status and search on screen; each supplier's amount with a column per shop). All three are
+   `retail.purchasing` ScreenExports under `retail.purchase.create`; goods received and orders need the purchasing
+   capability. Voided restocks and deliveries and cancelled orders are listed and left out of every total. No migration, no
+   new permission, no new route; `PurchasingRepository.supplierNames` reads the suppliers' names for the restocks.
+2. **Own records only without profit read (ADR-055).** A caller without `retail.profit.read` gets only the records they
+   made, as the screens show them; the user is frozen in the scope and the dedupe hash, and a file of everyone's records is
+   refused at download (hidden, 404) to someone who no longer reads profit.
+3. **A search is run once, at the request, and kept masked,** as slice 3f does for buyers: the receipts or orders found are
+   frozen in the scope (at most `bms.exports.search-matches`, 20,000 by default, else 422 `search_too_wide`), and only
+   `Masking.search` of the text is kept, so a delivery note number is stored with all but its last four characters hidden.
+4. **Review carry-overs from #1322.** The search limit is the setting `bms.exports.search-matches`, read by All sales,
+   Credit sales and the purchasing lists; tests set it to 2 and reach the 422. Stock value's test of a missing shop is a
+   shop opened between the request and the run, holding stock, for a caller with stock read and profit in every shop: it
+   fails without the fix. The masking test reads the stored run and the audit rows of the export directly, and a seller
+   exporting paid credit sales gets only their own.
+
+**Consequences.** Better: restocks, deliveries and orders go to Excel or a page with the shops as columns. Worse: a wide
+purchasing search is refused rather than exported. The lending lists keep their own search limits for now. **Not built
+here (slice 3e, #1317):** the lending performance and repayments lists, the advances' repayments and the other main lists.
+**Verified:** `ScreenExportsSlice3gIT` (the days and status, voided and cancelled out of the totals, the restock lines per
+shop, shops as columns, 403 and 422, own records only, a file of everyone's refused, a delivery note search masked in the run,
+an order search frozen at the request, refusal once the shops are narrowed), `ScreenExportsSlice3fIT` (the 422 at the
+setting, the run and audit rows masked, a seller's own paid sales), `ScreenExportsSlice3cIT` (a shop opened after the
+request), `purchasing-export.dom.test.tsx`.

@@ -2,6 +2,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { retail, type PurchaseOrder } from '../../../api/retail';
 import { orderStatusWords } from './purchasing-state';
 import { MoreButton, StatusBadge, useCursorList } from './purchasing-ui';
@@ -64,6 +65,8 @@ export function PurchaseOrdersPage() {
       {list.query.isPending && <p className="loading">Loading</p>}
       <Problem error={list.query.error} />
       <SearchBox id="search-orders" label="Search by order number or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
+      {/* Issue #1321 (ADR-196): every order under the search and status on screen; the search is kept masked. */}
+      <ExportButton exportKey="retail.export.purchase_orders" what="the orders on screen" params={{ q: query || undefined, status: status || undefined }} />
       <fieldset>
         <legend>Show</legend>
         <p className="cluster">
