@@ -74,6 +74,23 @@ describe('the Evening report page', () => {
     expect(report.mock.calls.some((c) => c[1] === true)).toBe(true);
   });
 
+  it('opens the day an evening message links to, as sent, and forgets the link (issue #1307)', async () => {
+    const openLink = vi.fn(async () => EVENING_SAMPLE.business_date);
+    Object.assign(evening, { openLink });
+    window.sessionStorage.setItem('bms.evening-link', 'A'.repeat(43));
+    openPage();
+    const notes = await screen.findByRole('region', { name: 'What to look at' });
+    expect(within(notes).getByText('Cable 2.5mm runs out at Town Shop in 2 days.')).toBeTruthy();
+    expect(openLink).toHaveBeenCalledWith('A'.repeat(43));
+    expect(report.mock.calls.some((c) => c[0] === EVENING_SAMPLE.business_date && c[1] === true)).toBe(true);
+    expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
+  });
+
+  it('offers Export of the day on screen', async () => {
+    openPage();
+    expect(await screen.findByRole('button', { name: 'Export' })).toBeTruthy();
+  });
+
   it('hands the picture of the chosen day to Share picture', async () => {
     openPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Share picture' }));

@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,11 +52,17 @@ class EveningController {
 
     private final EveningReportService reports;
     private final EveningSettingsService settings;
+    private final EveningLinks links;
     private final PolicyChangeGuard guard;
 
-    EveningController(EveningReportService reports, EveningSettingsService settings, PolicyChangeGuard guard) {
+    EveningController(
+            EveningReportService reports,
+            EveningSettingsService settings,
+            EveningLinks links,
+            PolicyChangeGuard guard) {
         this.reports = reports;
         this.settings = settings;
+        this.links = links;
         this.guard = guard;
     }
 
@@ -63,6 +72,30 @@ class EveningController {
         }
     }
 
+    @PostMapping(path = "/link", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @RequiresPermission(PROFIT_READ)
+    @Operation(
+            summary =
+                    "The day an evening message's link opens (issue #1307, ADR-204): for the owner only, as the report; 404"
+                            + " evening_link_unknown for a token this business never made, 410 evening_link_expired for an old one;"
+                            + " audited",
+            operationId = "openRetailEveningReportLink")
+    ResponseEntity<LinkDay> link(@Valid @RequestBody LinkRequest request) {
+        requireEveryShop();
+        requireOpen();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new LinkDay(links.open(request.token())));
+    }
+
+    @Schema(name = "RetailEveningLinkRequest")
+    record LinkRequest(
+            @Schema(description = "The token after #link= in the evening message's address") @NotBlank @Size(max = 64)
+            String token) {}
+
+    @Schema(name = "RetailEveningLinkDay")
+    record LinkDay(
+            @Schema(description = "The business day the link opens, as sent")
+            LocalDate businessDate) {}
+
     static ApiException notOpen() {
         return new ApiException(
                 HttpStatus.FORBIDDEN,
@@ -71,7 +104,7 @@ class EveningController {
                 "Ask Rincol Tech to open the evening report for your business.");
     }
 
-    private static void requireEveryShop() {
+    static void requireEveryShop() {
         Principal p = CurrentPrincipal.require();
         if (!p.scopeOf(PROFIT_READ).map(Principal.BranchScope::all).orElse(false)) {
             throw new ApiException(

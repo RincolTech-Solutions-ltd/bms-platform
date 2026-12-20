@@ -28,7 +28,10 @@ class EveningErasure implements PersonalDataEraser {
     @Transactional(propagation = Propagation.MANDATORY)
     public int erase() {
         // RLS scopes these too; the filter keeps them to the bound business under a role that bypasses it.
-        return jdbc.sql("DELETE FROM retail_evening_reports WHERE tenant_id = current_setting('app.tenant_id')::uuid")
+        return jdbc.sql("DELETE FROM retail_evening_links WHERE tenant_id = current_setting('app.tenant_id')::uuid")
+                        .update()
+                + jdbc.sql(
+                                "DELETE FROM retail_evening_reports WHERE tenant_id = current_setting('app.tenant_id')::uuid")
                         .update()
                 + jdbc.sql(
                                 "DELETE FROM retail_evening_settings WHERE tenant_id = current_setting('app.tenant_id')::uuid")

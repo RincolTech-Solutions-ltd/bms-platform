@@ -1,4 +1,5 @@
 import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
 
 // The signed-in session (chapter 7 section 7.4.1, ADR-014). The access token lives in memory only,
 // never in local or session storage; the refresh token is an HttpOnly cookie the browser sends to
@@ -36,7 +37,9 @@ let mainEntry = false;
  * (areas/staff/layout-choice.ts) once it knows who is signed in. For the landing page and the end of a sign-in, never for a link.
  * Kept here, beside the session, so the landing page and sign-in load none of the staff area to call it.
  */
-export function openMainAddress(navigate: (options: { to: '/staff' }) => Promise<void>): Promise<void> {
+export function openMainAddress(navigate: (options: { to: '/staff' | typeof EVENING_REPORT_PATH }) => Promise<void>): Promise<void> {
+  // An evening message's link opened before the sign-in (issue #1307, ADR-204): the sign-in ends on that report.
+  if (eveningLinkPending()) return navigate({ to: EVENING_REPORT_PATH });
   mainEntry = true;
   return navigate({ to: '/staff' });
 }

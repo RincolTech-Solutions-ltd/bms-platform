@@ -1,9 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
 import { DateField } from '../../../app/ui/DateField';
+import { ExportButton } from '../../../app/ui/ExportButton';
+import { forgetEveningLink, peekEveningLink } from '../../../auth/evening-link';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { Segmented } from '../../../app/ui/Segmented';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -215,6 +217,22 @@ export function EveningReportPage() {
   const today = businessToday();
   const [day, setDay] = useState(today);
   const [asSentOf, setAsSentOf] = useState<string | null>(null);
+  // The evening message's link (issue #1307, ADR-204): the server names its day, as sent, only to the owner.
+  const [linkToken] = useState(peekEveningLink);
+  const link = useQuery({
+    queryKey: ['retail', 'evening-report', 'link', linkToken],
+    queryFn: () => evening.openLink(linkToken ?? ''),
+    enabled: linkToken !== null,
+    retry: false,
+    staleTime: Infinity,
+  });
+  useEffect(() => {
+    if (link.data) {
+      setDay(link.data);
+      setAsSentOf(link.data);
+    }
+    if (link.data || link.error) forgetEveningLink();
+  }, [link.data, link.error]);
   const chosen = day === '' || day > today ? today : day;
   const live = useQuery({ queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen) });
   const sentAt = live.data?.sent_copy_at ?? null;
@@ -244,6 +262,7 @@ export function EveningReportPage() {
           onChange={(v) => setAsSentOf(v === 'sent' ? chosen : null)}
         />
       )}
+      <Problem error={link.error} />
       {report.isPending && <SkeletonList label="Loading the evening report" />}
       <Problem error={report.error} />
       {r && <EveningReportView r={r} />}
@@ -253,6 +272,7 @@ export function EveningReportPage() {
           <BusyButton type="button" className="btn-ghost" busy={share.isPending && share.variables === 'pdf'} onClick={() => share.mutate('pdf')}>Save PDF</BusyButton>
         </div>
       )}
+      {r && <ExportButton exportKey="retail.export.evening_report" what="the day on screen, every shop and list" params={{ date: chosen, figures: asSent ? 'as_sent' : 'now' }} />}
       <Problem error={share.error} />
       {canUse(me, 'settings') && (
         <p className="hint">To get this on your WhatsApp every evening, open <Link to="/staff/retail/settings">Retail settings</Link>.</p>

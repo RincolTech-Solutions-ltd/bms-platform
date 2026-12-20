@@ -1723,6 +1723,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3b of issue #1243, issue #1307, ADR-204, FR-RPT-22, FR-RPT-23):** migration V184
+  (`retail_evening_links`), no new permission. The evening WhatsApp caption ends with
+  `<tenant origin>/staff/retail/evening-report#link=<token>` (`EveningLinks`: 32 random bytes, only the SHA-256 kept, seven
+  days, `bms.retail.evening-report.link-days`); `POST /retail/evening-report/link {token}` answers the day only to profit read over every
+  shop (404 `evening_link_unknown`, 410 `evening_link_expired`, audited). The PWA keeps the token for the tab
+  (`auth/evening-link.ts`, session storage), strips it from the address, and the end of a sign-in opens the Evening report.
+  Export `retail.export.evening_report` (`EveningReportExport`; `date`, `figures` now or as_sent): the day with each shop as
+  a column and the report's own total last, then its lists; `retail.evening` now depends on `core.reporting`. Not built
+  (slice 3c, issue #1311): the remaining reports and main lists. Tests: `EveningReportIT`, `EveningReportExportIT`,
+  `EveningTextTest`, `evening-link.test.ts`.
 - **Built (Export, slice 3a of issue #1243, ADR-196 addendum slice 3a, FR-RPT-20, FR-RPT-21):** no migration, no new
   permission. Exports `retail.export.stock_health` and `retail.export.customer_ageing` (`retail.reports`),
   `retail.export.supplier_payables` (`retail.purchasing`), `lending.export.loans` (`lending.loans`) and

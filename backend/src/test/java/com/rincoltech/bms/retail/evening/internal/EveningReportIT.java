@@ -44,6 +44,8 @@ class EveningReportIT extends IntegrationTest {
     static final UUID OPEN_PAGE = UUID.randomUUID();
     static final UUID OPEN_RULES = UUID.randomUUID();
     static final UUID OPEN_STORED = UUID.randomUUID();
+    static final UUID OPEN_LINK = UUID.randomUUID();
+    static final UUID OPEN_LINK_OTHER = UUID.randomUUID();
 
     /** The proof the stubbed guard accepts; anything else goes to the real one, which refuses. */
     static final String PROOF = "Fabricated-Proof-1";
@@ -58,7 +60,7 @@ class EveningReportIT extends IntegrationTest {
                 "bms.retail.evening-report.tenants",
                 () -> String.join(
                         ",",
-                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED).stream()
+                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED, OPEN_LINK, OPEN_LINK_OTHER).stream()
                                 .map(UUID::toString)
                                 .toList()));
         registry.add("bms.notifications.whatsapp-relay.token", () -> TOKEN);
@@ -392,6 +394,87 @@ class EveningReportIT extends IntegrationTest {
         assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
                         .getBody())
                 .isEqualTo(png);
+    }
+
+    /**
+     * The message's link (issue #1307, ADR-204): the address holds only a token, after a #, never a figure or the day; the
+     * database keeps its hash; the owner opens it to the day it names; someone with profit in one shop, another business, an
+     * unknown token and an expired one are refused.
+     */
+    @Test
+    void theMessageLinksToTheDayForTheOwnerOnly() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_LINK);
+        RetailTestSupport api = sales(t);
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, send_at, phones, version)"
+                        + " VALUES (?, ?, true, '00:00', '{+256700000044}', 1)")
+                .params(UUID.randomUUID(), OPEN_LINK)
+                .update();
+        java.time.LocalDate today = tenantJobs.callAs(OPEN_LINK, reports::today);
+        assertThat(tenantJobs.callAs(OPEN_LINK, reports::sendIfDue)).isEqualTo(EveningReportService.Outcome.QUEUED);
+        String text = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                .param(OPEN_LINK)
+                .query(String.class)
+                .single();
+        java.util.regex.Matcher link = java.util.regex.Pattern.compile("(\\S+)#link=([A-Za-z0-9_-]{43})(\\s|$)")
+                .matcher(text);
+        assertThat(link.find()).as("a link in %s", text).isTrue();
+        String address = link.group(1);
+        String token = link.group(2);
+        assertThat(address)
+                .as("the address names the page, nothing of the day")
+                .endsWith("/staff/retail/evening-report")
+                .doesNotContain("4,500")
+                .doesNotContain("4500")
+                .doesNotContain(today.toString());
+        assertThat(text).contains("works for 7 days");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE tenant_id = ? AND token_hash = ?"
+                                + " AND business_date = ?")
+                        .params(OPEN_LINK, EveningLinks.hash(token), java.sql.Date.valueOf(today))
+                        .query(Long.class)
+                        .single())
+                .as("kept by its hash")
+                .isEqualTo(1);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE token_hash = ?")
+                        .param(token)
+                        .query(Long.class)
+                        .single())
+                .as("never the token itself")
+                .isZero();
+
+        ResponseEntity<JsonNode> opened = open(api, token, ADMIN, "*");
+        assertThat(opened.getStatusCode()).as("%s", opened.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(opened.getBody().get("business_date").asString()).isEqualTo(today.toString());
+
+        ResponseEntity<JsonNode> oneShop =
+                open(api, token, ADMIN, t.headOffice().toString());
+        assertThat(oneShop.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(oneShop.getBody().toString()).contains("evening_report_owner_only");
+        assertThat(open(api, token, RetailTestSupport.SALES, "*").getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-eve", false, true, OPEN_LINK_OTHER);
+        ResponseEntity<JsonNode> elsewhere = open(new RetailTestSupport(http, other), token, ADMIN, "*");
+        assertThat(elsewhere.getStatusCode()).as("another business").isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(elsewhere.getBody().toString()).contains("evening_link_unknown");
+        String unknown = "A".repeat(43);
+        assertThat(open(api, unknown, ADMIN, "*").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        TestDatabase.owner()
+                .sql("UPDATE retail_evening_links SET expires_at = TIMESTAMPTZ '2000-01-01 00:00Z' WHERE tenant_id = ?")
+                .param(OPEN_LINK)
+                .update();
+        ResponseEntity<JsonNode> expired = open(api, token, ADMIN, "*");
+        assertThat(expired.getStatusCode()).isEqualTo(HttpStatus.GONE);
+        assertThat(expired.getBody().toString()).contains("evening_link_expired");
+    }
+
+    static ResponseEntity<JsonNode> open(RetailTestSupport api, String token, String permissions, String branches) {
+        return api.call(
+                HttpMethod.POST, "/evening-report/link", Map.of("token", token), permissions, branches, Map.of());
     }
 
     static void user(TestDatabase.Fixture t, RetailTestSupport api) {
