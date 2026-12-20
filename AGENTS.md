@@ -1723,6 +1723,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3f of issue #1243, issue #1319, ADR-196 addendum slice 3f, FR-RPT-20, FR-RPT-21):** no migration,
+  no new permission, no new route. Export `retail.export.credit_sales` (`retail.sales`, `CreditSalesExport` extends
+  `SalesExport`): credit only, the Show filter (`owing`), the due date; debts still owing are every seller's to collect.
+  All sales and Credit sales run a buyer search once at the request, freeze the sales found (`matches`, at most 20,000,
+  else 422 `search_too_wide`) and keep only `Masking.search` of the text; `SalesRepository.appendFilters` and
+  `SalesSummaryRepository.Spec` take the frozen sale ids. Review carry-overs of #1320: Stock value freezes cost only for the
+  shops the file covers, the stocked lists' value blank on overflow, `ShopColumns.writeWithoutTotalRow` for the damage file.
+  PWA: Export on Credit sales (the chain and the flat Still owing / Overdue list). Not built (slices 3e, #1317, and 3g,
+  #1321): purchases, goods received and purchase orders, lending performance and repayments, advances' repayments, the main
+  lists. Tests: `ScreenExportsSlice3fIT`, `ScreenExportsSlice3cIT`, `ScreenExportsSlice3dIT`, `ShopColumnsTest`,
+  `SalesAnalysisExportValueTest`, `sales-wiring.dom.test.tsx`.
 - **Built (Export, slice 3d of issue #1243, issue #1316, ADR-196 addendum slice 3d, FR-RPT-20, FR-RPT-21):** no migration,
   no new permission, no new route. Export `retail.export.damage_share` (`retail.reports`, Stock health's damage and use
   section, profit read); the sales analysis's file adds slow movers (`slow_days`) and items not sold for a caller with stock

@@ -91,6 +91,18 @@ public final class ShopColumns {
         return out;
     }
 
+    /**
+     * Writes the rows with no total row: for rows of different items in their own units, where a sum down the column would
+     * add pieces to litres (review of #1320). Each row's own Total column still adds the shops, one item in one unit.
+     */
+    public void writeWithoutTotalRow(ReportOutput out, String key, String title) {
+        ReportOutput.Table table = out.table(key, title, columns());
+        for (Row row : rows.values()) {
+            out.checkpoint();
+            table.row(cells(row.lead(), row.values()));
+        }
+    }
+
     /** Writes the table, then a total row headed {@code totalWord} in the first text column. */
     public void write(ReportOutput out, String key, String title, String totalWord) {
         ReportOutput.Table table = out.table(key, title, columns());

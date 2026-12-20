@@ -13,6 +13,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Group;
@@ -37,6 +38,11 @@ import org.springframework.stereotype.Component;
  *   <li>with more than one shop, the same rows with each shop's amount sold in its own column and a Total column last;
  *   <li>every sale under what is on screen, one row each, numbers as numbers and dates as dates.
  * </ol>
+ *
+ * <p>A buyer search is run once, at the request, under the caller's own access: the sales it found are frozen in the scope and
+ * the search text is kept only masked ({@code Masking.search}), so neither the run, its audit row nor the job holds a phone
+ * number in full (issue #1319, the lesson of #1309). Credit sales ({@link CreditSalesExport}) is this file for credit sales
+ * only, with the Show filter of its screen.
  */
 @Component
 class SalesExport implements ScreenExport {
@@ -50,6 +56,17 @@ class SalesExport implements ScreenExport {
     /** Sales read per statement for the third table. */
     static final int PAGE = 500;
 
+    /** The most sales one buyer search may freeze; a wider search is refused with a request to narrow it. */
+    static final int MATCHES_HELD = 20_000;
+
+    /** A search longer than this is cut, as the list's search box would never send more. */
+    static final int SEARCH_LENGTH = 100;
+
+    static final String BUYER = "buyer";
+    static final String OWING = "owing";
+    static final List<String> OWING_CHOICES = List.of("owing", "overdue", "paid");
+    static final List<String> METHODS = List.of("cash", "mobile_money", "bank", "credit");
+
     private final SalesSummaryRepository summaries;
     private final SalesRepository sales;
     private final BusinessClock clock;
@@ -60,6 +77,11 @@ class SalesExport implements ScreenExport {
         this.sales = sales;
         this.clock = clock;
         this.tenant = tenant;
+    }
+
+    /** True for Credit sales: credit sales only, with the screen's Show filter. */
+    boolean credit() {
+        return false;
     }
 
     @Override
@@ -93,13 +115,8 @@ class SalesExport implements ScreenExport {
                 SalesSummaryRepository.LEVELS,
                 true,
                 List.of(
-                        new Param("buyer", "text", false, "The buyer, phone or sale number searched for."),
-                        new Param(
-                                "payment_method",
-                                "enum",
-                                false,
-                                "How the sales were paid.",
-                                List.of("cash", "mobile_money", "bank", "credit")),
+                        new Param(BUYER, "text", false, "The buyer, phone or sale number searched for."),
+                        new Param("payment_method", "enum", false, "How the sales were paid.", METHODS),
                         new Param("product_id", "text", false, "The item filtered on."),
                         new Param("seller_id", "text", false, "The salesperson opened above."),
                         new Param("category_id", "text", false, "The category opened above."),
@@ -114,7 +131,12 @@ class SalesExport implements ScreenExport {
         List<UUID> filter = principal.branchFilter(PERMISSION, asked.isEmpty() ? null : asked);
         boolean profit = SalesSummaryService.profitVisible(principal, filter);
         UUID sellerAsked = uuid(params, "seller_id");
-        UUID own = SalesSummaryService.ownSellerOnly(principal, filter, sellerAsked);
+        String owing = credit() ? ReportParams.choice(params, OWING, OWING_CHOICES, null) : null;
+        // ADR-055: a debt still owing is any seller's of its shop to collect, so that list is not cut to their own
+        // sales, as on the screen.
+        UUID own = SalesSummaryService.debtsOnly(owing)
+                ? null
+                : SalesSummaryService.ownSellerOnly(principal, filter, sellerAsked);
         if ("seller".equals(level) && (!profit || own != null)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
@@ -139,12 +161,12 @@ class SalesExport implements ScreenExport {
         }
         putIf(normal, ScreenExports.FROM, from);
         putIf(normal, ScreenExports.TO, to);
-        String buyer = text(params, "buyer");
-        putIf(normal, "buyer", buyer);
-        putIf(
-                normal,
-                "payment_method",
-                ReportParams.choice(params, "payment_method", List.of("cash", "mobile_money", "bank", "credit"), null));
+        String buyer = search(params);
+        // Never the raw text: a search by phone is kept with all but its last four digits masked.
+        putIf(normal, BUYER, buyer == null ? null : Masking.search(buyer));
+        String method = credit() ? "credit" : ReportParams.choice(params, "payment_method", METHODS, null);
+        putIf(normal, "payment_method", method);
+        putIf(normal, OWING, owing);
         putIf(normal, "product_id", uuid(params, "product_id"));
         putIf(normal, "seller_id", sellerAsked);
         putIf(normal, "category_id", uuid(params, "category_id"));
@@ -162,7 +184,71 @@ class SalesExport implements ScreenExport {
                 filter == null ? null : filter.stream().map(UUID::toString).toList());
         scope.put("profit", profit);
         scope.put("own_seller", own == null ? null : own.toString());
+        if (buyer != null) {
+            Prepared found = new Prepared(normal, scope, today);
+            scope.put("matches", ids(matches(found, filter, Search.parse(buyer))));
+        }
         return new Prepared(normal, scope, today);
+    }
+
+    /** Two files of equal parameters made under different access, or two searches that mask alike, are two files. */
+    @Override
+    public Map<String, Object> dedupeScope(Prepared run) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("branches", run.scope().get("branches"));
+        out.put("profit", run.scope().get("profit"));
+        out.put("own_seller", run.scope().get("own_seller"));
+        out.put("matches", run.scope().get("matches"));
+        return out;
+    }
+
+    /**
+     * The sales the search finds under every other filter of the file, as the caller would page through the list now:
+     * run once, at the request (the #1309 lesson). More than {@link #MATCHES_HELD} is refused with a request to narrow it.
+     */
+    private List<UUID> matches(Prepared run, List<UUID> branches, Search.Query search) {
+        if (branches != null && branches.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> p = run.params();
+        UUID item = uuidOf(p.get("item_id"));
+        UUID product = uuidOf(p.get("product_id"));
+        List<UUID> found = new ArrayList<>();
+        Instant after = null;
+        UUID afterId = null;
+        while (true) {
+            List<SalesApi.Sale> page = sales.page(
+                    branches,
+                    date(p.get(ScreenExports.FROM)),
+                    date(p.get(ScreenExports.TO)),
+                    null,
+                    (String) p.get("payment_method"),
+                    product != null ? product : item,
+                    search,
+                    null,
+                    (String) p.get(OWING),
+                    run.asOf(),
+                    sellerOf(run),
+                    uuidOf(p.get("category_id")),
+                    null,
+                    false,
+                    after,
+                    afterId,
+                    PAGE);
+            page.forEach(s -> found.add(s.id()));
+            if (found.size() > MATCHES_HELD) {
+                throw new ApiException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "search_too_wide",
+                        "The search finds too many sales",
+                        "Narrow the search, the days or the shop and try again.");
+            }
+            if (page.size() < PAGE) {
+                return found;
+            }
+            after = page.getLast().createdAt();
+            afterId = page.getLast().id();
+        }
     }
 
     @Override
@@ -185,8 +271,10 @@ class SalesExport implements ScreenExport {
             return false;
         }
         // A file of every seller's sales (or another's, opened above) is refused once
-        // the downloader sees their own sales only (ADR-055; review of #1280).
+        // the downloader sees their own sales only (ADR-055; review of #1280). Debts still owing are every seller's to
+        // collect, as on the screen.
         if (run.scope().get("own_seller") == null
+                && !SalesSummaryService.debtsOnly((String) run.params().get(OWING))
                 && SalesSummaryService.ownSellerOnly(principal, branches, null) != null) {
             return false;
         }
@@ -283,10 +371,13 @@ class SalesExport implements ScreenExport {
                 new Column("total_minor", "Amount", Kind.MONEY),
                 new Column("paid_minor", "Paid", Kind.MONEY),
                 new Column("balance_minor", "Still owed", Kind.MONEY)));
+        if (credit()) {
+            columns.add(new Column("due_date", "Due", Kind.DATE));
+        }
         if (profit) {
             columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
         }
-        ReportOutput.Table table = out.table("sales", "Sales", columns);
+        ReportOutput.Table table = out.table("sales", credit() ? "Credit sales" : "Sales", columns);
         UUID item = uuidOf(p.get("item_id"));
         UUID product = uuidOf(p.get("product_id"));
         Instant after = null;
@@ -304,12 +395,13 @@ class SalesExport implements ScreenExport {
                     null,
                     (String) p.get("payment_method"),
                     product != null ? product : item,
-                    Search.parse((String) p.get("buyer")),
                     null,
                     null,
-                    null,
+                    (String) p.get(OWING),
+                    run.asOf(),
                     sellerOf(run),
                     uuidOf(p.get("category_id")),
+                    matchesOf(run),
                     false,
                     after,
                     afterId,
@@ -326,6 +418,9 @@ class SalesExport implements ScreenExport {
                         s.totalMinor(),
                         s.paidMinor(),
                         s.balanceMinor()));
+                if (credit()) {
+                    cells.add(s.dueDate());
+                }
                 if (profit) {
                     cells.add(s.profitMinor());
                 }
@@ -345,6 +440,9 @@ class SalesExport implements ScreenExport {
         }
         List<Object> totals = new ArrayList<>(java.util.Arrays.asList(
                 (Object) null, "Total of completed sales", null, null, null, null, total, paid, owed));
+        if (credit()) {
+            totals.add(null);
+        }
         if (profit) {
             totals.add(profitSum);
         }
@@ -363,14 +461,15 @@ class SalesExport implements ScreenExport {
                 null,
                 (String) p.get("payment_method"),
                 uuidOf(p.get("product_id")),
-                Search.parse((String) p.get("buyer")),
                 null,
-                null,
+                (String) p.get(OWING),
+                run.asOf(),
                 sellerOf(run),
                 uuidOf(p.get("category_id")),
                 uuidOf(p.get("item_id")),
                 0,
-                GROUPS + 1);
+                GROUPS + 1,
+                matchesOf(run));
     }
 
     /**
@@ -395,6 +494,26 @@ class SalesExport implements ScreenExport {
             return ScreenExports.periodKey(level, g.key());
         }
         return g.label() != null ? g.label() : g.key();
+    }
+
+    /** The sales the request's search found, or null when there was no search. */
+    @SuppressWarnings("unchecked")
+    static List<UUID> matchesOf(Prepared run) {
+        Object m = run.scope().get("matches");
+        return m == null
+                ? null
+                : ((List<Object>) m)
+                        .stream().map(x -> UUID.fromString(String.valueOf(x))).toList();
+    }
+
+    private static List<String> ids(List<UUID> ids) {
+        return ids.stream().map(UUID::toString).toList();
+    }
+
+    /** The search on screen, trimmed and cut to {@link #SEARCH_LENGTH}, or null. */
+    static String search(Map<String, Object> params) {
+        String text = text(params, BUYER);
+        return text == null || text.length() <= SEARCH_LENGTH ? text : text.substring(0, SEARCH_LENGTH);
     }
 
     @SuppressWarnings("unchecked")

@@ -114,12 +114,16 @@ class ValuationExport implements ScreenExport {
         Map<String, Object> scope = new LinkedHashMap<>();
         ReportShops.freeze(scope, filter, names, shops.closedOf(STOCK_READ, names));
         // ADR-055: what the caller may see, frozen with the rest of the scope; the job has no principal. Cost is frozen
-        // for every shop the caller may read profit in, not only the shops on screen: the valuation also reports a
-        // branch with an inventory balance and no stock, and an unseen shop must not blank the totals (review of
-        // #1318).
+        // for the shops the file covers that the caller may read profit in (review of #1318): an unseen shop must not
+        // blank the totals, and narrowing profit read in a shop outside the file must not refuse it (review of #1320).
+        // "Every shop" stays a grant over every shop only for a file of every shop.
         ValuationSight sight = ValuationSight.of(principal);
-        boolean costAll = principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false);
-        List<UUID> profitShops = costAll ? List.of() : principal.branchFilter(PROFIT_READ, null);
+        boolean profitEverywhere =
+                principal.scopeOf(PROFIT_READ).map(s -> s.all()).orElse(false);
+        boolean costAll = profitEverywhere && filter == null;
+        List<UUID> profitShops = costAll || (filter != null && filter.isEmpty())
+                ? List.of()
+                : principal.branchFilter(PROFIT_READ, filter);
         scope.put("cost_all", costAll);
         scope.put(
                 "cost_in",

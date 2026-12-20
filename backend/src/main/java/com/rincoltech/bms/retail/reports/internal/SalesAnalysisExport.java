@@ -18,6 +18,7 @@ import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimension;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
 import com.rincoltech.bms.retail.stock.Quantities;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -257,6 +258,7 @@ class SalesAnalysisExport implements ScreenExport {
             columns.add(new Column("stock_at_price_minor", "Stock at selling price", Kind.MONEY));
         }
         ReportOutput.Table table = out.table(key, title, columns);
+        boolean outOfRange = false;
         for (SalesAnalysisRepository.Stocked s : items) {
             out.checkpoint();
             List<Object> cells = new ArrayList<>(List.of(
@@ -265,12 +267,29 @@ class SalesAnalysisExport implements ScreenExport {
                     s.unit() == null ? "" : s.unit(),
                     s.qty()));
             if (profit) {
-                cells.add(Quantities.value(s.qty(), s.sellMinor()));
+                Long value = valueAtPrice(s.qty(), s.sellMinor());
+                outOfRange |= value == null;
+                cells.add(value);
             }
             table.row(cells.toArray());
         }
         ScreenExports.cutNote(
                 out, title, items.size(), items.isEmpty() ? 0 : items.getFirst().total());
+        if (outOfRange) {
+            out.note(title + ": an item's stock is too large to value; its value is blank.");
+        }
+    }
+
+    /**
+     * The stock's value at its selling price, or null when it is too large for an amount: the cell is left blank, as Stock
+     * value leaves it (review of #1320), and the file still made.
+     */
+    static Long valueAtPrice(BigDecimal qty, long sellMinor) {
+        try {
+            return Quantities.value(qty, sellMinor);
+        } catch (ArithmeticException e) {
+            return null;
+        }
     }
 
     @SuppressWarnings("unchecked")

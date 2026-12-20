@@ -117,6 +117,11 @@ class ScreenExportsSlice3dIT extends ScreenExportsItSupport {
         XlsxReader.Sheet byShop = ScreenExportsSlice2IT.sheet(book, "Damaged by item and shop");
         assertThat(figure(byShop, "SX3D-01", TWO)).isEqualByComparingTo("2");
         assertThat(figure(byShop, "SX3D-01", "Total")).isEqualByComparingTo("3");
+        // No Total row: it would add units of different items (review of #1320). "Total" is the heading only, and the
+        // file says why.
+        assertThat(rows(byShop).stream().filter(r -> r.containsValue("Total")).count())
+                .isEqualTo(1);
+        assertThat(text(book, true)).contains("Damaged by item and shop has no Total row");
 
         // The items are cut at two rows here, and the file says so.
         assertThat(text(book, true)).contains("Damage and use by item: the first 2 of ");
@@ -202,6 +207,11 @@ class ScreenExportsSlice3dIT extends ScreenExportsItSupport {
         // Stock read taken away: a file with the stocked lists is refused at download.
         JsonNode file = made(b.t(), owner, full, key, Map.of());
         assertThat(downloadUrl(b.t(), owner, noStock, file).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        // Stock read narrowed from both shops to one, sales read unchanged: refused too (review of #1320).
+        scopes = STOCK_READ + "=" + b.t().headOffice();
+        assertThat(downloadUrl(b.t(), owner, full, file).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        scopes = null;
+        assertThat(downloadUrl(b.t(), owner, full, file).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     // ---- margins: price changes

@@ -7,6 +7,7 @@ import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
 import { enteredPriceMinor, enteredQty } from './units-state';
@@ -23,7 +24,7 @@ import { ShareReceipt } from './receipt-share';
 import { useRootFigures } from './sales-grouped';
 import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
-import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type OpenGroups, type Selection } from './sales-chain-state';
+import { chainUser, effectiveChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
@@ -522,6 +523,13 @@ export function CreditSales() {
   const filter = { branchId: all ? undefined : (branchId ?? undefined), buyer: search.term, paymentMethod: 'credit' as const, owing: owing === 'all' ? undefined : owing };
   // Debts still owing or overdue are listed together, oldest groups included: nothing is open to start with, so a debt in an old month would otherwise be hidden.
   const flat = owing === 'owing' || owing === 'overdue';
+  // Issue #1319 (ADR-196): the level on screen, what was opened above it, the Show filter and the buyer search.
+  const creditExport = (level: ChainLevel | undefined, sel: Selection) => ({
+    level,
+    branch_id: sel.branchId ?? filter.branchId ? [sel.branchId ?? filter.branchId] : undefined,
+    from: sel.from, to: sel.to, buyer: filter.buyer || undefined, owing: filter.owing,
+    seller_id: sel.sellerId, category_id: sel.categoryId, item_id: sel.itemId,
+  });
   const figures = useRootFigures(filter, {}, (all || branchId !== null) && !flat);
   return (
     <Gate screen="creditSales" title="Credit sales">
@@ -534,6 +542,8 @@ export function CreditSales() {
           <select id="credit-owing" data-tour="credit-owing" value={owing} onChange={(e) => setOwing(e.target.value as Owing)}>
             {OWING.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
+          {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
+          {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
             <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />
           ) : (
@@ -541,6 +551,7 @@ export function CreditSales() {
             <GroupBy chain={shown} levels={levels} onChange={view.setChain} />
             <SalesChain
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
+              exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
               empty={search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" /> : undefined}
               renderSales={(sel) => <DaySales range={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} today={today} credit onOpen={setOpen} branchOf={all ? nameOf : undefined} term={search.term} action={(s) => <PaySaleAction compact sale={s} today={today} />} />}
               renderLines={(sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={setOpen} />}

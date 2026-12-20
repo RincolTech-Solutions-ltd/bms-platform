@@ -123,6 +123,27 @@ describe('the Credit sales list', () => {
     await waitFor(() => expect(screen.getAllByText(/still owes/i).map((n) => n.textContent)).not.toContain(owedBefore));
   });
 
+  it('exports the debts on screen with the Show filter and the search, and the chain with its level (issue #1319)', async () => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const run = { id: 'run-1', export_key: 'retail.export.credit_sales', format: 'xlsx', status: 'queued', file_name: 'Credit sales.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
+    vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    screenOf(<CreditSales />);
+    // The chain: the level on screen.
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0]).toBe('retail.export.credit_sales');
+    expect(create.mock.calls[0]?.[2]).toMatchObject({ level: 'year' });
+    // Still owing: the flat list's own Export carries the Show filter.
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });
+    await screen.findAllByRole('button', { name: 'Record payment' });
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create).toHaveBeenLastCalledWith('retail.export.credit_sales', 'xlsx', { owing: 'owing' });
+  });
+
   it('opens a sale with its payment buttons', async () => {
     screenOf(<CreditSales />);
     fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'owing' } });

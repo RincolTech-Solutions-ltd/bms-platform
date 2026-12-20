@@ -75,7 +75,46 @@ class SalesSummaryRepository {
             UUID categoryId,
             UUID itemId,
             int offset,
-            int limit) {
+            int limit,
+            List<UUID> saleIds) {
+
+        /** Without frozen sales: every caller but an Export's frozen search (issue #1319). */
+        Spec(
+                String level,
+                boolean withProfit,
+                List<UUID> branchIds,
+                LocalDate from,
+                LocalDate to,
+                UUID customerId,
+                String paymentMethod,
+                UUID productId,
+                Search.Query buyer,
+                String owing,
+                LocalDate today,
+                UUID sellerId,
+                UUID categoryId,
+                UUID itemId,
+                int offset,
+                int limit) {
+            this(
+                    level,
+                    withProfit,
+                    branchIds,
+                    from,
+                    to,
+                    customerId,
+                    paymentMethod,
+                    productId,
+                    buyer,
+                    owing,
+                    today,
+                    sellerId,
+                    categoryId,
+                    itemId,
+                    offset,
+                    limit,
+                    null);
+        }
 
         /**
          * True when the figures are summed over sale lines: a category, an item or a variant is the level or was chosen
@@ -189,7 +228,8 @@ class SalesSummaryRepository {
                 spec.owing(),
                 spec.today(),
                 spec.sellerId(),
-                null);
+                null,
+                spec.saleIds());
         if (lines && spec.productId() != null) {
             sql.append(" AND ").append(productOrItem("sl.product_id", "productId"));
             params.put("productId", spec.productId());
@@ -283,7 +323,8 @@ class SalesSummaryRepository {
                 spec.owing(),
                 spec.today(),
                 spec.sellerId(),
-                null);
+                null,
+                spec.saleIds());
         sql.append(" GROUP BY p.method");
         Map<String, MethodFigures> received = new LinkedHashMap<>();
         jdbc.sql(sql.toString())
