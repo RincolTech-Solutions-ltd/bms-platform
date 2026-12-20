@@ -4,6 +4,7 @@ import { retail } from '../../../api/retail';
 import { type MinimumSuggestion, type MinimumSuggestions, type QuietItem, type QuietItems, sellingStockApi } from '../../../api/selling-stock';
 import { parseLevel, showLevel, stockMinimumApi } from '../../../api/stock-minimum';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { showDate } from '../../../app/ui/DateField';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
@@ -73,6 +74,8 @@ export function NotSellingList({ branchId }: { branchId: string }) {
       <h2 id="not-selling-title">Not selling lately</h2>
       {list.data && <p className="hint">No sale here in the last {list.data.window_days} days. These never count as low stock.</p>}
       {toggle}
+      {/* Issue #1311 (ADR-196): Export takes this shop and the Show hidden switch, every item, not only the first page. */}
+      <ExportButton exportKey="retail.export.not_selling" what="the items not selling here" params={{ branch_id: [branchId], hidden: showHidden ? 'yes' : undefined }} />
     </>
   );
   if (list.isPending) return <section className="stack" data-testid="not-selling" aria-labelledby="not-selling-title">{header}<SkeletonList label="Loading items not selling" /></section>;

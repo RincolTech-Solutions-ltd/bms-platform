@@ -45,6 +45,7 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { NotSellingList, SuggestedMinimums, acceptedWords } = await import('./not-selling');
+const { exportsClient } = await import('../../../app/ui/ExportButton');
 const { DoneToast, doneToasts } = await import('./toast');
 
 afterEach(() => {
@@ -99,6 +100,25 @@ describe('Not selling lately', () => {
     expect(screen.getByText('Never sold here')).toBeTruthy();
     expect(screen.getByText('Last sold 2 Sep 2026')).toBeTruthy();
     expect(quiet).toHaveBeenCalledWith('b1', false);
+  });
+
+  it('exports this shop with the Show hidden switch as it stands (issue #1311)', async () => {
+    quiet.mockResolvedValue(quietItems);
+    const run = { id: 'run-1', export_key: 'retail.export.not_selling', format: 'xlsx', status: 'queued', file_name: 'Not selling lately.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(run);
+    const get = vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    try {
+      on(<NotSellingList branchId="b1" />);
+      await screen.findByText('Test Lamp 01');
+      fireEvent.click(screen.getByLabelText('Show hidden'));
+      fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      expect(create).toHaveBeenCalledWith('retail.export.not_selling', 'xlsx', { branch_id: ['b1'], hidden: 'yes' });
+    } finally {
+      create.mockRestore();
+      get.mockRestore();
+    }
   });
 
   it('hides an item from the list with one tap and says so', async () => {

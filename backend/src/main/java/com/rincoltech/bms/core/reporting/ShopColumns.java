@@ -86,7 +86,7 @@ public final class ShopColumns {
         return out;
     }
 
-    /** Writes the table, then a total row headed {@code totalWord} in the first column. */
+    /** Writes the table, then a total row headed {@code totalWord} in the first text column. */
     public void write(ReportOutput out, String key, String title, String totalWord) {
         ReportOutput.Table table = out.table(key, title, columns());
         Map<UUID, Object> totals = new LinkedHashMap<>();
@@ -95,9 +95,17 @@ public final class ShopColumns {
             table.row(cells(row.lead(), row.values()));
             row.values().forEach((shop, value) -> totals.merge(shop, value, this::sum));
         }
+        // The word goes in the first text column: a date column (a day's row) cannot hold it (issue #1311).
+        int at = 0;
+        for (int i = 0; i < lead.size(); i++) {
+            if (lead.get(i).kind() == Kind.TEXT) {
+                at = i;
+                break;
+            }
+        }
         List<Object> totalLead = new ArrayList<>();
         for (int i = 0; i < lead.size(); i++) {
-            totalLead.add(i == 0 ? totalWord : null);
+            totalLead.add(i == at ? totalWord : null);
         }
         table.total(cells(totalLead, totals));
     }
