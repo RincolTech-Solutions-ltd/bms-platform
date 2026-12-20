@@ -47,3 +47,12 @@ export function peekEveningLink(): string | null {
 export function forgetEveningLink(): void {
   storage()?.removeItem(KEY);
 }
+
+/**
+ * True for an answer that settles a link for good, so it may be forgotten (issue #1313): unknown (404), expired (410) or not
+ * this person's to open (403). A network failure or a server error (5xx) is not: the token is kept for another try.
+ */
+export function linkSettled(error: unknown): boolean {
+  const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
+  return status === 403 || status === 404 || status === 410;
+}

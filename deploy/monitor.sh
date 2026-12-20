@@ -15,6 +15,8 @@
 #           backup check (state/last_backup_check, ADR-129); alerts on a failed one, none good in 9 days, or a drill
 #           over the 2 hour RTO; and the full restore: none good in 35 days on this host or by the monthly offline drill
 #           (<environment>/drill/last_offline_drill.txt in R2, read every 6 hours), or the last offline drill failed.
+#   evening an evening report queued in the last 26 hours without the link that opens it in the app (issue #1313,
+#           ADR-204): the report still went, so this is a warning, not an outage; the API log says why.
 # Before the checks it removes a remote offline drill's throwaway database left behind past the time in its label.
 #
 # A problem is sent once when it starts, again every MONITOR_REPEAT_HOURS (6) while it lasts, and
@@ -363,6 +365,25 @@ reap_offline_drills() {
 # that never ran it (production, or staging before the demo exists). A failed reset is reported at once; no good reset for
 # MONITOR_DEMO_RESET_HOURS (26) too, since the sign-in page would show a login the business may no longer have.
 MONITOR_DEMO_RESET_HOURS="${MONITOR_DEMO_RESET_HOURS:-26}"
+# An evening report queued without its link (issue #1313): the day is in retail_evening_reports with no row in
+# retail_evening_links. Both tables are one row per business and day, so this reads little; counts only, no names.
+check_evening_link() {
+    local out
+    if ! out="$(sql "SELECT count(*) FROM retail_evening_reports r
+                     WHERE r.queued_at > now() - interval '26 hours'
+                       AND NOT EXISTS (SELECT 1 FROM retail_evening_links l
+                                        WHERE l.tenant_id = r.tenant_id AND l.business_date = r.business_date)")"; then
+        report evening_link "cannot read retail_evening_reports from ${MONITOR_POSTGRES_CONTAINER}" 2
+        return
+    fi
+    out="${out//[[:space:]]/}"
+    if [[ "$out" =~ ^[0-9]+$ ]] && (( out > 0 )); then
+        report evening_link "${out} evening report(s) went out without their link in the last 26 hours; see 'evening report link failed' in the API log"
+    else
+        report evening_link ""
+    fi
+}
+
 check_demo_reset() {
     local problems=() t ok err
     [[ -e "$STATE/last_demo_reset_ok" || -e "$STATE/last_demo_reset_error" ]] || return 0
@@ -397,6 +418,7 @@ main() {
     check_backup
     check_drill
     check_demo_reset
+    check_evening_link
 
     # An unreachable Telegram must not tell the external monitor all is well.
     if [[ -n "${MONITOR_HEARTBEAT_URL:-}" ]] && (( SEND_FAILED == 0 )); then

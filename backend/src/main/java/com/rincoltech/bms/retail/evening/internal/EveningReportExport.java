@@ -28,7 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.ToLongFunction;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /**
@@ -182,20 +182,21 @@ class EveningReportExport implements ScreenExport {
         figure(money, "Cash expected in the drawer", shops, r.total(), several, ShopDay::cashExpectedMinor);
         figure(money, "Expected to bank", shops, r.total(), several, ShopDay::expectedToBankMinor);
         figure(money, "Banked", shops, r.total(), several, ShopDay::bankedMinor);
+        // A day with nothing to compare is an empty cell, never a 0 that reads as no sales (issue #1313).
         figure(
                 money,
                 "Sales the day before",
                 shops,
                 r.total(),
                 several,
-                d -> d.yesterday() == null ? 0 : d.yesterday().salesMinor());
+                d -> d.yesterday() == null ? null : d.yesterday().salesMinor());
         figure(
                 money,
                 "Sales the same day last week",
                 shops,
                 r.total(),
                 several,
-                d -> d.lastWeek() == null ? 0 : d.lastWeek().salesMinor());
+                d -> d.lastWeek() == null ? null : d.lastWeek().salesMinor());
 
         List<Column> countColumns = new ArrayList<>(columns.stream()
                 .map(c -> c.kind() == Kind.MONEY ? new Column(c.key(), c.label(), Kind.COUNT) : c)
@@ -293,14 +294,14 @@ class EveningReportExport implements ScreenExport {
             List<ShopDay> shops,
             ShopDay total,
             boolean several,
-            ToLongFunction<ShopDay> of) {
+            Function<ShopDay, Long> of) {
         List<Object> cells = new ArrayList<>();
         cells.add(label);
         for (ShopDay s : shops) {
-            cells.add(of.applyAsLong(s));
+            cells.add(of.apply(s));
         }
         if (several || shops.isEmpty()) {
-            cells.add(of.applyAsLong(total));
+            cells.add(of.apply(total));
         }
         table.row(cells.toArray());
     }

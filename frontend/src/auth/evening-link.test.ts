@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EVENING_REPORT_PATH, eveningLinkPending, eveningLinkToken, forgetEveningLink, keepEveningLink, peekEveningLink } from './evening-link';
+import { EVENING_REPORT_PATH, eveningLinkPending, eveningLinkToken, forgetEveningLink, keepEveningLink, linkSettled, peekEveningLink } from './evening-link';
 import { openMainAddress } from './session';
 
 // The evening message's link (issue #1307, ADR-204): its token is kept for this tab only, taken out of the address, and the end
@@ -49,5 +49,12 @@ describe('the evening link', () => {
     keepEveningLink();
     await openMainAddress(navigate);
     expect(navigate).toHaveBeenLastCalledWith({ to: EVENING_REPORT_PATH });
+  });
+
+  it('is settled only by a definite answer, never by a blip (issue #1313)', () => {
+    for (const status of [403, 404, 410]) expect(linkSettled({ status })).toBe(true);
+    for (const status of [0, 401, 429, 500, 502, 503]) expect(linkSettled({ status })).toBe(false);
+    expect(linkSettled(new TypeError('Failed to fetch'))).toBe(false);
+    expect(linkSettled(null)).toBe(false);
   });
 });

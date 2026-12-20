@@ -86,6 +86,29 @@ describe('the Evening report page', () => {
     expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
   });
 
+  it('keeps the link through a failed try and forgets it once the server settles it (issue #1313)', async () => {
+    const { RetailError } = await import('../../../api/retail');
+    const openLink = vi.fn(async (): Promise<string> => {
+      throw new RetailError('Something went wrong on our side.', 503);
+    });
+    Object.assign(evening, { openLink });
+    window.sessionStorage.setItem('bms.evening-link', 'B'.repeat(43));
+    openPage();
+    await vi.waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Something went wrong'), { timeout: 10000 });
+    expect(openLink.mock.calls.length).toBeGreaterThan(1);
+    expect(window.sessionStorage.getItem('bms.evening-link')).toBe('B'.repeat(43));
+    cleanup();
+
+    openLink.mockImplementation(async () => {
+      throw new RetailError('This link has expired', 410, 'evening_link_expired');
+    });
+    openLink.mockClear();
+    openPage();
+    await vi.waitFor(() => expect(screen.getByText('This link has expired')).toBeTruthy());
+    expect(openLink).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
+  });
+
   it('offers Export of the day on screen', async () => {
     openPage();
     expect(await screen.findByRole('button', { name: 'Export' })).toBeTruthy();

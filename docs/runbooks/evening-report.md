@@ -62,6 +62,7 @@ queued; both then show in the operator portal's failed messages.
 
 ## 4. Checks
 
+- **The message has no link.** Making the link failed, so the report went without it (issue #1313). Look for `evening report link failed` in the API log and the audit action `retail.evening_report.link_failed`; the monitor check `evening_link` alerts on it. The next report makes a new link.
 - **Nothing arrives.** In the operator portal, look for `whatsapp` rows in the failed messages. Rows still pending that never leave
   mean the sender is not polling, or its token differs from the API's (it gets 404). Check the sender's log first.
 - **The owner switched on but nothing was queued.** The time must have passed in the business's time zone, the business must be

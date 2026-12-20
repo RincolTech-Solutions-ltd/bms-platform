@@ -281,6 +281,12 @@ check "no good demo reset for 26 hours" 'PROBLEM demo_reset: the last good demo 
 fresh; stamp $(( NOW - 7200 )) > "$MONITOR_STATE_DIR/last_demo_reset_ok"
 printf '%s FAILED reset-demo exit 1\n' "$(stamp $(( NOW - 60 )))" > "$MONITOR_STATE_DIR/last_demo_reset_error"; check_demo_reset
 check "a failed demo reset" 'PROBLEM demo_reset: the last demo reset failed: .* FAILED reset-demo exit 1'
+# --- an evening report sent without its link (issue #1313) ---
+fresh; SQL_OUT="0"; check_evening_link; check_silent "every evening report had its link: nothing to say"
+fresh; SQL_OUT=$'2\n'; check_evening_link
+check "an evening report without its link" "PROBLEM evening_link: 2 evening report\\(s\\) went out without their link in the last 26 hours"
+fresh; SQL_OK=no; check_evening_link; check_evening_link; check "unreadable evening reports" 'PROBLEM evening_link: cannot read retail_evening_reports'
+
 if (( FAILURES > 0 )); then
     echo "${FAILURES} test(s) failed"
     exit 1
