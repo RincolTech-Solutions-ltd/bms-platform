@@ -93,7 +93,13 @@ abstract class PayableListExport<R> implements ScreenExport {
     abstract Object[] cells(R row, String shop);
 
     /** The total row's cells, its words and its amount in place. */
-    abstract Object[] totalCells(long total);
+    /** What the record still owes, counted into the total row's owed figure; nothing for a list without one. */
+    long owed(R row) {
+        return 0;
+    }
+
+    /** The total row's cells: the amount, and what is still owed, each in its own place. */
+    abstract Object[] totalCells(long total, long owed);
 
     abstract String byShopTitle();
 
@@ -192,18 +198,22 @@ abstract class PayableListExport<R> implements ScreenExport {
         Map<String, String> supplierNames = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
         long total = 0;
+        long owed = 0;
         Instant after = null;
         UUID afterId = null;
         while (true) {
             out.checkpoint();
             List<R> page = page(filter, choice, null, after, afterId);
             for (R r : page) {
-                if (wanted != null && !wanted.contains(id(r))) {
+                // One shop check for the rows, the total and the shop columns (review of #1328): only the shops of the
+                // file, as frozen at the request.
+                if (wanted != null && !wanted.contains(id(r)) || !shops.containsKey(branchId(r))) {
                     continue;
                 }
                 table.row(cells(r, shops.getOrDefault(branchId(r), "")));
                 if (!out(r)) {
                     total += amount(r);
+                    owed += owed(r);
                     String key = String.valueOf(supplierId(r));
                     supplierNames.put(key, PurchaseExports.nonNull(supplierName(r)));
                     bySupplier
@@ -218,7 +228,7 @@ abstract class PayableListExport<R> implements ScreenExport {
             after = createdAt(page.getLast());
             afterId = id(page.getLast());
         }
-        table.total(totalCells(total));
+        table.total(totalCells(total, owed));
 
         // ADR-196 decision 4: more than one shop, each its own column, the Total last; a closed shop only with figures.
         List<ShopColumns.Shop> columns = PurchaseOrdersExport.columns(shops, PurchaseExports.closed(run), withFigures);
@@ -230,9 +240,7 @@ abstract class PayableListExport<R> implements ScreenExport {
                     Kind.MONEY,
                     ShopColumns.HELD_ROWS);
             bySupplier.forEach((supplier, each) -> each.forEach((shop, amount) -> {
-                if (shops.containsKey(shop)) {
-                    byShop.add(supplier, List.of(supplierNames.get(supplier)), shop, amount);
-                }
+                byShop.add(supplier, List.of(supplierNames.get(supplier)), shop, amount);
             }));
             byShop.write(out, "by_shop", byShopTitle(), "Total");
         }

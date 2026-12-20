@@ -196,7 +196,7 @@ class PerformanceExport implements ScreenExport {
         String level = (String) p.get(ScreenExports.LEVEL);
         boolean gross = "gross".equals(p.get(BASIS));
 
-        writeBook(out, service.cardsOf(filter), shops);
+        writeBook(out, service.cardsOf(filter), shops, closed(run));
         if (level != null) {
             writeLevel(out, level, from, to, filter, shops, closed(run), gross, run.asOf());
         }
@@ -205,7 +205,7 @@ class PerformanceExport implements ScreenExport {
                 "Amounts are what the screen shows: collected income, less write-offs and the lending's expenses for net.");
     }
 
-    private void writeBook(ReportOutput out, Cards cards, Map<UUID, String> shops) {
+    private void writeBook(ReportOutput out, Cards cards, Map<UUID, String> shops, Set<UUID> closed) {
         out.checkpoint();
         ReportOutput.Table book = out.table(
                 "book",
@@ -227,8 +227,10 @@ class PerformanceExport implements ScreenExport {
         }
         // A member with loans in two shops is one borrower of the business: the together card, not a sum.
         if (cards.branches().isEmpty()) {
-            // One shop in the file (issue #1326): its own card, named, not "All shops together".
-            book.row(cardCells(shops.size() == 1 ? shops.values().iterator().next() : "Your shops", cards.together()));
+            // One shop in the file (issue #1326), or one open shop beside closed ones with no loans: its own card,
+            // named;
+            // otherwise the together card under the screen's own words (review of #1328).
+            book.row(cardCells(oneShop(shops, closed), cards.together()));
         } else {
             book.total(cardCells("All shops together", cards.together()));
         }
@@ -259,6 +261,33 @@ class PerformanceExport implements ScreenExport {
             byShop.writeWithoutTotalRow(out, "book_by_shop", "Loan book by shop");
             out.note("Loan book by shop has no Total row: its rows are different figures.");
         }
+    }
+
+    /** The name of the together card when there are no shop cards: the one shop, else the one open shop. */
+    static String oneShop(Map<UUID, String> shops, Set<UUID> closed) {
+        if (shops.size() == 1) {
+            return shops.values().iterator().next();
+        }
+        List<String> open = shops.entrySet().stream()
+                .filter(e -> !closed.contains(e.getKey()))
+                .map(Map.Entry::getValue)
+                .toList();
+        return open.size() == 1 ? open.getFirst() : "All shops together";
+    }
+
+    /** True when a period of a shop holds no money and no loan at all. */
+    static boolean nothing(Period r) {
+        return r.interestMinor() == 0
+                && r.feesMinor() == 0
+                && r.penaltiesMinor() == 0
+                && r.grossMinor() == 0
+                && r.recoveredMinor() == 0
+                && r.writtenOffMinor() == 0
+                && r.expensesMinor() == 0
+                && r.netMinor() == 0
+                && r.collectedMinor() == 0
+                && r.disbursedMinor() == 0
+                && r.disbursedLoans() == 0;
     }
 
     private static Object[] cardCells(String shop, Card c) {
@@ -320,7 +349,9 @@ class PerformanceExport implements ScreenExport {
                 out.checkpoint();
                 List<Period> rows =
                         service.periodsOf(level, from, to, List.of(shop)).rows();
-                boolean empty = rows.stream().allMatch(r -> (gross ? r.grossMinor() : r.netMinor()) == 0);
+                // Empty means nothing at all in the days, not only a zero net (review of #1328): a closed shop whose
+                // income and expenses cancel out keeps its column.
+                boolean empty = rows.stream().allMatch(PerformanceExport::nothing);
                 if (!(closed.contains(shop) && empty)) {
                     each.put(shop, rows);
                 }

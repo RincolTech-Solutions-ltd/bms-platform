@@ -23,6 +23,7 @@
             "core.operations",
             "core.approvals",
             "core.notifications",
+            "core.reporting",
             "lending.members"
         })
 package com.rincoltech.bms.lending.investments;

@@ -14,6 +14,7 @@
         displayName = "Retail: Catalogue",
         // core.operations: the Idempotency-Key of an Import items apply that adds stock (issue #870).
         // core.ai: the naming suggestions and Tidy my names, through the AI assistant's gate and caps (ADR-186).
+        // core.reporting: the Export of the Items list (issue #1317, ADR-196).
         allowedDependencies = {
             "kernel",
             "core.tenancy",
@@ -21,7 +22,8 @@
             "core.documents",
             "core.help",
             "core.operations",
-            "core.ai"
+            "core.ai",
+            "core.reporting"
         })
 package com.rincoltech.bms.retail.catalogue;
 

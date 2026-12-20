@@ -115,6 +115,19 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
         assertThat(data(t, owner, PORTFOLIO, KEY, params("level", "month")))
                 .contains("Net income by shop", TWO + " (UGX)")
                 .doesNotContain("Test Branch Three");
+        // Review of #1328: the head office and the closed shop with no loans give one shop card, named for the head
+        // office, never "Your shops".
+        UUID three = TestDatabase.owner()
+                .sql("SELECT id FROM branches WHERE tenant_id = ? AND code = 'BR3'")
+                .param(t.tenantId())
+                .query(UUID.class)
+                .single();
+        branches = t.headOffice() + "," + three;
+        XlsxReader withClosed = workbook(t, UUID.randomUUID(), PORTFOLIO, KEY, Map.of());
+        branches = "*";
+        assertThat(text(withClosed, false))
+                .contains("Head Office")
+                .doesNotContain("Your shops", "All shops together", "Loan book by shop");
         // No level: the book and the statement only.
         assertThat(data(t, owner, PORTFOLIO, KEY, Map.of())).doesNotContain("Made by");
         // A level by day needs its days; days the wrong way round are refused.
