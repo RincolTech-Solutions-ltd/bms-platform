@@ -485,9 +485,7 @@ describe('the application on the loan page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Export' }));
       fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
       await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-      expect(create.mock.calls[0][0]).toBe('lending.export.loans');
-      expect(create.mock.calls[0][1]).toBe('xlsx');
-      expect(create.mock.calls[0][2]).toMatchObject({ status: 'active' });
+      expect(create).toHaveBeenCalledWith('lending.export.loans', 'xlsx', expect.objectContaining({ status: 'active' }));
     } finally {
       create.mockRestore();
       get.mockRestore();
