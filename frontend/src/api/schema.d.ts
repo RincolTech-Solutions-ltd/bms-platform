@@ -6241,6 +6241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/evening-report/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The day an evening message's link opens (issue #1307, ADR-204): for the owner only, as the report; 404 evening_link_unknown for a token this business never made, 410 evening_link_expired for an old one; audited */
+        post: operations["openRetailEveningReportLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/evening-report/picture": {
         parameters: {
             query?: never;
@@ -18700,6 +18717,17 @@ export interface components {
             /** Format: int64 */
             sales_minor?: number;
             unit?: string;
+        };
+        RetailEveningLinkDay: {
+            /**
+             * Format: date
+             * @description The business day the link opens, as sent
+             */
+            business_date?: string;
+        };
+        RetailEveningLinkRequest: {
+            /** @description The token after #link= in the evening message's address */
+            token: string;
         };
         /** @description The buyers who owe most, as it stood when the report was made */
         RetailEveningOwing: {
@@ -37367,6 +37395,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailEveningReport"];
+                };
+            };
+        };
+    };
+    openRetailEveningReportLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetailEveningLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailEveningLinkDay"];
                 };
             };
         };

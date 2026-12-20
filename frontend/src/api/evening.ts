@@ -31,6 +31,7 @@ export const evening = {
    */
   async openLink(token: string): Promise<string> {
     const day = unwrap(await api.POST('/api/v1/retail/evening-report/link', { body: { token } }));
+    if (!day.business_date) throw new Error('The link did not name a day.');
     return day.business_date;
   },
 
