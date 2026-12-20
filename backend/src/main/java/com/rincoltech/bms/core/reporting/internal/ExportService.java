@@ -122,7 +122,12 @@ class ExportService {
      * a transaction, the wake waits for its commit (review of #1280), so the runner's tick never misses the new run.
      */
     void wake(ExportsApi.ExportView view) {
-        if (wake && "queued".equals(view.status())) {
+        wake(view.status());
+    }
+
+    /** As {@link #wake(ExportsApi.ExportView)}, for a run a job queued (issue #1331, ADR-205), by its status. */
+    void wake(String status) {
+        if (wake && "queued".equals(status)) {
             afterCommit(runner::wake);
         }
     }

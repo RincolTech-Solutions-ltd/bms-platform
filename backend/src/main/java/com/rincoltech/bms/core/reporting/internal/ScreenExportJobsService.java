@@ -9,7 +9,6 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -28,33 +27,30 @@ class ScreenExportJobsService implements ScreenExportJobs {
     private final RunService runs;
     private final RunStore store;
     private final ReportRegistry registry;
-    private final ReportRunner runner;
+    private final ExportService requests;
     private final Documents documents;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final TransactionTemplate reading;
-    private final boolean wake;
 
     ScreenExportJobsService(
             RunService runs,
             RunStore store,
             ReportRegistry registry,
-            ReportRunner runner,
+            ExportService requests,
             Documents documents,
             CurrentTenant tenant,
             BusinessClock clock,
-            PlatformTransactionManager transactions,
-            @Value("${bms.reports.runner-enabled:true}") boolean runnerEnabled) {
+            PlatformTransactionManager transactions) {
         this.runs = runs;
         this.store = store;
         this.registry = registry;
-        this.runner = runner;
+        this.requests = requests;
         this.documents = documents;
         this.tenant = tenant;
         this.clock = clock;
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
-        this.wake = runnerEnabled;
     }
 
     @Override
@@ -65,9 +61,8 @@ class ScreenExportJobsService implements ScreenExportJobs {
             throw new IllegalArgumentException("format not offered: " + format);
         }
         RunService.Requested made = runs.insert(def, format, prepared, requester, false);
-        if (wake && "queued".equals(made.run().status())) {
-            ExportService.afterCommit(runner::wake);
-        }
+        // Woken once the job's transaction commits, as a person's request is (ExportService).
+        requests.wake(made.run().status());
         return made.run().id();
     }
 
