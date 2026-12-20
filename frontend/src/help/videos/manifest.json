@@ -297,15 +297,15 @@
   },
   "change-or-release-collateral": {
     "title": "How to change or give back collateral",
-    "seconds": 43.9,
-    "bytes": 3516603,
+    "seconds": 44.6,
+    "bytes": 3271223,
     "width": 824,
     "height": 1800,
-    "version": "bb8b2fb5",
+    "version": "ffdaf028",
     "sha256": {
-      "mp4": "bb8b2fb5a014e2e07d46d36af4fd4dd4b24eade5aa11a0a819979097c1c2a9c9",
-      "jpg": "fcf3e457ba4a30279f95f8510983644448c8e3a582796cb12171519bc468e9ad",
-      "vtt": "09d5b2f3614f44a73cf62132ece38f866ba9a3aeee395bc610e237f1dce82fea"
+      "mp4": "ffdaf0283bc79f79e308c3d498c7b1960b8cb32d360b92982b8502ae462ef56f",
+      "jpg": "cb1abca0ef264efc9cc19b8b9873562b8aecaebea4bc277c5d86fb92a56b9f15",
+      "vtt": "306ac4fd0921caf0a865a4a4e6e353fbce36e65ae2f498bbe202b32257ad50fe"
     },
     "transcript": [
       "Tumusiime Ronald paid his loan in full, and comes for his land title.",
@@ -1146,15 +1146,15 @@
   },
   "register-collateral": {
     "title": "How to register collateral for a loan",
-    "seconds": 49.2,
-    "bytes": 3698927,
+    "seconds": 49.5,
+    "bytes": 3471423,
     "width": 824,
     "height": 1800,
-    "version": "ebbb88c2",
+    "version": "339b1b99",
     "sha256": {
-      "mp4": "ebbb88c2eca53e891849d4b2e59e904593f812523887f24f4fcf2ab5adb59adc",
-      "jpg": "14967bd3006503692e4f0d799a4838ca3254c812fe5d5d7566366455c685f96b",
-      "vtt": "2a02e85d0f21a3e58b3e6a8797d001c6ff72749b58272a3389c289c31d7d9d57"
+      "mp4": "339b1b99f64d2dc2bd3118537c0d14c9e0e15d30cfbef231a2fe52568a510169",
+      "jpg": "34697cdc850c4944036b2332a1b7816c276476bf6c6bf8dca9cf7b8f403a5508",
+      "vtt": "0822a691280bfd0ed83a3ce29299f3ffb68ebc01fd50dae47ee6adeb5e512ec0"
     },
     "transcript": [
       "Ssemakula Peter brings the land title for his business loan.",
@@ -1567,14 +1567,14 @@
   "stop-text-messages-to-a-member": {
     "title": "How to stop reminders or text messages to a member",
     "seconds": 38.3,
-    "bytes": 2676350,
+    "bytes": 2476181,
     "width": 824,
     "height": 1800,
-    "version": "b48cf455",
+    "version": "cce00a61",
     "sha256": {
-      "mp4": "b48cf455c2784577fa9805d5067602e4cf583df80602ac98b68b4960200ef837",
-      "jpg": "dcab8b6c90041c6e90a068caecdb7ce36dc5b8302e438adc1aa6db6df043034e",
-      "vtt": "30811c8e37e5d4fe8e161bd737d04013f4d7c039012573ce008b9332a7f691c1"
+      "mp4": "cce00a610c959fb024f8a9cd6344bff1106806b0db461dd5999fdfbdc53245bc",
+      "jpg": "8c2719ebf066e52b32acb4388d1ef3fa9b7cda5ccc492c27ddacca19ee028baf",
+      "vtt": "12e127367728585c0617092de782d79f76a5b6c5e8199499b2e2749a01e3bddb"
     },
     "transcript": [
       "Achieng Lillian asks the group to stop sending her reminders.",
