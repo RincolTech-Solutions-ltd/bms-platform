@@ -5,7 +5,7 @@ import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
 import { DateField } from '../../../app/ui/DateField';
 import { ExportButton } from '../../../app/ui/ExportButton';
-import { forgetEveningLink, peekEveningLink } from '../../../auth/evening-link';
+import { forgetEveningLink, linkSettled, peekEveningLink } from '../../../auth/evening-link';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { Segmented } from '../../../app/ui/Segmented';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -223,7 +223,8 @@ export function EveningReportPage() {
     queryKey: ['retail', 'evening-report', 'link', linkToken],
     queryFn: () => evening.openLink(linkToken ?? ''),
     enabled: linkToken !== null,
-    retry: false,
+    // A blip is tried again; a settled answer (403, 404, 410) is not (issue #1313).
+    retry: (count, error) => !linkSettled(error) && count < 2,
     staleTime: Infinity,
   });
   useEffect(() => {
@@ -231,7 +232,8 @@ export function EveningReportPage() {
       setDay(link.data);
       setAsSentOf(link.data);
     }
-    if (link.data || link.error) forgetEveningLink();
+    // Forgotten only once settled: a network blip keeps the token for the next try in this tab (issue #1313).
+    if (link.data || linkSettled(link.error)) forgetEveningLink();
   }, [link.data, link.error]);
   const chosen = day === '' || day > today ? today : day;
   const live = useQuery({ queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen) });

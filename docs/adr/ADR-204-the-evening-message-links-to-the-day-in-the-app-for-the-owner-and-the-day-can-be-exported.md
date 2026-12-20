@@ -12,7 +12,8 @@ again later, had to open BMS, find Evening report and pick the day. Issue #1243 
 message that opens the same report in the app, where Export works", with three conditions: the link expires, it is for the
 owner only, and it carries no figures in the address. The Evening report page had no Export.
 
-A WhatsApp message is easily forwarded, and its text sits on the phone and, briefly, in our notification outbox. So the link
+A WhatsApp message is easily forwarded, and its text sits on the phone and, for 30 days after it is sent, in our
+notification outbox. So the link
 must be worth nothing to someone who is not the owner, and the address must say nothing about the business's day.
 
 ## Decision
@@ -42,7 +43,18 @@ must be worth nothing to someone who is not the owner, and the address must say 
 ## Consequences
 
 Better: the evening message leads straight to the day in the app, where the owner can export it, and a forwarded message
-opens nothing for anyone else. Worse: one more table and one more route; the token is in the outbox row's text until the
-outbox is purged (the token alone opens nothing). Watch for: an owner who opens the link on a phone where they are signed
+opens nothing for anyone else. Worse: one more table and one more route; the token stays in the outbox row's text until the
+outbox's nightly purge removes sent rows, 30 days after sending (the token alone opens nothing, and the link itself expires
+after seven). Watch for: an owner who opens the link on a phone where they are signed
 out must sign in in that same browser tab. Not built here (issue #1311, slice 3c): the remaining reports and main lists of
 issue #1243, and the "reply excel or pdf" follow-up.
+
+## Addendum: follow-ups from the review (issue #1313, 2026-12-20)
+
+1. **The report never waits on its link.** The link is made in its own transaction before the messages are queued. If it
+   cannot be made, the evening report goes without the link line, the error is logged ("evening report link failed"),
+   audited as `retail.evening_report.link_failed`, and the operator's monitor (`deploy/monitor.sh`, check `evening_link`)
+   alerts on any day queued in the last 26 hours with no link row.
+2. **A network blip keeps the link.** The page forgets a waiting token only on a definite answer: the day (200), unknown
+   (404), expired (410) or not the owner's (403). Any other failure keeps it for the next try in that tab.
+3. In the Export, a day before or last week with no figures is an empty cell, not 0.

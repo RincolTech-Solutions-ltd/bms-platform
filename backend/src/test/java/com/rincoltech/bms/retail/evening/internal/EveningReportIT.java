@@ -2,7 +2,10 @@ package com.rincoltech.bms.retail.evening.internal;
 
 import static com.rincoltech.bms.retail.RetailTestSupport.ADMIN;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
@@ -26,6 +29,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -46,6 +51,7 @@ class EveningReportIT extends IntegrationTest {
     static final UUID OPEN_STORED = UUID.randomUUID();
     static final UUID OPEN_LINK = UUID.randomUUID();
     static final UUID OPEN_LINK_OTHER = UUID.randomUUID();
+    static final UUID OPEN_NO_LINK = UUID.randomUUID();
 
     /** The proof the stubbed guard accepts; anything else goes to the real one, which refuses. */
     static final String PROOF = "Fabricated-Proof-1";
@@ -60,7 +66,8 @@ class EveningReportIT extends IntegrationTest {
                 "bms.retail.evening-report.tenants",
                 () -> String.join(
                         ",",
-                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED, OPEN_LINK, OPEN_LINK_OTHER).stream()
+                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED, OPEN_LINK, OPEN_LINK_OTHER, OPEN_NO_LINK)
+                                .stream()
                                 .map(UUID::toString)
                                 .toList()));
         registry.add("bms.notifications.whatsapp-relay.token", () -> TOKEN);
@@ -77,6 +84,12 @@ class EveningReportIT extends IntegrationTest {
 
     @Autowired
     ObjectMapper mapper;
+
+    @MockitoSpyBean
+    EveningLinks links;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     @MockitoSpyBean
     PolicyChangeGuard guard;
@@ -445,9 +458,33 @@ class EveningReportIT extends IntegrationTest {
                 .as("never the token itself")
                 .isZero();
 
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE tenant_id = ? AND opened_at IS NOT NULL")
+                        .param(OPEN_LINK)
+                        .query(Long.class)
+                        .single())
+                .as("not opened yet")
+                .isZero();
         ResponseEntity<JsonNode> opened = open(api, token, ADMIN, "*");
         assertThat(opened.getStatusCode()).as("%s", opened.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(opened.getBody().get("business_date").asString()).isEqualTo(today.toString());
+        // ADR-204 decision 3 (issue #1313): the opening is stamped on the link and audited with the day, never the
+        // token.
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE tenant_id = ? AND opened_at IS NOT NULL")
+                        .param(OPEN_LINK)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        List<String> audited = TestDatabase.owner()
+                .sql(
+                        "SELECT data::text FROM audit_log WHERE tenant_id = ? AND action = 'retail.evening_report.link_opened'")
+                .param(OPEN_LINK)
+                .query(String.class)
+                .list();
+        assertThat(audited)
+                .singleElement()
+                .satisfies(data -> assertThat(data).contains(today.toString()).doesNotContain(token));
 
         ResponseEntity<JsonNode> oneShop =
                 open(api, token, ADMIN, t.headOffice().toString());
@@ -470,6 +507,59 @@ class EveningReportIT extends IntegrationTest {
         ResponseEntity<JsonNode> expired = open(api, token, ADMIN, "*");
         assertThat(expired.getStatusCode()).isEqualTo(HttpStatus.GONE);
         assertThat(expired.getBody().toString()).contains("evening_link_expired");
+    }
+
+    /**
+     * Issue #1313: a link that cannot be made costs the link, never the evening report. The message goes without the link
+     * line, the failure is audited for the operator's monitor, and the day counts as sent.
+     */
+    @Test
+    void theReportStillGoesWhenItsLinkCannotBeMade() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_NO_LINK);
+        sales(t);
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, send_at, phones, version)"
+                        + " VALUES (?, ?, true, '00:00', '{+256700000045}', 1)")
+                .params(UUID.randomUUID(), OPEN_NO_LINK)
+                .update();
+        // make() needs a transaction (MANDATORY) and the transaction proxy sits in front of the spy, so the stub is
+        // recorded inside one.
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> doThrow(
+                                new org.springframework.dao.DataAccessResourceFailureException("test: no link today"))
+                        .when(links)
+                        .make(any()));
+        try {
+            assertThat(tenantJobs.callAs(OPEN_NO_LINK, reports::sendIfDue))
+                    .isEqualTo(EveningReportService.Outcome.QUEUED);
+        } finally {
+            reset(links);
+        }
+        String text = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                .param(OPEN_NO_LINK)
+                .query(String.class)
+                .single();
+        assertThat(text)
+                .contains("evening report")
+                .contains("UGX 4,500")
+                .doesNotContain("#link=")
+                .doesNotContain("Open this report");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = ?")
+                        .params(OPEN_NO_LINK, EveningReportService.LINK_FAILED)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE tenant_id = ?")
+                        .param(OPEN_NO_LINK)
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(tenantJobs.callAs(OPEN_NO_LINK, reports::sendIfDue))
+                .as("the day counts as sent")
+                .isEqualTo(EveningReportService.Outcome.DONE_TODAY);
     }
 
     static ResponseEntity<JsonNode> open(RetailTestSupport api, String token, String permissions, String branches) {

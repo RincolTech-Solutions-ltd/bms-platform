@@ -174,14 +174,16 @@ class EveningReportExportIT extends ReportsItSupport {
         UUID owner = UUID.randomUUID();
         JsonNode file = made(t, owner, ADMIN, Map.of());
         branches = t.headOffice().toString();
-        assertThat(downloadUrl(t, owner, ADMIN, file).getStatusCode().is4xxClientError())
-                .isTrue();
+        assertThat(downloadUrl(t, owner, ADMIN, file).getStatusCode())
+                .as("a refused file is hidden, as one that does not exist (issue #1313)")
+                .isEqualTo(HttpStatus.NOT_FOUND);
         branches = "*";
         String withoutProfit = java.util.Arrays.stream(ADMIN.split(","))
                 .filter(p -> !p.equals("retail.profit.read"))
                 .collect(Collectors.joining(","));
-        assertThat(downloadUrl(t, owner, withoutProfit, file).getStatusCode().is4xxClientError())
-                .isTrue();
+        assertThat(downloadUrl(t, owner, withoutProfit, file).getStatusCode())
+                .as("a refused file is hidden, as one that does not exist (issue #1313)")
+                .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test

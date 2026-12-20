@@ -353,7 +353,8 @@ class EveningReportService {
         }
         boolean late = now.toLocalTime().isAfter(row.sendAt().plus(LATE));
         List<LocalDate> missed = missed(row, today, zone);
-        int queued = writing.execute(status -> queue(today, row, late, missed));
+        String link = link(today);
+        int queued = writing.execute(status -> queue(today, row, late, missed, link));
         log.info("evening report queued date={} messages={} late={} missed={}", today, queued, late, missed.size());
         return Outcome.QUEUED;
     }
@@ -402,7 +403,34 @@ class EveningReportService {
                 .update();
     }
 
-    private int queue(LocalDate today, EveningSettingsService.Row row, boolean late, List<LocalDate> missed) {
+    /** Audited when the day went out without its link; the operator's monitor alerts on it (issue #1313). */
+    static final String LINK_FAILED = "retail.evening_report.link_failed";
+
+    /**
+     * The day's link (issue #1307, ADR-204), made in its own transaction so that a failure costs the link and never the
+     * evening report (issue #1313): logged, audited as {@link #LINK_FAILED} for the operator's monitor, and the message goes
+     * without the link line. Null when it could not be made.
+     */
+    private String link(LocalDate today) {
+        try {
+            return writing.execute(status -> links.make(today));
+        } catch (RuntimeException e) {
+            String error = e.getClass().getSimpleName();
+            log.error("evening report link failed date={} error={}; sending without it", today, error);
+            try {
+                writing.executeWithoutResult(status -> audit.record(AuditLog.Entry.created(
+                        LINK_FAILED, "retail.evening", null, null, Map.of("date", today.toString(), "error", error))));
+            } catch (RuntimeException again) {
+                log.error(
+                        "evening report link failure not audited error={}",
+                        again.getClass().getSimpleName());
+            }
+            return null;
+        }
+    }
+
+    private int queue(
+            LocalDate today, EveningSettingsService.Row row, boolean late, List<LocalDate> missed, String link) {
         Report sent = made(today).orElseThrow(() -> new IllegalStateException("the evening report was not stored"));
         jdbc.sql("""
                         UPDATE retail_evening_reports SET queued_at = ?
@@ -411,8 +439,8 @@ class EveningReportService {
                         """).params(Timestamp.from(clock.now()), Date.valueOf(today)).update();
         Map<String, String> params = new LinkedHashMap<>();
         // A link that opens this day in the app for the owner (issue #1307, ADR-204); the address holds only a random
-        // token.
-        params.put("text", EveningText.caption(sent, late ? row.sendAt() : null, links.make(today), links.days()));
+        // token. None when it could not be made: the report still goes (issue #1313).
+        params.put("text", EveningText.caption(sent, late ? row.sendAt() : null, link, links.days()));
         params.put(EmailAttachments.PARAM, PNG_KIND + ":" + today);
         params.put(EmailAttachments.SECOND_PARAM, PDF_KIND + ":" + today);
         Instant expires = clock.now().plus(java.time.Duration.ofHours(36));
