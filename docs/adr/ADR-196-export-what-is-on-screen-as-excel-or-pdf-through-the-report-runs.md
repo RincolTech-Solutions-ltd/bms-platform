@@ -248,3 +248,37 @@ shops as columns, a shop outside profit read not found, the cut notes, stocked l
 with profit, `slow_days` refused outside 7 to 180, the price change's sales before and from it, refusal at download once profit
 or stock read is taken or the shops narrowed), `ScreenExportsSlice3cIT` (the blank shop's item and category rows),
 `ShopColumnsTest`, `damage-share.dom.test.tsx`.
+
+## Addendum: slice 3f (issue #1319, 20 Dec 2026)
+
+**Status:** Accepted. **Context:** issue #1319 holds Credit sales, purchases and goods received, and five carry-overs from
+the review of slice 3d (#1320). The buyer search of Credit sales can be a phone number, and All sales' file kept its search
+text as typed. Purchases covers three lists (restocks, goods received, purchase orders), so it moves to slice 3g (#1321) to
+keep this change reviewable. **Decision:**
+
+1. **Credit sales is All sales' file for credit sales.** `retail.export.credit_sales` (`retail.sales`, `CreditSalesExport`,
+   a subclass of `SalesExport`): payment by credit only, the screen's Show filter (`owing`: still owing, overdue or paid,
+   overdue counted against the business day frozen at the request), each sale's due date, the level on screen and the shops
+   as columns. A list of debts still owing or overdue is every seller's of the shop to collect (ADR-055), so it is not cut
+   to the caller's own sales, at the request or at download. No migration, no new permission, no new route.
+2. **A buyer search is run once, at the request, and kept masked.** For All sales and Credit sales alike, the search runs
+   over the list's filters under the caller's own access, the sales it finds are frozen in the scope (at most 20,000, else
+   422 `search_too_wide`), and only `Masking.search` of the text is kept in the parameters. The job reads the frozen sales
+   (`SalesRepository.appendFilters` and `SalesSummaryRepository.Spec` take a list of sale ids) and never the text. The
+   found sales, the shops, the profit sight and the seller are part of the dedupe hash.
+3. **Review carry-overs from #1320.** Stock value freezes cost only for the shops the file covers that the caller may read
+   profit in ("every shop" only for a file of every shop), so narrowing profit read elsewhere no longer refuses it. The
+   stocked lists' value at selling price is blank when too large for an amount, with a note, as Stock value does.
+   `ShopColumns.writeWithoutTotalRow` writes rows of different items without a Total row, and the damage file uses it with
+   a note. Tests: the sales analysis's stocked lists refused once stock read is narrowed from two shops to one, and a shop
+   the caller cannot see does not blank Stock value's totals.
+
+**Consequences.** Better: the owner can take the customers who owe into Excel or a page, and no export keeps a phone number
+typed in a search. Worse: a very wide search is refused rather than exported; the message asks to narrow it. **Not built
+here (slices 3e, #1317, and 3g, #1321):** purchases, goods received and purchase orders, the lending performance and
+repayments lists, the advances' repayments and the other main lists. **Verified:** `ScreenExportsSlice3fIT` (credit only,
+the Show filter, the due date and the report's own total owed, shops as columns, 403 and 422, a phone search masked in the
+run and the file and its level grouped over the sales found, All sales' search masked, debts every seller's to collect, a
+file of every seller's refused to a seller, refusal once the shops are narrowed), `ScreenExportsSlice3cIT` (an unseen shop,
+profit narrowed outside the file), `ScreenExportsSlice3dIT` (no Total row, stock read narrowed), `ShopColumnsTest`,
+`SalesAnalysisExportValueTest`, `sales-wiring.dom.test.tsx`.

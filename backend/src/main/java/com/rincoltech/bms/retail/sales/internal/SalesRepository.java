@@ -142,6 +142,48 @@ class SalesRepository {
             Instant afterCreated,
             UUID afterId,
             int limit) {
+        return page(
+                branchIds,
+                from,
+                to,
+                customerId,
+                paymentMethod,
+                productId,
+                buyer,
+                status,
+                owing,
+                today,
+                sellerId,
+                categoryId,
+                null,
+                newestFirst,
+                afterCreated,
+                afterId,
+                limit);
+    }
+
+    /**
+     * As above, kept to the sales {@code saleIds} when not null: an Export's search, run once at the request and frozen as
+     * the sales it found (issue #1319, ADR-196), so the job never holds the search text.
+     */
+    List<Sale> page(
+            List<UUID> branchIds,
+            LocalDate from,
+            LocalDate to,
+            UUID customerId,
+            String paymentMethod,
+            UUID productId,
+            Search.Query buyer,
+            String status,
+            String owing,
+            LocalDate today,
+            UUID sellerId,
+            UUID categoryId,
+            List<UUID> saleIds,
+            boolean newestFirst,
+            Instant afterCreated,
+            UUID afterId,
+            int limit) {
         StringBuilder sql = new StringBuilder(SELECT_SALE + " WHERE true");
         Map<String, Object> params = new LinkedHashMap<>();
         if (branchIds != null && branchIds.isEmpty()) {
@@ -161,7 +203,8 @@ class SalesRepository {
                 owing,
                 today,
                 sellerId,
-                categoryId);
+                categoryId,
+                saleIds);
         if (afterCreated != null) {
             sql.append(newestFirst ? " AND (created_at, id) < " : " AND (created_at, id) > ")
                     .append("(:afterCreated, :afterId)");
@@ -196,6 +239,45 @@ class SalesRepository {
             LocalDate today,
             UUID sellerId,
             UUID categoryId) {
+        appendFilters(
+                sql,
+                params,
+                branchIds,
+                from,
+                to,
+                customerId,
+                paymentMethod,
+                productId,
+                buyer,
+                status,
+                owing,
+                today,
+                sellerId,
+                categoryId,
+                null);
+    }
+
+    /** As above, kept to the sales {@code saleIds} when not null (an Export's frozen search, issue #1319). */
+    static void appendFilters(
+            StringBuilder sql,
+            Map<String, Object> params,
+            List<UUID> branchIds,
+            LocalDate from,
+            LocalDate to,
+            UUID customerId,
+            String paymentMethod,
+            UUID productId,
+            Search.Query buyer,
+            String status,
+            String owing,
+            LocalDate today,
+            UUID sellerId,
+            UUID categoryId,
+            List<UUID> saleIds) {
+        if (saleIds != null) {
+            sql.append(" AND retail_sales.id = ANY(:saleIds)");
+            params.put("saleIds", saleIds.toArray(UUID[]::new));
+        }
         if (branchIds != null) {
             sql.append(" AND retail_sales.branch_id IN (:branchIds)");
             params.put("branchIds", branchIds);

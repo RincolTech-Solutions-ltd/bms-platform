@@ -230,6 +230,31 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
                 });
         scopes = null;
 
+        // A caller who reads only the head office: the other shop's stock is not theirs to see, and it does not blank
+        // the totals (review of #1318): 8 left at 600 and 5 at 400 is 6,800 at cost.
+        branches = b.t().headOffice().toString();
+        XlsxReader own = workbook(b.t(), UUID.randomUUID(), full, key, Map.of());
+        assertThat(text(own, false)).doesNotContain(TWO);
+        assertThat(ScreenExportsSlice2IT.totalRow(
+                        ScreenExportsSlice2IT.sheet(own, "Stock value by item"), "At buying price (UGX)"))
+                .isEqualByComparingTo("6800");
+        branches = "*";
+
+        // A file of the head office keeps its cost when profit read is taken away in another shop only (review of
+        // #1320), and is refused once it is taken away in the head office.
+        UUID narrowed = UUID.randomUUID();
+        JsonNode headOnly = made(
+                b.t(),
+                narrowed,
+                full,
+                key,
+                params("branch_id", List.of(b.t().headOffice().toString())));
+        scopes = PROFIT + "=" + b.t().headOffice();
+        assertThat(downloadUrl(b.t(), narrowed, full, headOnly).getStatusCode()).isEqualTo(HttpStatus.OK);
+        scopes = PROFIT + "=" + b.t().secondBranch();
+        assertThat(downloadUrl(b.t(), narrowed, full, headOnly).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        scopes = null;
+
         // Made with cost, fetched without it: refused, as one that does not exist.
         JsonNode withCost = made(b.t(), owner, full, key, Map.of());
         assertThat(downloadUrl(b.t(), owner, STOCK_READ, withCost).getStatusCode())

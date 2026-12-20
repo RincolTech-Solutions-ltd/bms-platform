@@ -1,0 +1,180 @@
+package com.rincoltech.bms.core.reporting.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.RetailTestSupport;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * The Export of Credit sales (issue #1319, slice 3f of #1243, ADR-196 addendum): credit sales only, the Show filter on screen,
+ * each sale's due date, the shops as columns, a buyer search run once at the request and kept only masked, a list of debts
+ * that is every seller's to collect, and refusal at download once the shops are narrowed. Every business, person, phone
+ * number and figure is fabricated; the business date is the movable clock's 8 October 2026.
+ */
+@Import(TestReports.class)
+@TestPropertySource(
+        properties = {
+            "bms.reports.max-concurrent-runs=1",
+            "bms.reports.timeout=PT30S",
+            "bms.reports.runner-enabled=false",
+            "bms.push.ephemeral-keys=true",
+            "db-scheduler.enabled=false",
+            "bms.exports.list-rows=2"
+        })
+class ScreenExportsSlice3fIT extends ScreenExportsItSupport {
+
+    static final String PROFIT = "retail.profit.read";
+    static final String SALE_READ = "retail.sale.read";
+    static final String ALL_SELLERS = "retail.sale.all_sellers";
+    static final String STOCK_READ = "retail.stock.read";
+    static final String ADMIN = RetailTestSupport.ADMIN;
+    static final String TWO = "Test Branch Two";
+    static final String KEY = "retail.export.credit_sales";
+    /** A fabricated phone number of the second buyer, and the digits a search types for it. */
+    static final String PHONE = "+256700000202";
+
+    static final String SEARCHED = "0700000202";
+
+    record Biz(TestDatabase.Fixture t, RetailTestSupport api) {}
+
+    /**
+     * Three credit sales of one item at 1,000: Buyer 01 at the head office, overdue; Buyer 02 there, still owing and not due;
+     * Buyer 03 at the second shop, paid. And a cash sale at the head office, which is not a credit sale.
+     */
+    Biz biz() {
+        TestDatabase.Fixture t = TestDatabase.tenant("sx3f", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        UUID item = api.product("SX3F-01", 600, 1000);
+        api.stockUp(t.headOffice(), item, "20");
+        api.stockUp(t.secondBranch(), item, "20");
+        UUID overdue = credit(api, t.headOffice(), item, "Test Buyer 01", "+256700000101");
+        credit(api, t.headOffice(), item, "Test Buyer 02", PHONE);
+        UUID paid = credit(api, t.secondBranch(), item, "Test Buyer 03", "+256700000303");
+        assertThat(api.postKeyed(
+                                "/sales/" + paid + "/payments",
+                                Map.of("amount_minor", 1_000, "method", "cash"),
+                                ADMIN,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> cash = api.sell(t.headOffice(), "cash", item, "1");
+        assertThat(cash.getStatusCode().is2xxSuccessful())
+                .as("%s", cash.getBody())
+                .isTrue();
+        // Buyer 01's sale fell due three days ago. The sale is guarded against edits, so it is moved with the guard's
+        // opt-in.
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_sales SET due_date = DATE '2026-10-05' WHERE id = '" + overdue + "'; END $$")
+                .update();
+        return new Biz(t, api);
+    }
+
+    static UUID credit(RetailTestSupport api, UUID shop, UUID item, String buyer, String phone) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", shop);
+        body.put("payment_method", "credit");
+        body.put("buyer_name", buyer);
+        body.put("buyer_contact", phone);
+        body.put("due_date", "2026-10-15");
+        body.put("lines", List.of(Map.of("product_id", item, "qty", "1")));
+        ResponseEntity<JsonNode> r =
+                api.postKeyed("/sales", body, ADMIN, "*", UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        return RetailTestSupport.id(r);
+    }
+
+    /** The buyers named in a file's Credit sales sheet. */
+    static List<String> buyers(XlsxReader book) {
+        return rows(ScreenExportsSlice2IT.sheet(book, "Credit sales")).stream()
+                .flatMap(r -> r.values().stream())
+                .filter(v -> v != null && v.startsWith("Test Buyer"))
+                .sorted()
+                .toList();
+    }
+
+    @Test
+    void creditSalesHoldOnlyCreditSalesWithTheShowFilterAndTheirDueDates() throws Exception {
+        Biz b = biz();
+        String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
+        UUID owner = UUID.randomUUID();
+
+        XlsxReader book = workbook(b.t(), owner, full, KEY, Map.of());
+        assertThat(buyers(book)).containsExactly("Test Buyer 01", "Test Buyer 02", "Test Buyer 03");
+        XlsxReader.Sheet sales = ScreenExportsSlice2IT.sheet(book, "Credit sales");
+        assertThat(ScreenExportsSlice2IT.headings(sales, "Due")).containsValue("Due");
+        // The report's own total of what is still owed: Buyer 03 paid, the two others owe 1,000 each.
+        assertThat(ScreenExportsSlice2IT.totalRow(sales, "Still owed (UGX)")).isEqualByComparingTo("2000");
+
+        // The Show filter on screen.
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("owing", "overdue"))))
+                .containsExactly("Test Buyer 01");
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("owing", "owing"))))
+                .containsExactly("Test Buyer 01", "Test Buyer 02");
+        assertThat(buyers(workbook(b.t(), owner, full, KEY, params("owing", "paid"))))
+                .containsExactly("Test Buyer 03");
+        assertThat(ask(b.t(), owner, full, KEY, params("owing", "everything"))
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(422);
+
+        // A level with more than one shop: each shop in its own column.
+        assertThat(data(b.t(), owner, full, KEY, params("level", "month")))
+                .contains("Amount sold by shop", TWO + " (UGX)");
+
+        // Not their screen without sales read.
+        assertThat(ask(b.t(), owner, STOCK_READ, KEY, Map.of()).getStatusCode().value())
+                .isEqualTo(403);
+        refusedOnceNarrowed(b.t(), perms(SALE_READ, ALL_SELLERS), KEY, Map.of());
+    }
+
+    @Test
+    void aBuyerSearchIsRunAtTheRequestAndKeptOnlyMasked() throws Exception {
+        Biz b = biz();
+        String full = perms(SALE_READ, ALL_SELLERS, PROFIT);
+        UUID owner = UUID.randomUUID();
+
+        // A search by phone finds Buyer 02; the run and the file keep the number masked, never in full.
+        JsonNode file = made(b.t(), owner, full, KEY, params("buyer", SEARCHED, "level", "branch"));
+        assertThat(file.toString()).doesNotContain("700000202");
+        XlsxReader book = workbook(b.t(), owner, full, file);
+        assertThat(buyers(book)).containsExactly("Test Buyer 02");
+        assertThat(text(book, true)).doesNotContain("700000202");
+        // The level's groups are those of the sales found: the head office only.
+        assertThat(text(book, false)).contains("Sales by shop").doesNotContain(TWO);
+
+        // All sales keeps its search masked the same way (issue #1319).
+        JsonNode all = made(b.t(), owner, full, "retail.export.sales", params("buyer", SEARCHED));
+        assertThat(all.toString()).doesNotContain("700000202");
+        XlsxReader allBook = workbook(b.t(), owner, full, all);
+        assertThat(text(allBook, true)).doesNotContain("700000202").contains("Test Buyer 02");
+        assertThat(text(allBook, false)).doesNotContain("Test Buyer 01", "Test Buyer 03");
+    }
+
+    @Test
+    void debtsStillOwingAreEverySellersToCollectAndTheRestTheirOwnSales() throws Exception {
+        Biz b = biz();
+        // A salesperson who made none of these sales and may see only their own.
+        String seller = perms(SALE_READ);
+        UUID clerk = UUID.randomUUID();
+        assertThat(buyers(workbook(b.t(), clerk, seller, KEY, Map.of()))).isEmpty();
+        JsonNode debts = made(b.t(), clerk, seller, KEY, params("owing", "owing"));
+        assertThat(buyers(workbook(b.t(), clerk, seller, debts))).containsExactly("Test Buyer 01", "Test Buyer 02");
+
+        // A file of every seller's credit sales is refused to a downloader who now sees only their own.
+        UUID manager = UUID.randomUUID();
+        JsonNode every = made(b.t(), manager, perms(SALE_READ, ALL_SELLERS), KEY, Map.of());
+        assertThat(downloadUrl(b.t(), manager, seller, every).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+}

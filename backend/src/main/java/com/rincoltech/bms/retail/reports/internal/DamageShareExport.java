@@ -203,8 +203,8 @@ class DamageShareExport implements ScreenExport {
         ScreenExports.cutNote(out, "Damage and use by item", written, total);
 
         // ADR-196 decision 4: what was damaged of each item, a column per shop and a Total last. An item is in one
-        // unit, so
-        // its row's Total is a quantity of it; the Total row, as in My stock's file, adds units of different items.
+        // unit, so its row's Total is a quantity of it; there is no Total row, which would add units of different
+        // items (review of #1320).
         List<ShopColumns.Shop> columns = ReportShops.columns(run, withFigures);
         if (columns.size() > 1) {
             ShopColumns damaged = new ShopColumns(
@@ -222,7 +222,8 @@ class DamageShareExport implements ScreenExport {
                             new BigDecimal(i.damagedQty()));
                 }
             }
-            damaged.write(out, "damaged_by_shop", "Damaged by item and shop", "Total");
+            damaged.writeWithoutTotalRow(out, "damaged_by_shop", "Damaged by item and shop");
+            out.note("Damaged by item and shop has no Total row: its items are counted in different units.");
         }
         out.note(
                 "A share is out of the stock that passed through: the stock at the start plus what came in. A blank share"

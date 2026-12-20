@@ -122,6 +122,27 @@ class ShopColumnsTest {
     }
 
     @Test
+    void rowsOfDifferentUnitsHaveTheirOwnTotalColumnAndNoTotalRow() {
+        ShopColumns table = new ShopColumns(
+                List.of(new ShopColumns.Shop(A, "Test Shop A"), new ShopColumns.Shop(B, "Test Shop B")),
+                List.of(new Column("item", "Item", Kind.TEXT)),
+                "Damaged",
+                Kind.QUANTITY,
+                10);
+        table.add("p1", List.of("Test Item 01"), A, new BigDecimal("2"));
+        table.add("p1", List.of("Test Item 01"), B, new BigDecimal("1"));
+        table.add("p2", List.of("Test Item 02"), B, new BigDecimal("0.5"));
+        Recorded out = new Recorded();
+        table.writeWithoutTotalRow(out, "damaged", "Damaged");
+        assertThat(out.rows).hasSize(2);
+        assertThat(out.rows.get(0))
+                .containsExactly("Test Item 01", new BigDecimal("2"), new BigDecimal("1"), new BigDecimal("3"));
+        assertThat(out.rows.get(1))
+                .containsExactly("Test Item 02", BigDecimal.ZERO, new BigDecimal("0.5"), new BigDecimal("0.5"));
+        assertThat(out.total).isNull();
+    }
+
+    @Test
     void aTableWithNoTextColumnIsRefused() {
         assertThatThrownBy(() -> new ShopColumns(
                         List.of(new ShopColumns.Shop(A, "Test Shop A")),
