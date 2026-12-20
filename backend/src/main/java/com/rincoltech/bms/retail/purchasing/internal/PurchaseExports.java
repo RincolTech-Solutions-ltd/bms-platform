@@ -63,10 +63,31 @@ final class PurchaseExports {
             LocalDate from,
             LocalDate to,
             LocalDate today) {
-        List<UUID> filter = principal.branchFilter(PERMISSION, asked.isEmpty() ? null : asked);
-        Set<UUID> closed = Set.copyOf(branches.inactiveInScope(PERMISSION));
+        List<UUID> filter = freeze(PERMISSION, principal, branches, asked, normal, scope, from, to, today);
+        UUID own = PurchasingService.ownRecordsOnly();
+        scope.put(OWN, own == null ? null : own.toString());
+        return filter;
+    }
+
+    /**
+     * As {@link #freeze(Principal, RetailBranchContext, List, Map, Map, LocalDate, LocalDate, LocalDate)} under {@code
+     * permission}, without the own-records rule: the payables screens (slice 3e-2) are every record of the shops, for the
+     * holders of {@code retail.payable.manage} alone.
+     */
+    static List<UUID> freeze(
+            String permission,
+            Principal principal,
+            RetailBranchContext branches,
+            List<UUID> asked,
+            Map<String, Object> normal,
+            Map<String, Object> scope,
+            LocalDate from,
+            LocalDate to,
+            LocalDate today) {
+        List<UUID> filter = principal.branchFilter(permission, asked.isEmpty() ? null : asked);
+        Set<UUID> closed = Set.copyOf(branches.inactiveInScope(permission));
         Map<String, Object> shops = new LinkedHashMap<>();
-        for (Branches.Branch b : branches.visible(PERMISSION, closed)) {
+        for (Branches.Branch b : branches.visible(permission, closed)) {
             if ((asked.isEmpty() || asked.contains(b.id())) && (filter == null || filter.contains(b.id()))) {
                 shops.put(b.id().toString(), b.name());
             }
@@ -90,8 +111,6 @@ final class PurchaseExports {
                         .filter(shops::containsKey)
                         .sorted()
                         .toList());
-        UUID own = PurchasingService.ownRecordsOnly();
-        scope.put(OWN, own == null ? null : own.toString());
         return filter;
     }
 
@@ -116,14 +135,18 @@ final class PurchaseExports {
      * needs profit read (ADR-055).
      */
     static boolean stillAllowed(Principal principal, Prepared run) {
-        List<UUID> frozen = uuids(run, BRANCHES);
-        List<UUID> now = principal.branchFilter(PERMISSION, frozen);
-        boolean covered = frozen == null ? now == null : now.containsAll(frozen);
-        if (!covered) {
+        if (!covers(PERMISSION, principal, run)) {
             return false;
         }
         Object own = run.scope().get(OWN);
         return own == null ? principal.hasPermission(PROFIT_READ) : own.equals(String.valueOf(principal.userId()));
+    }
+
+    /** The downloader's shops under {@code permission} still cover the file's. */
+    static boolean covers(String permission, Principal principal, Prepared run) {
+        List<UUID> frozen = uuids(run, BRANCHES);
+        List<UUID> now = principal.branchFilter(permission, frozen);
+        return frozen == null ? now == null : now.containsAll(frozen);
     }
 
     /** A refusal for a search that finds more than the limit, as the lending lists refuse it. */

@@ -426,6 +426,14 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         assertThat(data(b.t(), clerk, SALE_READ, key, params("q", "GAMMA"))).contains("Test Buyer Gamma");
         // Accents folded as on screen.
         assertThat(data(b.t(), clerk, SALE_READ, key, params("q", "gámma"))).contains("Test Buyer Gamma");
+        // Issue #1326: a search that may be a phone number is run at the request and kept only masked, in the file, the
+        // stored run and the audit rows read straight from the database.
+        assertThat(everywhere(b.t(), clerk, SALE_READ, key, params("q", "Test 0700000909")))
+                .contains("0909")
+                .doesNotContain("700000909", "Test Buyer");
+        assertThat(everywhere(b.t(), clerk, SALE_READ, key, params("q", "alpha")))
+                .contains("Test Buyer Alpha")
+                .doesNotContain("Test Buyer Beta");
 
         // Slice 2's Credit control is cut the same way and says so.
         assertThat(withNotes(b.t(), UUID.randomUUID(), SALE_READ, "retail.export.credit_control", Map.of()))

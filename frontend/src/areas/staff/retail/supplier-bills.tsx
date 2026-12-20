@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierBill } from '../../../api/retail';
@@ -64,6 +65,8 @@ export function SupplierBillsPage() {
           <span>Only invoices that are still owed</span>
         </label>
       </div>
+      {/* Issue #1317 (ADR-196): every invoice under the search and the switch on screen; the search is kept masked. */}
+      <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />
       {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Add one with New supplier invoice.'}</p>)}
       <div data-tour="bills-list">
         <SearchResults fetching={list.finding}>
