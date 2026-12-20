@@ -8,6 +8,8 @@
  * sent: a line that fails is dropped, and with no provider the report goes without lines. Off for every business until the
  * operator names it in {@code BMS_EVENING_REPORT_TENANTS}; then the owner switches it on and picks the time, the numbers and
  * the shops. A day is made once and stored ({@code retail_evening_reports}), so a resend or a download costs no second call.
+ * The message carries a link that opens the day in the app for the owner only ({@code retail_evening_links}, ADR-204), and
+ * the page's Export makes the day an Excel workbook or a PDF through {@code core.reporting} (issue #1307, ADR-196).
  */
 @ApplicationModule(
         id = "retail.evening",
@@ -20,6 +22,7 @@
             "core.identity",
             "core.jobs",
             "core.notifications",
+            "core.reporting",
             "core.tenancy",
             "retail.reports"
         })

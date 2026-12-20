@@ -3243,6 +3243,8 @@ the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `busin
 files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day
 (the runbook). Every read and write of both tables also filters on the bound tenant, a second guard behind RLS.
 
+`retail_evening_links` (V184, issue #1307, ADR-204; `bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id`, `business_date` (the day the link opens), `token_hash` (SHA-256 hex of the message's token, UNIQUE; never the token), `expires_at`, `opened_at`, `created_at`. One row per link made at each queue of the day; deleted a month after expiry by the next send, and with the business (EveningErasure).
+
 ### 6.11.3i A supplier's lead days (FR-RET-125, issue #1150, ADR-177, V171)
 
 `retail_suppliers.lead_days smallint`, null or 0 to 90 (`retail_suppliers_lead_days_chk`): whole days from an order to the goods

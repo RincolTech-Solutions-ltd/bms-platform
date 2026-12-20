@@ -1409,6 +1409,14 @@ public class RlsIsolationIT {
                         + " VALUES (?, ?, DATE '2026-12-15', '{}'::jsonb, '\\x00'::bytea, '\\x00'::bytea)")
                 .params(UUID.randomUUID(), t.tenantId())
                 .update();
+        // The evening message's link (issue #1307, ADR-204): kept by the token's hash.
+        owner.sql("INSERT INTO retail_evening_links (id, tenant_id, business_date, token_hash, expires_at)"
+                        + " VALUES (?, ?, DATE '2026-12-15', ?, now() + interval '7 days')")
+                .params(
+                        UUID.randomUUID(),
+                        t.tenantId(),
+                        (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""))
+                .update();
     }
 
     /**

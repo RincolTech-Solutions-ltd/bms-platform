@@ -10,6 +10,7 @@ import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
+import { keepEveningLink } from './auth/evening-link';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -46,6 +47,9 @@ window.addEventListener('vite:preloadError', (event) => {
   }
   if (reloadOnce()) event.preventDefault();
 });
+
+// An evening message's link (issue #1307, ADR-204): its token is kept for this tab and taken out of the address.
+keepEveningLink();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');

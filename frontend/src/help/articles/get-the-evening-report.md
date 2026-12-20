@@ -12,6 +12,8 @@ Every evening, one picture of all your shops' day can come to your WhatsApp: sal
 
 1. Open **Retail settings** and find **Evening report on WhatsApp**. Choose **On**, the time, and type your WhatsApp number. Add up to two more numbers if you like. To change the numbers, type your password: the other administrators get an email.
 2. Choose the shops to put in the report. Tap **Save evening report**.
-3. To see any day, open **Evening report** under Money and pick the day. The figures are as they are now. If the day was sent, tap **As sent** to see the copy that went to WhatsApp. Tap **Share picture** or **Save PDF** to keep it.
+3. To see any day, open **Evening report** under Money and pick the day. The figures are as they are now. If the day was sent, tap **As sent** to see the copy that went to WhatsApp. Tap **Share picture** or **Save PDF** to keep it, or **Export** for an Excel sheet with each shop in its own column.
+
+> The message ends with a link that opens the same day in BMS, where you can export it. The link works only for you and the other people who see profit in every shop, and only for 7 days. If you are not signed in, sign in and the day opens. Forwarding the message gives no one else the figures through the link.
 
 > **What to look at** is off unless you switch it on. Then the day's amounts and percentages leave BMS for an AI service: Google Gemini, else Groq, else DeepSeek. Shops, items and buyers go only as codes such as S1. Names, phone numbers, staff and notes never leave BMS. It works only while the AI assistant is on in Business set-up.

@@ -86,6 +86,14 @@ final class EveningText {
 
     /** The caption; {@code lateFrom}, when set, is the owner's time the report missed, said on the first line. */
     static String caption(Report r, java.time.LocalTime lateFrom) {
+        return caption(r, lateFrom, null, 0);
+    }
+
+    /**
+     * The caption with the report's link (issue #1307, ADR-204), when one was made: it opens this day in the app, for the owner
+     * only, where it can be saved as Excel or PDF, and stops working after {@code days} days.
+     */
+    static String caption(Report r, java.time.LocalTime lateFrom, String link, int days) {
         List<String> lines = new ArrayList<>();
         if (lateFrom != null) {
             lines.add(String.format(
@@ -104,6 +112,12 @@ final class EveningText {
         }
         lines.add("");
         lines.add("Each shop's detail is in the PDF. Open Evening report in BMS for any other day.");
+        if (link != null) {
+            lines.add("");
+            lines.add("Open this report in BMS, to save it as Excel or PDF (for the owner, works for "
+                    + plural(days, "day", "days") + "):");
+            lines.add(link);
+        }
         return String.join("\n", lines);
     }
 }

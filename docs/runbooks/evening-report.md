@@ -49,7 +49,9 @@ Base URL: the platform host, for example `https://rincoltech.com`. Every call bu
 
 2. **Fetch the files.** `GET <base URL><path>` for each file. No token is needed: the link carries its own signature, valid a
    day and only while the row is pending, so it can also be handed to a WhatsApp API that fetches media by URL.
-3. **Send** the picture to `to` with `text` as its caption; send the PDF after it if the line allows documents.
+3. **Send** the picture to `to` with `text` as its caption; send the PDF after it if the line allows documents. The caption
+   ends with a link to the day in the app (`.../staff/retail/evening-report#link=<token>`, ADR-204): send it as it is. It
+   opens only for the owner and expires after `BMS_EVENING_LINK_DAYS` (`bms.retail.evening-report.link-days`, 7).
 4. **Report.** `POST /api/v1/channels/whatsapp/<id>/result` with `{"outcome": "sent"}`, or
    `{"outcome": "failed", "error": "not_on_whatsapp"}`. The error is a short lower-case code (`[a-z0-9_]`, up to 40 characters);
    anything else is stored as `relay_failed`. A second report of the same row is a 404, which the sender treats as done.

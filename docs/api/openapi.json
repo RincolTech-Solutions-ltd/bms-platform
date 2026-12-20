@@ -17034,6 +17034,26 @@
           }
         }
       },
+      "RetailEveningLinkDay" : {
+        "properties" : {
+          "business_date" : {
+            "description" : "The business day the link opens, as sent",
+            "format" : "date",
+            "type" : "string"
+          }
+        }
+      },
+      "RetailEveningLinkRequest" : {
+        "properties" : {
+          "token" : {
+            "description" : "The token after #link= in the evening message's address",
+            "maxLength" : 64,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "token" ]
+      },
       "RetailEveningOwing" : {
         "description" : "The buyers who owe most, as it stood when the report was made",
         "properties" : {
@@ -48223,6 +48243,35 @@
           }
         },
         "summary" : "The evening close report of a day: every shop's sales, profit and cash, the top items, items about to run out, who owes most and who recorded what, read live; with as_sent the copy sent to WhatsApp (issue #1144)",
+        "tags" : [ "retail-evening-report" ]
+      }
+    },
+    "/api/v1/retail/evening-report/link" : {
+      "post" : {
+        "operationId" : "openRetailEveningReportLink",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RetailEveningLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailEveningLinkDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The day an evening message's link opens (issue #1307, ADR-204): for the owner only, as the report; 404 evening_link_unknown for a token this business never made, 410 evening_link_expired for an old one; audited",
         "tags" : [ "retail-evening-report" ]
       }
     },

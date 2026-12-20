@@ -62,6 +62,7 @@ class EveningReportService {
     private final EveningSettingsService settings;
     private final EveningNotes notes;
     private final EveningPicture picture;
+    private final EveningLinks links;
     private final Outbox outbox;
     private final AuditLog audit;
     private final CurrentTenant tenant;
@@ -76,6 +77,7 @@ class EveningReportService {
             EveningSettingsService settings,
             EveningNotes notes,
             EveningPicture picture,
+            EveningLinks links,
             Outbox outbox,
             AuditLog audit,
             CurrentTenant tenant,
@@ -87,6 +89,7 @@ class EveningReportService {
         this.settings = settings;
         this.notes = notes;
         this.picture = picture;
+        this.links = links;
         this.outbox = outbox;
         this.audit = audit;
         this.tenant = tenant;
@@ -407,7 +410,9 @@ class EveningReportService {
                            AND queued_at IS NULL
                         """).params(Timestamp.from(clock.now()), Date.valueOf(today)).update();
         Map<String, String> params = new LinkedHashMap<>();
-        params.put("text", EveningText.caption(sent, late ? row.sendAt() : null));
+        // A link that opens this day in the app for the owner (issue #1307, ADR-204); the address holds only a random
+        // token.
+        params.put("text", EveningText.caption(sent, late ? row.sendAt() : null, links.make(today), links.days()));
         params.put(EmailAttachments.PARAM, PNG_KIND + ":" + today);
         params.put(EmailAttachments.SECOND_PARAM, PDF_KIND + ":" + today);
         Instant expires = clock.now().plus(java.time.Duration.ofHours(36));

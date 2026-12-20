@@ -54,4 +54,14 @@ class EveningTextTest {
                 .doesNotContain("\u2014")
                 .doesNotContain("\u2013");
     }
+
+    @Test
+    void theCaptionCarriesTheLinkAndSaysWhoItIsForAndForHowLong() {
+        String link = "https://shop.example.test/staff/retail/evening-report#link=" + "A".repeat(43);
+        String caption = EveningText.caption(EveningSamples.report(), null, link, 7);
+        assertThat(caption)
+                .endsWith(link)
+                .contains("Open this report in BMS, to save it as Excel or PDF (for the owner, works for 7 days):");
+        assertThat(EveningText.caption(EveningSamples.report())).doesNotContain("#link=");
+    }
 }

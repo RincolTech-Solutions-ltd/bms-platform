@@ -25,6 +25,16 @@ export const evening = {
     return unwrap(result as { data?: Blob; error?: unknown; response: Response });
   },
 
+  /**
+   * The day an evening message's link opens (issue #1307, ADR-204), for the owner only; 404 evening_link_unknown, 410
+   * evening_link_expired.
+   */
+  async openLink(token: string): Promise<string> {
+    const day = unwrap(await api.POST('/api/v1/retail/evening-report/link', { body: { token } }));
+    if (!day.business_date) throw new Error('The link did not name a day.');
+    return day.business_date;
+  },
+
   async settings(): Promise<EveningSettings> {
     return unwrap(await api.GET('/api/v1/retail/evening-report/settings'));
   },

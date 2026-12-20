@@ -389,6 +389,8 @@ bms:
     # business until the operator names it here (tenant ids, comma separated); then the owner switches it on in the app.
     evening-report:
       tenants: ${BMS_EVENING_REPORT_TENANTS:}
+      # How many days the link at the end of the evening message opens the day for the owner (issue #1307, ADR-204).
+      link-days: ${BMS_EVENING_LINK_DAYS:7}
   # The nightly arrears run (FR-ARR-01, lending.loan-arrears, every quarter hour). On by default; the integration
   # tests switch it off so that a tick never charges penalties on a test's loans, and drive the run themselves.
   lending:
