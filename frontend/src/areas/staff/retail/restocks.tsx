@@ -172,8 +172,8 @@ export function RestocksPage() {
           order wait in the one sheet the small Show and group icon on the days line opens. */}
       <div data-tour="restocks-filters">
         <PeriodPicker from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
-        {/* Issue #1321 (ADR-196): the days, shop and status on screen, every restock and line. */}
-        <ExportButton exportKey="retail.export.restocks" what="the restocks on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: status === 'all' ? undefined : status }} />
+        {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
+        <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: status === 'all' ? undefined : status }} />
         {showing && <p className="rt-filters-now">Showing: {showing}</p>}
       </div>
       {message && <Success>{message}</Success>}
