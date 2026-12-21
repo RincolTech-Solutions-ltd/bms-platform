@@ -90,9 +90,9 @@ describe('a price list', () => {
     const one = { ...list, id: 'l2', name: 'Shop A list', current_items: 1 };
     const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one])} onOpen={() => undefined} onChange={() => undefined} />);
     expect(html).toContain('role="note"');
-    expect(html).toContain('This list has only one price.');
-    expect(html).toContain('If this price belongs in Wholesale, add it there with Add a price and switch this list off.');
-    expect(card(list)).not.toContain('only one price');
+    expect(html).toContain('This list has prices for only one item.');
+    expect(html).toContain('If these prices belong in Wholesale, add them there with Add a price and switch this list off.');
+    expect(card(list)).not.toContain('only one item');
   });
 });
 
@@ -134,9 +134,15 @@ describe('the price lists screen with lists', () => {
     expect(withLists([list])).not.toContain('price-lists-off');
   });
 
+  it('leaves the folded section closed and never sets its open state from the page (review of #1346)', () => {
+    const html = withLists([list, { ...list, id: 'o1', name: 'Old list A', active: false }]);
+    expect(html).toMatch(/<details class="price-lists-off" data-testid="price-lists-off">/);
+    expect(html).not.toMatch(/<details[^>]*\bopen\b/);
+  });
+
   it('draws the single-price hint only on the list with one price', () => {
     const html = withLists([list, { ...list, id: 'l2', name: 'Shop A list', current_items: 1 }]);
-    expect(html.match(/This list has only one price/g)?.length).toBe(1);
+    expect(html.match(/This list has prices for only one item/g)?.length).toBe(1);
   });
 });
 

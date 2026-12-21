@@ -21328,6 +21328,11 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "current_products" : {
+            "description" : "Different items with a price that applies today or later (issue #1345)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "id" : {
             "format" : "uuid",
             "type" : "string"

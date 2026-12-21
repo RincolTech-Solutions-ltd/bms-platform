@@ -20946,6 +20946,11 @@ export interface components {
              * @description Items that apply today or later
              */
             current_items?: number;
+            /**
+             * Format: int32
+             * @description Different items with a price that applies today or later (issue #1345)
+             */
+            current_products?: number;
             /** Format: uuid */
             id?: string;
             name?: string;

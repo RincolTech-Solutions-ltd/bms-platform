@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, businessToday, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
@@ -32,12 +32,15 @@ import { useMedia } from '../../../components/side-menu';
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
 
-export function ListCard({ list, selected, busy, hint, onOpen, onChange }: {
+export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onOpen, onChange }: {
   list: PriceList;
   selected: boolean;
   busy?: boolean;
   /** Issue #1345: the single-price hint, from singleItemHint. */
   hint?: string | null;
+  /** Issue #1345: a list that just moved between the sections takes the focus on its Prices button, once. */
+  takeFocus?: boolean;
+  onFocused?: () => void;
   onOpen: () => void;
   onChange: (body: { name?: string; strict?: boolean; active?: boolean }) => void;
 }) {
@@ -45,6 +48,15 @@ export function ListCard({ list, selected, busy, hint, onOpen, onChange }: {
   const [name, setName] = useState(list.name ?? '');
   const [pressed, setPressed] = useState<'name' | 'strict' | 'active' | null>(null);
   const off = list.active === false;
+  const prices = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    // A card in the folded section opens it first (only ever opened from code, never closed).
+    const fold = prices.current?.closest('details');
+    if (fold && !fold.open) fold.open = true;
+    prices.current?.focus();
+    onFocused?.();
+  }, [takeFocus, onFocused]);
   return (
     <li className="rt-card" data-testid="price-list-card">
       <p>
@@ -65,7 +77,7 @@ export function ListCard({ list, selected, busy, hint, onOpen, onChange }: {
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" aria-pressed={selected} onClick={onOpen} aria-label={`Prices in ${list.name}`}>{selected ? 'Hide prices' : 'Prices'}</button>
+          <button ref={prices} type="button" className="btn-sm" aria-pressed={selected} onClick={onOpen} aria-label={`Prices in ${list.name}`}>{selected ? 'Hide prices' : 'Prices'}</button>
           <button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Rename ${list.name}`}>Rename</button>
           <BusyButton type="button" className="btn-sm" busy={busy === true && pressed === 'strict'} disabled={busy} onClick={() => { setPressed('strict'); onChange({ strict: !list.strict }); }} aria-label={`${list.strict ? 'Stop requiring' : 'Require'} a price for every item in ${list.name}`}>
             {list.strict ? 'Allow retail fallback' : 'Make strict'}
@@ -133,8 +145,13 @@ export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }
   const problem = itemProblem(form, today);
   const warn = belowCostHint(form);
   const units = form.product ? unitChoices(form.product) : [];
+  const box = useRef<HTMLElement>(null);
+  // Issue #1345: a form opened on a chosen item puts the focus in its price.
+  useEffect(() => {
+    if (initial) box.current?.querySelector<HTMLInputElement>('#price-amount')?.focus();
+  }, [initial]);
   return (
-    <section className="rt-card" aria-label="Add a price" data-tour="price-list-add">
+    <section ref={box} className="rt-card" aria-label="Add a price" data-tour="price-list-add">
       <ProductPicker id="price-item-search" showPrice showStock={false} addLabel="Choose" onAdd={(p) => setForm((f) => withProduct(f, p))} />
       {form.product && (
         <form
@@ -251,6 +268,9 @@ function Items({ list, showCost, startWith }: { list: PriceList; showCost: boole
   );
 }
 
+/** How long the new list form waits for the item lookup before it makes the list without asking. */
+export const LOOKUP_MS = 5_000;
+
 /**
  * The new list form (issue #1345). Before a list is made, a name that is an item's name or code stops and asks whether a
  * price for that item was meant, in the list it most likely belongs in; adding the price there is the main answer, and a
@@ -283,11 +303,18 @@ export function NewListForm({ lists, onMade, onAddPrice }: {
     let item: Product | undefined;
     if (target) {
       setChecking(true);
+      // A lookup that takes longer than LOOKUP_MS is given up and the list is made as asked.
+      const stop = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => { stop.abort(); reject(new Error('timeout')); }, LOOKUP_MS);
+      });
       try {
-        item = itemNamed(typed, await retail.listProducts({ query: typed }));
+        item = itemNamed(typed, await Promise.race([retail.listProducts({ query: typed, signal: stop.signal }), late]));
       } catch {
         item = undefined;
       } finally {
+        clearTimeout(timer);
         setChecking(false);
       }
     }
@@ -324,12 +351,18 @@ export function PriceLists() {
   const [adding, setAdding] = useState(false);
   // Issue #1345: the item to price when a new list's name turned out to be an item's, and the list it goes in.
   const [start, setStart] = useState<{ listId: string; item: Product; n: number } | null>(null);
+  // Issue #1345: the list switched on or off this moment, so focus follows it to its new place.
+  const [moved, setMoved] = useState<{ id: string; active: boolean } | null>(null);
+  const folded = useRef<HTMLDetailsElement>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists() });
   const change = useMutation({
     mutationFn: (v: { list: PriceList; body: { name?: string; strict?: boolean; active?: boolean } }) => retail.updatePriceList(v.list.id ?? '', requireVersion(v.list.version), v.body),
     onMutate: () => setFailure(null),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
+    onSuccess: (_, v) => {
+      if (v.body.active !== undefined && v.list.id) setMoved({ id: v.list.id, active: v.body.active });
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+    },
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
     meta: {
       success: (_: unknown, v: { list: PriceList; body: { active?: boolean } }) =>
@@ -340,12 +373,18 @@ export function PriceLists() {
     },
   });
   const all = lists.data ?? [];
+  const clearMoved = useCallback(() => setMoved(null), []);
   const selected = all.find((l) => l.id === open);
   const startWith = start && selected && start.listId === selected.id ? start : null;
   const active = all.filter((l) => l.active !== false);
   const off = all.filter((l) => l.active === false);
+  // The folded section is only ever opened from code, never closed: the person closes it (review of #1346).
+  const openOff = selected?.active === false || (moved !== null && !moved.active && off.some((l) => l.id === moved.id));
+  useEffect(() => {
+    if (openOff && folded.current) folded.current.open = true;
+  }, [openOff]);
   const card = (l: PriceList) => (
-    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
+    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
   );
   return (
     <Gate screen="priceLists" title="Price lists" wide>
@@ -381,7 +420,7 @@ export function PriceLists() {
       )}
       {/* Issue #1345: lists switched off are folded at the bottom, each with its Switch on. */}
       {off.length > 0 && (
-        <details className="price-lists-off" data-testid="price-lists-off" open={selected?.active === false}>
+        <details ref={folded} className="price-lists-off" data-testid="price-lists-off">
           <summary>Switched off ({off.length})</summary>
           <ul className="price-list-cards">
             {off.map(card)}

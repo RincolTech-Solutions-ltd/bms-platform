@@ -430,15 +430,18 @@ many items.
    price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price." It stays the main
    button only while the business has no list.
 2. **A new list named like an item asks first.** Before the list is made, the name is looked up with the item search; when it
-   is an item's name (the server's `name_key` rule: case, spacing and punctuation aside) or code, the form asks "Did you mean
+   is an item's name or one of its other names (`also_called`; the server's `bms_fold` and `name_key` rules: case, accents, spacing and punctuation aside) or its whole code, the form asks "Did you mean
    to add a price for <item> to <list>?". The list is Wholesale when there is one switched on, else the list with the most
    prices. "Add a price to <list>" is the main, focused button: it opens that list with the new-price form on that item.
-   "Make a new list named <name>" makes the list as asked. With no list yet, or when the lookup fails, the list is made at once.
-3. **A list with a single price says so** when the business has two lists or more: a note that a list is a group of prices and
-   that a price that belongs in the usual list is added there with Add a price, and this list switched off.
+   "Make a new list named <name>" makes the list as asked. With no list yet, or when the lookup fails or takes more than 5 seconds, the list is made at once. The focus goes to the new price.
+3. **A list with the prices of a single item says so** when the business has two lists or more switched on: a note that a list
+   is a group of prices and that prices that belong in the usual list are added there with Add a price, and this list switched
+   off. It counts items, not prices: the list API gains `current_products`, the different items with a price that applies today
+   or later, so one item priced by the piece and by the carton still shows the note.
 4. **Lists switched off are folded.** The lists switched on come first. Lists switched off are no longer full cards among
-   them: they sit in a collapsed "Switched off (n)" section at the bottom of the screen, each card with its Switch on. The
-   section opens by itself when the open list is one of them.
+   them: they sit in a collapsed "Switched off (n)" section at the bottom of the screen, each card with its Switch on, under a 48px line. The
+   section is only ever opened from code (when the open list is one of them, or a list was just switched off), never closed,
+   and a list switched on or off keeps the focus on its Prices button in its new place.
 
 **Better:** the mistake is caught at the moment it is made, and the lists already made that way are pointed out. **Worse:** a
 list meant to be named like an item takes one more tap. **Watch for:** a list name that matches a common item word only by
