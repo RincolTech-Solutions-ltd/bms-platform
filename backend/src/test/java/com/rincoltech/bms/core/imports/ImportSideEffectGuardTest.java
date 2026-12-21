@@ -86,7 +86,13 @@ class ImportSideEffectGuardTest {
             Map.entry("AskStore.java", "the help assistant's question log"),
             Map.entry("SetupStore.java", "the setup guide's progress"),
             Map.entry("AppMapFallback.java", "the help gaps: a question no article answered, its app words only"),
-            Map.entry("DocumentService.java", "a stored document's own row, written whatever the caller does"));
+            Map.entry("DocumentService.java", "a stored document's own row, written whatever the caller does"),
+            Map.entry(
+                    "EveningLinks.java",
+                    "an evening report link's refused open, audited although the request fails; no import opens a link"),
+            Map.entry(
+                    "EveningReportService.java",
+                    "the evening send's links and their failure audit; the send refuses to run inside a transaction"));
 
     // JUSTIFICATION-A3: the review of 8e570b0 and the Lead's note on #872: every event, listener and new transaction.
     @Test
