@@ -19,7 +19,9 @@ selling pace already exists (the Stock health page and the low stock push read t
 ## Decision
 
 1. **Low needs a recent sale.** An item counts as low at a branch only when it is at or below its level there (ADR-057,
-   ADR-165) **and** a completed sale at that branch sold it within the selling window. The rule lives in one place,
+   ADR-165) **and** a completed sale at that branch sold it within the selling window. A sale line that completed returns
+   brought back in full is no sale; one partly returned still is (`LowStockRule.keptSql`, issue #1301), the same for the
+   badge, the Not selling list and its "still sells at" shops. The rule lives in one place,
    `LowStockRule.sellingSql`, used by `atBranchSql` and `overBranchesSql`, so the My stock badge, Home, the dashboard with
    its shop lines, the daily brief's count, the stock summary and the Low filter of the stock lists agree. Out of stock is
    unchanged: an empty shelf is out whether it sells or not. The sale screen's "Only N left" and the low stock push are
@@ -31,7 +33,9 @@ selling pace already exists (the Stock health page and the low stock push read t
    sold, the most stock first, at most 500 (`more` says when there are more). "Added before the window" compares the item's
    creation on the business's own calendar day. On My stock it is a list of its own under the stock list. Hide
    (`POST /retail/stock/not-selling/hide`, the new table `retail_stock_quiet_hides`) keeps an item off the list at that branch
-   until it sells there again; `?hidden=true` lists the hidden ones (Show hidden) and `POST .../unhide` puts one back.
+   until it sells there again: a sale recorded after the hide and dated on or after the hide's business day. A backdated
+   sale (an offline sale synced late, an edited sale) dated before the hide does not lift it (issue #1301). `?hidden=true`
+   lists the hidden ones (Show hidden) and `POST .../unhide` puts one back.
    Retire switches the item off with the existing item update (`active` false, `retail.catalogue.manage`), which stops it at
    every shop, so it is offered only when the item sold at none of the other shops the person can see in the window; each row
    carries `sells_at`, those shops, and says "Still sells at ..." instead (review of #1300).
