@@ -536,6 +536,11 @@ class RetailPriceListsIT extends IntegrationTest {
 
         price(wholesale, pen, carton, "0", 1_000);
         price(wholesale, pen, carton, "5", 950);
+        // Issue #1345: three prices of one item count three prices but one item.
+        JsonNode listed =
+                api.get("/price-lists", MANAGER).getBody().get("items").get(0);
+        assertThat(listed.get("current_items").asInt()).isEqualTo(3);
+        assertThat(listed.get("current_products").asInt()).isEqualTo(1);
         JsonNode packed = saleOk(CLERK, c, null, null, line(pen, carton, "2", null, null));
         JsonNode l1 = packed.get("lines").get(0);
         assertThat(l1.get("sale_unit_price_minor").asLong()).isEqualTo(1_000);

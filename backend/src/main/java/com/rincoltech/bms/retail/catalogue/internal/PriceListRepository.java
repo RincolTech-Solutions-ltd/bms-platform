@@ -36,7 +36,9 @@ class PriceListRepository {
     private static final String SELECT_LIST = """
             SELECT l.id, l.name, l.currency, l.strict, l.active, l.version,
                    (SELECT count(*) FROM retail_price_list_items i
-                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_items
+                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_items,
+                   (SELECT count(DISTINCT i.product_id) FROM retail_price_list_items i
+                     WHERE i.price_list_id = l.id AND (i.valid_to IS NULL OR i.valid_to >= :today)) AS current_products
               FROM retail_price_lists l
             """;
 
@@ -48,6 +50,7 @@ class PriceListRepository {
                 rs.getBoolean("strict"),
                 rs.getBoolean("active"),
                 rs.getInt("current_items"),
+                rs.getInt("current_products"),
                 rs.getInt("version"));
     }
 

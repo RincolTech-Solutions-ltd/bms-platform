@@ -10,7 +10,7 @@ import { BuyerPricing } from './buyer-pricing';
 import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
 import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
-import { priceFlag } from './price-list-state';
+import { priceFlag, singleItemHint } from './price-list-state';
 import { Receipt, SaleForm, SaleLineCard } from './sale';
 import { newLine } from './sale-state';
 
@@ -84,6 +84,66 @@ describe('a price list', () => {
     expect(card(list, true)).toContain('Hide prices');
     expect(card(list)).toContain('aria-label="Prices in Wholesale"');
   });
+
+  // Issue #1345: a list with one price, in a business with two lists or more, says a list is a group of prices.
+  it('shows the single-price hint it is given, and nothing without one', () => {
+    const one = { ...list, id: 'l2', name: 'Shop A list', current_items: 1 };
+    const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one])} onOpen={() => undefined} onChange={() => undefined} />);
+    expect(html).toContain('role="note"');
+    expect(html).toContain('This list has prices for only one item.');
+    expect(html).toContain('If these prices belong in Wholesale, add them there with Add a price and switch this list off.');
+    expect(card(list)).not.toContain('only one item');
+  });
+});
+
+// Issue #1345: inside a list Add a price is the main action; a new list is a quiet action under the lists, with one line.
+describe('the price lists screen with lists', () => {
+  const withLists = (lists: PriceList[]) => {
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'price-lists'], lists);
+    return page(admin, <PriceLists />, client);
+  };
+
+  it('makes a new list a quiet action with one plain line under it', () => {
+    const html = withLists([list]);
+    expect(html).toMatch(/<button type="button" class="btn-ghost">Add a price list<\/button>/);
+    expect(html).toContain('A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.');
+    expect(html).not.toMatch(/class="rt-primary">Add a price list/);
+  });
+
+  it('keeps Add a price list the main action while there is no list yet', () => {
+    const html = withLists([]);
+    expect(html).toMatch(/<button type="button" class="rt-primary">Add a price list<\/button>/);
+    expect(html).toContain('No price lists yet. Make one with Add a price list.');
+  });
+
+  it('shows the lists switched on first and folds the ones switched off at the bottom, each with Switch on', () => {
+    const offA = { ...list, id: 'o1', name: 'Old list A', active: false };
+    const offB = { ...list, id: 'o2', name: 'Old list B', active: false };
+    const html = withLists([offA, list, offB]);
+    const folded = html.slice(html.indexOf('data-testid="price-lists-off"'));
+    expect(html.indexOf('Prices in Wholesale')).toBeLessThan(html.indexOf('Prices in Old list A'));
+    expect(html).toMatch(/<details class="price-lists-off" data-testid="price-lists-off"><summary>Switched off \(2\)<\/summary>/);
+    expect(folded).toContain('aria-label="Switch on Old list A"');
+    expect(folded).toContain('aria-label="Switch on Old list B"');
+    expect(folded).not.toContain('Prices in Wholesale');
+    expect(html.indexOf('data-testid="new-list-quiet"')).toBeLessThan(html.indexOf('data-testid="price-lists-off"'));
+  });
+
+  it('draws no switched-off section when every list is on', () => {
+    expect(withLists([list])).not.toContain('price-lists-off');
+  });
+
+  it('leaves the folded section closed and never sets its open state from the page (review of #1346)', () => {
+    const html = withLists([list, { ...list, id: 'o1', name: 'Old list A', active: false }]);
+    expect(html).toMatch(/<details class="price-lists-off" data-testid="price-lists-off">/);
+    expect(html).not.toMatch(/<details[^>]*\bopen\b/);
+  });
+
+  it('draws the single-price hint only on the list with one price', () => {
+    const html = withLists([list, { ...list, id: 'l2', name: 'Shop A list', current_items: 1 }]);
+    expect(html.match(/This list has prices for only one item/g)?.length).toBe(1);
+  });
 });
 
 describe('a price in a list', () => {
@@ -147,6 +207,12 @@ describe('a price in a list', () => {
     const html = page(admin, <AddPriceForm today="2026-10-12" onSubmit={() => undefined} onCancel={() => undefined} />);
     expect(html).toContain('Find an item by name, code or category');
     expect(html).not.toContain('in stock here');
+  });
+
+  it('starts at the price of an item that is already chosen (issue #1345)', () => {
+    const html = page(admin, <AddPriceForm today="2026-10-12" initial={pen} onSubmit={() => undefined} onCancel={() => undefined} />);
+    expect(html).toContain('<strong>Test pen</strong> (T-PEN)');
+    expect(html).toContain('Save price');
   });
 });
 

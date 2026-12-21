@@ -78,7 +78,10 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   const statusOf = (i: PriceListItem): 'scheduled' | 'current' | 'ended' =>
     (i.valid_from ?? '') > env.today() ? 'scheduled' : i.valid_to && i.valid_to < env.today() ? 'ended' : 'current';
   const withStatus = (i: PriceListItem): PriceListItem => ({ ...i, status: statusOf(i) });
-  const counted = (l: PriceList): PriceList => ({ ...l, current_items: items.filter((i) => i.price_list_id === l.id && statusOf(i) !== 'ended').length });
+  const counted = (l: PriceList): PriceList => {
+    const live = items.filter((i) => i.price_list_id === l.id && statusOf(i) !== 'ended');
+    return { ...l, current_items: live.length, current_products: new Set(live.map((i) => i.product_id)).size };
+  };
   const grouped = (g: CustomerGroup): CustomerGroup => ({ ...g, customer_count: env.customerCount(g.id ?? ''), ...(g.price_list_id ? { price_list: lists.find((l) => l.id === g.price_list_id)?.name } : {}) });
   const active = (id: string | undefined): PriceList | undefined => lists.find((l) => l.id === id && l.active);
 
@@ -101,7 +104,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     createPriceList: (body) =>
       gate(() => {
         if (lists.some((l) => l.name?.toLowerCase() === body.name.trim().toLowerCase())) env.refuse(409, 'duplicate_price_list', 'A price list with this name exists.');
-        const l: PriceList = { id: env.nextId('d'), name: body.name.trim(), currency: 'UGX', strict: body.strict === true, active: true, current_items: 0, version: 1 };
+        const l: PriceList = { id: env.nextId('d'), name: body.name.trim(), currency: 'UGX', strict: body.strict === true, active: true, current_items: 0, current_products: 0, version: 1 };
         lists.push(l);
         return counted(l);
       }),

@@ -2968,3 +2968,11 @@ main:has(.add-fab) {
 .pd-meanings dd {
   margin: 0 0 var(--space-2);
 }
+
+/* Price lists switched off fold under one 48px line (rule 12, issue #1345). The summary stays a list item so it keeps the
+   browser's open and close triangle, as .recon-items does. */
+.price-lists-off > summary {
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}
