@@ -29,6 +29,14 @@
 #
 # Exit status: 0 nothing to do or deployed; non-zero a failed deploy (see state/history.log).
 # To retry a failed tag: rm state/last_failed_tag, or run ./deploy.sh <tag> by hand.
+#
+# A stuck staging is loud (issue #1334: a migration out of order blocked every deploy for 2.5 days and nothing said so).
+# Telegram messages go to the operator chat monitor.sh uses (BMS_TELEGRAM_BOT_TOKEN, BMS_TELEGRAM_OPERATOR_CHAT_ID in .env):
+# PROBLEM when a release fails, STILL FAILING every BMS_DEPLOY_ALERT_REPEAT_HOURS (6) while the pointer still names it,
+# RESOLVED when a release is live again (state/deploy_alert). The same for a run that stops before any release is tried
+# (the pointer or the images cannot be pulled, unexpected pointer labels, no cosign.pub), once the same cause has lasted
+# BMS_DEPLOY_BLOCK_GRACE_MINUTES (10) (state/block_alert). A message Telegram did not take is tried on the next run; with
+# no Telegram settings one log line per problem. The alerts never change what this script does.
 set -euo pipefail
 exec < /dev/null
 
@@ -44,6 +52,133 @@ ROOT="$PWD"
 mkdir -p state releases
 
 log() { echo "[pull $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
+now() { date -u +%s; }
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+
+# One value of the host's .env, without sourcing the whole file into this script; empty when it is not set.
+env_value() {
+    local line
+    line="$(grep -E "^(export[[:space:]]+)?$1=" "${BMS_ENV_FILE:-$ROOT/.env}" 2> /dev/null | tail -n 1 || true)"
+    line="${line#export }"
+    line="${line#*=}"
+    line="${line%\"}"; line="${line#\"}"; line="${line%\'}"; line="${line#\'}"
+    printf '%s' "$line"
+}
+
+# As monitor.sh: the token goes to curl on stdin, never on its command line, where any user of the host could read it.
+telegram_send() {
+    local token chat
+    token="$(env_value BMS_TELEGRAM_BOT_TOKEN)"
+    chat="$(env_value BMS_TELEGRAM_OPERATOR_CHAT_ID)"
+    if [[ -z "$token" || -z "$chat" ]]; then
+        log "Telegram is not configured; not sent: $1"
+        return 1
+    fi
+    printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" \
+        | curl --silent --show-error --fail --max-time 20 --config - \
+            --data-urlencode "chat_id=${chat}" \
+            --data-urlencode "text=$1" > /dev/null
+}
+
+DEPLOY_ALERT_REPEAT_HOURS="${BMS_DEPLOY_ALERT_REPEAT_HOURS:-6}"
+DEPLOY_BLOCK_GRACE_MINUTES="${BMS_DEPLOY_BLOCK_GRACE_MINUTES:-10}"
+DEPLOY_ALERT_RECOVERY="Recovery: docs/runbooks/deploy.md, 'A release failed'."
+deploy_alert_prefix() {
+    local environment
+    environment="$(env_value BMS_ENVIRONMENT)"
+    printf '[BMS %s] ' "${environment:-staging}"
+}
+telegram_configured() {
+    [[ -n "$(env_value BMS_TELEGRAM_BOT_TOKEN)" && -n "$(env_value BMS_TELEGRAM_OPERATOR_CHAT_ID)" ]]
+}
+
+# One problem kept in a state file as "<subject> <since> <sent> <logged>" (epoch seconds; sent 0 = not delivered yet).
+# alert_problem <file> <subject> <grace seconds> <PROBLEM text> <STILL FAILING text, %SINCE% filled in>
+#   * a new subject starts the clock; nothing is sent until it has lasted <grace> seconds (a one-off blip stays quiet);
+#   * PROBLEM is sent once, and tried again on every run until Telegram takes it;
+#   * STILL FAILING every DEPLOY_ALERT_REPEAT_HOURS after the last message;
+#   * with no Telegram settings, one log line per subject, again only every DEPLOY_ALERT_REPEAT_HOURS.
+alert_problem() {
+    local file="$1" subject="$2" grace="$3" problem="$4" still="$5" t window known="" since="" sent="" logged=""
+    t="$(now)"
+    window=$(( DEPLOY_ALERT_REPEAT_HOURS * 3600 ))
+    if [[ -f "$file" ]]; then read -r known since sent logged < "$file" || true; fi
+    if [[ "$known" != "$subject" || ! "$since" =~ ^[0-9]+$ || ! "$sent" =~ ^[0-9]+$ || ! "$logged" =~ ^[0-9]+$ ]]; then
+        since="$t" sent=0 logged=0
+    fi
+    if (( t - since >= grace )); then
+        if (( sent == 0 )); then
+            if ! telegram_configured; then
+                if (( logged == 0 || t - logged >= window )); then
+                    log "Telegram is not configured (BMS_TELEGRAM_BOT_TOKEN, BMS_TELEGRAM_OPERATOR_CHAT_ID in .env); not sent: ${problem}"
+                    logged="$t"
+                fi
+            elif telegram_send "$(deploy_alert_prefix)${problem}"; then
+                sent="$t"
+            else
+                log "the alert was not sent; trying again on the next run"
+            fi
+        elif (( t - sent >= window )); then
+            if telegram_send "$(deploy_alert_prefix)${still//%SINCE%/$(iso "$since")}"; then
+                sent="$t"
+            fi
+        fi
+    fi
+    write_state "$file" "$subject $since $sent $logged"
+}
+
+# alert_resolved <file> <RESOLVED text, %SUBJECT% and %SINCE% filled in> [subject ...]: the problem in <file> (only if it is
+# one of the subjects, when any are named) is over. RESOLVED goes out if PROBLEM did; one Telegram did not take is tried
+# again on the next run. A problem never announced is forgotten with a log line.
+alert_resolved() {
+    local file="$1" text="$2" known="" since="" sent="" subject match=""
+    [[ -f "$file" ]] || return 0
+    read -r known since sent _ < "$file" || true
+    if (( $# > 2 )); then
+        for subject in "${@:3}"; do
+            if [[ "$known" == "$subject" ]]; then match=yes; fi
+        done
+        [[ -n "$match" ]] || return 0
+    fi
+    [[ "$since" =~ ^[0-9]+$ ]] || since=0
+    text="${text//%SUBJECT%/$known}"
+    text="${text//%SINCE%/$(iso "$since")}"
+    if [[ ! "$sent" =~ ^[1-9][0-9]*$ ]] || ! telegram_configured; then
+        log "resolved: ${text}"
+        rm -f "$file"
+    elif telegram_send "$(deploy_alert_prefix)RESOLVED deploy: ${text}"; then
+        rm -f "$file"
+    else
+        log "the RESOLVED alert was not sent; trying again on the next run"
+    fi
+}
+
+# A release failed (deploy.sh, or a signature), or the pointer still names one that did (issue #1334).
+deploy_alert_failed() {
+    local tag="$1" reason="$2" stays="staging stays on ${current:-the previous release}."
+    alert_problem state/deploy_alert "$tag" 0 \
+        "PROBLEM deploy: ${tag} did not deploy (${reason}); ${stays} ${DEPLOY_ALERT_RECOVERY}" \
+        "STILL FAILING deploy: ${tag} has not deployed since %SINCE%; ${stays} ${DEPLOY_ALERT_RECOVERY}"
+}
+
+# A release deployed, or the pointer names the live one again: the failed release's alert is over.
+deploy_alert_resolved() {
+    alert_resolved state/deploy_alert "${1} is live (%SUBJECT% failed from %SINCE%)"
+}
+
+# A run stops before any release is tried (the pointer cannot be pulled or read, no signing key, the images cannot be
+# pulled): staging is stuck just the same. Announced after DEPLOY_BLOCK_GRACE_MINUTES of the same cause.
+deploy_blocked() {
+    local subject="$1" reason="$2" stays="staging stays on ${current:-the release it has}."
+    alert_problem state/block_alert "$subject" $(( DEPLOY_BLOCK_GRACE_MINUTES * 60 )) \
+        "PROBLEM deploy: staging cannot deploy (${reason}); ${stays} ${DEPLOY_ALERT_RECOVERY}" \
+        "STILL FAILING deploy: staging cannot deploy since %SINCE% (${reason}); ${stays} ${DEPLOY_ALERT_RECOVERY}"
+}
+
+# The run got past the named causes.
+deploy_unblocked() {
+    alert_resolved state/block_alert "staging can deploy again (%SUBJECT% since %SINCE%)" "$@"
+}
 write_state() {
     local file="$1" content="$2"
     printf '%s\n' "$content" > "$file.tmp"
@@ -152,22 +287,31 @@ if ! flock --nonblock 8; then
     exit 0
 fi
 
+current="$(cat state/current_tag 2>/dev/null || true)"
 pointer_image="${POINTER_PREFIX}-api:${POINTER}"
-docker pull --quiet "$pointer_image" > /dev/null
+if ! docker pull --quiet "$pointer_image" > /dev/null; then
+    log "cannot pull ${pointer_image}"
+    deploy_blocked pull "the ${POINTER} pointer cannot be pulled: is the read:packages login of bms still valid?" || true
+    exit 1
+fi
 label() { docker image inspect --format "{{ index .Config.Labels \"$1\" }}" "$pointer_image"; }
 tag="$(label org.opencontainers.image.version)"
 revision="$(label org.opencontainers.image.revision)"
 
 if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || "$tag" != "sha-${revision:0:7}" ]]; then
     log "pointer ${pointer_image} has unexpected labels (version '${tag}', revision '${revision}')"
+    deploy_blocked labels "the ${POINTER} pointer has unexpected labels (version '${tag}')" || true
     exit 1
 fi
+deploy_unblocked pull labels || true
 
-current="$(cat state/current_tag 2>/dev/null || true)"
 if [[ "$tag" == "$current" ]]; then
+    # A RESOLVED that Telegram did not take on the good run is tried again here.
+    deploy_alert_resolved "$tag" || true
     exit 0
 fi
 if [[ "$tag" == "$(cat state/last_failed_tag 2>/dev/null || true)" ]]; then
+    deploy_alert_failed "$tag" "it failed before and is not retried" || true
     exit 0
 fi
 if offline_drill_present; then
@@ -180,7 +324,7 @@ log "pointer ${POINTER} is ${tag} (live: ${current:-none}); verifying ${revision
 # verifies.
 resolve_digest() {
     local tag_ref="$1"
-    docker pull --quiet "$tag_ref" > /dev/null
+    docker pull --quiet "$tag_ref" > /dev/null || return 1
     docker image inspect --format '{{ index .RepoDigests 0 }}' "$tag_ref"
 }
 # The cosign image runs as uid 65532 and cannot read this user's private Docker login, so give it a
@@ -198,15 +342,22 @@ verify_signature() {
 }
 if [[ ! -s "$ROOT/cosign.pub" ]]; then
     log "no cosign.pub provisioned on this host; refusing to trust any release (docs/runbooks/provision-host.md)"
+    deploy_blocked cosign-key "no cosign.pub on the host, so no release is trusted" || true
     exit 1
 fi
-api_digest="$(resolve_digest "${RELEASE_PREFIX}-api:${tag}")"
-web_digest="$(resolve_digest "${RELEASE_PREFIX}-web:${tag}")"
-proxy_digest="$(resolve_digest "${RELEASE_PREFIX}-proxy:${tag}")"
+if ! api_digest="$(resolve_digest "${RELEASE_PREFIX}-api:${tag}")" \
+    || ! web_digest="$(resolve_digest "${RELEASE_PREFIX}-web:${tag}")" \
+    || ! proxy_digest="$(resolve_digest "${RELEASE_PREFIX}-proxy:${tag}")"; then
+    log "cannot pull the images of ${tag}"
+    deploy_blocked images "the images of ${tag} cannot be pulled" || true
+    exit 1
+fi
+deploy_unblocked cosign-key images || true
 for ref in "$api_digest" "$web_digest" "$proxy_digest"; do
     if ! verify_signature "$ref"; then
         log "cosign signature did not verify for ${ref}; refusing this release"
         write_state "state/last_failed_tag" "$tag"
+        deploy_alert_failed "$tag" "a cosign signature did not verify" || true
         exit 1
     fi
 done
@@ -267,6 +418,7 @@ case "$status" in
         # make drift visible in this job's own log instead of silent (docs/runbooks/provision-host.md
         # section 8.4 still requires a human to copy a changed unit and run daemon-reload).
         unit_drift_notices systemd /etc/systemd/system
+        deploy_alert_resolved "$tag" || true
         ;;
     3)
         log "another deploy holds the lock; trying again on the next run"
@@ -276,6 +428,7 @@ case "$status" in
     *)
         write_state "state/last_failed_tag" "$tag"
         log "deploy of ${tag} failed (exit ${status}); releases/${tag} kept for inspection"
+        deploy_alert_failed "$tag" "deploy.sh exit ${status}; see state/history.log" || true
         log "not retried until state/last_failed_tag is removed"
         exit "$status"
         ;;
