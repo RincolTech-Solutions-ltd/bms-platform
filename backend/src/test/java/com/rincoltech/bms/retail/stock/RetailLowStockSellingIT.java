@@ -506,6 +506,7 @@ class RetailLowStockSellingIT extends IntegrationTest {
 
     /** Brings {@code qty} of the one line of {@code sale} back onto the shelf, refunded in cash. */
     void returned(ResponseEntity<JsonNode> sale, String qty) {
+        returnsOn();
         UUID id = RetailTestSupport.id(sale);
         String line = get("/sales/" + id, ADMIN).get("lines").get(0).get("id").asString();
         Map<String, Object> back = new LinkedHashMap<>(
@@ -517,6 +518,20 @@ class RetailLowStockSellingIT extends IntegrationTest {
                 "*",
                 UUID.randomUUID().toString());
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    /** Switches customer returns on for the business; they are off until a business asks for them. */
+    void returnsOn() {
+        ResponseEntity<JsonNode> read = api.get("/settings/capabilities", "core.settings.manage");
+        if (read.getBody().path("returns").asBoolean(false)) return;
+        ResponseEntity<JsonNode> saved = api.call(
+                HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of("returns", true),
+                "core.settings.manage",
+                "*",
+                Map.of("If-Match", read.getHeaders().getETag()));
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
     }
 
     ResponseEntity<JsonNode> sale(UUID product, String qty) {
