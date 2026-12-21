@@ -260,7 +260,8 @@ fi
 guard_line="$(grep -n '^if offline_drill_present; then$' "$HERE/../pull-staging.sh" | cut -d: -f1)"
 # shellcheck disable=SC2016 # the literal $tag is what the script must contain
 deploy_line="$(grep -nF '/deploy.sh" "$tag"' "$HERE/../pull-staging.sh" | cut -d: -f1)"
-verify_line="$(grep -n '^api_digest=' "$HERE/../pull-staging.sh" | cut -d: -f1)"
+# shellcheck disable=SC2016 # matched as written
+verify_line="$(grep -nE '^(if ! )?api_digest="\$\(resolve_digest' "$HERE/../pull-staging.sh" | cut -d: -f1)"
 if [[ -n "$guard_line" && -n "$deploy_line" && -n "$verify_line" ]] && (( guard_line < verify_line && verify_line < deploy_line )); then
     ok "the puller asks before it pulls, verifies or deploys a new release"
 else
