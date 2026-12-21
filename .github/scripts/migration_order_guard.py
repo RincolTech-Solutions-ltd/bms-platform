@@ -1,25 +1,37 @@
 #!/usr/bin/env python3
 """
-migration_order_guard: a new migration's version must be above every version already on main (issue #1334).
+migration_order_guard: migrations only ever grow at the top (issue #1334).
 
-Flyway runs with outOfOrder off. A migration whose version is below one a server has already applied never runs there, and
-Flyway's validate then refuses every later release ("Detected resolved migration not applied to database"). On 18 Dec 2026
-V178 merged after V180 and V181 had reached staging, and every staging deploy stopped for 2.5 days.
+Flyway runs with outOfOrder off and validates every release against what the server has applied. Three changes stop every
+later release on a server that has the base's migrations:
+  * a new migration whose version is not above the highest one there ("Detected resolved migration not applied to
+    database"; V178 merged after V180 and V181 had reached staging on 18 Dec 2026 and stopped staging for 2.5 days);
+  * an applied SQL migration whose content changed ("Migration checksum mismatch");
+  * an applied migration deleted, renamed or moved to another version ("applied migration not resolved locally").
 
-So a migration a change adds (a file name the base does not have) must have a version above the highest version the base has.
 Run as:
 
     migration_order_guard.py <base> <head>
 
 with two git revisions:
-  * on a pull request: the base is main as it is now (fetched just before), the head the pull request's commit. A pull request
-    that passed can still go stale if another migration merges first, so the push to main checks again:
-  * on a push to main and in the deploy workflow's first job: the base is the commit before (HEAD^1), the head HEAD. A failure
-    there stops the build, so the staging pointer never moves to a commit whose migration a server could not run.
+  * on a pull request: the base is main as it is now (fetched just before), the head the pull request's merge commit;
+  * on a push to main: the commit before the push;
+  * in the deploy workflow's first job: the commit the staging pointer names, the last release that went out
+    (staging_revision.py). Every commit after a refused one is then refused too while it still carries the problem, and
+    nothing is built or pointed at staging.
 
-Only versioned migrations count (V<version>__<name>.sql under resources, V<version>__<Name>.java under src/main/java); the
-repeatable (R__) and callback (afterMigrate__ ...) files have no version. A version is compared as Flyway does, part by part:
-1.10 is above 1.9. Turning outOfOrder on is not the fix (it would let a migration run in a different order on each server).
+Only versioned migrations count: V<version>__<name>.sql under resources, V<version>__<Name>.java under src/main/java. The
+repeatable (R__) and callback (afterMigrate__ ...) files have no version and may change. A versioned Java migration may be
+edited (Flyway keeps no checksum for one), not deleted or renamed. Versions compare as Flyway's do, part by part: 1.10 is
+above 1.9, and V099 is V99. Turning outOfOrder on is not the fix (it would let a migration run in a different order on each
+server).
+
+A planned repair (an applied migration changed on purpose, with the servers repaired by hand as docs/runbooks/deploy.md
+says) is let through by a line in a commit message between the base and the head:
+
+    Migration-Repair: V178__data_export_weekly_costs.sql
+
+naming the file's name; only that file's change becomes a warning.
 """
 import re
 import subprocess
@@ -27,34 +39,47 @@ import sys
 
 DIRECTORIES = ["backend/src/main/resources/db/migration", "backend/src/main/java/db/migration"]
 VERSIONED = re.compile(r"^V(\d+(?:[._]\d+)*)__.+\.(sql|java)$")
+REPAIR = re.compile(r"^Migration-Repair:\s*(\S+)\s*$", re.M)
 
 
 def version(name: str):
     match = VERSIONED.match(name)
     if not match:
         return None
-    return tuple(int(part) for part in re.split(r"[._]", match.group(1)))
+    parts = [int(part) for part in re.split(r"[._]", match.group(1))]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()  # Flyway reads 1.0 as 1
+    return tuple(parts)
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
 
 
 def migrations(revision: str) -> dict:
-    """File name to version, for every versioned migration at a revision."""
-    out = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", revision, "--", *DIRECTORIES],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    """Path to (version, blob id), for every versioned migration at a revision."""
     found = {}
-    for path in out.splitlines():
-        name = path.rsplit("/", 1)[-1]
-        v = version(name)
+    for line in git("ls-tree", "-r", revision, "--", *DIRECTORIES).splitlines():
+        meta, path = line.split("\t", 1)
+        v = version(path.rsplit("/", 1)[-1])
         if v is not None:
-            found[path] = v
+            found[path] = (v, meta.split()[2])
     return found
+
+
+def repairs(base: str, head: str) -> set:
+    try:
+        return set(REPAIR.findall(git("log", "--format=%B", f"{base}..{head}")))
+    except subprocess.CalledProcessError:
+        return set()
 
 
 def shown(v) -> str:
     return ".".join(str(p) for p in v)
+
+
+def name(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
 
 
 def main(argv) -> int:
@@ -65,21 +90,52 @@ def main(argv) -> int:
     if not base:
         print(f"No migration at {argv[1]}; nothing to compare. Guard passes.")
         return 0
-    highest = max(base.values())
-    added = {path: v for path, v in head.items() if path not in base}
-    late = sorted((v, path) for path, v in added.items() if v <= highest)
-    if not added:
-        print(f"No new migration. The highest on the base is V{shown(highest)}. Guard passes.")
-        return 0
-    if not late:
-        print(f"New migration(s) {', '.join('V' + shown(v) for v in sorted(added.values()))} above V{shown(highest)}. "
-              "Guard passes.")
-        return 0
-    for v, path in late:
-        print(f"::error file={path}::migration V{shown(v)} is not above V{shown(highest)}, the highest version on main. "
-              f"Renumber it to V{highest[0] + 1} (and its ADR and comments) before it merges: Flyway runs with outOfOrder "
-              "off, so a server that has applied the higher version never runs this one and refuses every later release.")
-    return 1
+    allowed = repairs(argv[1], argv[2])
+    highest = max(v for v, _ in base.values())
+    base_versions = {v: path for path, (v, _) in base.items()}
+    problems = []  # (path, message)
+
+    for path, (v, blob) in sorted(base.items()):
+        if path not in head:
+            moved = [p for p, (hv, _) in head.items() if hv == v and p not in base]
+            where = f" (it is now {moved[0]})" if moved else ""
+            problems.append((path, f"applied migration {name(path)} was deleted, renamed or moved{where}. Restore it as it "
+                                   "was: a server that applied it refuses every later release (applied migration not "
+                                   "resolved locally)."))
+        elif head[path][1] != blob and path.endswith(".sql"):
+            problems.append((path, f"applied migration {name(path)} was edited. Restore it as it was and put the change in "
+                                   f"a new migration above V{shown(highest)}: a server that applied it refuses every later "
+                                   "release (migration checksum mismatch)."))
+
+    for path, (v, _) in sorted(head.items(), key=lambda item: item[1][0]):
+        if path in base or v > highest:
+            continue
+        if v in base_versions and base_versions[v] not in head:
+            continue  # the rename of an applied migration, reported above
+        if v in base_versions:
+            problems.append((path, f"migration {name(path)} takes V{shown(v)}, which {name(base_versions[v])} already has. "
+                                   f"Renumber it to V{highest[0] + 1} (and its ADR and comments)."))
+        else:
+            problems.append((path, f"migration V{shown(v)} is not above V{shown(highest)}, the highest version already "
+                                   f"out. Renumber it to V{highest[0] + 1} (and its ADR and comments) before it merges: "
+                                   "Flyway runs with outOfOrder off, so a server that has the higher version never runs "
+                                   "this one and refuses every later release."))
+
+    failed = False
+    for path, message in problems:
+        if name(path) in allowed:
+            print(f"::warning file={path}::{message} Let through by 'Migration-Repair: {name(path)}'.")
+        else:
+            print(f"::error file={path}::{message}")
+            failed = True
+    if failed:
+        return 1
+    added = sorted(v for path, (v, _) in head.items() if path not in base)
+    if added:
+        print(f"New migration(s) {', '.join('V' + shown(v) for v in added)} above V{shown(highest)}. Guard passes.")
+    else:
+        print(f"No new migration. The highest at the base is V{shown(highest)}. Guard passes.")
+    return 0
 
 
 if __name__ == "__main__":

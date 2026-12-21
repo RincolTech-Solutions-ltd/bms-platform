@@ -64,9 +64,16 @@ systemctl list-timers bms-pull.timer
 - `STILL FAILING deploy: ...` every 6 hours while that release is still the failed one
   (`BMS_DEPLOY_ALERT_REPEAT_HOURS` in `.env` changes the 6).
 - `RESOLVED deploy: sha-<7> is live` on the next good release, a new merge or the same one retried.
+- `PROBLEM deploy: staging cannot deploy (<reason>)` when runs stop before any release is tried and the same
+  cause lasts 10 minutes (`BMS_DEPLOY_BLOCK_GRACE_MINUTES`): the `staging` pointer or a release's images cannot
+  be pulled (check the `read:packages` login of `bms`, `docs/runbooks/provision-host.md` section 8.1a), the
+  pointer has unexpected labels, or `/opt/bms/cosign.pub` is missing. Then STILL FAILING every 6 hours and
+  RESOLVED once a run gets past that cause.
 
-`state/deploy_alert` holds `<tag> <first failure> <last sent>` (epoch seconds); remove it to make the next run
-announce again. If Telegram does not answer, the journal says so and the next run (2 minutes later) sends it.
+`state/deploy_alert` (a release) and `state/block_alert` (a blocked run) hold `<subject> <first failure> <last
+sent> <last logged>` (epoch seconds; last sent 0 means not delivered yet); remove one to make the next run
+announce again. A message Telegram did not take, RESOLVED included, is tried on the next run (2 minutes later).
+Without the Telegram settings nothing is sent and the journal says so once per problem, again every 6 hours.
 
 To find the cause, read the journal and `state/history.log` (above). `deploy.sh exit <n>` with a migration
 error in the journal (`docker compose --project-name bms logs migrate` on the host) is usually the case below.
@@ -80,6 +87,11 @@ merged after V180 and V181 had reached staging, 18 to 21 Dec 2026, issue #1334) 
 Flyway's validate refuses every later release with this message. The migration order guard
 (`.github/workflows/migration-order-guard.yml` on pull requests, and the first job of `deploy.yml`) stops a
 new one; this is the recovery for one that got through. Do not turn on outOfOrder.
+
+When the Deploy run itself fails at "Refuse a migration change that the release on staging cannot take", nothing
+reached staging: fix it on main (renumber the new migration, or restore the edited, deleted or renamed one) and
+every later commit deploys again. A change made on purpose to an applied migration is let through only by a
+`Migration-Repair: <file name>` line in a commit message, and the servers then need the same repair by hand.
 
 1. **No server has applied version N yet?** (check `flyway_schema_history` on staging and production, query
    below.) Then renumber the file on main above the highest version in a pull request, with its ADR and
@@ -112,8 +124,18 @@ new one; this is the recovery for one that got through. Do not turn on outOfOrde
    PY
    ```
 
-5. **Apply it and record it in one transaction**, as `bms_owner` (the owner of the schema, as `deploy.sh`'s
-   migrate step is). `description` is the file name's part after `__` with `_` as spaces:
+5. **Apply it and record it in one transaction**, the way the migrate step would:
+   - As `bms_owner` logged in directly (`-U bms_owner -d bms`), the role the migrate step connects as
+     (`BMS_OWNER_USER`), never as `postgres` and without `SET ROLE`, so the new objects get the same owner. Run
+     `SHOW search_path;` in that session first: it must be the same as when the migrate step runs (`"$user",
+     public` unless the role was given another), so unqualified names land in the schema that holds
+     `flyway_schema_history`.
+   - psql does not fill in Flyway placeholders. `grep -n '\${' VN__<name>.sql` must find nothing; if it finds
+     `${...}`, replace each by hand with the value Flyway would use (`${flyway:user}` is `bms_owner`,
+     `${flyway:database}` is `bms`) in the copy you run, but compute the checksum in step 4 on the file as it is
+     in git.
+   - A Java migration (`V<n>__<Name>.java`) cannot be run this way; renumber it (step 1) instead.
+   - `description` is the file name's part after `__` with `_` as spaces.
 
    ```bash
    docker cp /tmp/VN__<name>.sql bms-postgres-1:/tmp/

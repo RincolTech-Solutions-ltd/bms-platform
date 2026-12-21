@@ -60,36 +60,43 @@ jobs:
       version: ${{ steps.tags.outputs.version }}
       built: ${{ steps.tags.outputs.built }}
       build_number: ${{ steps.tags.outputs.build_number }}
+    permissions:
+      contents: read
+      packages: read   # the staging pointer's commit, for the migration guard (issue #1334)
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Issue #1334: a migration this commit adds must be above every version the commit before already had. Flyway runs with
-      # outOfOrder off, so a lower one (V178 after V180 and V181 had reached staging) is refused by validate on every later
-      # release. Every other job needs this one, so nothing is built and the staging pointer never moves. The pull request check
-      # (.github/workflows/migration-order-guard.yml) runs .github/scripts/migration_order_guard.py, the same rule, against main
-      # as it is at the time. Plain shell here, like the step above, so it needs nothing on the deploy runner.
-      # JUSTIFICATION-A3: the deploy runner is not known to have python3, so the rule is restated in shell as the V99 step does.
-      - name: Refuse a migration numbered below one already on main
+      # Issue #1334: compared with the release on staging, migrations only grow at the top: a new one is above every version
+      # that went out, and none that went out is edited, deleted or renamed. Flyway runs with outOfOrder off, so any of those
+      # (V178 after V180 and V181 had reached staging) is refused by validate on every later release. The base is the commit
+      # the staging pointer names, not the commit before, so every commit after a refused one is refused too while it still
+      # carries the problem. Every other job needs this one: nothing is built and the pointer never moves. The pull request
+      # check (.github/workflows/migration-order-guard.yml) runs the same script against main. The runner has python3 (the
+      # pointer job uses it).
+      - name: Refuse a migration change that the release on staging cannot take
         if: github.ref_type != 'tag'
+        env:
+          GHCR_IMAGE: rincoltech-solutions-ltd/bms-platform-api
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          dirs="backend/src/main/resources/db/migration backend/src/main/java/db/migration"
-          versions() { sed 's|.*/||' | grep -E '^V[0-9]+([._][0-9]+)*__' | sed -E 's/^V([0-9]+([._][0-9]+)*)__.*/\1/' | tr _ . ; }
-          # shellcheck disable=SC2086
-          high="$(git ls-tree -r --name-only HEAD^1 -- $dirs | versions | sort -V | tail -n 1)"
-          # shellcheck disable=SC2086
-          added="$(git diff --name-only --diff-filter=A HEAD^1 HEAD -- $dirs | grep -E '/V[0-9]+([._][0-9]+)*__[^/]+$' || true)"
-          late=""
-          for path in $added; do
-            v="$(printf '%s\n' "$path" | versions)"
-            if [ -n "$high" ] && [ "$(printf '%s\n%s\n' "$v" "$high" | sort -V | tail -n 1)" = "$high" ]; then
-              late="$late $path"
-            fi
-          done
-          if [ -n "$late" ]; then
-            echo "::error::Migration(s)$late are not above V$high, the highest version before this commit. Flyway (outOfOrder off) would refuse every release on a server that has V$high. Renumber and push again; nothing is built or deployed."
+          status=0
+          deployed="$(python3 .github/scripts/staging_revision.py)" || status=$?
+          if [ "$status" = 3 ]; then
+            echo "::notice::no staging pointer yet; comparing with the commit before"
+            base=HEAD^1
+          elif [ "$status" != 0 ]; then
+            echo "::error::could not read the commit the staging pointer names; nothing is built until it can be read"
             exit 1
+          elif ! git merge-base --is-ancestor "$deployed" HEAD 2>/dev/null; then
+            echo "::notice::staging names ${deployed}, which is not before this commit (a re-run of an older one); comparing with the commit before"
+            base=HEAD^1
+          else
+            echo "staging names ${deployed}"
+            base="$deployed"
           fi
+          python3 .github/scripts/migration_order_guard.py "$base" HEAD
       # Branch protection is not available on this plan, so nothing stops a merge with a placeholder migration number. This is the
       # last gate: every other job needs this one, so no image is built and the staging pointer never moves to a commit that holds a
       # V99 migration (Flyway runs with outOfOrder off: the host would apply V99 and V61 to V98 could never run). Plain shell, so
