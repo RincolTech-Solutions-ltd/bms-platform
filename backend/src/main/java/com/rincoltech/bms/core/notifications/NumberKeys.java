@@ -10,6 +10,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -37,6 +38,7 @@ public final class NumberKeys {
 
     private final byte[] key;
 
+    @Autowired
     NumberKeys(@Value("${bms.auth.number-key-secret:}") String secret, Environment environment) {
         this(secret, environment.acceptsProfiles(Profiles.of("dev", "test")));
     }
