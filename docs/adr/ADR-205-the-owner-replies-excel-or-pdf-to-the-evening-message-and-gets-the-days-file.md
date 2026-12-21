@@ -36,10 +36,15 @@ answer strangers with nothing, and keep numbers out of everything it stores.
    sent (`figures=as_sent`), read from the stored day: it holds nothing beyond what that number already got in the
    message.
 4. **Kept by a hash of the number.** `retail_evening_replies` (V185) keeps one row per file asked for: the day, the format,
-   the run and the first 16 hex digits of the SHA-256 of the number (the evening outbox key's hash, ADR-170), so the number
-   is not written. The hash is unkeyed, and a Uganda mobile number has about 10^8 candidates, so anyone holding the table can
-   reverse it by brute force in minutes: it avoids writing the number, it does not hide it. Moving every number hash to
-   HMAC with a server secret, in one change, is issue #1333. Its own audit rows (`retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`) name the day, the
+   the run and the number's key, so the number is not written. Built with the first 16 hex digits of the unkeyed SHA-256,
+   which anyone holding the table could reverse by trying the about 10^8 Uganda mobile numbers in minutes; since issue
+   #1333 the key is the first 16 hex digits of HMAC-SHA-256 under `BMS_NUMBER_KEY_SECRET`
+   (`core.notifications.NumberKeys`), which the API needs to start outside dev and test, so a copy of the table without
+   the secret names no number. The secret is not in the database, so V186 cannot re-key old rows: it marks them
+   (`keyed` false) and the application re-keys a business's unkeyed rows before it reads them, and every business on the
+   evening job's 5-minute pass. A row whose number is still listed gets that number's new key, any other one the key of a
+   value no number has (it matched nothing already). The relay's per-number count, held in memory, uses the same keyed
+   hash. The SMS recipient hash (ADR-036) was already keyed and is unchanged. Its own audit rows (`retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`) name the day, the
    format and the run.
 5. **Back on the next poll.** Before each `/pending` the relay asks the port to deliver what is ready. A ready run becomes
    one WhatsApp row to the number, found again on the list by its hash (a number taken off the list meanwhile gets nothing,
@@ -63,7 +68,7 @@ answer strangers with nothing, and keep numbers out of everything it stores.
 ## Consequences
 
 Better: the owner gets the day in Excel or PDF from the chat itself, with the same figures, file name and access rules as
-the Export button, and nothing new writes a number (only its reversible hash, issue #1333). Worse: one more table, two definer functions, a public port in each of
+the Export button, and nothing new writes a number (only its keyed hash, issue #1333). Worse: one more table, two definer functions, a public port in each of
 `core.notifications` and `core.reporting`, and the reply depends on the sender forwarding messages and polling often (the
 change on our box is described in the pull request and the runbook, section 3). Watch for: owners whose WhatsApp shows them
 by an internal id rather than a number; the sender must resolve it, or the reply is ignored. The reply lines are plain

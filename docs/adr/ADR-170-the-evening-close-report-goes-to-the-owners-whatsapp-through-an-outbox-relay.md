@@ -44,8 +44,10 @@ may depend on (ADR-022 decision 1), yet the report needs its savings, cash expec
    no provider is configured, every provider fails, or every line is dropped, the report goes without the section.
 5. **A new outbox channel, `whatsapp`, delivered by a relay that our sender polls.** The report queues one outbox row per number
    (template `retail.evening_report`, text plus two attachment references `retail_evening_png:<date>` and
-   `retail_evening_pdf:<date>`, expiry 36 hours, idempotency key naming the business, the day and the first 16 hex digits of
-   the SHA-256 of the number, so no key carries a number). No platform
+   `retail_evening_pdf:<date>`, expiry 36 hours, idempotency key naming the business, the day and the number's key, so no
+   key carries a number: the first 16 hex digits of HMAC-SHA-256 under `BMS_NUMBER_KEY_SECRET` since issue #1333 (the
+   unkeyed SHA-256 before). The keys of rows queued before the change are left: those rows hold the number itself, are
+   never queued again for the same day (the day is marked sent) and go with the nightly 30-day purge). No platform
    channel sends `whatsapp`, so the rows wait. Our sender polls `GET /api/v1/channels/whatsapp/pending` with
    `X-Relay-Token`, which claims the rows with the existing `notification_outbox_claim` (leases, attempts and the failure list
    come for free), fetches each file from a signed link valid for a day, sends, and reports `POST /{id}/result`, recorded with

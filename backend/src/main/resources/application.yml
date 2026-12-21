@@ -140,6 +140,10 @@ bms:
     data-key-id: ${BMS_DATA_KEY_ID:k1}
     # Retired data keys (id:base64, comma separated), kept only until every row sealed with them is re-sealed (docs/runbooks/payments.md).
     previous-data-keys: ${BMS_DATA_KEY_PREVIOUS:}
+    # The secret of the keyed hash that stands for a phone number in stored rows and keys (issue #1333, ADR-205,
+    # core.notifications.NumberKeys): at least 16 characters, generate with `openssl rand -hex 32`. Required outside the
+    # dev and test profiles; startup fails without it. Changing it orphans the keys made with the old one.
+    number-key-secret: ${BMS_NUMBER_KEY_SECRET:}
     # FAILED sign-in requests from one client IP in 10 minutes, on every public sign-in, two-step, invitation and setup
     # route (ADR-059); a success costs nothing. The lock per address and per account is in the database, fixed in code.
     sign-in-failures-per-ip: ${BMS_AUTH_SIGN_IN_FAILURES_PER_IP:300}

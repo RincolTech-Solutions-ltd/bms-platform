@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.evening.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.EmailAttachments;
+import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.notifications.WhatsAppReplies;
 import com.rincoltech.bms.core.reporting.ScreenExportJobs;
@@ -85,6 +86,7 @@ class EveningReplies implements WhatsAppReplies {
     private final BusinessClock clock;
     private final TransactionTemplate writing;
     private final long maxBytes;
+    private final NumberKeys numberKeys;
 
     EveningReplies(
             JdbcClient jdbc,
@@ -97,7 +99,9 @@ class EveningReplies implements WhatsAppReplies {
             CurrentTenant tenant,
             BusinessClock clock,
             PlatformTransactionManager transactions,
+            NumberKeys numberKeys,
             @Value("${bms.retail.evening-report.reply-max-bytes:16777216}") long maxBytes) {
+        this.numberKeys = numberKeys;
         this.jdbc = jdbc;
         this.tenantJobs = tenantJobs;
         this.settings = settings;
@@ -143,7 +147,7 @@ class EveningReplies implements WhatsAppReplies {
         if (match.isEmpty()) {
             return Optional.empty();
         }
-        String key = EveningReportService.numberKey(from);
+        String key = numberKeys.of(from);
         String line = tenantJobs.callAs(
                 match.get().tenantId(),
                 () -> writing.execute(s -> ask(match.get().day(), format, key)));
@@ -152,6 +156,7 @@ class EveningReplies implements WhatsAppReplies {
 
     /** Queues the file of {@code day} for the number with this hash, bound to its business; the line to send back. */
     private String ask(LocalDate day, String format, String key) {
+        rekey();
         Instant now = clock.now();
         long today = jdbc.sql("""
                         SELECT count(*) FROM retail_evening_replies
@@ -186,8 +191,8 @@ class EveningReplies implements WhatsAppReplies {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                         INSERT INTO retail_evening_replies (id, tenant_id, business_date, format, number_key, run_id,
-                            created_at)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?)
+                            created_at, keyed)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, true)
                         """)
                 .params(id, Date.valueOf(day), format, key, run, Timestamp.from(now))
                 .update();
@@ -230,6 +235,7 @@ class EveningReplies implements WhatsAppReplies {
 
     /** The bound business's files still being made: each sent when ready, or closed. Returns how many were closed. */
     private int deliver(boolean open) {
+        rekey();
         List<Waiting> rows = jdbc.sql("""
                         SELECT id, business_date, format, number_key, run_id, created_at FROM retail_evening_replies
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND status = 'waiting'
@@ -293,10 +299,47 @@ class EveningReplies implements WhatsAppReplies {
         return closed;
     }
 
-    private static Optional<String> phone(EveningSettingsService.Row row, String key) {
-        return row.phones().stream()
-                .filter(p -> EveningReportService.numberKey(p).equals(key))
-                .findFirst();
+    private Optional<String> phone(EveningSettingsService.Row row, String key) {
+        return row.phones().stream().filter(p -> numberKeys.of(p).equals(key)).findFirst();
+    }
+
+    /** {@link #rekey()} in its own transaction, for the evening job's pass over every business (bound by the caller). */
+    int rekeyBound() {
+        Integer n = writing.execute(s -> rekey());
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * Re-keys the bound business's reply rows written before issue #1333 (V186: {@code keyed} false), in the caller's
+     * transaction: a row whose number is still on the evening list gets that number's keyed hash, found by the old unkeyed
+     * one; any other row gets the keyed hash of a value no number has, so it matches nothing, as it already did, and no
+     * unkeyed hash is left. Cheap when there is none (a partial index). Returns how many rows it re-keyed.
+     */
+    int rekey() {
+        List<String[]> rows = jdbc.sql("""
+                        SELECT id, number_key FROM retail_evening_replies
+                         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND NOT keyed
+                         FOR UPDATE SKIP LOCKED
+                        """)
+                .query((rs, n) -> new String[] {rs.getString("id"), rs.getString("number_key")})
+                .list();
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        Map<String, String> byLegacy = new LinkedHashMap<>();
+        for (String phone : settings.read().phones()) {
+            byLegacy.putIfAbsent(NumberKeys.legacy(phone), phone);
+        }
+        for (String[] r : rows) {
+            String phone = byLegacy.get(r[1]);
+            String key = phone != null ? numberKeys.of(phone) : numberKeys.of("retired:" + r[0]);
+            jdbc.sql("UPDATE retail_evening_replies SET number_key = ?, keyed = true"
+                            + " WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = ?")
+                    .params(key, UUID.fromString(r[0]))
+                    .update();
+        }
+        log.info("evening report replies re-keyed rows={}", rows.size());
+        return rows.size();
     }
 
     private void enqueue(String phone, Waiting w, Map<String, String> params) {
@@ -345,6 +388,7 @@ class EveningReplies implements WhatsAppReplies {
         }
         return tenantJobs.callAs(tenantId, () -> {
             Optional<UUID> run = writing.execute(s -> {
+                rekey();
                 Optional<String[]> reply = jdbc.sql("""
                                 SELECT run_id, number_key FROM retail_evening_replies
                                  WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = ? AND format = ?
