@@ -80,7 +80,7 @@ const AREA_LABELS = [
   'Sell', 'Orders', 'Approvals',
   'My stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories',
   'Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances',
-  'Loans', 'Members', 'Savings', 'Investments', 'Insights', 'Loan reports',
+  'Loans', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Loan reports',
   'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'SMS', 'AI assistant', 'Business set-up',
   'Download all my data',
   'Notifications', 'Feedback',

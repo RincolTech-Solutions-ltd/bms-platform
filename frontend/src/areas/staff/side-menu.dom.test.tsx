@@ -168,7 +168,7 @@ describe('the groups and their order (issue #564)', () => {
     expect(groupsOf(sidebar())).toEqual([
       ['', ['Home', 'How do I?']],
       ['Today', ['Approvals']],
-      ['Lending', ['Loans', 'Members', 'Insights']],
+      ['Lending', ['Loans', 'Members', 'Check mobile money', 'Insights']],
       ['Business', ['Staff', 'Business set-up']],
     ]);
   });
@@ -176,7 +176,7 @@ describe('the groups and their order (issue #564)', () => {
   it('puts the Lending group after Money for a business with both, in the same look', () => {
     widthIs(false);
     show(both);
-    expect(groupsOf(sidebar())).toEqual([...RETAIL_ONLY.slice(0, 4), ['Lending', ['Loans', 'Members']], RETAIL_ONLY[4]]);
+    expect(groupsOf(sidebar())).toEqual([...RETAIL_ONLY.slice(0, 4), ['Lending', ['Loans', 'Members', 'Check mobile money']], RETAIL_ONLY[4]]);
     const headings = Array.from(sidebar().querySelectorAll('.side-menu-heading'));
     expect(new Set(headings.map((h) => h.tagName + h.className)).size).toBe(1);
     // No headed Shop or Lending section that folds: the nested Retail group of #471 is gone (the flat Business row of

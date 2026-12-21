@@ -38,6 +38,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/lending/collateral': ['collateral', 'security', 'pledge'],
   '/staff/lending/savings': ['save', 'savings', 'deposit', 'tereka', 'okutereka'],
   '/staff/lending/investments': ['invest', 'investment', 'investor'],
+  '/staff/lending/momo': ['momo', 'mobile money', 'airtel', 'mtn', 'statement', 'match payments', 'repayment check'],
   '/staff/insights': ['insights', 'charts', 'trends', 'performance'],
   '/staff/assistant': ['ai', 'assistant', 'advisor', 'brief'],
   '/staff/reports': ['report', 'export', 'download'],

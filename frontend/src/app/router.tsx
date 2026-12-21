@@ -403,6 +403,8 @@ const memberSavingsRoute = lendingScreen('/members/$memberId/savings', 'Member s
 const lendingPerformanceRoute = lendingScreen('/performance', 'How my lending is doing').lazy(() =>
   screenFile(import('../areas/staff/lending/performance')).then((m) => m.Route),
 );
+// Issue #1355 (ADR-175): a pasted mobile money statement matched to the lender's loan repayments and savings deposits.
+const lendingMomoMatchRoute = lendingScreen('/momo', 'Check mobile money').lazy(() => screenFile(import('../areas/staff/lending/momo-match')).then((m) => m.Route));
 const existingLoansRoute = lendingScreen('/existing-loans', 'Existing loans').lazy(() => screenFile(import('../areas/staff/lending/existing-loans')).then((m) => m.Route));
 const existingLoansImportRoute = lendingScreen('/existing-loans/import', 'Import').lazy(() =>
   screenFile(import('../areas/staff/lending/existing-loans-import')).then((m) => m.Route),
@@ -626,6 +628,7 @@ export const router = createRouter({
         lendingLoansRoute,
         lendingLoanRoute,
         lendingPerformanceRoute,
+        lendingMomoMatchRoute,
         applicationNewRoute,
         applicationEditRoute,
         appraiseRoute,

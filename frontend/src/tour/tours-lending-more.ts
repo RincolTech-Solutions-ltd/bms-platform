@@ -1089,9 +1089,43 @@ export const lendingPerformancePage: Tour = {
   ],
 };
 
+/** Issue #1355 (ADR-175): Check mobile money, a pasted statement matched to the lender's repayments and deposits. */
+export const lendingMomoMatchPage: Tour = {
+  id: 'page-lending-momo-match',
+  version: 1,
+  title: 'This page: check mobile money',
+  audience: (me) => lendingTenant(me) && held(me, 'lending.loans.read'),
+  autoStart: false,
+  page: '/staff/lending/momo',
+  steps: [
+    {
+      id: 'branch',
+      target: 'lending-momo-branch',
+      module: 'lending',
+      title: 'Which branch',
+      body: 'The statement is checked against the loans and savings of the branch you are in, or of all your branches.',
+    },
+    {
+      id: 'paste',
+      target: 'lending-momo-paste',
+      module: 'lending',
+      title: 'Paste the statement',
+      body: 'Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone, then tap Check. Nothing is kept or changed.',
+    },
+    {
+      id: 'result',
+      target: 'lending-momo-result',
+      module: 'lending',
+      title: 'What each payment matched',
+      body: 'Maybe saved as cash comes first: a cash repayment or deposit has the same amount. If it came by mobile money, reverse it and record it again. Not found means nothing matches. In the books means it is recorded as mobile money.',
+    },
+  ],
+};
+
 export const LENDING_MORE_TOURS: readonly Tour[] = [
   savingsPage, savingsProductsPage, savingsAccountPage, savingsStatementPage, memberSavingsPage, memberEditPage, collateralEditPage,
   investmentsPage, investmentNewPage, investmentNewForMemberPage, maturitiesPage, investmentProductsPage, memberInvestmentsPage,
   investmentPage, certificatePage, staffHomePage, approvalsPage, insightsPage, paymentsPage, unallocatedPage, reconciliationPage, inviteUserPage, reportsPage,
   smsSettingsPage, smsWordingPage, smsOptOutsPage, ownTwoStepPage, existingLoansPage, existingLoansImportPage, lendingPerformancePage,
+  lendingMomoMatchPage,
 ];

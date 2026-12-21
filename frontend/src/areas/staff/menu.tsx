@@ -143,6 +143,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         !showMembers(me) && showCollateral(me) && { to: '/staff/lending/collateral', label: 'Collateral', icon: icons.lock, section: 'lending' },
         showSavings(me) && { to: '/staff/lending/savings', label: 'Savings', icon: icons.coins, section: 'lending' },
         showInvestments(me) && { to: '/staff/lending/investments', label: 'Investments', icon: icons.investments, section: 'lending' },
+        // Issue #1355 (ADR-175): the lender's statement check, under the API's own permission (lending.loans.read).
+        showLending(me) && { to: '/staff/lending/momo', label: 'Check mobile money', icon: icons.mobileMoney, hint: 'Match the MoMo or Airtel statement to repayments and deposits', section: 'lending' },
         showInsights(me) && { to: '/staff/insights', label: 'Insights', icon: icons.insights, tour: 'nav-insights', section: 'lending' },
         retail && lendingReports && { to: '/staff/reports', label: 'Loan reports', icon: icons.documents, section: 'lending', count: reportsOff },
       ],
