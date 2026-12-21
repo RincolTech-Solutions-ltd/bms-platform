@@ -214,7 +214,8 @@ case "$1" in
                     BMS_DATA_KEY=live-data-key BMS_TOKEN_SIGNING_JWK=live-jwk BMS_IMPORT_KEY=live-import-key \
                     BMS_SMTP_PASSWORD=live-smtp-secret R2_DOCUMENTS_SECRET_ACCESS_KEY=live-r2-secret \
                     BMS_RESEND_API_KEY=live-resend-secret BMS_TELEGRAM_BOT_TOKEN=live-telegram-secret \
-                    BMS_PAY_SECRET_HASH=live-pay-secret BMS_PUSH_VAPID_KEY=live-vapid-secret
+                    BMS_PAY_SECRET_HASH=live-pay-secret BMS_PUSH_VAPID_KEY=live-vapid-secret \
+                    BMS_NUMBER_KEY_SECRET=live-number-key-secret-0123456789abcdef
                 if [[ -n "${FAKE_ENV_DB_URL:-}" ]]; then echo "SPRING_DATASOURCE_URL=${FAKE_ENV_DB_URL}"; fi ;;
             *Id*)
                 if [[ "$target" == "$live_db" || -n "${FAKE_SAME_ID:-}" ]]; then echo "live-container-id"; else echo "id-$target"; fi ;;

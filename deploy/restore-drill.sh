@@ -442,7 +442,8 @@ rh_require_env_target() {
 # placeholder is a VAPID key pair). The Resend and AI URLs are always set, as their empty value means a real host
 # (review of #890). Base URLs the startup guards hold to the provider's own host (SMS, payments, Ask BMS) are not secrets
 # and are kept, with placeholder keys; the container's network is --internal. RehearsalSettingsIT starts the application
-# with these lines.
+# with these lines. The number key secret's placeholder is 32 characters or more, the shortest the API accepts (issue
+# #1344).
 # JUSTIFICATION-A3: the lines moved out of rehearse_import unchanged in purpose, so CI can start the API with exactly them.
 rh_api_env() {
     grep -Ev '^(BMS_DB_URL|BMS_APP_USER|BMS_APP_PASSWORD|BMS_SCHEDULER_ENABLED|BMS_IMPORTS_CLEANUP_ENABLED|BMS_DOCUMENTS_ORPHAN_SWEEP_ENABLED|BMS_REHEARSAL_TOKEN|BMS_IMPORT_KEY|JAVA_TOOL_OPTIONS|BMS_RESEND_API_URL|BMS_AI_BASE_URL)=|^$' \
@@ -451,6 +452,7 @@ rh_api_env() {
             $1 == "R2_ENDPOINT" { print $1 "=http://rehearsal-storage.invalid"; next }
             $1 == "BMS_SMTP_HOST" { print $1 "=rehearsal-mail.invalid"; next }
             $1 ~ /_IPN_TOKEN$/ { print $1 "=rehearsal-placeholder-ipn-token"; next }
+            $1 == "BMS_NUMBER_KEY_SECRET" { print $1 "=rehearsal-placeholder-number-key-0000000000"; next }
             $1 ~ /^R2_|SECRET|PASSWORD|PRIVATE|WEBHOOK|ACCESS_KEY|_TOKEN$|_KEY$/ { print $1 "=rehearsal-placeholder"; next }
             { print }' \
         || return 1

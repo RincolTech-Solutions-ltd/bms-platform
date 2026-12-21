@@ -16,6 +16,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpEntity;
@@ -46,7 +51,7 @@ import tools.jackson.databind.json.JsonMapper;
             "bms.push.ephemeral-keys=true",
             "db-scheduler.enabled=false",
             "bms.retail.evening-report.tenants=" + EveningReplyIT.OPEN + "," + EveningReplyIT.OPEN_FAILS + ","
-                    + EveningReplyIT.OPEN_REKEY,
+                    + EveningReplyIT.OPEN_REKEY + "," + EveningReplyIT.OPEN_AT_ONCE,
             "bms.notifications.whatsapp-relay.token=" + EveningReplyIT.TOKEN
         })
 class EveningReplyIT extends ReportsItSupport {
@@ -54,6 +59,7 @@ class EveningReplyIT extends ReportsItSupport {
     static final String OPEN = "0e7e0000-0000-4000-8000-000000001331";
     static final String OPEN_FAILS = "0e7e0000-0000-4000-8000-000000001332";
     static final String OPEN_REKEY = "0e7e0000-0000-4000-8000-000000001333";
+    static final String OPEN_AT_ONCE = "0e7e0000-0000-4000-8000-000000001344";
     static final String TOKEN = "test-relay-token-" + "fedcba9876543210fedcba9876543210";
     static final String ADMIN = RetailTestSupport.ADMIN;
 
@@ -69,6 +75,7 @@ class EveningReplyIT extends ReportsItSupport {
     static final String SLOW = "+256700000063";
     static final String KEPT = "+256700000071";
     static final String TAKEN_OFF = "+256700000072";
+    static final String AT_ONCE = "+256700000081";
 
     ResponseEntity<JsonNode> relay(HttpMethod method, String path, Object body, String token) {
         HttpHeaders h = new HttpHeaders();
@@ -437,6 +444,40 @@ class EveningReplyIT extends ReportsItSupport {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /**
+     * Issue #1344 (review of #1343): replies from one number that arrive together are taken one at a time, so they queue
+     * one file, never two, and never pass the daily limit together.
+     */
+    @Test
+    void repliesThatArriveTogetherQueueOneFile() throws Exception {
+        TestDatabase.Fixture t = business("evr-at-once", UUID.fromString(OPEN_AT_ONCE), List.of(AT_ONCE));
+        int together = 6;
+        ExecutorService pool = Executors.newFixedThreadPool(together);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<String>> lines = new ArrayList<>();
+            for (int i = 0; i < together; i++) {
+                lines.add(pool.submit(() -> {
+                    start.await();
+                    return reply(AT_ONCE, "excel");
+                }));
+            }
+            start.countDown();
+            for (Future<String> line : lines) {
+                assertThat(line.get(60, TimeUnit.SECONDS)).startsWith("Making the Excel file");
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_replies WHERE tenant_id = ? AND status = 'waiting'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .as("one file for six replies at once")
+                .isEqualTo(1);
     }
 
     static List<String> outcome(TestDatabase.Fixture t) {

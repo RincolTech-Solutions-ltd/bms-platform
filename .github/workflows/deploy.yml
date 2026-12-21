@@ -85,6 +85,10 @@ jobs:
         run: |
           status=0
           deployed="$(python3 .github/scripts/staging_revision.py)" || status=$?
+          if [ "$status" = 0 ] && [ "$(printf '%s' "$FIRST_DEPLOY" | tr '[:upper:]' '[:lower:]')" = true ]; then
+            # Issue #1344: a forgotten BMS_FIRST_DEPLOY would one day let a renamed package fall back instead of failing.
+            echo "::warning::the repository variable BMS_FIRST_DEPLOY is true but the staging pointer exists; delete the variable (Settings, Secrets and variables, Actions)"
+          fi
           if [ "$status" = 3 ]; then
             # Only a true first deploy: the package lists its tags and staging is not one (or FIRST_DEPLOY for a new package).
             echo "::notice::no staging pointer yet (first deploy); comparing with the commit before"

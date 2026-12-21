@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
-import { setKeptAddPolicy } from '../../app/ui/EmptyChoice';
+import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
@@ -346,8 +346,9 @@ function StaffLayout() {
       setAskEverywhere(false);
       setOfflineMe(null);
       setBusinessZone(undefined);
-      // A sign-out on purpose goes back to no screen (issue #1348).
+      // A sign-out on purpose goes back to no screen (issue #1348) and keeps no name typed in an add sheet (issue #1344).
       signedOutOnPurpose();
+      forgetEveryAddName();
       setAccessToken(null);
       queryClient.clear();
       // Replaced, not pushed (issue #1075): Back after signing out never lands on a staff screen.

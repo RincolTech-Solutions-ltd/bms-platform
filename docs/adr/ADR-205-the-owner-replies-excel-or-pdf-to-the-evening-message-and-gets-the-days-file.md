@@ -73,3 +73,20 @@ the Export button, and nothing new writes a number (only its keyed hash, issue #
 change on our box is described in the pull request and the runbook, section 3). Watch for: owners whose WhatsApp shows them
 by an internal id rather than a number; the sender must resolve it, or the reply is ignored. The reply lines are plain
 English; a business that wants them in another language is a later decision.
+
+## Amendment: review follow-ups (issue #1344)
+
+- **Deploy overlap.** For the few seconds when the old and the new API both run during a deploy, the old one still has
+  the unkeyed hash. A number whose waiting reply was just re-keyed by the new one is not found by the old one, which closes
+  that reply as "number not listed" and sends nothing. The owner only has to reply again. This is accepted as rare and is
+  recorded in the header of `V187__import_purge_hmac.sql`, since V186 is applied and its text cannot change.
+- **One reply of a number at a time.** `ask()` takes a transaction lock on the business and the number's key before it
+  counts today's files or looks for a waiting one, so replies that arrive together cannot pass the daily limit or queue
+  the same file twice. The re-key waits for rows another request holds instead of skipping them (in id order, so two
+  re-keys cannot deadlock).
+- **The re-key pass ends.** The evening job's 5-minute pass stops re-keying once a pass finds nothing left to re-key and
+  has no failure, and at least 15 minutes have gone by since the API started (so it outlives the deploy overlap). A
+  business's own reads still re-key before they look.
+- **A longer secret.** `BMS_NUMBER_KEY_SECRET` must be at least 32 characters (`openssl rand -hex 32` gives 64).
+- **The import purge hash** (V150) was already salted with a random key made per purge and kept nowhere. V187 makes it
+  the standard HMAC-SHA-256 under that key (`bms_hmac_sha256`), with the stored form unchanged.

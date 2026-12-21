@@ -71,7 +71,7 @@ systemctl list-timers bms-pull.timer
   RESOLVED once a run gets past that cause.
 - `PROBLEM deploy: staging cannot deploy (a run has held the deploy lock since <time> and not finished ...)` when
   a run has held `state/pull.lock` for 30 minutes (`BMS_DEPLOY_LOCK_ALERT_MINUTES`) and the 10 minutes above have
-  passed (issue #1336): a hung `deploy.sh` or docker command. Find it with `ps -ef | grep -E 'pull-staging|deploy.sh'`,
+  passed (issue #1336), so with the defaults the message comes 40 minutes into the hold, not 30: a hung `deploy.sh` or docker command. Find it with `ps -ef | grep -E 'pull-staging|deploy.sh'`,
   read the journal, and stop the hung process; the next run takes the lock and sends RESOLVED. An offline drill holds
   the lock on purpose and is not announced.
 
@@ -106,7 +106,9 @@ The same step compares with the commit the `staging` pointer names, read from th
 - the pointer cannot be read: the package is missing or renamed, or the tag's manifest or config is missing. Only a
   true first deploy compares with the commit before: the package lists its tags and `staging` is not one, or, for a
   brand new package that does not exist yet, the repository variable `BMS_FIRST_DEPLOY` is `true` (Settings, Secrets
-  and variables, Actions, Variables). Delete that variable after the first deploy;
+  and variables, Actions, Variables). Delete that variable after the first deploy; while it is left set and the
+  pointer exists, every Deploy run shows a warning saying so (issue #1344). A `staging` missing from the tag list is
+  fetched once more before the fallback, and used if it still resolves;
 - the pointer names a commit that is not on main (a branch build, a force push). Point `staging` at a release built
   from main (`docs/runbooks/rollback.md`, with a `sha-<7>` tag from main), then re-run the Deploy run.
 

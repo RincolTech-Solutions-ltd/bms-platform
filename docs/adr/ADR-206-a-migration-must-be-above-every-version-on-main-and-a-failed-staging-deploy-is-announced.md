@@ -57,6 +57,10 @@ next free number, or one can sit while others merge), and a failed deploy was si
    - The alert state files are written only when their line changes (SD card wear).
    - A run that has held `state/pull.lock` for 30 minutes (`BMS_DEPLOY_LOCK_ALERT_MINUTES`) is announced like any other
      block: a hung deploy no longer stops staging in silence. An offline drill, which holds it on purpose, is not.
+     Being a block, it waits the block grace as well, so the message comes at 40 minutes with the defaults (30 + 10).
+   - Follow-ups (issue #1344): a `staging` tag missing from the tag list is fetched once more before falling back,
+     and used if it still resolves (a list cut short no longer fails open); a Deploy run warns while `BMS_FIRST_DEPLOY`
+     is still `true` and the pointer exists; the test runs `main()` for its exit codes instead of reading its source.
 
 ## Consequences
 

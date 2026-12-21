@@ -35,9 +35,9 @@ const server = vi.hoisted(() => {
   return state;
 });
 
-const { getAccessToken, openMainAddress, sentToSignIn, setAccessToken } = await import('../../../auth/session');
+const { getAccessToken, openMainAddress, sentToSignIn, setAccessToken, signedOutOnPurpose } = await import('../../../auth/session');
 const { backFromSignIn, movedTo } = await import('../../../auth/return-to');
-const { setKeptAddPolicy } = await import('../../../app/ui/EmptyChoice');
+const { forgetEveryAddName, setKeptAddPolicy } = await import('../../../app/ui/EmptyChoice');
 // The staff shell's policy (areas/staff/route.tsx): kept past the sheet only when the session ended, opened again only on the
 // return from a sign-in.
 setKeptAddPolicy({ reopen: backFromSignIn, keepOnLeave: () => getAccessToken() === null });
@@ -140,6 +140,30 @@ describe('Add a supplier with an expired access token (issue #1347)', () => {
     await screen.findByRole('option', { name: 'Test Supplier 01' });
     expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  // Issue #1344 (review of #1350): a deliberate sign-out with the sheet open leaves no name in the tab, and the same person
+  // signing in again finds no sheet.
+  it('keeps nothing after a deliberate sign-out with the sheet open', async () => {
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 07' } });
+    sessionStorage.setItem('unrelated', 'kept');
+    // What the shell's sign-out does, in its order; then the screen goes.
+    signedOutOnPurpose();
+    forgetEveryAddName();
+    act(() => setAccessToken(null));
+    cleanup();
+    expect(Object.keys(sessionStorage).filter((k) => k.startsWith('bms.add-by-name:'))).toEqual([]);
+    expect(sessionStorage.getItem('unrelated')).toBe('kept');
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    await openMainAddress(async () => undefined);
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
   });
 });
 

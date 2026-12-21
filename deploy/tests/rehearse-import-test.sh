@@ -332,7 +332,8 @@ check "no R2 key, password or token is on any command line; the label is the tok
     eval '! grep -Eq "fake-secret|fake-access|f00dfeed" "$FAKE/calls.log" \
         && grep -q "bms.rehearsal=$(printf %s f00dfeedf00dfeedf00dfeedf00dfeedf00dfeedf00dfeed | sha256sum | cut -c1-64)" "$FAKE/calls.log"'
 check "outside services' keys reach the API container as placeholders; the data and signing keys are kept; no import key" \
-    eval '! grep -Eq "live-(smtp|r2|resend|telegram|pay|vapid)-secret|live-import-key" "$FAKE/api-env.seen" \
+    eval '! grep -Eq "live-(smtp|r2|resend|telegram|pay|vapid|number-key)-secret|live-import-key" "$FAKE/api-env.seen" \
+        && grep -qx BMS_NUMBER_KEY_SECRET=rehearsal-placeholder-number-key-0000000000 "$FAKE/api-env.seen" \
         && grep -qx BMS_PAY_SECRET_HASH=rehearsal-placeholder "$FAKE/api-env.seen" \
         && grep -qx BMS_PUSH_VAPID_KEY=rehearsal-placeholder "$FAKE/api-env.seen" \
         && grep -qx BMS_SMTP_PASSWORD=rehearsal-placeholder "$FAKE/api-env.seen" \

@@ -157,6 +157,15 @@ class EveningReplies implements WhatsAppReplies {
     /** Queues the file of {@code day} for the number with this hash, bound to its business; the line to send back. */
     private String ask(LocalDate day, String format, String key) {
         rekey();
+        // One request of a number at a time in its business (issue #1344, review of #1343): the count against the daily
+        // limit
+        // and the check for a file already being made are read and acted on under this lock, so two replies at once can
+        // neither pass the limit together nor both queue the same file. Held until the transaction ends.
+        jdbc.sql(
+                        "SELECT pg_advisory_xact_lock(hashtextextended(current_setting('app.tenant_id') || ':evening-reply:' || ?, 0))")
+                .param(key)
+                .query((rs, n) -> 0)
+                .list();
         Instant now = clock.now();
         long today = jdbc.sql("""
                         SELECT count(*) FROM retail_evening_replies
@@ -314,12 +323,18 @@ class EveningReplies implements WhatsAppReplies {
      * transaction: a row whose number is still on the evening list gets that number's keyed hash, found by the old unkeyed
      * one; any other row gets the keyed hash of a value no number has, so it matches nothing, as it already did, and no
      * unkeyed hash is left. Cheap when there is none (a partial index). Returns how many rows it re-keyed.
+     *
+     * <p>It waits for a row another transaction is re-keying rather than skipping it (issue #1344, review of #1343): a reader
+     * that skipped it would read the row under its old key, counting one request too few against the daily limit, missing a
+     * file already being made, or answering a download with nothing. The rows are locked in id order, so two re-keys never
+     * wait on each other in a circle; a re-key takes milliseconds.
      */
     int rekey() {
         List<String[]> rows = jdbc.sql("""
                         SELECT id, number_key FROM retail_evening_replies
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND NOT keyed
-                         FOR UPDATE SKIP LOCKED
+                         ORDER BY id
+                         FOR UPDATE
                         """)
                 .query((rs, n) -> new String[] {rs.getString("id"), rs.getString("number_key")})
                 .list();
