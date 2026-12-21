@@ -258,10 +258,11 @@ class SavingsAccountsExport implements ScreenExport {
         };
         int rank = 0;
         String after = null;
+        // A frozen search reads only the rows it found, by id, not the whole register (issue #1310).
         while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
             List<Search.Ranked<AccountRow>> rows =
-                    repo.page(filter, null, statuses, null, null, memberBranches, rank, after, page);
+                    repo.page(filter, null, statuses, null, null, memberBranches, rank, after, page, matches);
             for (Search.Ranked<AccountRow> r : rows) {
                 if (matches == null) {
                     emit.accept(r.row());
@@ -283,7 +284,19 @@ class SavingsAccountsExport implements ScreenExport {
                 }
             }
         }
-        table.total("Total", null, null, count[0] + " accounts", null, null, balance[0], null, null, null, null, null);
+        table.total(
+                "Total",
+                null,
+                null,
+                ScreenExports.counted(count[0], "account", "accounts"),
+                null,
+                null,
+                balance[0],
+                null,
+                null,
+                null,
+                null,
+                null);
 
         // ADR-196 decision 4: more than one shop, the balances by status with each shop in its own column; a closed
         // shop

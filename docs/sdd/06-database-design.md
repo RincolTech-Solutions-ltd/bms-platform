@@ -1053,7 +1053,7 @@ in the business transaction, so they are gap-free (FR-DOC-04).
 | `principal_id` | `uuid NOT NULL` | User id, or the gateway adapter's fixed id for callbacks. |
 | `key` | `varchar(100) NOT NULL` | Client-supplied `Idempotency-Key`. |
 | `method`, `path` | `text NOT NULL` | |
-| `request_hash` | `char(64) NOT NULL` | SHA-256 of the canonical JSON body. |
+| `request_hash` | `char(64) NOT NULL` | HMAC-SHA-256 of the method, path and canonical JSON body under a key derived from the data key (issue #1310); rows from before keep a plain SHA-256 until they expire. |
 | `status` | `text NOT NULL` | [`in_progress`, `completed`] |
 | `response_status` | `smallint` | |
 | `response_body` | `jsonb` | |

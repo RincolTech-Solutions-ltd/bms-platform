@@ -15,6 +15,14 @@ class ScreenExportsTest {
     private static final LocalDate TODAY = LocalDate.parse("2026-12-18");
 
     @Test
+    void aCountIsSingularForOne() {
+        // Issue #1310: the Total of a register said "1 members".
+        assertThat(ScreenExports.counted(1, "member", "members")).isEqualTo("1 member");
+        assertThat(ScreenExports.counted(0, "member", "members")).isEqualTo("0 members");
+        assertThat(ScreenExports.counted(2, "loan", "loans")).isEqualTo("2 loans");
+    }
+
+    @Test
     void theFileNameFollowsThePatternOfTheIssue() {
         assertThat(ScreenExports.fileName("Mango Tree Shop", "Sales", "Shop A", "2026", TODAY, "xlsx"))
                 .isEqualTo("Mango Tree Shop Sales Shop A 2026 (exported 18 Dec 2026).xlsx");

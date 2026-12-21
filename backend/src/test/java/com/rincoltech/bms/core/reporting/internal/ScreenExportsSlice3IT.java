@@ -438,6 +438,11 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         // Slice 2's Credit control is cut the same way and says so.
         assertThat(withNotes(b.t(), UUID.randomUUID(), SALE_READ, "retail.export.credit_control", Map.of()))
                 .contains("What buyers owe: the first 2 of 3 rows are in this file.");
+        // Issue #1310: and its Total is every buyer's, from the report's own ageing, not the sum of the two rows kept.
+        XlsxReader control = workbook(b.t(), UUID.randomUUID(), SALE_READ, "retail.export.credit_control", Map.of());
+        XlsxReader.Sheet controlBuyers = ScreenExportsSlice2IT.sheet(control, "What buyers owe");
+        assertThat(ScreenExportsSlice2IT.totalRow(controlBuyers, "Owed (UGX)"))
+                .isGreaterThan(sumOf(controlBuyers, "Owed (UGX)"));
 
         // Customer accounts switched off: a file made before is refused at download, as the screen is gone.
         UUID late = UUID.randomUUID();

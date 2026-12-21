@@ -248,9 +248,10 @@ class MembersExport implements ScreenExport {
             withFigures.add(m.branchId());
         };
         Search.After after = new Search.After(0, null);
+        // A frozen search reads only the rows it found, by id, not the whole register (issue #1310).
         while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
-            List<Search.Ranked<MemberListItem>> rows = repo.page(filter, statuses, null, after, page);
+            List<Search.Ranked<MemberListItem>> rows = repo.page(filter, statuses, null, after, page, matches);
             for (Search.Ranked<MemberListItem> ranked : rows) {
                 if (matches == null) {
                     emit.accept(ranked.row());
@@ -272,7 +273,7 @@ class MembersExport implements ScreenExport {
                 }
             }
         }
-        table.total("Total", count[0] + " members", null, null, null, null, null, null);
+        table.total("Total", ScreenExports.counted(count[0], "member", "members"), null, null, null, null, null, null);
 
         // ADR-196 decision 4: more than one shop, the members by status with each shop in its own column.
         List<?> closed = (List<?>) run.scope().get("closed");
