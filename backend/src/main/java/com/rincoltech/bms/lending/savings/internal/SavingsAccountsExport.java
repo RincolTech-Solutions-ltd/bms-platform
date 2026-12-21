@@ -38,6 +38,10 @@ import org.springframework.stereotype.Component;
  * status with each shop in its own column and a Total last. As the Loans register's Export, the branches the caller may read
  * savings in, and those where a search may match a member's phone or ID (ADR-039), are frozen at the request and checked
  * again at download; a search is run once there, the accounts it found are frozen in order and the text is kept masked.
+ * With one shop, the balances by status follow as a short table of their own.
+ *
+ * <p>Not named {@code SavingsExport}: the retail cashbook already has a {@code SavingsExport} component, and Spring names a
+ * bean by its simple class name, so two components of that name stop the application at start (review of #1330).
  */
 @Component
 class SavingsAccountsExport implements ScreenExport {
@@ -227,6 +231,7 @@ class SavingsAccountsExport implements ScreenExport {
                         new Column("opened_on", "Opened on", Kind.DATE),
                         new Column("last_member_txn_on", "Last paid in or out", Kind.DATE)));
         Map<String, Map<UUID, Long>> byStatus = new LinkedHashMap<>();
+        Map<String, Long> countByStatus = new LinkedHashMap<>();
         Set<UUID> withFigures = new HashSet<>();
         long[] count = {0};
         long[] balance = {0};
@@ -246,6 +251,7 @@ class SavingsAccountsExport implements ScreenExport {
                     a.lastMemberTxnOn());
             count[0]++;
             balance[0] += a.balanceMinor();
+            countByStatus.merge(a.status(), 1L, Long::sum);
             byStatus.computeIfAbsent(a.status(), k -> new LinkedHashMap<>())
                     .merge(a.branchId(), a.balanceMinor(), Long::sum);
             withFigures.add(a.branchId());
@@ -300,6 +306,27 @@ class SavingsAccountsExport implements ScreenExport {
                 }
             }));
             byShop.write(out, "by_shop", "Balances by status and shop", "Total");
+        } else {
+            // One shop: the same totals by status, without shop columns (review of #1330).
+            ReportOutput.Table totals = out.table(
+                    "by_status",
+                    "Balances by status",
+                    List.of(
+                            new Column("status", "Status", Kind.TEXT),
+                            new Column("count", "Accounts", Kind.COUNT),
+                            new Column("amount_minor", "Balance", Kind.MONEY)));
+            long allCount = 0;
+            long allAmount = 0;
+            for (Map.Entry<String, Map<UUID, Long>> e : byStatus.entrySet()) {
+                long amount = e.getValue().values().stream()
+                        .mapToLong(Long::longValue)
+                        .sum();
+                long n = countByStatus.getOrDefault(e.getKey(), 0L);
+                totals.row(words(e.getKey()), n, amount);
+                allCount += n;
+                allAmount += amount;
+            }
+            totals.total("Total", allCount, allAmount);
         }
         out.note("Can be withdrawn is the balance less what is on hold, the minimum balance and the withdrawal fee.");
     }

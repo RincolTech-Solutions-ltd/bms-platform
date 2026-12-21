@@ -2,7 +2,9 @@ package com.rincoltech.bms.core.notifications.internal;
 
 import com.rincoltech.bms.core.notifications.EmailAttachments;
 import com.rincoltech.bms.core.notifications.Outbox;
+import com.rincoltech.bms.core.notifications.WhatsAppReplies;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.PhoneNumbers;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -10,6 +12,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +39,12 @@ import tools.jackson.databind.ObjectMapper;
  * list of failures. Each claimed row comes with its text, rendered from the template now, and a signed download link per
  * file, valid for a day; a file is read for the row's own tenant through the {@link EmailAttachments} source of its kind, and
  * only while the row is pending. Nothing here logs a number, a text or a token.
+ *
+ * <p>A message someone sends to our business line comes back the other way (issue #1331, ADR-205): the sender forwards it,
+ * the relay normalises the number and hands it to the {@link WhatsAppReplies} beans, and the first that knows the number
+ * answers; a number nobody knows gets nothing. Each number may send {@link #PER_NUMBER} messages in {@link #NUMBER_WINDOW}
+ * and the line {@link #IN_ALL_PER_MINUTE} a minute in all; beyond either the relay answers nothing and asks nobody, so a
+ * flood costs no lookup.
  */
 @Service
 class WhatsAppRelay {
@@ -53,6 +62,21 @@ class WhatsAppRelay {
 
     static final int MAX_BATCH = 20;
 
+    /** The messages one number may send in {@link #NUMBER_WINDOW}; more are answered with nothing. */
+    static final int PER_NUMBER = 10;
+
+    static final Duration NUMBER_WINDOW = Duration.ofMinutes(10);
+
+    /** The messages the relay takes in a minute from every number together. */
+    static final int IN_ALL_PER_MINUTE = 300;
+
+    /** The longest text looked at; WhatsApp allows far more, and a file is asked for in one word. */
+    static final int MAX_TEXT = 200;
+
+    private static final int MAX_NUMBERS_COUNTED = 50_000;
+
+    static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
     private static final Pattern ERROR = Pattern.compile("[a-z0-9_]{1,40}");
     private static final TypeReference<Map<String, String>> PARAMS = new TypeReference<>() {};
 
@@ -60,15 +84,23 @@ class WhatsAppRelay {
     private final TransactionTemplate transactions;
     private final OutboxTemplates templates;
     private final ObjectProvider<EmailAttachments> files;
+    private final ObjectProvider<WhatsAppReplies> replies;
     private final BusinessClock clock;
     private final ObjectMapper mapper;
     private final byte[] token;
+
+    // The counts of the reply limits, one window at a time; guarded by this.
+    private final Map<String, Integer> counted = new HashMap<>();
+    private long numberSlot = -1;
+    private long minute = -1;
+    private int inMinute;
 
     WhatsAppRelay(
             JdbcClient jdbc,
             TransactionTemplate transactions,
             OutboxTemplates templates,
             ObjectProvider<EmailAttachments> files,
+            ObjectProvider<WhatsAppReplies> replies,
             BusinessClock clock,
             ObjectMapper mapper,
             @Value("${bms.notifications.whatsapp-relay.token:}") String token) {
@@ -76,6 +108,7 @@ class WhatsAppRelay {
         this.transactions = transactions;
         this.templates = templates;
         this.files = files;
+        this.replies = replies;
         this.clock = clock;
         this.mapper = mapper;
         String t = token == null ? "" : token.strip();
@@ -151,11 +184,21 @@ class WhatsAppRelay {
             if (ref == null) {
                 continue;
             }
-            String name = ref.contains("_pdf:") ? "report.pdf" : "report.png";
-            String type = name.endsWith(".pdf") ? "application/pdf" : "image/png";
-            list.add(new File(name, type, filePath(id, n, expires)));
+            list.add(file(ref, id, n, expires));
         }
         return new Claimed(id, to, text, List.copyOf(list), attempt);
+    }
+
+    /** A file named by its kind: a PDF, a workbook (a reply's Export, ADR-205) or the evening picture. */
+    private File file(String ref, UUID id, int n, long expires) {
+        String path = filePath(id, n, expires);
+        if (ref.contains("_pdf:")) {
+            return new File("report.pdf", "application/pdf", path);
+        }
+        if (ref.contains("_xlsx:")) {
+            return new File("report.xlsx", XLSX, path);
+        }
+        return new File("report.png", "image/png", path);
     }
 
     /** {@code /api/v1/channels/whatsapp/files/<row>/<n>?expires=<epoch>&sig=<hex>}. */
@@ -214,6 +257,90 @@ class WhatsAppRelay {
                 .query((rs, n) -> new Row(
                         rs.getObject("tenant_id", UUID.class), mapper.readValue(rs.getString("params"), PARAMS)))
                 .optional());
+    }
+
+    /**
+     * The answer to a message sent to our business line (issue #1331, ADR-205): one short line to send back, or null for
+     * nothing. A sender that is not a Uganda mobile number, a number over its limit, a full minute, and a number no module
+     * knows all get nothing.
+     */
+    String reply(String from, String text) {
+        Optional<String> number = number(from);
+        if (number.isEmpty()
+                || !admit(HexFormat.of().formatHex(sha256(number.get().getBytes(StandardCharsets.UTF_8))))) {
+            return null;
+        }
+        String body = text == null ? "" : text.strip();
+        if (body.length() > MAX_TEXT) {
+            body = body.substring(0, MAX_TEXT);
+        }
+        for (WhatsAppReplies source : replies.orderedStream().toList()) {
+            Optional<WhatsAppReplies.Answer> answer = source.answer(number.get(), body);
+            if (answer.isPresent()) {
+                return answer.get().reply();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The sender's number as the settings keep it: a WhatsApp address ({@code 2567XXXXXXXX@s.whatsapp.net}, with or without a
+     * device part) or a plain number, normalised as a number typed into the evening settings is (ADR-036). Anything else,
+     * a WhatsApp internal id included, is empty.
+     */
+    static Optional<String> number(String from) {
+        if (from == null) {
+            return Optional.empty();
+        }
+        String raw = from.strip();
+        int at = raw.indexOf('@');
+        if (at >= 0) {
+            if (!raw.substring(at).equals("@s.whatsapp.net")
+                    && !raw.substring(at).equals("@c.us")) {
+                return Optional.empty();
+            }
+            raw = raw.substring(0, at);
+        }
+        int device = raw.indexOf(':');
+        if (device >= 0) {
+            raw = raw.substring(0, device);
+        }
+        return PhoneNumbers.forSms(raw);
+    }
+
+    /** Counts one message of the number with this hash; false when the number or the line is over its limit. */
+    synchronized boolean admit(String numberHash) {
+        long now = clock.now().getEpochSecond();
+        long slot = now / NUMBER_WINDOW.toSeconds();
+        if (slot != numberSlot) {
+            numberSlot = slot;
+            counted.clear();
+        }
+        if (now / 60 != minute) {
+            minute = now / 60;
+            inMinute = 0;
+        }
+        if (++inMinute > IN_ALL_PER_MINUTE) {
+            return false;
+        }
+        if (!counted.containsKey(numberHash) && counted.size() >= MAX_NUMBERS_COUNTED) {
+            return false;
+        }
+        return counted.merge(numberHash, 1, Integer::sum) <= PER_NUMBER;
+    }
+
+    /** Asks every module to write the rows of what is now ready; one that fails is logged and the poll goes on. */
+    void deliverReady() {
+        for (WhatsAppReplies source : replies.orderedStream().toList()) {
+            try {
+                source.deliverReady();
+            } catch (RuntimeException e) {
+                log.error(
+                        "whatsapp replies not delivered source={} error={}",
+                        source.getClass().getSimpleName(),
+                        e.getClass().getSimpleName());
+            }
+        }
     }
 
     /**

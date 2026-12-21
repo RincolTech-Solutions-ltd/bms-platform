@@ -866,6 +866,10 @@ class OutboxTemplates {
             // Where money is leaking (issue #1152, ADR-195): the weekly note, text only, to the evening report's
             // numbers.
             "retail.leakage_weekly",
+            new Template(null, "{text}"),
+            // A file the owner asked for by replying to the evening message (issue #1331, ADR-205): its caption, or the
+            // line that says it could not be made.
+            "retail.evening_reply",
             new Template(null, "{text}"));
 
     private static final Map<String, Template> TELEGRAM = Map.of(

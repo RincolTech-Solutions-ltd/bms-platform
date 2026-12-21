@@ -5,6 +5,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.PublicEndpoint;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -31,8 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
  * <ul>
  *   <li>{@code GET /pending?max=10}: claims up to {@code max} due rows (at most 20) and holds each for 10 minutes.
  *   <li>{@code POST /{id}/result} with {@code {"outcome": "sent"}} or {@code {"outcome": "failed", "error": "short_code"}}.
- *   <li>{@code GET /files/{id}/{n}?expires=&sig=}: the row's picture ({@code n = 1}) or PDF ({@code n = 2}).
+ *   <li>{@code GET /files/{id}/{n}?expires=&sig=}: the row's picture ({@code n = 1}) or PDF ({@code n = 2}), or the one file of
+ *       a reply's row.
+ *   <li>{@code POST /replies} with {@code {"from": "2567XXXXXXXX@s.whatsapp.net", "text": "excel"}}: a message someone sent to
+ *       our business line (issue #1331, ADR-205). Answers {@code {"reply": "<one short line>"}} for the sender to send back,
+ *       or {@code {"reply": null}} to send nothing; a file asked for comes later through {@code /pending}.
  * </ul>
+ *
+ * Before each {@code /pending} the relay asks for the rows of replies whose files are now ready, so the poll picks them up.
  */
 @RestController
 @RequestMapping(WhatsAppRelayController.BASE)
@@ -61,7 +68,22 @@ class WhatsAppRelayController {
             HttpServletResponse response) {
         require(token);
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        relay.deliverReady();
         return relay.claim(max);
+    }
+
+    record Incoming(String from, String text) {}
+
+    @PostMapping(path = "/replies", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PublicEndpoint
+    ResponseEntity<Map<String, String>> replies(
+            @RequestHeader(name = "X-Relay-Token", required = false) String token,
+            @RequestBody(required = false) Incoming incoming) {
+        require(token);
+        String reply = incoming == null ? null : relay.reply(incoming.from(), incoming.text());
+        Map<String, String> body = new HashMap<>();
+        body.put("reply", reply);
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(body);
     }
 
     record Result(String outcome, String error) {}

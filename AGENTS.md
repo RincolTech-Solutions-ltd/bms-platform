@@ -1723,6 +1723,25 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   only the button of its own export key. Help article `export-a-report`. Not built (slice 3): stock health, daily profit,
   credit sales, purchases and goods received, the lending reports, the main lists, the repayments list and the evening
   WhatsApp report's link. Tests: `ScreenExportsSlice2IT`, `export-button.dom.test.tsx`, `cash-totals.dom.test.tsx`.
+- **Built (Export, slice 3e-4 of issue #1243, issue #1331 under #1317, ADR-205, FR-RPT-24):** migration V185, no new
+  permission. The owner replies "excel" or "pdf" to the evening WhatsApp message and gets that day's file. Relay route
+  `POST /api/v1/channels/whatsapp/replies` (`WhatsAppRelayController`, same `X-Relay-Token`, 404 otherwise) answers
+  `{"reply": <line or null>}`; `WhatsAppRelay.reply` normalises the sender (`2567...@s.whatsapp.net`, `@lid` refused), limits
+  10 messages a number in 10 minutes and 300 a minute in all, and asks the public port `core.notifications.WhatsAppReplies`;
+  `/pending` first calls `deliverReady`. `retail.evening` implements it in `EveningReplies`: the definer function
+  `retail_evening_reply_days(phone, since)` matches a number on an enabled, operator-opened business's list with an evening
+  message queued in the last 36 hours; `EveningReportExport.forReply` prepares the copy sent without a principal (scope
+  `asked_by: whatsapp_reply`); the public port `core.reporting.ScreenExportJobs` (`ScreenExportJobsService`: `queue` through
+  `RunService.insert` without a request, `state`, `file`) queues it for the Owner; `retail_evening_replies` keeps the run by
+  a 16 hex hash of the number; when ready, one `whatsapp` row (template `retail.evening_reply`, attachment kinds
+  `retail_evening_reply_xlsx` and `_pdf` in `EveningFiles`) goes to the number found again on the list. Audit
+  `retail.evening_report.reply_asked`, `.reply_queued`, `.reply_not_sent`. Only excel, xlsx, xls or pdf are
+  answered, checked before any lookup; anything else gets null (review of #1332). A failed, slow (30 minutes) or too large
+  file (`ScreenExportJobs.fits`) gets one line. HMAC for number hashes is #1333. Carry-overs of #1330: a prices-without-buying-price
+  test for Items, the masking tests read the stored run, the audit rows and the Parameters sheet, a savings phone search
+  without member access, one-shop totals by status for Savings and Investments, and a comment on why
+  `SavingsAccountsExport` is not `SavingsExport`. The box's sender must forward replies (runbook `evening-report.md`
+  section 3). Tests: `EveningReplyIT`, `ScreenExportsSlice3e3IT`, `RlsIsolationIT`.
 - **Built (Export, slice 3e-3 of issue #1243, issue #1317, ADR-196 addendum slice 3e-3, FR-RPT-20, FR-RPT-21):** no
   migration, no new permission, no new route. Exports `retail.export.items` (`retail.catalogue`, `ItemsExport`,
   `retail.stock.read`; selling price only with `RetailCatalogue.maySeePrices`, buying price only with profit read, both

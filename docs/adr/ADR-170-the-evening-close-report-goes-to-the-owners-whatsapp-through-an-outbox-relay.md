@@ -97,3 +97,8 @@ Watch for:
 - The check proves a number came from the amounts sent, not that the sentence is true; the lines stay marked as written by
   AI.
 - The stored files make each day's row a few hundred kilobytes to a few megabytes; they go with the business's erasure.
+
+## Addendum: replies come back through the relay (issue #1331, 2026-12-21)
+
+The relay also takes the messages sent to our business line (`POST /api/v1/channels/whatsapp/replies`), so the owner can
+reply "excel" or "pdf" to the evening message and get the day's file: see ADR-205.
