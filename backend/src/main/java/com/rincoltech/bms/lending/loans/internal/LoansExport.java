@@ -272,10 +272,22 @@ class LoansExport implements ScreenExport {
         int rank = 0;
         Instant afterCreated = null;
         UUID afterId = null;
+        // A frozen search reads only the rows it found, by id, not the whole register (issue #1310).
         while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
             List<Search.Ranked<LoanListItem>> rows = repo.page(
-                    filter, statuses, null, null, null, null, memberBranches, rank, afterCreated, afterId, page);
+                    filter,
+                    statuses,
+                    null,
+                    null,
+                    null,
+                    null,
+                    memberBranches,
+                    rank,
+                    afterCreated,
+                    afterId,
+                    page,
+                    matches);
             for (Search.Ranked<LoanListItem> ranked : rows) {
                 if (matches == null) {
                     emit.accept(ranked.row());
@@ -303,7 +315,7 @@ class LoansExport implements ScreenExport {
                 "Total",
                 null,
                 null,
-                count[0] + " loans",
+                ScreenExports.counted(count[0], "loan", "loans"),
                 null,
                 null,
                 null,
