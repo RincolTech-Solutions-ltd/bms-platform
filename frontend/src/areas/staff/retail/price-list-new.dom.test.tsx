@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { PriceList, Product } from '../../../api/retail';
+
+// A new price list named like an item (issue #1345). An owner meant to add wholesale prices for a few items and made one list
+// per item instead. Before a list is made, a name that is an item's name or code asks whether a price for that item was
+// meant, in the list it most likely belongs in, with that as the main button; a new list of that name stays one tap away.
+// Every name and amount is fabricated.
+
+vi.setConfig({ testTimeout: 20000 });
+
+const listProducts = vi.fn();
+const createPriceList = vi.fn();
+
+vi.mock('../../../api/retail', async (original) => {
+  const real = await original<typeof import('../../../api/retail')>();
+  return {
+    ...real,
+    retail: { ...real.retail, listProducts: (...a: unknown[]) => listProducts(...a), createPriceList: (...a: unknown[]) => createPriceList(...a) },
+  };
+});
+
+const { NewListForm } = await import('./price-lists');
+const { itemNamed, singleItemHint, usualList } = await import('./price-list-state');
+
+afterEach(() => {
+  cleanup();
+  listProducts.mockReset();
+  createPriceList.mockReset();
+});
+
+const blender: Product = { id: 'p1', code: 'TST-0042', description: 'Test blender 2L', unit: 'piece', unit_id: 'u-piece', sell_minor: 90_000, active: true };
+const kettle: Product = { id: 'p2', code: 'TST-0043', description: 'Test kettle', unit: 'piece', unit_id: 'u-piece', sell_minor: 40_000, active: true };
+const wholesale: PriceList = { id: 'l1', name: 'Wholesale', currency: 'UGX', strict: false, active: true, current_items: 12, version: 1 };
+const shopA: PriceList = { id: 'l2', name: 'Shop A list', currency: 'UGX', strict: false, active: true, current_items: 30, version: 1 };
+
+describe('the item a new list is named after', () => {
+  it('matches the item name whatever the case, spacing or punctuation', () => {
+    expect(itemNamed('test BLENDER 2l', [kettle, blender])).toBe(blender);
+    expect(itemNamed('  Test-blender, 2L ', [blender])).toBe(blender);
+  });
+
+  it('matches the item code', () => {
+    expect(itemNamed('tst-0043', [blender, kettle])).toBe(kettle);
+  });
+
+  it('matches nothing for a real list name, a part of a name or an empty name', () => {
+    expect(itemNamed('Supermarkets', [blender, kettle])).toBeUndefined();
+    expect(itemNamed('Test blender', [blender])).toBeUndefined();
+    expect(itemNamed('  ', [blender])).toBeUndefined();
+  });
+});
+
+describe('the list a price most likely belongs in', () => {
+  it('is Wholesale when there is one, even with fewer prices', () => {
+    expect(usualList([shopA, wholesale])).toBe(wholesale);
+  });
+
+  it('is otherwise the list with the most prices, skipping lists switched off and the list left out', () => {
+    const small = { ...shopA, id: 'l3', name: 'Small', current_items: 2 };
+    expect(usualList([small, shopA])).toBe(shopA);
+    expect(usualList([small, { ...shopA, active: false }])).toBe(small);
+    expect(usualList([small, shopA], 'l2')).toBe(small);
+    expect(usualList([])).toBeUndefined();
+  });
+});
+
+describe('the single-price hint', () => {
+  const one = { ...shopA, id: 'l9', name: 'Test blender 2L', current_items: 1 };
+
+  it('shows on a list with one price when the business has two lists or more, naming the usual list', () => {
+    expect(singleItemHint(one, [wholesale, one])).toContain('If this price belongs in Wholesale');
+  });
+
+  it('stays away from the only list, a list with more prices, an empty list and a list switched off', () => {
+    expect(singleItemHint(one, [one])).toBeNull();
+    expect(singleItemHint(wholesale, [wholesale, one])).toBeNull();
+    expect(singleItemHint({ ...one, current_items: 0 }, [wholesale, one])).toBeNull();
+    expect(singleItemHint({ ...one, active: false }, [wholesale, one])).toBeNull();
+  });
+});
+
+describe('making a new list', () => {
+  const draw = (lists: PriceList[]) => {
+    const onMade = vi.fn();
+    const onAddPrice = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
+        <NewListForm lists={lists} onMade={onMade} onAddPrice={onAddPrice} />
+      </QueryClientProvider>,
+    );
+    const name = screen.getByLabelText('Name', { exact: true });
+    return { onMade, onAddPrice, name };
+  };
+  const submit = (name: HTMLElement, text: string) => {
+    fireEvent.change(name, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add price list' }));
+  };
+
+  it('asks first when the name is an item, with adding a price to the usual list as the main button', async () => {
+    listProducts.mockResolvedValue([blender]);
+    const { onAddPrice, name } = draw([shopA, wholesale]);
+    submit(name, 'Test blender 2L');
+    const ask = await screen.findByRole('group', { name: 'Did you mean to add a price for Test blender 2L to Wholesale?' });
+    const yes = screen.getByRole('button', { name: 'Add a price to Wholesale' });
+    expect(yes.className).toBe('rt-primary');
+    expect(document.activeElement).toBe(yes);
+    expect(screen.getByRole('button', { name: 'Make a new list named Test blender 2L' }).className).toContain('btn-ghost');
+    expect(ask).toBeTruthy();
+    expect(listProducts).toHaveBeenCalledWith({ query: 'Test blender 2L' });
+    expect(createPriceList).not.toHaveBeenCalled();
+    fireEvent.click(yes);
+    expect(onAddPrice).toHaveBeenCalledWith(blender, wholesale);
+    expect(createPriceList).not.toHaveBeenCalled();
+  });
+
+  it('asks too when the name is an item code', async () => {
+    listProducts.mockResolvedValue([kettle]);
+    const { name } = draw([wholesale]);
+    submit(name, 'tst-0043');
+    expect(await screen.findByText('Did you mean to add a price for Test kettle to Wholesale?')).toBeTruthy();
+  });
+
+  it('still makes the list of that name when the owner says so', async () => {
+    listProducts.mockResolvedValue([blender]);
+    createPriceList.mockResolvedValue({ ...shopA, id: 'l5', name: 'Test blender 2L' });
+    const { onMade, onAddPrice, name } = draw([wholesale]);
+    submit(name, 'Test blender 2L');
+    fireEvent.click(await screen.findByRole('button', { name: 'Make a new list named Test blender 2L' }));
+    await waitFor(() => expect(onMade).toHaveBeenCalled());
+    expect(createPriceList).toHaveBeenCalledWith({ name: 'Test blender 2L', strict: false });
+    expect(onAddPrice).not.toHaveBeenCalled();
+  });
+
+  it('makes a list at once when its name is no item', async () => {
+    listProducts.mockResolvedValue([blender]);
+    createPriceList.mockResolvedValue({ ...shopA, id: 'l6', name: 'Supermarkets' });
+    const { onMade, name } = draw([wholesale]);
+    submit(name, 'Supermarkets');
+    await waitFor(() => expect(onMade).toHaveBeenCalled());
+    expect(screen.queryByRole('group')).toBeNull();
+  });
+
+  it('makes the first list without asking, as there is no list to add a price to', async () => {
+    createPriceList.mockResolvedValue({ ...wholesale });
+    const { onMade, name } = draw([]);
+    submit(name, 'Test blender 2L');
+    await waitFor(() => expect(onMade).toHaveBeenCalled());
+    expect(listProducts).not.toHaveBeenCalled();
+  });
+
+  it('makes the list as asked when the item search fails', async () => {
+    listProducts.mockRejectedValue(new Error('offline'));
+    createPriceList.mockResolvedValue({ ...shopA, id: 'l7', name: 'Test blender 2L' });
+    const { onMade, name } = draw([wholesale]);
+    submit(name, 'Test blender 2L');
+    await waitFor(() => expect(onMade).toHaveBeenCalled());
+  });
+
+  it('drops the question once the name is changed', async () => {
+    listProducts.mockResolvedValue([blender]);
+    const { name } = draw([wholesale]);
+    submit(name, 'Test blender 2L');
+    await screen.findByRole('group');
+    fireEvent.change(name, { target: { value: 'Test blender 2L stock' } });
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add price list' })).toBeTruthy();
+  });
+});

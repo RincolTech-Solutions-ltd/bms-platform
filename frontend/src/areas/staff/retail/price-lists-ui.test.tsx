@@ -10,7 +10,7 @@ import { BuyerPricing } from './buyer-pricing';
 import { PersonRow } from './catalogue-people';
 import { CustomerGroups, GroupCard } from './customer-groups';
 import { AddPriceForm, ItemRow, ListCard, PriceCard, PriceLists } from './price-lists';
-import { priceFlag } from './price-list-state';
+import { priceFlag, singleItemHint } from './price-list-state';
 import { Receipt, SaleForm, SaleLineCard } from './sale';
 import { newLine } from './sale-state';
 
@@ -84,6 +84,43 @@ describe('a price list', () => {
     expect(card(list, true)).toContain('Hide prices');
     expect(card(list)).toContain('aria-label="Prices in Wholesale"');
   });
+
+  // Issue #1345: a list with one price, in a business with two lists or more, says a list is a group of prices.
+  it('shows the single-price hint it is given, and nothing without one', () => {
+    const one = { ...list, id: 'l2', name: 'Shop A list', current_items: 1 };
+    const html = renderToString(<ListCard list={one} selected={false} hint={singleItemHint(one, [list, one])} onOpen={() => undefined} onChange={() => undefined} />);
+    expect(html).toContain('role="note"');
+    expect(html).toContain('This list has only one price.');
+    expect(html).toContain('If this price belongs in Wholesale, add it there with Add a price and switch this list off.');
+    expect(card(list)).not.toContain('only one price');
+  });
+});
+
+// Issue #1345: inside a list Add a price is the main action; a new list is a quiet action under the lists, with one line.
+describe('the price lists screen with lists', () => {
+  const withLists = (lists: PriceList[]) => {
+    const client = new QueryClient();
+    client.setQueryData(['retail', 'price-lists'], lists);
+    return page(admin, <PriceLists />, client);
+  };
+
+  it('makes a new list a quiet action with one plain line under it', () => {
+    const html = withLists([list]);
+    expect(html).toMatch(/<button type="button" class="btn-ghost">Add a price list<\/button>/);
+    expect(html).toContain('A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.');
+    expect(html).not.toMatch(/class="rt-primary">Add a price list/);
+  });
+
+  it('keeps Add a price list the main action while there is no list yet', () => {
+    const html = withLists([]);
+    expect(html).toMatch(/<button type="button" class="rt-primary">Add a price list<\/button>/);
+    expect(html).toContain('No price lists yet. Make one with Add a price list.');
+  });
+
+  it('draws the single-price hint only on the list with one price', () => {
+    const html = withLists([list, { ...list, id: 'l2', name: 'Shop A list', current_items: 1 }]);
+    expect(html.match(/This list has only one price/g)?.length).toBe(1);
+  });
 });
 
 describe('a price in a list', () => {
@@ -147,6 +184,12 @@ describe('a price in a list', () => {
     const html = page(admin, <AddPriceForm today="2026-10-12" onSubmit={() => undefined} onCancel={() => undefined} />);
     expect(html).toContain('Find an item by name, code or category');
     expect(html).not.toContain('in stock here');
+  });
+
+  it('starts at the price of an item that is already chosen (issue #1345)', () => {
+    const html = page(admin, <AddPriceForm today="2026-10-12" initial={pen} onSubmit={() => undefined} onCancel={() => undefined} />);
+    expect(html).toContain('<strong>Test pen</strong> (T-PEN)');
+    expect(html).toContain('Save price');
   });
 });
 

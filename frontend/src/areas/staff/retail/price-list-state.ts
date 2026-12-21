@@ -1,4 +1,5 @@
-import { RETAIL_CURRENCY, type NewPriceListItem, type PriceListItem, type Product } from '../../../api/retail';
+import { RETAIL_CURRENCY, type NewPriceListItem, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
+import { nameKey } from './add-many-state';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { parseCount, qtyString } from './maths';
 import { factorMilli, quantityIn, sellingPacks } from './units-state';
@@ -87,3 +88,36 @@ export function priceFlag(item: Pick<PriceListItem, 'below_cost' | 'lowest_price
   if (item.lowest_price_minor !== undefined) return `Below the lowest allowed price (${formatMinor(item.lowest_price_minor, RETAIL_CURRENCY)})`;
   return 'Not above cost';
 }
+
+// Issue #1345: an owner meant to add wholesale prices for three items and made three lists named after them instead. A list
+// is a group of prices; these rules notice a new list that is named like an item and point at the list it belongs in.
+
+/** The item a new list's name names: the same name as the item's (case, spacing and punctuation aside) or its code. */
+export function itemNamed(name: string, products: readonly Product[]): Product | undefined {
+  const key = nameKey(name);
+  if (key === '') return undefined;
+  const code = name.trim().toLowerCase();
+  return products.find((p) => nameKey(p.description ?? '') === key) ?? products.find((p) => (p.code ?? '').trim().toLowerCase() === code);
+}
+
+/**
+ * The list a price most likely belongs in, other than {@code except}: a list that is switched on, Wholesale when there is
+ * one, else the one with the most prices (the first of a tie). None when there is no other list.
+ */
+export function usualList(lists: readonly PriceList[], except?: string): PriceList | undefined {
+  const open = lists.filter((l) => l.active !== false && l.id !== except);
+  return open.find((l) => nameKey(l.name ?? '') === 'wholesale')
+    ?? open.reduce<PriceList | undefined>((best, l) => (best === undefined || (l.current_items ?? 0) > (best.current_items ?? 0) ? l : best), undefined);
+}
+
+/**
+ * The hint on a list that holds a single price while the business has two lists or more (issue #1345): it is most likely
+ * one item's price that belongs in another list. Null when there is nothing to say.
+ */
+export function singleItemHint(list: PriceList, lists: readonly PriceList[]): string | null {
+  if (lists.length < 2 || list.active === false || (list.current_items ?? 0) !== 1) return null;
+  const other = usualList(lists, list.id);
+  const where = other?.name ? other.name : 'the list it belongs in';
+  return `This list has only one price. A price list is a group of prices, like Wholesale, not one item. If this price belongs in ${where}, add it there with Add a price and switch this list off.`;
+}
+

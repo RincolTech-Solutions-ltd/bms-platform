@@ -417,3 +417,26 @@ stay off.
 **Better:** a new shop that buys by the carton finds packs on the item form from the first day. **Worse:** a shop that never sells a
 pack sees the pack section on Edit until it switches packs off, and choosing a kind no longer switches packs off. **Watch for:** a new path that switches retail on must go through
 `ModuleSetUp`, or the business starts with packs off.
+
+## Amendment of 2026-12-21 (issue #1345): a price list is a group of prices, not one item
+
+**Context:** a pilot owner meant to give a few items wholesale prices and made one price list per item, named after the item,
+instead of adding the items to Wholesale. The screen made a new list its first and loudest action, and nothing said a list holds
+many items.
+
+**Decision:** the Price lists screen (frontend only, no API or schema change):
+
+1. **Add a price is the main action inside a list.** A new list is a quiet button under the lists, with one line under it: "A
+   price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price." It stays the main
+   button only while the business has no list.
+2. **A new list named like an item asks first.** Before the list is made, the name is looked up with the item search; when it
+   is an item's name (the server's `name_key` rule: case, spacing and punctuation aside) or code, the form asks "Did you mean
+   to add a price for <item> to <list>?". The list is Wholesale when there is one switched on, else the list with the most
+   prices. "Add a price to <list>" is the main, focused button: it opens that list with the new-price form on that item.
+   "Make a new list named <name>" makes the list as asked. With no list yet, or when the lookup fails, the list is made at once.
+3. **A list with a single price says so** when the business has two lists or more: a note that a list is a group of prices and
+   that a price that belongs in the usual list is added there with Add a price, and this list switched off.
+
+**Better:** the mistake is caught at the moment it is made, and the lists already made that way are pointed out. **Worse:** a
+list meant to be named like an item takes one more tap. **Watch for:** a list name that matches a common item word only by
+code; codes are matched whole, never in part.

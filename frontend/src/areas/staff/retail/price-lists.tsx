@@ -3,14 +3,15 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RETAIL_CURRENCY, businessToday, retail, type PriceList, type PriceListItem } from '../../../api/retail';
+import { RETAIL_CURRENCY, businessToday, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { AddPanel } from './catalogue';
-import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemProblem, unitChoices, withProduct, type ItemForm } from './price-list-state';
+import { STATUS_LABEL, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, fromQty, itemNamed, itemProblem, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { ItemLink } from './screen-link';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Hint } from '../../../app/ui/Hint';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -24,13 +25,19 @@ import { useMedia } from '../../../components/side-menu';
 // day, an open price is ended on a day, and what was recorded stays. A list is switched off, never deleted. Prices show
 // to everyone who can use the list; the warning for a price below the lowest a sale allows is shown only with
 // retail.profit.read (issue #1077). On a phone (up to 600px) each price is a card instead of the wide table.
+// Issue #1345: an owner made one list per item instead of adding the items to Wholesale. Inside a list, Add a price is the
+// main action; a new list is a quiet action under the lists with one line on what a list is; a new list named like an
+// item asks first whether a price for that item was meant, in the list it most likely belongs in; and a list with a single
+// price, in a business with two lists or more, says so.
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
 
-export function ListCard({ list, selected, busy, onOpen, onChange }: {
+export function ListCard({ list, selected, busy, hint, onOpen, onChange }: {
   list: PriceList;
   selected: boolean;
   busy?: boolean;
+  /** Issue #1345: the single-price hint, from singleItemHint. */
+  hint?: string | null;
   onOpen: () => void;
   onChange: (body: { name?: string; strict?: boolean; active?: boolean }) => void;
 }) {
@@ -46,6 +53,7 @@ export function ListCard({ list, selected, busy, onOpen, onChange }: {
         {list.strict && <span className="badge">Strict</span>}
       </p>
       <p className="hint">{list.current_items ?? 0} prices in force or coming. {list.strict ? 'An item missing from this list cannot be sold to its customers.' : 'An item missing from this list is sold at the retail price.'}</p>
+      {hint && <Note>{hint}</Note>}
       {editing ? (
         <div className="stack">
           <label htmlFor={`list-name-${list.id}`}>Name</label>
@@ -112,14 +120,16 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
 }
 
 /** The form for one new price: an item found with the usual search, the unit, the quantity break, the price and the dates. */
-export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
+export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }: {
   today: string;
+  /** The item to price, when it is already known (issue #1345: chosen from a new list's name). */
+  initial?: Product;
   busy?: boolean;
   error?: unknown;
   onSubmit: (form: ItemForm) => void;
   onCancel: () => void;
 }) {
-  const [form, setForm] = useState<ItemForm>(emptyItemForm(today));
+  const [form, setForm] = useState<ItemForm>(() => (initial ? withProduct(emptyItemForm(today), initial) : emptyItemForm(today)));
   const problem = itemProblem(form, today);
   const warn = belowCostHint(form);
   const units = form.product ? unitChoices(form.product) : [];
@@ -168,11 +178,11 @@ export function AddPriceForm({ today, busy, error, onSubmit, onCancel }: {
   );
 }
 
-function Items({ list, showCost }: { list: PriceList; showCost: boolean }) {
+function Items({ list, showCost, startWith }: { list: PriceList; showCost: boolean; startWith?: Product }) {
   const queryClient = useQueryClient();
   const search = useLiveSearch();
   const [ended, setEnded] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(startWith !== undefined);
   const [failure, setFailure] = useState<string | null>(null);
   const query = search.term;
   const today = businessToday();
@@ -207,9 +217,9 @@ function Items({ list, showCost }: { list: PriceList; showCost: boolean }) {
       <h2>{list.name}</h2>
       {list.active === false && <Note>This list is switched off, so sales do not use it.</Note>}
       {adding ? (
-        <AddPriceForm today={today} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
+        <AddPriceForm today={today} initial={startWith} busy={add.isPending} error={add.error} onSubmit={(f) => add.mutate(f)} onCancel={() => { setAdding(false); add.reset(); }} />
       ) : (
-        <p><button type="button" onClick={() => setAdding(true)}>Add a price</button></p>
+        <p><button type="button" className="rt-primary" onClick={() => setAdding(true)}>Add a price</button></p>
       )}
       <Problem error={failure && new Error(failure)} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
@@ -241,6 +251,70 @@ function Items({ list, showCost }: { list: PriceList; showCost: boolean }) {
   );
 }
 
+/**
+ * The new list form (issue #1345). Before a list is made, a name that is an item's name or code stops and asks whether a
+ * price for that item was meant, in the list it most likely belongs in; adding the price there is the main answer, and a
+ * new list of that name stays one tap away. When the item lookup fails, the list is made as asked.
+ */
+export function NewListForm({ lists, onMade, onAddPrice }: {
+  lists: readonly PriceList[];
+  onMade: (list: PriceList) => void;
+  onAddPrice: (item: Product, list: PriceList) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState('');
+  const [strict, setStrict] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [guess, setGuess] = useState<{ asked: string; item: Product; list: PriceList } | null>(null);
+  const typed = name.trim();
+  const create = useMutation({
+    mutationFn: () => retail.createPriceList({ name: typed, strict }),
+    onSuccess: (l) => {
+      setName(''); setStrict(false); setGuess(null);
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      onMade(l);
+    },
+    meta: { success: (l: PriceList) => `Price list ${l?.name ?? typed} added` },
+  });
+  const ask = guess !== null && guess.asked === typed ? guess : null;
+  const submit = async () => {
+    if (typed === '' || checking || create.isPending) return;
+    const target = usualList(lists);
+    let item: Product | undefined;
+    if (target) {
+      setChecking(true);
+      try {
+        item = itemNamed(typed, await retail.listProducts({ query: typed }));
+      } catch {
+        item = undefined;
+      } finally {
+        setChecking(false);
+      }
+    }
+    if (item && target) setGuess({ asked: typed, item, list: target });
+    else create.mutate();
+  };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void submit(); }} data-tour="price-list-new">
+      <label htmlFor="new-list-name">Name</label>
+      <input id="new-list-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+      <label><input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} /> Strict: an item that is not in this list cannot be sold to its customers</label>
+      {ask ? (
+        <div role="group" aria-labelledby="new-list-guess" className="alert alert-info stack" data-testid="new-list-guess">
+          <p id="new-list-guess">Did you mean to add a price for {ask.item.description} to {ask.list.name}?</p>
+          <p className="cluster">
+            <button type="button" className="rt-primary" autoFocus onClick={() => { setName(''); setGuess(null); onAddPrice(ask.item, ask.list); }}>Add a price to {ask.list.name}</button>
+            <BusyButton type="button" className="btn-ghost" busy={create.isPending} onClick={() => create.mutate()}>Make a new list named {typed}</BusyButton>
+          </p>
+        </div>
+      ) : (
+        <BusyButton type="submit" className="rt-primary" busy={create.isPending || checking} notReady={typed === ''}>Add price list</BusyButton>
+      )}
+      <Problem error={create.error} />
+    </form>
+  );
+}
+
 export function PriceLists() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
@@ -248,19 +322,10 @@ export function PriceLists() {
   // Issue #1075 (review of b292d9a): the list opened is in the address, a history step.
   const [open, setOpen, closeList] = useAddressRecord('list');
   const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [strict, setStrict] = useState(false);
+  // Issue #1345: the item to price when a new list's name turned out to be an item's, and the list it goes in.
+  const [start, setStart] = useState<{ listId: string; item: Product; n: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists() });
-  const create = useMutation({
-    mutationFn: () => retail.createPriceList({ name: name.trim(), strict }),
-    onSuccess: (l) => {
-      setName(''); setStrict(false); setAdding(false); if (l.id) setOpen(l.id); void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      // Opened from an empty list on a form (issue #619): what was added takes the person back to that form.
-      back?.();
-    },
-    meta: { success: (l: PriceList) => `Price list ${l?.name ?? name.trim()} added` },
-  });
   const change = useMutation({
     mutationFn: (v: { list: PriceList; body: { name?: string; strict?: boolean; active?: boolean } }) => retail.updatePriceList(v.list.id ?? '', requireVersion(v.list.version), v.body),
     onMutate: () => setFailure(null),
@@ -274,30 +339,43 @@ export function PriceLists() {
         v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }),
     },
   });
-  const selected = (lists.data ?? []).find((l) => l.id === open);
+  const all = lists.data ?? [];
+  const selected = all.find((l) => l.id === open);
+  const startWith = start && selected && start.listId === selected.id ? start : null;
   return (
     <Gate screen="priceLists" title="Price lists" wide>
       <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price.</p>
-      <AddPanel label="Add a price list" open={adding} onOpen={() => setAdding(true)} onClose={() => { setAdding(false); setName(''); create.reset(); }}>
-        <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }} data-tour="price-list-new">
-          <label htmlFor="new-list-name">Name</label>
-          <input id="new-list-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-          <label><input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} /> Strict: an item that is not in this list cannot be sold to its customers</label>
-          <BusyButton type="submit" className="rt-primary" busy={create.isPending} notReady={name.trim() === ''}>Add price list</BusyButton>
-
-          <Problem error={create.error} />
-        </form>
-      </AddPanel>
       <Problem error={failure && new Error(failure)} />
       {lists.isPending && <p className="loading">Loading</p>}
       <Problem error={lists.error} />
-      {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add price list.</p>}
+      {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add a price list.</p>}
       <ul className="price-list-cards" data-tour="price-list-lists">
-        {(lists.data ?? []).map((l) => (
-          <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} onOpen={() => (open === l.id ? closeList() : l.id && setOpen(l.id))} onChange={(body) => change.mutate({ list: l, body })} />
+        {all.map((l) => (
+          <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
         ))}
       </ul>
-      {selected && <Items key={selected.id} list={selected} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
+      {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
+      {adding ? (
+        <AddPanel label="Add a price list" open onOpen={() => setAdding(true)} onClose={() => setAdding(false)}>
+          <NewListForm
+            lists={all}
+            onMade={(l) => {
+              setAdding(false); if (l.id) setOpen(l.id);
+              // Opened from an empty list on a form (issue #619): what was added takes the person back to that form.
+              back?.();
+            }}
+            onAddPrice={(item, l) => {
+              setAdding(false);
+              if (l.id) { setStart({ listId: l.id, item, n: (start?.n ?? 0) + 1 }); setOpen(l.id); }
+            }}
+          />
+        </AddPanel>
+      ) : (
+        <div className="stack" data-testid="new-list-quiet">
+          <p><button type="button" className={all.length === 0 ? 'rt-primary' : 'btn-ghost'} onClick={() => setAdding(true)}>Add a price list</button></p>
+          <Hint full>A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.</Hint>
+        </div>
+      )}
     </Gate>
   );
 }
