@@ -128,7 +128,8 @@ export function lineHint(line: DraftLine): string | null {
   const baseMilli = pack ? baseQtyMilli(f.qtyMilli, pack.factor) : f.qtyMilli;
   if (baseMilli === null) return `${line.qty} ${pack?.unit ?? ''} does not convert exactly to ${unit ?? 'items'}. Change the quantity.`;
   if (qty !== undefined && baseMilli > Math.max(milliOf(qty), 0)) {
-    return stockLimitHint(qty, unit);
+    // Issue #1340: a pack line is told its limit in that pack and its pieces, not in pieces alone.
+    return stockLimitHint(qty, unit, pack);
   }
   if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return 'The price must be above what the item cost.';
   if (cost !== undefined && !pack && f.priceMinor <= cost) return 'The price must be above what the item cost.';

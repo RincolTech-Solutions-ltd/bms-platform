@@ -58,6 +58,11 @@ describe('the Evening report page', () => {
     expect(screen.getByText('Town Shop')).toBeTruthy();
     expect(screen.getByText('Market Shop')).toBeTruthy();
     expect(screen.getByText('Sale S000412 cancelled at 14:05')).toBeTruthy();
+    // Issue #1340: a count and its unit read as a sentence does, plural or singular, never "12 bag".
+    expect(screen.getByText('Sold 12 bags')).toBeTruthy();
+    expect(screen.getByText('Sold 8 pieces')).toBeTruthy();
+    // A short code the unit list does not know stays as the shop typed it (review of #1208).
+    expect(screen.getByText('40 m left at Town Shop')).toBeTruthy();
     // A report page only (ADR-170 decision 8): no form on it.
     expect(container.querySelector('form')).toBeNull();
     expect(report).toHaveBeenCalledTimes(1);

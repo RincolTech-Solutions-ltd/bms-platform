@@ -34,8 +34,12 @@ selling pace already exists (the Stock health page and the low stock push read t
    creation on the business's own calendar day. On My stock it is a list of its own under the stock list. Hide
    (`POST /retail/stock/not-selling/hide`, the new table `retail_stock_quiet_hides`) keeps an item off the list at that branch
    until it sells there again: a sale recorded after the hide and dated on or after the hide's business day. A backdated
-   sale (an offline sale synced late, an edited sale) dated before the hide does not lift it (issue #1301). `?hidden=true`
-   lists the hidden ones (Show hidden) and `POST .../unhide` puts one back.
+   sale (an offline sale synced late, an edited sale) dated before the hide does not lift it (issue #1301). The one case
+   the rule cannot tell apart: a sale dated the hide's own day, made on a till before the hide but synced after it, lifts
+   the hide, since its line is recorded after the hide and its day is the hide's day; the item comes back on the list
+   and can be hidden again (issue #1340). `?hidden=true` lists the hidden ones (Show hidden) and `POST .../unhide` puts
+   one back. The list's last sale per item nets the branch's returns summed once per sale line and joined, not one
+   returns lookup per sale line (issue #1340; plans in the pull request, bench query `k19-not-selling`).
    Retire switches the item off with the existing item update (`active` false, `retail.catalogue.manage`), which stops it at
    every shop, so it is offered only when the item sold at none of the other shops the person can see in the window; each row
    carries `sells_at`, those shops, and says "Still sells at ..." instead (review of #1300).

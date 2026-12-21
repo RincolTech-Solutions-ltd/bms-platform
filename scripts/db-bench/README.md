@@ -27,6 +27,13 @@ loads, the movements date range); a file there replaces the same name in `querie
 the migrated-but-unchanged database with `CREATE DATABASE bms_v22 TEMPLATE bms` to measure several
 variants without reloading.
 
+A pull request that changes this directory runs the bench on a GitHub-hosted machine
+(`.github/workflows/db-bench.yml`, issue #1340): scale 25, the production (`vm`) profile, and the
+query files the pull request changed measured twice, as `queries/` has them ("before") and with
+`queries-after/` over them ("after"). The tables and the first plan of each go in the job summary
+and the `db-bench-results` artifact, for the pull request to quote. `ONLY=<regex>` limits
+`measure` to the matching query names; a manual run of the workflow takes the same.
+
 Each query file starts with a comment naming the code it copies and a `-- tenant:` line naming the
 parameter to bind (`tenant`, `small_tenant`, `lending_tenant`). When a repository's SQL changes,
 change its copy here in the same pull request.

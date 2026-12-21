@@ -956,4 +956,97 @@ class DataExportShopsIT extends ReportsItSupport {
         // The balance runs on from last month's banking of 700: 700 + 500 out of the drawer is -1,200.
         assertThat(number(book.get(0).get("Running balance (UGX)"))).isEqualByComparingTo("-1200");
     }
+
+    /**
+     * Issue #1340: the period's first and last days are in it, the days either side are not, on every sheet that reads the
+     * period in its query (sales, sale lines, stock movements, the cash book), and the cash book's running balance still
+     * starts from every day before.
+     */
+    @Test
+    void thePeriodsFirstAndLastDaysAreInItAndTheDaysEitherSideAreNot() throws Exception {
+        shop("dxpe");
+        UUID cable = api.product("DXE-CABLE", 600, 1000);
+        clock.set(Instant.parse("2026-09-29T08:00:00Z"));
+        api.stockUp(t.headOffice(), cable, "20");
+        Map<LocalDate, String> sold = new LinkedHashMap<>();
+        sold.put(LocalDate.of(2026, 9, 30), "1");
+        sold.put(LocalDate.of(2026, 10, 1), "2");
+        sold.put(LocalDate.of(2026, 10, 31), "3");
+        sold.put(LocalDate.of(2026, 11, 1), "4");
+        long banked = 100;
+        for (Map.Entry<LocalDate, String> day : sold.entrySet()) {
+            clock.set(day.getKey()
+                    .atTime(11, 0)
+                    .atZone(BusinessClock.DEFAULT_ZONE)
+                    .toInstant());
+            ok(api.sell(t.headOffice(), "cash", cable, day.getValue()));
+            cash("retail_cash_bankings", ", expected_minor, banked_at", ", 0, now()", day.getKey(), banked, false);
+            banked *= 2;
+        }
+        clock.set(Instant.parse("2026-11-15T08:00:00Z"));
+
+        XlsxReader october = export("last_month");
+        assertThat(table(october, "Sales")).hasSize(2);
+        assertThat(table(october, "Sale lines"))
+                .extracting(r -> number(r.get("Quantity")).stripTrailingZeros().toPlainString())
+                .containsExactlyInAnyOrder("2", "3");
+        assertThat(table(october, "Stock movements"))
+                .extracting(r -> number(r.get("Quantity")).stripTrailingZeros().toPlainString())
+                .containsExactlyInAnyOrder("-2", "-3");
+        List<Map<String, String>> book = table(october, "Cash book");
+        assertThat(book).hasSize(2);
+        // 100 banked on the day before counts in the balance: 100 + 200 + 400 out of the drawer by October's last day.
+        assertThat(number(book.get(1).get("Running balance (UGX)"))).isEqualByComparingTo("-700");
+    }
+
+    /**
+     * Issue #1340: "Voided on" of a cancelled transfer is the business day of the cancel's stock movements, as for a void,
+     * not the stamp of when the cancel was keyed in.
+     */
+    @Test
+    void aCancelledTransfersVoidedOnIsTheBusinessDayOfItsMovements() throws Exception {
+        shop("dxco");
+        DataExportAuditIT.capability(new DataExportAuditIT.Shop(t, api), "transfer_receipt");
+        UUID cable = api.product("DXC-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "20");
+        UUID moved = dispatch(cable, "5");
+        keyed("/transfers/" + moved + "/cancel", Map.of("reason", "Test not needed"), RetailTestSupport.ADMIN);
+        LocalDate booked = today().minusDays(1);
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_stock_movements SET business_date = DATE '" + booked + "'"
+                        + " WHERE tenant_id = '" + t.tenantId() + "' AND source_id = '" + moved + "'"
+                        + " AND source_type = 'retail.transfer_cancel'; END $$")
+                .update();
+
+        Map<String, String> row = sent(table(export("all_time"), "Transfers"), "5");
+        assertThat(row.get("Status")).isEqualTo("Cancelled");
+        assertThat(row.get("Voided on")).isEqualTo(serial(booked));
+    }
+
+    /**
+     * Issue #1340: a branch that is not an open shop and holds only stock kept for orders (none on hand) still has a record,
+     * so it is not left out: its kept stock has a column.
+     */
+    @Test
+    void aClosedBranchHoldingOnlyStockKeptForOrdersIsNotLeftOut() throws Exception {
+        shop("dxrs");
+        TestDatabase.owner()
+                .sql("UPDATE branches SET stocks_goods = false WHERE id = ?")
+                .param(t.secondBranch())
+                .update();
+        UUID cable = api.product("DXS-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "5");
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " INSERT INTO retail_stock_balances (tenant_id, branch_id, product_id, qty, reserved_qty)"
+                        + " VALUES ('" + t.tenantId() + "', '" + t.secondBranch() + "', '" + cable + "', 0, 2); END $$")
+                .update();
+
+        XlsxReader x = export("all_time");
+        assertThat(DataExportIT.header(x.sheet("Stock balances"))).contains("Kept for orders, Test Branch Two");
+        assertThat(table(x, "Stock balances"))
+                .anySatisfy(r -> assertThat(number(r.get("Kept for orders, Test Branch Two")))
+                        .isEqualByComparingTo("2"));
+    }
 }

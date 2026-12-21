@@ -39,9 +39,9 @@ final class ShopBlocks {
      * (ADR-197, {@code ItemByShopRepository.branches}): active, keeping goods and not closed; any other branch (closed, or an
      * office that keeps no goods) is treated as closed: blank cells, and a column only when it has a figure.
      *
-     * <p>Issue #1299: such a branch is left out altogether when nothing was ever recorded at it (no stock, movement, sale,
-     * transfer or cash book entry), so a business with one shop and an office counts one shop: its figures read as single
-     * columns, with no Total, as for any business with one shop.
+     * <p>Issue #1299: such a branch is left out altogether when nothing was ever recorded at it (no stock, none held for an
+     * order (issue #1340), no movement, sale, transfer or cash book entry), so a business with one shop and an office counts
+     * one shop: its figures read as single columns, with no Total, as for any business with one shop.
      */
     static ShopBlocks read(JdbcClient jdbc) {
         return new ShopBlocks(jdbc.sql("""
@@ -51,7 +51,8 @@ final class ShopBlocks {
                                       THEN b.name || ' (' || b.code || ')' ELSE b.name END AS name,
                                  b.status = 'active' AND b.stocks_goods AND b.closed_at IS NULL AS open,
                                  EXISTS (SELECT 1 FROM retail_stock_balances x
-                                          WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id AND x.qty <> 0)
+                                          WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id
+                                            AND (x.qty <> 0 OR x.reserved_qty <> 0))
                                  OR EXISTS (SELECT 1 FROM retail_stock_movements x
                                              WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
                                  OR EXISTS (SELECT 1 FROM retail_sales x WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
