@@ -29,6 +29,8 @@ jobs:
           fetch-depth: 0   # the commit messages since the base, for a Migration-Repair line
       - name: The guard itself behaves as documented
         run: python3 .github/scripts/test_migration_order_guard.py
+      - name: The staging pointer reader fails closed except on a first deploy (issue #1336)
+        run: python3 .github/scripts/test_staging_revision.py
       - name: Migrations only grow at the top of main
         env:
           EVENT: ${{ github.event_name }}

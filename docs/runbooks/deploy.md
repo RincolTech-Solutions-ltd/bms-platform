@@ -69,10 +69,15 @@ systemctl list-timers bms-pull.timer
   be pulled (check the `read:packages` login of `bms`, `docs/runbooks/provision-host.md` section 8.1a), the
   pointer has unexpected labels, or `/opt/bms/cosign.pub` is missing. Then STILL FAILING every 6 hours and
   RESOLVED once a run gets past that cause.
+- `PROBLEM deploy: staging cannot deploy (a run has held the deploy lock since <time> and not finished ...)` when
+  a run has held `state/pull.lock` for 30 minutes (`BMS_DEPLOY_LOCK_ALERT_MINUTES`) and the 10 minutes above have
+  passed (issue #1336): a hung `deploy.sh` or docker command. Find it with `ps -ef | grep -E 'pull-staging|deploy.sh'`,
+  read the journal, and stop the hung process; the next run takes the lock and sends RESOLVED. An offline drill holds
+  the lock on purpose and is not announced.
 
 `state/deploy_alert` (a release) and `state/block_alert` (a blocked run) hold `<subject> <first failure> <last
-sent> <last logged>` (epoch seconds; last sent 0 means not delivered yet); remove one to make the next run
-announce again. A message Telegram did not take, RESOLVED included, is tried on the next run (2 minutes later).
+sent> <last logged>` (epoch seconds; last sent 0 means not delivered yet), written only when that line changes (issue
+#1336, the SD card); remove one to make the next run announce again. A message Telegram did not take, RESOLVED included, is tried on the next run (2 minutes later).
 Without the Telegram settings nothing is sent and the journal says so once per problem, again every 6 hours.
 
 To find the cause, read the journal and `state/history.log` (above). `deploy.sh exit <n>` with a migration
@@ -90,8 +95,20 @@ new one; this is the recovery for one that got through. Do not turn on outOfOrde
 
 When the Deploy run itself fails at "Refuse a migration change that the release on staging cannot take", nothing
 reached staging: fix it on main (renumber the new migration, or restore the edited, deleted or renamed one) and
-every later commit deploys again. A change made on purpose to an applied migration is let through only by a
-`Migration-Repair: <file name>` line in a commit message, and the servers then need the same repair by hand.
+every later commit deploys again. A change made on purpose to an applied migration (edited, deleted or renamed) is
+let through only by a `Migration-Repair: <file name>` line in a commit message, and the servers then need the same
+repair by hand. The line never lets through a new migration numbered at or below the highest one out: that is always
+renumbered (issue #1336).
+
+The same step compares with the commit the `staging` pointer names, read from the registry. It fails closed
+(issue #1336) when:
+
+- the pointer cannot be read: the package is missing or renamed, or the tag's manifest or config is missing. Only a
+  true first deploy compares with the commit before: the package lists its tags and `staging` is not one, or, for a
+  brand new package that does not exist yet, the repository variable `BMS_FIRST_DEPLOY` is `true` (Settings, Secrets
+  and variables, Actions, Variables). Delete that variable after the first deploy;
+- the pointer names a commit that is not on main (a branch build, a force push). Point `staging` at a release built
+  from main (`docs/runbooks/rollback.md`, with a `sha-<7>` tag from main), then re-run the Deploy run.
 
 1. **No server has applied version N yet?** (check `flyway_schema_history` on staging and production, query
    below.) Then renumber the file on main above the highest version in a pull request, with its ADR and

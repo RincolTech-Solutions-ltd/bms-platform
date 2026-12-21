@@ -18,6 +18,8 @@ sed -n \
     -e '/^env_value() {/,/^}/p' \
     -e '/^DEPLOY_ALERT_REPEAT_HOURS=/p' \
     -e '/^DEPLOY_BLOCK_GRACE_MINUTES=/p' \
+    -e '/^DEPLOY_LOCK_ALERT_MINUTES=/p' \
+    -e '/^lock_held() {/,/^}/p' \
     -e '/^DEPLOY_ALERT_RECOVERY=/p' \
     -e '/^deploy_alert_prefix() {/,/^}/p' \
     -e '/^telegram_configured() {/,/^}/p' \
@@ -31,7 +33,7 @@ sed -n \
 # shellcheck source=/dev/null
 . "$WORK/functions.sh"
 for f in env_value telegram_configured alert_problem alert_resolved deploy_alert_failed deploy_alert_resolved deploy_blocked \
-    deploy_unblocked write_state; do
+    deploy_unblocked write_state lock_held; do
     declare -F "$f" > /dev/null || { echo "FAIL could not copy $f out of pull-staging.sh"; exit 1; }
 done
 
@@ -209,6 +211,43 @@ deploy_alert_failed sha-9999999 "deploy.sh exit 1"
 deploy_blocked cosign-key "no cosign.pub on the host"
 if [[ -e state/deploy_alert && -e state/block_alert ]]; then ok "release and block alerts are separate"; else fail "release and block alerts are separate"; fi
 
+# 14. Issue #1336: a problem that lasts does not rewrite its state file on every run, only when the line changes.
+fresh
+deploy_blocked pull "the staging pointer cannot be pulled"
+touch -d '2000-01-01 00:00:00' state/block_alert
+NOW=$(( NOW + 120 ))
+deploy_blocked pull "the staging pointer cannot be pulled"
+if [[ "$(stat -c %Y state/block_alert)" == "$(date -d '2000-01-01 00:00:00' +%s)" ]]; then
+    ok "an unchanged problem leaves its state file alone"
+else
+    fail "an unchanged problem leaves its state file alone"
+fi
+NOW=$(( NOW + 600 ))
+deploy_blocked pull "the staging pointer cannot be pulled"
+if [[ "$(stat -c %Y state/block_alert)" != "$(date -d '2000-01-01 00:00:00' +%s)" && "$(sent)" == 1 ]]; then
+    ok "a change (the PROBLEM sent) is written"
+else
+    fail "a change (the PROBLEM sent) is written: $(cat "$SENT")"
+fi
+
+# 15. Issue #1336: a run that finds the lock held 30 minutes says so after the grace; a shorter hold says nothing.
+fresh
+: > state/pull.lock
+touch -d "@$(( NOW - 20 * 60 ))" state/pull.lock
+lock_held state/pull.lock
+if [[ ! -e state/block_alert ]]; then ok "a lock held 20 minutes is not a problem"; else fail "a lock held 20 minutes is not a problem"; fi
+touch -d "@$(( NOW - 31 * 60 ))" state/pull.lock
+lock_held state/pull.lock
+NOW=$(( NOW + 10 * 60 ))
+lock_held state/pull.lock
+if [[ "$(sent)" == 1 ]] && grep -q 'PROBLEM deploy: staging cannot deploy (a run has held the deploy lock since' "$SENT"; then
+    ok "a hung run holding the lock is announced"
+else
+    fail "a hung run holding the lock is announced: $(cat "$SENT")"
+fi
+deploy_unblocked lock
+if [[ "$(sent)" == 2 && ! -e state/block_alert ]]; then ok "RESOLVED once the lock is taken again"; else fail "RESOLVED once the lock is taken again"; fi
+
 # 13. The script calls each alert where it should, and never lets one stop it.
 script="$HERE/../pull-staging.sh"
 # shellcheck disable=SC2016 # the calls are matched as written, not expanded
@@ -217,7 +256,8 @@ for call in 'deploy_alert_resolved "$tag" || true' \
     'deploy_alert_failed "$tag" "a cosign signature did not verify" || true' \
     'deploy_alert_failed "$tag" "deploy.sh exit ${status}; see state/history.log" || true' \
     'deploy_blocked pull ' 'deploy_blocked labels ' 'deploy_blocked cosign-key ' 'deploy_blocked images ' \
-    'deploy_unblocked pull labels || true' 'deploy_unblocked cosign-key images || true'; do
+    'deploy_unblocked pull labels || true' 'deploy_unblocked cosign-key images || true' \
+    'lock_held state/pull.lock || true' 'deploy_unblocked lock || true' 'exec 8>> state/pull.lock'; do
     if grep -qF -- "$call" "$script"; then ok "pull-staging.sh runs: $call"; else fail "pull-staging.sh runs: $call"; fi
 done
 # shellcheck disable=SC2016 # matched as written
