@@ -29,6 +29,12 @@
 #
 # Exit status: 0 nothing to do or deployed; non-zero a failed deploy (see state/history.log).
 # To retry a failed tag: rm state/last_failed_tag, or run ./deploy.sh <tag> by hand.
+#
+# A failed release is loud (issue #1334: a migration out of order blocked every deploy for 2.5 days and nothing said so).
+# One Telegram message goes to the operator chat monitor.sh uses (BMS_TELEGRAM_BOT_TOKEN, BMS_TELEGRAM_OPERATOR_CHAT_ID
+# in .env) when a release fails, one again every BMS_DEPLOY_ALERT_REPEAT_HOURS (6) while the pointer still names that
+# failed release, and one when a release deploys again. state/deploy_alert keeps "<tag> <since> <last sent>". A message
+# that cannot be sent is logged and tried on the next run; it never changes what this script does.
 set -euo pipefail
 exec < /dev/null
 
@@ -44,6 +50,78 @@ ROOT="$PWD"
 mkdir -p state releases
 
 log() { echo "[pull $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
+now() { date -u +%s; }
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ; }
+
+# One value of the host's .env, without sourcing the whole file into this script; empty when it is not set.
+env_value() {
+    local line
+    line="$(grep -E "^(export[[:space:]]+)?$1=" "${BMS_ENV_FILE:-$ROOT/.env}" 2> /dev/null | tail -n 1 || true)"
+    line="${line#export }"
+    line="${line#*=}"
+    line="${line%\"}"; line="${line#\"}"; line="${line%\'}"; line="${line#\'}"
+    printf '%s' "$line"
+}
+
+# As monitor.sh: the token goes to curl on stdin, never on its command line, where any user of the host could read it.
+telegram_send() {
+    local token chat
+    token="$(env_value BMS_TELEGRAM_BOT_TOKEN)"
+    chat="$(env_value BMS_TELEGRAM_OPERATOR_CHAT_ID)"
+    if [[ -z "$token" || -z "$chat" ]]; then
+        log "Telegram is not configured; not sent: $1"
+        return 1
+    fi
+    printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$token" \
+        | curl --silent --show-error --fail --max-time 20 --config - \
+            --data-urlencode "chat_id=${chat}" \
+            --data-urlencode "text=$1" > /dev/null
+}
+
+DEPLOY_ALERT_REPEAT_HOURS="${BMS_DEPLOY_ALERT_REPEAT_HOURS:-6}"
+deploy_alert_prefix() {
+    local environment
+    environment="$(env_value BMS_ENVIRONMENT)"
+    printf '[BMS %s] ' "${environment:-staging}"
+}
+
+# A release failed: one message for this tag, the first time it fails (issue #1334).
+deploy_alert_failed() {
+    local tag="$1" reason="$2" t known=""
+    t="$(now)"
+    [[ -f state/deploy_alert ]] && read -r known _ < state/deploy_alert || true
+    [[ "$known" == "$tag" ]] && return 0
+    if telegram_send "$(deploy_alert_prefix)PROBLEM deploy: ${tag} did not deploy (${reason}); staging stays on ${current:-the previous release}. Recovery: docs/runbooks/deploy.md, 'A release failed'."; then
+        write_state state/deploy_alert "$tag $t $t"
+    else
+        log "the failed deploy alert was not sent; trying again on the next run"
+    fi
+}
+
+# The pointer still names the failed release: again every DEPLOY_ALERT_REPEAT_HOURS, and at once if no alert was sent.
+deploy_alert_still() {
+    local tag="$1" t known="" since="" sent=""
+    t="$(now)"
+    [[ -f state/deploy_alert ]] && read -r known since sent < state/deploy_alert || true
+    if [[ "$known" != "$tag" || ! "$since" =~ ^[0-9]+$ || ! "$sent" =~ ^[0-9]+$ ]]; then
+        deploy_alert_failed "$tag" "it failed before and is not retried"
+        return 0
+    fi
+    (( t - sent >= DEPLOY_ALERT_REPEAT_HOURS * 3600 )) || return 0
+    if telegram_send "$(deploy_alert_prefix)STILL FAILING deploy: ${tag} has not deployed since $(iso "$since"); staging stays on ${current:-the previous release}. Recovery: docs/runbooks/deploy.md, 'A release failed'."; then
+        write_state state/deploy_alert "$tag $since $t"
+    fi
+}
+
+# A release deployed: say so once if a failure was announced, then forget it.
+deploy_alert_resolved() {
+    local tag="$1" known="" since=""
+    [[ -f state/deploy_alert ]] || return 0
+    read -r known since _ < state/deploy_alert || true
+    if telegram_send "$(deploy_alert_prefix)RESOLVED deploy: ${tag} is live (${known} failed from $(iso "${since:-0}"))"; then
+        rm -f state/deploy_alert
+    fi
+}
 write_state() {
     local file="$1" content="$2"
     printf '%s\n' "$content" > "$file.tmp"
@@ -168,6 +246,7 @@ if [[ "$tag" == "$current" ]]; then
     exit 0
 fi
 if [[ "$tag" == "$(cat state/last_failed_tag 2>/dev/null || true)" ]]; then
+    deploy_alert_still "$tag" || true
     exit 0
 fi
 if offline_drill_present; then
@@ -207,6 +286,7 @@ for ref in "$api_digest" "$web_digest" "$proxy_digest"; do
     if ! verify_signature "$ref"; then
         log "cosign signature did not verify for ${ref}; refusing this release"
         write_state "state/last_failed_tag" "$tag"
+        deploy_alert_failed "$tag" "a cosign signature did not verify" || true
         exit 1
     fi
 done
@@ -248,6 +328,7 @@ BMS_HOST_ROOT="$ROOT" DOCKER_CONFIG="$ROOT/dockercfg" BMS_STATE_DIR="$ROOT/state
 case "$status" in
     0)
         rm -f state/last_failed_tag
+        deploy_alert_resolved "$tag" || true
         # Only now does the host's live path start matching this release (ADR-018 finding M3):
         # systemd, cron and the runbooks all invoke the fixed top-level names, so a failed release
         # never displaces what is actually running or this script's own next run.
@@ -276,6 +357,7 @@ case "$status" in
     *)
         write_state "state/last_failed_tag" "$tag"
         log "deploy of ${tag} failed (exit ${status}); releases/${tag} kept for inspection"
+        deploy_alert_failed "$tag" "deploy.sh exit ${status}; see state/history.log" || true
         log "not retried until state/last_failed_tag is removed"
         exit "$status"
         ;;

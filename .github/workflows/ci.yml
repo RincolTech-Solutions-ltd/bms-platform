@@ -303,6 +303,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         # Issue #580: pull-staging.sh keeps every image a container uses and accepts the drill from cron.
         run: bash deploy/tests/cleanup-test.sh
+      - name: A failed staging deploy is announced on Telegram
+        if: steps.scope.outputs.run == 'true'
+        # Issue #1334: one PROBLEM, STILL FAILING every six hours, RESOLVED on the next good release.
+        run: bash deploy/tests/deploy-alert-test.sh
       - name: Web files of the previous build survive a deploy
         if: steps.scope.outputs.run == 'true'
         # ADR-078, issue #525: three small web builds through deploy.sh's switch and both compose files.

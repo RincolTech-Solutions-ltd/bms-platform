@@ -64,6 +64,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # Issue #1334: a migration this commit adds must be above every version the commit before already had. Flyway runs with
+      # outOfOrder off, so a lower one (V178 after V180 and V181 had reached staging) is refused by validate on every later
+      # release. Every other job needs this one, so nothing is built and the staging pointer never moves. The pull request check
+      # (.github/workflows/migration-order-guard.yml) runs .github/scripts/migration_order_guard.py, the same rule, against main
+      # as it is at the time. Plain shell here, like the step above, so it needs nothing on the deploy runner.
+      # JUSTIFICATION-A3: the deploy runner is not known to have python3, so the rule is restated in shell as the V99 step does.
+      - name: Refuse a migration numbered below one already on main
+        if: github.ref_type != 'tag'
+        run: |
+          dirs="backend/src/main/resources/db/migration backend/src/main/java/db/migration"
+          versions() { sed 's|.*/||' | grep -E '^V[0-9]+([._][0-9]+)*__' | sed -E 's/^V([0-9]+([._][0-9]+)*)__.*/\1/' | tr _ . ; }
+          # shellcheck disable=SC2086
+          high="$(git ls-tree -r --name-only HEAD^1 -- $dirs | versions | sort -V | tail -n 1)"
+          # shellcheck disable=SC2086
+          added="$(git diff --name-only --diff-filter=A HEAD^1 HEAD -- $dirs | grep -E '/V[0-9]+([._][0-9]+)*__[^/]+$' || true)"
+          late=""
+          for path in $added; do
+            v="$(printf '%s\n' "$path" | versions)"
+            if [ -n "$high" ] && [ "$(printf '%s\n%s\n' "$v" "$high" | sort -V | tail -n 1)" = "$high" ]; then
+              late="$late $path"
+            fi
+          done
+          if [ -n "$late" ]; then
+            echo "::error::Migration(s)$late are not above V$high, the highest version before this commit. Flyway (outOfOrder off) would refuse every release on a server that has V$high. Renumber and push again; nothing is built or deployed."
+            exit 1
+          fi
       # Branch protection is not available on this plan, so nothing stops a merge with a placeholder migration number. This is the
       # last gate: every other job needs this one, so no image is built and the staging pointer never moves to a commit that holds a
       # V99 migration (Flyway runs with outOfOrder off: the host would apply V99 and V61 to V98 could never run). Plain shell, so

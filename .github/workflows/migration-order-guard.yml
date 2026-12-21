@@ -1,0 +1,46 @@
+name: Migration order guard
+
+# Issue #1334. Flyway runs with outOfOrder off, so a migration whose version is not above every version a server has applied
+# never runs there, and Flyway's validate then refuses every later release ("Detected resolved migration not applied to
+# database"). V178 merged after V180 and V181 had reached staging and stopped staging deploys for 2.5 days.
+# This fails a pull request whose new migration is not above the highest version on main as main is now, and checks again on
+# the push to main (a pull request that passed can go stale when another migration merges first). Branch protection is not
+# available, so the first job of deploy.yml runs the same check before any image is built or the staging pointer moves.
+# outOfOrder stays off. See .github/scripts/migration_order_guard.py.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  order:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: The guard itself behaves as documented
+        run: python3 .github/scripts/test_migration_order_guard.py
+      - name: A new migration is above the highest version on main
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            # main as it is now, not as it was when the pull request was opened.
+            git fetch --no-tags --quiet --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+            base=origin/main
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
+              && git fetch --no-tags --quiet --depth=1 origin "$BEFORE"; then
+            # Every commit of the push at once, so a push of several commits cannot hide one.
+            base="$BEFORE"
+          else
+            base=HEAD^1
+          fi
+          python3 .github/scripts/migration_order_guard.py "$base" HEAD

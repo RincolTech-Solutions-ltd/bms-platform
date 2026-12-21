@@ -54,6 +54,88 @@ systemctl list-timers bms-pull.timer
   release waits for that too.
 - To pause staging deploys: `systemctl stop bms-pull.timer` (and `start` to resume).
 
+### A release failed (the Telegram alert, ADR-206)
+
+`pull-staging.sh` posts to the same Telegram operator chat as `monitor.sh` (`BMS_TELEGRAM_BOT_TOKEN` and
+`BMS_TELEGRAM_OPERATOR_CHAT_ID` in `/opt/bms/.env`):
+
+- `[BMS staging] PROBLEM deploy: sha-<7> did not deploy (<reason>); staging stays on sha-<7>` once, when a
+  release fails. Staging keeps running the release it had; nothing is retried.
+- `STILL FAILING deploy: ...` every 6 hours while that release is still the failed one
+  (`BMS_DEPLOY_ALERT_REPEAT_HOURS` in `.env` changes the 6).
+- `RESOLVED deploy: sha-<7> is live` on the next good release, a new merge or the same one retried.
+
+`state/deploy_alert` holds `<tag> <first failure> <last sent>` (epoch seconds); remove it to make the next run
+announce again. If Telegram does not answer, the journal says so and the next run (2 minutes later) sends it.
+
+To find the cause, read the journal and `state/history.log` (above). `deploy.sh exit <n>` with a migration
+error in the journal (`docker compose --project-name bms logs migrate` on the host) is usually the case below.
+Fix it, then `rm /opt/bms/state/last_failed_tag` to retry the same release, or merge a fix (a new tag is
+tried at once).
+
+### Detected resolved migration not applied to database: N
+
+Flyway runs with outOfOrder off. A migration whose version is below one the database already has (V178
+merged after V180 and V181 had reached staging, 18 to 21 Dec 2026, issue #1334) is never applied there, and
+Flyway's validate refuses every later release with this message. The migration order guard
+(`.github/workflows/migration-order-guard.yml` on pull requests, and the first job of `deploy.yml`) stops a
+new one; this is the recovery for one that got through. Do not turn on outOfOrder.
+
+1. **No server has applied version N yet?** (check `flyway_schema_history` on staging and production, query
+   below.) Then renumber the file on main above the highest version in a pull request, with its ADR and
+   comments. Nothing on the host is needed: the next release applies it in order. Otherwise go on.
+2. **Check the migration is expand-only** (adds tables, columns, indexes, grants; no drop, rename or data
+   change that a later migration on the server already depends on). If it is not, stop and plan it as a new
+   migration above the highest version instead.
+3. **Get the exact file** of the failed release, from a clone on a laptop, and copy it to the host:
+
+   ```bash
+   git show <sha>:backend/src/main/resources/db/migration/VN__<name>.sql > VN__<name>.sql
+   scp VN__<name>.sql bms@<staging host>:/tmp/
+   ```
+
+4. **Work out Flyway's checksum**: CRC32 over the file's lines, read as UTF-8 without a leading byte order
+   mark and without line endings, as a signed 32-bit number. First run it on a migration the server already
+   has and compare with that row's `checksum` (query below); if they differ, do not insert anything.
+
+   ```bash
+   python3 - VN__<name>.sql <<'PY'
+   import re, sys, zlib
+   text = open(sys.argv[1], encoding="utf-8").read().lstrip("\ufeff")
+   lines = re.split(r"\r\n|\r|\n", text)
+   if lines and lines[-1] == "":
+       lines.pop()
+   crc = 0
+   for line in lines:
+       crc = zlib.crc32(line.encode("utf-8"), crc)
+   print(crc - 2**32 if crc >= 2**31 else crc)
+   PY
+   ```
+
+5. **Apply it and record it in one transaction**, as `bms_owner` (the owner of the schema, as `deploy.sh`'s
+   migrate step is). `description` is the file name's part after `__` with `_` as spaces:
+
+   ```bash
+   docker cp /tmp/VN__<name>.sql bms-postgres-1:/tmp/
+   docker exec -i bms-postgres-1 psql -U bms_owner -d bms -v ON_ERROR_STOP=1 --single-transaction <<'SQL'
+   \i /tmp/VN__<name>.sql
+   INSERT INTO flyway_schema_history
+     (installed_rank, version, description, type, script, checksum, installed_by, execution_time, success)
+   SELECT max(installed_rank) + 1, 'N', '<name with spaces>', 'SQL', 'VN__<name>.sql', <checksum>,
+          'bms_owner', 0, true
+   FROM flyway_schema_history;
+   SQL
+   docker exec bms-postgres-1 psql -U bms_owner -d bms -c \
+     "SELECT installed_rank, version, checksum, success FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5"
+   ```
+
+   The row's `installed_rank` is above the higher versions: that is expected, Flyway only checks that every
+   version it knows is in the table with the same checksum.
+
+6. **Retry the release**: `rm /opt/bms/state/last_failed_tag`. The next timer run (within 2 minutes) deploys
+   it; the journal shows the migrate step pass and Telegram gets `RESOLVED`. Remove the copied files from
+   `/tmp` on the host and in the container.
+
 ## Old app copies after a deploy (ADR-078)
 
 Before `web` is replaced, `deploy.sh` copies the outgoing build's hashed files into the volume
