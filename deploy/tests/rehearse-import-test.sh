@@ -406,7 +406,7 @@ check "a commit is not started with 10 minutes left before the deadline (exit 1,
     eval '[[ "$STATUS" == 1 ]] && said "less than 30 minutes before its deadline" && no_commit && no_live_write && all_removed'
 
 locks_match() {
-    grep -q '^exec 8> state/pull.lock$' "$TESTS_HERE/../pull-staging.sh" \
+    grep -q '^exec 8>> state/pull.lock$' "$TESTS_HERE/../pull-staging.sh" \
         && grep -q 'BMS_STATE_DIR="$ROOT/state"' "$TESTS_HERE/../pull-staging.sh" \
         && grep -q '^STATE_DIR="${BMS_STATE_DIR:-$PWD/state}"$' "$TESTS_HERE/../deploy.sh" \
         && grep -q '^exec 9> "$STATE_DIR/deploy.lock"$' "$TESTS_HERE/../deploy.sh"
