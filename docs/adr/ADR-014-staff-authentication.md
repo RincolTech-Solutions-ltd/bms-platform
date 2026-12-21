@@ -217,3 +217,50 @@ request rotated, no second refresh; a refused refresh shows the sign-in message;
 or no token, not sent again; sign-in paths never refreshed), `areas/staff/retail/supplier-expired-token.dom.test.tsx` (the
 Add a supplier sheet adds and chooses the supplier with no message, and shows the sign-in message only when the refresh is
 refused), `offline/offline-sale.dom.test.tsx` (a 401 with a slow or a failed refresh is never kept and says to sign in).
+
+## Amendment of 2026-12-21 (issue #1348): back to the screen after a sign-in, one rotation at a time across tabs
+
+**Context.** Since issue #1347 a sign-in in the middle of work happens only when the session really ended. It then opened the
+main address, not the form the person was on, and the name typed in the Add a supplier sheet was lost. The review of #1349
+also found that two tabs refreshing at the same instant share one refresh cookie with no lock across tabs, that a resend
+after a 401 skipped the deploy-gap wording, that the list of keys waiting on a refresh could be cleared by one of two attempts
+under the same key, that a write body was copied up to three times, and that two tokens the page cannot read counted as the
+same person.
+
+**Decision.**
+
+1. **Back to the screen, same person, this tab.** When the staff shell sends someone to sign-in because the refresh was
+   refused, it keeps the screen on show (its path and search) in session storage with the person of the last token this tab
+   held (`sentToSignIn`, `auth/return-to.ts`). The end of the sign-in (`openMainAddress`) opens it again only when the person
+   who signed in is that person, and only once; anyone else gets the main address, as before. Only paths inside `/staff` are
+   kept. An evening link still wins (ADR-204). A sign-out on purpose (`signedOutOnPurpose`) keeps nothing and forgets whose the
+   tab was. Buy stock and Sell already keep their draft per person in this tab (`usePersistedDraft`), so the form opens with
+   what was typed.
+2. **The typed name of an add sheet is kept.** `AddByName` keeps its name in session storage under a key the caller gives,
+   which names the person (Buy stock: with the form's draft name; the purchasing forms: the user id and the field), and the
+   sheet (`useAddInPlace`) opens again with it. It is dropped once the row is added or the sheet cancelled.
+3. **One rotation at a time across tabs.** `refreshSession` rotates the cookie under a browser lock (`navigator.locks`,
+   `bms.session-refresh`), so the next tab sends the cookie the first was given, an ordinary rotation, never a reuse. The lock is
+   held while the rotation is in flight, never longer than 15 seconds; without the Web Locks API, or when it is refused, the
+   rotation runs as before. A server grace window for the previous refresh token was not needed and is not built.
+4. **A resend meets a deploy like any request.** The resend after a refresh goes through the same deploy-gap rules (ADR-083):
+   a 502, 503 or 504 that is not the API's own is worded, and a keyed write is sent once more.
+5. **One copy of a request.** The client takes one copy before sending, shared by the refresh resend and the deploy-gap
+   resend, and drops it once the answer shows none is needed; a resend takes a copy of its own only if it may need one.
+6. **Waiting keys are counted**, so a first attempt and its resend under one Idempotency-Key never clear each other's wait
+   (`waitingOnSignIn`).
+7. **Two unreadable tokens are not the same person**: a write is sent again only when both tokens name the same subject.
+
+**Consequences.** A session that ends mid-work costs a sign-in and nothing else: the screen, its draft and the typed supplier
+name come back for that person, and never for another on the same tab. Two tabs no longer revoke the session by refreshing
+together, on browsers with the Web Locks API. Watch for: a screen whose draft is not kept per person (`usePersistedDraft`)
+still opens empty after the sign-in; a new add sheet keeps its name only when given a `keep` key that names the person.
+
+**Tests.** `areas/staff/retail/sign-in-return.dom.test.tsx` (a refused refresh during Save the purchase, the same person
+signs in and Buy stock opens with its line, another person sees none; the kept screen opens once, for its person only, never
+after a sign-out on purpose, never outside `/staff`), `areas/staff/retail/supplier-expired-token.dom.test.tsx` (the typed
+supplier name comes back in its sheet for the same person only, and goes on Cancel), `auth/refresh-lock.test.ts` (the rotation
+waits on another tab's lock, the lock is never held past its cap, no lock still rotates), `api/refresh-retry.test.ts` (a resend
+that meets a 502 is sent once more or worded, a file upload is sent again whole, two unreadable tokens are not the same person,
+a key waits while any attempt under it waits).
+

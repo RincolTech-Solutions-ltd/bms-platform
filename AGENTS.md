@@ -2177,6 +2177,13 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
+- **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue
+  #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
+  same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
+  name under a per-person key and its sheet opens again; `refreshSession` rotates under `navigator.locks`; the resend after a
+  refresh goes through the deploy-gap rules; one copy per request; waiting keys counted; two unreadable tokens never the
+  same person.
+
 - **Built (an expired access token is refreshed and the request sent once more, writes included, issue #1347, ADR-014
   amendment):** PWA only, no migration, no permission, no API change. The auth middleware of `frontend/src/api/client.ts`
   takes a copy of every write before it is sent and remembers the token it went out with; on a 401 outside the sign-in
@@ -2204,7 +2211,7 @@ Accepted (this list is the ADR index):
 - ADR-010 Backend language and framework: Java 25, Spring Boot 4.1, Spring Modulith 2.1, Flyway
 - ADR-014 Staff authentication: argon2id, TOTP with recovery codes, signed access tokens and
   server-side sessions (amended by #1347: an expired access token is refreshed and the request sent once more, writes
-  included)
+  included; by #1348: back to the screen after a sign-in, one refresh at a time across tabs)
 - ADR-015 Maker-checker actions are registered by the modules that own them
 - ADR-016 Platform operations run through SECURITY DEFINER functions until the platform role exists
 - ADR-017 The principal types live in the shared kernel

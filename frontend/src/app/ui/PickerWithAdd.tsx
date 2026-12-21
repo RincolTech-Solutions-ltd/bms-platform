@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { DataPicker } from './DataPicker';
-import { EmptyChoice } from './EmptyChoice';
+import { EmptyChoice, keptAddName } from './EmptyChoice';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
 
@@ -29,12 +29,14 @@ export interface Picked {
  * The add sheet of a picker. `form` draws the fields of the new record; it calls `done` with the record once it is saved (the
  * sheet closes and `onAdded` chooses it) or `cancel`. Render `sheet` next to the picker and call `open` from its add option.
  */
-export function useAddInPlace({ thing, form, onAdded }: {
+export function useAddInPlace({ thing, form, onAdded, keep }: {
   thing: string;
+  /** The key the sheet's AddByName keeps its name under: a name kept there opens the sheet again (issue #1348). */
+  keep?: string;
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
   onAdded: (row: Picked) => void;
 }): { open: () => void; sheet: ReactNode } {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => keptAddName(keep) !== null);
   const done = (row: Picked) => {
     setOpen(false);
     onAdded(row);
@@ -54,7 +56,7 @@ export function useAddInPlace({ thing, form, onAdded }: {
  * suppliers yet." and only "+ Add a supplier", or who to ask ("Ask the owner to add a supplier first."). A record added here is
  * named at once, before the screen's own list has read it again.
  */
-export function PickerWithAdd({ id, label, thing, options, value, onChange, placeholder, canAdd, form, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
+export function PickerWithAdd({ id, label, thing, options, value, onChange, placeholder, canAdd, form, keep, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
   id: string;
   label: ReactNode;
   /** A HelpTip after the label (issue #709). */
@@ -70,6 +72,8 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
   /** The permission of the full add screen; without it the add option is hidden. */
   canAdd: boolean;
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
+  keep?: string;
   required?: boolean;
   error?: string | null;
   showError?: boolean;
@@ -90,7 +94,7 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
   // On a laptop an arrow key on a closed select changes its value at once: arrowing past the last record must not open the add
   // sheet by accident (review of #691). The add opens from a click, a tap, or Enter in the open list.
   const arrowing = useRef(false);
-  const add = useAddInPlace({ thing, form, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
   const list = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
   // An optional choice whose list may well be empty (the customer of an order) keeps its select with only the add option.
   if (load?.isError || (list.length === 0 && !loading && !(addOnlyWhenEmpty && canAdd))) {
@@ -137,7 +141,7 @@ export function PickerWithAdd({ id, label, thing, options, value, onChange, plac
  * add one. A record added here is named at once, and stays listed until the screen's own list carries it. With no records, or a
  * list that could not be read, it is the kit's EmptyChoice. A chosen value the loaded list does not hold shows `missing`.
  */
-export function DataPickerWithAdd({ id, label, thing, things, options, value, onChange, placeholder, canAdd, form, error = null, loading = false, load, empty, ask, missing }: {
+export function DataPickerWithAdd({ id, label, thing, things, options, value, onChange, placeholder, canAdd, form, keep, error = null, loading = false, load, empty, ask, missing }: {
   id: string;
   label: string;
   /** The record in a few plain words, such as "supplier": the add row says "+ Add a supplier". */
@@ -151,6 +155,8 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
   /** The permission of the full add screen; without it the add row is hidden. */
   canAdd: boolean;
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
+  keep?: string;
   error?: string | null;
   /** The list is on its way: the picker shows, never the empty line. */
   loading?: boolean;
@@ -164,7 +170,7 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
 }) {
   const [kept, setKept] = useState<Picked | null>(null);
   const all = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
-  const add = useAddInPlace({ thing, form, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
   if (load.isError || (all.length === 0 && !loading)) {
     return (
       <>

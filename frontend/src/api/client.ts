@@ -38,10 +38,39 @@ const AUTH_PATHS = ['/api/v1/auth/', '/api/v1/platform/auth/', '/api/v1/platform
 const authPath = (request: Request) => AUTH_PATHS.some((p) => request.url.includes(p));
 /** The access token each request went out with. */
 const sentWith = new WeakMap<Request, string | null>();
-/** A copy of each write taken before it is sent: the first attempt spends the body, and the retry needs its own. */
-const bodyCopies = new WeakMap<Request, Request>();
-/** The Idempotency-Keys of writes the server refused with a 401 that now wait on the refresh before they are sent again. */
-const awaitingSignIn = new Set<string>();
+/**
+ * One copy of a request taken before it is sent, for the one resend the refresh or the deploy gap may need: the first attempt
+ * spends the body. One copy only, shared by both (review of #1349: a write body was copied up to three times on a phone); it is
+ * dropped as soon as an answer shows no resend is needed, and a resend takes a copy of its own only when it may need one.
+ */
+const spare = new WeakMap<Request, Request>();
+const keyed = (request: Request) => request.headers.has('Idempotency-Key');
+const isWrite = (request: Request) => !['GET', 'HEAD'].includes(request.method);
+function keepSpare(request: Request): void {
+  if (!spare.has(request)) spare.set(request, request.clone());
+}
+function takeSpare(request: Request): Request | undefined {
+  const copy = spare.get(request);
+  spare.delete(request);
+  return copy;
+}
+/**
+ * The Idempotency-Keys of writes the server refused with a 401 that now wait on the refresh before they are sent again, each
+ * with how many attempts wait under it: a first attempt and its deploy-gap resend share one key, and one finishing must not
+ * clear the other (review of #1349).
+ */
+const awaitingSignIn = new Map<string, number>();
+function awaitSignIn(key: string | null, step: 1 | -1): void {
+  if (!key) return;
+  const left = (awaitingSignIn.get(key) ?? 0) + step;
+  if (left > 0) awaitingSignIn.set(key, left);
+  else awaitingSignIn.delete(key);
+}
+/** The same person: both tokens name one, and it is the same. Two tokens this page cannot read are never the same person. */
+const samePerson = (a: string | null, b: string | null) => {
+  const who = subjectOf(a);
+  return who !== null && who === subjectOf(b);
+};
 /**
  * True while the write sent under `key` was answered 401 and waits on the session refresh. A screen that gives up on a write
  * after a deadline (Sell, issue #769) reads it: that write was refused, not lost on the network, so it is never kept on the
@@ -56,30 +85,42 @@ const auth: Middleware = {
     const token = getAccessToken();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
     sentWith.set(request, token);
-    if (!['GET', 'HEAD'].includes(request.method) && !authPath(request)) bodyCopies.set(request, request.clone());
+    // Taken here, after the token is set, for both resends: a write's after a 401, a keyed request's in a deploy gap.
+    if ((isWrite(request) && !authPath(request)) || keyed(request)) keepSpare(request);
     return request;
   },
   async onResponse({ request, response, options }) {
-    const copy = bodyCopies.get(request);
-    bodyCopies.delete(request);
     if (response.status !== 401 || authPath(request)) return response;
+    const copy = takeSpare(request);
     const sent = sentWith.get(request) ?? null;
     const current = getAccessToken();
     const key = request.headers.get('Idempotency-Key');
-    if (key) awaitingSignIn.add(key);
+    awaitSignIn(key, 1);
     let renewed: boolean;
     try {
       renewed = current !== null && current !== sent ? true : await refreshSession();
     } finally {
-      if (key) awaitingSignIn.delete(key);
+      awaitSignIn(key, -1);
     }
     if (!renewed) return response;
     // A write goes again only under the same person's sign-in (issue #852): a refresh in this browser may bring another
-    // person's session, and a write that went out with no token at all is left to its own screen or the outbox to send.
-    if (copy && (sent === null || subjectOf(sent) !== subjectOf(getAccessToken()))) return response;
+    // person's session, and a write that went out with no token, or one this page cannot read, is left to its own screen or
+    // the outbox to send.
+    if (isWrite(request) && (!copy || !samePerson(sent, getAccessToken()))) return response;
     const retry = copy ?? new Request(request);
     retry.headers.set('Authorization', `Bearer ${getAccessToken() ?? ''}`);
-    return options.fetch(retry);
+    // The resend meets a deploy the same way the first attempt would (review of #1349): it goes through the deploy-gap rules,
+    // so a 502 while the server switches over is worded, never shown raw.
+    if (keyed(retry)) keepSpare(retry);
+    let answer: Response;
+    try {
+      answer = await options.fetch(retry);
+    } catch (error) {
+      const handled = await gapFailure(retry, error, options.fetch);
+      if (handled instanceof Response) return handled;
+      throw handled ?? error;
+    }
+    return gapAnswer(retry, answer, options.fetch);
   },
 };
 
@@ -128,17 +169,16 @@ export function droppedConnection(error: unknown): boolean {
   return error instanceof TypeError && (error as TypeError & { [DROPPED]?: boolean })[DROPPED] === true;
 }
 
-const replays = new WeakMap<Request, Request>();
 // Requests one of whose attempts may have reached the API, so whether it was saved is not known.
 const maybeSaved = new WeakSet<Request>();
 /** The words for a request that ended without an answer, from what its attempts prove. */
 function wordsFor(request: Request): string {
   if (!maybeSaved.has(request) || savesNothing(request)) return APP_UPDATING;
-  return request.headers.has('Idempotency-Key') ? APP_UPDATING_MAYBE_SAVED : APP_UPDATING_CHECK;
+  return keyed(request) ? APP_UPDATING_MAYBE_SAVED : APP_UPDATING_CHECK;
 }
 async function retryOnce(request: Request, send: typeof fetch): Promise<Response | undefined> {
-  const replay = replays.get(request);
-  replays.delete(request);
+  // Only a request with an Idempotency-Key is safe to send again in a deploy gap.
+  const replay = keyed(request) ? takeSpare(request) : undefined;
   if (!replay) return undefined;
   await new Promise((resolve) => setTimeout(resolve, updatingRetry.delayMs));
   if (request.signal?.aborted) return undefined;
@@ -159,35 +199,40 @@ async function settle(retried: Response): Promise<Response> {
   return retried;
 }
 
+/** The deploy-gap rules for an answer: a 502, 503 or 504 that is not the API's own is sent again once (keyed) and worded. */
+async function gapAnswer(request: Request, response: Response, send: typeof fetch): Promise<Response> {
+  if (!notDelivered(response) && !unsure(response)) {
+    // A 401 may still be sent again after a refresh, which needs the copy; any other answer needs none.
+    if (response.status !== 401) spare.delete(request);
+    return response;
+  }
+  if (unsure(response)) maybeSaved.add(request);
+  const retried = await retryOnce(request, send);
+  if (retried) {
+    if (unsure(retried)) maybeSaved.add(request);
+    else if (!notDelivered(retried)) return settle(retried);
+  }
+  return updating(response.status, wordsFor(request));
+}
+
+/** The deploy-gap rules for a request that got no answer: undefined keeps the error as it is, else what to give instead. */
+async function gapFailure(request: Request, error: unknown, send: typeof fetch): Promise<Response | Error | undefined> {
+  if ((error as { name?: string } | null)?.name === 'AbortError') return undefined;
+  if (!online()) {
+    if (error instanceof TypeError) markDropped(error);
+    return undefined;
+  }
+  if (savesNothing(request)) return markDropped(new TypeError(APP_UPDATING));
+  if (!keyed(request) || !spare.has(request)) return undefined;
+  maybeSaved.add(request);
+  const retried = await retryOnce(request, send);
+  if (retried) return settle(retried);
+  return new TypeError(APP_UPDATING_MAYBE_SAVED);
+}
+
 const deployGap: Middleware = {
-  onRequest({ request }) {
-    // The body is spent by the first attempt, so the retry needs its own copy taken before it is sent.
-    if (request.headers.has('Idempotency-Key')) replays.set(request, request.clone());
-    return request;
-  },
-  async onResponse({ request, response, options }) {
-    if (!notDelivered(response) && !unsure(response)) return response;
-    if (unsure(response)) maybeSaved.add(request);
-    const retried = await retryOnce(request, options.fetch);
-    if (retried) {
-      if (unsure(retried)) maybeSaved.add(request);
-      else if (!notDelivered(retried)) return settle(retried);
-    }
-    return updating(response.status, wordsFor(request));
-  },
-  async onError({ request, error, options }) {
-    if ((error as { name?: string } | null)?.name === 'AbortError') return;
-    if (!online()) {
-      if (error instanceof TypeError) markDropped(error);
-      return;
-    }
-    if (savesNothing(request)) return markDropped(new TypeError(APP_UPDATING));
-    if (!replays.has(request)) return;
-    maybeSaved.add(request);
-    const retried = await retryOnce(request, options.fetch);
-    if (retried) return settle(retried);
-    return new TypeError(APP_UPDATING_MAYBE_SAVED);
-  },
+  onResponse: ({ request, response, options }) => gapAnswer(request, response, options.fetch),
+  onError: ({ request, error, options }) => gapFailure(request, error, options.fetch),
 };
 
 // The app's build both ways (#576, ADR-088): every request says which app sent it, every answer says which server built it. A

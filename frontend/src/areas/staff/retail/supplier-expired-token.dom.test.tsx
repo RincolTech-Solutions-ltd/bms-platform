@@ -22,9 +22,9 @@ const server = vi.hoisted(() => {
     const path = new URL(request.url).pathname;
     if (path === '/api/v1/auth/refresh') {
       state.refreshes += 1;
-      return state.refreshOk ? json(200, { access_token: 'test-token-fresh' }) : json(401, { code: 'unauthenticated' });
+      return state.refreshOk ? json(200, { access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }) : json(401, { code: 'unauthenticated' });
     }
-    if (request.headers.get('Authorization') !== 'Bearer test-token-fresh') return json(401, { code: 'token_expired' });
+    if (request.headers.get('Authorization') !== 'Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s') return json(401, { code: 'token_expired' });
     if (path === '/api/v1/retail/suppliers' && request.method === 'POST') {
       state.supplierPosts += 1;
       return json(201, { id: 's7', name: 'Test Supplier 07', active: true });
@@ -52,17 +52,20 @@ function Harness() {
   );
 }
 
-async function addSupplier() {
-  setAccessToken('test-token-fresh');
-  const me = mockMe('admin');
-  render(
+function openForm(me = mockMe('admin')) {
+  return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><Harness /></StaffContext.Provider>
     </QueryClientProvider>,
   );
+}
+
+async function addSupplier() {
+  setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+  openForm();
   await screen.findByRole('option', { name: 'Test Supplier 01' });
   // The access token expires while the form is open.
-  setAccessToken('test-token-expired');
+  setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImV4cGlyZWQifQ.s');
   fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: ADD_CHOICE } });
   const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
   fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 07' } });
@@ -72,6 +75,7 @@ async function addSupplier() {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   setAccessToken(null);
   server.refreshOk = true;
   server.refreshes = 0;
@@ -93,5 +97,37 @@ describe('Add a supplier with an expired access token (issue #1347)', () => {
     expect(await within(sheet).findByText('Your session has ended. Sign in again.')).toBeTruthy();
     expect(screen.getByTestId('chosen').textContent).toBe('');
     expect(server.refreshes).toBe(1);
+  });
+
+  // Issue #1348: the name typed in the sheet is kept for this person in this tab, so a sign-in in the middle loses nothing.
+  it('keeps the typed name through a sign-in: the sheet opens again with it for the same person, never for another', async () => {
+    server.refreshOk = false;
+    await addSupplier();
+    expect(await screen.findByText('Your session has ended. Sign in again.')).toBeTruthy();
+    cleanup();
+    // Signed in again as the same person, the form opens with its sheet and the name still typed.
+    server.refreshOk = true;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    openForm();
+    const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
+    expect((within(sheet).getByLabelText(/^Name of the new supplier/) as HTMLInputElement).value).toBe('Test Supplier 07');
+    cleanup();
+    // Another person on the same tab sees no sheet and no name.
+    openForm({ ...mockMe('admin'), user_id: '00000000-0000-4000-8000-0000000000f9' });
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+  });
+
+  it('forgets the kept name once the sheet is cancelled', async () => {
+    server.refreshOk = false;
+    const sheet = await addSupplier();
+    await within(sheet).findByText('Your session has ended. Sign in again.');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    cleanup();
+    server.refreshOk = true;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
   });
 });
