@@ -406,6 +406,44 @@ class RetailParityIT extends IntegrationTest {
                 .containsExactly("PAR-OWED", "PAR-ZERO");
     }
 
+    /**
+     * Issue #1301: the same items with the selling rule of issue #1289 (ADR-203) on, 30 days. Only PAR-ZERO (sold to 0) and
+     * PAR-BULB (one sold) sold at head office in the window, so only they are low there and across shops; out is out
+     * whether it sells or not; and the Home badge and the dashboard count the same two items as the lists.
+     */
+    @Test
+    void withTheSellingRuleOnLowIsOnlyWhatSoldAndEveryPlaceAgrees() {
+        stockLevels();
+        assertThat(api.sell(t.headOffice(), "cash", bulb, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        api.stockUp(t.secondBranch(), cable, "1");
+        RetailTestSupport.sellingDays(t, 30);
+
+        assertThat(codes(ok(api.get("/stock?branch_id=" + t.headOffice() + "&stock_level=low", ADMIN))))
+                .containsExactly("PAR-BULB", "PAR-ZERO");
+        assertThat(codes(ok(api.get("/stock/all-branches?stock_level=low", ADMIN))))
+                .containsExactly("PAR-BULB", "PAR-ZERO");
+        assertThat(codes(ok(api.get("/stock?branch_id=" + t.headOffice() + "&stock_level=out", ADMIN))))
+                .containsExactly("PAR-OWED", "PAR-ZERO");
+        assertThat(codes(ok(api.get("/stock/all-branches?stock_level=out", ADMIN))))
+                .containsExactly("PAR-OWED", "PAR-ZERO");
+        assertThat(ok(api.get("/reports/home?branch_id=" + t.headOffice(), ADMIN))
+                        .get("low_stock")
+                        .asInt())
+                .isEqualTo(2);
+        assertThat(ok(api.get("/reports/dashboard", ADMIN))
+                        .get("stock")
+                        .get("low_stock")
+                        .asInt())
+                .isEqualTo(2);
+        JsonNode byShop = ok(api.get("/stock/summary?group_by=branch&stock_level=low", ADMIN))
+                .get("items");
+        assertThat(byShop).hasSize(1);
+        assertThat(byShop.get(0).get("items_count").asLong()).isEqualTo(2);
+        assertThat(ok(api.get("/stock/summary?group_by=category&stock_level=low", ADMIN))
+                        .get("items"))
+                .hasSize(2);
+    }
+
     // ---- E. Sales filters -------------------------------------------------------------------
 
     /** Head office: a cash sale of cable and a credit sale of bulb; branch two: a credit sale of cable. */

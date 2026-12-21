@@ -123,10 +123,23 @@ public final class LowStockRule {
     }
 
     /**
+     * SQL: true when the sale line {@code line} (an alias of retail_sale_lines) still stands as a sale: completed returns
+     * did not bring all of it back (issue #1301). A line partly returned still sold; one returned in full did not. The
+     * badge, the Not selling list and its "sells at" shops all read a sale this way, as the suggested minimums net returns.
+     */
+    public static String keptSql(String line) {
+        return line + ".qty > coalesce((SELECT sum(kept_rl.qty) FROM retail_sale_return_lines kept_rl"
+                + " JOIN retail_sale_returns kept_r ON kept_r.tenant_id = kept_rl.tenant_id AND kept_r.id = kept_rl.return_id"
+                + " WHERE kept_rl.tenant_id = " + line + ".tenant_id AND kept_rl.sale_line_id = " + line + ".id"
+                + " AND kept_r.status = 'completed'), 0)";
+    }
+
+    /**
      * SQL: true when the item sold at the branch on or after {@code since}, a date parameter: a line of a completed sale
-     * there, as the selling pace reads it (issue #1289, ADR-203). With {@code since} null the selling rule is off and this
-     * is plain {@code TRUE}. The sale lines are sought by the (tenant_id, product_id, created_at) index of V104: a line is
-     * never written before its sale's day, so a line from before the window, less a day for the time zone, cannot match.
+     * there, not returned in full ({@link #keptSql}), as the selling pace reads it (issue #1289, ADR-203). With {@code
+     * since} null the selling rule is off and this is plain {@code TRUE}. The sale lines are sought by the (tenant_id,
+     * product_id, created_at) index of V104: a line is never written before its sale's day, so a line from before the
+     * window, less a day for the time zone, cannot match.
      */
     public static String sellingSql(String tenant, String product, String branch, String since) {
         if (since == null) {
@@ -136,7 +149,8 @@ public final class LowStockRule {
                 + " AND sel_s.id = sel_l.sale_id WHERE sel_l.tenant_id = " + tenant + " AND sel_l.product_id = "
                 + product
                 + " AND sel_l.created_at >= CAST(" + since + " AS date) - 1 AND sel_s.branch_id = " + branch
-                + " AND sel_s.status = 'completed' AND sel_s.sale_date >= CAST(" + since + " AS date))";
+                + " AND sel_s.status = 'completed' AND sel_s.sale_date >= CAST(" + since + " AS date) AND "
+                + keptSql("sel_l") + ")";
     }
 
     /**

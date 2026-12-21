@@ -152,13 +152,11 @@ class DashboardRepository {
             params.put("branchIds", branchIds);
             branch = " AND br.id IN (:branchIds)";
         }
-        // Issue #1289 (ADR-203): low counts only an item that sold at the branch in the selling window, asked only of
-        // the
-        // items already at or below their level.
+        // Issue #1289 (ADR-203): low counts only an item that sold at the branch in the selling window,
+        // asked only of the items already at or below their level.
         String since = sellingSince(params);
-        // A MATERIALIZED CTE keeps x apart, so held and level are probed once a row, not once an aggregate (flattened
-        // it took
-        // 1.4 s on the 25x bench, ADR-077).
+        // A MATERIALIZED CTE keeps x apart, so held and level are probed once a row, not once an aggregate
+        // (flattened it took 1.4 s on the 25x bench, ADR-077).
         return jdbc.sql("WITH x AS MATERIALIZED ("
                         + "SELECT br.id AS branch_id, p.sell_minor, coalesce(b.avg_cost_minor, 0) AS cost_minor, coalesce(b.qty, 0) AS qty,"
                         + "       " + LowStockRule.heldSql("p.tenant_id", "p.id", "br.id") + " AS held,"

@@ -244,14 +244,21 @@ class SellingStockService {
      */
     @Transactional(readOnly = true)
     Quiet quietOf(UUID branchId, boolean hidden, LocalDate since, int limit, Map<UUID, String> others) {
-        // The last completed sale at the branch, net of nothing: a sale is a sale even if part of it came back later.
-        String hiddenRow = "EXISTS (SELECT 1 FROM retail_stock_quiet_hides h WHERE h.tenant_id = p.tenant_id"
+        // The last completed sale at the branch: a sale is a sale even if part of it came back later, not when all
+        // of it did (issue #1301, as the badge reads it). Hidden until it sells there again: a sale recorded after
+        // the hide AND dated on or after the hide's business day. A backdated sale (an offline sale synced late, an
+        // edit) dated before the hide is not a new sale, so it leaves the hide standing (issue #1301).
+        String hiddenRow = "(EXISTS (SELECT 1 FROM retail_stock_quiet_hides h WHERE h.tenant_id = p.tenant_id"
                 + " AND h.branch_id = :branch AND h.product_id = p.id"
-                + " AND (last.sold_at IS NULL OR h.hidden_at > last.sold_at))";
-        List<QuietItem> rows = jdbc.sql("WITH last AS (SELECT l.product_id, max(s.sale_date) AS sold_on,"
-                        + " max(l.created_at) AS sold_at"
+                + " AND NOT EXISTS (SELECT 1 FROM retail_sales hs JOIN retail_sale_lines hl ON hl.tenant_id = hs.tenant_id"
+                + " AND hl.sale_id = hs.id WHERE hs.tenant_id = p.tenant_id AND hs.branch_id = :branch"
+                + " AND hl.product_id = p.id AND hs.status = 'completed' AND hl.created_at > h.hidden_at"
+                + " AND hs.sale_date >= CAST(h.hidden_at AT TIME ZONE :zone AS date) AND " + LowStockRule.keptSql("hl")
+                + ")))";
+        List<QuietItem> rows = jdbc.sql("WITH last AS (SELECT l.product_id, max(s.sale_date) AS sold_on"
                         + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
-                        + " WHERE s.branch_id = :branch AND s.status = 'completed' GROUP BY l.product_id)"
+                        + " WHERE s.branch_id = :branch AND s.status = 'completed' AND " + LowStockRule.keptSql("l")
+                        + " GROUP BY l.product_id)"
                         + " SELECT p.id, p.code, p.description, c.name AS category, u.name AS unit,"
                         + " coalesce(b.qty, 0) AS qty, last.sold_on, p.version"
                         + "  FROM retail_products p"
@@ -264,7 +271,6 @@ class SellingStockService {
                         + " WHERE p.active AND CAST(p.created_at AT TIME ZONE :zone AS date) < :since"
                         + "   AND (last.sold_on IS NULL OR last.sold_on < :since)"
                         + "   AND " + LowStockRule.heldSql("p.tenant_id", "p.id", ":branch")
-                        // Hidden until it sells there again: a hide older than its last sale no longer counts.
                         + "   AND " + (hidden ? "" : "NOT ") + hiddenRow
                         + " ORDER BY coalesce(b.qty, 0) DESC, lower(p.description), p.id LIMIT :limit")
                 .param("branch", branchId)
@@ -314,7 +320,7 @@ class SellingStockService {
         jdbc.sql("SELECT DISTINCT l.product_id, s.branch_id"
                         + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
                         + " WHERE s.branch_id IN (:others) AND s.status = 'completed' AND s.sale_date >= :since"
-                        + "   AND l.product_id IN (:items)")
+                        + "   AND l.product_id IN (:items) AND " + LowStockRule.keptSql("l"))
                 .param("others", List.copyOf(names.keySet()))
                 .param("since", Date.valueOf(since))
                 .param("items", items.stream().map(QuietItem::productId).toList())

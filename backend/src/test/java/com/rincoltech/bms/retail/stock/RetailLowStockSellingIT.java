@@ -188,7 +188,9 @@ class RetailLowStockSellingIT extends IntegrationTest {
         assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
                 .containsExactly("SELL-C");
 
-        // It sells after the hide, then goes quiet again: it is back on the list.
+        // It sells after the hide, then goes quiet again: it is back on the list. The hide was 45 days ago, so the
+        // sale of 40 days ago is a new sale since it, not a backdated one (issue #1301).
+        hiddenDaysAgo(b, 45);
         sell(b, "1");
         soldLongAgo(b);
         assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
@@ -498,5 +500,135 @@ class RetailLowStockSellingIT extends IntegrationTest {
             }
         }
         return null;
+    }
+
+    static final String RETURNER = ADMIN + ",retail.sale.return,retail.cashbook.read";
+
+    /** Brings {@code qty} of the one line of {@code sale} back onto the shelf, refunded in cash. */
+    void returned(ResponseEntity<JsonNode> sale, String qty) {
+        UUID id = RetailTestSupport.id(sale);
+        String line = get("/sales/" + id, ADMIN).get("lines").get(0).get("id").asString();
+        Map<String, Object> back = new LinkedHashMap<>(
+                Map.of("sale_line_id", line, "qty", qty, "reason", "defective", "disposition", "restock"));
+        ResponseEntity<JsonNode> r = api.postKeyed(
+                "/sales/" + id + "/returns",
+                Map.of("refund_method", "cash", "lines", List.of(back)),
+                RETURNER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    ResponseEntity<JsonNode> sale(UUID product, String qty) {
+        ResponseEntity<JsonNode> sold = api.sell(t.headOffice(), "cash", product, qty);
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        return sold;
+    }
+
+    /** Moves the hide of the item at head office {@code days} days back. */
+    void hiddenDaysAgo(UUID product, int days) {
+        TestDatabase.owner()
+                .sql("UPDATE retail_stock_quiet_hides SET hidden_at = now() - make_interval(days => ?)"
+                        + " WHERE tenant_id = ? AND branch_id = ? AND product_id = ?")
+                .param(days)
+                .param(t.tenantId())
+                .param(t.headOffice())
+                .param(product)
+                .update();
+    }
+
+    @Test
+    void frRet139ASaleReturnedInFullIsNoSaleAndOnePartlyReturnedStillIs() {
+        UUID full = item("RET-FULL", "6");
+        returned(sale(full, "2"), "2");
+        UUID part = item("RET-PART", "6");
+        returned(sale(part, "2"), "1");
+
+        // Both are at or below the level of 10; only the one that still sold counts in the badge and the Low filter.
+        assertThat(badge()).isEqualTo(1);
+        assertThat(codes(get("/stock?branch_id=" + t.headOffice() + "&stock_level=low", ADMIN)))
+                .containsExactly("RET-PART");
+        assertThat(codes(get("/stock/all-branches?stock_level=low", ADMIN))).containsExactly("RET-PART");
+        // The Not selling list reads a sale the same way: the one returned in full did not sell.
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .containsExactly("RET-FULL");
+    }
+
+    @Test
+    void frRet141SuggestedMinimumsNetReturns() {
+        UUID net = item("RET-NET", "100");
+        returned(sale(net, "30"), "9");
+        UUID gone = item("RET-GONE", "100");
+        returned(sale(gone, "5"), "5");
+        // 30 sold less 9 back is 21 in 30 days: 4.9 a week, rounded up to 5 (30 would have been 7).
+        // All 5 back: no suggestion.
+        assertThat(suggested(get("/stock/minimum-suggestions?branch_id=" + t.headOffice(), ADMIN)))
+                .containsExactly(Map.entry("RET-NET", "5.000"));
+    }
+
+    /** Sets the item's created_at to {@code time} on {@code day}, in the business's time zone. */
+    void addedAt(UUID product, java.time.LocalDate day, String time) {
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET created_at = (CAST(? AS date) + CAST(? AS time)) AT TIME ZONE ?"
+                        + " WHERE id = ?")
+                .param(java.sql.Date.valueOf(day))
+                .param(time)
+                .param(com.rincoltech.bms.kernel.BusinessClock.DEFAULT_ZONE.getId())
+                .param(product)
+                .update();
+    }
+
+    @Test
+    void frRet140AnItemAddedOnTheWindowsFirstBusinessDayHasNotHadAWholeWindowEvenIfItWasTheDayBeforeInUtc() {
+        // A 30 day window, today its last day: its first business day is 29 days back.
+        java.time.LocalDate first = java.time.LocalDate.now(com.rincoltech.bms.kernel.BusinessClock.DEFAULT_ZONE)
+                .minusDays(29);
+        UUID before = item("TZ-BEFORE", "3");
+        addedAt(before, first.minusDays(1), "23:30");
+        UUID early = item("TZ-EARLY", "3");
+        // 00:30 on the first day at the shop is still the day before in UTC (the business is ahead of UTC): judged by
+        // the business day it was added inside the window, so it is not listed yet.
+        addedAt(early, first, "00:30");
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .containsExactly("TZ-BEFORE");
+    }
+
+    @Test
+    void frRet140ABackdatedSaleRecordedAfterAHideLeavesTheHideStanding() {
+        UUID b = item("BACK-1", "3");
+        Map<String, Object> hide = Map.of("branch_id", t.headOffice(), "product_id", b);
+        assertThat(api.call(HttpMethod.POST, "/stock/not-selling/hide", hide, ADMIN, "*", Map.of())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        // An offline sale synced (or a sale edited) after the hide, dated 40 days back, before the hide:
+        // not a new sale.
+        sell(b, "1");
+        soldLongAgo(b);
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice(), ADMIN)))
+                .doesNotContain("BACK-1");
+        assertThat(codes(get("/stock/not-selling?branch_id=" + t.headOffice() + "&hidden=true", ADMIN)))
+                .containsExactly("BACK-1");
+    }
+
+    @Test
+    void frRet139AcrossShopsTheSummaryCountsAnItemLowOnlyWhereItIsLowAndSelling() {
+        // LOW-HERE: low at head office and sold there. LOW-QUIET: low at head office, where it does not sell, and
+        // sold at branch two, where it is not low. Grouped by category, the summary judges the shops together.
+        UUID here = item("LOW-HERE", "5");
+        sell(here, "1");
+        UUID quiet = item("LOW-QUIET", "5");
+        api.stockUp(t.secondBranch(), quiet, "50");
+        sell2(quiet);
+        JsonNode summary =
+                get("/stock/summary?group_by=category&stock_level=low", ADMIN).get("items");
+        assertThat(summary).hasSize(1);
+        assertThat(summary.get(0).get("label").asString()).isEqualTo("Test Category LOW-HERE");
+        assertThat(summary.get(0).get("items_count").asLong()).isEqualTo(1);
+        assertThat(codes(get("/stock/all-branches?stock_level=low", ADMIN))).containsExactly("LOW-HERE");
+        // The rule off: both are low somewhere.
+        RetailTestSupport.sellingRuleOff(t);
+        assertThat(get("/stock/summary?group_by=category&stock_level=low", ADMIN)
+                        .get("items"))
+                .hasSize(2);
     }
 }
