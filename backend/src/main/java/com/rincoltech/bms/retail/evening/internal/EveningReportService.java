@@ -36,6 +36,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -72,6 +74,7 @@ class EveningReportService {
     private final ObjectMapper mapper;
     private final TransactionTemplate reading;
     private final TransactionTemplate writing;
+    private final TransactionTemplate alone;
     private final NumberKeys numberKeys;
 
     EveningReportService(
@@ -103,6 +106,11 @@ class EveningReportService {
         this.reading = new TransactionTemplate(transactions);
         this.reading.setReadOnly(true);
         this.writing = new TransactionTemplate(transactions);
+        // The link and its failure's audit always in a transaction of their own (issue #1314): a failure costs the
+        // link,
+        // never the report, even if a caller ever wraps the send in a transaction again.
+        this.alone = new TransactionTemplate(transactions);
+        this.alone.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     LocalDate today() {
@@ -329,6 +337,10 @@ class EveningReportService {
      * gone. Call outside a transaction: the AI lines may take the provider's whole budget, and the drawing a few seconds.
      */
     Outcome sendIfDue() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            // Issue #1314: inside a transaction a failed link would roll the report back with it (issue #1313).
+            throw new IllegalStateException("the evening send runs outside a transaction");
+        }
         EveningSettingsService.Row row = reading.execute(status -> settings.read());
         if (!settings.allowed() || !row.enabled() || row.phones().isEmpty()) {
             return Outcome.OFF;
@@ -357,7 +369,7 @@ class EveningReportService {
         }
         boolean late = now.toLocalTime().isAfter(row.sendAt().plus(LATE));
         List<LocalDate> missed = missed(row, today, zone);
-        String link = link(today);
+        Map<String, String> link = links(today, row.phones());
         int queued = writing.execute(status -> queue(today, row, late, missed, link));
         log.info("evening report queued date={} messages={} late={} missed={}", today, queued, late, missed.size());
         return Outcome.QUEUED;
@@ -411,46 +423,52 @@ class EveningReportService {
     static final String LINK_FAILED = "retail.evening_report.link_failed";
 
     /**
-     * The day's link (issue #1307, ADR-204), made in its own transaction so that a failure costs the link and never the
-     * evening report (issue #1313): logged, audited as {@link #LINK_FAILED} for the operator's monitor, and the message goes
-     * without the link line. Null when it could not be made.
+     * The day's link of each number (issue #1307, ADR-204; one per number since issue #1314), made in its own transaction so
+     * that a failure costs the links and never the evening report (issue #1313): logged, audited as {@link #LINK_FAILED}
+     * for the operator's monitor, and the messages go without the link line. Empty when they could not be made. A send
+     * tried again for the same day gets the same links back, not new ones.
      */
-    private String link(LocalDate today) {
+    private Map<String, String> links(LocalDate today, List<String> phones) {
         try {
-            return writing.execute(status -> links.make(today));
+            return alone.execute(status -> links.make(today, phones));
         } catch (RuntimeException e) {
             String error = e.getClass().getSimpleName();
             log.error("evening report link failed date={} error={}; sending without it", today, error);
             try {
-                writing.executeWithoutResult(status -> audit.record(AuditLog.Entry.created(
+                alone.executeWithoutResult(status -> audit.record(AuditLog.Entry.created(
                         LINK_FAILED, "retail.evening", null, null, Map.of("date", today.toString(), "error", error))));
             } catch (RuntimeException again) {
                 log.error(
                         "evening report link failure not audited error={}",
                         again.getClass().getSimpleName());
             }
-            return null;
+            return Map.of();
         }
     }
 
     private int queue(
-            LocalDate today, EveningSettingsService.Row row, boolean late, List<LocalDate> missed, String link) {
+            LocalDate today,
+            EveningSettingsService.Row row,
+            boolean late,
+            List<LocalDate> missed,
+            Map<String, String> link) {
         Report sent = made(today).orElseThrow(() -> new IllegalStateException("the evening report was not stored"));
         jdbc.sql("""
                         UPDATE retail_evening_reports SET queued_at = ?
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND business_date = ?
                            AND queued_at IS NULL
                         """).params(Timestamp.from(clock.now()), Date.valueOf(today)).update();
-        Map<String, String> params = new LinkedHashMap<>();
-        // A link that opens this day in the app for the owner (issue #1307, ADR-204); the address holds only a random
-        // token. None when it could not be made: the report still goes (issue #1313).
-        params.put("text", EveningText.caption(sent, late ? row.sendAt() : null, link, links.days()));
-        params.put(EmailAttachments.PARAM, PNG_KIND + ":" + today);
-        params.put(EmailAttachments.SECOND_PARAM, PDF_KIND + ":" + today);
         Instant expires = clock.now().plus(java.time.Duration.ofHours(36));
         String base = "retail.evening:" + tenant.profile().id() + ":" + today + ":";
         int queued = 0;
         for (String phone : row.phones()) {
+            Map<String, String> params = new LinkedHashMap<>();
+            // A link that opens this day in the app for the owner (issue #1307, ADR-204), the number's own (issue
+            // #1314);
+            // the address holds only a token. None when it could not be made: the report still goes (issue #1313).
+            params.put("text", EveningText.caption(sent, late ? row.sendAt() : null, link.get(phone), links.days()));
+            params.put(EmailAttachments.PARAM, PNG_KIND + ":" + today);
+            params.put(EmailAttachments.SECOND_PARAM, PDF_KIND + ":" + today);
             if (outbox.enqueue(new Outbox.Message(
                     Outbox.WHATSAPP, phone, TEMPLATE, params, base + numberKeys.of(phone), null, expires))) {
                 queued++;

@@ -113,14 +113,12 @@ class EveningReportExport implements ScreenExport {
             throw ApiException.rule("evening_report_future", "Pick today or an earlier day.");
         }
         String figures = ReportParams.choice(params, FIGURES, CHOICES, "now");
-        if ("as_sent".equals(figures)) {
-            // 404 evening_report_not_sent now, at the button, rather than a failed file later.
-            reports.report(day, true);
-        }
+        // 404 evening_report_not_sent now, at the button, rather than a failed file later.
+        Report sent = "as_sent".equals(figures) ? reports.report(day, true) : null;
         Map<String, Object> normal = new LinkedHashMap<>();
         normal.put(DATE, day.toString());
         normal.put(FIGURES, figures);
-        ScreenExports.stamp(normal, shopWords(settings.read().branchIds()), ScreenExports.day(day), today);
+        ScreenExports.stamp(normal, shopWords(settings.read().branchIds(), sent), ScreenExports.day(day), today);
         return new Prepared(normal, Map.of(), today);
     }
 
@@ -140,18 +138,28 @@ class EveningReportExport implements ScreenExport {
         Map<String, Object> normal = new LinkedHashMap<>();
         normal.put(DATE, day.toString());
         normal.put(FIGURES, "as_sent");
-        ScreenExports.stamp(normal, shopWords(settings.read().branchIds()), ScreenExports.day(day), today);
+        ScreenExports.stamp(
+                normal,
+                shopWords(settings.read().branchIds(), reports.report(day, true)),
+                ScreenExports.day(day),
+                today);
         return new Prepared(normal, Map.of(ASKED_BY, BY_REPLY), today);
     }
 
-    private String shopWords(List<UUID> chosen) {
+    /**
+     * The shop words of the file name. The copy as sent ({@code sent} not null) names its shops as the stored report does,
+     * so a shop renamed since does not rename an old report's file (issue #1314); the figures now use today's names.
+     */
+    private String shopWords(List<UUID> chosen, Report sent) {
         if (chosen == null) {
             return "All shops";
         }
-        List<String> names = branches.all().stream()
-                .filter(b -> chosen.contains(b.id()))
-                .map(Branches.Branch::name)
-                .toList();
+        List<String> names = sent != null
+                ? sent.shops().stream().map(ShopDay::name).toList()
+                : branches.all().stream()
+                        .filter(b -> chosen.contains(b.id()))
+                        .map(Branches.Branch::name)
+                        .toList();
         return ScreenExports.shopWords(names, false);
     }
 

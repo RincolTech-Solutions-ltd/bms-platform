@@ -34,12 +34,15 @@ afterEach(() => cleanup());
 const base0 = mockMe('admin');
 const admin = { ...base0, module_capabilities: { ...base0.module_capabilities, retail: [...(base0.module_capabilities?.retail ?? []), 'evening_report'] } };
 
-function openPage() {
+let lastRouter: { state: { location: { pathname: string } } } | null = null;
+
+function openPage(me = admin) {
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/evening-report'] }) });
+  lastRouter = router;
   return render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StaffContext.Provider value={{ me: admin, branch: admin.branches?.[0]?.id ?? null }}>
+        <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? null }}>
           <EveningReportPage />
         </StaffContext.Provider>
       </QueryClientProvider>
@@ -111,6 +114,29 @@ describe('the Evening report page', () => {
     openPage();
     await vi.waitFor(() => expect(screen.getByText('This link has expired')).toBeTruthy());
     expect(openLink).toHaveBeenCalledTimes(1);
+    expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
+  });
+
+  it('sends someone who is not the owner to their own layout, not the owner-only page, and forgets the link (issue #1314)', async () => {
+    const openLink = vi.fn(async () => EVENING_SAMPLE.business_date);
+    Object.assign(evening, { openLink });
+    // A seller: no profit access, so the page is not theirs; the server is never asked about the link.
+    const seller = { ...mockMe('sales'), module_capabilities: admin.module_capabilities };
+    window.sessionStorage.setItem('bms.evening-link', 'C'.repeat(43));
+    openPage(seller);
+    await vi.waitFor(() => expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull());
+    await vi.waitFor(() => expect(lastRouter?.state.location.pathname).toMatch(/^\/staff(\/retail)?$/));
+    expect(openLink).not.toHaveBeenCalled();
+    cleanup();
+
+    // Profit in one shop only: the server answers 403, and the same happens.
+    const { RetailError } = await import('../../../api/retail');
+    openLink.mockImplementation(async () => {
+      throw new RetailError('Only the owner can open this report.', 403, 'evening_report_owner_only');
+    });
+    window.sessionStorage.setItem('bms.evening-link', 'D'.repeat(43));
+    openPage();
+    await vi.waitFor(() => expect(lastRouter?.state.location.pathname).toMatch(/^\/staff(\/retail)?$/));
     expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
   });
 
