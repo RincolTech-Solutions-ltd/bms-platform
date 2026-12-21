@@ -47,6 +47,16 @@ next free number, or one can sit while others merge), and a failed deploy was si
    renumber if no server has the version yet, otherwise apply the expand-only file by hand as `bms_owner` with the migrate
    step's search path and no Flyway placeholders left, and insert its history row with Flyway's CRC32 line checksum,
    checked first against a row the server already has.
+5. **Hardened after the review (issue #1336).**
+   - The base falls back to the commit before only on a true first deploy: the package lists its tags and `staging` is
+     not one, or the repository variable `BMS_FIRST_DEPLOY` is `true` for a package that does not exist yet. A missing
+     or renamed package, or a listed tag whose manifest, image or config blob is missing, fails closed.
+   - A pointer that names a commit main does not hold fails closed.
+   - `Migration-Repair` covers only an applied migration edited, deleted or renamed; a new migration at or below the
+     highest version out is always renumbered.
+   - The alert state files are written only when their line changes (SD card wear).
+   - A run that has held `state/pull.lock` for 30 minutes (`BMS_DEPLOY_LOCK_ALERT_MINUTES`) is announced like any other
+     block: a hung deploy no longer stops staging in silence. An offline drill, which holds it on purpose, is not.
 
 ## Consequences
 

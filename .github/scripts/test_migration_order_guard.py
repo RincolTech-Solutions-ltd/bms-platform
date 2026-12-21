@@ -179,6 +179,27 @@ class MigrationOrderGuardTest(unittest.TestCase):
         self.commit("another edit")
         self.refused(self.guard(self.base), "V181__b.sql was edited")
 
+    def test_a_repair_trailer_never_lets_a_new_low_migration_through(self) -> None:
+        # Issue #1336: a repair covers an applied migration edited, deleted or renamed, never a new one numbered too low.
+        self.add(f"{SQL}/V179__late.sql")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "late\n\nMigration-Repair: V179__late.sql")
+        self.refused(self.guard(self.base), "V179 is not above V181", "does not apply")
+        self.assertNotIn("::warning", self.guard(self.base).stdout)
+
+    def test_a_repair_trailer_never_lets_a_duplicate_version_through(self) -> None:
+        self.add(f"{SQL}/V181__again.sql")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "dup\n\nMigration-Repair: V181__again.sql")
+        self.refused(self.guard(self.base), "takes V181", "does not apply")
+
+    def test_a_repair_trailer_lets_a_deleted_migration_through(self) -> None:
+        self.git("rm", "-q", f"{SQL}/V180__a.sql")
+        self.git("commit", "-q", "-m", "drop\n\nMigration-Repair: V180__a.sql")
+        result = self.guard(self.base)
+        self.passed(result)
+        self.assertIn("::warning", result.stdout)
+
     # Workflows
 
     def test_the_workflows_run_it(self) -> None:
@@ -189,6 +210,14 @@ class MigrationOrderGuardTest(unittest.TestCase):
         guard = GUARD.read_text()
         self.assertIn("python3 .github/scripts/test_migration_order_guard.py", guard)
         self.assertIn('python3 .github/scripts/migration_order_guard.py "$base" HEAD', guard)
+
+    def test_the_deploy_guard_fails_closed_on_a_pointer_off_main(self) -> None:
+        # Issue #1336: a pointer commit main does not hold stops the build; FIRST_DEPLOY comes from a repository variable.
+        deploy = DEPLOY.read_text()
+        self.assertIn('git merge-base --is-ancestor "$deployed" origin/main', deploy)
+        self.assertIn("which is not on main; nothing is built", deploy)
+        self.assertIn("FIRST_DEPLOY: ${{ vars.BMS_FIRST_DEPLOY }}", deploy)
+        self.assertIn("python3 .github/scripts/test_staging_revision.py", GUARD.read_text())
 
     def test_the_deploy_guard_runs_before_anything_is_built(self) -> None:
         deploy = DEPLOY.read_text()

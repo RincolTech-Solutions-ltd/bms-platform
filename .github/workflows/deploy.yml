@@ -80,14 +80,23 @@ jobs:
           GHCR_IMAGE: rincoltech-solutions-ltd/bms-platform-api
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Issue #1336: "true" only for the very first deploy of a new package; a missing package otherwise fails closed.
+          FIRST_DEPLOY: ${{ vars.BMS_FIRST_DEPLOY }}
         run: |
           status=0
           deployed="$(python3 .github/scripts/staging_revision.py)" || status=$?
           if [ "$status" = 3 ]; then
-            echo "::notice::no staging pointer yet; comparing with the commit before"
+            # Only a true first deploy: the package lists its tags and staging is not one (or FIRST_DEPLOY for a new package).
+            echo "::notice::no staging pointer yet (first deploy); comparing with the commit before"
             base=HEAD^1
           elif [ "$status" != 0 ]; then
             echo "::error::could not read the commit the staging pointer names; nothing is built until it can be read"
+            exit 1
+          elif ! git cat-file -e "${deployed}^{commit}" 2>/dev/null \
+            || ! git merge-base --is-ancestor "$deployed" origin/main 2>/dev/null; then
+            # Issue #1336: staging runs a commit that main does not hold (a branch build, a force push, a wrong label).
+            # Comparing with anything else would hide what staging has applied, so nothing is built until it is put right.
+            echo "::error::staging names ${deployed}, which is not on main; nothing is built until the pointer names a commit on main (docs/runbooks/deploy.md)"
             exit 1
           elif ! git merge-base --is-ancestor "$deployed" HEAD 2>/dev/null; then
             echo "::notice::staging names ${deployed}, which is not before this commit (a re-run of an older one); comparing with the commit before"

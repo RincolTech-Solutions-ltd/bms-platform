@@ -35,8 +35,10 @@
 # PROBLEM when a release fails, STILL FAILING every BMS_DEPLOY_ALERT_REPEAT_HOURS (6) while the pointer still names it,
 # RESOLVED when a release is live again (state/deploy_alert). The same for a run that stops before any release is tried
 # (the pointer or the images cannot be pulled, unexpected pointer labels, no cosign.pub), once the same cause has lasted
-# BMS_DEPLOY_BLOCK_GRACE_MINUTES (10) (state/block_alert). A message Telegram did not take is tried on the next run; with
-# no Telegram settings one log line per problem. The alerts never change what this script does.
+# BMS_DEPLOY_BLOCK_GRACE_MINUTES (10) (state/block_alert); also a run that has held the deploy lock for
+# BMS_DEPLOY_LOCK_ALERT_MINUTES (30), a hung deploy (issue #1336). A message Telegram did not take is tried on the next
+# run; with no Telegram settings one log line per problem. The state files are written only when they change. The alerts
+# never change what this script does.
 set -euo pipefail
 exec < /dev/null
 
@@ -82,6 +84,7 @@ telegram_send() {
 
 DEPLOY_ALERT_REPEAT_HOURS="${BMS_DEPLOY_ALERT_REPEAT_HOURS:-6}"
 DEPLOY_BLOCK_GRACE_MINUTES="${BMS_DEPLOY_BLOCK_GRACE_MINUTES:-10}"
+DEPLOY_LOCK_ALERT_MINUTES="${BMS_DEPLOY_LOCK_ALERT_MINUTES:-30}"
 DEPLOY_ALERT_RECOVERY="Recovery: docs/runbooks/deploy.md, 'A release failed'."
 deploy_alert_prefix() {
     local environment
@@ -179,8 +182,26 @@ deploy_blocked() {
 deploy_unblocked() {
     alert_resolved state/block_alert "staging can deploy again (%SUBJECT% since %SINCE%)" "$@"
 }
+
+# Issue #1336: a run that hangs while it holds pull.lock (a deploy.sh stuck on a health check, a hung docker command) stops
+# every later run, and each of them only logged "previous run still in progress". The run that takes the lock touches the
+# file, so its age is how long that run has held it; a run that finds it held DEPLOY_LOCK_ALERT_MINUTES or more says so, as
+# any other block (after DEPLOY_BLOCK_GRACE_MINUTES more). An offline drill holds the lock on purpose and is not announced.
+lock_held() {
+    local started
+    started="$(stat -c %Y "$1" 2> /dev/null || echo "")"
+    [[ "$started" =~ ^[0-9]+$ ]] || return 0
+    if (( $(now) - started >= DEPLOY_LOCK_ALERT_MINUTES * 60 )); then
+        deploy_blocked lock "a run has held the deploy lock since $(iso "$started") and not finished: a hung deploy? See state/history.log and the pull-staging.sh and deploy.sh processes"
+    fi
+}
+# Writes only when the content changes (issue #1336): a problem that lasts is read every two minutes, and rewriting the same
+# line each time wore the host's SD card for nothing.
 write_state() {
     local file="$1" content="$2"
+    if [[ -f "$file" && "$(cat "$file" 2> /dev/null)" == "$content" ]]; then
+        return 0
+    fi
     printf '%s\n' "$content" > "$file.tmp"
     sync "$file.tmp" 2>/dev/null || true
     mv -f "$file.tmp" "$file"
@@ -281,11 +302,17 @@ offline_drill_present() {
 
 # One run at a time; a run that finds the previous one still deploying just ends. An offline drill holds this lock for
 # its whole run; then the reason is logged once, not "previous run" every two minutes.
-exec 8> state/pull.lock
+# Opened without truncating it, so only the run that takes the lock changes its time (lock_held reads it).
+exec 8>> state/pull.lock
 if ! flock --nonblock 8; then
-    offline_drill_present || log "previous run still in progress"
+    if ! offline_drill_present; then
+        log "previous run still in progress"
+        lock_held state/pull.lock || true
+    fi
     exit 0
 fi
+touch state/pull.lock
+deploy_unblocked lock || true
 
 current="$(cat state/current_tag 2>/dev/null || true)"
 pointer_image="${POINTER_PREFIX}-api:${POINTER}"

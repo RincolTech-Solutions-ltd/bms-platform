@@ -252,7 +252,9 @@ if [[ "$status" == 0 && "$out" == *"cannot list the containers"* ]]; then
 else
     fail "offline_drill_present with a broken docker: status $status, '$out'"
 fi
-if grep -q '^    offline_drill_present || log "previous run still in progress"$' "$HERE/../pull-staging.sh"; then
+# Issue #1336: the branch also checks how long the lock has been held, but only when no offline drill holds it.
+if grep -q '^    if ! offline_drill_present; then$' "$HERE/../pull-staging.sh" \
+    && grep -q '^        log "previous run still in progress"$' "$HERE/../pull-staging.sh"; then
     ok "a puller that finds its lock held by an offline drill says so, not previous run"
 else
     fail "the pull.lock branch does not name an offline drill"

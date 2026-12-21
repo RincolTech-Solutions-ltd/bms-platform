@@ -31,7 +31,9 @@ says) is let through by a line in a commit message between the base and the head
 
     Migration-Repair: V178__data_export_weekly_costs.sql
 
-naming the file's name; only that file's change becomes a warning.
+naming the file's name; only that file's change becomes a warning. A repair covers only an applied migration that was
+edited, deleted or renamed (issue #1336): a new migration numbered at or below the highest one out is never let through,
+whatever the trailer says, since no repair on a server can make Flyway run it; it is renumbered.
 """
 import re
 import subprocess
@@ -93,7 +95,7 @@ def main(argv) -> int:
     allowed = repairs(argv[1], argv[2])
     highest = max(v for v, _ in base.values())
     base_versions = {v: path for path, (v, _) in base.items()}
-    problems = []  # (path, message)
+    problems = []  # (path, message, repairable): only an applied migration changed can be repaired (issue #1336)
 
     for path, (v, blob) in sorted(base.items()):
         if path not in head:
@@ -101,11 +103,11 @@ def main(argv) -> int:
             where = f" (it is now {moved[0]})" if moved else ""
             problems.append((path, f"applied migration {name(path)} was deleted, renamed or moved{where}. Restore it as it "
                                    "was: a server that applied it refuses every later release (applied migration not "
-                                   "resolved locally)."))
+                                   "resolved locally).", True))
         elif head[path][1] != blob and path.endswith(".sql"):
             problems.append((path, f"applied migration {name(path)} was edited. Restore it as it was and put the change in "
                                    f"a new migration above V{shown(highest)}: a server that applied it refuses every later "
-                                   "release (migration checksum mismatch)."))
+                                   "release (migration checksum mismatch).", True))
 
     for path, (v, _) in sorted(head.items(), key=lambda item: item[1][0]):
         if path in base or v > highest:
@@ -114,17 +116,21 @@ def main(argv) -> int:
             continue  # the rename of an applied migration, reported above
         if v in base_versions:
             problems.append((path, f"migration {name(path)} takes V{shown(v)}, which {name(base_versions[v])} already has. "
-                                   f"Renumber it to V{highest[0] + 1} (and its ADR and comments)."))
+                                   f"Renumber it to V{highest[0] + 1} (and its ADR and comments).", False))
         else:
             problems.append((path, f"migration V{shown(v)} is not above V{shown(highest)}, the highest version already "
                                    f"out. Renumber it to V{highest[0] + 1} (and its ADR and comments) before it merges: "
                                    "Flyway runs with outOfOrder off, so a server that has the higher version never runs "
-                                   "this one and refuses every later release."))
+                                   "this one and refuses every later release.", False))
 
     failed = False
-    for path, message in problems:
-        if name(path) in allowed:
+    for path, message, repairable in problems:
+        if repairable and name(path) in allowed:
             print(f"::warning file={path}::{message} Let through by 'Migration-Repair: {name(path)}'.")
+        elif name(path) in allowed:
+            print(f"::error file={path}::{message} 'Migration-Repair: {name(path)}' does not apply: a repair covers an "
+                  "applied migration edited, deleted or renamed, never a new one numbered too low.")
+            failed = True
         else:
             print(f"::error file={path}::{message}")
             failed = True
