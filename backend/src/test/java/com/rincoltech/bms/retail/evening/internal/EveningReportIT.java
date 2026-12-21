@@ -52,6 +52,7 @@ class EveningReportIT extends IntegrationTest {
     static final UUID OPEN_LINK = UUID.randomUUID();
     static final UUID OPEN_LINK_OTHER = UUID.randomUUID();
     static final UUID OPEN_NO_LINK = UUID.randomUUID();
+    static final UUID OPEN_LINK_EACH = UUID.randomUUID();
 
     /** The proof the stubbed guard accepts; anything else goes to the real one, which refuses. */
     static final String PROOF = "Fabricated-Proof-1";
@@ -66,7 +67,15 @@ class EveningReportIT extends IntegrationTest {
                 "bms.retail.evening-report.tenants",
                 () -> String.join(
                         ",",
-                        List.of(OPEN, OPEN_PAGE, OPEN_RULES, OPEN_STORED, OPEN_LINK, OPEN_LINK_OTHER, OPEN_NO_LINK)
+                        List.of(
+                                        OPEN,
+                                        OPEN_PAGE,
+                                        OPEN_RULES,
+                                        OPEN_STORED,
+                                        OPEN_LINK,
+                                        OPEN_LINK_OTHER,
+                                        OPEN_NO_LINK,
+                                        OPEN_LINK_EACH)
                                 .stream()
                                 .map(UUID::toString)
                                 .toList()));
@@ -484,7 +493,11 @@ class EveningReportIT extends IntegrationTest {
                 .list();
         assertThat(audited)
                 .singleElement()
-                .satisfies(data -> assertThat(data).contains(today.toString()).doesNotContain(token));
+                .satisfies(data -> assertThat(data)
+                        .contains(today.toString())
+                        .contains("\"number_key\"")
+                        .doesNotContain(token)
+                        .doesNotContain("700000044"));
 
         ResponseEntity<JsonNode> oneShop =
                 open(api, token, ADMIN, t.headOffice().toString());
@@ -507,6 +520,88 @@ class EveningReportIT extends IntegrationTest {
         ResponseEntity<JsonNode> expired = open(api, token, ADMIN, "*");
         assertThat(expired.getStatusCode()).isEqualTo(HttpStatus.GONE);
         assertThat(expired.getBody().toString()).contains("evening_link_expired");
+
+        // Issue #1314: a token that opens nothing is audited as refused (why, never the token), although the request
+        // fails; the other business keeps its own.
+        List<String> refused = TestDatabase.owner()
+                .sql("SELECT data::text FROM audit_log WHERE tenant_id = ? AND action = ? ORDER BY created_at")
+                .params(OPEN_LINK, EveningLinks.REFUSED)
+                .query(String.class)
+                .list();
+        assertThat(refused).hasSize(2);
+        assertThat(refused.get(0)).contains("unknown").doesNotContain(unknown);
+        assertThat(refused.get(1))
+                .contains("expired")
+                .contains(today.toString())
+                .doesNotContain(token);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = ?")
+                        .params(OPEN_LINK_OTHER, EveningLinks.REFUSED)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(1);
+        // Ten refusals in the window, and the next try is 429 without a look at the token.
+        for (int i = refused.size(); i < EveningLinks.REFUSALS; i++) {
+            assertThat(open(api, unknown, ADMIN, "*").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        }
+        ResponseEntity<JsonNode> tooMany = open(api, token, ADMIN, "*");
+        assertThat(tooMany.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(tooMany.getBody().toString()).contains("evening_link_too_many");
+    }
+
+    /**
+     * Issue #1314: each number on the list gets its own link, kept by the number's key, so the audit can say whose message
+     * was opened; a send made again for the same day gives each number the same link and keeps one row per number.
+     */
+    @Test
+    void eachNumberHasItsOwnLinkAndASendMadeAgainKeepsIt() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_LINK_EACH);
+        sales(t);
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, send_at, phones, version)"
+                        + " VALUES (?, ?, true, '00:00', '{+256700000046,+256700000047}', 1)")
+                .params(UUID.randomUUID(), OPEN_LINK_EACH)
+                .update();
+        java.time.LocalDate today = tenantJobs.callAs(OPEN_LINK_EACH, reports::today);
+        assertThat(tenantJobs.callAs(OPEN_LINK_EACH, reports::sendIfDue))
+                .isEqualTo(EveningReportService.Outcome.QUEUED);
+        List<String> texts = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'"
+                        + " ORDER BY recipient")
+                .param(OPEN_LINK_EACH)
+                .query(String.class)
+                .list();
+        assertThat(texts).hasSize(2);
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("#link=([A-Za-z0-9_-]{43})");
+        List<String> tokens = texts.stream()
+                .map(text -> {
+                    java.util.regex.Matcher m = pattern.matcher(text);
+                    assertThat(m.find()).as("a link in %s", text).isTrue();
+                    return m.group(1);
+                })
+                .toList();
+        assertThat(tokens.get(0)).isNotEqualTo(tokens.get(1));
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(DISTINCT number_key) FROM retail_evening_links WHERE tenant_id = ?"
+                                + " AND number_key IS NOT NULL")
+                        .param(OPEN_LINK_EACH)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
+
+        // The send made again for the same day (a retry after a failure): the same links, still one row per number.
+        java.util.Map<String, String> again = tenantJobs.callAs(
+                OPEN_LINK_EACH,
+                () -> new TransactionTemplate(transactions)
+                        .execute(status -> links.make(today, List.of("+256700000046", "+256700000047"))));
+        assertThat(again.values())
+                .allSatisfy(url -> assertThat(tokens).contains(url.substring(url.indexOf("#link=") + 6)));
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_links WHERE tenant_id = ?")
+                        .param(OPEN_LINK_EACH)
+                        .query(Long.class)
+                        .single())
+                .isEqualTo(2);
     }
 
     /**
@@ -528,7 +623,7 @@ class EveningReportIT extends IntegrationTest {
                 .executeWithoutResult(status -> doThrow(
                                 new org.springframework.dao.DataAccessResourceFailureException("test: no link today"))
                         .when(links)
-                        .make(any()));
+                        .make(any(), any()));
         try {
             assertThat(tenantJobs.callAs(OPEN_NO_LINK, reports::sendIfDue))
                     .isEqualTo(EveningReportService.Outcome.QUEUED);

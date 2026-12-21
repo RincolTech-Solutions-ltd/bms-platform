@@ -63,3 +63,38 @@ issue #1243, and the "reply excel or pdf" follow-up.
 
 The "reply excel or pdf" follow-up named under Consequences is built in ADR-205: the reply queues this Export of the copy
 sent for the Owner and sends the file back on WhatsApp.
+
+## Addendum: follow-ups, part 2 (issue #1314, 22 Dec 2026)
+
+**Status:** Accepted. **Context:** four items left from #1313 and the review of #1315: failed opens were neither audited nor
+limited; the copy as sent took its file's shop name from today's shop list; a seller who signed in with a waiting link
+landed on the owner-only page; one link was shared by every number and a send tried again made another. **Decision:**
+
+1. **One link per number and day.** Each number on the owner's list gets its own link, kept with the number's key
+   (`number_key`, V188), so the audit of an opening (`link_opened`) says whose message it was, never the number. The token
+   is HMAC-SHA-256 of the business, the day and the number under a key derived from the data key
+   (`DataKeys.blindIndex`, purpose `retail.evening-link.v1`): a send made again for the same day (a retry after a failure)
+   gives the same token and keeps the same row, so no second live token exists. A partial unique index enforces one row per
+   number and day; if the data key was rotated in between, the new token replaces the old one.
+2. **A refused open is audited and limited.** An unknown or expired token is audited as
+   `retail.evening_report.link_refused` with the reason (and the day of an expired link), never the token, in a transaction
+   of its own so the refusal is kept although the request fails. After 10 refusals of one person in 15 minutes, counted from
+   those audit rows, the answer is 429 `evening_link_too_many` without a look at the token.
+3. **The copy as sent keeps its shop names.** The file of the copy sent (the button's as sent, and the reply of ADR-205)
+   names its shop as the stored report does, so a shop renamed since does not rename an old report's file. The figures now
+   use today's names. A stored report with no day before or week before to compare shows an empty cell, never a 0.
+4. **Not the owner, own layout.** Someone who is not the owner (no profit access in every shop) and opens the link, signed
+   in before or after, lands on their own layout (`LAYOUT_HOME`), and the link is forgotten. The server is not asked when the
+   app already knows the screen is not theirs; a 403 from it does the same.
+5. **The send stays out of a transaction.** `sendIfDue` refuses to run inside one, and the links and their failure's audit
+   run in a transaction of their own (`REQUIRES_NEW`). A failure still costs only the links (issue #1313).
+6. **The monitor counts only reports queued after V184 was installed,** so its first run after that deploy does not alarm.
+
+**Consequences.** Better: the audit tells which number opened a link, a retry makes no new token, and a guessing session
+is cut off and visible. Worse: the token now depends on the data key and is the same for a retried send, by design. A
+rotated data key replaces a day's token, so a message sent before the rotation stops opening on a retry the same day. An
+expand-only migration. **Verified:** `EveningReportIT` (a token per number, a send made again keeps the links and the rows,
+refusals audited without the token, 429 after ten, the opening audited with the number's key), `EveningReportExportIT` (the
+stored shop name, the empty comparison cells), `evening-report.dom.test.tsx` (a seller and a one-shop manager go to their
+own layout), `deploy/tests/monitor-test.sh`.
+

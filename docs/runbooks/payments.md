@@ -228,6 +228,15 @@ the id of its key. To rotate:
 4. Remove `BMS_DATA_KEY_PREVIOUS` (and restart) **only after a run logs `remaining=0`**. Never drop the old key earlier: a sealed credential or a seed cannot be
    recovered without it (the lender would have to enter the key and secret again, and every user would have to enrol the authenticator again).
    To see the count by hand: `SELECT app_count_sealed_secrets_to_reseal('k2')` as the application role.
+5. **Keep the old key configured for at least 7 days after the rotation**, even when `remaining=0` comes sooner. The keyed
+   hashes made under it (issue #1310, #1314) are not re-sealed:
+   - an `Idempotency-Key` stored in the last 7 days still matches its retry only while the old key is in
+     `BMS_DATA_KEY_PREVIOUS` (the rows expire after 7 days);
+   - evening report links are derived from the data key, so **every evening link already sent stops opening** after the
+     rotation, whatever `BMS_DATA_KEY_PREVIOUS` holds. The owner picks the day on the Evening report page instead, and the next
+     message carries a working link. A rise in `retail.evening_report.link_refused` (reason `unknown`) and some 429
+     `evening_link_too_many` in the days after a rotation are these old links, not an attack
+     (`docs/runbooks/evening-report.md` section 4).
 
 ## 4b. Deploy gate: moving from environment credentials (V54 era) to a lender's own account
 

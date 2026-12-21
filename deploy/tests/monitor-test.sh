@@ -286,6 +286,10 @@ fresh; SQL_OUT="0"; check_evening_link; check_silent "every evening report had i
 fresh; SQL_OUT=$'2\n'; check_evening_link
 check "an evening report without its link" "PROBLEM evening_link: 2 evening report\\(s\\) went out without their link in the last 26 hours"
 fresh; SQL_OK=no; check_evening_link; check_evening_link; check "unreadable evening reports" 'PROBLEM evening_link: cannot read retail_evening_reports'
+# Issue #1314: only reports queued after V184 (the links table) was installed count, so the first run after it is quiet.
+evening_sql="$(sed -n '/^check_evening_link() {/,/^}/p' "$HERE/../monitor.sh")"
+assert "the evening link check counts only reports queued after V184 was installed" \
+    grep -q "version = '184' AND success" <<< "$evening_sql"
 
 if (( FAILURES > 0 )); then
     echo "${FAILURES} test(s) failed"

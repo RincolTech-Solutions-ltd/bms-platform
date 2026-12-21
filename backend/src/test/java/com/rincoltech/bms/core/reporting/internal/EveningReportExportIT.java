@@ -35,11 +35,13 @@ import tools.jackson.databind.JsonNode;
             "bms.push.ephemeral-keys=true",
             "db-scheduler.enabled=false",
             "bms.retail.evening-report.tenants=" + EveningReportExportIT.OPEN + "," + EveningReportExportIT.OPEN_RULES
+                    + "," + EveningReportExportIT.OPEN_SENT
         })
 class EveningReportExportIT extends ReportsItSupport {
 
     static final String OPEN = "0e7e0000-0000-4000-8000-000000001307";
     static final String OPEN_RULES = "0e7e0000-0000-4000-8000-000000001308";
+    static final String OPEN_SENT = "0e7e0000-0000-4000-8000-000000001314";
     static final String KEY = "retail.export.evening_report";
     static final String ADMIN = RetailTestSupport.ADMIN;
     static final String TWO = "Test Branch Two";
@@ -184,6 +186,56 @@ class EveningReportExportIT extends ReportsItSupport {
         assertThat(downloadUrl(t, owner, withoutProfit, file).getStatusCode())
                 .as("a refused file is hidden, as one that does not exist (issue #1313)")
                 .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * Issue #1314: the copy as sent names its shop as the stored report does, so a shop renamed since does not rename an
+     * old report's file; and a stored report with no day before or week before to compare (one made before those figures
+     * existed) shows an empty cell, never a 0.
+     */
+    @Test
+    void theCopyAsSentKeepsItsShopNameAndLeavesAMissingComparisonEmpty() throws Exception {
+        TestDatabase.Fixture t = TestDatabase.tenant("evx", false, true, UUID.fromString(OPEN_SENT));
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        sales(api, t);
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones, branch_ids, version)"
+                        + " VALUES (?, ?, false, '{}', ?::uuid[], 1)")
+                .params(UUID.randomUUID(), t.tenantId(), "{" + t.headOffice() + "}")
+                .update();
+        ResponseEntity<JsonNode> page = api.get("/evening-report", ADMIN);
+        assertThat(page.getStatusCode()).as("%s", page.getBody()).isEqualTo(HttpStatus.OK);
+        tools.jackson.databind.node.ObjectNode report = (tools.jackson.databind.node.ObjectNode) page.getBody();
+        java.util.List<tools.jackson.databind.node.ObjectNode> days = new java.util.ArrayList<>();
+        days.add((tools.jackson.databind.node.ObjectNode) report.get("total"));
+        report.get("shops").forEach(d -> days.add((tools.jackson.databind.node.ObjectNode) d));
+        for (tools.jackson.databind.node.ObjectNode d : days) {
+            d.remove("yesterday");
+            d.remove("last_week");
+        }
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_evening_reports (id, tenant_id, business_date, report, png, pdf, queued_at)"
+                        + " VALUES (?, ?, DATE '2026-10-08', CAST(? AS jsonb), '\\x00'::bytea, '\\x00'::bytea, now())")
+                .params(UUID.randomUUID(), t.tenantId(), report.toString())
+                .update();
+        TestDatabase.owner()
+                .sql("UPDATE branches SET name = 'Test Renamed Shop' WHERE tenant_id = ? AND id = ?")
+                .params(t.tenantId(), t.headOffice())
+                .update();
+
+        UUID owner = UUID.randomUUID();
+        JsonNode sent = made(t, owner, ADMIN, Map.of("figures", "as_sent"));
+        assertThat(sent.get("file_name").asString()).contains("Head Office").doesNotContain("Test Renamed Shop");
+        XlsxReader.Sheet day = ScreenExportsSlice2IT.sheet(workbook(t, owner, ADMIN, sent), "The day");
+        for (String figure : java.util.List.of("Sales the day before", "Sales the same day last week")) {
+            assertThat(ScreenExportsSlice3IT.rowsOf(day, figure))
+                    .singleElement()
+                    .satisfies(r -> assertThat(r.get("B") == null || r.get("B").isBlank())
+                            .as("%s: an empty cell, not %s", figure, r.get("B"))
+                            .isTrue());
+        }
+        // The figures now name the shop as it is called today.
+        assertThat(made(t, owner, ADMIN, Map.of()).get("file_name").asString()).contains("Test Renamed Shop");
     }
 
     @Test

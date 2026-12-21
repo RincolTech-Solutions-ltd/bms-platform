@@ -366,11 +366,16 @@ reap_offline_drills() {
 # MONITOR_DEMO_RESET_HOURS (26) too, since the sign-in page would show a login the business may no longer have.
 MONITOR_DEMO_RESET_HOURS="${MONITOR_DEMO_RESET_HOURS:-26}"
 # An evening report queued without its link (issue #1313): the day is in retail_evening_reports with no row in
-# retail_evening_links. Both tables are one row per business and day, so this reads little; counts only, no names.
+# retail_evening_links. retail_evening_reports is one row per business and day; retail_evening_links is one row per number
+# and day since V188 (issue #1314; before that one row per send attempt). Both stay small, so this reads little; counts
+# only, no names. Only reports queued after V184 (the links table) was installed count, so the first run after that deploy
+# does not alarm about a report that went out before links existed.
 check_evening_link() {
     local out
     if ! out="$(sql "SELECT count(*) FROM retail_evening_reports r
                      WHERE r.queued_at > now() - interval '26 hours'
+                       AND r.queued_at > coalesce((SELECT installed_on FROM flyway_schema_history
+                                                    WHERE version = '184' AND success), 'infinity')
                        AND NOT EXISTS (SELECT 1 FROM retail_evening_links l
                                         WHERE l.tenant_id = r.tenant_id AND l.business_date = r.business_date)")"; then
         report evening_link "cannot read retail_evening_reports from ${MONITOR_POSTGRES_CONTAINER}" 2

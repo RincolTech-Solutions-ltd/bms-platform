@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, createLazyRoute } from '@tanstack/react-router';
+import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
@@ -11,6 +11,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
+import { LAYOUT_HOME, currentLayout } from '../layout-choice';
 import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { canUse } from './permissions';
 import { Gate, Problem, money } from './ui';
@@ -213,6 +214,10 @@ export function EveningReportView({ r }: { r: EveningReport }) {
   );
 }
 
+function errorStatus(error: unknown): unknown {
+  return typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
+}
+
 export function EveningReportPage() {
   const { me } = useStaff();
   const today = businessToday();
@@ -220,10 +225,11 @@ export function EveningReportPage() {
   const [asSentOf, setAsSentOf] = useState<string | null>(null);
   // The evening message's link (issue #1307, ADR-204): the server names its day, as sent, only to the owner.
   const [linkToken] = useState(peekEveningLink);
+  const owner = canUse(me, 'eveningReport');
   const link = useQuery({
     queryKey: ['retail', 'evening-report', 'link', linkToken],
     queryFn: () => evening.openLink(linkToken ?? ''),
-    enabled: linkToken !== null,
+    enabled: linkToken !== null && owner,
     // A blip is tried again; a settled answer (403, 404, 410) is not (issue #1313).
     retry: (count, error) => !linkSettled(error) && count < 2,
     staleTime: Infinity,
@@ -236,6 +242,15 @@ export function EveningReportPage() {
     // Forgotten only once settled: a network blip keeps the token for the next try in this tab (issue #1313).
     if (link.data || linkSettled(link.error)) forgetEveningLink();
   }, [link.data, link.error]);
+  // Issue #1314: someone who is not the owner (a seller, a manager of one shop) who opened the link lands on their own
+  // layout, not on a page they cannot use; the link is theirs no longer.
+  const navigate = useNavigate();
+  const notTheirs = linkToken !== null && (!owner || errorStatus(link.error) === 403);
+  useEffect(() => {
+    if (!notTheirs) return;
+    forgetEveningLink();
+    void navigate({ to: LAYOUT_HOME[currentLayout(me)], replace: true });
+  }, [notTheirs, me, navigate]);
   const chosen = day === '' || day > today ? today : day;
   const live = useQuery({ queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen) });
   const sentAt = live.data?.sent_copy_at ?? null;
