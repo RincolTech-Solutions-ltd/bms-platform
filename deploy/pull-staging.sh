@@ -89,7 +89,7 @@ deploy_alert_prefix() {
 deploy_alert_failed() {
     local tag="$1" reason="$2" t known=""
     t="$(now)"
-    [[ -f state/deploy_alert ]] && read -r known _ < state/deploy_alert || true
+    if [[ -f state/deploy_alert ]]; then read -r known _ < state/deploy_alert || true; fi
     [[ "$known" == "$tag" ]] && return 0
     if telegram_send "$(deploy_alert_prefix)PROBLEM deploy: ${tag} did not deploy (${reason}); staging stays on ${current:-the previous release}. Recovery: docs/runbooks/deploy.md, 'A release failed'."; then
         write_state state/deploy_alert "$tag $t $t"
@@ -102,7 +102,7 @@ deploy_alert_failed() {
 deploy_alert_still() {
     local tag="$1" t known="" since="" sent=""
     t="$(now)"
-    [[ -f state/deploy_alert ]] && read -r known since sent < state/deploy_alert || true
+    if [[ -f state/deploy_alert ]]; then read -r known since sent < state/deploy_alert || true; fi
     if [[ "$known" != "$tag" || ! "$since" =~ ^[0-9]+$ || ! "$sent" =~ ^[0-9]+$ ]]; then
         deploy_alert_failed "$tag" "it failed before and is not retried"
         return 0
