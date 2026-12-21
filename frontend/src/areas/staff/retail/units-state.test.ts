@@ -4,7 +4,7 @@ import { buildPurchase, restockLineProblem, restockTotal, withUnit as restockWit
 import { buildSaleRequest, defaultPrice, draftTotal, lineHint, newLine, withUnit, type Draft } from './sale-state';
 import { factorProblem } from './catalogue-packs';
 import { showQty } from './maths';
-import { baseCostMinor, baseQtyMilli, enteredPriceMinor, enteredQty, packPriceMinor, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, quantityIn, qtyWords, samePack, spellingsOf, standardPack, listedWord, orExistingUnit, unitWord, unitWords } from './units-state';
+import { baseCostMinor, baseQtyMilli, enteredPriceMinor, enteredQty, packPriceMinor, packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, quantityIn, qtyWords, samePack, spellingsOf, standardPack, listedWord, orExistingUnit, stockLimitHint, unitWord, unitWords } from './units-state';
 
 // Units of measure (ADR-033, issue #194): the forms convert with the same rules as the server
 // (Quantities.java) so a line is judged before it is sent. Names and amounts are fabricated.
@@ -87,7 +87,7 @@ describe('the sale form with a pack', () => {
   it('warns in base units: stock is counted in pieces', () => {
     const line = { ...withUnit(newLine(pen), CARTON), qty: '8' }; // 96 pieces of 100
     expect(lineHint(line)).toBeNull();
-    expect(lineHint({ ...line, qty: '9' })).toBe('Only 100 piece in stock at this branch.'); // 108 pieces
+    expect(lineHint({ ...line, qty: '9' })).toBe('Only 100 pieces in stock at this branch.'); // 108 pieces
   });
 
   it('judges the price floor on the line total, not on the rounded price per piece', () => {
@@ -304,3 +304,33 @@ describe('qtyWords', () => {
   });
 });
 
+
+describe('more than the branch holds (issue #1306)', () => {
+  it('says out of stock at zero or below, never "Only 0 Piece"', () => {
+    expect(stockLimitHint('0.000', 'Piece')).toBe('Out of stock at this branch.');
+    expect(stockLimitHint('-2.000', 'Piece')).toBe('Out of stock at this branch.');
+    expect(stockLimitHint('0.000', undefined)).toBe('Out of stock at this branch.');
+    expect(stockLimitHint('0.000', 'Piece', { unit: 'Carton', factor: '12' })).toBe('Out of stock at this branch.');
+  });
+
+  it('says one in the singular and more in the plural, in lower case', () => {
+    expect(stockLimitHint('1.000', 'Piece')).toBe('Only 1 piece in stock at this branch.');
+    expect(stockLimitHint('2.000', 'Piece')).toBe('Only 2 pieces in stock at this branch.');
+    expect(stockLimitHint('12.000', 'pc')).toBe('Only 12 pieces in stock at this branch.');
+    expect(stockLimitHint('1.000', 'roll')).toBe('Only 1 roll in stock at this branch.');
+    expect(stockLimitHint('3.000', 'roll')).toBe('Only 3 rolls in stock at this branch.');
+    expect(stockLimitHint('0.500', 'kg')).toBe('Only 0.5 kilograms in stock at this branch.');
+  });
+
+  it('counts items when the item has no unit', () => {
+    expect(stockLimitHint('1.000', undefined)).toBe('Only 1 item in stock at this branch.');
+    expect(stockLimitHint('4.000', '')).toBe('Only 4 items in stock at this branch.');
+  });
+
+  it('on the sale form, the line over the stock says it the same way', () => {
+    expect(lineHint({ ...newLine({ ...pen, qty: '0.000' }), qty: '1' })).toBe('Out of stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '-1.000' }), qty: '1' })).toBe('Out of stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '1.000' }), qty: '2' })).toBe('Only 1 piece in stock at this branch.');
+    expect(lineHint({ ...newLine({ ...pen, qty: '5.000' }), qty: '6' })).toBe('Only 5 pieces in stock at this branch.');
+  });
+});

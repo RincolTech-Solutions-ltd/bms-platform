@@ -2,7 +2,7 @@ import { RETAIL_CURRENCY, type Product, type ResolvedLine, type ResolveRequest, 
 import { parseMinor } from '../../../components/money';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showQty } from './maths';
 import { hasNoPrice, isOverride, reasonOk } from './price-state';
-import { baseQtyMilli, chosenPack, lineCostMinor, packWalkInPrice } from './units-state';
+import { baseQtyMilli, chosenPack, lineCostMinor, packWalkInPrice, stockLimitHint } from './units-state';
 
 // The sale form's pure logic: the running total, the early hints and the request it submits. The
 // hints (stock and price floor) only save a round trip: the server is the authority and refuses
@@ -128,7 +128,7 @@ export function lineHint(line: DraftLine): string | null {
   const baseMilli = pack ? baseQtyMilli(f.qtyMilli, pack.factor) : f.qtyMilli;
   if (baseMilli === null) return `${line.qty} ${pack?.unit ?? ''} does not convert exactly to ${unit ?? 'items'}. Change the quantity.`;
   if (qty !== undefined && baseMilli > Math.max(milliOf(qty), 0)) {
-    return `Only ${qty.startsWith('-') ? '0' : showQty(qty)} ${unit ?? 'items'} in stock at this branch.`;
+    return stockLimitHint(qty, unit);
   }
   if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return 'The price must be above what the item cost.';
   if (cost !== undefined && !pack && f.priceMinor <= cost) return 'The price must be above what the item cost.';
