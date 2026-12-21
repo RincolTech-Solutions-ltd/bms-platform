@@ -44,6 +44,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -51,6 +52,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -542,8 +545,44 @@ class ImportPurgeIT extends IntegrationTest {
         assertThat(gone).as("listed columns that do not exist").isEmpty();
     }
 
+    /**
+     * Issue #1344 (review of #1343): the purge's hash is the standard HMAC-SHA-256 (RFC 2104) under its per-purge key. The SQL
+     * helper agrees with the JDK's HMAC on the RFC 4231 vectors (a short key, and a key longer than the block) and on a
+     * fabricated phone number.
+     */
+    @Test
+    void thePurgeHashIsTheStandardHmac() throws Exception {
+        record Vector(byte[] key, byte[] data) {}
+        List<Vector> vectors = List.of(
+                new Vector(HexFormat.of().parseHex("0b".repeat(20)), "Hi There".getBytes(StandardCharsets.UTF_8)),
+                new Vector(
+                        HexFormat.of().parseHex("aa".repeat(131)),
+                        "Test Using Larger Than Block-Size Key - Hash Key First".getBytes(StandardCharsets.UTF_8)),
+                new Vector(
+                        HexFormat.of().parseHex("0123456789abcdef".repeat(4)),
+                        "+256700000099".getBytes(StandardCharsets.UTF_8)));
+        for (Vector v : vectors) {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(v.key(), "HmacSHA256"));
+            String expected = HexFormat.of().formatHex(mac.doFinal(v.data()));
+            String actual = TestDatabase.owner()
+                    .sql("SELECT encode(bms_hmac_sha256(?, ?), 'hex')")
+                    .params(v.key(), v.data())
+                    .query(String.class)
+                    .single();
+            assertThat(actual).isEqualTo(expected);
+        }
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT encode(bms_hmac_sha256(decode('0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b', 'hex'),"
+                                + " convert_to('Hi There', 'UTF8')), 'hex')")
+                        .query(String.class)
+                        .single())
+                .as("RFC 4231 test case 1")
+                .isEqualTo("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+    }
+
     /** The migration that last replaced import_purge_run; its header names each kept column with its reason. */
-    static final String PURGE_MIGRATION = "/db/migration/V150__import_purge_any_approval.sql";
+    static final String PURGE_MIGRATION = "/db/migration/V187__import_purge_hmac.sql";
 
     /**
      * Review of #886 (nice-to-have): the list of columns kept readable and the migration's header cannot drift apart. A

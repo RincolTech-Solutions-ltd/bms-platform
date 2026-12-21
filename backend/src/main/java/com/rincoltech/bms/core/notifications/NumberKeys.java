@@ -30,8 +30,11 @@ import org.springframework.stereotype.Component;
 @Component
 public final class NumberKeys {
 
-    /** The shortest secret accepted; generate one with {@code openssl rand -hex 32}. */
-    public static final int MIN_SECRET = 16;
+    /**
+     * The shortest secret accepted, 32 characters (issue #1344, review of #1343); generate one with {@code openssl rand -hex
+     * 32}, which gives 64.
+     */
+    public static final int MIN_SECRET = 32;
 
     private static final Logger log = LoggerFactory.getLogger(NumberKeys.class);
     private static final String PURPOSE = "bms.number-key.v1";

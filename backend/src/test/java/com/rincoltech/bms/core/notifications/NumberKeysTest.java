@@ -19,8 +19,11 @@ class NumberKeysTest {
         assertThatThrownBy(() -> new NumberKeys(null, false)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> new NumberKeys("short-secret", false))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("at least 16 characters");
+                .hasMessageContaining("at least 32 characters");
         assertThatThrownBy(() -> new NumberKeys("short-secret", true)).isInstanceOf(IllegalStateException.class);
+        // Issue #1344: 32 characters at least; the runbook's openssl rand -hex 32 gives 64.
+        assertThatThrownBy(() -> new NumberKeys("a".repeat(31), false)).isInstanceOf(IllegalStateException.class);
+        assertThat(new NumberKeys("a".repeat(32), false).of(NUMBER)).matches("[0-9a-f]{16}");
     }
 
     @Test

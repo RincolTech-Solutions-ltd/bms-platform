@@ -14,7 +14,7 @@ Reads the registry over HTTPS with the workflow's token (packages: read); no Doc
   FIRST_DEPLOY  "true" only for the very first deploy of a new package (a repository variable, unset otherwise)
 Prints the 40 character commit and exits 0. Exits 3, for the caller to compare with the commit before, only on a true first
 deploy: the package lists its tags and `staging` is not one of them, or, with FIRST_DEPLOY=true, the package does not
-exist yet. Every other failure exits 1 and the caller fails closed (issue #1336): a missing package without FIRST_DEPLOY (a
+exist yet (a tag missing from the list is first fetched once, and used if it still resolves, issue #1344). Every other failure exits 1 and the caller fails closed (issue #1336): a missing package without FIRST_DEPLOY (a
 renamed package, a wrong name), a tag whose manifest, image or config blob cannot be found (a missing layer), any other
 registry or network error. A 404 is not taken as "first deploy" unless the tag list says so.
 """
@@ -90,7 +90,12 @@ def pointer(image: str, tag: str, token: str, first_deploy: bool) -> str:
         raise ValueError(f"the package {image} was not found (renamed or wrong name?); set FIRST_DEPLOY=true only for "
                          "the very first deploy")
     if tag not in listed:
-        raise FirstDeploy(f"{image}:{tag} does not exist yet")
+        # Issue #1344: confirm before falling back. A registry that cut the list short (no Link header) would otherwise
+        # fail open; if the tag still resolves, it is used.
+        try:
+            get(f"{REGISTRY}/v2/{image}/manifests/{tag}", token, ", ".join(INDEX_TYPES + MANIFEST_TYPES))
+        except NotFound:
+            raise FirstDeploy(f"{image}:{tag} does not exist yet")
     # The tag exists, so any 404 from here (its manifest, an image of the index, the config blob) is a fault, not a
     # first deploy: NotFound reaches the caller as an error.
     return revision(image, tag, token)

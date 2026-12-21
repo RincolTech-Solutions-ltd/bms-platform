@@ -55,7 +55,11 @@ class StagingRevisionTest(unittest.TestCase):
 
     def test_a_package_with_no_staging_tag_is_a_first_deploy(self):
         with self.assertRaises(sr.FirstDeploy):
-            self.run_with(Registry(pages=[["sha-1"]]))
+            self.run_with(Registry(pages=[["sha-1"]], missing=[f"{BASE}/manifests/staging"]))
+
+    def test_a_tag_left_off_a_short_list_is_still_used(self):
+        # Issue #1344: the list says no staging, but the tag resolves, so it is not taken as a first deploy.
+        self.assertEqual(self.run_with(Registry(pages=[["sha-1"]])), COMMIT)
 
     def test_a_missing_package_fails_closed_unless_first_deploy_is_set(self):
         with self.assertRaises(ValueError):
@@ -71,12 +75,35 @@ class StagingRevisionTest(unittest.TestCase):
         with self.assertRaises(sr.NotFound):
             self.run_with(Registry(pages=[["staging"]], missing=[f"{BASE}/blobs/sha256:c"]))
 
-    def test_main_maps_only_a_first_deploy_to_3(self):
-        # FirstDeploy exits 3; NotFound and every other error exit 1 (the caller fails closed).
-        source = (HERE / "staging_revision.py").read_text()
-        self.assertIn("except FirstDeploy", source)
-        self.assertNotIn("except NotFound:\n        print(f\"{image}:{tag} does not exist yet\"", source)
+    def run_main(self, registry, first_deploy=""):
+        """main() against the fabricated registry, with the token request faked; returns the exit code."""
+        saved = (sr.fetch, sr.bearer, dict(sr.os.environ))
+        sr.fetch = registry.fetch
+        sr.bearer = lambda image, user, password: "t"
+        sr.os.environ.update({"GHCR_IMAGE": IMAGE, "GHCR_USER": "u", "GHCR_TOKEN": "p", "FIRST_DEPLOY": first_deploy})
+        sr.os.environ.pop("GHCR_TAG", None)
+        try:
+            return sr.main()
+        finally:
+            sr.fetch, sr.bearer = saved[0], saved[1]
+            sr.os.environ.clear()
+            sr.os.environ.update(saved[2])
 
+    def test_main_maps_only_a_first_deploy_to_3(self):
+        # Issue #1344: run main() itself rather than reading its source. 0 with the commit, 3 only for a true first
+        # deploy, 1 for every other failure (the caller fails closed).
+        self.assertEqual(self.run_main(Registry(pages=[["staging"]])), 0)
+        self.assertEqual(self.run_main(Registry(pages=[["sha-1"]], missing=[f"{BASE}/manifests/staging"])), 3)
+        self.assertEqual(self.run_main(Registry(pages=None), first_deploy="true"), 3)
+        self.assertEqual(self.run_main(Registry(pages=None)), 1)
+        self.assertEqual(self.run_main(Registry(pages=[["staging"]], missing=[f"{BASE}/manifests/staging"])), 1)
+        self.assertEqual(self.run_main(Registry(pages=[["staging"]], missing=[f"{BASE}/blobs/sha256:c"])), 1)
+
+        def broken(url, token, accept=""):
+            raise OSError("network down")
+        broken_registry = Registry(pages=[["staging"]])
+        broken_registry.fetch = broken
+        self.assertEqual(self.run_main(broken_registry), 1)
 
 if __name__ == "__main__":
     unittest.main()

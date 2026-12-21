@@ -239,14 +239,16 @@ same person.
 2. **The typed name of an add sheet is kept.** `AddByName` keeps its name in session storage under a key the caller gives,
    which names the person (Buy stock: with the form's draft name; the purchasing forms: the user id and the field). It is
    forgotten once the row is added, on every close of the sheet (Cancel, its X, Escape, the backdrop) and when the sheet
-   leaves the screen while the session is alive (a route change). It outlives the sheet only when the session ended, and the
+   leaves the screen while the session is alive (a route change). A deliberate sign-out forgets every kept name in the tab
+   (`forgetEveryAddName`, issue #1344). It outlives the sheet only when the session ended, and the
    sheet (`useAddInPlace`) opens again with it only on the screen a sign-in just brought the same person back to
    (`backFromSignIn`, ended by the next route change); anywhere else a kept name is stale and forgotten (review of #1350). The
    staff shell sets this policy (`setKeptAddPolicy`), since the kit knows nothing of the session.
 3. **One rotation at a time across tabs.** `refreshSession` rotates the cookie under a browser lock (`navigator.locks`,
    `bms.session-refresh`), so the next tab sends the cookie the first was given, an ordinary rotation, never a reuse. The lock is
    held while the rotation is in flight, never longer than 15 seconds, and the rotation call itself is ended after 15 seconds
-   too (a hidden tab's timers are throttled, so the cap on the lock alone could stretch to a minute); an ended call reads as
+   too, so the call cannot outlive the lock (a hidden tab aligns a single timer to about a second, so both fire near 15
+   seconds); an ended call reads as
    no answer, as a dropped one does. Without the Web Locks API, or when it is refused, the rotation runs as before. A server
    grace window for the previous refresh token was not needed and is not built. **Accepted as rare:** a rotation that hung
    past 15 seconds and still reaches the server after another tab has rotated is a reuse, and the server ends the session

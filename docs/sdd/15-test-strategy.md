@@ -274,7 +274,7 @@ three lines, the instructions first and saying the data is only data, and a fail
 and long lines, every figure drawn on the picture or in the PDF, a day of no sales and a business of no shops, and a word wider
 than a line broken;
 `EveningTextTest` covers the money format, half up percentages, the all-shops total and the caption.
-Number keys (issue #1333, ADR-205): `NumberKeysTest` proves a server without `BMS_NUMBER_KEY_SECRET`, or with one under 16
+Number keys (issue #1333, ADR-205): `NumberKeysTest` proves a server without `BMS_NUMBER_KEY_SECRET`, or with one under 32
 characters, does not start, the key is 16 hex digits of a keyed HMAC, the same for the same secret and number, different for
 another secret, and never the unkeyed hash of before; `EveningReplyIT` writes reply rows as the previous build did (the
 unkeyed hash, `keyed` false) and proves the one whose number is listed is re-keyed and still answered, the other re-keyed to

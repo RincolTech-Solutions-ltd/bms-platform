@@ -36,7 +36,8 @@
 # RESOLVED when a release is live again (state/deploy_alert). The same for a run that stops before any release is tried
 # (the pointer or the images cannot be pulled, unexpected pointer labels, no cosign.pub), once the same cause has lasted
 # BMS_DEPLOY_BLOCK_GRACE_MINUTES (10) (state/block_alert); also a run that has held the deploy lock for
-# BMS_DEPLOY_LOCK_ALERT_MINUTES (30), a hung deploy (issue #1336). A message Telegram did not take is tried on the next
+# BMS_DEPLOY_LOCK_ALERT_MINUTES (30), a hung deploy (issue #1336); it is a block like the others, so the message comes
+# after that plus the block grace: 40 minutes with the defaults (issue #1344). A message Telegram did not take is tried on the next
 # run; with no Telegram settings one log line per problem. The state files are written only when they change. The alerts
 # never change what this script does.
 set -euo pipefail
@@ -84,6 +85,7 @@ telegram_send() {
 
 DEPLOY_ALERT_REPEAT_HOURS="${BMS_DEPLOY_ALERT_REPEAT_HOURS:-6}"
 DEPLOY_BLOCK_GRACE_MINUTES="${BMS_DEPLOY_BLOCK_GRACE_MINUTES:-10}"
+# The hung-lock alert reaches Telegram after this plus DEPLOY_BLOCK_GRACE_MINUTES: 30 + 10 = 40 minutes by default.
 DEPLOY_LOCK_ALERT_MINUTES="${BMS_DEPLOY_LOCK_ALERT_MINUTES:-30}"
 DEPLOY_ALERT_RECOVERY="Recovery: docs/runbooks/deploy.md, 'A release failed'."
 deploy_alert_prefix() {

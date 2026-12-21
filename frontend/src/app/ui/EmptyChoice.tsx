@@ -64,6 +64,25 @@ export function forgetAddName(keep: string | undefined): void {
   keepAddName(keep, null);
 }
 
+/**
+ * Forgets every kept name in this tab, whoever it was kept for: a deliberate sign-out (review of #1350, issue #1344). The
+ * sheet that leaves the screen then sees no session and would otherwise leave its name in the tab's storage.
+ */
+export function forgetEveryAddName(): void {
+  try {
+    const store = tab();
+    if (!store) return;
+    const kept: string[] = [];
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(KEPT_NAME)) kept.push(key);
+    }
+    kept.forEach((key) => store.removeItem(key));
+  } catch {
+    // Blocked storage: nothing was kept.
+  }
+}
+
 /** The kept name that opens its sheet again: only on the return from a sign-in; any other kept name is stale and forgotten. */
 export function keptAddNameToReopen(keep: string | undefined): string | null {
   const name = keptAddName(keep);
