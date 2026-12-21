@@ -649,8 +649,8 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         // log.
         String nin = nationalId(t, "MLN0005");
         assertThat(everywhere(t, clerk, MEMBERS, key, params("q", nin)))
-                .contains("MLN0005", "1 members")
-                .doesNotContain("MLN0004", nin, "CMTEST");
+                .contains("MLN0005", "1 member")
+                .doesNotContain("MLN0004", nin, "CMTEST", "1 members");
         assertThat(everywhere(t, clerk, MEMBERS, key, params("q", "+256700000001")))
                 .contains("MLN0001", "MLN0007", "7 members")
                 .doesNotContain("256700000001");
