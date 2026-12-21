@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.evening.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.notifications.EmailAttachments;
+import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
@@ -71,6 +72,7 @@ class EveningReportService {
     private final ObjectMapper mapper;
     private final TransactionTemplate reading;
     private final TransactionTemplate writing;
+    private final NumberKeys numberKeys;
 
     EveningReportService(
             EveningFigures figures,
@@ -84,7 +86,9 @@ class EveningReportService {
             BusinessClock clock,
             JdbcClient jdbc,
             ObjectMapper mapper,
-            PlatformTransactionManager transactions) {
+            PlatformTransactionManager transactions,
+            NumberKeys numberKeys) {
+        this.numberKeys = numberKeys;
         this.figures = figures;
         this.settings = settings;
         this.notes = notes;
@@ -448,7 +452,7 @@ class EveningReportService {
         int queued = 0;
         for (String phone : row.phones()) {
             if (outbox.enqueue(new Outbox.Message(
-                    Outbox.WHATSAPP, phone, TEMPLATE, params, base + numberKey(phone), null, expires))) {
+                    Outbox.WHATSAPP, phone, TEMPLATE, params, base + numberKeys.of(phone), null, expires))) {
                 queued++;
             }
         }
@@ -476,16 +480,5 @@ class EveningReportService {
                         "late",
                         late)));
         return queued;
-    }
-
-    /** The first 16 hex digits of the SHA-256 of a number: the outbox key names the number without carrying it. */
-    static String numberKey(String phone) {
-        try {
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(phone.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(hash, 0, 8);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -74,6 +74,7 @@ CLOUDFLARE_API_TOKEN=test-placeholder
 CLOUDFLARE_TUNNEL_TOKEN=test-placeholder
 BMS_TOKEN_SIGNING_JWK=test-placeholder
 BMS_DATA_KEY=test-placeholder
+BMS_NUMBER_KEY_SECRET=test-placeholder-number-key
 R2_ENDPOINT=https://r2.example.test
 R2_DOCUMENTS_ACCESS_KEY_ID=test-placeholder
 R2_DOCUMENTS_SECRET_ACCESS_KEY=test-placeholder

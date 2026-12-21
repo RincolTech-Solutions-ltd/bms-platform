@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -44,13 +45,15 @@ import tools.jackson.databind.json.JsonMapper;
             "bms.reports.runner-enabled=false",
             "bms.push.ephemeral-keys=true",
             "db-scheduler.enabled=false",
-            "bms.retail.evening-report.tenants=" + EveningReplyIT.OPEN + "," + EveningReplyIT.OPEN_FAILS,
+            "bms.retail.evening-report.tenants=" + EveningReplyIT.OPEN + "," + EveningReplyIT.OPEN_FAILS + ","
+                    + EveningReplyIT.OPEN_REKEY,
             "bms.notifications.whatsapp-relay.token=" + EveningReplyIT.TOKEN
         })
 class EveningReplyIT extends ReportsItSupport {
 
     static final String OPEN = "0e7e0000-0000-4000-8000-000000001331";
     static final String OPEN_FAILS = "0e7e0000-0000-4000-8000-000000001332";
+    static final String OPEN_REKEY = "0e7e0000-0000-4000-8000-000000001333";
     static final String TOKEN = "test-relay-token-" + "fedcba9876543210fedcba9876543210";
     static final String ADMIN = RetailTestSupport.ADMIN;
 
@@ -64,6 +67,8 @@ class EveningReplyIT extends ReportsItSupport {
     static final String FAILED_RUN = "+256700000061";
     static final String TOO_LARGE = "+256700000062";
     static final String SLOW = "+256700000063";
+    static final String KEPT = "+256700000071";
+    static final String TAKEN_OFF = "+256700000072";
 
     ResponseEntity<JsonNode> relay(HttpMethod method, String path, Object body, String token) {
         HttpHeaders h = new HttpHeaders();
@@ -380,6 +385,58 @@ class EveningReplyIT extends ReportsItSupport {
                         + " WHERE tenant_id = ? AND status IN ('queued', 'running')")
                 .param(t.tenantId())
                 .update();
+    }
+
+    /**
+     * Issue #1333: a reply row written before the keyed number hash (V186 marks it unkeyed; it holds the unkeyed SHA-256
+     * of the number) is re-keyed before it is read, so the owner still gets the answer; a row whose number has left the
+     * list gets a key that matches nothing. Neither keeps the unkeyed hash.
+     */
+    @Test
+    void aReplyRowFromBeforeTheKeyedHashIsReKeyedAndStillAnswered() throws Exception {
+        TestDatabase.Fixture t = business("evr-rekey", UUID.fromString(OPEN_REKEY), List.of(KEPT));
+        UUID kept = UUID.randomUUID();
+        UUID takenOff = UUID.randomUUID();
+        Map<UUID, String> legacy = Map.of(kept, NumberKeys.legacy(KEPT), takenOff, NumberKeys.legacy(TAKEN_OFF));
+        for (Map.Entry<UUID, String> row : legacy.entrySet()) {
+            TestDatabase.owner()
+                    .sql("INSERT INTO retail_evening_replies (id, tenant_id, business_date, format, number_key, run_id,"
+                            + " created_at) VALUES (?, ?, DATE '2026-10-08', 'xlsx', ?, ?, ?)")
+                    .params(
+                            row.getKey(),
+                            t.tenantId(),
+                            row.getValue(),
+                            UUID.randomUUID(),
+                            Timestamp.from(clock.instant()))
+                    .update();
+        }
+
+        assertThat(pendingFor(KEPT))
+                .singleElement()
+                .satisfies(row -> assertThat(row.get("text").asString())
+                        .isEqualTo("The Excel file of your evening report for 8 Oct 2026 could not be made. Reply excel"
+                                + " to try again."));
+        assertThat(pendingFor(TAKEN_OFF)).isEmpty();
+
+        for (Map.Entry<UUID, String> row : legacy.entrySet()) {
+            Map<String, Object> stored = TestDatabase.owner()
+                    .sql("SELECT number_key, keyed, status, reason FROM retail_evening_replies WHERE id = ?")
+                    .param(row.getKey())
+                    .query()
+                    .singleRow();
+            assertThat(stored.get("keyed")).isEqualTo(true);
+            assertThat((String) stored.get("number_key"))
+                    .matches("[0-9a-f]{16}")
+                    .isNotEqualTo(row.getValue());
+            assertThat(stored.get("status") + " " + stored.get("reason"))
+                    .isEqualTo(row.getKey().equals(kept) ? "failed run_gone" : "dropped number_not_listed");
+        }
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM retail_evening_replies WHERE tenant_id = ? AND NOT keyed")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isZero();
     }
 
     static List<String> outcome(TestDatabase.Fixture t) {

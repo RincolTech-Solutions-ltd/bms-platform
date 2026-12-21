@@ -79,6 +79,22 @@ The API refuses to start without them. Generate them per environment and never c
 staging and production; losing `BMS_DATA_KEY` makes every enrolled TOTP secret unreadable, so keep
 a copy in the offline store.
 
+Add the number key secret (issue #1333, ADR-205): the key of the keyed hash that stands for a phone
+number in stored rows (the evening replies, the evening outbox keys). One per environment, never
+copied between them:
+
+```bash
+echo "BMS_NUMBER_KEY_SECRET=$(openssl rand -hex 32)" | sudo tee -a /opt/bms/.env > /dev/null
+```
+
+At least 16 characters. Without it the API refuses to start and compose refuses the file
+(`${BMS_NUMBER_KEY_SECRET:?}`), so a deploy fails before anything changes. On staging it lives in
+`/opt/bms/.env` on the staging host, next to `BMS_DATA_KEY`, and must be there **before** the
+release that needs it is deployed (the first is the one that closes issue #1333); on production the
+same, in production's `/opt/bms/.env`. Keep a copy in the offline store. Changing it later
+orphans the keys already stored: open evening replies stop matching for at most a day (the owner
+replies again), and nothing else breaks.
+
 ## 5. GitHub
 
 In the repository settings, Environments:

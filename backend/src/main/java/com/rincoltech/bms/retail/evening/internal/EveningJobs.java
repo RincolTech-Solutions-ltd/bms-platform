@@ -28,9 +28,34 @@ class EveningJobs {
 
     @Bean
     RecurringTask<Void> retailEveningReport(
-            TenantJobs tenantJobs, EveningReportService reports, EveningSettingsService settings, JdbcClient jdbc) {
+            TenantJobs tenantJobs,
+            EveningReportService reports,
+            EveningSettingsService settings,
+            EveningReplies replies,
+            JdbcClient jdbc) {
         return Tasks.recurring(EVENING_REPORT, Schedules.fixedDelay(Duration.ofMinutes(5)))
-                .execute((instance, context) -> runFor(() -> retailTenants(jdbc), tenantJobs, reports, settings));
+                .execute((instance, context) -> {
+                    List<UUID> tenants = retailTenants(jdbc);
+                    rekeyReplies(tenants, tenantJobs, replies);
+                    runFor(() -> tenants, tenantJobs, reports, settings);
+                });
+    }
+
+    /**
+     * Issue #1333: re-keys the reply rows written before the keyed number hash, at every retail business whether its evening
+     * report is on or not, so no unkeyed hash outlives the first pass. A failure is logged and never stops the report.
+     */
+    static void rekeyReplies(List<UUID> tenants, TenantJobs tenantJobs, EveningReplies replies) {
+        for (UUID tenantId : tenants) {
+            try {
+                tenantJobs.callAs(tenantId, replies::rekeyBound);
+            } catch (RuntimeException e) {
+                log.error(
+                        "evening report replies not re-keyed for tenant {} error={}",
+                        tenantId,
+                        e.getClass().getSimpleName());
+            }
+        }
     }
 
     static List<UUID> retailTenants(JdbcClient jdbc) {

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.notifications.internal;
 
 import com.rincoltech.bms.core.notifications.EmailAttachments;
+import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.notifications.WhatsAppReplies;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -88,6 +89,7 @@ class WhatsAppRelay {
     private final BusinessClock clock;
     private final ObjectMapper mapper;
     private final byte[] token;
+    private final NumberKeys numberKeys;
 
     // The counts of the reply limits, one window at a time; guarded by this.
     private final Map<String, Integer> counted = new HashMap<>();
@@ -103,7 +105,9 @@ class WhatsAppRelay {
             ObjectProvider<WhatsAppReplies> replies,
             BusinessClock clock,
             ObjectMapper mapper,
+            NumberKeys numberKeys,
             @Value("${bms.notifications.whatsapp-relay.token:}") String token) {
+        this.numberKeys = numberKeys;
         this.jdbc = jdbc;
         this.transactions = transactions;
         this.templates = templates;
@@ -267,7 +271,8 @@ class WhatsAppRelay {
     String reply(String from, String text) {
         Optional<String> number = number(from);
         if (number.isEmpty()
-                || !admit(HexFormat.of().formatHex(sha256(number.get().getBytes(StandardCharsets.UTF_8))))) {
+                // Counted by the number's keyed hash (issue #1333), never the number itself.
+                || !admit(numberKeys.full(number.get()))) {
             return null;
         }
         String body = text == null ? "" : text.strip();
