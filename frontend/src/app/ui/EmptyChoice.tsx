@@ -19,8 +19,10 @@ export const showsEmptyChoice = (load: { isError: boolean; data?: readonly unkno
 
 // The name typed in an add sheet is kept for this tab (issue #1348), so a sign-in in the middle of it loses nothing: the
 // form's own draft survives a sign-in, and the sheet opens again on its return with the name still typed. Kept under a key
-// that names the person (the caller puts their user id in it), never in local storage, and gone once the row is added or
-// the sheet is cancelled.
+// that names the person (the caller puts their user id in it), never in local storage. It is gone once the row is added or
+// the sheet is closed in any way (Cancel, its X, Escape, the backdrop) or left while the session is alive (a route change),
+// and it opens the sheet again only on the return from a real sign-in (review of #1350). The staff shell, which knows the
+// session, says when those two hold (setKeptAddPolicy); with no policy set nothing is kept past the sheet.
 const KEPT_NAME = 'bms.add-by-name:';
 
 function tab(): Storage | null {
@@ -29,6 +31,21 @@ function tab(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** When a kept name opens its sheet again, and when it outlives its sheet leaving the screen. */
+export interface KeptAddPolicy {
+  /** True right after a sign-in brought the person back to the screen they were sent away from. */
+  reopen: () => boolean;
+  /** True when the sheet leaves the screen because the session ended (the person is on the way to sign in). */
+  keepOnLeave: () => boolean;
+}
+let policy: KeptAddPolicy = { reopen: () => false, keepOnLeave: () => false };
+export function setKeptAddPolicy(next: KeptAddPolicy): void {
+  policy = next;
+}
+export function keptAddPolicy(): KeptAddPolicy {
+  return policy;
 }
 
 /** The name kept under `keep` for this tab, or null. */
@@ -40,6 +57,20 @@ export function keptAddName(keep: string | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/** Forgets the name kept under `keep`. */
+export function forgetAddName(keep: string | undefined): void {
+  keepAddName(keep, null);
+}
+
+/** The kept name that opens its sheet again: only on the return from a sign-in; any other kept name is stale and forgotten. */
+export function keptAddNameToReopen(keep: string | undefined): string | null {
+  const name = keptAddName(keep);
+  if (name === null) return null;
+  if (policy.reopen()) return name;
+  forgetAddName(keep);
+  return null;
 }
 
 function keepAddName(keep: string | undefined, name: string | null): void {

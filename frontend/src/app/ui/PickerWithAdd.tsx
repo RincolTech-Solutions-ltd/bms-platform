@@ -1,6 +1,6 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DataPicker } from './DataPicker';
-import { EmptyChoice, keptAddName } from './EmptyChoice';
+import { EmptyChoice, forgetAddName, keptAddNameToReopen, keptAddPolicy } from './EmptyChoice';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
 
@@ -36,16 +36,26 @@ export function useAddInPlace({ thing, form, onAdded, keep }: {
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
   onAdded: (row: Picked) => void;
 }): { open: () => void; sheet: ReactNode } {
-  const [open, setOpen] = useState(() => keptAddName(keep) !== null);
+  // Opened again by a kept name only on the return from a sign-in (issue #1348, review of #1350).
+  const [open, setOpen] = useState(() => keptAddNameToReopen(keep) !== null);
   const done = (row: Picked) => {
     setOpen(false);
     onAdded(row);
   };
+  // Every way of closing the sheet forgets the kept name: Cancel, its X, Escape and the backdrop.
+  const close = () => {
+    forgetAddName(keep);
+    setOpen(false);
+  };
+  // Left while the session is alive (a route change): forgotten too. Left because the session ended: kept for the sign-in.
+  useEffect(() => () => {
+    if (!keptAddPolicy().keepOnLeave()) forgetAddName(keep);
+  }, [keep]);
   // Keyed, so a picker that draws its field another way once its list arrives (an empty list, then a list) keeps the sheet and
   // what is typed in it, wherever it stands among the picker's parts.
   const sheet = (
-    <Sheet key="add-in-place" open={open} onClose={() => setOpen(false)} title={`Add a ${thing}`}>
-      {open && form(done, () => setOpen(false))}
+    <Sheet key="add-in-place" open={open} onClose={close} title={`Add a ${thing}`}>
+      {open && form(done, close)}
     </Sheet>
   );
   return { open: () => setOpen(true), sheet };

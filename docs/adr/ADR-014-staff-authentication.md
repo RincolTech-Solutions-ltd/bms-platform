@@ -237,14 +237,24 @@ same person.
    tab was. Buy stock and Sell already keep their draft per person in this tab (`usePersistedDraft`), so the form opens with
    what was typed.
 2. **The typed name of an add sheet is kept.** `AddByName` keeps its name in session storage under a key the caller gives,
-   which names the person (Buy stock: with the form's draft name; the purchasing forms: the user id and the field), and the
-   sheet (`useAddInPlace`) opens again with it. It is dropped once the row is added or the sheet cancelled.
+   which names the person (Buy stock: with the form's draft name; the purchasing forms: the user id and the field). It is
+   forgotten once the row is added, on every close of the sheet (Cancel, its X, Escape, the backdrop) and when the sheet
+   leaves the screen while the session is alive (a route change). It outlives the sheet only when the session ended, and the
+   sheet (`useAddInPlace`) opens again with it only on the screen a sign-in just brought the same person back to
+   (`backFromSignIn`, ended by the next route change); anywhere else a kept name is stale and forgotten (review of #1350). The
+   staff shell sets this policy (`setKeptAddPolicy`), since the kit knows nothing of the session.
 3. **One rotation at a time across tabs.** `refreshSession` rotates the cookie under a browser lock (`navigator.locks`,
    `bms.session-refresh`), so the next tab sends the cookie the first was given, an ordinary rotation, never a reuse. The lock is
-   held while the rotation is in flight, never longer than 15 seconds; without the Web Locks API, or when it is refused, the
-   rotation runs as before. A server grace window for the previous refresh token was not needed and is not built.
+   held while the rotation is in flight, never longer than 15 seconds, and the rotation call itself is ended after 15 seconds
+   too (a hidden tab's timers are throttled, so the cap on the lock alone could stretch to a minute); an ended call reads as
+   no answer, as a dropped one does. Without the Web Locks API, or when it is refused, the rotation runs as before. A server
+   grace window for the previous refresh token was not needed and is not built. **Accepted as rare:** a rotation that hung
+   past 15 seconds and still reaches the server after another tab has rotated is a reuse, and the server ends the session
+   (the person signs in again); the lock removes the common case, two tabs refreshing together.
 4. **A resend meets a deploy like any request.** The resend after a refresh goes through the same deploy-gap rules (ADR-083):
-   a 502, 503 or 504 that is not the API's own is worded, and a keyed write is sent once more.
+   a 502, 503 or 504 that is not the API's own is worded, and a keyed write is sent once more. The other way round as well: a
+   deploy-gap resend that meets an access token that expired during its wait keeps a body, so it is refreshed and sent once
+   more, never "Your session has ended" while the session lives (review of #1350).
 5. **One copy of a request.** The client takes one copy before sending, shared by the refresh resend and the deploy-gap
    resend, and drops it once the answer shows none is needed; a resend takes a copy of its own only if it may need one.
 6. **Waiting keys are counted**, so a first attempt and its resend under one Idempotency-Key never clear each other's wait
@@ -259,8 +269,10 @@ still opens empty after the sign-in; a new add sheet keeps its name only when gi
 **Tests.** `areas/staff/retail/sign-in-return.dom.test.tsx` (a refused refresh during Save the purchase, the same person
 signs in and Buy stock opens with its line, another person sees none; the kept screen opens once, for its person only, never
 after a sign-out on purpose, never outside `/staff`), `areas/staff/retail/supplier-expired-token.dom.test.tsx` (the typed
-supplier name comes back in its sheet for the same person only, and goes on Cancel), `auth/refresh-lock.test.ts` (the rotation
-waits on another tab's lock, the lock is never held past its cap, no lock still rotates), `api/refresh-retry.test.ts` (a resend
-that meets a 502 is sent once more or worded, a file upload is sent again whole, two unreadable tokens are not the same person,
-a key waits while any attempt under it waits).
+supplier name comes back in its sheet for the same person only after a sign-in, never by itself; closed by Cancel, its X,
+Escape, the backdrop or leaving the screen, it is forgotten and the form opens again with no sheet), `auth/refresh-lock.test.ts`
+(the rotation waits on another tab's lock, the lock is never held past its cap, the rotation call ends at the cap, no lock
+still rotates), `api/refresh-retry.test.ts` (a resend that meets a 502 is sent once more or worded, a deploy-gap resend that
+meets a 401 is refreshed and sent again, a file upload is sent again whole, two unreadable tokens are not the same person, a
+key waits while any attempt under it waits).
 

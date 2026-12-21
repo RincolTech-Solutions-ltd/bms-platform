@@ -3,7 +3,8 @@ import { Outlet, createLazyRoute, useNavigate, useRouterState } from '@tanstack/
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
-import type { ReturnTo } from '../../auth/return-to';
+import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
+import { setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
@@ -43,6 +44,10 @@ import { mustSetUp } from './two-step/state';
 import { useFirstStep } from './retail/first-items';
 import { NameYourShop, ShopAskOwner, shopGuarded } from './retail/name-your-shop';
 import { MyDetailsSheet } from './users/contact-editor';
+
+// Issue #1348 (review of #1350): a name typed in an add sheet outlives it only when the session ended (the person is on the
+// way to sign in), and opens its sheet again only on the screen that sign-in brought the same person back to.
+setKeptAddPolicy({ reopen: backFromSignIn, keepOnLeave: () => getAccessToken() === null });
 
 // The staff area layout: restores the session from the refresh cookie, shows who is signed in,
 // and holds the branch switcher (FR-BR-03). Switching the branch changes what lists show without
@@ -233,6 +238,8 @@ function StaffLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Feedback sends the page the person came from (issue #447).
   useEffect(() => rememberPage(pathname), [pathname]);
+  // Issue #1348: off the screen a sign-in brought the person back to, a kept add sheet no longer opens again.
+  useEffect(() => movedTo(pathname), [pathname]);
   // An unfinished form older than 24 hours goes though nobody opens it again (issue #1013, ADR-137).
   useKeptSweep();
   // A new shop's first item and first sale come before anything optional (issue #1153, ADR-180): while either is still to do, or

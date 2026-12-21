@@ -201,6 +201,24 @@ describe('the resend after a refresh', () => {
     expect(server.writes[2]?.body).toBe(server.writes[0]?.body);
   });
 
+  it('refreshes and sends again when a deploy-gap resend meets an access token that expired during the wait', async () => {
+    updatingRetry.delayMs = 0;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    // 1: lands mid-deploy (502), and the token expires meanwhile. 2: the deploy-gap resend meets the expired token (401).
+    // 3: sent again after the refresh, and saved.
+    server.answer = (_, n) => {
+      if (n !== 1) return undefined;
+      server.valid = 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6Im5ld2VyIn0.s';
+      return gap();
+    };
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6Im5ld2VyIn0.s' }), { status: 200 }));
+    const saved = await retail.createPurchase(purchase, 'test-key-1350-a');
+    expect(saved).toMatchObject({ id: 'pur-1' });
+    expect(server.refreshes).toBe(1);
+    expect(server.writes.map((w) => w.key)).toEqual(['test-key-1350-a', 'test-key-1350-a', 'test-key-1350-a']);
+    expect(new Set(server.writes.map((w) => w.body)).size).toBe(1);
+  });
+
   it('words a 502 on the resend of a write without a key, never shows it raw', async () => {
     server.answer = (_, n) => (n === 2 ? gap() : undefined);
     const failure = await retail.createSupplier(supplier).catch((e: unknown) => e);

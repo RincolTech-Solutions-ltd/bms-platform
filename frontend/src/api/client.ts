@@ -176,10 +176,18 @@ function wordsFor(request: Request): string {
   if (!maybeSaved.has(request) || savesNothing(request)) return APP_UPDATING;
   return keyed(request) ? APP_UPDATING_MAYBE_SAVED : APP_UPDATING_CHECK;
 }
+/** Requests already sent once more in a deploy gap. */
+const gapResent = new WeakSet<Request>();
 async function retryOnce(request: Request, send: typeof fetch): Promise<Response | undefined> {
   // Only a request with an Idempotency-Key is safe to send again in a deploy gap.
+  // Once per request: the copy put back below is for the refresh, never for a second deploy-gap resend.
+  if (gapResent.has(request)) return undefined;
   const replay = keyed(request) ? takeSpare(request) : undefined;
   if (!replay) return undefined;
+  gapResent.add(request);
+  // The replay may meet an access token that expired during the wait: its 401 reaches the refresh under this request, which
+  // then needs a body of its own to send again (review of #1350), never "Your session has ended" while the session lives.
+  spare.set(request, replay.clone());
   await new Promise((resolve) => setTimeout(resolve, updatingRetry.delayMs));
   if (request.signal?.aborted) return undefined;
   try {

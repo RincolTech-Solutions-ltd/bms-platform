@@ -122,9 +122,11 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
  * Rotates the refresh cookie and stores the new access token. Concurrent callers share one
  * request: two rotations of the same token would look like reuse and revoke the session.
  * A hang is the same as no answer at all (issue #1032): the caller is given up on after
- * REQUEST_DEADLINE_MS, but the real request is never aborted, only abandoned, so a late
- * rotation can still land and store its token (ADR-146 decision 1); aborting it here would risk
+ * REQUEST_DEADLINE_MS, but the real request is not aborted then, only abandoned, so a late
+ * rotation can still land and store its token (ADR-146 decision 1); aborting it early would risk
  * the very reuse the comment above warns about, the new cookie lost with the request that set it.
+ * It is ended only after REFRESH_LOCK_HOLD_MS (`rotation`, issue #1348), so a hung call cannot hold
+ * the lock the other tabs wait on.
  * `startup` (issue #1032 review) says whether the whole app's own offline state
  * (`refreshFailedOffline`) is at stake here, and whether a caller is even given up on at the
  * deadline at all. A start-up or a reconnect restores the session itself behind a loader that
@@ -146,6 +148,18 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
 // REFRESH_LOCK_HOLD_MS, so a hung call in one tab never stops the others for good.
 export const REFRESH_LOCK = 'bms.session-refresh';
 export const REFRESH_LOCK_HOLD_MS = 15_000;
+
+/**
+ * The rotation call itself, ended after REFRESH_LOCK_HOLD_MS (review of #1350): a hidden tab's timers are throttled, so the cap
+ * on the lock alone could hold it for a minute; the network call ends with it. An ended call reads as no answer at all
+ * (`refreshFailedOffline`), as a dropped one always has. A rotation the server still took after it ended leaves this tab with
+ * the old cookie, and the next rotation reads as reuse and ends the session: accepted as rare (ADR-014, issue #1348).
+ */
+function rotation(): Promise<Response> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new DOMException('The refresh took too long.', 'TimeoutError')), REFRESH_LOCK_HOLD_MS);
+  return fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders(), signal: stop.signal }).finally(() => clearTimeout(timer));
+}
 
 function acrossTabs(rotate: () => Promise<Response>): Promise<Response> {
   const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
@@ -178,7 +192,7 @@ export function refreshSession(startup = false): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!inFlight) {
-    inFlight = acrossTabs(() => fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders() }))
+    inFlight = acrossTabs(() => rotation())
       .then(async (response) => {
         unreachable = false;
         if (!response.ok) {

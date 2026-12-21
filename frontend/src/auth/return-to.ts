@@ -34,6 +34,19 @@ export function rememberReturn(screen: ReturnTo, user: string | null): void {
   }
 }
 
+/** The screen a sign-in just brought the person back to, until they move on from it. */
+let returnedTo: string | null = null;
+
+/** True while the person is on the screen a sign-in just brought them back to (an add sheet may open again there). */
+export function backFromSignIn(): boolean {
+  return returnedTo !== null;
+}
+
+/** The staff shell's route changed: off the screen a sign-in brought the person back to, nothing opens again any more. */
+export function movedTo(path: string): void {
+  if (returnedTo !== null && path !== returnedTo) returnedTo = null;
+}
+
 /** The kept screen, taken out, when it was `user`'s; null otherwise (and another person's is dropped). */
 export function takeReturn(user: string | null): ReturnTo | null {
   type Kept = { to?: unknown; search?: unknown; user?: unknown };
@@ -45,7 +58,9 @@ export function takeReturn(user: string | null): ReturnTo | null {
     kept = null;
   }
   forgetReturn();
+  returnedTo = null;
   if (!kept || !user || kept.user !== user || !staffPath(kept.to)) return null;
+  returnedTo = kept.to;
   return { to: kept.to, search: plain(kept.search) ? kept.search : {} };
 }
 
