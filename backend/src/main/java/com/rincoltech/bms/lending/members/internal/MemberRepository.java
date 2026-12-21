@@ -240,6 +240,17 @@ class MemberRepository {
      */
     List<Search.Ranked<MemberListItem>> page(
             List<UUID> branchIds, List<String> statuses, Search.Query q, Search.After after, int limit) {
+        return page(branchIds, statuses, q, after, limit, null);
+    }
+
+    /** As above, limited to {@code onlyIds} when not null: the rows a search froze, read directly (issue #1310). */
+    List<Search.Ranked<MemberListItem>> page(
+            List<UUID> branchIds,
+            List<String> statuses,
+            Search.Query q,
+            Search.After after,
+            int limit,
+            List<UUID> onlyIds) {
         Search.Match match = q == null ? null : q.match(SEARCH);
         StringBuilder sql = new StringBuilder("SELECT " + COLUMNS);
         Map<String, Object> params = new LinkedHashMap<>();
@@ -254,6 +265,13 @@ class MemberRepository {
             }
             sql.append(" AND branch_id IN (:branchIds)");
             params.put("branchIds", branchIds);
+        }
+        if (onlyIds != null) {
+            if (onlyIds.isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND id = ANY(:onlyIds)");
+            params.put("onlyIds", onlyIds.toArray(UUID[]::new));
         }
         if (!statuses.isEmpty()) {
             sql.append(" AND status IN (:statuses)");

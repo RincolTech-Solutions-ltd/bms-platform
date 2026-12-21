@@ -259,6 +259,23 @@ class InvestmentRepository {
             int afterRank,
             String after,
             int limit) {
+        return page(
+                branchIds, statuses, memberId, productId, maturingBy, q, memberBranches, afterRank, after, limit, null);
+    }
+
+    /** As above, limited to {@code onlyIds} when not null: the rows a search froze, read directly (issue #1310). */
+    List<Search.Ranked<Inv>> page(
+            List<UUID> branchIds,
+            List<String> statuses,
+            UUID memberId,
+            UUID productId,
+            LocalDate maturingBy,
+            Search.Query q,
+            List<UUID> memberBranches,
+            int afterRank,
+            String after,
+            int limit,
+            List<UUID> onlyIds) {
         Search.Match match = q == null ? null : q.match(searchFields(memberBranches));
         String select = match == null
                 ? SELECT_INV
@@ -277,6 +294,13 @@ class InvestmentRepository {
             }
             sql.append(" AND i.branch_id IN (:branchIds)");
             params.put("branchIds", branchIds);
+        }
+        if (onlyIds != null) {
+            if (onlyIds.isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND i.id = ANY(:onlyIds)");
+            params.put("onlyIds", onlyIds.toArray(UUID[]::new));
         }
         if (statuses != null && !statuses.isEmpty()) {
             sql.append(" AND i.status IN (:statuses)");

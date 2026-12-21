@@ -426,3 +426,34 @@ investments totals, shop columns, status, one shop, a phone search masked, 422, 
 `ScreenExportsSlice3e2IT` (the owed total, Customer ageing's 422, the Customers refusal once accounts are off),
 `ScreenExportsSlice3eIT` and `PerformanceExportTest` (the card's name, a closed shop's column), `lists-export.dom.test.tsx`,
 `lending-lists-export.dom.test.tsx`.
+
+## Addendum: review follow-ups of #1309 and #1322 (issue #1310, 21 Dec 2026)
+
+**Status:** Accepted. **Context:** the Export button always sends an `Idempotency-Key`, and `idempotency_keys` kept the
+plain SHA-256 of the method, path and body. A body can hold a search with a phone number or a national ID; even masked
+to its last four characters, the rest could be found by trying every number against the stored hash. The same review
+found that a frozen search of a lending register paged through the whole register to find the rows it froze, and that the
+registers' Total said "1 members". **Decision:**
+
+1. **The request hash is keyed, on every idempotent route.** `JdbcIdempotency` keeps HMAC-SHA-256 under a key derived
+   from the data key for this purpose (`DataKeys.blindIndex`, purpose `idempotency-request.v1`), still 64 hex digits, so
+   no migration is needed. Without the data key the hash says nothing. A retry matches a hash under the current data key
+   or a retired one still configured. A row stored before this change keeps its plain SHA-256 until it expires (7 days)
+   and still matches its retry, so a deploy turns no retry into `idempotency_key_reused`.
+2. **A frozen search reads its rows by id.** Members, Loans, Savings accounts and Investments pass the frozen ids to the
+   register's own page query (`id = ANY(:onlyIds)`), so the run reads only those rows, in pages, never the whole register.
+3. **Counts are singular for one** (`ScreenExports.counted`): "1 member", "1 loan", "1 account", "1 investment".
+4. **All sales export audit rows written before #1322 stay as they are.** They hold the search as typed, so a phone
+   number may be in a few of them. The audit log is append-only by design (a trigger refuses any change), and it is read
+   only by those with the audit permission in their own business. Masking them would need a one-off migration that
+   rewrites audit history, which only the owner of the product can approve. Until then they stay, and every row written
+   since #1322 (20 Dec 2026) holds the masked search only.
+
+**Consequences.** Better: neither the idempotency store nor a backup of it can be turned back into a searched number, and
+a large register is no longer read in full for a small search. Worse: the request hash now depends on the data key. A data
+key rotated while a retry is pending matches only while the retired key is still configured (`BMS_DATA_KEY_PREVIOUS`).
+**Verified:** `IdempotencyRequestHashTest` (the stored hash of a request with a phone number is not its plain SHA-256;
+a pre-change row and a retired key still match), the Retail and Lending idempotency protocol ITs (replay and reuse under
+the real data key), `ScreenExportsTest` (the singular), `ScreenExportsSlice3IT` (Credit control's cut Total is every buyer's,
+not the rows kept) and the register search ITs.
+

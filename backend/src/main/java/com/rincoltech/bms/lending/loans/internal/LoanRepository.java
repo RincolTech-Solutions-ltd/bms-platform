@@ -465,6 +465,35 @@ class LoanRepository {
             Instant afterCreated,
             UUID afterId,
             int limit) {
+        return page(
+                branchIds,
+                statuses,
+                memberId,
+                officerId,
+                productId,
+                q,
+                memberBranches,
+                afterRank,
+                afterCreated,
+                afterId,
+                limit,
+                null);
+    }
+
+    /** As above, limited to {@code onlyIds} when not null: the rows a search froze, read directly (issue #1310). */
+    List<Search.Ranked<LoanListItem>> page(
+            List<UUID> branchIds,
+            List<String> statuses,
+            UUID memberId,
+            UUID officerId,
+            UUID productId,
+            Search.Query q,
+            List<UUID> memberBranches,
+            int afterRank,
+            Instant afterCreated,
+            UUID afterId,
+            int limit,
+            List<UUID> onlyIds) {
         Search.Match match = q == null ? null : q.match(searchFields(memberBranches));
         StringBuilder sql = new StringBuilder("SELECT l.*, m.member_no, m.full_name"
                 + (match == null ? "" : ", " + match.rank() + " AS search_rank")
@@ -482,6 +511,13 @@ class LoanRepository {
             }
             sql.append(" AND l.branch_id IN (:branchIds)");
             p.put("branchIds", branchIds);
+        }
+        if (onlyIds != null) {
+            if (onlyIds.isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND l.id = ANY(:onlyIds)");
+            p.put("onlyIds", onlyIds.toArray(UUID[]::new));
         }
         if (!statuses.isEmpty()) {
             sql.append(" AND l.status IN (:statuses)");
