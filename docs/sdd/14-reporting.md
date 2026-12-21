@@ -822,8 +822,9 @@ sign-in detail); each vertical adds its sheets through `DataExportSection`. Staf
 only: the query names the tenant as well as relying on row-level security, and member accounts are left out
 (`DataExportAuditIT` proves it beside another business's staff).
 
-**Period** (ADR-202): this month (the default), last month, this year or all time. Dated sheets hold the rows of those days;
-stock sheets and lists always show today. The weekly copy is the month to date, from the first of last month while the
+**Period** (ADR-202): this month (the default), last month, this year or all time. Dated sheets hold the rows of those days
+(sales, sale lines, stock movements and the cash book are cut in the query, the cash book's running balance over every
+day before; issue #1299); stock sheets and lists always show today. The weekly copy is the month to date, from the first of last month while the
 Monday of the week before fell in it, so no day falls between two copies; the copy made on closing is all time.
 
 **Summary sheets**, right after Read me, for a business with retail: Overview (a row per item, a column per shop in each

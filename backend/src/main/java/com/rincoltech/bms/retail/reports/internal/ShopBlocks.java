@@ -38,13 +38,36 @@ final class ShopBlocks {
      * The shops of the bound tenant; a name two shops share is told apart by the code. A shop is open as Item by shop has it
      * (ADR-197, {@code ItemByShopRepository.branches}): active, keeping goods and not closed; any other branch (closed, or an
      * office that keeps no goods) is treated as closed: blank cells, and a column only when it has a figure.
+     *
+     * <p>Issue #1299: such a branch is left out altogether when nothing was ever recorded at it (no stock, movement, sale,
+     * transfer or cash book entry), so a business with one shop and an office counts one shop: its figures read as single
+     * columns, with no Total, as for any business with one shop.
      */
     static ShopBlocks read(JdbcClient jdbc) {
         return new ShopBlocks(jdbc.sql("""
-                        SELECT id, CASE WHEN count(*) OVER (PARTITION BY lower(name)) > 1
-                                        THEN name || ' (' || code || ')' ELSE name END AS name,
-                               status = 'active' AND stocks_goods AND closed_at IS NULL AS open
-                          FROM branches ORDER BY code, id
+                        SELECT id, name, open FROM (
+                          SELECT b.id, b.code,
+                                 CASE WHEN count(*) OVER (PARTITION BY lower(b.name)) > 1
+                                      THEN b.name || ' (' || b.code || ')' ELSE b.name END AS name,
+                                 b.status = 'active' AND b.stocks_goods AND b.closed_at IS NULL AS open,
+                                 EXISTS (SELECT 1 FROM retail_stock_balances x
+                                          WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id AND x.qty <> 0)
+                                 OR EXISTS (SELECT 1 FROM retail_stock_movements x
+                                             WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
+                                 OR EXISTS (SELECT 1 FROM retail_sales x WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
+                                 OR EXISTS (SELECT 1 FROM retail_transfers x WHERE x.tenant_id = b.tenant_id
+                                               AND (x.from_branch_id = b.id OR x.to_branch_id = b.id))
+                                 OR EXISTS (SELECT 1 FROM retail_expenses x
+                                             WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
+                                 OR EXISTS (SELECT 1 FROM retail_daily_savings x
+                                             WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
+                                 OR EXISTS (SELECT 1 FROM retail_cash_bankings x
+                                             WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id)
+                                 OR EXISTS (SELECT 1 FROM retail_cash_withdrawals x
+                                             WHERE x.tenant_id = b.tenant_id AND x.branch_id = b.id) AS recorded
+                            FROM branches b) s
+                         WHERE open OR recorded
+                         ORDER BY code, id
                         """)
                 .query((rs, n) -> new Shop(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("open")))
                 .list());

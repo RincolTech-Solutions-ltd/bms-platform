@@ -177,6 +177,7 @@ class RetailDataExport implements DataExportSection {
           LEFT JOIN users su ON su.tenant_id = s.tenant_id AND su.id = s.created_by
           LEFT JOIN %s r ON r.target_id = m.id
           LEFT JOIN %s rs ON rs.target_id = m.source_id
+         %s
          ORDER BY d, m.occurred_at, m.id
         """;
 
@@ -328,6 +329,26 @@ class RetailDataExport implements DataExportSection {
     /** Writes each row as the server returns it, {@link #FETCH} at a time; nothing is collected. */
     private void each(String sql, Row row, Object... args) {
         streaming.query(sql, (RowCallbackHandler) row::write, args);
+    }
+
+    /**
+     * Issue #1299 (review of #1291): the copy's period as a WHERE on {@code column}, a date, so the largest sheets (sales,
+     * sale lines, stock movements, the cash book) read only the rows of the period rather than every row of all time. The
+     * dated rows still leave out a row outside it. Empty for a copy of every day; its two dates are {@link #period}'s.
+     */
+    private static String inPeriod(DataExportSheets sheets, String column) {
+        return sheets.from() == null ? "" : "WHERE " + column + " BETWEEN ? AND ?";
+    }
+
+    /** The arguments {@code args}, then the copy's first and last day when it has a period. */
+    private static Object[] period(DataExportSheets sheets, Object... args) {
+        if (sheets.from() == null) {
+            return args;
+        }
+        Object[] out = Arrays.copyOf(args, args.length + 2);
+        out[args.length] = java.sql.Date.valueOf(sheets.from());
+        out[args.length + 1] = java.sql.Date.valueOf(sheets.to());
+        return out;
     }
 
     private long count(String sql, Object... args) {
@@ -685,8 +706,9 @@ class RetailDataExport implements DataExportSection {
                   LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
                               WHERE target_type = 'retail.sale' AND source_user IS NOT NULL
                               GROUP BY target_id) r ON r.target_id = s.id
+                %s
                  ORDER BY s.sale_date, s.created_at, s.id
-                """,
+                """.formatted(inPeriod(sheets, "s.sale_date")),
                 rs -> rows.row(
                         day(rs, "sale_date"),
                         day(rs, "sale_date"),
@@ -704,7 +726,8 @@ class RetailDataExport implements DataExportSection {
                         plain(rs.getString("status")),
                         rs.getString("sold_by"),
                         sheets.date(rs.getTimestamp("voided_at")),
-                        rs.getString("void_reason")));
+                        rs.getString("void_reason")),
+                period(sheets));
     }
 
     /**
@@ -758,8 +781,9 @@ class RetailDataExport implements DataExportSection {
                   LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
                               WHERE target_type = 'retail.sale' AND source_user IS NOT NULL
                               GROUP BY target_id) r ON r.target_id = s.id
+                %s
                  ORDER BY s.sale_date, s.created_at, s.id, l.line_no
-                """,
+                """.formatted(inPeriod(sheets, "s.sale_date")),
                 rs -> rows.row(
                         day(rs, "sale_date"),
                         day(rs, "sale_date"),
@@ -780,7 +804,8 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("price_override_reason"),
                         plain(rs.getString("payment_method")),
                         rs.getString("sold_by"),
-                        plain(rs.getString("status"))));
+                        plain(rs.getString("status"))),
+                period(sheets));
     }
 
     private void salePayments(DataExportSheets sheets) {
@@ -1396,7 +1421,9 @@ class RetailDataExport implements DataExportSection {
                     money(rs, "line_cost_minor"),
                     rs.getString("note"),
                     rs.getString("recorded_by"),
-                    sheets.date(rs.getTimestamp("voided_at")),
+                    // The business day of the void's stock movements, the day the stock change uses (issue #1299),
+                    // not the stamp of when it was keyed in.
+                    "voided".equals(status) ? ended : sheets.date(rs.getTimestamp("voided_at")),
                     rs.getString("void_reason")));
             rows.row(day(rs, "transfer_date"), cells.toArray());
         });
@@ -1485,7 +1512,12 @@ class RetailDataExport implements DataExportSection {
         String own = importedBy("retail.stock_movement");
         String from = importedBy("retail.purchase", "retail.sale", "retail.usage");
         each(
-                MOVEMENTS.formatted(own, from),
+                MOVEMENTS.formatted(
+                        own,
+                        from,
+                        inPeriod(
+                                sheets,
+                                "coalesce(m.business_date, (m.occurred_at AT TIME ZONE CAST(? AS text))::date)")),
                 rs -> rows.row(
                         day(rs, "d"),
                         day(rs, "d"),
@@ -1501,7 +1533,9 @@ class RetailDataExport implements DataExportSection {
                         rs.getString("document_no"),
                         rs.getString("note"),
                         rs.getString("recorded_by")),
-                sheets.zone().getId());
+                sheets.from() == null
+                        ? new Object[] {sheets.zone().getId()}
+                        : period(sheets, sheets.zone().getId(), sheets.zone().getId()));
     }
 
     // ---- cash --------------------------------------------------------------------------------------
@@ -1575,7 +1609,8 @@ class RetailDataExport implements DataExportSection {
                         RECORDED_BY),
                 count("SELECT count(*) FROM (" + CASH_BOOK + ") x"));
         each(
-                "SELECT y.*, sum(CASE WHEN y.voided_at IS NULL THEN y.signed ELSE 0 END)"
+                (sheets.from() == null ? "" : "SELECT * FROM (")
+                        + "SELECT y.*, sum(CASE WHEN y.voided_at IS NULL THEN y.signed ELSE 0 END)"
                         + " OVER (PARTITION BY y.branch_code, y.branch_id ORDER BY y.d, y.at, y.entry, y.id"
                         + " ROWS UNBOUNDED PRECEDING)::bigint AS balance"
                         + " FROM (SELECT x.id, x.d, x.at, x.historical, x.branch_id, b.code AS branch_code,"
@@ -1596,7 +1631,10 @@ class RetailDataExport implements DataExportSection {
                                 "retail.advance",
                                 "retail.advance_repayment")
                         + " r ON r.target_id = x.id) y"
-                        + " ORDER BY y.d, y.at, y.entry, y.id",
+                        // The running balance is worked out over every day before the period is cut (issue #1299).
+                        + (sheets.from() == null
+                                ? " ORDER BY y.d, y.at, y.entry, y.id"
+                                : ") z WHERE z.d BETWEEN ? AND ? ORDER BY z.d, z.at, z.entry, z.id"),
                 rs -> rows.row(
                         day(rs, "d"),
                         day(rs, "d"),
@@ -1614,7 +1652,8 @@ class RetailDataExport implements DataExportSection {
                         money(rs, "balance"),
                         yesNo(rs.getTimestamp("voided_at") != null),
                         rs.getString("void_reason"),
-                        rs.getString("recorded_by")));
+                        rs.getString("recorded_by")),
+                period(sheets));
     }
 
     // ---- prices ------------------------------------------------------------------------------------
