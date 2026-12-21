@@ -17,6 +17,72 @@ export const LOAD_FAILED = 'This list could not be loaded. Check the connection.
 export const showsEmptyChoice = (load: { isError: boolean; data?: readonly unknown[] }, rows = load.data): boolean =>
   load.isError || (rows !== undefined && rows.length === 0);
 
+// The name typed in an add sheet is kept for this tab (issue #1348), so a sign-in in the middle of it loses nothing: the
+// form's own draft survives a sign-in, and the sheet opens again on its return with the name still typed. Kept under a key
+// that names the person (the caller puts their user id in it), never in local storage. It is gone once the row is added or
+// the sheet is closed in any way (Cancel, its X, Escape, the backdrop) or left while the session is alive (a route change),
+// and it opens the sheet again only on the return from a real sign-in (review of #1350). The staff shell, which knows the
+// session, says when those two hold (setKeptAddPolicy); with no policy set nothing is kept past the sheet.
+const KEPT_NAME = 'bms.add-by-name:';
+
+function tab(): Storage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** When a kept name opens its sheet again, and when it outlives its sheet leaving the screen. */
+export interface KeptAddPolicy {
+  /** True right after a sign-in brought the person back to the screen they were sent away from. */
+  reopen: () => boolean;
+  /** True when the sheet leaves the screen because the session ended (the person is on the way to sign in). */
+  keepOnLeave: () => boolean;
+}
+let policy: KeptAddPolicy = { reopen: () => false, keepOnLeave: () => false };
+export function setKeptAddPolicy(next: KeptAddPolicy): void {
+  policy = next;
+}
+export function keptAddPolicy(): KeptAddPolicy {
+  return policy;
+}
+
+/** The name kept under `keep` for this tab, or null. */
+export function keptAddName(keep: string | undefined): string | null {
+  if (!keep) return null;
+  try {
+    const name = tab()?.getItem(KEPT_NAME + keep) ?? null;
+    return name && name.trim() !== '' ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Forgets the name kept under `keep`. */
+export function forgetAddName(keep: string | undefined): void {
+  keepAddName(keep, null);
+}
+
+/** The kept name that opens its sheet again: only on the return from a sign-in; any other kept name is stale and forgotten. */
+export function keptAddNameToReopen(keep: string | undefined): string | null {
+  const name = keptAddName(keep);
+  if (name === null) return null;
+  if (policy.reopen()) return name;
+  forgetAddName(keep);
+  return null;
+}
+
+function keepAddName(keep: string | undefined, name: string | null): void {
+  if (!keep) return;
+  try {
+    if (name === null || name.trim() === '') tab()?.removeItem(KEPT_NAME + keep);
+    else tab()?.setItem(KEPT_NAME + keep, name);
+  } catch {
+    // Full or blocked storage: the sheet still works, it just does not survive a sign-in.
+  }
+}
+
 /** Adds a row by its name, in place: `create` makes it, `onAdded` puts it in the screen's list and chooses it. */
 export interface AddInline<T> {
   label: string;
@@ -57,8 +123,19 @@ export function useComeBack(): (() => void) | null {
  * A short form that adds a row by its name. It sits inside other forms: its Enter adds, and goes no further. Without `title` it
  * draws no heading, as in the add sheet of a picker (PickerWithAdd), whose title says it.
  */
-export function AddByName<T>({ id, title, add, onCancel }: { id: string; title?: string; add: AddInline<T>; onCancel: () => void }) {
-  const [name, setName] = useState('');
+export function AddByName<T>({ id, title, add, onCancel, keep }: {
+  id: string;
+  title?: string;
+  add: AddInline<T>;
+  onCancel: () => void;
+  /** Keeps the typed name for this tab under this key, which names the person (issue #1348). */
+  keep?: string;
+}) {
+  const [name, setNameNow] = useState(() => keptAddName(keep) ?? '');
+  const setName = (value: string) => {
+    setNameNow(value);
+    keepAddName(keep, value);
+  };
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -73,7 +150,9 @@ export function AddByName<T>({ id, title, add, onCancel }: { id: string; title?:
     setBusy(true);
     setError(null);
     try {
-      add.onAdded(await add.create(trimmed));
+      const row = await add.create(trimmed);
+      keepAddName(keep, null);
+      add.onAdded(row);
     } catch (e) {
       setError(e);
     } finally {
@@ -108,7 +187,7 @@ export function AddByName<T>({ id, title, add, onCancel }: { id: string; title?:
       {error ? <p role="alert" className="alert alert-danger">{error instanceof Error ? error.message : 'Something went wrong.'}</p> : null}
       <p className="cluster">
         <BusyButton busy={busy} type="button" className="rt-primary" onClick={() => void submit()}>{add.send}</BusyButton>
-        <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn-ghost" onClick={() => { keepAddName(keep, null); onCancel(); }}>Cancel</button>
       </p>
     </div>
   );

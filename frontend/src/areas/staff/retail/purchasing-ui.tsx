@@ -128,6 +128,8 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
   const queryClient = useContext(QueryClientContext);
   const read = queryClient?.getQueryState(['retail', 'suppliers']);
   const failed = read?.status === 'error';
+  // Issue #1348: the name typed in the add sheet survives a sign-in, for this person in this tab.
+  const keepAdd = me?.user_id ? `supplier:${me.user_id}:${id}` : undefined;
   // Issue #688: the list ends with "+ Add a supplier", added in a sheet over the order or invoice and chosen.
   return (
     <PickerWithAdd
@@ -145,8 +147,9 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
       load={{ isError: failed, refetch: () => queryClient?.refetchQueries({ queryKey: ['retail', 'suppliers'] }) }}
       empty="No suppliers yet."
       ask="Ask the owner to add your suppliers first."
+      keep={keepAdd}
       form={(done, cancel) => (
-        <AddByName id={`${id}-add`} onCancel={cancel} add={{
+        <AddByName id={`${id}-add`} keep={keepAdd} onCancel={cancel} add={{
           label: 'Add a supplier', name: 'Name of the new supplier', send: 'Add supplier', maxLength: 120,
           create: (name) => retail.createSupplier({ name }),
           onAdded: (supplier: Supplier) => {

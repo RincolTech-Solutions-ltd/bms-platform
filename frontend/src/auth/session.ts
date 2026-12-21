@@ -1,5 +1,6 @@
 import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
 import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
+import { forgetReturn, rememberReturn, takeReturn, type ReturnTo } from './return-to';
 
 // The signed-in session (chapter 7 section 7.4.1, ADR-014). The access token lives in memory only,
 // never in local or session storage; the refresh token is an HttpOnly cookie the browser sends to
@@ -8,6 +9,8 @@ import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
 type Listener = () => void;
 
 let accessToken: string | null = null;
+/** The person of the last token this tab held, kept after the session ends so the sign-in can go back for them (issue #1348). */
+let lastUser: string | null = null;
 const listeners = new Set<Listener>();
 
 export function getAccessToken(): string | null {
@@ -42,9 +45,18 @@ let mainEntry = false;
  * (areas/staff/layout-choice.ts) once it knows who is signed in. For the landing page and the end of a sign-in, never for a link.
  * Kept here, beside the session, so the landing page and sign-in load none of the staff area to call it.
  */
-export function openMainAddress(navigate: (options: { to: '/staff' | typeof EVENING_REPORT_PATH }) => Promise<void>): Promise<void> {
+export function openMainAddress(
+  navigate: (options: { to: '/staff' | typeof EVENING_REPORT_PATH; search?: never }) => Promise<void>,
+): Promise<void> {
   // An evening message's link opened before the sign-in (issue #1307, ADR-204): the sign-in ends on that report.
-  if (eveningLinkPending()) return navigate({ to: EVENING_REPORT_PATH });
+  if (eveningLinkPending()) {
+    forgetReturn();
+    return navigate({ to: EVENING_REPORT_PATH });
+  }
+  // A session that ended in the middle of work (issue #1348): the same person goes back to the screen they were on.
+  const back = takeReturn(signedInUser());
+  // The kept path is a staff path this app itself opened (return-to.ts checks it); the router reads it at run time.
+  if (back) return navigate({ to: back.to as '/staff', search: back.search as never });
   mainEntry = true;
   return navigate({ to: '/staff' });
 }
@@ -66,7 +78,22 @@ export function setAccessToken(token: string | null): void {
     clearLogoutPending();
   }
   accessToken = token;
+  if (token !== null) lastUser = subjectOf(token);
   listeners.forEach((l) => l());
+}
+
+/**
+ * The session ended without the person asking (a refused refresh): keeps `screen`, the one they are being sent away from,
+ * for the person this tab last held a token for, so the sign-in opens it again for them alone (issue #1348).
+ */
+export function sentToSignIn(screen: ReturnTo): void {
+  rememberReturn(screen, lastUser);
+}
+
+/** A deliberate sign-out: nothing is kept to go back to, and the tab forgets whose it was. */
+export function signedOutOnPurpose(): void {
+  lastUser = null;
+  forgetReturn();
 }
 
 export function subscribe(listener: Listener): () => void {
@@ -95,9 +122,11 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
  * Rotates the refresh cookie and stores the new access token. Concurrent callers share one
  * request: two rotations of the same token would look like reuse and revoke the session.
  * A hang is the same as no answer at all (issue #1032): the caller is given up on after
- * REQUEST_DEADLINE_MS, but the real request is never aborted, only abandoned, so a late
- * rotation can still land and store its token (ADR-146 decision 1); aborting it here would risk
+ * REQUEST_DEADLINE_MS, but the real request is not aborted then, only abandoned, so a late
+ * rotation can still land and store its token (ADR-146 decision 1); aborting it early would risk
  * the very reuse the comment above warns about, the new cookie lost with the request that set it.
+ * It is ended only after REFRESH_LOCK_HOLD_MS (`rotation`, issue #1348), so a hung call cannot hold
+ * the lock the other tabs wait on.
  * `startup` (issue #1032 review) says whether the whole app's own offline state
  * (`refreshFailedOffline`) is at stake here, and whether a caller is even given up on at the
  * deadline at all. A start-up or a reconnect restores the session itself behind a loader that
@@ -111,6 +140,51 @@ export function setSessionScope(scope: 'staff' | 'platform'): void {
  * this issue; only a genuine rejected fetch (not just this caller's own patience) still resolves
  * it, whoever asked.
  */
+// One rotation at a time across the tabs of this browser too (review of #1349). Every tab sends the same refresh cookie, and two
+// tabs rotating it at the same moment would send one token twice, which the server reads as reuse and answers by revoking
+// the whole session, everywhere (ADR-014). A browser lock (navigator.locks, shared by the tabs of one origin) lets one tab
+// rotate at a time; the next tab then sends the cookie the first one was given, an ordinary rotation. Without the Web Locks
+// API (an old browser) the rotation runs as before. The lock is held while the rotation is in flight but never longer than
+// REFRESH_LOCK_HOLD_MS, so a hung call in one tab never stops the others for good.
+export const REFRESH_LOCK = 'bms.session-refresh';
+export const REFRESH_LOCK_HOLD_MS = 15_000;
+
+/**
+ * The rotation call itself, ended after REFRESH_LOCK_HOLD_MS (review of #1350): a hidden tab's timers are throttled, so the cap
+ * on the lock alone could hold it for a minute; the network call ends with it. An ended call reads as no answer at all
+ * (`refreshFailedOffline`), as a dropped one always has. A rotation the server still took after it ended leaves this tab with
+ * the old cookie, and the next rotation reads as reuse and ends the session: accepted as rare (ADR-014, issue #1348).
+ */
+function rotation(): Promise<Response> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new DOMException('The refresh took too long.', 'TimeoutError')), REFRESH_LOCK_HOLD_MS);
+  return fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders(), signal: stop.signal }).finally(() => clearTimeout(timer));
+}
+
+function acrossTabs(rotate: () => Promise<Response>): Promise<Response> {
+  const locks = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks || typeof locks.request !== 'function') return rotate();
+  return new Promise<Response>((resolve, reject) => {
+    let started = false;
+    locks
+      .request(REFRESH_LOCK, () => {
+        started = true;
+        const call = rotate();
+        call.then(resolve, reject);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const cap = new Promise<void>((done) => {
+          timer = setTimeout(done, REFRESH_LOCK_HOLD_MS);
+        });
+        return Promise.race([call.then(() => undefined, () => undefined), cap]).finally(() => clearTimeout(timer));
+      })
+      .catch((error: unknown) => {
+        // The lock itself was refused (a sandboxed frame): rotate without it rather than not at all.
+        if (!started) rotate().then(resolve, reject);
+        else reject(error);
+      });
+  });
+}
+
 export function refreshSession(startup = false): Promise<boolean> {
   // The person signed out offline: their cookie never restores a session (ADR-067 decision 9).
   if (logoutPending()) {
@@ -118,7 +192,7 @@ export function refreshSession(startup = false): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!inFlight) {
-    inFlight = fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders() })
+    inFlight = acrossTabs(() => rotation())
       .then(async (response) => {
         unreachable = false;
         if (!response.ok) {

@@ -3,7 +3,9 @@ import { Outlet, createLazyRoute, useNavigate, useRouterState } from '@tanstack/
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, setAccessToken, signedInUser, subscribe } from '../../auth/session';
+import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
+import { setKeptAddPolicy } from '../../app/ui/EmptyChoice';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -42,6 +44,10 @@ import { mustSetUp } from './two-step/state';
 import { useFirstStep } from './retail/first-items';
 import { NameYourShop, ShopAskOwner, shopGuarded } from './retail/name-your-shop';
 import { MyDetailsSheet } from './users/contact-editor';
+
+// Issue #1348 (review of #1350): a name typed in an add sheet outlives it only when the session ended (the person is on the
+// way to sign in), and opens its sheet again only on the screen that sign-in brought the same person back to.
+setKeptAddPolicy({ reopen: backFromSignIn, keepOnLeave: () => getAccessToken() === null });
 
 // The staff area layout: restores the session from the refresh cookie, shows who is signed in,
 // and holds the branch switcher (FR-BR-03). Switching the branch changes what lists show without
@@ -140,7 +146,7 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
  * its own REQUEST_DEADLINE_MS counts as too, issue #1032) opens the last saved profile instead, with no network wait
  * past that deadline.
  */
-export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void } {
+export function useSessionRestore(token: string | null, mock: boolean, navigate: (options: { to: '/sign-in' }) => Promise<void>, here?: () => ReturnTo): { restoring: boolean; offlineMe: Me | null; setOfflineMe: (me: Me | null) => void } {
   const [restoring, setRestoring] = useState(token === null && !mock);
   // ADR-067: opened with no network, the last person's saved profile lets them sell; the session is restored when online.
   const [offlineMeRaw, setOfflineMe] = useState<Me | null>(null);
@@ -155,9 +161,13 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
       setOfflineMe(saved);
       setRestoring(false);
-      if (!ok && !saved) void navigate({ to: '/sign-in' });
+      if (!ok && !saved) {
+        // Issue #1348: the screen this person was on is opened again once they sign in.
+        if (here) sentToSignIn(here());
+        void navigate({ to: '/sign-in' });
+      }
     });
-  }, [token, navigate, mock]);
+  }, [token, navigate, mock, here]);
   // Issue #1032 review: checked fresh on every render, not only once a token change is next noticed: the refresh
   // this offline profile stood in for is abandoned, never aborted (ADR-146 decision 1), so it can land at any time
   // under a different person's cookie than whoever `offlineMeRaw` is, and even one render on the stale profile under
@@ -172,7 +182,12 @@ function StaffLayout() {
   const token = useAccessToken();
   // VITE_RETAIL_MOCK=1: a fake session so the retail screens run without a backend.
   const mock = retailMockEnabled();
-  const { restoring, offlineMe, setOfflineMe } = useSessionRestore(token, mock, navigate);
+  // Issue #1348: the screen on show, kept when the session ends so the sign-in opens it again for the same person.
+  const location = useRouterState({ select: (state) => state.location });
+  const screen = useRef<ReturnTo>({ to: location.pathname, search: location.search as Record<string, unknown> });
+  screen.current = { to: location.pathname, search: location.search as Record<string, unknown> };
+  const here = useCallback(() => screen.current, []);
+  const { restoring, offlineMe, setOfflineMe } = useSessionRestore(token, mock, navigate, here);
   const [askSignOut, setAskSignOut] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
@@ -210,16 +225,21 @@ function StaffLayout() {
       if (!offline.connectivity.online()) return;
       void refreshSession(true).then((ok) => {
         if (ok) setOfflineMe(null);
-        else if (!refreshFailedOffline()) void navigate({ to: '/sign-in' });
+        else if (!refreshFailedOffline()) {
+          sentToSignIn(here());
+          void navigate({ to: '/sign-in' });
+        }
       });
     });
-  }, [offline, offlineMe, token, navigate]);
+  }, [offline, offlineMe, token, navigate, here]);
   useEffect(() => {
     if (signedIn && !mock) void push.sync();
   }, [signedIn, mock]);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   // Feedback sends the page the person came from (issue #447).
   useEffect(() => rememberPage(pathname), [pathname]);
+  // Issue #1348: off the screen a sign-in brought the person back to, a kept add sheet no longer opens again.
+  useEffect(() => movedTo(pathname), [pathname]);
   // An unfinished form older than 24 hours goes though nobody opens it again (issue #1013, ADR-137).
   useKeptSweep();
   // A new shop's first item and first sale come before anything optional (issue #1153, ADR-180): while either is still to do, or
@@ -326,6 +346,8 @@ function StaffLayout() {
       setAskEverywhere(false);
       setOfflineMe(null);
       setBusinessZone(undefined);
+      // A sign-out on purpose goes back to no screen (issue #1348).
+      signedOutOnPurpose();
       setAccessToken(null);
       queryClient.clear();
       // Replaced, not pushed (issue #1075): Back after signing out never lands on a staff screen.

@@ -8,13 +8,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const server = vi.hoisted(() => {
   const state = {
     /** The one access token the server accepts; anything else is answered 401 token_expired. */
-    valid: 'test-token-fresh',
+    valid: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s',
     /** What the refresh endpoint answers. */
-    refresh: (): Promise<Response> => Promise.resolve(new Response(JSON.stringify({ access_token: 'test-token-fresh' }), { status: 200 })),
+    refresh: (): Promise<Response> => Promise.resolve(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }), { status: 200 })),
     refreshes: 0,
     writes: [] as { url: string; auth: string | null; key: string | null; body: string }[],
     /** Holds every answer to a non-refresh request until released, so concurrent requests are really in flight together. */
     gate: null as Promise<void> | null,
+    /** Holds the answer to the nth request (from 1) until released, for answers that must arrive in a set order. */
+    hold: null as ((n: number) => Promise<void> | undefined) | null,
+    /** Answers an accepted request in place of the usual answer when it returns one (a deploy gap, say). */
+    answer: null as ((request: Request, n: number) => Response | undefined) | null,
+    count: 0,
   };
   const Base = globalThis.Request;
   globalThis.Request = class extends Base {
@@ -31,13 +36,18 @@ const server = vi.hoisted(() => {
     const auth = request.headers.get('Authorization');
     const body = request.method === 'GET' ? '' : await request.text();
     if (request.method !== 'GET') state.writes.push({ url: request.url, auth, key: request.headers.get('Idempotency-Key'), body });
+    state.count += 1;
+    const n = state.count;
     if (state.gate) await state.gate;
+    await state.hold?.(n);
     if (auth !== `Bearer ${state.valid}`) {
       return new Response(JSON.stringify({ code: 'token_expired', detail: 'The access token expired; refresh the session.' }), {
         status: 401,
         headers: { 'content-type': 'application/problem+json' },
       });
     }
+    const special = state.answer?.(request, n);
+    if (special) return special;
     if (request.url.includes('/api/v1/retail/suppliers')) return new Response(JSON.stringify({ id: 'sup-1', name: 'Test supplier' }), { status: 201, headers: { 'content-type': 'application/json' } });
     if (request.url.includes('/api/v1/retail/purchases')) return new Response(JSON.stringify({ id: 'pur-1' }), { status: 201, headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ user_id: 'u-1' }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -46,7 +56,10 @@ const server = vi.hoisted(() => {
 });
 
 import { getAccessToken, setAccessToken } from '../auth/session';
-import { api } from './client';
+// The tokens are shaped like real ones (header.claims.signature), so the person they are for can be read: test-person-a
+// in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
+import { branches } from './branches';
+import { APP_UPDATING_CHECK, api, updatingRetry, waitingOnSignIn } from './client';
 import { RetailError, retail } from './retail';
 
 const SESSION_ENDED = 'Your session has ended. Sign in again.';
@@ -54,15 +67,19 @@ const supplier = { name: 'Test supplier', contact: '0700000000' };
 const purchase = { branch_id: 'b-1', supplier_id: 'sup-1', purchase_date: '2026-12-21', lines: [{ product_id: 'p-1', qty: '2', unit_cost_minor: 1000 }] } as never;
 
 beforeEach(() => {
-  setAccessToken('test-token-expired');
+  setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImV4cGlyZWQifQ.s');
 });
 
 afterEach(() => {
-  server.valid = 'test-token-fresh';
-  server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: 'test-token-fresh' }), { status: 200 }));
+  server.valid = 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s';
+  server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }), { status: 200 }));
   server.refreshes = 0;
   server.writes = [];
   server.gate = null;
+  server.hold = null;
+  server.answer = null;
+  server.count = 0;
+  updatingRetry.delayMs = 4000;
   setAccessToken(null);
 });
 
@@ -73,11 +90,11 @@ describe('an expired access token during a write (issue #1347)', () => {
     expect(server.refreshes).toBe(1);
     expect(server.writes).toHaveLength(2);
     const [first, second] = server.writes as [(typeof server.writes)[0], (typeof server.writes)[0]];
-    expect(first.auth).toBe('Bearer test-token-expired');
-    expect(second.auth).toBe('Bearer test-token-fresh');
+    expect(first.auth).toBe('Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImV4cGlyZWQifQ.s');
+    expect(second.auth).toBe('Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
     expect(second.body).toBe(first.body);
     expect(JSON.parse(second.body)).toMatchObject(supplier);
-    expect(getAccessToken()).toBe('test-token-fresh');
+    expect(getAccessToken()).toBe('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
   });
 
   it('Save the purchase refreshes once and is sent again with the same Idempotency-Key and body', async () => {
@@ -117,12 +134,12 @@ describe('single flight', () => {
     const late = retail.createSupplier(supplier);
     await vi.waitFor(() => expect(server.writes).toHaveLength(1));
     // Another request refreshed meanwhile (here, the token simply changed in memory).
-    setAccessToken('test-token-fresh');
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
     server.gate = null;
     open();
     expect(await late).toMatchObject({ id: 'sup-1' });
     expect(server.refreshes).toBe(0);
-    expect(server.writes.map((w) => w.auth)).toEqual(['Bearer test-token-expired', 'Bearer test-token-fresh']);
+    expect(server.writes.map((w) => w.auth)).toEqual(['Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImV4cGlyZWQifQ.s', 'Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s']);
   });
 });
 
@@ -167,5 +184,91 @@ describe('when the session really has ended', () => {
     const { response } = await api.POST('/api/v1/auth/staff/login', { body: { email: 'test@example.com', password: 'wrong' } as never });
     expect(response.status).toBe(401);
     expect(server.refreshes).toBe(0);
+  });
+});
+
+// Review of #1349.
+describe('the resend after a refresh', () => {
+  const gap = () => new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+
+  it('meets a deploy gap like any request: a keyed write is sent once more after a 502 and succeeds', async () => {
+    updatingRetry.delayMs = 0;
+    // 1: the expired token (401). 2: the resend after the refresh lands mid-deploy (502). 3: the deploy-gap resend.
+    server.answer = (_, n) => (n === 2 ? gap() : undefined);
+    const saved = await retail.createPurchase(purchase, 'test-key-1348-a');
+    expect(saved).toMatchObject({ id: 'pur-1' });
+    expect(server.writes.map((w) => w.key)).toEqual(['test-key-1348-a', 'test-key-1348-a', 'test-key-1348-a']);
+    expect(server.writes[2]?.body).toBe(server.writes[0]?.body);
+  });
+
+  it('refreshes and sends again when a deploy-gap resend meets an access token that expired during the wait', async () => {
+    updatingRetry.delayMs = 0;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    // 1: lands mid-deploy (502), and the token expires meanwhile. 2: the deploy-gap resend meets the expired token (401).
+    // 3: sent again after the refresh, and saved.
+    server.answer = (_, n) => {
+      if (n !== 1) return undefined;
+      server.valid = 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6Im5ld2VyIn0.s';
+      return gap();
+    };
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6Im5ld2VyIn0.s' }), { status: 200 }));
+    const saved = await retail.createPurchase(purchase, 'test-key-1350-a');
+    expect(saved).toMatchObject({ id: 'pur-1' });
+    expect(server.refreshes).toBe(1);
+    expect(server.writes.map((w) => w.key)).toEqual(['test-key-1350-a', 'test-key-1350-a', 'test-key-1350-a']);
+    expect(new Set(server.writes.map((w) => w.body)).size).toBe(1);
+  });
+
+  it('words a 502 on the resend of a write without a key, never shows it raw', async () => {
+    server.answer = (_, n) => (n === 2 ? gap() : undefined);
+    const failure = await retail.createSupplier(supplier).catch((e: unknown) => e);
+    expect((failure as Error).message).toBe(APP_UPDATING_CHECK);
+    expect(server.writes).toHaveLength(2);
+  });
+
+  it('sends a file upload again whole after a 401', async () => {
+    const logo = new File(['test-logo-bytes'], 'logo.png', { type: 'image/png' });
+    await branches.uploadLogo({ id: 'b-1', version: 1 } as never, logo);
+    expect(server.refreshes).toBe(1);
+    expect(server.writes).toHaveLength(2);
+    const [first, second] = server.writes as [(typeof server.writes)[0], (typeof server.writes)[0]];
+    expect(first.body).toContain('test-logo-bytes');
+    expect(second.body.replace(/-+[\w-]*\d+[\w-]*/g, '')).toBe(first.body.replace(/-+[\w-]*\d+[\w-]*/g, ''));
+  });
+
+  it('never sends a write again when neither token can be read: two unreadable tokens are not the same person', async () => {
+    setAccessToken('test-opaque-old');
+    server.valid = 'test-opaque-new';
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: 'test-opaque-new' }), { status: 200 }));
+    const failure = await retail.createSupplier(supplier).catch((e: unknown) => e);
+    expect((failure as RetailError).status).toBe(401);
+    expect(server.writes).toHaveLength(1);
+    // A read saves nothing and is still sent again.
+    const { error } = await api.GET('/api/v1/me');
+    expect(error).toBeUndefined();
+  });
+
+  it('keeps a key waiting while any attempt under it still waits on the refresh', async () => {
+    let refreshDone!: (r: Response) => void;
+    let releaseSecond!: () => void;
+    const second = new Promise<void>((resolve) => (releaseSecond = resolve));
+    server.refresh = () => new Promise<Response>((resolve) => (refreshDone = resolve));
+    server.hold = (n) => (n === 2 ? second : undefined);
+    // The first attempt meets the expired token and waits on the refresh.
+    const one = retail.createPurchase(purchase, 'test-key-1348-b');
+    await vi.waitFor(() => expect(server.refreshes).toBe(1));
+    expect(waitingOnSignIn('test-key-1348-b')).toBe(true);
+    // A second attempt under the same key went out with the expired token too; its 401 comes back once the token in memory
+    // has changed, so it goes again at once with no refresh of its own and is saved.
+    const two = retail.createPurchase(purchase, 'test-key-1348-b');
+    await vi.waitFor(() => expect(server.count).toBe(2));
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    releaseSecond();
+    await two;
+    // The first attempt still waits on the refresh, so its key still does.
+    expect(waitingOnSignIn('test-key-1348-b')).toBe(true);
+    refreshDone(new Response(JSON.stringify({ access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }), { status: 200 }));
+    await one;
+    expect(waitingOnSignIn('test-key-1348-b')).toBe(false);
   });
 });

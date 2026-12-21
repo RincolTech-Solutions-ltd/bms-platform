@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,9 +22,9 @@ const server = vi.hoisted(() => {
     const path = new URL(request.url).pathname;
     if (path === '/api/v1/auth/refresh') {
       state.refreshes += 1;
-      return state.refreshOk ? json(200, { access_token: 'test-token-fresh' }) : json(401, { code: 'unauthenticated' });
+      return state.refreshOk ? json(200, { access_token: 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s' }) : json(401, { code: 'unauthenticated' });
     }
-    if (request.headers.get('Authorization') !== 'Bearer test-token-fresh') return json(401, { code: 'token_expired' });
+    if (request.headers.get('Authorization') !== 'Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s') return json(401, { code: 'token_expired' });
     if (path === '/api/v1/retail/suppliers' && request.method === 'POST') {
       state.supplierPosts += 1;
       return json(201, { id: 's7', name: 'Test Supplier 07', active: true });
@@ -35,7 +35,12 @@ const server = vi.hoisted(() => {
   return state;
 });
 
-const { setAccessToken } = await import('../../../auth/session');
+const { getAccessToken, openMainAddress, sentToSignIn, setAccessToken } = await import('../../../auth/session');
+const { backFromSignIn, movedTo } = await import('../../../auth/return-to');
+const { setKeptAddPolicy } = await import('../../../app/ui/EmptyChoice');
+// The staff shell's policy (areas/staff/route.tsx): kept past the sheet only when the session ended, opened again only on the
+// return from a sign-in.
+setKeptAddPolicy({ reopen: backFromSignIn, keepOnLeave: () => getAccessToken() === null });
 const { mockMe } = await import('../../../api/retail-mock');
 const { ADD_CHOICE } = await import('../../../app/ui/PickerWithAdd');
 const { StaffContext } = await import('../context');
@@ -52,17 +57,20 @@ function Harness() {
   );
 }
 
-async function addSupplier() {
-  setAccessToken('test-token-fresh');
-  const me = mockMe('admin');
-  render(
+function openForm(me = mockMe('admin')) {
+  return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}><Harness /></StaffContext.Provider>
     </QueryClientProvider>,
   );
+}
+
+async function addSupplier() {
+  setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+  openForm();
   await screen.findByRole('option', { name: 'Test Supplier 01' });
   // The access token expires while the form is open.
-  setAccessToken('test-token-expired');
+  setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImV4cGlyZWQifQ.s');
   fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: ADD_CHOICE } });
   const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
   fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 07' } });
@@ -72,6 +80,9 @@ async function addSupplier() {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
+  // The person moves on from the screen a sign-in brought them back to.
+  movedTo('/staff/elsewhere');
   setAccessToken(null);
   server.refreshOk = true;
   server.refreshes = 0;
@@ -94,4 +105,83 @@ describe('Add a supplier with an expired access token (issue #1347)', () => {
     expect(screen.getByTestId('chosen').textContent).toBe('');
     expect(server.refreshes).toBe(1);
   });
+
+  // Issue #1348: the name typed in the sheet is kept for this person in this tab, so a sign-in in the middle loses nothing.
+  it('keeps the typed name through a sign-in: the sheet opens again with it for the same person, never for another', async () => {
+    server.refreshOk = false;
+    await addSupplier();
+    expect(await screen.findByText('Your session has ended. Sign in again.')).toBeTruthy();
+    // The shell sends the person to sign in and the form leaves the screen with the session ended.
+    sentToSignIn({ to: '/staff/retail/purchase-orders', search: {} });
+    cleanup();
+    // Signed in again as the same person, the sign-in brings them back and the sheet opens with the name still typed.
+    server.refreshOk = true;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    await openMainAddress(async () => undefined);
+    openForm();
+    const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
+    expect((within(sheet).getByLabelText(/^Name of the new supplier/) as HTMLInputElement).value).toBe('Test Supplier 07');
+    cleanup();
+    // Another person on the same tab sees no sheet and no name.
+    openForm({ ...mockMe('admin'), user_id: '00000000-0000-4000-8000-0000000000f9' });
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+  });
+
+  it('never opens the sheet by itself without a sign-in, and forgets a stale name', async () => {
+    server.refreshOk = false;
+    await addSupplier();
+    await screen.findByText('Your session has ended. Sign in again.');
+    cleanup();
+    // The session comes back with no sign-in that brought the person back (a reload, say): the form opens plainly.
+    server.refreshOk = true;
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+// Review of #1350: a kept name must never pop the sheet open again after the person closed it, however they closed it.
+describe('closing the Add a supplier sheet forgets its name (review of #1350)', () => {
+  const typeName = async () => {
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01' });
+    fireEvent.change(screen.getByLabelText(/^Supplier/), { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a supplier' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 08' } });
+    expect(sessionStorage.length).toBe(1);
+    return sheet;
+  };
+  const scrim = async () => {
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    const layer = document.querySelector('.sheet-scrim') as Element;
+    fireEvent.pointerDown(layer);
+    fireEvent.pointerUp(layer);
+    fireEvent.click(layer);
+  };
+  const ways: [string, (sheet: HTMLElement) => unknown][] = [
+    ['Cancel', (sheet) => fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }))],
+    ['its X', (sheet) => fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))],
+    ['Escape', (sheet) => fireEvent.keyDown(sheet, { key: 'Escape' })],
+    ['the backdrop', () => scrim()],
+    ['leaving the screen', () => cleanup()],
+  ];
+
+  for (const [way, close] of ways) {
+    it(`forgets it when closed by ${way}, so the form opens again with no sheet, even back from a sign-in`, async () => {
+      const sheet = await typeName();
+      await close(sheet);
+      await waitFor(() => expect(sessionStorage.length).toBe(0));
+      cleanup();
+      // Even a return from a sign-in finds nothing to open again.
+      sentToSignIn({ to: '/staff/retail/purchase-orders', search: {} });
+      await openMainAddress(async () => undefined);
+      openForm();
+      await screen.findByRole('option', { name: 'Test Supplier 01' });
+      expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+    });
+  }
 });
