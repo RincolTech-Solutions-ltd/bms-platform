@@ -1,7 +1,7 @@
 -- V187: the import purge's hash becomes a standard HMAC, and a note V186 could not take (issue #1344, review of #1343,
 -- ADR-205, ADR-027 decision 8, SDD chapter 13 section 13.14). Directly after V186. Expand only, safe on a populated database:
--- one new function and one function replaced by its own body with its hash changed (below). No table, column, index or
--- grant changes.
+-- one new function and one function replaced by its own body with its hash changed (below). No table, column or index
+-- changes; the new function's default EXECUTE for PUBLIC is revoked at the end.
 --
 -- The purge's hash. `import_purge_run(run)` (V147, V150) replaces the run's typed text with `sha256:` and the hex of
 -- sha256(salt || value), the salt 32 random bytes made for the purge and kept nowhere. That was already a keyed hash, with a
@@ -46,7 +46,8 @@ SET LOCAL lock_timeout = '5s';
 
 -- HMAC-SHA-256 (RFC 2104) on the built-in sha256(): the key padded or hashed to the 64-byte block, then
 -- sha256((key xor opad) || sha256((key xor ipad) || data)). Immutable and strict; it reads no table. Owned by the migration
--- role like every function; EXECUTE goes to PUBLIC by default and it gives nothing away (a hash of what the caller passes).
+-- role like every function. EXECUTE is revoked from PUBLIC at the end of this file, so no application role calls it: only
+-- import_purge_run, which runs as its owner (SECURITY DEFINER), uses it.
 CREATE OR REPLACE FUNCTION bms_hmac_sha256(p_key bytea, p_data bytea) RETURNS bytea
 LANGUAGE plpgsql IMMUTABLE STRICT SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
