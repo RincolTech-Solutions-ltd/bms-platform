@@ -74,6 +74,13 @@ queued; both then show in the operator portal's failed messages.
 ## 4. Checks
 
 - **The message has no link.** Making the link failed, so the report went without it (issue #1313). Look for `evening report link failed` in the API log and the audit action `retail.evening_report.link_failed`; the monitor check `evening_link` alerts on it. The next report makes a new link.
+- **A link does not open (refused).** Each refused open is audited as `retail.evening_report.link_refused` with its reason
+  (`unknown` or `expired`, never the token), and one person refused 10 times in 15 minutes gets 429 `evening_link_too_many`
+  for a while (issue #1314). Each number has its own link per day (the audit of an opening names the number's key). **After
+  a data key rotation every link already sent stops opening**, because links are derived from the data key: refusals with
+  reason `unknown` in the days after a rotation are those old links, not an attack. The owner picks the day on the page;
+  the next message has a working link. Outside a rotation, many `unknown` refusals from one person are worth a look in the
+  audit log (actor, time, address).
 - **A reply got no file.** Each file asked for is a row of `retail_evening_replies` (kept by a hash of the number, never the
   number): `waiting` while the Export is made, `queued` once its WhatsApp row is written, `failed` (reason `timed_out` after
   30 minutes, `run_failed`, or `too_large` over `bms.retail.evening-report.reply-max-bytes`, 16 MiB; the owner gets one line saying so: "could not be made. Reply excel to try again", or for `too_large` "is too
