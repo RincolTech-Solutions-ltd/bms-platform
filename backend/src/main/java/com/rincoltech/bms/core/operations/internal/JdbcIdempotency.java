@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.operations.internal;
 
+import com.rincoltech.bms.core.identity.DataKeys;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -26,16 +27,27 @@ import tools.jackson.databind.ObjectMapper;
  * reads the key's row in this business: the caller's own row is replayed or refused as before; a row of anyone else is
  * refused with 422 {@code idempotency_key_other_user} and its stored answer is never read into the response (issue #852,
  * ADR-026 decision 5).
+ *
+ * <p>The request is kept only as a keyed hash (issue #1310): HMAC-SHA-256 under a key derived from the data key for this
+ * purpose ({@link DataKeys#blindIndex}). A body can hold a search or a form with a phone number or a national ID in it,
+ * and a plain SHA-256 of it could be turned back into the number by trying every one; without the data key the stored hash
+ * says nothing. A row stored before the change keeps its plain SHA-256 until it expires (7 days) and still matches its
+ * retry, as does a row hashed under a retired data key.
  */
 @Service
 class JdbcIdempotency implements Idempotency {
 
+    /** The purpose label of the request hash under the data key. */
+    static final String PURPOSE = "idempotency-request.v1";
+
     private final JdbcClient jdbc;
     private final ObjectMapper mapper;
+    private final DataKeys keys;
 
-    JdbcIdempotency(JdbcClient jdbc, ObjectMapper mapper) {
+    JdbcIdempotency(JdbcClient jdbc, ObjectMapper mapper, DataKeys keys) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.keys = keys;
     }
 
     private record Stored(String requestHash, String body) {}
@@ -72,7 +84,8 @@ class JdbcIdempotency implements Idempotency {
             throw ApiException.validation(
                     List.of(new FieldProblem("Idempotency-Key", "invalid", "The key must be 8 to 100 characters.")));
         }
-        String hash = sha256(method + " " + path + "\n" + mapper.writeValueAsString(request));
+        String canonical = method + " " + path + "\n" + mapper.writeValueAsString(request);
+        String hash = requestHash(keys, canonical);
         jdbc.sql("SET LOCAL lock_timeout = '5s'").update();
         int inserted;
         try {
@@ -119,7 +132,7 @@ class JdbcIdempotency implements Idempotency {
                     .params(principal, key)
                     .query((rs, n) -> new Stored(rs.getString(1), rs.getString(2)))
                     .single();
-            if (!stored.requestHash().equals(hash)) {
+            if (!sameRequest(keys, stored.requestHash(), canonical)) {
                 throw ApiException.rule(
                         Idempotency.KEY_REUSED, "This Idempotency-Key was used for a different request.");
             }
@@ -143,6 +156,21 @@ class JdbcIdempotency implements Idempotency {
         return false;
     }
 
+    /** The stored form of a request: its keyed hash under the current data key, 64 hex digits. */
+    static String requestHash(DataKeys keys, String canonical) {
+        return keys.blindIndex(PURPOSE, canonical);
+    }
+
+    /**
+     * Whether a stored hash is of this request: under the current data key or a retired one still configured, or, for a row
+     * stored before issue #1310 and not yet expired, the plain SHA-256 it was kept as then.
+     */
+    static boolean sameRequest(DataKeys keys, String stored, String canonical) {
+        String held = stored == null ? "" : stored.strip();
+        return keys.blindIndexes(PURPOSE, canonical).contains(held) || held.equals(sha256(canonical));
+    }
+
+    /** The plain SHA-256 that rows stored before issue #1310 hold; only compared, never written. */
     static String sha256(String s) {
         try {
             return HexFormat.of()

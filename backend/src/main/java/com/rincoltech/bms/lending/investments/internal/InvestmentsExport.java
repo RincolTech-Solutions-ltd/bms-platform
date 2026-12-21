@@ -260,10 +260,11 @@ class InvestmentsExport implements ScreenExport {
         };
         int rank = 0;
         String after = null;
+        // A frozen search reads only the rows it found, by id, not the whole register (issue #1310).
         while (matches == null || !wanted.isEmpty() && found.size() < wanted.size()) {
             out.checkpoint();
             List<Search.Ranked<Inv>> rows =
-                    repo.page(filter, statuses, null, null, null, null, memberBranches, rank, after, page);
+                    repo.page(filter, statuses, null, null, null, null, memberBranches, rank, after, page, matches);
             for (Search.Ranked<Inv> r : rows) {
                 if (matches == null) {
                     emit.accept(r.row());
@@ -289,7 +290,7 @@ class InvestmentsExport implements ScreenExport {
                 "Total",
                 null,
                 null,
-                count[0] + " investments",
+                ScreenExports.counted(count[0], "investment", "investments"),
                 null,
                 null,
                 null,

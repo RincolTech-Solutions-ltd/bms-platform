@@ -295,7 +295,9 @@ when the user first presses the button, and reuse it on retry). A missing key re
 
 Server behaviour:
 
-1. Compute `request_hash` = SHA-256 of the method, path and canonical JSON body.
+1. Compute `request_hash` = HMAC-SHA-256 of the method, path and canonical JSON body, under a key derived from the data
+   key (issue #1310, ADR-196). A body may hold a phone number in a search, and a plain hash could be reversed. A row stored
+   before the change keeps its plain SHA-256 until it expires, and still matches its retry.
 2. In the same transaction as the business write, take a transaction lock on the business and the
    key (whoever sends it), then insert
    `idempotency_keys (tenant_id, principal_id, key, ..., status = 'in_progress')`.

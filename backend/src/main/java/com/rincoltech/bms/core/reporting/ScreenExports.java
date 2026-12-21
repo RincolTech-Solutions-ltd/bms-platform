@@ -27,6 +27,11 @@ public final class ScreenExports {
 
     private ScreenExports() {}
 
+    /** A count with its noun, singular for one: "1 member", "3 members" (review of #1309, issue #1310). */
+    public static String counted(long n, String one, String many) {
+        return n + " " + (n == 1 ? one : many);
+    }
+
     /** The level on screen whose rows are exported; absent at the end of the chain, where the records themselves are shown. */
     public static final String LEVEL = "level";
 

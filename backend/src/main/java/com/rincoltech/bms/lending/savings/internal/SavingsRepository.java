@@ -236,6 +236,21 @@ class SavingsRepository {
             int afterRank,
             String afterNo,
             int limit) {
+        return page(branchIds, memberId, statuses, productId, q, memberBranches, afterRank, afterNo, limit, null);
+    }
+
+    /** As above, limited to {@code onlyIds} when not null: the rows a search froze, read directly (issue #1310). */
+    List<Search.Ranked<AccountRow>> page(
+            List<UUID> branchIds,
+            UUID memberId,
+            List<String> statuses,
+            UUID productId,
+            Search.Query q,
+            List<UUID> memberBranches,
+            int afterRank,
+            String afterNo,
+            int limit,
+            List<UUID> onlyIds) {
         Search.Match match = q == null ? null : q.match(searchFields(memberBranches));
         String select = match == null
                 ? ACCOUNT
@@ -254,6 +269,13 @@ class SavingsRepository {
             }
             sql.append(" AND a.branch_id IN (:branchIds)");
             p.put("branchIds", branchIds);
+        }
+        if (onlyIds != null) {
+            if (onlyIds.isEmpty()) {
+                return List.of();
+            }
+            sql.append(" AND a.id = ANY(:onlyIds)");
+            p.put("onlyIds", onlyIds.toArray(UUID[]::new));
         }
         if (memberId != null) {
             sql.append(" AND a.member_id = :memberId");
