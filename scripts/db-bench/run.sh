@@ -9,6 +9,7 @@
 #   scripts/db-bench/run.sh seed [scale]        load seed.sql (default scale 25)
 #   scripts/db-bench/run.sh profile pi|vm       restart with the staging (Pi) or production (VM) settings
 #   scripts/db-bench/run.sh measure <label>     run queries/*.sql, write results/<label>.md and plans
+#                                               (ONLY=<regex> measures only the matching query names)
 #   scripts/db-bench/run.sh apply <file.sql>    apply one migration as bms_owner, timing each statement
 #   scripts/db-bench/run.sh write <label> [s]   pgbench the record-a-sale write path (default 60 s)
 #   scripts/db-bench/run.sh down                remove the container and its volume
@@ -191,6 +192,10 @@ cmd_measure() {
     # one (queries-after holds the statements as the code issues them after issue #107).
     local files
     files="$(for d in ${QUERIES:-queries}; do ls "$HERE/$d"/*.sql; done | awk -F/ '{n=$NF; f[n]=$0; if (!(n in o)) {o[n]=++c}} END {for (n in f) print o[n] " " f[n]}' | sort -n | cut -d' ' -f2)"
+    # ONLY, an extended regular expression, keeps the query files whose names match it (the CI bench, issue #1340).
+    if [ -n "${ONLY:-}" ]; then
+        files="$(echo "$files" | grep -E "/(${ONLY})\.sql$" || true)"
+    fi
     for q in $files; do
         local name
         name="$(basename "$q" .sql)"

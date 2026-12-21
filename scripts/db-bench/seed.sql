@@ -553,6 +553,43 @@ SELECT gen_random_uuid(), p.tenant_id, p.id, b.id, 2 + abs(hashtext(b.id::text |
   FROM retail_products p JOIN branches b ON b.tenant_id = p.tenant_id
  WHERE abs(hashtext(b.id::text || p.id::text)) % 8 = 0;
 
+-- Customer returns (measured for issue #1340): one completed sale line in fifty comes back within a week, half of them in
+-- full and half in part, one credit note each, written off so no restock movement is needed. One in ten of those returns
+-- is later voided. The Not selling list and the selling rule net these against the sale lines (issue #1301, ADR-203).
+CREATE TEMP TABLE bret AS
+SELECT gen_random_uuid() AS id, l.tenant_id, l.id AS line_id, l.product_id, s.id AS sale_id, s.branch_id,
+       s.created_at + (1 + floor(random() * 7)::int) * interval '1 day' AS created_at,
+       CASE WHEN random() < 0.5 OR l.qty <= 1 THEN l.qty ELSE l.qty - 1 END AS qty, l.price, l.cost,
+       random() < 0.1 AS voided,
+       row_number() OVER (PARTITION BY s.tenant_id, s.branch_id ORDER BY s.created_at, l.id) AS seq,
+       row_number() OVER (PARTITION BY s.tenant_id ORDER BY s.created_at, l.id) AS tseq
+  FROM bline l JOIN bsale s ON s.id = l.sale_id
+ WHERE NOT s.voided AND random() < 0.02;
+
+INSERT INTO retail_sale_returns (id, tenant_id, created_at, credit_note_no, branch_seq, sale_id, branch_id, returned_on,
+                                 currency, refund_branch_id, total_minor, cost_minor, refund_minor, refund_method,
+                                 refund_choice, status, created_by, voided_at, voided_on, voided_by, void_reason)
+SELECT r.id, r.tenant_id, r.created_at, 'CN' || lpad(r.tseq::text, 8, '0'), r.seq, r.sale_id, r.branch_id,
+       (r.created_at AT TIME ZONE 'Africa/Kampala')::date, 'UGX', r.branch_id, (r.qty * r.price)::bigint,
+       (r.qty * r.cost)::bigint, (r.qty * r.price)::bigint, 'cash', 'cash',
+       CASE WHEN r.voided THEN 'voided' ELSE 'completed' END, bt.users[2],
+       CASE WHEN r.voided THEN r.created_at + interval '1 hour' END,
+       CASE WHEN r.voided THEN (r.created_at AT TIME ZONE 'Africa/Kampala')::date END,
+       CASE WHEN r.voided THEN bt.users[1] END, CASE WHEN r.voided THEN 'Bench void' END
+  FROM bret r JOIN bt ON bt.id = r.tenant_id;
+
+INSERT INTO retail_sale_return_lines (id, tenant_id, created_at, return_id, line_no, sale_line_id, product_id, qty,
+                                      unit_cost_minor, line_total_minor, line_cost_minor, reason, disposition)
+SELECT gen_random_uuid(), r.tenant_id, r.created_at, r.id, 1, r.line_id, r.product_id, r.qty, r.cost,
+       (r.qty * r.price)::bigint, (r.qty * r.cost)::bigint, 'defective', 'write_off'
+  FROM bret r;
+
+-- Not selling hides (issue #1300): one item in forty at each branch, hidden 90 days before the end of the data.
+INSERT INTO retail_stock_quiet_hides (tenant_id, branch_id, product_id, hidden_at, hidden_by)
+SELECT p.tenant_id, b.id, p.id, timestamptz '2026-07-01 09:00+03', bt.users[1]
+  FROM retail_products p JOIN branches b ON b.tenant_id = p.tenant_id JOIN bt ON bt.id = p.tenant_id
+ WHERE abs(hashtext(b.id::text || p.id::text || 'hide')) % 40 = 0;
+
 INSERT INTO tenant_sequences (tenant_id, sequence_key, next_value)
 SELECT tenant_id, 'retail_sale_no', max(i) + 1 FROM bsale GROUP BY tenant_id
 UNION ALL

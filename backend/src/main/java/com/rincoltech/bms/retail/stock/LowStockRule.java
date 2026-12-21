@@ -135,6 +135,18 @@ public final class LowStockRule {
     }
 
     /**
+     * SQL: a subquery of what completed returns brought back of each sale line of the branch {@code branch}, one row per
+     * sale line (sale_line_id, qty). A return's branch is its sale's branch (V45). Joined once to a scan of many sale
+     * lines, it nets returns as {@link #keptSql} does without one returns probe per line (issue #1340).
+     */
+    public static String returnedAtSql(String branch) {
+        return "SELECT back_rl.sale_line_id, sum(back_rl.qty) AS qty FROM retail_sale_return_lines back_rl"
+                + " JOIN retail_sale_returns back_r ON back_r.tenant_id = back_rl.tenant_id AND back_r.id = back_rl.return_id"
+                + " WHERE back_r.branch_id = " + branch
+                + " AND back_r.status = 'completed' GROUP BY back_rl.sale_line_id";
+    }
+
+    /**
      * SQL: true when the item sold at the branch on or after {@code since}, a date parameter: a line of a completed sale
      * there, not returned in full ({@link #keptSql}), as the selling pace reads it (issue #1289, ADR-203). With {@code
      * since} null the selling rule is off and this is plain {@code TRUE}. The sale lines are sought by the (tenant_id,

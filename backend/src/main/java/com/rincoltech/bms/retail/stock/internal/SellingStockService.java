@@ -255,9 +255,13 @@ class SellingStockService {
                 + " AND hl.product_id = p.id AND hs.status = 'completed' AND hl.created_at > h.hidden_at"
                 + " AND hs.sale_date >= CAST(h.hidden_at AT TIME ZONE :zone AS date) AND " + LowStockRule.keptSql("hl")
                 + ")))";
-        List<QuietItem> rows = jdbc.sql("WITH last AS (SELECT l.product_id, max(s.sale_date) AS sold_on"
+        // The branch's returns are summed once and joined (issue #1340): the scan reads every completed sale line the
+        // branch ever made, so a returns probe per line cost one index lookup per line.
+        List<QuietItem> rows = jdbc.sql("WITH back AS (" + LowStockRule.returnedAtSql(":branch") + "),"
+                        + " last AS (SELECT l.product_id, max(s.sale_date) AS sold_on"
                         + "  FROM retail_sales s JOIN retail_sale_lines l ON l.tenant_id = s.tenant_id AND l.sale_id = s.id"
-                        + " WHERE s.branch_id = :branch AND s.status = 'completed' AND " + LowStockRule.keptSql("l")
+                        + "  LEFT JOIN back ON back.sale_line_id = l.id"
+                        + " WHERE s.branch_id = :branch AND s.status = 'completed' AND l.qty > coalesce(back.qty, 0)"
                         + " GROUP BY l.product_id)"
                         + " SELECT p.id, p.code, p.description, c.name AS category, u.name AS unit,"
                         + " coalesce(b.qty, 0) AS qty, last.sold_on, p.version"
