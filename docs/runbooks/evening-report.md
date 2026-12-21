@@ -76,7 +76,8 @@ queued; both then show in the operator portal's failed messages.
 - **The message has no link.** Making the link failed, so the report went without it (issue #1313). Look for `evening report link failed` in the API log and the audit action `retail.evening_report.link_failed`; the monitor check `evening_link` alerts on it. The next report makes a new link.
 - **A reply got no file.** Each file asked for is a row of `retail_evening_replies` (kept by a hash of the number, never the
   number): `waiting` while the Export is made, `queued` once its WhatsApp row is written, `failed` (reason `timed_out` after
-  30 minutes, `run_failed`, or `too_large` over `bms.retail.evening-report.reply-max-bytes`, 16 MiB; the owner gets one line saying so) or `dropped` (`number_not_listed`: the number left the
+  30 minutes, `run_failed`, or `too_large` over `bms.retail.evening-report.reply-max-bytes`, 16 MiB; the owner gets one line saying so: "could not be made. Reply excel to try again", or for `too_large` "is too
+  big for WhatsApp. Open Evening report in BMS to export it") or `dropped` (`number_not_listed`: the number left the
   list or the report was switched off). The audit actions are `retail.evening_report.reply_asked`,
   `retail.evening_report.reply_queued` and `retail.evening_report.reply_not_sent`. A number gets at most 10 messages
   answered in 10 minutes and 10 files a day; beyond that the relay answers nothing.

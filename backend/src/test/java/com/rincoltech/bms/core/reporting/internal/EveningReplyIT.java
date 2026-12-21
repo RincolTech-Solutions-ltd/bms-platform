@@ -348,7 +348,10 @@ class EveningReplyIT extends ReportsItSupport {
                 .update();
         assertThat(pendingFor(TOO_LARGE)).singleElement().satisfies(row -> {
             assertThat(row.get("files")).isEmpty();
-            assertThat(row.get("text").asString()).contains("could not be made. Reply pdf to try again.");
+            assertThat(row.get("text").asString())
+                    .isEqualTo(
+                            "The PDF file of your evening report for 8 Oct 2026 is too big for WhatsApp. Open Evening"
+                                    + " report in BMS to export it.");
         });
         assertThat(outcome(t)).containsExactlyInAnyOrder("failed run_failed", "failed too_large");
 
@@ -359,7 +362,9 @@ class EveningReplyIT extends ReportsItSupport {
         try {
             assertThat(pendingFor(SLOW))
                     .singleElement()
-                    .satisfies(row -> assertThat(row.get("text").asString()).contains("could not be made"));
+                    .satisfies(row -> assertThat(row.get("text").asString())
+                            .isEqualTo("The Excel file of your evening report for 8 Oct 2026 could not be made. Reply"
+                                    + " excel to try again."));
         } finally {
             clock.set(before);
         }

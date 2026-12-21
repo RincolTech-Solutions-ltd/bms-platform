@@ -46,7 +46,10 @@ answer strangers with nothing, and keep numbers out of everything it stores.
    and the row is `dropped`), with the file as its one attachment (`retail_evening_reply_xlsx:<id>` or `_pdf`), read from
    the run only while that row is pending and the number still listed. A run that fails, takes more than 30 minutes, or
    makes a file over the size limit (`bms.retail.evening-report.reply-max-bytes`, 16 MiB) gets one short line instead,
-   never a caption with no file.
+   never a caption with no file: "The Excel file of your evening report for 8 Oct 2026 could not be made. Reply excel to
+   try again.", or, for a file too big, "The Excel file of your evening report for 8 Oct 2026 is too big for WhatsApp.
+   Open Evening report in BMS to export it." ("PDF" and "pdf" for a PDF; the wording approved by the owner of the
+   product, D14).
 6. **Only four words, and limits.** "excel", "xlsx", "xls" and "pdf", in any case and trimmed, get a line saying the
    file is being made, again while it is. Anything else gets nothing, not even a hint: owners also talk to us on this
    line, and an automatic answer under our name to a real message reads as being ignored. The word is checked before any

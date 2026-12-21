@@ -276,11 +276,15 @@ class EveningReplies implements WhatsAppReplies {
                         ? "too_large"
                         : "queued".equals(state) || "running".equals(state) ? "timed_out" : "run_" + state;
                 Map<String, String> params = new LinkedHashMap<>();
+                String file =
+                        "The " + words(w.format()) + " file of your evening report for " + ScreenExports.day(w.day());
+                // Too big for WhatsApp: asking again would not help, so the owner is sent to the app (D14).
                 params.put(
                         "text",
-                        "The " + words(w.format()) + " file of your evening report for " + ScreenExports.day(w.day())
-                                + " could not be made. Reply " + ("pdf".equals(w.format()) ? "pdf" : "excel")
-                                + " to try again.");
+                        "too_large".equals(reason)
+                                ? file + " is too big for WhatsApp. Open Evening report in BMS to export it."
+                                : file + " could not be made. Reply " + ("pdf".equals(w.format()) ? "pdf" : "excel")
+                                        + " to try again.");
                 enqueue(phone.get(), w, params);
                 close(w, "failed", reason);
                 closed++;
