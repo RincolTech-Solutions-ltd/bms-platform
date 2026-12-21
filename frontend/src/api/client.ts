@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
-import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
+import { getAccessToken, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut } from '../offline/connectivity';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import type { components, paths } from './schema';
@@ -23,23 +23,63 @@ export type Problem = { code?: string; detail?: string; errors?: { field: string
 
 // Every request carries the in-memory access token (chapter 7 section 7.4.1). In local
 // development only, the tenant also travels as X-Tenant because localhost carries no slug.
+//
+// A 401 outside the sign-in paths means the access token was refused (expired, usually) before the server did anything
+// with the request: the authentication filter answers it ahead of every controller and every Idempotency-Key record
+// (ADR-014 amendment of issue #1347). So any request, a write as much as a read, is sent once more after one refresh, with
+// the same body and the same headers (its Idempotency-Key included), and the person never sees "Your session has ended"
+// while their session is alive. Only a refresh the server refuses hands the 401 back, and the screens then show it.
+//
+// Single flight: every concurrent 401 shares the one rotation `refreshSession` holds in flight, and a 401 that arrives
+// after another request already rotated (the token now differs from the one this request went out with) is sent again
+// with the new token without rotating once more. Two rotations of the same refresh cookie would look like reuse and
+// revoke the whole session (ADR-014).
+const AUTH_PATHS = ['/api/v1/auth/', '/api/v1/platform/auth/', '/api/v1/platform/sign-up/'];
+const authPath = (request: Request) => AUTH_PATHS.some((p) => request.url.includes(p));
+/** The access token each request went out with. */
+const sentWith = new WeakMap<Request, string | null>();
+/** A copy of each write taken before it is sent: the first attempt spends the body, and the retry needs its own. */
+const bodyCopies = new WeakMap<Request, Request>();
+/** The Idempotency-Keys of writes the server refused with a 401 that now wait on the refresh before they are sent again. */
+const awaitingSignIn = new Set<string>();
+/**
+ * True while the write sent under `key` was answered 401 and waits on the session refresh. A screen that gives up on a write
+ * after a deadline (Sell, issue #769) reads it: that write was refused, not lost on the network, so it is never kept on the
+ * phone as saved while the session is in doubt.
+ */
+export function waitingOnSignIn(key: string): boolean {
+  return awaitingSignIn.has(key);
+}
 const auth: Middleware = {
   onRequest({ request }) {
     Object.entries(tenantHeaders()).forEach(([k, v]) => request.headers.set(k, v));
     const token = getAccessToken();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
+    sentWith.set(request, token);
+    if (!['GET', 'HEAD'].includes(request.method) && !authPath(request)) bodyCopies.set(request, request.clone());
     return request;
   },
-  // An expired access token is refreshed once and a read is retried; writes are not replayed.
-  async onResponse({ request, response }) {
-    const authPath = ['/api/v1/auth/', '/api/v1/platform/auth/', '/api/v1/platform/sign-up/'].some((p) => request.url.includes(p));
-    if (response.status !== 401 || authPath || request.method !== 'GET') {
-      return response;
+  async onResponse({ request, response, options }) {
+    const copy = bodyCopies.get(request);
+    bodyCopies.delete(request);
+    if (response.status !== 401 || authPath(request)) return response;
+    const sent = sentWith.get(request) ?? null;
+    const current = getAccessToken();
+    const key = request.headers.get('Idempotency-Key');
+    if (key) awaitingSignIn.add(key);
+    let renewed: boolean;
+    try {
+      renewed = current !== null && current !== sent ? true : await refreshSession();
+    } finally {
+      if (key) awaitingSignIn.delete(key);
     }
-    if (!(await refreshSession())) return response;
-    const retry = new Request(request);
+    if (!renewed) return response;
+    // A write goes again only under the same person's sign-in (issue #852): a refresh in this browser may bring another
+    // person's session, and a write that went out with no token at all is left to its own screen or the outbox to send.
+    if (copy && (sent === null || subjectOf(sent) !== subjectOf(getAccessToken()))) return response;
+    const retry = copy ?? new Request(request);
     retry.headers.set('Authorization', `Bearer ${getAccessToken() ?? ''}`);
-    return fetch(retry);
+    return options.fetch(retry);
   },
 };
 

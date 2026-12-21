@@ -2177,6 +2177,16 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
+- **Built (an expired access token is refreshed and the request sent once more, writes included, issue #1347, ADR-014
+  amendment):** PWA only, no migration, no permission, no API change. The auth middleware of `frontend/src/api/client.ts`
+  takes a copy of every write before it is sent and remembers the token it went out with; on a 401 outside the sign-in
+  paths it refreshes once (`refreshSession`, single flight; no second rotation when another request already rotated) and
+  sends the copy again with the same body and Idempotency-Key, once, through the client's own fetch. A refused refresh
+  hands the 401 back ("Your session has ended"); a refreshed token for another person, or a write sent with no token, is
+  not sent again (issue #852). `waitingOnSignIn(key)` lets Sell keep its #769 rule: a sale whose 401 waits on a refresh
+  past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
+  `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
+
 ## Architecture decision records
 
 Accepted (this list is the ADR index):
@@ -2193,7 +2203,8 @@ Accepted (this list is the ADR index):
 - ADR-009 Frontend: one React PWA with staff and member areas
 - ADR-010 Backend language and framework: Java 25, Spring Boot 4.1, Spring Modulith 2.1, Flyway
 - ADR-014 Staff authentication: argon2id, TOTP with recovery codes, signed access tokens and
-  server-side sessions
+  server-side sessions (amended by #1347: an expired access token is refreshed and the request sent once more, writes
+  included)
 - ADR-015 Maker-checker actions are registered by the modules that own them
 - ADR-016 Platform operations run through SECURITY DEFINER functions until the platform role exists
 - ADR-017 The principal types live in the shared kernel

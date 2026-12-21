@@ -19,7 +19,12 @@ export function getAccessToken(): string | null {
  * offline outbox from sending one person's items under another's sign-in (issue #852); the server checks the token itself.
  */
 export function signedInUser(): string | null {
-  const payload = accessToken?.split('.')[1];
+  return subjectOf(accessToken);
+}
+
+/** The person an access token is for (its subject), or null for no token or one this page cannot read. */
+export function subjectOf(token: string | null): string | null {
+  const payload = token?.split('.')[1];
   if (!payload) return null;
   try {
     const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown };
