@@ -17,8 +17,12 @@ class RekeyPassTest {
         assertThat(pass.due()).as("rows were re-keyed: run again").isTrue();
         pass.after(new EveningJobs.RekeyResult(0, 1), START.plus(EveningJobs.RekeyPass.SETTLED));
         assertThat(pass.due()).as("a business failed: run again").isTrue();
-        pass.after(new EveningJobs.RekeyResult(0, 0), START.plus(EveningJobs.RekeyPass.SETTLED).minusSeconds(1));
-        assertThat(pass.due()).as("an instance of the previous build may still write unkeyed rows").isTrue();
+        pass.after(
+                new EveningJobs.RekeyResult(0, 0),
+                START.plus(EveningJobs.RekeyPass.SETTLED).minusSeconds(1));
+        assertThat(pass.due())
+                .as("an instance of the previous build may still write unkeyed rows")
+                .isTrue();
         pass.after(new EveningJobs.RekeyResult(0, 0), START.plus(EveningJobs.RekeyPass.SETTLED));
         assertThat(pass.due()).isFalse();
     }

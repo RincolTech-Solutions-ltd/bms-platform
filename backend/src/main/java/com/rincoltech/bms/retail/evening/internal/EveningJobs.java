@@ -4,6 +4,7 @@ import com.github.kagkarlsson.scheduler.task.helper.RecurringTask;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;
 import com.github.kagkarlsson.scheduler.task.schedule.Schedules;
 import com.rincoltech.bms.core.jobs.TenantJobs;
+import com.rincoltech.bms.kernel.BusinessClock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -33,13 +34,14 @@ class EveningJobs {
             EveningReportService reports,
             EveningSettingsService settings,
             EveningReplies replies,
-            JdbcClient jdbc) {
-        RekeyPass rekeys = new RekeyPass(Instant.now());
+            JdbcClient jdbc,
+            BusinessClock clock) {
+        RekeyPass rekeys = new RekeyPass(clock.now());
         return Tasks.recurring(EVENING_REPORT, Schedules.fixedDelay(Duration.ofMinutes(5)))
                 .execute((instance, context) -> {
                     List<UUID> tenants = retailTenants(jdbc);
                     if (rekeys.due()) {
-                        rekeys.after(rekeyReplies(tenants, tenantJobs, replies), Instant.now());
+                        rekeys.after(rekeyReplies(tenants, tenantJobs, replies), clock.now());
                     }
                     runFor(() -> tenants, tenantJobs, reports, settings);
                 });
