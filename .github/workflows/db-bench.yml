@@ -1,0 +1,89 @@
+name: Database bench
+
+# Issue #1340. scripts/db-bench (issue #107, ADR-028) measures query plans at 25 times the staging data, but it needs
+# Docker and about 4 GB, so it only ran by hand. This runs it on a GitHub-hosted machine, never on the self-hosted CI
+# runner, whenever a pull request changes the bench: it loads the data once, measures the changed queries as main
+# writes them ("before", queries/) and as the pull request writes them ("after", queries-after/ over queries/), and
+# puts both tables and the plans in the job summary and an artifact, for the pull request to quote. Manual runs
+# measure every query, or the names given.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'scripts/db-bench/**'
+      - '.github/workflows/db-bench.yml'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Query names to measure, an extended regular expression (empty for all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Which queries
+        id: which
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          ONLY_INPUT: ${{ inputs.only }}
+        run: |
+          if [ -n "${BASE:-}" ]; then
+            only="$(git diff --name-only "$BASE"...HEAD -- scripts/db-bench/queries scripts/db-bench/queries-after \
+              | sed -nE 's#.*/([^/]+)\.sql$#\1#p' | sort -u | paste -sd'|' -)"
+          else
+            only="${ONLY_INPUT:-}"
+          fi
+          echo "only=$only" >>"$GITHUB_OUTPUT"
+          echo "Measuring: ${only:-every query}"
+      - name: Start, migrate and seed (scale 25)
+        run: |
+          scripts/db-bench/run.sh up
+          scripts/db-bench/run.sh migrate
+          scripts/db-bench/run.sh seed 25
+          scripts/db-bench/run.sh profile vm
+      - name: Measure before and after
+        env:
+          ONLY: ${{ steps.which.outputs.only }}
+        run: |
+          scripts/db-bench/run.sh measure before
+          QUERIES="queries queries-after" scripts/db-bench/run.sh measure after
+      - name: Summary
+        if: always()
+        run: |
+          cd scripts/db-bench/results 2>/dev/null || exit 0
+          for label in before after; do
+            [ -f "$label.md" ] && cat "$label.md" >>"$GITHUB_STEP_SUMMARY"
+            echo >>"$GITHUB_STEP_SUMMARY"
+          done
+          for plan in before/*.plan after/*.plan; do
+            [ -f "$plan" ] || continue
+            {
+              echo "### $plan (first measured run)"
+              echo '```'
+              awk '/^== run 2/{exit} NR>1' "$plan"
+              echo '```'
+            } >>"$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: db-bench-results
+          path: scripts/db-bench/results/
+          if-no-files-found: ignore
+      - name: Remove the container
+        if: always()
+        run: scripts/db-bench/run.sh down || true

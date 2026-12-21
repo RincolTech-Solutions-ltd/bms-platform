@@ -32,6 +32,8 @@ describe('receive form (ADR-033, transfer_receipt)', () => {
     expect(receiveLineHint('4.000', '0')).toBe('4 short. The difference is written off as a loss.');
     expect(receiveLineInvalid('4.000', '4.001')).toBe(true);
     expect(receiveLineHint('4.000', '4.001')).toBe('Only 4 were sent.');
+    // Issue #1340: one is singular.
+    expect(receiveLineHint('1.000', '2')).toBe('Only 1 was sent.');
     expect(receiveLineInvalid('4.000', '')).toBe(true);
     expect(receiveLineHint('4.000', 'abc')).toBe('Enter how many arrived, or 0 if none did.');
     expect(receiveProblem(lines, { p1: '5', p2: '1' })).toBe('Fix the items marked above.');

@@ -18,7 +18,7 @@ export function receiveLineHint(sent: string, typed: string): string | null {
   const got = parseCount(typed);
   if (got === null) return 'Enter how many arrived, or 0 if none did.';
   const wanted = milliOf(sent);
-  if (got > wanted) return `Only ${showQty(sent)} were sent.`;
+  if (got > wanted) return `Only ${showQty(sent)} ${showQty(sent) === '1' ? 'was' : 'were'} sent.`;
   if (got < wanted) return `${showQty(qtyString(wanted - got))} short. The difference is written off as a loss.`;
   return null;
 }

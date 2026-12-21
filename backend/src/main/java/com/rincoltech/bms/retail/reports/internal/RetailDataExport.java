@@ -1421,9 +1421,9 @@ class RetailDataExport implements DataExportSection {
                     money(rs, "line_cost_minor"),
                     rs.getString("note"),
                     rs.getString("recorded_by"),
-                    // The business day of the void's stock movements, the day the stock change uses (issue #1299),
-                    // not the stamp of when it was keyed in.
-                    "voided".equals(status) ? ended : sheets.date(rs.getTimestamp("voided_at")),
+                    // The business day of the void's or the cancel's stock movements, the day the stock change uses
+                    // (issues #1299 and #1340), not the stamp of when it was keyed in.
+                    ends ? ended : sheets.date(rs.getTimestamp("voided_at")),
                     rs.getString("void_reason")));
             rows.row(day(rs, "transfer_date"), cells.toArray());
         });

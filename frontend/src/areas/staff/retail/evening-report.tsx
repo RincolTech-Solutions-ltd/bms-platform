@@ -14,6 +14,7 @@ import { useStaff } from '../context';
 import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { canUse } from './permissions';
 import { Gate, Problem, money } from './ui';
+import { qtyWords } from './units-state';
 
 // The Evening report (issue #1144, ADR-170 decision 8): the close of one day for every shop, the same figures as the picture
 // that goes to the owner's WhatsApp. A report page only: the day picker, the figures, and the picture and its PDF to share.
@@ -95,7 +96,7 @@ function Lists({ r }: { r: EveningReport }) {
           <h2>Top items</h2>
           {top.map((i) => (
             <div key={i.name} className="rt-row">
-              <span>{i.name}<br /><span className="hint">Sold {i.quantity} {i.unit}</span></span>
+              <span>{i.name}<br /><span className="hint">Sold {qtyWords(i.quantity ?? '0', i.unit)}</span></span>
               <span className="num">{money(i.sales_minor ?? 0)}</span>
             </div>
           ))}
@@ -106,7 +107,7 @@ function Lists({ r }: { r: EveningReport }) {
           <h2>About to run out</h2>
           {out.map((o) => (
             <div key={`${o.shop}-${o.name}`} className="rt-row">
-              <span>{o.name}<br /><span className="hint">{o.left} {o.unit} left at {o.shop}</span></span>
+              <span>{o.name}<br /><span className="hint">{qtyWords(o.left ?? '0', o.unit)} left at {o.shop}</span></span>
               <strong>About {o.days_left === 1 ? '1 day' : `${o.days_left} days`}</strong>
             </div>
           ))}

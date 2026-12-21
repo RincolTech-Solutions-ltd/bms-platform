@@ -41,10 +41,11 @@ file and a filter on every sheet.
    by shop puts the sizes of an item with sizes on one row, so for such an item Overview's rows add up to Item by shop's.
    A shop is open as Item by shop has it: active, keeping goods and not closed. Any other branch (closed, or an office that
    keeps no goods) is treated as closed: blank cells, and a column only when it has a figure. Such a branch with nothing
-   ever recorded at it (no stock, movement, sale, transfer or cash book entry) is left out altogether, so one shop and an
-   office is one shop: plain columns, no Total (issue #1299). Transfers are read as of the copy's last day like restocks,
-   by the business days of their stock movements: one voided, cancelled or received after it counts as it then stood, and
-   a voided one's "Voided on" is the business day of the void's movements, not the stamp of when it was keyed in.
+   ever recorded at it (no stock on hand or kept for orders, movement, sale, transfer or cash book entry) is left out
+   altogether, so one shop and an office is one shop: plain columns, no Total (issues #1299 and #1340). Transfers are read
+   as of the copy's last day like restocks, by the business days of their stock movements: one voided, cancelled or
+   received after it counts as it then stood, and a voided or cancelled one's "Voided on" is the business day of the
+   void's or the cancel's movements, not the stamp of when it was keyed in (issue #1340).
 4. **Shops at a glance**, next: a row per shop and one for All shops: stock today at cost and at selling price, sales, cost
    of goods, gross profit, own use and damage, bad debts, expenses, net profit, savings set aside, banked, and cash in hand
    at the end of the period.

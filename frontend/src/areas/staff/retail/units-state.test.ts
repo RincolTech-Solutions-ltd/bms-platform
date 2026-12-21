@@ -87,7 +87,8 @@ describe('the sale form with a pack', () => {
   it('warns in base units: stock is counted in pieces', () => {
     const line = { ...withUnit(newLine(pen), CARTON), qty: '8' }; // 96 pieces of 100
     expect(lineHint(line)).toBeNull();
-    expect(lineHint({ ...line, qty: '9' })).toBe('Only 100 pieces in stock at this branch.'); // 108 pieces
+    // Issue #1340: a carton line is told its limit in cartons and pieces, not in pieces alone.
+    expect(lineHint({ ...line, qty: '9' })).toBe('Only 8 cartons and 4 pieces (100 pieces) in stock at this branch.'); // 108 pieces
   });
 
   it('judges the price floor on the line total, not on the rounded price per piece', () => {
