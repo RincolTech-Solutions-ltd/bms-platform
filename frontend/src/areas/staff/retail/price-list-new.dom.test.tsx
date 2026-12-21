@@ -70,12 +70,13 @@ describe('the list a price most likely belongs in', () => {
 describe('the single-price hint', () => {
   const one = { ...shopA, id: 'l9', name: 'Test blender 2L', current_items: 1 };
 
-  it('shows on a list with one price when the business has two lists or more, naming the usual list', () => {
+  it('shows on a list with one price when the business has two lists or more switched on, naming the usual list', () => {
     expect(singleItemHint(one, [wholesale, one])).toContain('If this price belongs in Wholesale');
   });
 
   it('stays away from the only list, a list with more prices, an empty list and a list switched off', () => {
     expect(singleItemHint(one, [one])).toBeNull();
+    expect(singleItemHint(one, [{ ...wholesale, active: false }, one])).toBeNull();
     expect(singleItemHint(wholesale, [wholesale, one])).toBeNull();
     expect(singleItemHint({ ...one, current_items: 0 }, [wholesale, one])).toBeNull();
     expect(singleItemHint({ ...one, active: false }, [wholesale, one])).toBeNull();

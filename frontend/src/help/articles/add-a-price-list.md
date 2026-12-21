@@ -18,4 +18,6 @@ A price list gives some customers their own prices. An item that is not in a lis
 
 A price list is a group of prices, like Wholesale, not one item. To give an item a wholesale price, open **Wholesale** and tap **Add a price**. Do not make a new list for the item. If you type an item's name or code as the name of a new list, the app asks whether you meant to add a price for that item to the list you have. Tap **Add a price to** that list to do so.
 
+A list you switch off moves to **Switched off** at the bottom of the screen. Tap it to see those lists, and tap **Switch on** to use one again.
+
 A customer gets a list through its customer group, or its own list on Customers who owe. A sale to that customer then takes the list's prices.

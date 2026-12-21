@@ -111,11 +111,11 @@ export function usualList(lists: readonly PriceList[], except?: string): PriceLi
 }
 
 /**
- * The hint on a list that holds a single price while the business has two lists or more (issue #1345): it is most likely
+ * The hint on a list that holds a single price while the business has two lists or more switched on (issue #1345): it is most likely
  * one item's price that belongs in another list. Null when there is nothing to say.
  */
 export function singleItemHint(list: PriceList, lists: readonly PriceList[]): string | null {
-  if (lists.length < 2 || list.active === false || (list.current_items ?? 0) !== 1) return null;
+  if (lists.filter((l) => l.active !== false).length < 2 || list.active === false || (list.current_items ?? 0) !== 1) return null;
   const other = usualList(lists, list.id);
   const where = other?.name ? other.name : 'the list it belongs in';
   return `This list has only one price. A price list is a group of prices, like Wholesale, not one item. If this price belongs in ${where}, add it there with Add a price and switch this list off.`;

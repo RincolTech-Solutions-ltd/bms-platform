@@ -342,6 +342,11 @@ export function PriceLists() {
   const all = lists.data ?? [];
   const selected = all.find((l) => l.id === open);
   const startWith = start && selected && start.listId === selected.id ? start : null;
+  const active = all.filter((l) => l.active !== false);
+  const off = all.filter((l) => l.active === false);
+  const card = (l: PriceList) => (
+    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
+  );
   return (
     <Gate screen="priceLists" title="Price lists" wide>
       <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price.</p>
@@ -350,9 +355,7 @@ export function PriceLists() {
       <Problem error={lists.error} />
       {lists.data && lists.data.length === 0 && <p className="empty-state">No price lists yet. Make one with Add a price list.</p>}
       <ul className="price-list-cards" data-tour="price-list-lists">
-        {all.map((l) => (
-          <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all)} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
-        ))}
+        {active.map(card)}
       </ul>
       {selected && <Items key={`${selected.id}:${startWith?.n ?? 0}`} list={selected} startWith={startWith?.item} showCost={(me.permissions ?? []).includes('retail.profit.read')} />}
       {adding ? (
@@ -375,6 +378,15 @@ export function PriceLists() {
           <p><button type="button" className={all.length === 0 ? 'rt-primary' : 'btn-ghost'} onClick={() => setAdding(true)}>Add a price list</button></p>
           <Hint full>A price list is a group of prices, like Wholesale. To price an item, open a list and tap Add a price.</Hint>
         </div>
+      )}
+      {/* Issue #1345: lists switched off are folded at the bottom, each with its Switch on. */}
+      {off.length > 0 && (
+        <details className="price-lists-off" data-testid="price-lists-off" open={selected?.active === false}>
+          <summary>Switched off ({off.length})</summary>
+          <ul className="price-list-cards">
+            {off.map(card)}
+          </ul>
+        </details>
       )}
     </Gate>
   );

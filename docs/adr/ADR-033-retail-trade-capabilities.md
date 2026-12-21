@@ -436,6 +436,9 @@ many items.
    "Make a new list named <name>" makes the list as asked. With no list yet, or when the lookup fails, the list is made at once.
 3. **A list with a single price says so** when the business has two lists or more: a note that a list is a group of prices and
    that a price that belongs in the usual list is added there with Add a price, and this list switched off.
+4. **Lists switched off are folded.** The lists switched on come first. Lists switched off are no longer full cards among
+   them: they sit in a collapsed "Switched off (n)" section at the bottom of the screen, each card with its Switch on. The
+   section opens by itself when the open list is one of them.
 
 **Better:** the mistake is caught at the moment it is made, and the lists already made that way are pointed out. **Worse:** a
 list meant to be named like an item takes one more tap. **Watch for:** a list name that matches a common item word only by

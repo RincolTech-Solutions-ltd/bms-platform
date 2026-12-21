@@ -117,6 +117,23 @@ describe('the price lists screen with lists', () => {
     expect(html).toContain('No price lists yet. Make one with Add a price list.');
   });
 
+  it('shows the lists switched on first and folds the ones switched off at the bottom, each with Switch on', () => {
+    const offA = { ...list, id: 'o1', name: 'Old list A', active: false };
+    const offB = { ...list, id: 'o2', name: 'Old list B', active: false };
+    const html = withLists([offA, list, offB]);
+    const folded = html.slice(html.indexOf('data-testid="price-lists-off"'));
+    expect(html.indexOf('Prices in Wholesale')).toBeLessThan(html.indexOf('Prices in Old list A'));
+    expect(html).toMatch(/<details class="price-lists-off" data-testid="price-lists-off"><summary>Switched off \(2\)<\/summary>/);
+    expect(folded).toContain('aria-label="Switch on Old list A"');
+    expect(folded).toContain('aria-label="Switch on Old list B"');
+    expect(folded).not.toContain('Prices in Wholesale');
+    expect(html.indexOf('data-testid="new-list-quiet"')).toBeLessThan(html.indexOf('data-testid="price-lists-off"'));
+  });
+
+  it('draws no switched-off section when every list is on', () => {
+    expect(withLists([list])).not.toContain('price-lists-off');
+  });
+
   it('draws the single-price hint only on the list with one price', () => {
     const html = withLists([list, { ...list, id: 'l2', name: 'Shop A list', current_items: 1 }]);
     expect(html.match(/This list has only one price/g)?.length).toBe(1);
