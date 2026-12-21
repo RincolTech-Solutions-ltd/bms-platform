@@ -1,6 +1,6 @@
 import type { Product, TransferRequest } from '../../../api/retail';
-import { milliOf, parseQty, qtyString, showQty } from './maths';
-import { packsAndPieces, packsAndPiecesMilli, packsAndPiecesProblem, qtyWords, standardPack, type PackSize } from './units-state';
+import { milliOf, parseQty, qtyString } from './maths';
+import { packsAndPiecesMilli, packsAndPiecesProblem, standardPack, stockLimitHint, type PackSize } from './units-state';
 
 // The stock move form's pure logic (FR-RET-16): the early stock hint and the request it submits.
 // The hint only saves a round trip: the server refuses a quantity above the source branch's
@@ -69,8 +69,7 @@ export function transferLineHint(line: TransferLineDraft): string | null {
   if (unreadable) return unreadable;
   if (milli === null) return 'Enter a quantity above zero.';
   if (qty !== undefined && milli > Math.max(milliOf(qty), 0)) {
-    if (pack && !qty.startsWith('-')) return `Only ${packsAndPieces(qty, unit, pack)} in stock at this branch.`;
-    return `Only ${unit ? qtyWords(qty.startsWith('-') ? '0' : qty, unit) : `${qty.startsWith('-') ? '0' : showQty(qty)} items`} in stock at this branch.`;
+    return stockLimitHint(qty, unit, pack);
   }
   return null;
 }

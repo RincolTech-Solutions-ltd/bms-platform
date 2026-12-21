@@ -72,9 +72,9 @@ describe('sale form', () => {
   it('refuses a quantity above the branch stock as an early hint', () => {
     const stocked = { ...bulb, qty: '3.000' };
     expect(lineHint({ ...newLine(stocked), qty: '3' })).toBeNull();
-    expect(lineHint({ ...newLine(stocked), qty: '3.5' })).toMatch(/only 3 piece in stock/i);
+    expect(lineHint({ ...newLine(stocked), qty: '3.5' })).toMatch(/only 3 pieces in stock/i);
     expect(draftProblem(draft({ lines: [{ ...newLine(stocked), qty: '4' }] }))).toMatch(/marked above/i);
-    expect(lineHint({ ...newLine({ ...bulb, qty: '-2.000' }), qty: '1' })).toMatch(/only 0 piece/i);
+    expect(lineHint({ ...newLine({ ...bulb, qty: '-2.000' }), qty: '1' })).toBe('Out of stock at this branch.');
     expect(lineHint(newLine(bulb))).toBeNull();
   });
 

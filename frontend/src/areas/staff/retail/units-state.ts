@@ -292,6 +292,18 @@ export function packsAndPieces(qty: string, unit: string | undefined, pack: Pack
   return total ? `${inPacks} (${total})` : inPacks;
 }
 
+/**
+ * Issue #1306: why a line asks for more than the branch holds. Nothing left (zero, or below zero) reads "Out of stock at this
+ * branch.", never "Only 0 Piece"; otherwise the count in the words of a sentence with the right singular or plural ("Only 1
+ * piece", "Only 12 pieces", "Only 1 item" with no unit), or in packs and pieces when a pack is given.
+ */
+export function stockLimitHint(qty: string, unit: string | undefined | null, pack?: PackSize): string {
+  if (qty.trim().startsWith('-') || milliOf(qty) <= 0) return 'Out of stock at this branch.';
+  if (pack) return `Only ${packsAndPieces(qty, unit ?? undefined, pack)} in stock at this branch.`;
+  const count = unit?.trim() ? qtyWords(qty, unit) : `${showQty(qty)} ${showQty(qty) === '1' ? 'item' : 'items'}`;
+  return `Only ${count} in stock at this branch.`;
+}
+
 /** Issue #650: why a count or a move typed in packs and pieces cannot be read, or null when it can. */
 export function packsAndPiecesProblem(packs: string, pieces: string, unit: string, pack: string | string[]): string | null {
   // Issue #699: a count at every level is one whole number per level, joined by "|"; the words name the level that is wrong
