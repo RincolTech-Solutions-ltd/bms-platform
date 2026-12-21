@@ -63,7 +63,7 @@ class RehearsalSettingsIT {
         host.put("BMS_PLATFORM_HOST", "bms.example.test");
         host.put("BMS_TOKEN_SIGNING_JWK", jwk());
         host.put("BMS_DATA_KEY", dataKey());
-        host.put("BMS_NUMBER_KEY_SECRET", LIVE_ONLY + "-number-key-secret");
+        host.put("BMS_NUMBER_KEY_SECRET", LIVE_ONLY + "-number-key-secret-0123456789abcdef");
         host.put("R2_ENDPOINT", "https://" + LIVE_ONLY + ".r2.example.test");
         host.put("R2_DOCUMENTS_ACCESS_KEY_ID", LIVE_ONLY + "-access-key-id");
         host.put("R2_DOCUMENTS_SECRET_ACCESS_KEY", LIVE_ONLY + "-secret-access-key");
