@@ -40,8 +40,11 @@ file and a filter on every sheet.
    quantities here would hide nothing. Their money (at cost) stays gated by decision 6. Overview has a row per product; Item
    by shop puts the sizes of an item with sizes on one row, so for such an item Overview's rows add up to Item by shop's.
    A shop is open as Item by shop has it: active, keeping goods and not closed. Any other branch (closed, or an office that
-   keeps no goods) is treated as closed: blank cells, and a column only when it has a figure. Transfers are read as of the
-   copy's last day like restocks: one voided, cancelled or received after it counts as it then stood.
+   keeps no goods) is treated as closed: blank cells, and a column only when it has a figure. Such a branch with nothing
+   ever recorded at it (no stock, movement, sale, transfer or cash book entry) is left out altogether, so one shop and an
+   office is one shop: plain columns, no Total (issue #1299). Transfers are read as of the copy's last day like restocks,
+   by the business days of their stock movements: one voided, cancelled or received after it counts as it then stood, and
+   a voided one's "Voided on" is the business day of the void's movements, not the stamp of when it was keyed in.
 4. **Shops at a glance**, next: a row per shop and one for All shops: stock today at cost and at selling price, sales, cost
    of goods, gross profit, own use and damage, bad debts, expenses, net profit, savings set aside, banked, and cash in hand
    at the end of the period.
@@ -53,7 +56,9 @@ file and a filter on every sheet.
    net profit, own use at cost and stock at cost are left out, and so are savings and cash in hand (ADR-022 decision 13).
 7. **A period.** `POST /data-export/runs?period=` takes `this_month` (the default), `last_month`, `this_year` or `all_time`;
    any other word is 422 `unknown_period`. The dated sheets and the period figures hold the rows dated in it, in the
-   business's time zone. **Stock sheets and lists always show today** (products, customers, members, loans, what is owed,
+   business's time zone. The largest sheets (sales, sale lines, stock movements, the cash book) are cut in their query, so
+   a short period reads only its own rows; the cash book's running balance is still worked out over every day before the
+   cut (issue #1299). **Stock sheets and lists always show today** (products, customers, members, loans, what is owed,
    price lists). Read me and the notes say the period and its dates. The code is kept in the run's `params`.
 8. **Reuse is per period.** The last file answers a new request only when it is of the same period (and ADR-188 and ADR-191
    hold). The card offers the last file as up to date only for the chosen period; for another one it can still be saved from

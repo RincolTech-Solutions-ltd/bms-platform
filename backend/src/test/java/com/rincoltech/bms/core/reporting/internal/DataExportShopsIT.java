@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -780,6 +781,9 @@ class DataExportShopsIT extends ReportsItSupport {
                 .as("voided after the period: received as it stood then")
                 .isEqualByComparingTo("-5");
         assertThat(number(voidedLater.get("Stock change, Test Branch Two"))).isEqualByComparingTo("5");
+        assertThat(number(voidedLater.get("Stock change, Total")))
+                .as("a move between shops changes no stock in all")
+                .isEqualByComparingTo("0");
 
         Map<String, String> now = sent(table(export("all_time"), "Transfers"), "5");
         assertThat(number(now.get("Stock change, Head Office"))).isEqualByComparingTo("0");
@@ -815,5 +819,141 @@ class DataExportShopsIT extends ReportsItSupport {
                         "Stock today at cost (UGX)");
         assertThat(DataExportIT.header(x.sheet("Overview")))
                 .noneMatch(h -> h.startsWith("Profit after damage") || h.startsWith("Used or damaged at cost"));
+    }
+
+    /** The Excel serial number of a day, as a date cell reads back. */
+    static String serial(LocalDate day) {
+        return String.valueOf(ChronoUnit.DAYS.between(LocalDate.of(1899, 12, 30), day));
+    }
+
+    /**
+     * Issue #1299 (review of #1291): a transfer still on its way at the end of the period that was received after it, and one
+     * cancelled after it. Last month's copy counts each as it stood on the period's last day, by the business days of their
+     * stock movements: sent from the head office, not yet at branch two. Today's copy counts the receipt and the cancel.
+     */
+    @Test
+    void aTransferReceivedOrCancelledAfterThePeriodCountsAsItStoodThen() throws Exception {
+        shop("dxrc");
+        DataExportAuditIT.capability(new DataExportAuditIT.Shop(t, api), "transfer_receipt");
+        UUID cable = api.product("DXR-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "20");
+        UUID receivedLater = dispatch(cable, "2");
+        UUID cancelledLater = dispatch(cable, "6");
+        clock.set(clock.instant().plus(Duration.ofDays(31)));
+        keyed("/transfers/" + receivedLater + "/receive", Map.of(), RetailTestSupport.ADMIN);
+        keyed("/transfers/" + cancelledLater + "/cancel", Map.of("reason", "Test not needed"), RetailTestSupport.ADMIN);
+
+        List<Map<String, String>> last = table(export("last_month"), "Transfers");
+        for (String qty : List.of("2", "6")) {
+            Map<String, String> row = sent(last, qty);
+            assertThat(number(row.get("Stock change, Head Office"))).as(qty).isEqualByComparingTo("-" + qty);
+            assertThat(number(row.get("Stock change, Test Branch Two")))
+                    .as("%s: not there by the period's last day", qty)
+                    .isEqualByComparingTo("0");
+            assertThat(number(row.get("Stock change, Total"))).as(qty).isEqualByComparingTo("-" + qty);
+        }
+
+        List<Map<String, String>> now = table(export("all_time"), "Transfers");
+        Map<String, String> received = sent(now, "2");
+        assertThat(number(received.get("Stock change, Head Office"))).isEqualByComparingTo("-2");
+        assertThat(number(received.get("Stock change, Test Branch Two"))).isEqualByComparingTo("2");
+        assertThat(number(received.get("Stock change, Total"))).isEqualByComparingTo("0");
+        Map<String, String> cancelled = sent(now, "6");
+        assertThat(cancelled.get("Status")).isEqualTo("Cancelled");
+        assertThat(number(cancelled.get("Stock change, Head Office"))).isEqualByComparingTo("0");
+        assertThat(number(cancelled.get("Stock change, Test Branch Two"))).isEqualByComparingTo("0");
+        assertThat(number(cancelled.get("Stock change, Total"))).isEqualByComparingTo("0");
+    }
+
+    /**
+     * Issue #1299: "Voided on" of a transfer is the business day of the void's stock movements, the day its stock change is
+     * judged by, not the stamp of when it was keyed in.
+     */
+    @Test
+    void aVoidedTransfersVoidedOnIsTheBusinessDayOfItsMovements() throws Exception {
+        shop("dxvo");
+        DataExportAuditIT.capability(new DataExportAuditIT.Shop(t, api), "transfer_receipt");
+        UUID cable = api.product("DXO-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "20");
+        UUID moved = dispatch(cable, "7");
+        keyed("/transfers/" + moved + "/receive", Map.of(), RetailTestSupport.ADMIN);
+        ok(api.post(
+                "/transfers/" + moved + "/void", Map.of("reason", "Test sent by mistake"), RetailTestSupport.ADMIN));
+        LocalDate booked = today().minusDays(1);
+        TestDatabase.owner()
+                .sql("DO $$ BEGIN PERFORM set_config('bms.allow_mutation', 'on', true);"
+                        + " UPDATE retail_stock_movements SET business_date = DATE '" + booked + "'"
+                        + " WHERE tenant_id = '" + t.tenantId() + "' AND source_id = '" + moved + "'"
+                        + " AND source_type = 'retail.transfer_void'; END $$")
+                .update();
+
+        Map<String, String> row = sent(table(export("all_time"), "Transfers"), "7");
+        assertThat(row.get("Status")).isEqualTo("Voided");
+        assertThat(row.get("Voided on")).isEqualTo(serial(booked));
+    }
+
+    /**
+     * Issue #1299: a business with one shop and an office that keeps no goods and has nothing recorded is a business with one
+     * shop: every figure is a single column with no Total, and Shops at a glance has the shop's row and no All shops row.
+     */
+    @Test
+    void oneShopAndAnOfficeIsOneShop() throws Exception {
+        shop("dxon");
+        TestDatabase.owner()
+                .sql("UPDATE branches SET stocks_goods = false WHERE id = ?")
+                .param(t.secondBranch())
+                .update();
+        UUID cable = api.product("DXN1-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "5");
+        ok(api.sell(t.headOffice(), "cash", cable, "1"));
+
+        XlsxReader x = export("this_month");
+
+        List<String> overview = DataExportIT.header(x.sheet("Overview"));
+        assertThat(overview).contains("In stock today", "Sold", "Bought");
+        for (String sheet : List.of("Overview", "Stock balances")) {
+            assertThat(DataExportIT.header(x.sheet(sheet)))
+                    .as(sheet)
+                    .noneMatch(
+                            h -> h.contains("Test Branch Two") || h.contains(", Total") || h.contains("Head Office"));
+        }
+        assertThat(table(x, "Shops at a glance")).extracting(r -> r.get("Shop")).containsExactly("Head Office");
+        assertThat(number(row(table(x, "Overview"), "DXN1-CABLE").get("Sold"))).isEqualByComparingTo("1");
+    }
+
+    /**
+     * Issue #1299: the largest sheets read only the period's rows in their query; a sale and a stock movement of last month
+     * are in last month's copy and not in this month's, and the cash book's running balance still counts every day before.
+     */
+    @Test
+    void theLargeSheetsReadOnlyThePeriod() throws Exception {
+        shop("dxpq");
+        UUID cable = api.product("DXQ-CABLE", 600, 1000);
+        api.stockUp(t.headOffice(), cable, "9");
+        ok(api.sell(t.headOffice(), "cash", cable, "2"));
+        cash("retail_cash_bankings", ", expected_minor, banked_at", ", 0, now()", today(), 700, false);
+        clock.set(clock.instant().plus(Duration.ofDays(31)));
+        ok(api.sell(t.headOffice(), "cash", cable, "3"));
+        cash("retail_cash_bankings", ", expected_minor, banked_at", ", 0, now()", today(), 500, false);
+
+        XlsxReader lastMonth = export("last_month");
+        assertThat(table(lastMonth, "Sales")).hasSize(1);
+        assertThat(table(lastMonth, "Sale lines"))
+                .singleElement()
+                .satisfies(r -> assertThat(number(r.get("Quantity"))).isEqualByComparingTo("2"));
+        assertThat(table(lastMonth, "Stock movements"))
+                .noneMatch(r -> number(r.get("Quantity")).compareTo(new BigDecimal("-3")) == 0);
+
+        XlsxReader thisMonth = export("this_month");
+        assertThat(table(thisMonth, "Sales")).hasSize(1);
+        assertThat(table(thisMonth, "Sale lines"))
+                .singleElement()
+                .satisfies(r -> assertThat(number(r.get("Quantity"))).isEqualByComparingTo("3"));
+        assertThat(table(thisMonth, "Stock movements"))
+                .noneMatch(r -> number(r.get("Quantity")).compareTo(new BigDecimal("-2")) == 0);
+        List<Map<String, String>> book = table(thisMonth, "Cash book");
+        assertThat(book).hasSize(1);
+        // The balance runs on from last month's banking of 700: 700 + 500 out of the drawer is -1,200.
+        assertThat(number(book.get(0).get("Running balance (UGX)"))).isEqualByComparingTo("-1200");
     }
 }
