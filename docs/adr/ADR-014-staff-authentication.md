@@ -7,7 +7,8 @@ and platform operators in MVP increment 1 (issue #7). Takes in review items 1 an
 `docs/meetings/2026-09-29/spec-review-recommendations.md`, accepted on PR #8. Member sign-in (phone
 and PIN, FR-IAM-09) is phase 2 and will reuse the session design below. Amended 2026-10-28 (issue #644): the
 staff idle limit is 7 days. Amended again 2026-10-28 (issue #647): staff idle 30 days, absolute 90 days, and sign out
-everywhere for oneself and for one staff member.
+everywhere for oneself and for one staff member. Amended 2026-12-21 (issue #1347): the app refreshes an expired access token
+and sends the request once more, writes included.
 
 ## Context
 
@@ -171,3 +172,48 @@ owner decided on 28 October 2026 (D71) that a phone in use stays signed in, with
    active, and its audit row; `SuspendedTenantInterceptorTest` lets both sign-outs through for a suspended business;
    `TenantOwnerIT` holds the Owner rule; the deactivation, MFA reset and password reset tests
    still show every session ending.
+
+## Amendment of 2026-12-21 (issue #1347): an expired access token is refreshed and the request sent once more, writes included
+
+**Context.** A pilot shop owner, using the app all along, tapped Add supplier in the sheet over Buy stock and was told
+"Your session has ended. Sign in again." The session was healthy: a refresh rotation succeeded seconds later and nothing was
+revoked. The access token had simply expired. The API client (`frontend/src/api/client.ts`) refreshed and retried only a
+`GET`; every other request handed its 401 straight to the screen, which shows `token_expired` and `unauthenticated` as the
+session having ended. The refresh itself was already single flight inside one tab (`refreshSession` shares one rotation),
+so this was not a rotation race and not reuse: the write never asked for a refresh at all.
+
+**Decision.**
+
+1. **Any request answered 401 outside the sign-in paths is refreshed once and sent once more**, a write as much as a read.
+   A 401 comes from the authentication filter, which answers before any controller runs and before any Idempotency-Key is
+   recorded, so the first attempt did nothing and sending it again is safe. The copy sent again is taken before the first
+   attempt (its body is spent by then), with the same body and the same headers, the `Idempotency-Key` included, and goes
+   through the client's own fetch with its deadline (ADR-146). Only once: a second 401 is handed back.
+2. **"Your session has ended" only when the refresh is refused.** A refused refresh clears the token and hands the 401
+   back, and the screens say so as before. A refresh with no answer (no network) hands it back without clearing the token,
+   as ADR-146 decision 1 left it.
+3. **Single flight.** Concurrent 401s share the one rotation in flight; a 401 that comes back after another request already
+   rotated (the token in memory differs from the one it went out with) is sent again with the new token, with no second
+   rotation. Two rotations of one refresh cookie would look like reuse and revoke the family.
+4. **A write goes again only under the same person** (issue #852): when the refreshed token is for another subject, or the
+   write went out with no token at all, the 401 is handed back and the screen or the outbox decides, as before.
+5. **Sell keeps its rule of issue #769**: a sale refused 401 is never kept on the phone as saved. While a sale's 401 waits on
+   a refresh that has not answered within the sale's 8 second wait (`waitingOnSignIn(key)` in `client.ts`), the form says to
+   sign in, stays locked and Try again sends the same sale under the same key, never twice.
+6. **Unchanged:** the sign-in paths, `lending-forms.ts` and `feedback.ts` (their own fetch with the same one refresh), and
+   the outbox's own refresh in `sync-engine.ts`, which now rarely sees a 401.
+
+**Consequences.** An expired access token no longer shows as the end of the session, on any write. A write refused 401 is
+sent twice in all, never more. A shared entry kept on the phone (`keep-entry.tsx`) whose 401 waits on a refresh past its
+8 seconds is kept on the phone under its key like any unanswered entry, and the outbox sends it with its own refresh check.
+Watch for: a new 401 from inside a controller would now be sent twice; any such code must not change state before it
+answers 401. Two tabs refreshing at the same instant still share one cookie with no lock across tabs (not the cause here;
+a revoked family would show it). Unsaved Buy stock and Sell already stay in this tab as a draft across a sign-in
+(`usePersistedDraft`); the typed name in the Add a supplier sheet does not, which is a follow-up.
+
+**Tests.** `api/refresh-retry.test.ts` (Add supplier and Save the purchase through the real client both succeed after one
+refresh, the purchase with the same Idempotency-Key and body; two concurrent writes, one refresh; a 401 after another
+request rotated, no second refresh; a refused refresh shows the sign-in message; one retry only; another person's session
+or no token, not sent again; sign-in paths never refreshed), `areas/staff/retail/supplier-expired-token.dom.test.tsx` (the
+Add a supplier sheet adds and chooses the supplier with no message, and shows the sign-in message only when the refresh is
+refused), `offline/offline-sale.dom.test.tsx` (a 401 with a slow or a failed refresh is never kept and says to sign in).

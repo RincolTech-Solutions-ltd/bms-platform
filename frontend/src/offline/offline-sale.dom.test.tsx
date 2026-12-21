@@ -384,14 +384,18 @@ describe('Record a sale offline', () => {
 
   // JUSTIFICATION-A3: a new test the review asks for (#769), not a mechanism.
   it.each([
-    ['slow', () => new Promise<Response>(() => {})],
-    ['failed', noNetwork],
-  ])('through the real client, a 401 with a %s refresh is never kept and says to sign in (issue #769)', async (_kind, refresh) => {
-    // The real retail.createSale and api client: a write answered 401 is shown as it is and never refreshed and sent again
-    // inside the 8 s race, so neither a slow nor a failed refresh can put the sale in the outbox.
+    ['slow', true],
+    ['failed', false],
+  ])('through the real client, a 401 with a %s refresh is never kept and says to sign in (issue #769)', async (_kind, slow) => {
+    // The real retail.createSale and api client: a write answered 401 is refreshed once inside the client (issue #1347), and
+    // neither a slow nor a failed refresh can put the sale in the outbox: the sale is not sent again and the form says to sign in.
+    // The expired token stays in memory meanwhile, so only the client's word that the sale waits on the refresh keeps it off
+    // the phone in the slow case.
     const real = await vi.importActual<typeof import('../api/retail')>('../api/retail');
     createSale.mockImplementation((body: never, key: string) => real.retail.createSale(body, key));
     listProducts.mockResolvedValue([bulb]);
+    let release: (r: Response) => void = () => undefined;
+    const refresh = () => (slow ? new Promise<Response>((resolve) => (release = resolve)) : noNetwork());
     const urls: string[] = [];
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = input instanceof Request ? input.url : String(input);
@@ -402,17 +406,23 @@ describe('Record a sale offline', () => {
       }
       return noNetwork();
     });
+    setAccessToken('test-token-expired');
     const offline = testOffline(seller, { online: true, catalogue });
     if (!offline) throw new Error('a seller sells offline');
     try {
       screenWith(offline);
       await addBulbAndRecord();
-      expect(await screen.findByText(/Your session has ended. Sign in again./)).toBeTruthy();
+      expect(await screen.findByText(/Your session has ended. Sign in again./, {}, { timeout: SALE_ANSWER_MS + 3_000 })).toBeTruthy();
       expect(screen.queryByText('Sale saved on this phone')).toBeNull();
       expect(offline.engine.snapshot().items).toHaveLength(0);
-      expect(urls.filter((u) => u.includes('/api/v1/retail/sales'))).toHaveLength(1);
-      expect(urls.some((u) => u.includes('/auth/refresh'))).toBe(false);
+      expect(urls.filter((u) => u.endsWith('/api/v1/retail/sales'))).toHaveLength(1);
+      // Asked for (the price check beside the sale may meet the same 401 and ask once more on its own).
+      expect(urls.some((u) => u.includes('/auth/refresh'))).toBe(true);
     } finally {
+      // The rotation held in flight ends (refused), so the next test starts with none.
+      release(new Response('{}', { status: 401 }));
+      await waitFor(() => expect(urls.filter((u) => u.endsWith('/api/v1/retail/sales'))).toHaveLength(1));
+      setAccessToken(null);
       vi.mocked(fetch).mockImplementation(noNetwork);
     }
   });

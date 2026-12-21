@@ -7,6 +7,7 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
+import { waitingOnSignIn } from '../../../api/client';
 import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
@@ -417,14 +418,16 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       } catch (e) {
         // Only no answer in time or a network failure (fetch's TypeError); a 401 or any refusal is a RetailError and stays here,
         // shown in the form as today, and the sale is taken off the phone.
-        // A write is never refreshed and sent again inside the client (only reads are), so the race is the sale request alone.
+        // Issue #1347: a 401 is refreshed and the sale sent once more inside the client, under the same key, so the race covers
+        // both; a refused refresh comes back here as the 401's RetailError.
         if (!(e instanceof NoAnswer || e instanceof TypeError)) {
           await answered();
           throw e;
         }
-        // With no session left (a refused refresh, a sign-out) the sale is never kept as saved: the person is told to sign in.
-        // The request may still have been recorded, so the form stays locked (`sent` kept) and Try again sends the same sale.
-        if (!getAccessToken()) {
+        // With no session left (a refused refresh, a sign-out), or a 401 whose refresh has not answered in time, the sale is
+        // never kept as saved: the person is told to sign in. The request may still be recorded (a late refresh sends it once
+        // more under the same key), so the form stays locked (`sent` kept) and Try again sends the same sale.
+        if (!getAccessToken() || waitingOnSignIn(key)) {
           await answered();
           throw new Error(`${retailMessage({ code: 'unauthenticated' }, 401)} Then tap Try again: the same sale is sent, never twice.`);
         }
