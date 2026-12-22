@@ -372,7 +372,7 @@ describe('stock moves', () => {
     expect(list).toContain('undone');
     expect(list).not.toContain('cancelled');
     expect(page('sales', <TransferSummary transfer={moved} />)).not.toMatch(/cost/i);
-    expect(page('admin', <TransferSummary transfer={moved} />)).toContain('Value at cost: UGX 7,000');
+    expect(page('admin', <TransferSummary transfer={moved} />)).toContain('Worth, at buying price: UGX 7,000');
   });
 });
 

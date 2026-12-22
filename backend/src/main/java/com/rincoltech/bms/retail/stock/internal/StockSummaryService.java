@@ -69,35 +69,73 @@ class StockSummaryService {
         }
         String stockLevel = StockService.levelOf(q.stockLevel());
         Set<UUID> closedHolding = stock.branchesHoldingBalance(branches.inactiveInScope("retail.stock.read"));
+        boolean allShops = q.branchIds() == null || q.branchIds().isEmpty();
+        Search.Query search = Search.parse(q.query());
+        long closedLeftOut = 0;
+        if (allShops && !q.includeClosed() && !closedHolding.isEmpty()) {
+            closedLeftOut = repo.branchesListing(new Spec(
+                    "branch",
+                    false,
+                    List.copyOf(closedHolding),
+                    search,
+                    q.categoryId(),
+                    q.negativeOnly(),
+                    q.includeInactive(),
+                    stockLevel,
+                    0,
+                    1));
+        }
         List<UUID> ids = branches.visible("retail.stock.read", q.includeClosed() ? closedHolding : Set.of()).stream()
                 .map(Branch::id)
-                .filter(id -> q.branchIds() == null
-                        || q.branchIds().isEmpty()
-                        || q.branchIds().contains(id))
+                .filter(id -> allShops || q.branchIds().contains(id))
                 .toList();
         String currency = tenant.profile().currency();
         int at = chain.indexOf(level);
         String next = at + 1 < chain.size() ? chain.get(at + 1) : null;
         if (ids.isEmpty()) {
-            return new Summary(level, chain, next, StockSummaryRepository.LEVELS, currency, List.of(), false, null);
+            return new Summary(
+                    level,
+                    chain,
+                    next,
+                    StockSummaryRepository.LEVELS,
+                    currency,
+                    List.of(),
+                    null,
+                    closedLeftOut,
+                    0,
+                    false,
+                    null);
         }
         int offset = q.offset() == null ? 0 : q.offset();
         boolean cost = ids.stream().allMatch(b -> principal.may(StockService.PROFIT_READ, b));
-        List<Group> rows = repo.groups(new Spec(
+        Spec spec = new Spec(
                 level,
                 cost,
                 ids,
-                Search.parse(q.query()),
+                search,
                 q.categoryId(),
                 q.negativeOnly(),
                 q.includeInactive(),
                 stockLevel,
                 offset,
-                BOUND + 1));
+                BOUND + 1);
+        List<Group> rows = repo.groups(spec);
         boolean more = rows.size() > BOUND;
         List<Group> items = more ? rows.subList(0, BOUND) : rows;
+        Group total = offset == 0 && !items.isEmpty() ? repo.total(spec).orElse(null) : null;
+        long inactive = offset == 0 && !q.includeInactive() ? repo.inactiveInStock(spec) : 0;
         return new Summary(
-                level, chain, next, StockSummaryRepository.LEVELS, currency, items, more, more ? offset + BOUND : null);
+                level,
+                chain,
+                next,
+                StockSummaryRepository.LEVELS,
+                currency,
+                items,
+                total,
+                closedLeftOut,
+                inactive,
+                more,
+                more ? offset + BOUND : null);
     }
 
     /** The chain of {@code group_by}: known levels only, each once, in the order given. */
