@@ -1,7 +1,6 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiSettings;
-import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -36,7 +35,6 @@ class BriefReadService {
     static final String NOTE =
             "Written by BMS from your loan records, penalties not counted. Check before you act. It changes no record.";
 
-    private static final String INSIGHTS_READ = "lending.insights.read";
     private static final String INVESTMENTS_READ = "lending.investments.read";
 
     private static final Logger log = LoggerFactory.getLogger(BriefReadService.class);
@@ -45,10 +43,7 @@ class BriefReadService {
     private final MorningFigures figures;
     private final BusinessClock clock;
 
-    private final Branches places;
-
-    BriefReadService(AiSettings settings, MorningFigures figures, BusinessClock clock, Branches places) {
-        this.places = places;
+    BriefReadService(AiSettings settings, MorningFigures figures, BusinessClock clock) {
         this.settings = settings;
         this.figures = figures;
         this.clock = clock;
@@ -66,11 +61,7 @@ class BriefReadService {
         May may = new May(principal.hasPermission(INVESTMENTS_READ));
         try {
             Morning morning = figures.forCaller(branchIds);
-            FiguresCover covers = places.cover(principal.branchFilter(INSIGHTS_READ, branchIds))
-                    .people(
-                            morning.coverage() == MorningFigures.Coverage.OWN_LOANS
-                                    ? FiguresCover.OWN
-                                    : FiguresCover.EVERYONE);
+            FiguresCover covers = figures.covers(branchIds);
             Brief brief = MorningBrief.of(morning, may);
             return Optional.of(view(
                     morning.today(),

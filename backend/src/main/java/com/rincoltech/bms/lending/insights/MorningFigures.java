@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.insights;
 
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -27,6 +28,9 @@ public interface MorningFigures {
      * @param branchIds the branches asked for, kept to those the caller may see; null for every one of them
      */
     Morning forCaller(List<UUID> branchIds);
+
+    /** What {@link #forCaller} counts, as every answer with a total says it (issue #1401). Reads in a transaction of its own. */
+    FiguresCover covers(List<UUID> branchIds);
 
     /** Which loans the figures cover. */
     enum Coverage {
