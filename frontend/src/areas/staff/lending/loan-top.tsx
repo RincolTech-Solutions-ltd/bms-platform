@@ -120,7 +120,7 @@ export function AlreadyOwes({ loan, owing }: { loan: Loan; owing: Owing }) {
     <div className="ln-owes" data-testid="already-owes">
       <p>{o.loans > 0 ? <>Owes <strong className="num">{o.owed}</strong> on {o.loans === 1 ? '1 other loan' : `${o.loans} other loans`}{where}.</> : `No other loan running${where}.`}</p>
       {o.lateLoans > 0
-        ? <p className="rt-flag">Late now on {loansWords(o.lateLoans)}{o.lateLoans === 1 ? '' : ', the longest'} by {o.lateDays === 1 ? '1 day' : `${o.lateDays} days`}.</p>
+        ? <p className="rt-flag">Late now on {loansWords(o.lateLoans)}{o.lateLoans === 1 ? ' by' : ', up to'} {o.lateDays === 1 ? '1 day' : `${o.lateDays} days`}.</p>
         : o.loans > 0 && <p>No payment is late.</p>}
       {o.waiting > 0 && <p><strong className="num">{o.toPayOut}</strong> more is approved, not paid out.</p>}
       {o.writtenOff > 0 && <p className="rt-flag">{o.writtenOff === 1 ? 'An earlier loan was' : `${o.writtenOff} earlier loans were`} written off.</p>}
