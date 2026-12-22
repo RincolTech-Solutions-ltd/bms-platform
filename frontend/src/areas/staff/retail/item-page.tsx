@@ -15,7 +15,6 @@ import { BranchLink } from './screen-link';
 import { showDate, showQty } from './maths';
 import { dayOf } from './usage-history';
 import { Gate, Money, Problem } from './ui';
-import { WORDS } from '../../../app/glossary';
 
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
@@ -89,7 +88,7 @@ function MoveCard({ m, shop }: { m: StockMovement; shop: string }) {
       <p>
         <span className="num">{inOrOut(m)}</span>. In stock after <span className="num item-after" data-testid="item-after">{withUnit(m.balance_after, m.unit)}</span>
       </p>
-      {m.line_cost_minor != null && <p className="hint">{WORDS.youPaid} <Money minor={m.line_cost_minor} /></p>}
+      {m.line_cost_minor != null && <p className="hint">At buying price <Money minor={m.line_cost_minor} /></p>}
       {m.profit_minor != null && <p className="hint">Profit on the sale <Money minor={m.profit_minor} /></p>}
       {m.correction ? null : m.note && <p className="hint">{m.note}</p>}
     </li>

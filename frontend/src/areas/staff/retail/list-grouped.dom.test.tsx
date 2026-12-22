@@ -219,6 +219,14 @@ describe('what the grouped stock is worth (issue #1397, FR-RET-143)', () => {
     expect(screen.getByText('Not counted: 1 inactive item with stock.')).toBeTruthy();
   });
 
+  it('still says what is not counted where every item is inactive', async () => {
+    writeView(user, 'stock', 'grouped');
+    stockSummary.mockImplementation(async (q) => ({ ...(await withTotal()(q)), items: [], total: undefined, closed_branches: 0, inactive_items: 2 }));
+    show(<StockPage />);
+    expect(await screen.findByText('No stock here.')).toBeTruthy();
+    expect(screen.getByText('Not counted: 2 inactive items with stock.')).toBeTruthy();
+  });
+
   it('heads an opened list items, whatever the filter: nothing is in stock under Out of stock', async () => {
     await grouped(hq);
     fireEvent.click(screen.getByRole('radio', { name: 'Out of stock' }));

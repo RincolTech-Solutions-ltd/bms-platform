@@ -73,8 +73,17 @@ class StockSummaryService {
         Search.Query search = Search.parse(q.query());
         long closedLeftOut = 0;
         if (allShops && !q.includeClosed() && !closedHolding.isEmpty()) {
-            closedLeftOut = repo.branchesInStock(new Spec(
-                    "branch", false, List.copyOf(closedHolding), search, q.categoryId(), false, true, null, 0, 1));
+            closedLeftOut = repo.branchesListing(new Spec(
+                    "branch",
+                    false,
+                    List.copyOf(closedHolding),
+                    search,
+                    q.categoryId(),
+                    q.negativeOnly(),
+                    q.includeInactive(),
+                    stockLevel,
+                    0,
+                    1));
         }
         List<UUID> ids = branches.visible("retail.stock.read", q.includeClosed() ? closedHolding : Set.of()).stream()
                 .map(Branch::id)

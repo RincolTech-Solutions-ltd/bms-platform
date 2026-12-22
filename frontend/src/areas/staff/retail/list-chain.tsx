@@ -202,7 +202,7 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   local?: (level: L, sel: ListSelection) => G[];
   title: (level: L, group: G) => string;
   figures: (level: L, group: G, sel: ListSelection) => RowFigures;
-  /** Issue #1397: draws a level's rows in place of the shared ones (stock has two amounts a row, under headings). */
+  /** Issue #1397: draws a level's rows in place of the shared ones (stock has two amounts a row, under headings), and an empty level. */
   draw?: (level: LevelDrawn<L, G>) => ReactNode;
   /** The words for a level with nothing in it. */
   nothing: string;
@@ -358,6 +358,10 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
         <button type="button" onClick={() => void query.refetch()}>Try again</button>
       </>
     );
+  }
+  if ((local || query.data) && items.length === 0 && kind.draw) {
+    const first = query.data?.pages[0];
+    return <>{kind.draw({ level, sel, groups: [], closed: first?.closed_branches ?? 0, inactive: first?.inactive_items ?? 0, onOpen: () => undefined })}</>;
   }
   if ((local || query.data) && items.length === 0) return <>{empty ?? <p className="empty-state">{kind.nothing}</p>}</>;
   return (

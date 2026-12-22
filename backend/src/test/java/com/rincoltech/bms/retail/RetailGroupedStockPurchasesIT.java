@@ -350,6 +350,22 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
             assertThat(in.get("closed_branches").asInt()).isEqualTo(c.getValue());
         }
 
+        // Nor under a filter that would list nothing of it: it holds 3 of the first, and none is out or below zero.
+        for (String filter : List.of("negative_only=true", "stock_level=out")) {
+            JsonNode none = body(api.get("/stock/summary?group_by=category&" + filter, ADMIN));
+            assertThat(none.get("closed_branches").asInt()).as(filter).isZero();
+        }
+        TestDatabase.owner()
+                .sql("UPDATE retail_stock_balances SET qty = -3 WHERE branch_id = ?")
+                .param(closed)
+                .update();
+        JsonNode below = body(api.get("/stock/summary?group_by=category&negative_only=true", ADMIN));
+        assertThat(below.get("closed_branches").asInt()).isEqualTo(1);
+        TestDatabase.owner()
+                .sql("UPDATE retail_stock_balances SET qty = 3 WHERE branch_id = ?")
+                .param(closed)
+                .update();
+
         JsonNode with = body(api.get("/stock/summary?group_by=branch&include_closed=true", ADMIN));
         assertThat(with.get("closed_branches").asInt()).isZero();
         assertThat(with.get("total").get("cost_minor").asLong()).isEqualTo(23_000);

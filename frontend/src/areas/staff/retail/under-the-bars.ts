@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 // Issue #1397: where a heading that stays in view sticks, under whatever already sticks above it (the top bar, and on a phone the
 // search). One custom property on the root, --under-the-bars, holds it, so a change to the bars (issue #1395 slides the top bar
-// away) is made here alone and every such heading follows.
+// away) is made here alone and every such heading follows: name a new sticky bar in BARS, or set the property itself.
 
 const BARS = ['.staff-bar', '.find-bar'];
 

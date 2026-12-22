@@ -187,7 +187,7 @@ export const valuationPage: Tour = {
   page: '/staff/retail/valuation',
   steps: [
     retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top of the page.' }),
-    retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See what you can sell your stock for, by category and by item. If you may see buying prices, you also see what you paid and the profit you expect. Tap an item to open it in Stock.' }),
+    retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at selling price, by category and by item. If you may see buying prices, you also see the value at buying price and the profit you expect. Tap an item to open it in Stock.' }),
   ],
 };
 

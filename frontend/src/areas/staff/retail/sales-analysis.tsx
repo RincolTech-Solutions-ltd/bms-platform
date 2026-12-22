@@ -7,7 +7,6 @@ import { SkeletonList } from '../../../components/states';
 import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, defaultRange, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
-import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
@@ -91,7 +90,7 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
   return (
     <>
       <div className="table-wrap" tabIndex={0}><table>
-        <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">{WORDS.youCanSellItFor}</th></tr></thead>
+        <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">At selling price</th></tr></thead>
         <tbody>
           {items.map((i) => (
             <tr key={i.product_id}>

@@ -74,7 +74,7 @@ final class StockSummaryApi {
 
             @Schema(
                     description =
-                            "How many closed branches in the caller's scope hold stock of the search and category asked for and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)")
+                            "How many closed branches in the caller's scope still hold stock, have something these filters would list and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)")
             long closedBranches,
 
             @Schema(

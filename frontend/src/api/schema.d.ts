@@ -23839,7 +23839,7 @@ export interface components {
             available_levels?: string[];
             /**
              * Format: int64
-             * @description How many closed branches in the caller's scope hold stock of the search and category asked for and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)
+             * @description How many closed branches in the caller's scope still hold stock, have something these filters would list and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)
              */
             closed_branches?: number;
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */

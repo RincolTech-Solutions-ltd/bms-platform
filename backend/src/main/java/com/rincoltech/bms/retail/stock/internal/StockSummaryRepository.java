@@ -24,6 +24,8 @@ class StockSummaryRepository {
     /** The key of the total, which is no branch and no category. */
     static final String ALL = "all";
 
+    private static final String ACTIVE_OR_ASKED = "(p.active OR :includeInactive)";
+
     private final JdbcClient jdbc;
     private final RetailCapabilities capabilities;
 
@@ -84,7 +86,7 @@ class StockSummaryRepository {
                 spec.withCost()
                         ? " coalesce(sum(round(b.qty * b.avg_cost_minor)) FILTER (WHERE b.qty > 0), 0) AS cost_minor"
                         : " 0 AS cost_minor");
-        return sql + rows(spec, "(p.active OR :includeInactive)", params) + " GROUP BY 1";
+        return sql + rows(spec, ACTIVE_OR_ASKED, params) + " GROUP BY 1";
     }
 
     /** Inactive items on the shelf that the same filters would list, were inactive items asked for (issue #1397). */
@@ -92,9 +94,13 @@ class StockSummaryRepository {
         return count("p.id", "NOT p.active AND b.qty > 0", spec);
     }
 
-    /** How many of the spec's branches hold any item its search and category keep (issue #1397). */
-    long branchesInStock(Spec spec) {
-        return count("br.id", "b.qty > 0", spec);
+    /**
+     * How many of the spec's branches its filters leave something of (issue #1397): an item the stock level or below zero
+     * filter would list there, or with neither on, anything in stock.
+     */
+    long branchesListing(Spec spec) {
+        boolean filtered = spec.negativeOnly() || spec.stockLevel() != null;
+        return count("br.id", filtered ? ACTIVE_OR_ASKED : "b.qty > 0", spec);
     }
 
     private long count(String what, String which, Spec spec) {

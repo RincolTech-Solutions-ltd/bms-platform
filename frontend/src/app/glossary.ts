@@ -47,13 +47,12 @@ export const WORDS = {
   /**
    * Issue #1397: the two totals of the stock on the shelf, in the owner's own words. "You paid" is the quantity in stock at its
    * average buying price; "You can sell it for" is the same quantity at the selling price. They were "at cost" and "at price".
+   * Only on Stock and Business evaluation, which count nothing below zero, so the two always agree; the other reports say "At
+   * buying price" and "At selling price".
    */
   youPaid: 'You paid',
   youCanSellItFor: 'You can sell it for',
 } as const;
-
-/** Issue #1397: said where a report's totals subtract stock below zero, which Stock and Business evaluation do not (ADR-197). */
-export const BELOW_ZERO_TAKEN_OFF = 'Items below zero are taken off these totals, so they are lower than on Business evaluation.';
 
 /** "piece" to "pieces", "box" to "boxes": the plural of a unit's name, for the questions below. */
 export function plural(unit: string): string {

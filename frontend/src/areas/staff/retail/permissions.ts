@@ -474,7 +474,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'stockByLocation', path: '/staff/retail/stock-by-location', label: 'Stores and shops', hint: 'Stock in each store and shop, and on the way' },
   { screen: 'transfers', path: '/staff/retail/transfers', label: 'Stock moves', hint: 'Stock sent between branches' },
   { screen: 'inTransit', path: '/staff/retail/in-transit', label: 'On the way', hint: 'Stock sent and not yet received' },
-  { screen: 'valuation', path: '/staff/retail/valuation', label: 'Stock value', hint: 'What your stock can be sold for, and what you paid' },
+  { screen: 'valuation', path: '/staff/retail/valuation', label: 'Stock value', hint: 'Stock at buying price and at selling price' },
   { screen: 'profit', path: '/staff/retail/profit', label: 'Daily profit', hint: 'Profit per day' },
   { screen: 'eveningReport', path: '/staff/retail/evening-report', label: 'Evening report', hint: 'Every shop\'s day in one look, as sent to WhatsApp' },
   { screen: 'salesAnalysis', path: '/staff/retail/sales-analysis', label: 'Sales analysis', hint: 'Sales by day, shop, item and seller' },

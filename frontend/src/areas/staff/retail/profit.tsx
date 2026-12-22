@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, daysBefore, retail, type DailyProfit, type DailyProfitRow, type Valuation } from '../../../api/retail';
-import { milliOf, showDate, showPercent, showQty } from './maths';
+import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
 import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
-import { BELOW_ZERO_TAKEN_OFF, WORDS } from '../../../app/glossary';
 import { needsOf } from './permissions';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
@@ -29,10 +28,10 @@ type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 function Headline({ sums }: { sums: Sums }) {
   const withCost = sums.cost !== undefined;
   return (
-    <KeyFigure label={WORDS.youCanSellItFor} value={money(sums.sales ?? 0)} tour="valuation-total">
+    <KeyFigure label="Stock at selling price" value={money(sums.sales ?? 0)} tour="valuation-total">
       {withCost && (
         <>
-          <KeyFigureRow label={WORDS.youPaid} value={money(sums.cost ?? 0)} />
+          <KeyFigureRow label="At buying price" value={money(sums.cost ?? 0)} />
           <KeyFigureRow label="Expected profit" value={money(sums.profit ?? 0)} />
           <KeyFigureRow label="Expected profit % (over buying price)" value={showPercent(sums.bp)} />
         </>
@@ -53,8 +52,8 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
         {rows.map(({ key, name, sums }) => (
           <li key={key} className="rt-card">
             <strong>{label === 'Branch' ? <ToStock branch={key}>{name}</ToStock> : name}</strong>
-            <div className="rt-row"><span>{WORDS.youCanSellItFor}</span><span className="num">{money(sums.sales ?? 0)}</span></div>
-            {withCost && sums.cost !== undefined && <div className="rt-row"><span>{WORDS.youPaid}</span><span className="num">{money(sums.cost)}</span></div>}
+            <div className="rt-row"><span>At selling price</span><span className="num">{money(sums.sales ?? 0)}</span></div>
+            {withCost && sums.cost !== undefined && <div className="rt-row"><span>At buying price</span><span className="num">{money(sums.cost)}</span></div>}
             {withCost && sums.profit !== undefined && <div className="rt-row"><span>Expected profit</span><span className="num">{money(sums.profit)}</span></div>}
             {withCost && sums.profit !== undefined && <div className="rt-row"><span>Profit % (over buying price)</span><span className="num">{showPercent(sums.bp)}</span></div>}
           </li>
@@ -67,8 +66,8 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
       <thead>
         <tr>
           <th>{label}</th>
-          {withCost && <th className="num">{WORDS.youPaid}</th>}
-          <th className="num">{WORDS.youCanSellItFor}</th>
+          {withCost && <th className="num">At buying price</th>}
+          <th className="num">At selling price</th>
           {withCost && <th className="num">Expected profit</th>}
           {withCost && <th className="num">Profit %</th>}
         </tr>
@@ -103,7 +102,7 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
   // selling price total, so the header never shows a cost.
   const g = useCategoryGroups({
     screen: 'valuation', items: rows, categoryOf: (r) => r.category, resetKey: nameOf ? 'all' : 'one', searching: false, minGroups: 2,
-    subtotalOf: (items) => `you can sell it for ${money(items.reduce((sum, r) => sum + (r.expected_sales_minor ?? 0), 0))}`,
+    subtotalOf: (items) => `${money(items.reduce((sum, r) => sum + (r.expected_sales_minor ?? 0), 0))} at selling price`,
   });
   const columns = 2 + (phone ? 0 : 1) + (withCost ? (phone ? 1 : 3) : 0);
   // One stock row of By item, drawn the same in the grouped and the flat body.
@@ -113,7 +112,7 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
         <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>
         {!g.active && <><br /><CategoryLabel category={r.category} /></>}
         {nameOf && <><br /><span className="hint"><ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span></>}
-        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock{withCost && r.value_at_cost_minor !== undefined ? `, cost ${money(r.value_at_cost_minor)}` : ''}</span></>}
+        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock{withCost && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</span></>}
       </td>
       {!phone && <td className="num">{showQty(r.qty ?? '0')}</td>}
       {withCost && !phone && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
@@ -130,7 +129,6 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
   return (
     <>
       <Headline sums={sumsOf(valuation)} />
-      {rows.some((r) => milliOf(r.qty ?? '0') < 0) && <p className="hint">{BELOW_ZERO_TAKEN_OFF}</p>}
       {categories.length > 0 && (
         <>
           <h2>By category</h2>
@@ -144,8 +142,8 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
           <tr>
             <th>Item</th>
             {!phone && <th className="num">Qty</th>}
-            {withCost && !phone && <th className="num">{WORDS.youPaid}</th>}
-            <th className="num">{WORDS.youCanSellItFor}</th>
+            {withCost && !phone && <th className="num">At buying price</th>}
+            <th className="num">At selling price</th>
             {withCost && <th className="num">{phone ? 'Profit' : 'Expected profit'}</th>}
             {withCost && !phone && <th className="num">Profit %</th>}
           </tr>

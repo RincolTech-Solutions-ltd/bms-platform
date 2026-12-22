@@ -91,6 +91,8 @@ function Heading({ covers: { shop, category }, about, columns }: { covers: Cover
   );
 }
 
+const NOTHING = 'No stock here.';
+
 const NO_COLUMNS: Columns = { paid: false, sell: false };
 
 /** "1 closed shop and 2 inactive items with stock": what the totals leave out; null when nothing. */
@@ -106,6 +108,8 @@ function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel
   const columns: Columns = { paid: some?.cost_minor !== undefined, sell: some?.value_minor !== undefined };
   const about = count(columns) === 0 ? 'your stock' : narrowed ? 'what the items shown are worth' : 'what your stock is worth';
   const missing = leftOut(closed, inactive);
+  // A shop whose items are all inactive lists nothing, but it is not without stock.
+  if (groups.length === 0) return <><p className="empty-state">{NOTHING}</p>{missing && <p className="hint sw-hint">{missing}</p>}</>;
   const everything = level === 'category' ? 'All categories' : shops;
   return (
     <>
@@ -135,7 +139,7 @@ const kindFor = (f: StockFilter, draw: (at: LevelDrawn<StockChainLevel, StockSum
   draw,
   // An item is in one category, so All shops under a category is exactly that category's items.
   oneEach: true,
-  nothing: 'No stock here.',
+  nothing: NOTHING,
 });
 
 /** The shop, or the shops, a selection covers, and the category opened; and the words for every shop this person reads. */
