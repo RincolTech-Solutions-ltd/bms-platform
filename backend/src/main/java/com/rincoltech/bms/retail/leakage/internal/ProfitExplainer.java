@@ -29,7 +29,21 @@ final class ProfitExplainer {
             String currency,
             ProfitPeriod now,
             ProfitPeriod before,
-            CategoryProfit mover) {
+            CategoryProfit mover,
+            boolean moverTied) {
+
+        /** With one category that moved most. */
+        Facts(
+                LocalDate from,
+                LocalDate to,
+                LocalDate previousFrom,
+                LocalDate previousTo,
+                String currency,
+                ProfitPeriod now,
+                ProfitPeriod before,
+                CategoryProfit mover) {
+            this(from, to, previousFrom, previousTo, currency, now, before, mover, false);
+        }
 
         boolean empty() {
             return now.sales() == 0 && before.sales() == 0 && now.expensesMinor() == 0 && before.expensesMinor() == 0;
@@ -62,10 +76,13 @@ final class ProfitExplainer {
             return out;
         }
         out.add(new Line(
-                "Profit from sales was " + amount(m, n.profitMinor()) + " from " + period + ", against "
-                        + amount(m, b.profitMinor()) + " from " + previous
-                        + move(n.profitMinor(), b.profitMinor())
-                        + ".",
+                n.profitMinor() < 0 && b.profitMinor() > 0
+                        ? "Sales went from a profit of " + m.of(b.profitMinor()) + " from " + previous
+                                + " to a loss of " + m.of(-n.profitMinor()) + " from " + period + "."
+                        : "Profit from sales was " + amount(m, n.profitMinor()) + " from " + period + ", against "
+                                + amount(m, b.profitMinor()) + " from " + previous
+                                + move(n.profitMinor(), b.profitMinor())
+                                + ".",
                 "/staff/retail/profit",
                 "profit"));
         out.add(new Line(
@@ -89,23 +106,26 @@ final class ProfitExplainer {
                     "/staff/retail/expenses-report",
                     "expenses"));
         }
-        if (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0) {
+        if (n.creditCollectedMinor() >= 0 && (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0)) {
             long gap = n.creditSoldMinor() - n.creditCollectedMinor();
             out.add(new Line(
                     m.of(n.creditSoldMinor()) + " of the sales were on credit and "
                             + m.of(n.creditCollectedMinor())
                             + " was collected on credit sales, so "
                             + (gap == 0
-                                    ? "credit made no difference to the cash that came in."
-                                    : "the cash that came in was " + m.of(Math.abs(gap)) + (gap > 0 ? " less" : " more")
-                                            + " than the sales show."),
+                                    ? "credit made no difference to the money that came in from sales."
+                                    : "the money that came in from sales was " + m.of(Math.abs(gap))
+                                            + (gap > 0 ? " less" : " more") + " than the sales show."),
                     "/staff/retail/credit-control",
                     "credit"));
         }
         CategoryProfit c = f.mover();
         if (c != null && out.size() < 5) {
             out.add(new Line(
-                    "The biggest change by category was " + c.category() + ": profit " + amount(m, c.now())
+                    (f.moverTied()
+                                    ? "One of the biggest changes by category was "
+                                    : "The biggest change by category was ")
+                            + c.category() + ": profit " + amount(m, c.now())
                             + " against " + amount(m, c.before()) + ".",
                     "/staff/retail/margins",
                     "category"));
@@ -118,14 +138,26 @@ final class ProfitExplainer {
         return minor < 0 ? "a loss of " + m.of(-minor) : m.of(minor);
     }
 
-    /** ": up 20%", ": down 12%", ": about the same"; nothing when the period before had no profit to compare. */
+    /** A rise of more than this many percent, from almost nothing, says less than the two amounts do. */
+    static final long MOST = 500;
+
+    /**
+     * ": up 20%", ": down 12%", ": the same" or ": about the same"; nothing when either period made a loss or the one before
+     * made nothing, since a share of a profit then says nothing, nor for a rise above {@link #MOST}.
+     */
     static String move(long now, long before) {
-        if (before <= 0) {
+        if (before <= 0 || now < 0) {
             return "";
+        }
+        if (now == before) {
+            return ": the same";
         }
         long p = Math.round((double) (now - before) / before * 100);
         if (p == 0) {
             return ": about the same";
+        }
+        if (p > MOST) {
+            return "";
         }
         return (p > 0 ? ": up " : ": down ") + Math.abs(p) + "%";
     }
@@ -138,9 +170,7 @@ final class ProfitExplainer {
         if (n.salesMinor() <= 0 || b.salesMinor() <= 0) {
             return "";
         }
-        return "; the margin was " + LeakageRules.percent((double) n.profitMinor() / n.salesMinor())
-                + (n.profitMinor() < 0 ? " below cost" : "") + " against "
-                + LeakageRules.percent((double) b.profitMinor() / b.salesMinor())
-                + (b.profitMinor() < 0 ? " below cost" : "");
+        return "; the margin was " + LeakageRules.margin((double) n.profitMinor() / n.salesMinor()) + " against "
+                + LeakageRules.margin((double) b.profitMinor() / b.salesMinor());
     }
 }

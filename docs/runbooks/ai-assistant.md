@@ -297,8 +297,10 @@ role; nothing else reads them.
 
 ## 13. Loans to watch (issue #1154, ADR-193)
 
-It asks no AI since ADR-212. The weekly note and its job `lending.loan-watch-weekly-note` are gone. After that release the scheduler may
-log the job's stored row once as unresolved; it needs nothing. `lending_watch_notes` keeps its old rows and nothing reads them.
+It asks no AI since ADR-212. The weekly note and its job `lending.loan-watch-weekly-note` are gone. The release's migration
+(V193) deletes the job's row from `scheduled_tasks`, so the monitor does not report it as overdue. If that alert shows after going back
+to the older release and forward again, delete the row once more: `DELETE FROM scheduled_tasks WHERE task_name =
+'lending.loan-watch-weekly-note';` as the owner role. `lending_watch_notes` keeps its old rows and nothing reads them.
 
 ## 14. Explain this on How my lending is doing (issue #1256, ADR-199)
 

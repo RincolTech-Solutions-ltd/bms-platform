@@ -29,7 +29,7 @@ afterEach(() => {
 const owner = mockMe('admin');
 
 const PROFIT = 'Profit from sales was UGX 600,000 from 1 Dec 2026 to 10 Dec 2026, against UGX 500,000 from 21 Nov 2026 to 30 Nov 2026: up 20%.';
-const CREDIT = 'UGX 500,000 of the sales were on credit and UGX 300,000 was collected on credit sales, so the cash that came in was UGX 200,000 less than the sales show.';
+const CREDIT = 'UGX 500,000 of the sales were on credit and UGX 300,000 was collected on credit sales, so the money that came in from sales was UGX 200,000 less than the sales show.';
 
 function explanation(over: Partial<ProfitExplanation> = {}): ProfitExplanation {
   return {

@@ -144,7 +144,7 @@ class LeakageRulesTest {
         assertThat(found).extracting(Draft::kind).containsExactly("seller_margin");
         assertThat(found.get(0).impactMinor()).isEqualTo(340_000);
         assertThat(found.get(0).words().apply(CODES))
-                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 17% below"
+                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 14% below"
                         + " cost; their own usual was 40%, a difference of UGX 340,000.");
     }
 
@@ -156,19 +156,24 @@ class LeakageRulesTest {
         assertThat(found).extracting(Draft::kind).containsExactly("seller_margin");
         assertThat(found.get(0).impactMinor()).isEqualTo(70_000);
         assertThat(found.get(0).words().apply(CODES))
-                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 17% below"
+                .isEqualTo("Shop 1: sales by Seller A of UGX 600,000 in the last 4 weeks made a margin of 14% below"
                         + " cost; their own usual was 5% below cost, a difference of UGX 70,000.");
     }
 
     @Test
     void aMarginIsWordedWithoutASign() {
         assertThat(LeakageRules.margin(0.35)).isEqualTo("35%");
-        assertThat(LeakageRules.margin(-0.17)).isEqualTo("17% below cost");
+        // Sold for 100,000 what cost 120,000: 20,000 of the 120,000 is lost, 17% of the cost and not 20%.
+        assertThat(LeakageRules.margin((100_000.0 - 120_000) / 100_000)).isEqualTo("17% below cost");
+        assertThat(LeakageRules.margin((50_000.0 - 120_000) / 50_000)).isEqualTo("58% below cost");
         assertThat(LeakageRules.margin(0)).isEqualTo("0%");
         assertThat(LeakageRules.margin(-0.004)).isEqualTo("0%");
-        // Exactly half a percent below cost rounds to 1, and must still say below cost.
-        assertThat(LeakageRules.margin(-0.005)).isEqualTo("1% below cost");
-        assertThat(LeakageRules.margin((1_000_000.0 - 1_005_000.0) / 1_000_000.0))
-                .isEqualTo("1% below cost");
+        assertThat(LeakageRules.margin((1_000_000.0 - 1_006_000) / 1_000_000)).isEqualTo("1% below cost");
+        // Never a hundred percent or more, however little it sold for.
+        for (long sold = 1; sold < 120_000; sold = sold * 3 + 1) {
+            long shown = Math.round((120_000.0 - sold) / 120_000 * 100);
+            assertThat(LeakageRules.margin((sold - 120_000.0) / sold))
+                    .isEqualTo(shown + "%" + (shown > 0 ? " below cost" : ""));
+        }
     }
 }

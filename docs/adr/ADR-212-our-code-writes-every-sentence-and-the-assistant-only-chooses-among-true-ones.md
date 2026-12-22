@@ -28,15 +28,18 @@ codes and our code writes (ADR-037 as amended in #223).
      than half of all that pushed the same way, else "partly".
    - Officers are ranked only among those shown, and the sentence says so: "of the 3 loan officers with 5 or more active loans".
      Officers with fewer are not in the facts. A tie has no rank.
-   - A number of loans stands only with its own money. A change is "rose" or "fell", never "improved".
-   - Officers are sent as letters. Their names are put in for the screen only, as in Loans to watch.
+   - A number of loans stands only with its own money. A balance is told with its day, "on 18 Dec 2026", since the earlier period
+     need not be the one just before: 1 to 18 December is set against 1 to 18 November. Nothing "improved".
+   - Officers are sent as letters. Their names are put in for the screen only, for whoever holds
+     `lending.reports.portfolio`, in the branches they may see, as in Loans to watch.
 3. **The weekly note, Where money is leaking and the profit's Explain this ask no AI.** The profit's five sentences are always all
    shown, so there is nothing to choose. For the other two we tried a choice of three findings and a step on three made-up
    businesses each. For leakage the first two picks were our own top two every time. For the weekly note the first pick was ours every
    time, and the others went mostly to findings on officers, past single loans with much more money at risk. Sending facts about
    single loans and sellers abroad for that is a poor trade. The top three findings now carry a next step, fixed for each kind.
 4. **What the old way stored no longer shows.** `lending_watch_notes` is neither read nor written, and the table stays (V180). The other
-   answers were kept in memory and end with the restart. The versions of the lending questions changed too.
+   answers were kept in memory and end with the restart. The versions of the lending questions changed too. V193 deletes the ended
+   job's row, which the monitor would report as overdue.
 5. **The operators' notice counts requests**, not calls: a request refused twice is one refusal.
 6. **A remake of a morning brief that a cap refuses leaves the old one** and is tried again after two hours, not at every run.
 

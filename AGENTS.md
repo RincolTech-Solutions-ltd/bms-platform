@@ -671,8 +671,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
-- **Built (our code writes every sentence, the assistant only chooses, issue #1375, ADR-212):** no migration, permission or notice
-  change; route `GET /retail/leakage/write-up` removed. Lending's Explain this: `lending.advisor.internal.ExplainMenu` offers points
+- **Built (our code writes every sentence, the assistant only chooses, issue #1375, ADR-212):** migration `V193` (deletes the ended
+  weekly note job's row), no permission or notice change; route `GET /retail/leakage/write-up` removed. Lending's Explain this: `lending.advisor.internal.ExplainMenu` offers points
   that are true of the period, with proved reasons and fixed next steps, and the model answers with their codes. The weekly note,
   Where money is leaking and the profit's Explain this ask no AI. **Never show a sentence a model wrote about a business's figures;
   never check free text with word lists.** A new phrasing goes with its shape in `ExplainMenuTest`, which reads every sentence back

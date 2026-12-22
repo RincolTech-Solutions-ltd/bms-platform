@@ -32,7 +32,6 @@ import tools.jackson.databind.json.JsonMapper;
 class ExplainMenuTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final LocalDate FROM = LocalDate.of(2026, 11, 1);
 
     private static final Map<String, String> REASON_LABELS = Map.of(
             "interest", "interest collected",
@@ -54,11 +53,37 @@ class ExplainMenuTest {
             long arrearsNow,
             long loans,
             List<Officer> officers) {
+        return facts(WHOLE_MONTH, now, before, end, beforeEnd, arrearsNow, loans, officers);
+    }
+
+    private static LocalDate[] window(int fromMonth, int from, int toMonth, int to, LocalDate earlier, LocalDate then) {
+        return new LocalDate[] {LocalDate.of(2026, fromMonth, from), LocalDate.of(2026, toMonth, to), earlier, then};
+    }
+
+    private static final LocalDate[] WHOLE_MONTH =
+            window(11, 1, 11, 30, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31));
+
+    /** The periods the screen sets against each other: a whole month, part of a month, part of a year, and any week. */
+    private static final List<LocalDate[]> WINDOWS = List.of(
+            WHOLE_MONTH,
+            window(12, 1, 12, 18, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 18)),
+            window(1, 1, 12, 18, LocalDate.of(2025, 1, 1), LocalDate.of(2025, 12, 18)),
+            window(12, 7, 12, 13, LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 6)));
+
+    static PeriodFacts facts(
+            LocalDate[] days,
+            Figures now,
+            Figures before,
+            Long end,
+            Long beforeEnd,
+            long arrearsNow,
+            long loans,
+            List<Officer> officers) {
         return new PeriodFacts(
-                FROM,
-                FROM.plusDays(29),
-                FROM.minusMonths(1),
-                FROM.minusDays(1),
+                days[0],
+                days[1],
+                days[2],
+                days[3],
                 "UGX",
                 now,
                 before,
@@ -104,27 +129,28 @@ class ExplainMenuTest {
                     LABEL + " (rose|fell) by " + M + " to " + M + "(?: in [\\d,]+ loans?)?",
                     (n, b, a, w) -> a[0] == Math.abs(n - b) && a[1] == n && w.equals(n > b ? "rose" : "fell")),
             Map.entry(
-                    LABEL + " (?:was|were) " + M + ", " + M + " (more|less) than in the period before",
+                    LABEL + " (?:was|were) " + M + ", " + M + " (more|less) than in the earlier period",
                     (n, b, a, w) -> a[0] == n && a[1] == Math.abs(n - b) && w.equals(n > b ? "more" : "less")),
             Map.entry(
                     LABEL + " went (up|down) from " + M + " to " + M,
                     (n, b, a, w) -> a[0] == b && a[1] == n && n != b && w.equals(n > b ? "up" : "down")),
             Map.entry(
-                    LABEL + " (?:was|were) " + M + ", the same as in the period before",
+                    LABEL + " (?:was|were) " + M + ", the same as in the earlier period",
                     (n, b, a, w) -> a[0] == n && n == b),
             Map.entry(
-                    "The period made a net loss of " + M + ", the same as the period before",
+                    "The period made a net loss of " + M + ", the same as in the earlier period",
                     (n, b, a, w) -> -a[0] == n && n == b),
             Map.entry(
                     "The net loss (grew|shrank) by " + M + " to " + M,
                     (n, b, a, w) ->
                             b < 0 && -a[1] == n && a[0] == Math.abs(n - b) && w.equals(n < b ? "grew" : "shrank")),
             Map.entry(
-                    "The period made a net loss of " + M + ", " + M + " (more|less) than the loss in the period before",
+                    "The period made a net loss of " + M + ", " + M
+                            + " (more|less) than the loss in the earlier period",
                     (n, b, a, w) ->
                             b < 0 && -a[0] == n && a[1] == Math.abs(n - b) && w.equals(n < b ? "more" : "less")),
             Map.entry(
-                    "The period made a net loss of " + M + ", after net income of " + M + " in the period before",
+                    "The period made a net loss of " + M + ", after net income of " + M + " in the earlier period",
                     (n, b, a, w) -> -a[0] == n && a[1] == b),
             Map.entry(
                     "Net income fell by " + M + ", from " + M + " to a loss of " + M,
@@ -133,42 +159,34 @@ class ExplainMenuTest {
                     "Net income rose by " + M + ", from a loss of " + M + " to " + M,
                     (n, b, a, w) -> a[0] == n - b && -a[1] == b && a[2] == n),
             Map.entry(
-                    "Net income was " + M + ", after a net loss of " + M + " in the period before",
+                    "Net income was " + M + ", after a net loss of " + M + " in the earlier period",
                     (n, b, a, w) -> a[0] == n && -a[1] == b),
             Map.entry(
                     "(?:No loans were written off|Nothing was recovered on loans written off earlier|You lent out nothing),"
-                            + " after " + M + " in the period before",
+                            + " after " + M + " in the earlier period",
                     (n, b, a, w) -> n == 0 && a[0] == b && b > 0),
             Map.entry(
                     "You (?:wrote off|recovered|lent out) " + M
                             + "(?: of loans| on loans written off earlier| in [\\d,]+ loans?), after (?:none|nothing) in the"
-                            + " period before",
+                            + " earlier period",
                     (n, b, a, w) -> a[0] == n && n > 0 && b == 0),
             Map.entry(
-                    "You lent out " + M + " in [\\d,]+ loans?, " + M + " (more|less) than in the period before",
+                    "You lent out " + M + " in [\\d,]+ loans?, " + M + " (more|less) than in the earlier period",
                     (n, b, a, w) -> a[0] == n && a[1] == Math.abs(n - b) && w.equals(n > b ? "more" : "less")),
             Map.entry(
-                    "You lent out " + M + " in [\\d,]+ loans?, the same amount as in the period before",
+                    "You lent out " + M + " in [\\d,]+ loans?, the same amount as in the earlier period",
                     (n, b, a, w) -> a[0] == n && n == b),
             Map.entry(
-                    "Arrears (rose|fell) by " + M + " to " + M + " by the end of the period",
-                    (n, b, a, w) -> a[0] == Math.abs(n - b) && a[1] == n && w.equals(n > b ? "rose" : "fell")),
-            Map.entry(
-                    "Arrears were " + M + " at the end of the period, " + M
-                            + " (more|less) than at the end of the one before",
+                    "Arrears were " + M + " on TO, " + M + " (more|less) than on THEN",
                     (n, b, a, w) -> a[0] == n && a[1] == Math.abs(n - b) && w.equals(n > b ? "more" : "less")),
             Map.entry(
-                    "Arrears were " + M + " at the end of the period, the same as at the end of the one before",
-                    (n, b, a, w) -> a[0] == n && n == b),
-            Map.entry(
-                    "Arrears were " + M + " at the end of the period, against none at the end of the one before",
-                    (n, b, a, w) -> a[0] == n && b == 0),
-            Map.entry(
-                    "There were no arrears at the end of the period, against " + M + " at the end of the one before",
-                    (n, b, a, w) -> n == 0 && a[0] == b),
-            Map.entry(
-                    "There were no arrears at the end of this period or of the one before",
-                    (n, b, a, w) -> n == 0 && b == 0));
+                    "Arrears were " + M + " on THEN and " + M + " on TO, " + M + " (more|less)",
+                    (n, b, a, w) ->
+                            a[0] == b && a[1] == n && a[2] == Math.abs(n - b) && w.equals(n > b ? "more" : "less")),
+            Map.entry("Arrears were " + M + " on TO, the same as on THEN", (n, b, a, w) -> a[0] == n && n == b),
+            Map.entry("Arrears were " + M + " on TO, against none on THEN", (n, b, a, w) -> a[0] == n && b == 0),
+            Map.entry("There were no arrears on TO, against " + M + " on THEN", (n, b, a, w) -> n == 0 && a[0] == b),
+            Map.entry("There were no arrears on TO, and none on THEN", (n, b, a, w) -> n == 0 && b == 0));
 
     private static long number(String s) {
         return Long.parseLong(s.replace(",", ""));
@@ -275,6 +293,7 @@ class ExplainMenuTest {
         Long end = r.nextInt(6) == 0 ? null : some(r, false);
         long now = end != null && r.nextBoolean() ? end : some(r, false);
         return facts(
+                WINDOWS.get(r.nextInt(WINDOWS.size())),
                 figures(r),
                 r.nextInt(9) == 0 ? new Figures(0, 0, 0, 0, 0, 0, 0, 0, 0) : figures(r),
                 end,
@@ -318,7 +337,10 @@ class ExplainMenuTest {
                         continue;
                     }
                     long[] v = figure(p.code(), f);
-                    assertThat(held(words, v[0], v[1]))
+                    // A balance is told with its two days, whatever period it is set against.
+                    String dated = words.replace(ExplainLendingService.day(f.to()), "TO")
+                            .replace(ExplainLendingService.day(f.beforeTo()), "THEN");
+                    assertThat(held("arrears".equals(p.code()) ? dated : words, v[0], v[1]))
                             .as("%s: now %s before %s", words, v[0], v[1])
                             .isTrue();
                     if ("lent_out".equals(p.code()) && v[0] > 0) {
@@ -474,6 +496,25 @@ class ExplainMenuTest {
                 .contains("The largest kind was Salary of Test Person, UGX 70,000.");
     }
 
+    /** The review's case: 10m on 18 November, 30m on 30 November, 20m on 18 December. They fell inside the period. */
+    @Test
+    void arrearsOfAPartMonthNameBothDaysAndSayNothingOfThePeriodItself() {
+        for (int i = 0; i < 2; i++) {
+            Figures now = new Figures(1_000 + i, 0, 0, 0, 0, 0, 0, 0, 0);
+            ExplainMenu menu = new ExplainMenu(
+                    facts(WINDOWS.get(1), now, FELL.before(), 20_000_000L, 10_000_000L, 20_000_000, 9, List.of()));
+            assertThat(menu.points().get("arrears").phrasings())
+                    .containsExactly(
+                            "Arrears were UGX 20,000,000 on 18 Dec 2026, UGX 10,000,000 more than on 18 Nov 2026",
+                            "Arrears were UGX 10,000,000 on 18 Nov 2026 and UGX 20,000,000 on 18 Dec 2026, UGX"
+                                    + " 10,000,000 more");
+            assertThat(all(menu, menu.fixed()))
+                    .doesNotContain("rrears rose")
+                    .doesNotContain("period before")
+                    .doesNotContain("one before");
+        }
+    }
+
     @Test
     void ourOwnChoiceIsAlwaysThereAndIsOneTheAssistantCouldMake() {
         for (int i = 0; i < 5_000; i++) {
@@ -574,7 +615,7 @@ class ExplainMenuTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "Net income fell by UGX 500,000 in the period before.",
+                "Net income fell by UGX 500,000 in the earlier period.",
                 "Interest collected and fees collected stayed the same.",
                 "Cash collected rose by UGX 1,000,000 across all officers.",
                 "Arrears improved by UGX 200,000 to UGX 800,000.",
@@ -591,8 +632,8 @@ class ExplainMenuTest {
                 "Interest collected was lower than fees collected.",
                 "Fees collected were the same as expenses.",
                 "Net income fell by UGX 500,000, 56 percent of expenses.",
-                "Net income fell in the period before.",
-                "Net income was a loss in the period before.",
+                "Net income fell in the earlier period.",
+                "Net income was a loss in the earlier period.",
                 "Net income fell because it includes principal coming back.",
                 "Net income fell from expenses.",
                 "Arrears rose, leaving net income lower.",

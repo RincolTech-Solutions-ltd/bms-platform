@@ -114,10 +114,12 @@ class LeakageService {
             return new ProfitExplainer.Facts(
                     start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
         }
-        CategoryProfit mover = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
+        List<CategoryProfit> movers = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
                 .filter(c -> c.now() != c.before())
-                .findFirst()
-                .orElse(null);
+                .limit(2)
+                .toList();
+        CategoryProfit mover = movers.isEmpty() ? null : movers.getFirst();
+        boolean tied = movers.size() > 1 && moved(movers.get(1)) == moved(mover);
         return new ProfitExplainer.Facts(
                 start,
                 end,
@@ -126,7 +128,12 @@ class LeakageService {
                 currency,
                 repo.profitPeriod(start, end, filter),
                 repo.profitPeriod(previousFrom, previousTo, filter),
-                mover);
+                mover,
+                tied);
+    }
+
+    private static long moved(CategoryProfit c) {
+        return Math.abs(c.now() - c.before());
     }
 
     private Computed compute(List<UUID> filter, boolean everySeller) {

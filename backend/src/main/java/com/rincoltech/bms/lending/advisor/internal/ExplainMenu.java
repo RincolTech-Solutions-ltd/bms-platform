@@ -37,6 +37,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>A <b>rank</b> of officers is among the officers shown, and says so: one with fewer than {@link
  *       LendingPerformance#MIN_LOANS} active loans is left out of the facts. Two officers level at the top have no rank.
  *   <li>Net income always opens the text, whatever was chosen, and a reason is told once.
+ *   <li>A <b>balance</b>, such as arrears, is told with its day. The period it is set against need not be the one just before.
  *   <li>A <b>step</b> is something to do, from a fixed list, offered only with the points it fits; it claims nothing.
  * </ul>
  */
@@ -236,28 +237,28 @@ final class ExplainMenu {
         String by = money(Math.abs(n - b));
         if (n == b) {
             return n < 0
-                    ? List.of("The period made a net loss of " + money(-n) + ", the same as the period before")
-                    : List.of("Net income was " + money(n) + ", the same as in the period before");
+                    ? List.of("The period made a net loss of " + money(-n) + ", the same as in the earlier period")
+                    : List.of("Net income was " + money(n) + ", the same as in the earlier period");
         }
         if (n < 0 && b < 0) {
             return List.of(
                     "The net loss " + (n < b ? "grew" : "shrank") + " by " + by + " to " + money(-n),
                     "The period made a net loss of " + money(-n) + ", " + by + (n < b ? " more" : " less")
-                            + " than the loss in the period before");
+                            + " than the loss in the earlier period");
         }
         if (n < 0) {
             return b == 0
                     ? List.of("The period made a net loss of " + money(-n) + ", after net income of " + money(0)
-                            + " in the period before")
+                            + " in the earlier period")
                     : List.of(
                             "Net income fell by " + by + ", from " + money(b) + " to a loss of " + money(-n),
                             "The period made a net loss of " + money(-n) + ", after net income of " + money(b)
-                                    + " in the period before");
+                                    + " in the earlier period");
         }
         if (b < 0) {
             return List.of(
                     "Net income rose by " + by + ", from a loss of " + money(-b) + " to " + money(n),
-                    "Net income was " + money(n) + ", after a net loss of " + money(-b) + " in the period before");
+                    "Net income was " + money(n) + ", after a net loss of " + money(-b) + " in the earlier period");
         }
         return moved("Net income", "was", n, b);
     }
@@ -269,7 +270,7 @@ final class ExplainMenu {
         return List.of(
                 label + (rose ? " rose by " : " fell by ") + by + " to " + money(n),
                 label + " " + was + " " + money(n) + ", " + by + (rose ? " more" : " less")
-                        + " than in the period before",
+                        + " than in the earlier period",
                 label + " went " + (rose ? "up" : "down") + " from " + money(b) + " to " + money(n));
     }
 
@@ -283,7 +284,7 @@ final class ExplainMenu {
         add(
                 "income",
                 n == b
-                        ? List.of(label + " was " + money(n) + ", the same as in the period before")
+                        ? List.of(label + " was " + money(n) + ", the same as in the earlier period")
                         : moved(label, "was", n, b),
                 n == b ? List.of() : incomeReasons(now, before, n > b),
                 "",
@@ -305,7 +306,7 @@ final class ExplainMenu {
         add(
                 "expenses",
                 n == b
-                        ? List.of("Expenses were " + money(n) + ", the same as in the period before")
+                        ? List.of("Expenses were " + money(n) + ", the same as in the earlier period")
                         : moved("Expenses", "were", n, b),
                 List.of(),
                 top
@@ -330,12 +331,12 @@ final class ExplainMenu {
         add(
                 "written_off",
                 n == 0
-                        ? List.of("No loans were written off, after " + money(b) + " in the period before")
+                        ? List.of("No loans were written off, after " + money(b) + " in the earlier period")
                         : b == 0
-                                ? List.of("You wrote off " + money(n) + " of loans, after none in the period before")
+                                ? List.of("You wrote off " + money(n) + " of loans, after none in the earlier period")
                                 : n == b
                                         ? List.of("Loans written off were " + money(n)
-                                                + ", the same as in the period before")
+                                                + ", the same as in the earlier period")
                                         : moved("Loans written off", "were", n, b),
                 List.of(),
                 "",
@@ -353,12 +354,12 @@ final class ExplainMenu {
                 "recovered",
                 n == 0
                         ? List.of("Nothing was recovered on loans written off earlier, after " + money(b)
-                                + " in the period before")
+                                + " in the earlier period")
                         : b == 0
                                 ? List.of("You recovered " + money(n)
-                                        + " on loans written off earlier, after nothing in the period before")
+                                        + " on loans written off earlier, after nothing in the earlier period")
                                 : n == b
-                                        ? List.of(label + " was " + money(n) + ", the same as in the period before")
+                                        ? List.of(label + " was " + money(n) + ", the same as in the earlier period")
                                         : moved(label, "was", n, b),
                 List.of(),
                 "");
@@ -373,7 +374,7 @@ final class ExplainMenu {
         add(
                 "cash_collected",
                 n == b
-                        ? List.of("Cash collected was " + money(n) + ", the same as in the period before")
+                        ? List.of("Cash collected was " + money(n) + ", the same as in the earlier period")
                         : moved("Cash collected", "was", n, b),
                 List.of(),
                 " It counts principal paid back too, so it is not the same as income.",
@@ -392,15 +393,15 @@ final class ExplainMenu {
         add(
                 "lent_out",
                 n == 0
-                        ? List.of("You lent out nothing, after " + money(b) + " in the period before")
+                        ? List.of("You lent out nothing, after " + money(b) + " in the earlier period")
                         : b == 0
-                                ? List.of("You lent out " + money(n) + in + ", after nothing in the period before")
+                                ? List.of("You lent out " + money(n) + in + ", after nothing in the earlier period")
                                 : n == b
                                         ? List.of("You lent out " + money(n) + in
-                                                + ", the same amount as in the period before")
+                                                + ", the same amount as in the earlier period")
                                         : List.of(
                                                 "You lent out " + money(n) + in + ", " + by
-                                                        + (n > b ? " more" : " less") + " than in the period before",
+                                                        + (n > b ? " more" : " less") + " than in the earlier period",
                                                 "Money lent out " + (n > b ? "rose" : "fell") + " by " + by + " to "
                                                         + money(n) + in),
                 List.of(),
@@ -424,25 +425,26 @@ final class ExplainMenu {
             add("arrears", List.of(nowWords), List.of(), "", steps);
             return;
         }
+        // Two balances on two days, and both days are named: the earlier one is often not the day before the period
+        // starts
+        // (1 to 18 December is set against 1 to 18 November), so this is never told as a change within the period.
+        String on = " on " + ExplainLendingService.day(f.to());
+        String then = "on " + ExplainLendingService.day(f.beforeTo());
         List<String> words;
         if (e == 0 && b == 0) {
-            words = List.of("There were no arrears at the end of this period or of the one before");
+            words = List.of("There were no arrears" + on + ", and none " + then);
         } else if (e == 0) {
-            words = List.of("There were no arrears at the end of the period, against " + money(b)
-                    + " at the end of the one before");
+            words = List.of("There were no arrears" + on + ", against " + money(b) + " " + then);
         } else if (b == 0) {
-            words = List.of("Arrears were " + money(e) + " at the end of the period, against none at the end of the one"
-                    + " before");
+            words = List.of("Arrears were " + money(e) + on + ", against none " + then);
         } else if (e.equals(b)) {
-            words = List.of("Arrears were " + money(e) + " at the end of the period, the same as at the end of the one"
-                    + " before");
+            words = List.of("Arrears were " + money(e) + on + ", the same as " + then);
         } else {
             String by = money(Math.abs(e - b));
+            String way = e > b ? " more" : " less";
             words = List.of(
-                    "Arrears " + (e > b ? "rose" : "fell") + " by " + by + " to " + money(e)
-                            + " by the end of the period",
-                    "Arrears were " + money(e) + " at the end of the period, " + by + (e > b ? " more" : " less")
-                            + " than at the end of the one before");
+                    "Arrears were " + money(e) + on + ", " + by + way + " than " + then,
+                    "Arrears were " + money(b) + " " + then + " and " + money(e) + on + ", " + by + way);
         }
         String after = now == e
                 ? now == 0 ? "" : " " + loans(k) + (k == 1 ? " is" : " are") + " in arrears now."

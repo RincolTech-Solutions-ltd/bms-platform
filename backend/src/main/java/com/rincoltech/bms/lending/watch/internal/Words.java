@@ -56,7 +56,7 @@ final class Words {
     static String nextStep(String kind) {
         return switch (kind) {
             case "first_miss" -> "Next: call the borrower and agree a date for this payment.";
-            case "paying_later" -> "Next: call the borrower a few days before the next instalment is due.";
+            case "paying_later" -> "Next: call the borrower and ask if the payment dates still suit them.";
             case "ending_with_balance" -> "Next: agree with the borrower how the rest will be paid.";
             case "vintage_arrears" -> "Next: go through these loans together and see what they have in common.";
             case "officer_facts" -> "Next: go through these loans with the officer and agree whom to call first.";

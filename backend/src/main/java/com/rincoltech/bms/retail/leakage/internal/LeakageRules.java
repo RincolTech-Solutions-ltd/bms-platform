@@ -170,7 +170,7 @@ final class LeakageRules {
 
     /** ", while sales rose 5%", or nothing when the shop has no sales in the 8 weeks before to set them against. */
     private static String salesWords(ShopSales s) {
-        if (s == null || s.base() <= 0) {
+        if (s == null || s.base() <= 0 || s.recent() < 0) {
             return "";
         }
         return ", while sales " + change(salesRatio(s) - 1);
@@ -540,8 +540,9 @@ final class LeakageRules {
                         n -> n.shop(f.branchId()) + ": " + m.of(f.givenRecent())
                                 + " was sold on credit in the last 4"
                                 + " weeks and " + m.of(f.collectedRecent())
-                                + " collected, so what buyers owe grew by "
-                                + m.of(net) + "; the usual growth is " + m.of(usualNet) + " for 4 weeks."));
+                                + " collected, so " + m.of(net)
+                                + " more went out on credit than came back; the usual is " + m.of(usualNet)
+                                + " for 4 weeks."));
             }
         }
         OverLimit l = in.overLimit();
@@ -577,6 +578,8 @@ final class LeakageRules {
             }
             items.sort(Comparator.comparingLong(BelowFloor::belowFloorMinor).reversed());
             BelowFloor top = items.getFirst();
+            // Two items level at the top: neither is the most.
+            boolean oneTop = items.size() == 1 || items.get(1).belowFloorMinor() < top.belowFloorMinor();
             UUID branchId = e.getKey();
             out.add(new Draft(
                     "price_below_floor_sales",
@@ -589,13 +592,15 @@ final class LeakageRules {
                             + (items.size() == 1 ? " item was" : " items were")
                             + " sold below cost or the minimum profit in the last 4 weeks, " + m.of(floor)
                             + " under the lowest allowed prices"
-                            + (cost > 0 ? ", " + m.of(cost) + " of it below cost" : "") + "; the most was "
-                            + top.item() + ", " + m.of(top.belowFloorMinor()) + "."));
+                            + (cost > 0 ? ", " + m.of(cost) + " of it below cost" : "")
+                            + (oneTop ? "; the most was " + top.item() + ", " + m.of(top.belowFloorMinor()) : "")
+                            + "."));
         }
         long gap = 0;
         int count = 0;
         PriceGap top = null;
         long topGap = 0;
+        boolean level = false;
         for (PriceGap p : in.priceGaps()) {
             long g = BigDecimal.valueOf(p.floorMinor() - p.sellMinor())
                     .multiply(p.recentQty())
@@ -606,6 +611,7 @@ final class LeakageRules {
             }
             gap += g;
             count++;
+            level = g == topGap || (level && g < topGap);
             if (g > topGap) {
                 topGap = g;
                 top = p;
@@ -615,6 +621,7 @@ final class LeakageRules {
             final long fGap = gap;
             final int fCount = count;
             final PriceGap fTop = top;
+            final boolean fLevel = level;
             out.add(new Draft(
                     "price_not_raised",
                     PRICES,
@@ -623,10 +630,11 @@ final class LeakageRules {
                     null,
                     "/staff/retail/prices-to-check",
                     n -> fCount + (fCount == 1 ? " item still sells" : " items still sell")
-                            + " below cost or the minimum profit after its cost went up; at the last 4 weeks'"
+                            + " below cost or the minimum profit after the cost went up; at the last 4 weeks'"
                             + " sales that"
-                            + " is " + m.of(fGap) + " less than the lowest allowed prices. The most is "
-                            + fTop.item() + ", sold at " + m.of(fTop.sellMinor())
+                            + " is " + m.of(fGap) + " less than the lowest allowed prices. "
+                            + (fLevel ? "One of the largest is " : "The most is ") + fTop.item() + ", sold at "
+                            + m.of(fTop.sellMinor())
                             + " where the lowest allowed is "
                             + m.of(fTop.floorMinor()) + "."));
         }
@@ -635,12 +643,14 @@ final class LeakageRules {
     // ------------------------------------------------------------------------------------------------------ words
 
     /**
-     * A margin in words: "35%", or "17% below cost" when cost was above sales, so a negative margin never reads as a
-     * positive one (the words of {@link ProfitExplainer}).
+     * A margin in words: "35%" of sales, or "17% below cost" when cost was above sales, the share then being of the cost:
+     * what cost 120,000 and sold for 100,000 is 17% below cost. So a negative margin never reads as a positive one (the words of {@link ProfitExplainer}).
      */
     static String margin(double rate) {
-        // The sign comes from the same rounded figure that is printed, so -0.5% reads "1% below cost", never "1%".
-        long p = Math.round(Math.abs(rate) * 100);
+        // rate is (sales - cost) / sales, so (cost - sales) / cost is -rate / (1 - rate). The sign comes from the same
+        // rounded
+        // figure that is printed, so a loss too small to show reads "0%", never "0% below cost".
+        long p = Math.round((rate < 0 ? -rate / (1 - rate) : rate) * 100);
         return p + "%" + (rate < 0 && p > 0 ? " below cost" : "");
     }
 

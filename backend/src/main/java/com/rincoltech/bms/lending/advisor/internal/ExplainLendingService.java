@@ -63,7 +63,7 @@ class ExplainLendingService {
 
     static final String INSTRUCTIONS = """
         You choose what the owner of a small lending business in East Africa (a money lender, a microfinance or a savings \
-        group) should read about one period, compared with the period before. Our application has written every sentence \
+        group) should read about one period, compared with an earlier one. Our application has written every sentence \
         already. You are given the points it can make, one on a line: a code, its sentence, and for some of them the reasons \
         and the next steps that fit. You answer with codes only and write no words of your own.
         The text always opens with net_income. After it choose 2 to 4 more points, the ones that matter most to this owner, \

@@ -526,9 +526,11 @@ class LendingPerformanceIT extends IntegrationTest {
 
         assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(first.getBody().get("source").asString()).isEqualTo("ai");
-        // Our own sentences, in the order chosen.
+        // Our own sentences: net income first, then the order chosen.
         assertThat(first.getBody().get("sentences")).hasSize(3);
         assertThat(first.getBody().get("sentences").get(0).asString())
+                .matches("(Net income|The net loss|The period made a net loss).*");
+        assertThat(first.getBody().get("sentences").get(1).asString())
                 .startsWith("Cash collected ")
                 .endsWith("Next, look at the instalments due in the coming weeks.");
         assertThat(first.getBody().get("compared_from").asString()).isEqualTo("2026-08-01");
