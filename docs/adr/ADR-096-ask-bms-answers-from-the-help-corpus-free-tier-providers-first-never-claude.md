@@ -134,4 +134,4 @@ say the help has none: it lists the matching articles as before. The response ga
 Decision 3 holds for Ask BMS. One other caller of the same provider chain, the evening report's "What to look at" lines,
 sends a business's figures: only amounts and percentages, every shop, item and buyer as a code, no name, phone number, date
 or typed text, and only while the business's AI assistant (ADR-037) is on, acknowledged and under its daily caps. ADR-173
-decides it.
+decided it. ADR-213 (issue #1378) ended it: decision 3 holds again without this exception.

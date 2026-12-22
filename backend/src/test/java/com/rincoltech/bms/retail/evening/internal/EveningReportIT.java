@@ -250,9 +250,9 @@ class EveningReportIT extends IntegrationTest {
         assertThat(view.getBody().get("ai_lines").asBoolean())
                 .as("off by default")
                 .isFalse();
-        assertThat(view.getBody().get("ai_refusal").asString())
-                .as("the AI assistant is off")
-                .isEqualTo("ai_off");
+        assertThat(view.getBody().has("ai_refusal"))
+                .as("the lines are ours and need no AI")
+                .isFalse();
         String etag = view.getHeaders().getETag();
         ResponseEntity<JsonNode> noNumber = put(api, etag, true, List.of(), null);
         assertThat(noNumber.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -322,6 +322,12 @@ class EveningReportIT extends IntegrationTest {
         assertThat(mine).containsKeys("+256700000041", "+256700000042");
         JsonNode first = mine.get("+256700000041");
         assertThat(first.get("text").asString()).contains("evening report").contains("UGX 4,500");
+        // The owner switched What to look at on: our own lines, with the AI assistant off (issue #1378).
+        EveningApi.Report sentCopy = tenantJobs.callAs(OPEN, () -> reports.report(null, true));
+        assertThat(sentCopy.aiLines()).isNotEmpty().isEqualTo(EveningLines.of(sentCopy));
+        assertThat(first.get("text").asString())
+                .contains("What to look at:")
+                .contains(sentCopy.aiLines().getFirst());
         assertThat(first.get("files")).hasSize(2);
         String png = first.get("files").get(0).get("path").asString();
         assertThat(first.get("files").get(0).get("content_type").asString()).isEqualTo("image/png");
@@ -416,6 +422,20 @@ class EveningReportIT extends IntegrationTest {
         assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
                         .getBody())
                 .isEqualTo(png);
+
+        // The same day as if an AI had written its line (issue #1378): it shows nowhere, and its files are drawn again.
+        TestDatabase.owner()
+                .sql("UPDATE retail_evening_reports SET ai_provider = 'gemini' WHERE tenant_id = ?")
+                .param(OPEN_STORED)
+                .update();
+        assertThat(tenantJobs
+                        .callAs(OPEN_STORED, () -> reports.report(today, true))
+                        .aiLines())
+                .isEmpty();
+        assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
+                        .getBody())
+                .isNotEqualTo(png)
+                .isEqualTo(new EveningPicture().png(made.withLines(List.of())));
     }
 
     /**

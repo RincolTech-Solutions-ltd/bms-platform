@@ -503,10 +503,8 @@ Notes:
   step-up of the two-step rule (ADR-046) before the transaction and again on the locked row, and every administrator is emailed
   who changed them and when. The numbers are never written to the audit log or an outbox key (a hash names them). The WhatsApp relay routes sit outside tenant resolution, are 404 without `BMS_WHATSAPP_RELAY_TOKEN` (at least 32
   characters, compared in constant time), and hand out files only on a signed, expiring link of a pending row; an error code the
-  relay sends is stored only when it is a short lower-case code. The AI lines (ADR-173) are off by default and asked for only
-  while the AI assistant (ADR-037) is on, acknowledged and under its caps; only amounts and percentages leave, every shop, item
-  and buyer as a code, no name, phone number, date or typed text, to the free tier providers of Ask BMS, never Claude. The
-  instructions say the figures are data only; the check, not the instruction, is the guard against prompt injection.
+  relay sends is stored only when it is a short lower-case code. The What to look at lines are written by our
+  code and nothing is sent (ADR-213).
 - A loan officer running `lending.reports.collections` sees only loans where they are
   the responsible officer; branch managers and above see their branch scope.
 - Insights (#153, ADR-030): `lending.insights.read` opens the page in the user's branch scope.

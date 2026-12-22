@@ -1624,18 +1624,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   module `retail.evening`. Every evening at the owner's time (12:00 to 23:45, 21:30 by default) one phone picture (Java2D, 1080
   px wide, at most 1600 px tall, Open Sans, deterministic) and a PDF (that picture, then every shop in detail) go to up to three
   WhatsApp numbers. Page one: sales as the one large figure, the change against the day before and last week in words, profit,
-  up to three AI "What to look at" lines, a line per shop, the first run-outs and debtors, the rest named as in the PDF. The
+  up to three "What to look at" lines, a line per shop, the first run-outs and debtors, the rest named as in the PDF. The
   figures come from the screens' queries through `retail.reports.EveningFigures`; the cash book's through `ShopDayCash`,
-  declared in reports and implemented in `retail.cashbook` (`EveningCash`), so ADR-022 decision 1 holds. The AI lines (ADR-173,
-  amending ADR-096 decision 3) are off by default and asked for only while the ADR-037 AI assistant is on, acknowledged and
-  under its caps, from coded figures (S1, I1, B1; no name, phone, date or typed text) through `core.help.FigureNotes` (the Ask
-  BMS chain, spend reserved, never Claude); a line passes only with amounts and percentages sent and no scale word, fraction,
-  multiplier, number word, other name, blame or advice, and gets its names back after the check. Off until the operator lists
+  declared in reports and implemented in `retail.cashbook` (`EveningCash`), so ADR-022 decision 1 holds. The What to look at lines
+  are off by default and written by our code (`EveningLines`, ADR-213, issue #1378); no AI is asked. A new line goes with its shape
+  in `EveningLinesTest`. Off until the operator lists
   the business in `BMS_EVENING_REPORT_TENANTS` (every route but the settings 403 `evening_report_not_open`; /me lists the retail
   capability `evening_report` only then, which shows the tile, tour and help); the owner (`core.settings.manage` and profit read
   over every shop) sets it on Retail settings (`GET`/`PUT /retail/evening-report/settings`, If-Match, audited without the
   numbers; a changed list of numbers needs the two-step step-up and emails every administrator). `EveningJobs` (every 5
-  minutes) makes the day, asks for the lines and draws both files outside any transaction, stores them in
+  minutes) makes the day and draws both files outside any transaction, stores them in
   `retail_evening_reports`, then queues one `whatsapp` outbox row per number (key with a hash of the number), late with a note
   when the application was down, missed days audited; at most two renders at once. Our business line's sender polls the hidden
   relay `/api/v1/channels/whatsapp` with `BMS_WHATSAPP_RELAY_TOKEN` and downloads the stored files (runbook
@@ -2070,7 +2068,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `retail.purchasing` | Suppliers, restocks that set prices atomically (paid in cash, mobile money, bank or on credit), supplier payments, the payables report and the supplier statement (ADR-084); with the `purchasing` capability purchase orders, goods received, supplier invoices with the three-way match, landed cost allocation and supplier credit notes (ADR-033) | RET-06, RET-11, RET-39 | 6.11 | 7.11.20 |
 | `retail.reports` | Valuation, revaluation difference, daily profit; the analytics reports of issue #149 (sales analysis, margins, stock health, credit control, business evaluation, owner dashboard), read only; the Controls page (issue #358, ADR-047) behind `retail.controls.read` | RET-09, RET-10 | 6.11.3 | 7.11.20 |
 | `retail.cashbook` (ADR-022, issue #147, migration `V34`) | Daily savings, cash banked, withdrawals, expenses, advances to owner or company, cash reports | FR-RET-17 to FR-RET-32 | 6.11.5 | 7.11.21 |
-| `retail.evening` (ADR-170, issue #1144, migration `V170`) | The evening close report on the owner's WhatsApp: the day of every shop, the phone picture and its PDF, the grounded AI lines, the owner's settings, the daily job queueing `whatsapp` outbox rows; the WhatsApp relay itself is in `core.notifications` | FR-RET-121 | 6.11.3h | 7.11.21a |
+| `retail.evening` (ADR-170, issue #1144, migration `V170`) | The evening close report on the owner's WhatsApp: the day of every shop, the phone picture and its PDF, the What to look at lines our code writes, the owner's settings, the daily job queueing `whatsapp` outbox rows; the WhatsApp relay itself is in `core.notifications` | FR-RET-121 | 6.11.3h | 7.11.21a |
 | `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-136, FR-RET-137, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
 | `retail.imports` | The canonical template `retail_v1` (#135: the export's fields, the retail codes, the receivable decision, forecast, books) whose loader is the code of the `import-retail` command: pilot history, legacy balances, opening journals through the framework; the command is its wrapper, a `core.imports` run of origin `import_retail`; `import_refs`, with `retail_import_refs` still written until the contract step (V145) | RET-12; chapter 13 sections 13.13 and 13.14.1 | 6.11.4 | none (a command, `docs/runbooks/import-retail.md`; the template through the import routes) |
 | `retail.demo` | The `reset-demo` command of the demo business (issue #1106, ADR-163): the guarded wipe, the help videos' Demo Shop as a fabricated export through `retail.imports.RetailExports`, the cartons, price list and the shared demo login; refused in production and for any business not flagged `is_demo` | FR-DEMO | none (writes 6.11 tables through the import) | none (a command, `docs/runbooks/demo-tenant.md`) |
@@ -2651,10 +2649,12 @@ Accepted (this list is the ADR index):
 
 - ADR-170 The evening close report goes to the owner's WhatsApp through an outbox relay (Accepted, #1144): module
   `retail.evening`; figures through the `EveningFigures` and `ShopDayCash` ports (ADR-022 decision 1 kept); a deterministic
-  Java2D picture at most 1600 px tall and a multi-page PDF, drawn once and stored; at most three AI lines (ADR-173); a
+  Java2D picture at most 1600 px tall and a multi-page PDF, drawn once and stored; at most three What to look at lines (ADR-213); a
   `whatsapp` outbox channel delivered by our sender polling `/api/v1/channels/whatsapp`; off until
   `BMS_EVENING_REPORT_TENANTS`, then the owner's choice, numbers behind a step-up; migration V170
-- ADR-173 The evening report's AI lines send coded figures only, behind the AI assistant's settings (Accepted, #1144): amends
+- ADR-213 The evening report's "What to look at" is written by our code, and no AI is asked (Accepted, #1378; supersedes ADR-173): each
+  line true of the figures it names, a fixed order, the owner's switch kept, lines an AI wrote not shown any more
+- ADR-173 The evening report's AI lines send coded figures only, behind the AI assistant's settings (superseded by ADR-213; #1144): amends
   ADR-096 decision 3 for this caller; off by default; only while the ADR-037 assistant is on, acknowledged and under its caps;
   shops, items and buyers as codes, no name, phone, date or typed text; a line passes only with amounts and percentages sent and
   no other name, blame or advice

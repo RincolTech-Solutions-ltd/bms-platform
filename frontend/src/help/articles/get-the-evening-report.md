@@ -17,4 +17,4 @@ Every evening, one picture of all your shops' day can come to your WhatsApp: sal
 
 > The message ends with a link that opens the same day in BMS, where you can export it. The link works only for you and the other people who see profit in every shop, and only for 7 days. If you are not signed in, sign in and the day opens. Forwarding the message gives no one else the figures through the link.
 
-> **What to look at** is off unless you switch it on. Then the day's amounts and percentages leave BMS for an AI service: Google Gemini, else Groq, else DeepSeek. Shops, items and buyers go only as codes such as S1. Names, phone numbers, staff and notes never leave BMS. It works only while the AI assistant is on in Business set-up.
+> **What to look at** is off unless you switch it on. It adds up to three short lines on what stands out in the day, such as sales down or stock running out. BMS writes them from your own figures, and nothing is sent to an AI.

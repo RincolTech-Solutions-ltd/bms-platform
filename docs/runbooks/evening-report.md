@@ -1,6 +1,6 @@
 # Runbook: the evening report on WhatsApp
 
-Issue #1144, ADR-170, ADR-173, FR-RET-121. Every evening at the owner's time, one phone picture of all the shops' day (at most
+Issue #1144, ADR-170, ADR-213, FR-RET-121. Every evening at the owner's time, one phone picture of all the shops' day (at most
 1600 px tall) and a PDF with every shop in detail go to up to three WhatsApp numbers the owner chose. The platform queues the messages; our business line's WhatsApp sender
 delivers them by polling the relay. This runbook is for operators.
 
@@ -10,9 +10,7 @@ delivers them by polling the relay. This runbook is for operators.
 |---|---|---|
 | `BMS_EVENING_REPORT_TENANTS` | the API's environment | Tenant ids (UUIDs, never slugs), comma separated. Empty: off for every business. Only a business listed here can be switched on. |
 | `BMS_WHATSAPP_RELAY_TOKEN` | the API's environment, and the sender's | At least 32 characters (for example `openssl rand -hex 32`). Empty or shorter: the relay answers 404 to everything and the rows wait. Never in a log, a chat or the repository. |
-| Ask BMS keys (`BMS_HELP_ASK_GEMINI_API_KEY`, then Groq, then DeepSeek) | the API's environment | Optional. Without any key the report goes without the "What to look at" lines. Claude is never used. |
-| The AI assistant (ADR-037) | `BMS_AI_ENABLED_TENANTS`, and the business's own Business set-up | Only for the "What to look at" lines (ADR-173): they are asked for only while the assistant is on for the business, an administrator has accepted what it sends, and today's caps are not used up. Shops, items and buyers go as codes; no name, number or typed text leaves. |
-| The owner's settings | the app, Retail settings, "Evening report on WhatsApp" | On, the time (12:00 to 23:45), up to three numbers, the shops, the AI lines (off by default). Needs `core.settings.manage` and profit read over every shop. Changing the numbers asks for the person's password or authenticator code and emails every administrator. |
+| The owner's settings | the app, Retail settings, "Evening report on WhatsApp" | On, the time (12:00 to 23:45), up to three numbers, the shops, the What to look at lines (off by default). Needs `core.settings.manage` and profit read over every shop. Changing the numbers asks for the person's password or authenticator code and emails every administrator. |
 | Our sender | our own host, outside the platform | Polls the relay every minute (section 3). |
 
 Restart the API after changing either environment value.
@@ -92,10 +90,8 @@ queued; both then show in the operator portal's failed messages.
   mean the sender is not polling, or its token differs from the API's (it gets 404). Check the sender's log first.
 - **The owner switched on but nothing was queued.** The time must have passed in the business's time zone, the business must be
   in `BMS_EVENING_REPORT_TENANTS`, and at least one number must be saved. The API logs `evening report queued date=... messages=N`.
-- **No "What to look at" section.** The owner left it off (the default); the AI assistant is off, not accepted or over its cap
-  (`without lines reason=ai_off`, `not_acknowledged`, `daily_cap`; the settings card says which); no provider key; every
-  provider failed; or every line was dropped by the check (ADR-173). The API logs `evening report lines provider=... kept=N` or
-  `without lines reason=...`.
+- **No "What to look at" section.** The owner left it off (the default), nothing was sold that day, or the day was sent before
+  ADR-213 with lines an AI wrote, which are not shown any more. No AI or provider key is involved.
 - **"Sent late" on the caption.** The API was not running at the owner's time and sent when it came back. Days with nothing
   sent at all are in the audit log as `retail.evening_report.missed`.
 - **A day was wrong.** The copy sent is kept as it was sent (`retail_evening_reports`); the page shows the live figures by
@@ -107,7 +103,7 @@ All three run as the database owner on the API host, for one business (`<tenant>
 `YYYY-MM-DD` in the business's time zone). Write what you did and why in the operations log.
 
 - **Resend the same copy** (a number did not get it): set the outbox rows of that day back to pending, so the sender picks them
-  up again. Nothing is drawn or asked again.
+  up again. Nothing is drawn again.
 
   ```sql
   UPDATE notification_outbox SET status = 'pending', attempts = 0, next_attempt_at = now(), last_error = NULL,
@@ -117,7 +113,7 @@ All three run as the database owner on the API host, for one business (`<tenant>
   ```
 
 - **Rebuild today** (the records were fixed after the send): delete the stored day and clear the day sent, then wait for the
-  next five minute run. It makes the day again from the live figures (and asks for the AI lines again, if they are on) and
+  next five minute run. It makes the day again from the live figures and
   queues it under the same keys, so a number that already has a row for the day gets nothing new: delete that day's
   `whatsapp` rows first if they should go again.
 

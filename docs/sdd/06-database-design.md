@@ -3242,11 +3242,12 @@ definer function owned by `bms_owner` and executable by `bms_app` alone, returns
 
 `retail_evening_settings` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id` (UNIQUE: one row per
 business; no row means off), `enabled boolean DEFAULT false`, `send_at time DEFAULT '21:30'`, `phones text[]` (at most three
-E.164 numbers, CHECK), `branch_ids uuid[]` (NULL: every shop), `ai_lines boolean DEFAULT false` (ADR-173), `last_sent_on date`, `version`,
+E.164 numbers, CHECK), `branch_ids uuid[]` (NULL: every shop), `ai_lines boolean DEFAULT false` (whether to add What to look at; ADR-213), `last_sent_on date`, `version`,
 `updated_by` (FK to `users` by tenant), `updated_at`.
 
 `retail_evening_reports` (`bms_app` SELECT, INSERT, UPDATE, DELETE; RLS forced): `id`, `tenant_id`, `business_date`, `report
-jsonb` (the day's figures and AI lines exactly as the picture draws them), `ai_provider` (`gemini`, `groq`, `deepseek` or NULL),
+jsonb` (the day's figures and What to look at lines as the picture draws them), `ai_provider` (NULL since ADR-213; on an older day, who
+wrote its lines, which are not shown any more),
 `png bytea` (the phone picture) and `pdf bytea` (that picture and every shop in detail), both drawn once, `queued_at` (NULL while
 the day is stored but not yet queued), `created_at`; UNIQUE (`tenant_id`, `business_date`): a day is made once, its report and
 files never changed, `queued_at` set once, and deleted with the business (`EveningErasure`) or by the operator to rebuild a day

@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
 /**
  * The evening report as pictures (issue #1144, ADR-170). Page one is the phone picture sent to WhatsApp: 1080 pixels wide
  * and never taller than {@link #MAX_HEIGHT} (WhatsApp shrinks a taller picture until it cannot be read), with the sales of
- * every shop as the one hero amount, the changes, the profit, the AI lines, a line per shop, and the first items about to
+ * every shop as the one hero amount, the changes, the profit, the What to look at lines, a line per shop, and the first items about to
  * run out and buyers who owe; what does not fit is named as being in the PDF. The PDF is that page and then the detail
  * of every shop on as many pages as it takes. Drawn on the server with the app's own Open Sans files and colour tokens, so
  * the same report always gives the same pixels. The product rules hold (docs/ui-rules.md, product-ui-craft): a neutral
@@ -75,8 +75,8 @@ class EveningPicture {
 
     private static final int RADIUS = 28;
     private static final int INNER = WIDTH - 2 * MARGIN - 2 * PAD;
-    /** The wrapped lines one AI line may take on the picture; a longer one ends in an ellipsis. */
-    private static final int AI_WRAP = 3;
+    /** The wrapped lines one What to look at line may take on the picture; a longer one ends in an ellipsis. */
+    private static final int LINE_WRAP = 3;
     /** The rows of each list on page one. */
     private static final int SUMMARY_ROWS = 3;
 
@@ -239,7 +239,7 @@ class EveningPicture {
     // ------------------------------------------------------------------------------------------------- page one
 
     /**
-     * The phone picture: the header, the hero, the AI lines and the footer always; then, while there is room under
+     * The phone picture: the header, the hero, the What to look at lines and the footer always; then, while there is room under
      * {@link #MAX_HEIGHT}, a line per shop, the items about to run out and the buyers who owe most, each list cut to what
      * fits with the rest named as being in the PDF.
      */
@@ -249,7 +249,7 @@ class EveningPicture {
         fixed.add(header(r, "Evening report"));
         fixed.add(hero(r));
         if (!r.aiLines().isEmpty()) {
-            fixed.add(aiLines(r.aiLines()));
+            fixed.add(toLookAt(r.aiLines()));
         }
         boolean several = r.shops().size() > 1;
         Block footer = footer(
@@ -403,16 +403,15 @@ class EveningPicture {
         });
     }
 
-    /** What to look at: the AI lines on the neutral tint, each at most {@link #AI_WRAP} lines, marked as AI. */
-    private static Block aiLines(List<String> lines) {
+    /** What to look at: {@link EveningLines} on the neutral tint, each at most {@link #LINE_WRAP} lines. */
+    private static Block toLookAt(List<String> lines) {
         List<List<String>> wrapped = lines.stream()
-                .map(l -> capped(wrap(l, BODY, INNER - 36), AI_WRAP))
+                .map(l -> capped(wrap(l, BODY, INNER - 36), LINE_WRAP))
                 .toList();
         int h = PAD
                 + 56
                 + 6
                 + wrapped.stream().mapToInt(w -> w.size() * 48 + 10).sum()
-                + 40
                 + PAD;
         return new Block(h, (c, top) -> {
             c.card(top, h, TINT, false);
@@ -426,11 +425,8 @@ class EveningPicture {
                 }
                 y += 10;
             }
-            c.line(AI_NOTE, SMALL, MUTED, x, y, 40);
         });
     }
-
-    static final String AI_NOTE = "Written by AI from these figures; check before you act.";
 
     /** The first {@code max} lines, the last ending in an ellipsis when some were left out. */
     private static List<String> capped(List<String> lines, int max) {
