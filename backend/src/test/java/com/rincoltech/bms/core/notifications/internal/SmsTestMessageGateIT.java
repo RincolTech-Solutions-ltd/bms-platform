@@ -77,7 +77,7 @@ class SmsTestMessageGateIT extends IntegrationTest {
                 "test", SmsSettings.Mode.ALLOWLIST, SmsSettings.Kind.FAKE, ALLOW, 1000, null, null, null);
         SmsTestService service = new SmsTestService(
                 settings,
-                new SmsProviderRef(new AllowlistSmsProvider(real, new SinkSmsProvider(), ALLOW)),
+                new SmsProviderRef(settings, new AllowlistSmsProvider(real, new SinkSmsProvider(), ALLOW)),
                 templates,
                 jdbc,
                 audit,

@@ -192,12 +192,15 @@ services:
       BMS_TELEGRAM_BOT_TOKEN: ${BMS_TELEGRAM_BOT_TOKEN:-}
       BMS_TELEGRAM_OPERATOR_CHAT_ID: ${BMS_TELEGRAM_OPERATOR_CHAT_ID:-}
       # SMS (ADR-036, docs/runbooks/sms-setup.md). Off unless a mode and a provider are set; staging
-      # defaults to the sink, which texts nobody. BMS_ENVIRONMENT decides what the startup guard allows:
+      # defaults to the sink, which texts nobody. BMS_ENVIRONMENT decides what the startup guard allows
+      # (BMS_SMS_MODE=named, real messages for named businesses, exists on staging only):
       # the staging file fixes it to staging, so a missing or wrong value in .env cannot turn the guard off.
       BMS_ENVIRONMENT: staging
       BMS_SMS_PROVIDER: ${BMS_SMS_PROVIDER:-}
       BMS_SMS_MODE: ${BMS_SMS_MODE:-}
       BMS_SMS_ALLOWLIST: ${BMS_SMS_ALLOWLIST:-}
+      # The businesses that BMS_SMS_MODE=named sends real messages for (ADR-208); every other one stays in the sink.
+      BMS_SMS_LIVE_TENANTS: ${BMS_SMS_LIVE_TENANTS:-}
       BMS_SMS_PLATFORM_DAILY_CAP: ${BMS_SMS_PLATFORM_DAILY_CAP:-2000}
       BMS_SMS_AT_BASE_URL: ${BMS_SMS_AT_BASE_URL:-}
       BMS_SMS_AT_USERNAME: ${BMS_SMS_AT_USERNAME:-}

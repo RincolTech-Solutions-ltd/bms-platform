@@ -5,6 +5,9 @@ import java.net.URI;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * The SMS channel's resolved settings and the startup guard that makes a real send from the wrong
@@ -17,8 +20,14 @@ import java.util.Set;
  *       {@code BMS_SMS_AT_USERNAME} other than the sandbox account, even with the mode {@code off}
  *       or {@code sink}, because an allow-list on the live URL is still a real send; the same for a
  *       {@code BMS_SMS_EGOSMS_BASE_URL} other than the EgoSMS sandbox host (its sandbox has accounts of
- *       its own, so there is no one account name to hold it to), whichever provider is chosen;
+ *       its own, so there is no one account name to hold it to), whichever provider is chosen. The mode {@code named},
+ *       below, is the one exception;
  *   <li>mode {@code live} anywhere but production;
+ *   <li>mode {@code named} (ADR-208) anywhere but staging, without a business in {@code BMS_SMS_LIVE_TENANTS}, or with an
+ *       allow-list that is set but holds no number. In this mode alone, and for the chosen provider alone, the live host
+ *       and a live account are accepted, and then nothing but the live host is;
+ *   <li>an entry of {@code BMS_SMS_LIVE_TENANTS} that is not a full id (a slug, {@code *}), in every mode, and the list at
+ *       all in production, where it would read as a limit that is not there;
  *   <li>production: mode {@code sink}, the recording fake provider, and (when it can send) the
  *       sandbox URL or account of the chosen provider;
  *   <li>a provider name or a mode that is not one of the known ones, and an allow-list entry that is
@@ -37,7 +46,32 @@ record SmsSettings(
         int platformDailyCap,
         URI baseUrl,
         String username,
-        String apiKey) {
+        String apiKey,
+        Set<UUID> liveTenants) {
+
+    /** Fails closed however it is built: the mode {@code named} without a business does not exist. */
+    SmsSettings {
+        liveTenants = Set.copyOf(liveTenants);
+        if (mode == Mode.NAMED && liveTenants.isEmpty()) {
+            throw refuse("BMS_SMS_MODE=named needs at least one business id in BMS_SMS_LIVE_TENANTS");
+        }
+    }
+
+    /** Every mode but {@code named}: no business is listed. */
+    SmsSettings(
+            String environment,
+            Mode mode,
+            Kind provider,
+            Set<String> allowlist,
+            int platformDailyCap,
+            URI baseUrl,
+            String username,
+            String apiKey) {
+        this(environment, mode, provider, allowlist, platformDailyCap, baseUrl, username, apiKey, Set.of());
+    }
+
+    private static final Pattern UUID_FORM =
+            Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     static final String SANDBOX_HOST = "api.sandbox.africastalking.com";
     static final String SANDBOX_USERNAME = "sandbox";
@@ -50,11 +84,13 @@ record SmsSettings(
         OFF,
         SINK,
         ALLOWLIST,
+        /** Staging only: real messages for the businesses in {@code BMS_SMS_LIVE_TENANTS}, the sink for the rest (ADR-208). */
+        NAMED,
         LIVE;
 
-        /** Allowlist and live can reach a real phone; off and sink cannot. */
+        /** Allowlist, named and live can reach a real phone; off and sink cannot. */
         boolean sending() {
-            return this == ALLOWLIST || this == LIVE;
+            return this == ALLOWLIST || this == NAMED || this == LIVE;
         }
 
         String key() {
@@ -78,6 +114,36 @@ record SmsSettings(
         };
     }
 
+    /**
+     * What this configuration does with one business's messages. Every mode treats all businesses alike except
+     * {@code named}: a business that is not listed (or not known, null) is in the sink; a listed one is live, or, while
+     * {@code BMS_SMS_ALLOWLIST} is set, limited to those numbers. Never {@code named} itself.
+     */
+    Mode modeFor(UUID tenantId) {
+        if (mode != Mode.NAMED) {
+            return mode;
+        }
+        if (tenantId == null || !liveTenants.contains(tenantId)) {
+            return Mode.SINK;
+        }
+        return allowlist.isEmpty() ? Mode.LIVE : Mode.ALLOWLIST;
+    }
+
+    /**
+     * What the mode {@code named} covers: the provider and its host, whether it can send, the businesses and the numbers.
+     * A change of any of them is a new start, which drops the queued rows. It holds numbers, so only its keyed hash leaves
+     * the application.
+     */
+    String namedScope() {
+        return String.join(
+                "|",
+                provider.name(),
+                baseUrl == null ? "" : baseUrl.toString(),
+                providerConfigured() ? "set" : "unset",
+                new TreeSet<>(liveTenants).toString(),
+                new TreeSet<>(allowlist).toString());
+    }
+
     static SmsSettings resolve(String environment, SmsProperties p) {
         String env = environment == null ? "" : environment.trim().toLowerCase(Locale.ROOT);
         boolean production = env.equals("production");
@@ -93,17 +159,46 @@ record SmsSettings(
         boolean egoSandboxHost = egoBase != null && isHost(egoBase, EGOSMS_SANDBOX_HOST);
         boolean sandboxUser = SANDBOX_USERNAME.equals(username);
 
+        Set<UUID> liveTenants = liveTenants(p.liveTenants());
+        Set<String> numbers = allowlist(p.allowlist());
+        boolean named = mode == Mode.NAMED;
+        if (named && !staging) {
+            throw refuse("BMS_SMS_MODE=named is allowed only when BMS_ENVIRONMENT=staging");
+        }
+        if (named && numbers.isEmpty() && trimmed(p.allowlist()) != null) {
+            // An allow-list narrows this mode, so one that is set and holds nothing must not read as no allow-list.
+            throw refuse("BMS_SMS_ALLOWLIST is set but holds no number");
+        }
+        if (production && !liveTenants.isEmpty()) {
+            throw refuse("BMS_SMS_LIVE_TENANTS is for BMS_SMS_MODE=named on staging; it limits nothing in production");
+        }
+        // The only opening outside production (ADR-208): the chosen provider, in the mode named, on its live host.
+        boolean atLive = named && kind == Kind.AFRICASTALKING;
+        boolean egoLive = named && kind == Kind.EGOSMS;
+        if (atLive) {
+            if (rawBase != null && !isHost(rawBase, LIVE_HOST)) {
+                throw refuse("BMS_SMS_AT_BASE_URL must be the Africa's Talking live host, or unset, with"
+                        + " BMS_SMS_MODE=named");
+            }
+            if (sandboxUser) {
+                throw refuse("BMS_SMS_AT_USERNAME must not be the sandbox account with BMS_SMS_MODE=named");
+            }
+        }
+        if (egoLive && egoBase != null && !isHost(egoBase, EGOSMS_LIVE_HOST)) {
+            throw refuse("BMS_SMS_EGOSMS_BASE_URL must be the EgoSMS live host, or unset, with BMS_SMS_MODE=named");
+        }
+
         if (!production) {
-            if (rawBase != null && !sandboxHost) {
+            if (rawBase != null && !sandboxHost && !atLive) {
                 throw refuse(
                         "BMS_SMS_AT_BASE_URL must be the Africa's Talking sandbox host outside production, in every"
                                 + " mode (BMS_ENVIRONMENT is not production)");
             }
-            if (username != null && !sandboxUser) {
+            if (username != null && !sandboxUser && !atLive) {
                 throw refuse("BMS_SMS_AT_USERNAME must be the sandbox account outside production, in every mode"
                         + " (BMS_ENVIRONMENT is not production)");
             }
-            if (egoBase != null && !egoSandboxHost) {
+            if (egoBase != null && !egoSandboxHost && !egoLive) {
                 throw refuse("BMS_SMS_EGOSMS_BASE_URL must be the EgoSMS sandbox host outside production, in every mode"
                         + " (BMS_ENVIRONMENT is not production)");
             }
@@ -128,9 +223,10 @@ record SmsSettings(
         URI base = null;
         String apiKey = p.africasTalking().apiKey();
         if (kind == Kind.AFRICASTALKING) {
-            base = base("BMS_SMS_AT_BASE_URL", rawBase, production ? LIVE_HOST : SANDBOX_HOST);
+            base = base("BMS_SMS_AT_BASE_URL", rawBase, production || named ? LIVE_HOST : SANDBOX_HOST);
         } else if (kind == Kind.EGOSMS) {
-            base = base("BMS_SMS_EGOSMS_BASE_URL", egoBase, production ? EGOSMS_LIVE_HOST : EGOSMS_SANDBOX_HOST);
+            base = base(
+                    "BMS_SMS_EGOSMS_BASE_URL", egoBase, production || named ? EGOSMS_LIVE_HOST : EGOSMS_SANDBOX_HOST);
             if (!base.getRawPath().isEmpty() || base.getRawQuery() != null || base.getRawFragment() != null) {
                 // Their documentation prints the whole endpoint; the adapter adds the path itself.
                 throw refuse("BMS_SMS_EGOSMS_BASE_URL must be the host only, without a path");
@@ -142,8 +238,7 @@ record SmsSettings(
         if (cap < 0) {
             throw refuse("BMS_SMS_PLATFORM_DAILY_CAP must be 0 or more");
         }
-        return new SmsSettings(
-                env, mode, kind, allowlist(p.allowlist()), cap, base, trimmed(username), trimmed(apiKey));
+        return new SmsSettings(env, mode, kind, numbers, cap, base, trimmed(username), trimmed(apiKey), liveTenants);
     }
 
     /** The chosen provider's base URL without a trailing slash, or the default host's; https and no user info. */
@@ -170,8 +265,9 @@ record SmsSettings(
             case "off" -> Mode.OFF;
             case "sink" -> Mode.SINK;
             case "allowlist" -> Mode.ALLOWLIST;
+            case "named" -> Mode.NAMED;
             case "live" -> Mode.LIVE;
-            default -> throw refuse("BMS_SMS_MODE is not one of off, sink, allowlist, live");
+            default -> throw refuse("BMS_SMS_MODE is not one of off, sink, allowlist, named, live");
         };
     }
 
@@ -206,7 +302,27 @@ record SmsSettings(
         return Set.copyOf(numbers);
     }
 
-    /** Exactly this (sandbox) host over https, with no user info, and the default port: no look-alike passes. */
+    /** Full ids only: a slug, a star or a shortened id (which {@code UUID.fromString} takes) is refused, never skipped. */
+    private static Set<UUID> liveTenants(String raw) {
+        Set<UUID> ids = new LinkedHashSet<>();
+        if (trimmed(raw) == null) {
+            return ids;
+        }
+        int entry = 0;
+        for (String part : raw.split("[,;\\s]+")) {
+            if (part.isBlank()) {
+                continue;
+            }
+            entry++;
+            if (!UUID_FORM.matcher(part).matches()) {
+                throw refuse("BMS_SMS_LIVE_TENANTS entry " + entry + " is not a business id (a full UUID)");
+            }
+            ids.add(UUID.fromString(part));
+        }
+        return ids;
+    }
+
+    /** Exactly this host over https, with no user info, and the default port: no look-alike passes. */
     static boolean isHost(String url, String host) {
         try {
             URI uri = URI.create(url);

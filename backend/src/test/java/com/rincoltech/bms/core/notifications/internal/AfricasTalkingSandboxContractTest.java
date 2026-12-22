@@ -31,6 +31,7 @@ class AfricasTalkingSandboxContractTest {
                                 "https://api.sandbox.africastalking.com",
                                 "sandbox",
                                 System.getenv("BMS_SMS_AT_API_KEY")),
+                        null,
                         null));
         assertThat(settings.providerConfigured()).isTrue();
         AfricasTalkingSmsProvider provider = new AfricasTalkingSmsProvider(
