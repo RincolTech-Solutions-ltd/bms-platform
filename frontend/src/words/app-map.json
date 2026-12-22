@@ -283,7 +283,9 @@
         "payment",
         "ssente"
       ],
-      "needs": [
+      "needs": [],
+      "needs_any": [
+        "core.payment_account.manage",
         "core.settings.read"
       ],
       "modules": [],
@@ -337,7 +339,36 @@
         "shop",
         "dduuka"
       ],
-      "needs": [
+      "needs": [],
+      "needs_any": [
+        "retail.advance.create",
+        "retail.advance.repay",
+        "retail.banking.record",
+        "retail.branch_role.manage",
+        "retail.cashbook.read",
+        "retail.catalogue.manage",
+        "retail.controls.read",
+        "retail.credit.manage",
+        "retail.customer.manage",
+        "retail.document.issue",
+        "retail.expense.manage",
+        "retail.expense.record",
+        "retail.order.manage",
+        "retail.payable.manage",
+        "retail.price.edit",
+        "retail.pricelist.manage",
+        "retail.profit.read",
+        "retail.purchase.create",
+        "retail.sale.all_sellers",
+        "retail.sale.create",
+        "retail.sale.read",
+        "retail.sale.return",
+        "retail.savings.record",
+        "retail.stock.read",
+        "retail.stock.transfer",
+        "retail.stocktake.count",
+        "retail.till.close",
+        "retail.usage.report",
         "retail.withdrawal.record"
       ],
       "modules": [
@@ -378,7 +409,9 @@
         "salary advance",
         "repay"
       ],
-      "needs": [
+      "needs": [],
+      "needs_any": [
+        "retail.advance.create",
         "retail.advance.repay"
       ],
       "modules": [
@@ -1100,6 +1133,37 @@
       ]
     },
     {
+      "path": "/staff/retail/prices-and-stock",
+      "label": "Prices and stock",
+      "hint": "How many you have of each item, and its prices",
+      "words": [
+        "cost price",
+        "buying price",
+        "selling price",
+        "price list",
+        "prices",
+        "item prices",
+        "quantity",
+        "quantity available",
+        "how much",
+        "how many",
+        "bbeeyi"
+      ],
+      "needs": [
+        "retail.stock.read"
+      ],
+      "needs_any": [
+        "retail.price.edit",
+        "retail.profit.read",
+        "retail.sale.all_sellers",
+        "retail.sale.create"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/retail/prices-to-check",
       "label": "Prices to check",
       "hint": "Items selling below cost or the minimum profit",
@@ -1378,7 +1442,37 @@
         "stores and shops"
       ],
       "needs": [
-        "core.settings.manage",
+        "core.settings.manage"
+      ],
+      "needs_any": [
+        "retail.advance.create",
+        "retail.advance.repay",
+        "retail.banking.record",
+        "retail.branch_role.manage",
+        "retail.cashbook.read",
+        "retail.catalogue.manage",
+        "retail.controls.read",
+        "retail.credit.manage",
+        "retail.customer.manage",
+        "retail.document.issue",
+        "retail.expense.manage",
+        "retail.expense.record",
+        "retail.order.manage",
+        "retail.payable.manage",
+        "retail.price.edit",
+        "retail.pricelist.manage",
+        "retail.profit.read",
+        "retail.purchase.create",
+        "retail.sale.all_sellers",
+        "retail.sale.create",
+        "retail.sale.read",
+        "retail.sale.return",
+        "retail.savings.record",
+        "retail.stock.read",
+        "retail.stock.transfer",
+        "retail.stocktake.count",
+        "retail.till.close",
+        "retail.usage.report",
         "retail.withdrawal.record"
       ],
       "modules": [

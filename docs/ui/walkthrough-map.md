@@ -100,6 +100,7 @@ script names its seed (`seed`, default `demo-shop`). The nightly staging run use
 | See sales by day, shop, item and seller (sales analysis) | Owner | P3 | missing | missing | demo-shop | 4 |
 | See profit and margin by item | Owner | P3 | missing | missing | demo-shop | 4 |
 | See what the stock is worth | Owner | P3 | missing | missing | demo-shop | 4 |
+| See the quantity, buying price and selling price of every item | Owner, Seller | P2 | see-prices-and-stock | missing | demo-shop | text first (#1384) |
 | See the business evaluation (how much is my stock worth) | Owner | P2 | how-much-is-my-stock-worth | how-much-is-my-stock-worth | demo-shop | done (#1254) |
 | See my profit by year, month and day (gross and net) | Owner | P2 | see-my-profit-by-year-month-and-day | see-my-profit-by-year-month-and-day | demo-shop | done (#1255) |
 | Read the expenses report | Owner | P3 | missing | missing | demo-shop | 4 |

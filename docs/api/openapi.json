@@ -13685,6 +13685,10 @@
           },
           "qty" : {
             "type" : "string"
+          },
+          "reserved_qty" : {
+            "description" : "Of qty, what open customer orders keep aside here; absent when nothing is kept",
+            "type" : "string"
           }
         }
       },

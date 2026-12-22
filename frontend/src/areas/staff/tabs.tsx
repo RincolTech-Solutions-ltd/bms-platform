@@ -82,7 +82,7 @@ export function staffTabs(me: Me, { sells }: { sells: boolean }): Tab[] {
       to: pathOf('stock'),
       label: 'My stock',
       icon: icons.stock,
-      paths: [pathOf('stock'), pathOf('stocktake'), '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories'],
+      paths: [pathOf('stock'), pathOf('pricesAndStock'), pathOf('stocktake'), '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories'],
     },
     // Retail takes the place of Buy (issue #1026): it opens the Retail page, every shop screen the session may use in one
     // grouped list, Buy among them as the first row of Buying. Shown for anyone who may use a retail screen at all, a

@@ -23,6 +23,7 @@ import { UsageHistoryPage } from '../areas/staff/retail/usage-history';
 import { ItemPageView } from '../areas/staff/retail/item-page';
 import { SalePageView } from '../areas/staff/retail/sale-page';
 import { BranchPageView } from '../areas/staff/retail/branch-page';
+import { PricesAndStockPage } from '../areas/staff/retail/prices-and-stock';
 import { PricesToCheckPage } from '../areas/staff/retail/prices-to-check';
 import { CreditCollectorPage } from '../areas/staff/retail/credit-collector';
 import { RETAIL_REPORT_TOURS } from './tours-retail-reports';
@@ -42,6 +43,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/restock': return <RestockPage />;
     case '/staff/retail/usage': return <UsagePage />;
     case '/staff/retail/usage-history': return <UsageHistoryPage />;
+    case '/staff/retail/prices-and-stock': return <PricesAndStockPage />;
     case '/staff/retail/items/$productId': return <ItemPageView item={{ product_id: 'p1', code: 'TST-0001', description: 'Test item', unit: 'pc', total_qty: '5.000', active: true, shops: [] }} productId="p1" />;
     case '/staff/retail/sales/$saleId': return <SalePageView saleId="s1" onClose={() => undefined} />;
     case '/staff/retail/branches/$branchId': return <BranchPageView branchId={ADMIN.branches?.[0]?.id ?? ''} />;
@@ -90,6 +92,7 @@ describeTours('retail reports', RETAIL_REPORT_TOURS, {
   'page-restock': [ADMIN],
   'page-usage': [ADMIN],
   'page-usage-history': [ADMIN],
+  'page-prices-and-stock': [ADMIN, SELLER],
   'page-item': [ADMIN, SELLER],
   'page-sale-record': [ADMIN],
   'page-branch': [ADMIN, SELLER],

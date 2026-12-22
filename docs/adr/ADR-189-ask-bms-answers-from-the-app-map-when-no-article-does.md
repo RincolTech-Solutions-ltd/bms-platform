@@ -8,6 +8,9 @@ the neutral port `LlmClient.Caps`) and ADR-186 decision 5 (prompt caching on the
 this number were kept on the review of #1251; another branch that took the same numbers takes the next free ones (#1241,
 slice A, takes no migration).
 
+Amended by issue #1384: a screen that any one of several permissions opens names them in `needs_any`, and the server asks for one of
+them, so the map is no longer stricter than the app for such a screen.
+
 ## Context
 
 On a live business (18 Dec 2026) Ask BMS was asked "How do I download my app data to excel". The articles matched on "app" and

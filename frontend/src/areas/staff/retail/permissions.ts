@@ -24,7 +24,7 @@ export const COUNT_STOCK = 'retail.stocktake.count';
 export const COMMIT_COUNT = 'retail.stocktake.commit';
 
 export type RetailScreen =
-  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'stocktake' | 'pricesToCheck' | 'reorder' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'eveningReport' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
+  | 'sale' | 'creditSales' | 'salesHistory' | 'orders' | 'ordersReport' | 'restock' | 'usage' | 'stock' | 'pricesAndStock' | 'stocktake' | 'pricesToCheck' | 'reorder' | 'transfer' | 'transfers' | 'valuation' | 'profit' | 'eveningReport' | 'salesAnalysis' | 'margins' | 'stockHealth' | 'creditControl' | 'evaluation' | 'controls'
   | 'catalogue' | 'quickAdd' | 'products' | 'categories' | 'units' | 'suppliers' | 'buyers' | 'importer' | 'labels' | 'shopSetup'
   // The trade screens of ADR-033: offered only while their capability is on (SCREEN_CAPABILITY below).
   | 'stockByLocation' | 'inTransit' | 'priceLists' | 'customerGroups' | 'customerAccounts' | 'customerAgeing' | 'documents' | 'quotations' | 'returns'
@@ -116,6 +116,8 @@ export const SETTINGS_MANAGE = 'core.settings.manage';
 export const PRICE_EDIT = 'retail.price.edit';
 /** Issue #1145 (ADR-171): the page's name in its title, on its link row at the foot of Margins and in feature search. */
 export const PRICES_TO_CHECK = 'Prices to check';
+/** Issue #1384 (FR-RET-142): one name for the screen, its menu row, its link on Stock and search. */
+export const PRICES_AND_STOCK = 'Prices and stock';
 /** Sales: price a line at or below the minimum profit floor (issue #64, #1022; ADR-020 decision 5). No default role holds it. */
 export const PRICE_BELOW_COST = 'retail.price.below_cost';
 export const SAVINGS_RECORD = 'retail.savings.record';
@@ -156,6 +158,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
   restock: ['retail.purchase.create'],
   usage: ['retail.usage.report'],
   stock: ['retail.stock.read'],
+  // Issue #1384: the stock list's own read; without a permission that shows prices (see ANY_OF) there would be no price on it.
+  pricesAndStock: ['retail.stock.read'],
   // Issue #1069 (ADR-158): whoever may count opens it (see ANY_OF); a count by someone without commit waits for the owner.
   stocktake: ['retail.stock.read'],
   // Moving stock needs the transfer permission; the list of transfers is a stock read.
@@ -264,6 +268,8 @@ const NEEDS: Record<RetailScreen, string[]> = {
 const ANY_OF: Partial<Record<RetailScreen, string[]>> = {
   advances: ['retail.advance.create', 'retail.advance.repay'],
   stocktake: [COUNT_STOCK, COMMIT_COUNT],
+  // The server's own rule for who sees a selling price (RetailCatalogue.maySeePrices, ADR-055): never a storekeeper.
+  pricesAndStock: ['retail.sale.create', PRICE_EDIT, ALL_SELLERS, PROFIT],
 };
 
 /** Every permission a screen needs. */
@@ -461,6 +467,7 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'restock', path: '/staff/retail/restock', label: WORDS.buyStock, hint: 'Record stock bought from a supplier' },
   { screen: 'usage', path: '/staff/retail/usage', label: 'Usage and damage', hint: 'Items used or damaged' },
   { screen: 'stock', path: '/staff/retail/stock', label: 'Stock', hint: 'What is on the shelf' },
+  { screen: 'pricesAndStock', path: '/staff/retail/prices-and-stock', label: PRICES_AND_STOCK, hint: 'How many you have of each item, and its prices' },
   { screen: 'stocktake', path: '/staff/retail/stocktake', label: WORDS.countStock, hint: 'Count and correct stock' },
   { screen: 'quickAdd', path: '/staff/retail/quick-add', label: 'Quick add', hint: 'An item, its prices and how many you have, in one tap' },
   { screen: 'transfer', path: '/staff/retail/transfer', label: 'Move stock', hint: 'Send stock to another branch' },
@@ -556,7 +563,7 @@ export const HOME_GROUPS: { id: RetailHomeGroupId; label: string }[] = [
 // without a tag picked for it here, so homeGroupOf never falls back silently.
 const HOME_GROUP: Record<RetailScreen, RetailHomeGroupId | 'wholesale'> = {
   sale: 'sell', salesHistory: 'sell', orders: 'sell', ordersReport: 'sell', returns: 'sell',
-  stock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
+  stock: 'stock', pricesAndStock: 'stock', stocktake: 'stock', usage: 'stock', transfer: 'stock', transfers: 'stock', stockByLocation: 'stock', inTransit: 'stock',
   valuation: 'stock', stockHealth: 'stock', quickAdd: 'stock', catalogue: 'stock',
   products: 'stock', categories: 'stock', units: 'stock', buyers: 'stock', importer: 'stock', labels: 'stock', shopSetup: 'stock',
   restock: 'buying', supplierPayments: 'buying', suppliers: 'buying',

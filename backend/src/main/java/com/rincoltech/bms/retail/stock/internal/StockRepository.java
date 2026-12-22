@@ -330,6 +330,27 @@ class StockRepository {
         return out;
     }
 
+    /** Issue #1384: what open customer orders keep aside, by product and branch; nothing kept is left out. */
+    Map<UUID, Map<UUID, BigDecimal>> kept(List<UUID> productIds, List<UUID> branchIds) {
+        Map<UUID, Map<UUID, BigDecimal>> out = new LinkedHashMap<>();
+        if (productIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                        SELECT product_id, branch_id, reserved_qty FROM retail_stock_balances
+                         WHERE product_id IN (:products) AND branch_id IN (:branchIds) AND reserved_qty <> 0
+                        """)
+                .param("products", productIds)
+                .param("branchIds", branchIds)
+                .query((rs, n) -> {
+                    out.computeIfAbsent(rs.getObject("product_id", UUID.class), k -> new LinkedHashMap<>())
+                            .put(rs.getObject("branch_id", UUID.class), rs.getBigDecimal("reserved_qty"));
+                    return null;
+                })
+                .list();
+        return out;
+    }
+
     /** ADR-079: each branch's average cost per base unit of the products, by product and branch. */
     Map<UUID, Map<UUID, Long>> averages(List<UUID> productIds, List<UUID> branchIds) {
         Map<UUID, Map<UUID, Long>> out = new LinkedHashMap<>();

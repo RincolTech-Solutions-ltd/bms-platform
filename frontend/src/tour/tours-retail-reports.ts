@@ -1,6 +1,6 @@
 import type { Me } from '../api/client';
 import { capabilityEnabled, type Tour, type TourStep } from './model';
-import { profitInEveryShop } from '../areas/staff/retail/permissions';
+import { canUse, profitInEveryShop } from '../areas/staff/retail/permissions';
 
 // Page tours for retail home, stock moves, usage, restock and the report screens (issue #337). Plain words, short
 // sentences, say what to tap. tours-retail-reports.test.tsx renders each page and fails if an anchor is missing.
@@ -96,6 +96,19 @@ export const usageHistoryPage: Tour = {
   steps: [
     retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Tap Today, Week, Month or Custom to choose the days. Type part of an item name to see only that item. The branch at the top of the page picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a year, a month and a day, then the category and the item. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
+  ],
+};
+
+export const pricesAndStockPage: Tour = {
+  id: 'page-prices-and-stock',
+  version: 1,
+  title: 'This page: prices and stock',
+  audience: (me) => canUse(me, 'pricesAndStock'),
+  autoStart: false,
+  page: '/staff/retail/prices-and-stock',
+  steps: [
+    retail({ id: 'search', target: 'prices-stock-search', title: 'Find an item', body: 'Type part of the name, the code or the barcode. The list gets shorter as you type.' }),
+    retail({ id: 'list', target: 'prices-stock-list', title: 'Quantity and prices', body: 'Each line is one item: how many you have and its prices. Tap it to open the item. With all shops chosen, tap it to see each shop.' }),
   ],
 };
 
@@ -324,6 +337,6 @@ export const creditCollectorPage: Tour = {
 };
 
 export const RETAIL_REPORT_TOURS: readonly Tour[] = [
-  retailHomePage, restockPage, usagePage, usageHistoryPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
+  retailHomePage, restockPage, usagePage, usageHistoryPage, pricesAndStockPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
   salesAnalysisPage, marginsPage, stockHealthPage, creditControlPage, evaluationPage, pricesToCheckPage, creditCollectorPage,
 ];

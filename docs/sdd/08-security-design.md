@@ -641,7 +641,9 @@ Notes:
   covered, its stock quantities only with `retail.stock.read` there, and the stock values need both; each statement reads the
   bound tenant's rows by name as well as by row-level security. My stock's Show value (the worth of each shop's stock at the
   selling price) is offered and drawn only for a reader of costs, since a seller receives prices to sell but the stock's worth
-  is the owner's figure (ADR-055). The item page
+  is the owner's figure (ADR-055). Prices and stock (issue #1384, FR-RET-142) reads the same two stock routes and adds none: the
+  buying price is a column only when the answer carries `cost_minor`, so a seller has no column, tip or below-cost warning, and
+  the screen is offered only with `retail.stock.read` and a permission that shows selling prices, never to a storekeeper. The item page
   (issue #813, ADR-121: `GET /retail/stock/items/{product_id}` and its `/movements`) declares `retail.stock.read` and shows
   every quantity and running balance to whoever holds it, in the branches it covers; a shop's average buying price, a
   movement's cost and a sale's `profit_minor` follow the same per-branch `retail.profit.read` rule, and a `branch_id` outside
