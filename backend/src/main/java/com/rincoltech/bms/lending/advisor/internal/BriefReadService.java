@@ -59,7 +59,7 @@ class BriefReadService {
             Brief brief = MorningBrief.of(morning, may);
             return Optional.of(view(
                     morning.today(),
-                    brief.quiet() == null ? "" : brief.quiet(),
+                    brief.quiet() != null ? brief.quiet() : brief.besides() != null ? brief.besides() : "",
                     brief.points().stream().map(BriefReadService::point).toList(),
                     NOTE + MorningBrief.covers(morning.coverage())));
         } catch (ApiException e) {

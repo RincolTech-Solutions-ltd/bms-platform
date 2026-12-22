@@ -140,7 +140,7 @@ class MorningBriefIT extends LoanFixtures {
             terms.put("rate_unit", weekly ? "per_week" : "per_month");
             terms.put("term_unit", weekly ? "week" : "month");
             terms.put("min_term_count", 1);
-            terms.put("max_term_count", 24);
+            terms.put("max_term_count", 26);
             terms.put("default_term_count", 1);
             terms.put("repayment_pattern", l.pattern() == Pattern.ONCE ? "bullet" : "instalments");
             if (l.pattern() != Pattern.ONCE) {
@@ -247,6 +247,7 @@ class MorningBriefIT extends LoanFixtures {
             on(e.day());
             e.what().run();
         }
+        enteredOnTheirDay();
         // The two nights the brief looks back to.
         LocalDate monthAgo = b.today.minusMonths(1);
         LocalDate twoDaysAgo = b.today.minusDays(2);
@@ -256,6 +257,22 @@ class MorningBriefIT extends LoanFixtures {
                         .execute(s ->
                                 snapshots.backfill(monthAgo, monthAgo) + snapshots.backfill(twoDaysAgo, twoDaysAgo)));
         on(b.today);
+    }
+
+    /** The database's own clock dates the entries, and the rows are append only: they are put on their day past the trigger. */
+    void enteredOnTheirDay() {
+        try (java.sql.Connection c = new org.springframework.jdbc.datasource.DriverManagerDataSource(
+                                TestDatabase.url(), "postgres", "test-superuser-password")
+                        .getConnection();
+                java.sql.Statement st = c.createStatement()) {
+            c.setAutoCommit(false);
+            st.execute("SET LOCAL session_replication_role = replica");
+            st.execute("UPDATE lending_loan_transactions SET created_at = value_date + time '05:00' WHERE tenant_id = '"
+                    + t.tenantId() + "'");
+            c.commit();
+        } catch (java.sql.SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Twelve months at 12% a year, paid at the end: {@code worth} is 1.12 times what was put in. */
@@ -500,5 +517,25 @@ class MorningBriefIT extends LoanFixtures {
             }
         }
         throw new AssertionError("no point " + code + " in " + brief);
+    }
+
+    /** The second review: UGX 50,000 paid on the day another UGX 50,000 fell late leaves the same amount late, and is a change. */
+    @Test
+    void aPaymentOnAnOldDebtIsToldThoughTheAmountLateIsTheSame() {
+        LocalDate today = MorningSamples.TODAY;
+        Lent loan = MadeUpBook.loan(1, 1_300_000, 0, Pattern.WEEKLY, 26, today.minusDays(127));
+        build(new MadeUpBook("Paid yesterday", today).lent(loan.and(today.minusDays(1), 50_000)), t.headOffice());
+
+        JsonNode late = point(brief(OWNER, "*").getBody(), "late");
+
+        assertThat(late.get("happening").asString()).startsWith("Test Borrower 01 is ");
+        // Two days on, with nothing paid or missed since, the same loan is left to the quiet line.
+        LocalDate later = today.plusDays(2);
+        tenantJobs.callAs(
+                t.tenantId(),
+                () -> new TransactionTemplate(transactions).execute(s -> snapshots.backfill(today, today)));
+        on(later);
+        assertThat(brief(OWNER, "*").getBody().get("summary").asString())
+                .contains("nothing changed on the loan more than 90 days late");
     }
 }

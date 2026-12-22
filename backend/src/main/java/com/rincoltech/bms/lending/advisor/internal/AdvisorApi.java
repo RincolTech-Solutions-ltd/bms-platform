@@ -67,7 +67,7 @@ final class AdvisorApi {
 
             @Schema(
                     description =
-                            "The one line of a day that needs nothing, or that the figures cannot be read; else empty")
+                            "The one line of a day that needs nothing, a line to say under the points, or that the figures cannot be read; else empty")
             String summary,
 
             List<PointView> points,

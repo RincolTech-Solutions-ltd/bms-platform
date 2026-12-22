@@ -72,8 +72,9 @@ final class MorningBrief {
 
     /**
      * @param quiet the one line of a day with no point, else null
+     * @param besides said under the points, or null: old debts that are left out today and are a large part of what is owed
      */
-    record Brief(List<Point> points, String quiet) {}
+    record Brief(List<Point> points, String quiet, String besides) {}
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH);
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH);
@@ -96,7 +97,24 @@ final class MorningBrief {
                 .toList();
         List<Point> kept = lateHeard(told.isEmpty() ? all : told, m);
         List<Point> first = kept.subList(0, Math.min(MOST, kept.size()));
-        return new Brief(List.copyOf(first), first.isEmpty() ? quiet(m) : null);
+        return new Brief(List.copyOf(first), first.isEmpty() ? quiet(m) : null, besides(first, m));
+    }
+
+    /** Old debts of this part of everything owed are never left out without a word. */
+    private static final long LARGE = 10;
+
+    /** The late point and the quiet line speak of the old debts themselves. */
+    private static String besides(List<Point> told, Morning m) {
+        Late l = m.late();
+        if (told.isEmpty()
+                || indexOf(told, "late") >= 0
+                || !oldDebtsKept(m)
+                || l.veryLateMinor() * LARGE < m.owedMinor()) {
+            return null;
+        }
+        return unchangedOldDebts(m).replaceFirst("\\.$", ", ")
+                + Money.display(l.veryLateMinor(), m.currency())
+                + (l.veryLate() == 1 ? "." : " in all.");
     }
 
     /** Late money worth this part of everything owed is always among the points told, and before any application. */
@@ -210,7 +228,7 @@ final class MorningBrief {
                                                     ? "It passes 30 days late within a week if nothing is paid."
                                                     : "The oldest unpaid payment was due on "
                                                             + day(m.today().minusDays(one.days())) + ".")
-                            + (oldDebtsKept(m) ? " " + unchangedOldDebts() : ""),
+                            + (oldDebtsKept(m) ? " " + unchangedOldDebts(m) : ""),
                     one.days() > 90
                             ? "Agree a new plan, or decide to write it off"
                             : "Call them and agree a day to pay",
@@ -297,7 +315,7 @@ final class MorningBrief {
                 < m.approved().minor() + m.investorsMinor() + m.ended().minor();
     }
 
-    private String unchangedOldDebts() {
+    private static String unchangedOldDebts(Morning m) {
         long old = m.late().veryLate();
         return "Nothing changed on the " + (old == 1 ? "loan" : old + " loans") + " more than 90 days late.";
     }

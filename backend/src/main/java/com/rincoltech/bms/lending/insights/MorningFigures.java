@@ -124,7 +124,7 @@ public interface MorningFigures {
      * @param running the active loans
      * @param owedMinor everything unpaid on them
      * @param newerLate the late loans of {@code late} that are not more than 90 days late
-     * @param oldLateChanged something changed on the loans more than 90 days late since the day before yesterday: a payment, a
+     * @param oldLateChanged something changed on the loans more than 90 days late since yesterday began: a payment, a
      *     reversal, another instalment missed, or a loan that passed 90 days
      * @param ended money already owed to investors
      * @param investorsMinor what the business owes investors on investments that end from today to {@code coming.until()}

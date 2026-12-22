@@ -10607,7 +10607,7 @@ export interface components {
             /** @description The small line under the text */
             note?: string;
             points?: components["schemas"]["AdvisorPoint"][];
-            /** @description The one line of a day that needs nothing, or that the figures cannot be read; else empty */
+            /** @description The one line of a day that needs nothing, a line to say under the points, or that the figures cannot be read; else empty */
             summary?: string;
         };
         /** @description The screen where the thing to do is done */

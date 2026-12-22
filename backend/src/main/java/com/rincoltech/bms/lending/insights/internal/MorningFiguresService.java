@@ -13,6 +13,7 @@ import com.rincoltech.bms.lending.investments.InvestmentMetrics;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -122,7 +123,7 @@ class MorningFiguresService implements MorningFigures {
                         reader,
                         null,
                         0),
-                oldLateChanged(s, loans),
+                oldLateChanged(s, loans, zone),
                 MorningBook.dueToday(loans, today, reader),
                 MorningBook.coming(loans, queries.forecast(s, until), until),
                 approved,
@@ -261,24 +262,39 @@ class MorningFiguresService implements MorningFigures {
     }
 
     /**
-     * Read against the snapshot of the day before yesterday, so what happened yesterday or since is a change however it was dated.
-     * Without that snapshot nothing is known to have stayed the same.
+     * Whether anything was entered or dated on the loans more than 90 days late since yesterday began: a payment, its reversal, a
+     * waiver, a reschedule. An instalment missed since, or a loan that passed 90 days, has no entry of its own and is read
+     * against the snapshot of the day before yesterday: another amount late, or another count of days than two more. Without that
+     * snapshot nothing is known to have stayed the same.
      */
-    private boolean oldLateChanged(Scope s, List<Running> loans) {
+    private boolean oldLateChanged(Scope s, List<Running> loans, ZoneId zone) {
         List<Running> old =
                 loans.stream().filter(l -> MorningBook.veryLate(l, s.today())).toList();
         if (old.isEmpty()) {
             return false;
         }
-        LocalDate then = s.today().minusDays(2);
-        if (!positions.snapshotTaken(then)) {
+        LocalDate yesterday = s.today().minusDays(1);
+        boolean entered = jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM lending_loan_transactions
+                                        WHERE loan_id IN (:loans) AND (value_date >= :yesterday OR created_at >= :began))
+                        """)
+                .param("loans", old.stream().map(Running::id).toList())
+                .param("yesterday", Date.valueOf(yesterday))
+                .param("began", Timestamp.from(yesterday.atStartOfDay(zone).toInstant()))
+                .query(Boolean.class)
+                .single();
+        LocalDate then = yesterday.minusDays(1);
+        if (entered || !positions.snapshotTaken(then)) {
             return true;
         }
         Map<UUID, Positions.Position> before = positions.snapshot(s, then).stream()
                 .collect(Collectors.toMap(Positions.Position::loanId, p -> p, (a, b) -> a));
         return old.stream().anyMatch(l -> {
             Positions.Position p = before.get(l.id());
-            return p == null || p.daysPastDue() <= MorningBook.VERY_LATE_DAYS || p.arrearsMinor() != l.lateMinor();
+            return p == null
+                    || p.daysPastDue() <= MorningBook.VERY_LATE_DAYS
+                    || p.daysPastDue() + 2 != l.daysLate(s.today())
+                    || p.arrearsMinor() != l.lateMinor();
         });
     }
 

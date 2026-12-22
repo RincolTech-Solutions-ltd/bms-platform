@@ -405,7 +405,7 @@
             "type" : "array"
           },
           "summary" : {
-            "description" : "The one line of a day that needs nothing, or that the figures cannot be read; else empty",
+            "description" : "The one line of a day that needs nothing, a line to say under the points, or that the figures cannot be read; else empty",
             "type" : "string"
           }
         }

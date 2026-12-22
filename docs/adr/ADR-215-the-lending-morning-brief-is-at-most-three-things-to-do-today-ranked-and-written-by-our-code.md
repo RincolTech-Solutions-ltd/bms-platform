@@ -24,9 +24,11 @@ the morning, on a phone, and needs to know what to do.
    late for over 90 days once. Money going out counts half, or a quarter when enough is due in, and applications half after three
    days, else a quarter. Money already owed to investors counts twice and always comes before money going out. Late money of a
    hundredth or more of what is owed is always told, and before any application. A point of under a five-hundredth of what is owed is left out when there is another.
-   - **Old debts are told on Mondays, or when something changed.** Loans more than 90 days late on which nothing changed since the day
-     before yesterday (no payment, reversal or missed instalment, none newly past 90 days, read from the nightly snapshot) are left out
-     of what is late on other days, and the sentence says so.
+   - **Old debts are told on Mondays, or when something changed.** Loans more than 90 days late on which nothing changed since
+     yesterday began are left out of what is late on other days. A payment, reversal, waiver or reschedule entered or dated since then is
+     a change, read from the loan's own transactions, since the amount late can stay the same. So is an instalment missed or a loan newly
+     past 90 days, read from the nightly snapshot. What is left out is said in the late point or the quiet line; when neither is told and
+     the old debts are a tenth or more of what is owed, in a line under the points.
    - **Deciding is asked of who may.** "Decide" opens the first application the person may approve: the right in its branch, and neither
      sent in nor appraised by them. Otherwise it says to ask for a decision.
 4. **No AI is asked.** We compared the model's choice of points with ours on 20 made-up businesses, corrected our rank by what it
@@ -37,7 +39,7 @@ the morning, on a phone, and needs to know what to do.
      today first, even UGX 180,000 beside UGX 11,632,573 late. Once it left out a loan of UGX 40,600,000 ending that week for an
      investment of UGX 750,000. In no case did it tell the owner something ours missed.
 5. **Written each time it is opened**, from the live book, in the scope the Insights page gives the person (`MorningFigures`). So it is
-   always there. The card shows its day; a page left open or without a network past midnight says "Yesterday's brief", shows none of its
+   always there. The card shows its day, by the server's clock; a page left open or without a network past midnight says "Yesterday's brief", shows none of its
    points and asks again. Nothing is stored: `lending_ai_briefs` is neither read nor written, and a brief stored in the
    old words cannot show. V194 deletes the ended job's row.
 6. **A member's name** is shown only for a loan in a branch where the person holds `lending.members.read`; otherwise the loan's number.

@@ -479,6 +479,7 @@ class MorningBriefTest {
         TreeMap<String, Integer> told = new TreeMap<>();
         int quiet = 0;
         int quietOnOldDebts = 0;
+        int saidUnder = 0;
         for (long seed = 0; seed < 20_000; seed++) {
             MadeUpBook b = RandomBooks.of(seed);
             boolean names = seed % 3 != 0;
@@ -491,6 +492,8 @@ class MorningBriefTest {
             Brief brief = MorningBrief.of(b.morning(names), ALL);
             assertThat(brief.points()).hasSizeLessThanOrEqualTo(MorningBrief.MOST);
             assertThat(brief.quiet() == null).isEqualTo(!brief.points().isEmpty());
+            besides(b, brief);
+            saidUnder += brief.besides() == null ? 0 : 1;
             if (brief.quiet() != null) {
                 quiet(b, brief.quiet());
                 quietOnOldDebts += brief.quiet().contains("more than 90 days") ? 1 : 0;
@@ -498,6 +501,7 @@ class MorningBriefTest {
             }
         }
         assertThat(quiet).as("quiet days").isGreaterThan(100);
+        assertThat(saidUnder).as("old debts said under the points").isGreaterThan(20);
         assertThat(quietOnOldDebts).as("quiet days beside old debts").isGreaterThan(5);
         assertThat(told.keySet())
                 .containsExactlyInAnyOrder(
@@ -615,5 +619,52 @@ class MorningBriefTest {
         assertThat(p.why()).isEqualTo("The borrowers cannot be paid before that.");
         assertThat(p.action()).isEqualTo("Decide on the first one");
         assertThat(p.link().screen()).isEqualTo("loan");
+    }
+
+    /** Old debts left out today that are a tenth or more of what is owed are said somewhere, with their number and money. */
+    static void besides(MadeUpBook b, Brief brief) {
+        List<Row> rows = rows(b, true);
+        List<Row> old = where(rows, x -> x.days() > 90);
+        long minor = total(old, Row::late);
+        boolean leftOut = !old.isEmpty() && new Reader(b, true, "").kept;
+        boolean late = brief.points().stream().anyMatch(p -> p.code().equals("late"));
+        if (!leftOut || late || brief.points().isEmpty() || minor * 10 < total(rows, Row::owed)) {
+            assertThat(brief.besides()).as(b.name).isNull();
+            return;
+        }
+        assertThat(brief.besides())
+                .as(b.name)
+                .isEqualTo("Nothing changed on the " + (old.size() == 1 ? "loan" : old.size() + " loans")
+                        + " more than 90 days late, " + Money.display(minor, "UGX")
+                        + (old.size() == 1 ? "." : " in all."));
+    }
+
+    /** The review's case: 50,000 paid on the day another 50,000 fell late leaves the same amount late, and is a change. */
+    @Test
+    void aPaymentOnAnOldDebtIsAChangeThoughTheAmountLateIsTheSame() {
+        LocalDate today = MorningSamples.TODAY;
+        // 26 weekly instalments of 50,000, due on Mondays; today is Tuesday.
+        Lent loan = MadeUpBook.loan(
+                1,
+                1_300_000,
+                0,
+                com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                26,
+                today.minusDays(127));
+        MadeUpBook unpaid = new MadeUpBook("Nothing paid", today).lent(loan);
+        MadeUpBook paid = new MadeUpBook("Paid yesterday", today).lent(loan.and(today.minusDays(1), 50_000));
+        assertThat(paid.late(paid.loans.getFirst(), today)[0])
+                .isEqualTo(paid.late(paid.loans.getFirst(), today.minusDays(2))[0]);
+
+        assertThat(paid.morning(true).oldLateChanged()).isTrue();
+        assertThat(MorningBrief.of(paid.morning(true), ALL).points().getFirst().code())
+                .isEqualTo("late");
+        assertThat(unpaid.morning(true).oldLateChanged())
+                .as("an instalment missed yesterday")
+                .isTrue();
+        // On a day with neither, nothing changed.
+        MadeUpBook thursday = new MadeUpBook("Nothing new", today.plusDays(2)).lent(loan);
+        assertThat(MorningBrief.of(thursday.morning(true), ALL).quiet())
+                .contains("nothing changed on the loan more than 90 days late");
     }
 }

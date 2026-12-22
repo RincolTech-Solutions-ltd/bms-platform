@@ -252,12 +252,19 @@ public final class MadeUpBook {
         };
     }
 
-    /** On a loan more than 90 days late: another amount late than the day before yesterday, or not yet past 90 then. */
+    /**
+     * On a loan more than 90 days late: money paid yesterday or today, or an instalment missed since the day before yesterday, or not
+     * yet past 90 days then.
+     */
     public boolean oldDebtsChanged() {
         return loans.stream().anyMatch(l -> {
             long[] now = late(l, today);
             long[] then = late(l, today.minusDays(2));
-            return now[1] > 90 && (then[1] <= 90 || then[0] != now[0]);
+            boolean paid = l.paid().stream().anyMatch(p -> !p.on().isBefore(today.minusDays(1)));
+            boolean missed = l.schedule().stream()
+                    .anyMatch(i -> !i.dueDate().isBefore(today.minusDays(2))
+                            && i.dueDate().isBefore(today));
+            return now[1] > 90 && (paid || missed || then[1] <= 90);
         });
     }
 

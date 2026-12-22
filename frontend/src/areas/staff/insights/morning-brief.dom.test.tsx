@@ -26,7 +26,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   };
 });
 
-const { MorningBriefCard } = await import('./morning-brief');
+const { MorningBriefCard, MorningBriefView } = await import('./morning-brief');
 
 const LOAN = '55555555-5555-4555-8555-555555555555';
 
@@ -63,7 +63,7 @@ const brief: MorningBrief = {
 
 function shell(card: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(<QueryClientProvider client={client}>{card}</QueryClientProvider>);
+  return { client, ...render(<QueryClientProvider client={client}>{card}</QueryClientProvider>) };
 }
 
 // Tuesday 22 December 2026, 08:05 in Kampala; only the date is held, so the waits of the tests run as usual.
@@ -113,26 +113,61 @@ describe('the morning brief', () => {
     });
   });
 
-  it("never reads yesterday's today as today, and takes today's brief when it comes", async () => {
-    const old = { ...brief, as_of: '2026-12-21T05:00:00Z', facts_as_of: '2026-12-21' };
-    load.mockResolvedValue(old);
-    shell(<MorningBriefCard />);
+  /** The brief taken in hand on 21 December, then the night passes with the page left open. */
+  async function overnight() {
+    vi.setSystemTime(new Date('2026-12-21T05:00:00Z'));
+    load.mockResolvedValue({ ...brief, as_of: '2026-12-21T05:00:00Z', facts_as_of: '2026-12-21' });
+    const page = shell(<MorningBriefCard />);
+    await screen.findByRole('list');
+    vi.setSystemTime(new Date('2026-12-22T05:05:00Z'));
+    return page;
+  }
+
+  /** Draws the page again, as its half-minute look does. */
+  const lookAgain = (page: ReturnType<typeof shell>) => page.rerender(
+    <QueryClientProvider client={page.client}><MorningBriefCard /></QueryClientProvider>,
+  );
+
+  it("never reads yesterday's today as today, and says it could not load only once it has failed", async () => {
+    const page = await overnight();
+    let fail: (e: Error) => void = () => {};
+    load.mockImplementation(() => new Promise((_, no) => { fail = no; }));
+    lookAgain(page);
     const card = await screen.findByRole('region', { name: "Yesterday's brief" });
-    expect(card.textContent).toContain('This brief was for Monday 21 December');
-    expect(card.textContent).not.toMatch(/due today|UGX|Test Borrower/);
-    expect(within(card).queryByRole('link')).toBeNull();
-    // It asked again by itself; the button asks once more, and today's brief takes its place.
-    await vi.waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
+    expect(card.textContent).toContain('This brief was for Monday 21 December, so it is not shown. Loading the new one.');
+    expect(card.textContent).not.toMatch(/due today|UGX|Test Borrower|could not/);
+    expect(within(card).queryByRole('button')).toBeNull();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    fail(new Error('no network'));
+    expect(await screen.findByText(/could not be loaded yet/)).toBeTruthy();
     load.mockResolvedValue(brief);
     fireEvent.click(screen.getByRole('button', { name: "Load today's brief" }));
     expect(await screen.findByText(brief.points[0]?.happening ?? '')).toBeTruthy();
     expect(screen.queryByRole('region', { name: "Yesterday's brief" })).toBeNull();
   });
 
-  it('names the day of an older brief', async () => {
-    load.mockResolvedValue({ ...brief, facts_as_of: '2026-12-18' });
+  it('names the day of an older brief', () => {
+    render(<MorningBriefView brief={{ ...brief, facts_as_of: '2026-12-18' }} today="2026-12-22" failed />);
+    expect(screen.getByRole('region', { name: 'Brief of Friday 18 December' })).toBeTruthy();
+  });
+
+  it("shows today's brief on a phone set to the wrong date", async () => {
+    for (const wrong of ['2026-12-25T05:05:00Z', '2025-01-01T05:05:00Z']) {
+      vi.setSystemTime(new Date(wrong));
+      load.mockResolvedValue(brief);
+      shell(<MorningBriefCard />);
+      expect(await screen.findByText(brief.points[0]?.happening ?? '')).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Your morning brief' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('says old debts under the points', async () => {
+    const old = 'Nothing changed on the 2 loans more than 90 days late, UGX 4,000,000 in all.';
+    load.mockResolvedValue({ ...brief, summary: old });
     shell(<MorningBriefCard />);
-    expect(await screen.findByRole('region', { name: 'Brief of Friday 18 December' })).toBeTruthy();
+    const line = await screen.findByText(old);
+    expect(line.previousElementSibling?.tagName).toBe('OL');
   });
 
   it('is one line on a day that needs nothing', async () => {
