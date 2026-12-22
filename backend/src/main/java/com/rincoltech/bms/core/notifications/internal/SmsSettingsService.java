@@ -133,11 +133,13 @@ class SmsSettingsService {
         long usedToday = count(today, today.plusDays(1));
         long usedMonth = count(firstOfMonth, firstOfMonth.plusMonths(1));
 
+        SmsSettings.Mode mode = SmsOutboxChannel.boundMode(jdbc, platform);
+
         return new View(
                 Boolean.TRUE.equals(g.get(SmsSettingsGroup.ENABLED)),
                 operatorCap.isPresent(),
-                platform.mode().key(),
-                platform.mode() == SmsSettings.Mode.SINK || platform.mode() == SmsSettings.Mode.ALLOWLIST,
+                mode.key(),
+                mode == SmsSettings.Mode.SINK || mode == SmsSettings.Mode.ALLOWLIST,
                 chosen,
                 senderStatus,
                 approved,

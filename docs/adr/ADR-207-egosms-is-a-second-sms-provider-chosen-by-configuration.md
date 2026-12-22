@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (2026-12-22, issue #1357). Extends ADR-036 (the SMS channel, its modes, its delivery log and its delivery reports),
-which stays in force for both providers.
+which stays in force for both providers. Decision 6 has one exception, named businesses on staging, in ADR-208 (issue #1359).
 
 ## Context
 

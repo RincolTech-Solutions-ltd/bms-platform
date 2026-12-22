@@ -66,7 +66,9 @@ class SmsControlsController {
             @Schema(description = "The platform-wide ceiling of BMS_SMS_PLATFORM_DAILY_CAP, read only")
             int platformDailyCap,
 
-            @Schema(description = "BMS_SMS_MODE of this environment: off, sink, allowlist or live")
+            @Schema(
+                    description =
+                            "What this environment does with the business's messages: off, sink, allowlist or live")
             String mode) {}
 
     @Schema(name = "UpdateTenantSmsControlsRequest")
@@ -133,6 +135,6 @@ class SmsControlsController {
                 row.getValue(),
                 used,
                 settings.platformDailyCap(),
-                settings.mode().key());
+                settings.modeFor(tenantId).key());
     }
 }

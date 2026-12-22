@@ -1,4 +1,4 @@
-# Runbook: set up SMS (ADR-036, ADR-207)
+# Runbook: set up SMS (ADR-036, ADR-207, ADR-208)
 
 Who: the platform operator, with access to the host's `/opt/bms/.env`. When: before the first tenant
 gets receipts by SMS, when a provider account or key changes, and when a tenant is switched on.
@@ -16,14 +16,43 @@ moving between them is "Switch the provider".
 
 | `BMS_ENVIRONMENT` | `BMS_SMS_MODE` unset means | Allowed modes | Provider URL and account |
 |---|---|---|---|
-| `staging` (and anything that is not `production`, including unset) | `sink` | `off`, `sink`, `allowlist` | Only the Africa's Talking **sandbox**: `https://api.sandbox.africastalking.com` and the account `sandbox`, and only the EgoSMS **sandbox** `https://comms-test.pahappa.net`, whichever is chosen. Anything else stops the application from starting, in every mode, even `off` |
+| `staging` (and anything that is not `production`, including unset) | `sink` | `off`, `sink`, `allowlist` | Only the Africa's Talking **sandbox**: `https://api.sandbox.africastalking.com` and the account `sandbox`, and only the EgoSMS **sandbox** `https://comms-test.pahappa.net`, whichever is chosen. Anything else stops the application from starting, in every mode, even `off`. The one exception is the mode `named`, on `staging` exactly: there the chosen provider must be the live one ("Real SMS from staging for named businesses" below) |
 | `production` | `off` | `off`, `allowlist` (a pilot check), `live` | The live host; the sandbox host or account is refused when the mode can send. `sink` and the fake provider are refused |
 
 The modes: `off` leaves every row `pending`; `sink` writes the delivery row as `sunk` and sends nothing
 (the only way staging runs the channel); `allowlist` sends only to the numbers in `BMS_SMS_ALLOWLIST`
-and sinks the rest; `live` sends to everyone (production only). The startup guard is in
+and sinks the rest; `named` (staging only) sends for the businesses in `BMS_SMS_LIVE_TENANTS` and sinks every other
+business's; `live` sends to everyone (production only). The startup guard is in
 `SmsSettings.resolve` and has a test for each refusal (`SmsSettingsTest`). It cannot tell an EgoSMS sandbox account from a live
-one, only the host, so never put the live EgoSMS key on staging.
+one, only the host, so put the live EgoSMS key on staging only for the mode `named`, and take it out with the mode.
+
+## Apply a change of `.env`
+
+"Restart the API" in this runbook always means this block, run in `bash` as the user that owns `/opt/bms` (`bms` on staging). It
+recreates the API container, which is the only way it reads a changed `.env`: **`docker compose restart` and `docker restart` keep
+the old values**, so a switch-off done with them keeps texting.
+
+```bash
+cd /opt/bms
+(
+  flock 9
+  for s in api web proxy; do
+    export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
+      "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
+  done
+  docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
+) 9> state/deploy.lock
+docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+  | grep -E 'SMS (channel|mode|configuration)'
+```
+
+- It is what `deploy.sh` runs when the image did not change (`pull-staging.sh` starts it on staging), under the same lock, so it waits for a running deploy and
+  never brings back an older image. The image names come from the containers, because only `deploy.sh` sets them.
+- The API is away for the time of a start. If a variable is refused, it does not come up: the last command shows `SMS configuration refused`
+  with the variable's name. Correct `.env` and run the block again.
+- The last command must show the values you just set. If it shows the old ones, the container was not recreated.
+- **A saved `.env` does not wait for you**: on staging the next release that `pull-staging.sh` deploys reads it too. Finish an edit in one go, and
+  run the block straight after.
 
 ## Staging
 
@@ -42,6 +71,130 @@ one, only the host, so never put the live EgoSMS key on staging.
    `BMS_SMS_EGOSMS_USERNAME=<the API username>`, `BMS_SMS_EGOSMS_API_KEY=<the API key>`, `BMS_SMS_MODE=allowlist` and
    `BMS_SMS_ALLOWLIST=<your own test numbers>`. The provider does not say whether its sandbox reaches real phones, so list only
    phones of people who expect it. Restart the API.
+
+## Real SMS from staging for named businesses (ADR-208)
+
+For a paying business that runs on the staging host. Every business that is not named stays in the sink, on every path. EgoSMS
+is shown; the differences for Africa's Talking are at the end. Run the SQL as `bms_owner`.
+
+### Before
+
+1. **The release.** This needs a release with migration `V190`, live and healthy. Never set the mode in the same step as deploying
+   it: an older release does not start with it, and an automatic rollback uses the same `.env`.
+2. **The ids.** `SELECT id, slug, name, status, is_demo FROM tenants WHERE slug IN ('<slug>');` Read the name. The application
+   refuses the demo business and an id it does not know, but **nothing marks a rehearsal or a test business: only you can tell**.
+3. **The cap.** `PUT /api/v1/platform/tenants/{tenant_id}/sms` with `{"enabled": false, "daily_cap": <n>}`: a cap for this
+   business that you would pay for on a bad day (receipts may go to twice it). Leave `BMS_SMS_PLATFORM_DAILY_CAP` at a number you would
+   pay for too: it counts the sunk messages of the other businesses as well.
+4. **The other businesses keep their sink**, and nothing needs to change for them. All SMS rows queued at the switch, of every
+   business, are dropped (`backlog_dropped`).
+
+### Switch on, for our own number only
+
+1. In `/opt/bms/.env`:
+
+   ```
+   BMS_SMS_PROVIDER=egosms
+   BMS_SMS_MODE=named
+   BMS_SMS_LIVE_TENANTS=<the business's id, a full UUID; several with commas>
+   BMS_SMS_NAMED_AUDIENCE=allowlist
+   BMS_SMS_ALLOWLIST=<our own number>
+   BMS_SMS_EGOSMS_USERNAME=<the live API username>
+   BMS_SMS_EGOSMS_API_KEY=<the live API key>
+   BMS_SMS_EGOSMS_BASE_URL=
+   BMS_SMS_AT_BASE_URL=
+   BMS_SMS_AT_USERNAME=
+   ```
+
+   The empty EgoSMS address means its live host in this mode; `https://comms.egosms.co` is the only other value it takes.
+   `BMS_SMS_NAMED_AUDIENCE` has no default: without it, or with `allowlist` and no number, the API does not start.
+2. Recreate the API; the last command shows its log lines:
+
+   ```bash
+   cd /opt/bms
+   (
+     flock 9
+     for s in api web proxy; do
+       export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
+         "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
+     done
+     docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
+   ) 9> state/deploy.lock
+   docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+     | grep -E 'SMS (channel|mode|configuration)'
+   ```
+
+   They must say both:
+   - `SMS channel: environment=staging mode=named provider=egosms credentials=set`
+   - `SMS mode named: real messages for 1 named business(es), to 1 allow-listed number(s) only; ...`
+
+   If it says `to their customers`, the audience is `customers`: switch off (below) before anything else. If the API does not
+   start, the log says which variable was refused, never its value. `SMS mode named refused` within a minute or two, with a Telegram
+   alert to the operator chat, means an id on the list is unknown or the demo business: nothing is sent for anyone until the list
+   is corrected and the API recreated.
+3. `GET /api/v1/platform/tenants/{tenant_id}/sms` shows `"mode": "allowlist"` for the business. Any other business shows `sink`.
+4. Switch the business on: the same `PUT` with `"enabled": true` and the cap, and its administrator switches SMS on in the SMS settings.
+
+### Test with our own number
+
+1. As the business's administrator, Staff, SMS, Wording: send a test message to our own number. The answer is "Sent to ..."
+   and the phone gets `TEST: ...`. The same to any other number is "Recorded by the test sink".
+2. `SELECT created_at, tenant_id, provider, status, failure_reason, cost_raw FROM sms_deliveries ORDER BY created_at DESC LIMIT 10;`
+   shows `egosms`, `sent` and a cost. Compare the cost with the provider's dashboard, and set the delivery report address
+   ("Delivery reports" below) if you want `delivered`.
+3. While the audience is `allowlist`, the business's customers get nothing: their messages are recorded `sunk`.
+
+### Open it to the business's customers
+
+1. In the sending window, not at night: the nightly reminders wait in the queue until the window opens, and this drops them.
+2. Change **both** lines, `BMS_SMS_NAMED_AUDIENCE=customers` and `BMS_SMS_ALLOWLIST=` (empty), and run the block of "Apply a change of
+   `.env`". With only one of them changed the API does not start. The log now says `to their customers`, and the `GET` shows `"mode": "live"`.
+3. Messages queued before that are dropped (`backlog_dropped`), and "send again" does not bring them back. Tell the business
+   that texts go from this moment.
+4. Test messages are no longer sent for this business (`live_mode_preview_only`); put both lines back to test again.
+5. Check that nobody else reached the provider; every row must be a business on the list:
+   `SELECT tenant_id, provider, count(*) FROM sms_deliveries WHERE created_at > now() - interval '1 day' AND provider <> 'sink' GROUP BY 1, 2;`
+
+Adding or removing a business, a change of the audience, the allow-list or the provider: change the variables and run the same block.
+Each time every queued SMS row is dropped, also of the businesses already on the list, so do it in the sending window and at a quiet moment.
+Test a new business with the audience `allowlist` first; it narrows **every** listed business meanwhile.
+
+### Switch off
+
+- **One business, at once and without touching the host**: the `PUT` with `"enabled": false`. Its queued rows are refused. In a hurry
+  do this first, for each business on the list.
+- **Everything**: in `/opt/bms/.env` set `BMS_SMS_MODE=` (empty, the sink). If `BMS_SMS_EGOSMS_BASE_URL` holds the live host, empty it in
+  the same step: **with it set the API does not start in any other mode**. The list, the audience and the allow-list may stay. Then
+  recreate the API:
+
+  ```bash
+  cd /opt/bms
+  (
+    flock 9
+    for s in api web proxy; do
+      export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
+        "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
+    done
+    docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
+  ) 9> state/deploy.lock
+  docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+    | grep -E 'SMS (channel|mode|configuration)'
+  ```
+
+  The log line must say `mode=sink`. The queued rows are recorded `sunk`; no phone gets them. If it stays off, take the live key
+  out of `.env` too.
+
+### Rolling back the release
+
+A release from before `V190` does not start with `BMS_SMS_MODE=named`. Switch everything off as above, see `mode=sink`,
+then roll back. An automatic rollback cannot do that for you: if one leaves the API down with `BMS_SMS_MODE is not one of`,
+empty the mode in `.env` and run the block of "Apply a change of `.env`". To go forward again, start at "Switch on": the messages queued meanwhile are dropped.
+
+### With Africa's Talking
+
+`BMS_SMS_PROVIDER=africastalking`, `BMS_SMS_AT_USERNAME=<the live account>`, `BMS_SMS_AT_API_KEY=<its key>`, `BMS_SMS_AT_BASE_URL=`
+(its live host in this mode) and `BMS_SMS_EGOSMS_BASE_URL=`. To switch off, empty `BMS_SMS_AT_USERNAME` together with the mode: in
+every other mode the API refuses to start with an account other than `sandbox`.
 
 ## Production
 
@@ -150,7 +303,7 @@ Staff area, SMS (`/staff/sms`; the tenant administrator, who holds `core.setting
 - **Wording** (`/staff/sms/wording`): their own words per event from a fixed list of placeholders, previewed with sample
   data (encoding, segments, a cost estimate from their own last 30 days). A **test message** goes only to the sink or to
   a number on `BMS_SMS_ALLOWLIST`: in `live` mode none is sent (the preview is the test), in `off` none, in `sink` it is
-  recorded, in `allowlist` only a listed number gets it, and only while SMS is on for the platform and the business, the number
+  recorded, in `allowlist` only a listed number gets it (on staging in `named`: for a named business while the audience is `allowlist`), and only while SMS is on for the platform and the business, the number
   is not on the opt-out list and the caps are not reached; such a test is written to the delivery log and counts against the caps.
 - **Opt-outs** (`/staff/sms/opt-outs`, and on a member's own page): numbers shown masked, add one, paste up to 2000
   (checked first), lift one. Lifting is the business administrator's: it asks for a reason (3 to 200 characters, kept in the

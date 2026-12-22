@@ -119,10 +119,22 @@ class RehearsalSettingsIT {
         return host;
     }
 
+    /** Staging that sends real SMS for named businesses (ADR-208): the rehearsal still starts, with placeholder keys. */
+    static Map<String, String> smsNamed() {
+        Map<String, String> host = allOn(false);
+        host.put("BMS_SMS_PROVIDER", "egosms");
+        host.put("BMS_SMS_MODE", "named");
+        host.put("BMS_SMS_LIVE_TENANTS", "0b5e7a2c-0000-4000-8000-000000001359");
+        host.put("BMS_SMS_NAMED_AUDIENCE", "customers");
+        host.put("BMS_SMS_EGOSMS_BASE_URL", "https://comms.egosms.co");
+        return host;
+    }
+
     static Stream<Arguments> hosts() {
         return Stream.of(
                 Arguments.of("staging as at #889", "compose.pi-staging.yml", required()),
                 Arguments.of("staging, every outside service on", "compose.pi-staging.yml", allOn(false)),
+                Arguments.of("staging, SMS for named businesses", "compose.pi-staging.yml", smsNamed()),
                 Arguments.of("production, every outside service on", "compose.yml", allOn(true)));
     }
 
