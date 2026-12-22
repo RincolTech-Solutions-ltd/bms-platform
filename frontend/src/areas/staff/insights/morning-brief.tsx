@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { advisor, type BriefLink, type BriefPoint, type MorningBrief } from '../../../api/advisor';
 import type { InsightsFilter } from '../../../api/insights';
-import { businessToday, businessZone } from '../../../api/retail';
+import { businessToday, businessZone, daysBefore } from '../../../api/retail';
 import { RowChevron } from '../../../app/ui/ListRow';
 import type { DrillTarget } from './ui';
 
@@ -59,10 +59,6 @@ function dayWords(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '');
 }
 
-function dayBefore(date: string): string {
-  return new Date(Date.parse(`${date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-}
-
 /** The business's today, looked at again every half minute, so a page left open knows when the day has changed. */
 function useBusinessDay(): string {
   const [day, setDay] = useState(() => businessToday());
@@ -83,7 +79,7 @@ export function MorningBriefView({ brief, today, onRows, onRenew }: { brief: Mor
   if (day && day !== today) {
     return (
       <section className="card brief" aria-labelledby="morning-brief" data-tour="lending-morning-brief">
-        <h2 id="morning-brief" className="card-title">{day === dayBefore(today) ? "Yesterday's brief" : `Brief of ${dayWords(day)}`}</h2>
+        <h2 id="morning-brief" className="card-title">{day === daysBefore(today, 1) ? "Yesterday's brief" : `Brief of ${dayWords(day)}`}</h2>
         <p className="brief-quiet">This brief was for {dayWords(day)}, so it is not shown. The new one could not be loaded yet.</p>
         {onRenew && <button type="button" onClick={onRenew}>Load today&apos;s brief</button>}
       </section>
