@@ -127,7 +127,8 @@ GitHub-hosted runner and only on `main`, because it holds a secret and the share
 message to the Africa's Talking **sandbox** with the repository secret `BMS_SMS_SANDBOX_API_KEY` and the repository variable
 `BMS_SMS_CONTRACT_TO` (a sandbox test number), through `AfricasTalkingSandboxContractTest`, which builds its settings
 through the SMS startup guard as a staging host would and so cannot be pointed at the live host. The test is skipped
-unless `BMS_SMS_CONTRACT=true`, so it does nothing in `mvn verify`.
+unless `BMS_SMS_CONTRACT=true`, so it does nothing in `mvn verify`. There is none for EgoSMS (ADR-207): its first check is the
+manual one in `docs/runbooks/sms-setup.md`.
 
 ## 10.4 Build and publish (`deploy.yml`, push to `main`)
 

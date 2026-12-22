@@ -1036,6 +1036,20 @@ class SmsChannelIT extends IntegrationTest {
         rig.provider.failWith("provider_insufficient_balance");
         receipt(rig, t, "+256700000214");
         rig.dispatch(10);
+        // JUSTIFICATION-A3: issue #1357, a refusal in words we do not know may be either of the two, so it alerts too.
+        rig.provider.failWith("provider_refused");
+        receipt(rig, t, "+256700000216");
+        rig.dispatch(10);
+        rig.provider.failWith("provider_endpoint_error");
+        receipt(rig, t, "+256700000219");
+        rig.dispatch(10);
+        // Later the same day: the refusal alerts again (it may now be the credit), the others do not.
+        rig.advance(Duration.ofMinutes(61));
+        for (String reason : List.of("provider_refused", "provider_auth_failed", "provider_endpoint_error")) {
+            rig.provider.failWith(reason);
+            receipt(rig, t, "+256700000220");
+            rig.dispatch(10);
+        }
         // A different failure does not alert.
         rig.provider.failWith("provider_http_503");
         receipt(rig, t, "+256700000215");
@@ -1049,12 +1063,72 @@ class SmsChannelIT extends IntegrationTest {
                 .param(day)
                 .query(String.class)
                 .list();
-        assertThat(alerts).containsExactly("provider_auth_failed", "provider_insufficient_balance");
+        assertThat(alerts)
+                .containsExactly(
+                        "provider_auth_failed",
+                        "provider_endpoint_error",
+                        "provider_insufficient_balance",
+                        "provider_refused",
+                        "provider_refused");
         // The alert text renders and carries neither a number nor a message.
         String text = templates
                 .render("telegram", "sms.provider_alert", Map.of("day", day, "reason", "provider_auth_failed"))
                 .text();
         assertThat(text).contains("provider_auth_failed").doesNotContain("+256");
+    }
+
+    /**
+     * Issue #1357 (ADR-207), through the channel with the real EgoSMS adapter on a local stub: the log takes the provider,
+     * its id and its cost (V189); a refusal is a clean failure of ours without the provider's words; and the row goes with
+     * the other provider after a switch.
+     */
+    @Test
+    void anEgoSmsSendIsLoggedAndARefusedRowGoesAfterASwitch() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> answer = new java.util.concurrent.atomic.AtomicReference<>(
+                "{\"Status\":\"OK\",\"Cost\":35,\"MsgFollowUpUniqueCode\":\"fab0channel01\"}");
+        com.sun.net.httpserver.HttpServer stub = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+        stub.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            AfricasTalkingSmsProviderTest.reply(exchange, 200, answer.get());
+        });
+        stub.start();
+        try {
+            EgoSmsProvider egoSms = new EgoSmsProvider(
+                    java.net.URI.create("http://127.0.0.1:" + stub.getAddress().getPort()),
+                    "acme-ego",
+                    "test-ego-key",
+                    mapper);
+            Rig rig = new Rig("live", egoSms, day(41), 100_000);
+            TestDatabase.Fixture t = tenant(100);
+            String sent = receipt(rig, t, "+256700000217");
+            rig.dispatch(10);
+            assertThat(delivery(sent))
+                    .containsEntry("provider", "egosms")
+                    .containsEntry("status", "sent")
+                    .containsEntry("provider_message_id", "fab0channel01")
+                    .containsEntry("cost_raw", "UGX 35")
+                    .containsEntry("cost_minor", 35L)
+                    .containsEntry("provider_segments", null);
+
+            answer.set("{\"Status\":\"Failed\",\"Message\":\"No route for 256700000218\"}");
+            String refused = receipt(rig, t, "+256700000218");
+            rig.dispatch(10);
+            assertThat(delivery(refused))
+                    .containsEntry("provider", "egosms")
+                    .containsEntry("status", "failed")
+                    .containsEntry("failure_reason", "provider_refused");
+            assertThat(outboxRow(refused))
+                    .containsEntry("status", "pending")
+                    .containsEntry("last_error", "SendFailure: provider_refused");
+
+            // The switch: another provider, the same mode, so nothing is dropped and the waiting row goes.
+            Rig switched = live(day(41).plus(Duration.ofMinutes(2)));
+            switched.dispatch(10);
+            assertThat(delivery(refused)).containsEntry("provider", "fake").containsEntry("status", "sent");
+        } finally {
+            stub.stop(0);
+        }
     }
 
     /** The platform ceiling sits above every tenant: over it, even a receipt is held. */

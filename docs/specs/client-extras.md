@@ -591,6 +591,9 @@ an API key header, and per recipient in the answer a status, a message id and a 
 half up) and keeps the raw string. There is no idempotency key. The sandbox uses a separate username
 and base URL.
 
+A second adapter, EgoSMS, sits behind the same port and is chosen with `BMS_SMS_PROVIDER=egosms` (issue
+#1357, ADR-207); its report address is the one of section 4.7 with `egosms` in place of `africastalking`.
+
 ### 4.4 Modes
 
 | `BMS_SMS_MODE` | Behaviour | Allowed where |
@@ -603,6 +606,7 @@ and base URL.
 **Staging guard, in every mode.** When `BMS_ENVIRONMENT` is `staging`, startup refuses any
 `BMS_SMS_AT_BASE_URL` other than the provider's sandbox host and any `BMS_SMS_AT_USERNAME` other than the
 sandbox account, whatever the mode, because an allow-list on the live provider URL is still a real send.
+The same holds for `BMS_SMS_EGOSMS_BASE_URL` and the EgoSMS sandbox host (ADR-207).
 The recording fake provider and `sink` are refused in production (chapter 12 section 12.7). Staging
 defaults to `sink`. A startup test covers each refusal.
 
@@ -1531,7 +1535,7 @@ thread or inside a money transaction (chapter 12 section 12.1).
 | Area | Variables |
 |---|---|
 | Pesapal | `BMS_PESAPAL_BASE_URL`, `BMS_PESAPAL_CONSUMER_KEY`, `BMS_PESAPAL_CONSUMER_SECRET`, `BMS_PESAPAL_IPN_ID`, `BMS_PESAPAL_IPN_TOKEN`, `BMS_PESAPAL_TENANT_ID`, `BMS_PESAPAL_PLATFORM_CONSUMER_KEY`, `BMS_PESAPAL_PLATFORM_CONSUMER_SECRET`, `BMS_PESAPAL_PLATFORM_IPN_ID`, `BMS_PESAPAL_PLATFORM_IPN_TOKEN` |
-| SMS | `BMS_SMS_PROVIDER`, `BMS_SMS_MODE`, `BMS_SMS_ALLOWLIST`, `BMS_SMS_AT_BASE_URL`, `BMS_SMS_AT_USERNAME`, `BMS_SMS_AT_API_KEY`, `BMS_SMS_CALLBACK_TOKEN`, `BMS_SMS_PLATFORM_DAILY_CAP` |
+| SMS | `BMS_SMS_PROVIDER`, `BMS_SMS_MODE`, `BMS_SMS_ALLOWLIST`, `BMS_SMS_AT_BASE_URL`, `BMS_SMS_AT_USERNAME`, `BMS_SMS_AT_API_KEY`, `BMS_SMS_EGOSMS_BASE_URL`, `BMS_SMS_EGOSMS_USERNAME`, `BMS_SMS_EGOSMS_API_KEY`, `BMS_SMS_CALLBACK_TOKEN`, `BMS_SMS_PLATFORM_DAILY_CAP` |
 | AI | `BMS_AI_PROVIDER` (`off`, `openai_compatible`, or `recording` in dev and test only), `BMS_AI_BASE_URL`, `BMS_AI_API_KEY`, `BMS_AI_MODEL`, `BMS_AI_ENABLED_TENANTS`, `BMS_AI_PLATFORM_DAILY_TOKENS`, `BMS_AI_PLATFORM_DAILY_COST_MICRO`, `BMS_AI_PRICE_INPUT_MICRO_PER_MILLION`, `BMS_AI_PRICE_OUTPUT_MICRO_PER_MILLION`, `BMS_AI_PRICE_CURRENCY`; optional tuning (not secrets, defaults in `application.yml`): `BMS_AI_BUDGET_SECONDS` (30, never more), `BMS_AI_MAX_TOKENS_PER_CALL`, `BMS_AI_MAX_INPUT_TOKENS_PER_CALL`, `BMS_AI_TENANT_DAILY_TOKENS`, `BMS_AI_TENANT_DAILY_COST_MICRO`; a daily cap of 0 means stop, a negative one or a per call limit of 0 fails startup; `BMS_AI_ENABLED_TENANTS` holds tenant ids only |
 | Reports | `BMS_REPORTS_MAX_CONCURRENT_RUNS`, `BMS_REPORTS_PDF_ROW_CAP`, `BMS_REPORTS_XLSX_ROW_CAP` (not secrets; staging values 1, 500, 20,000); slice D1 adds `BMS_REPORTS_MAX_FILE_BYTES` (64 MiB; 8 MiB on staging) and `BMS_REPORTS_SPOOL_DIR`, and `BMS_REPORTS_XLSX_ROW_CAP` caps the rows of every tabular output (sheet, CSV and JSON) |
 

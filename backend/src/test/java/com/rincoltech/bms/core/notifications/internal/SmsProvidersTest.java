@@ -66,7 +66,7 @@ class SmsProvidersTest {
         assertThat(provider("production", "live", "africastalking", null)).isNull();
         assertThat(SmsConfiguration.providerFor(
                         SmsSettings.resolve(
-                                "staging", new SmsProperties("fake", "allowlist", "+256700000001", null, null)),
+                                "staging", new SmsProperties("fake", "allowlist", "+256700000001", null, null, null)),
                         mapper))
                 .isInstanceOf(AllowlistSmsProvider.class);
         assertThat(SmsConfiguration.providerFor(
@@ -77,13 +77,40 @@ class SmsProvidersTest {
                                         "live",
                                         null,
                                         null,
-                                        new SmsProperties.AfricasTalking(null, "acme", "test-api-key"))),
+                                        new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
+                                        null)),
                         mapper))
                 .isInstanceOf(AfricasTalkingSmsProvider.class);
     }
 
+    /** Issue #1357: with both providers' credentials set, BMS_SMS_PROVIDER alone decides, there and back. */
+    @Test
+    void theProviderIsSwitchedByItsNameAloneWithBothCredentialsSet() {
+        assertThat(live("africastalking")).isInstanceOf(AfricasTalkingSmsProvider.class);
+        assertThat(live("egosms")).isInstanceOf(EgoSmsProvider.class);
+        assertThat(live(" EgoSMS ")).isInstanceOf(EgoSmsProvider.class);
+        assertThat(live("africastalking").name()).isEqualTo("africastalking");
+        assertThat(live("egosms").name()).isEqualTo("egosms");
+        // The chosen provider's credentials missing: no provider, whatever the other one has.
+        assertThat(provider("production", "live", "egosms", null)).isNull();
+    }
+
+    private static SmsProvider live(String kind) {
+        return SmsConfiguration.providerFor(
+                SmsSettings.resolve(
+                        "production",
+                        new SmsProperties(
+                                kind,
+                                "live",
+                                null,
+                                null,
+                                new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
+                                new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"))),
+                new ObjectMapper());
+    }
+
     private static SmsProvider provider(String env, String mode, String kind, String allow) {
         return SmsConfiguration.providerFor(
-                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null)), new ObjectMapper());
+                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null, null)), new ObjectMapper());
     }
 }

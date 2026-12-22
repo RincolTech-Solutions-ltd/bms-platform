@@ -8,6 +8,8 @@ import com.rincoltech.bms.kernel.PublicEndpoint;
 import com.rincoltech.bms.kernel.RequestContext;
 import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -23,11 +25,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * {@code POST /api/v1/channels/sms/africastalking/delivery-reports/{token}} on the callback host (issue #215, ADR-036
- * decision 7, spec section 4.7, chapter 7 section 7.11.10). Public by design: the provider calls it with no session and no
- * business, and the tenant filter does not resolve one for {@code /api/v1/channels/}. It trusts nothing it has not
+ * {@code POST /api/v1/channels/sms/{provider}/delivery-reports/{token}} on the callback host, one route per provider:
+ * {@code africastalking} (issue #215, ADR-036 decision 7, spec section 4.7, chapter 7 section 7.11.10) and {@code egosms}
+ * (issue #1357, ADR-207). The path, not the configured provider, says whose adapter reads the report and whose rows it can
+ * move, so a report for a message sent before a switch is still read. Public by design: the provider
+ * calls it with no session and no business, and the tenant filter does not resolve one for {@code /api/v1/channels/}. It trusts nothing it has not
  * checked:
  *
  * <ul>
@@ -38,11 +43,11 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>A rate limit per address and overall applies before the body is read (429, counted {@code throttled} inside a
  *       bucket of its own, so past it a flood costs no database write, issue #808). The edge rule and the provider's source
  *       address allow-list in the proxy come first (chapter 9 section 9.13).
- *   <li>A body of unknown length (chunked) is refused with 411 before it is read ({@code no_length}, issue #808), so the
- *       16 KB check always sees the size.
+ *   <li>A form of unknown length (chunked) is refused with 411 before it is read ({@code no_length}, issue #808), so the
+ *       16 KB check always sees the size. The JSON body is read here, never past 16 KB, so it needs no length.
  *   <li>Only the message id, the status and the failure reason are read; the recipient's number the provider sends is
  *       never read, kept or logged. A body without a usable id or status is 400 ({@code malformed}).
- *   <li>The row is found by the provider's message id through a definer function and its status moves forward only;
+ *   <li>The row is found by the provider and its message id through a definer function and its status moves forward only;
  *       an unknown id is acknowledged and ignored. A forged report can at worst change a log status: nothing money-related
  *       reads it.
  * </ul>
@@ -64,16 +69,19 @@ class SmsDeliveryReportController {
     static final int MIN_TOKEN = 32;
 
     private final SmsDeliveryReports reports;
+    private final ObjectMapper mapper;
     private final Limiter limiter;
     private final byte[] expected;
 
     SmsDeliveryReportController(
             SmsDeliveryReports reports,
+            ObjectMapper mapper,
             BusinessClock clock,
             @Value("${bms.sms.callback-token:}") String token,
             @Value("${bms.sms.callback-ip-per-minute:3000}") int perAddress,
             @Value("${bms.sms.callback-global-per-minute:6000}") int overall) {
         this.reports = reports;
+        this.mapper = mapper;
         this.limiter = new Limiter(clock, perAddress, overall);
         if (token != null && !token.isBlank() && token.strip().length() < MIN_TOKEN) {
             log.warn("BMS_SMS_CALLBACK_TOKEN is shorter than {} characters; SMS delivery reports are off", MIN_TOKEN);
@@ -81,9 +89,57 @@ class SmsDeliveryReportController {
         this.expected = token == null || token.strip().length() < MIN_TOKEN ? new byte[0] : digest(token.strip());
     }
 
+    /** Reads the request with the adapter of the provider the path names, whichever provider sends now. */
+    private interface Reader {
+        DeliveryReport read(HttpServletRequest request) throws UnreadableReport;
+    }
+
     @PostMapping("/africastalking/delivery-reports/{token}")
     @PublicEndpoint
     ResponseEntity<Void> africasTalking(@PathVariable("token") String token, HttpServletRequest request) {
+        return receive(AfricasTalkingSmsProvider.NAME, token, request, this::form);
+    }
+
+    /** EgoSMS (issue #1357, ADR-207): the same checks, a JSON body. */
+    @PostMapping("/egosms/delivery-reports/{token}")
+    @PublicEndpoint
+    ResponseEntity<Void> egoSms(@PathVariable("token") String token, HttpServletRequest request) {
+        return receive(EgoSmsProvider.NAME, token, request, this::json);
+    }
+
+    private DeliveryReport form(HttpServletRequest request) throws UnreadableReport {
+        if (request.getContentLengthLong() < 0) {
+            // Issue #808: a form of unknown length (chunked) would skip the size check and be read up to the
+            // container's form limit, so it is refused before it is read. The provider sends a short form with its
+            // length.
+            reports.count("no_length");
+            throw new ApiException(
+                    HttpStatus.LENGTH_REQUIRED, "length_required", "Length required", "This is not a delivery report.");
+        }
+        return AfricasTalkingSmsProvider.readDeliveryReport(request::getParameter);
+    }
+
+    /** At most {@link #MAX_BODY} bytes are read whatever the length says, so a body without one is not refused. */
+    private DeliveryReport json(HttpServletRequest request) throws UnreadableReport {
+        byte[] body;
+        try (InputStream in = request.getInputStream()) {
+            body = in.readNBytes(MAX_BODY + 1);
+        } catch (IOException e) {
+            throw new UnreadableReport("malformed");
+        }
+        if (body.length > MAX_BODY) {
+            throw tooLarge();
+        }
+        return EgoSmsProvider.readDeliveryReport(body, mapper);
+    }
+
+    private ApiException tooLarge() {
+        reports.count("oversized");
+        return new ApiException(
+                HttpStatus.CONTENT_TOO_LARGE, "report_too_large", "Too large", "This is not a delivery report.");
+    }
+
+    private ResponseEntity<Void> receive(String provider, String token, HttpServletRequest request, Reader reader) {
         if (expected.length == 0) {
             throw ApiException.notFound();
         }
@@ -104,25 +160,18 @@ class SmsDeliveryReportController {
             }
             return tooMany();
         }
-        if (request.getContentLengthLong() < 0) {
-            // Issue #808: a body of unknown length (chunked) would skip the size check below and be read up to the
-            // container's form limit, so it is refused before it is read. The provider sends a short form with its
-            // length.
-            reports.count("no_length");
-            throw new ApiException(
-                    HttpStatus.LENGTH_REQUIRED, "length_required", "Length required", "This is not a delivery report.");
-        }
         if (request.getContentLengthLong() > MAX_BODY) {
-            reports.count("oversized");
-            throw new ApiException(
-                    HttpStatus.CONTENT_TOO_LARGE, "report_too_large", "Too large", "This is not a delivery report.");
+            throw tooLarge();
         }
         DeliveryReport report;
         try {
-            report = AfricasTalkingSmsProvider.readDeliveryReport(request::getParameter);
+            report = reader.read(request);
         } catch (UnreadableReport e) {
-            reports.count(e.getMessage());
-            if (e.getMessage().equals("unknown_status")) {
+            boolean unknownWord = e.getMessage().equals("unknown_status");
+            // Whose new word it is matters after a switch: the second provider's have a counter of their own.
+            reports.count(
+                    unknownWord && provider.equals(EgoSmsProvider.NAME) ? "unknown_status_egosms" : e.getMessage());
+            if (unknownWord) {
                 // A status word this build does not know: acknowledged, so the provider does not retry, and counted.
                 return ResponseEntity.ok().build();
             }
@@ -131,7 +180,7 @@ class SmsDeliveryReportController {
         }
         String outcome;
         try {
-            outcome = reports.apply(AfricasTalkingSmsProvider.NAME, report);
+            outcome = reports.apply(provider, report);
         } catch (RuntimeException e) {
             // Only the type: a database message can quote a value. 500 tells the provider to try again.
             log.error(

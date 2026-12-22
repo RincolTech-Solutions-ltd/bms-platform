@@ -270,6 +270,11 @@ bms:
       base-url: ${BMS_SMS_AT_BASE_URL:}
       username: ${BMS_SMS_AT_USERNAME:}
       api-key: ${BMS_SMS_AT_API_KEY:}
+    # The second provider (ADR-207). Both may be set together; only the chosen provider's values are used.
+    egosms:
+      base-url: ${BMS_SMS_EGOSMS_BASE_URL:}
+      username: ${BMS_SMS_EGOSMS_USERNAME:}
+      api-key: ${BMS_SMS_EGOSMS_API_KEY:}
   # Language model gateway (ADR-037, chapter 9 section 9.8). Off unless BMS_AI_PROVIDER=openai_compatible and
   # the base URL, key and model are all set; an incomplete setting is off, never a startup failure. The
   # recording stub is for the dev and test profiles only. Prices are operations configuration, in micro-units

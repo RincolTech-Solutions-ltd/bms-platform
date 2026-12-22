@@ -913,8 +913,8 @@ class OutboxTemplates {
             "sms.provider_alert",
             new Template(
                     null,
-                    "BMS SMS provider problem on {day}: {reason}. Check the Africa's Talking key and credit. Messages"
-                            + " are retried, then fail; receipts expire after an hour."),
+                    "BMS SMS provider problem on {day}: {reason}. Check the SMS provider's key, credit and address."
+                            + " Messages are retried, then fail; receipts expire after an hour."),
             "sms.cap_alert",
             new Template(
                     null,

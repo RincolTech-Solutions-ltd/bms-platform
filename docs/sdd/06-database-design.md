@@ -424,7 +424,7 @@ last minute), then by due time, and locks the best twenty candidates in that ord
 - `sms_deliveries` (tenant, row-level security; `SELECT, INSERT, UPDATE` for `bms_app`): `id`, `tenant_id`, `created_at`,
   `updated_at`, `outbox_id` (unique per tenant; no foreign key, the outbox is purged earlier), `template_key`, `category`,
   `subject_type`, `subject_id`, `recipient_masked` (`+256*****1234`), `recipient_hash` (HMAC-SHA256 under a key derived from
-  the application data key), `provider` [`africastalking`, `sink`, `fake`], `provider_message_id`, `segments` (counted by us),
+  the application data key), `provider` [`africastalking`, `egosms` (`V189`, ADR-207), `sink`, `fake`], `provider_message_id`, `segments` (counted by us),
   `provider_segments`, `cost_minor`, `currency`, `cost_raw`, `status` [`queued`, `sent`, `delivered`, `undelivered`,
   `failed`, `rejected`, `blocked_optout`, `sunk`, `unknown`], `failure_reason`, `attempts`. The message text and the number
   are in no column. Indexes on `(tenant_id, provider_message_id)`, `(tenant_id, created_at)` and `(created_at)`. Kept 13
@@ -437,7 +437,7 @@ last minute), then by due time, and locks the best twenty candidates in that ord
   `core.sms_usage` (chapter 14 section 14.6).
 - `sms_report_counters` (platform, `V130`; row-level security forced with no policy, no grant to `bms_app`): `day`
   (Kampala), `outcome` (a word of ours: `moved`, `repeated`, `not_forward`, `interim`, `unknown_id`, `ambiguous_id`,
-  `bad_token`, `throttled`, `malformed`, `unknown_status`, `oversized`, `no_length`, `store_failed`), `hits`; primary key
+  `bad_token`, `throttled`, `malformed`, `unknown_status`, `unknown_status_egosms`, `oversized`, `no_length`, `store_failed`), `hits`; primary key
   `(day, outcome)`. Written only by `app_count_sms_report(day, outcome)`, which since `V137` (issue #808) refuses a
   transaction bound to a tenant, as `sms_delivery_report_apply` does; no id, number or tenant. Cleared with the delivery
   rows by `sms_deliveries_purge` after 13 months (the counters of every day before the purge's cut-off; the `V130` header's

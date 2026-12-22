@@ -9,11 +9,13 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -56,6 +58,13 @@ final class SmsOutboxChannel implements OutboxChannel {
     private static final Logger log = LoggerFactory.getLogger(SmsOutboxChannel.class);
     private static final ZoneId ZONE = BusinessClock.DEFAULT_ZONE;
     private static final String COUNTED = "'queued', 'sent', 'delivered', 'undelivered', 'unknown', 'sunk'";
+
+    /** The provider refused in words we do not know (ADR-207): one bad number, or a key or credit problem. */
+    private static final String PROVIDER_REFUSED = "provider_refused";
+
+    /** The failures an operator can fix: at the provider, or in the address we call it at. */
+    private static final Set<String> PROVIDER_ALERTS = Set.of(
+            "provider_auth_failed", "provider_insufficient_balance", "provider_endpoint_error", PROVIDER_REFUSED);
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
@@ -561,21 +570,25 @@ final class SmsOutboxChannel implements OutboxChannel {
     }
 
     /**
-     * The provider refused our key or has no credit (spec 4.14): the operator hears once a day through the
-     * Telegram operator chat. Nothing else about the message goes in it.
+     * The provider refused our key, has no credit (spec 4.14), is not at the address we call, or refused in words we do
+     * not know (ADR-207): the operator hears once a day through the Telegram operator chat, and for the last at most once
+     * an hour, so that one bad number in the morning does not hide an empty account in the afternoon. Nothing else about
+     * the message goes in it.
      */
     private void providerAlert(String reason) {
-        if (!"provider_auth_failed".equals(reason) && !"provider_insufficient_balance".equals(reason)) {
+        if (!PROVIDER_ALERTS.contains(reason)) {
             return;
         }
-        String day = clock.now().atZone(ZONE).toLocalDate().toString();
+        ZonedDateTime now = clock.now().atZone(ZONE);
+        String day = now.toLocalDate().toString();
+        String once = PROVIDER_REFUSED.equals(reason) ? day + ":" + now.getHour() : day;
         try {
             transactions.executeWithoutResult(tx -> outbox.enqueue(new Outbox.Message(
                     Outbox.TELEGRAM,
                     Outbox.OPERATOR_CHAT,
                     "sms.provider_alert",
                     Map.of("day", day, "reason", reason),
-                    "sms.provider_alert:" + reason + ":" + day)));
+                    "sms.provider_alert:" + reason + ":" + once)));
         } catch (RuntimeException e) {
             log.warn("SMS provider alert not queued: {}", e.getClass().getSimpleName());
         }

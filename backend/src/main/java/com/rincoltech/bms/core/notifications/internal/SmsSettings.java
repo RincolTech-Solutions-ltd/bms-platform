@@ -15,15 +15,19 @@ import java.util.Set;
  *   <li>outside production (staging, a laptop, an unset {@code BMS_ENVIRONMENT}): any
  *       {@code BMS_SMS_AT_BASE_URL} other than the provider's sandbox host, and any
  *       {@code BMS_SMS_AT_USERNAME} other than the sandbox account, even with the mode {@code off}
- *       or {@code sink}, because an allow-list on the live URL is still a real send;
+ *       or {@code sink}, because an allow-list on the live URL is still a real send; the same for a
+ *       {@code BMS_SMS_EGOSMS_BASE_URL} other than the EgoSMS sandbox host (its sandbox has accounts of
+ *       its own, so there is no one account name to hold it to), whichever provider is chosen;
  *   <li>mode {@code live} anywhere but production;
  *   <li>production: mode {@code sink}, the recording fake provider, and (when it can send) the
- *       sandbox URL or account;
+ *       sandbox URL or account of the chosen provider;
  *   <li>a provider name or a mode that is not one of the known ones, and an allow-list entry that is
  *       not a number we send to.
  * </ul>
  *
- * Messages name the variable and never print a value, a number or a key.
+ * The credentials of both providers may be set together; {@code baseUrl}, {@code username} and
+ * {@code apiKey} here are the chosen provider's (ADR-207). Messages name the variable and never
+ * print a value, a number or a key.
  */
 record SmsSettings(
         String environment,
@@ -38,6 +42,8 @@ record SmsSettings(
     static final String SANDBOX_HOST = "api.sandbox.africastalking.com";
     static final String SANDBOX_USERNAME = "sandbox";
     static final String LIVE_HOST = "api.africastalking.com";
+    static final String EGOSMS_SANDBOX_HOST = "comms-test.pahappa.net";
+    static final String EGOSMS_LIVE_HOST = "comms.egosms.co";
     static final int DEFAULT_PLATFORM_DAILY_CAP = 2000;
 
     enum Mode {
@@ -59,14 +65,17 @@ record SmsSettings(
     enum Kind {
         NONE,
         AFRICASTALKING,
+        EGOSMS,
         FAKE
     }
 
     /** True when the provider can be reached: a username, a key and a base URL are all set. */
     boolean providerConfigured() {
-        return provider == Kind.AFRICASTALKING
-                ? present(username) && present(apiKey) && baseUrl != null
-                : provider == Kind.FAKE;
+        return switch (provider) {
+            case NONE -> false;
+            case FAKE -> true;
+            case AFRICASTALKING, EGOSMS -> present(username) && present(apiKey) && baseUrl != null;
+        };
     }
 
     static SmsSettings resolve(String environment, SmsProperties p) {
@@ -78,9 +87,10 @@ record SmsSettings(
         Kind kind = kind(p.provider());
         String username = trimmed(p.africasTalking().username());
         String rawBase = trimmed(p.africasTalking().baseUrl());
-        String apiKey = trimmed(p.africasTalking().apiKey());
+        String egoBase = trimmed(p.egosms().baseUrl());
 
-        boolean sandboxHost = rawBase != null && hostIsSandbox(rawBase);
+        boolean sandboxHost = rawBase != null && isHost(rawBase, SANDBOX_HOST);
+        boolean egoSandboxHost = egoBase != null && isHost(egoBase, EGOSMS_SANDBOX_HOST);
         boolean sandboxUser = SANDBOX_USERNAME.equals(username);
 
         if (!production) {
@@ -93,6 +103,10 @@ record SmsSettings(
                 throw refuse("BMS_SMS_AT_USERNAME must be the sandbox account outside production, in every mode"
                         + " (BMS_ENVIRONMENT is not production)");
             }
+            if (egoBase != null && !egoSandboxHost) {
+                throw refuse("BMS_SMS_EGOSMS_BASE_URL must be the EgoSMS sandbox host outside production, in every mode"
+                        + " (BMS_ENVIRONMENT is not production)");
+            }
             if (mode == Mode.LIVE) {
                 throw refuse("BMS_SMS_MODE=live is allowed only when BMS_ENVIRONMENT=production");
             }
@@ -103,30 +117,48 @@ record SmsSettings(
             if (kind == Kind.FAKE) {
                 throw refuse("BMS_SMS_PROVIDER=fake is not allowed in production");
             }
-            if (mode.sending() && (sandboxHost || sandboxUser)) {
+            if (kind != Kind.EGOSMS && mode.sending() && (sandboxHost || sandboxUser)) {
                 throw refuse("production must not send through the Africa's Talking sandbox host or account");
+            }
+            if (kind == Kind.EGOSMS && mode.sending() && egoSandboxHost) {
+                throw refuse("production must not send through the EgoSMS sandbox host");
             }
         }
 
         URI base = null;
+        String apiKey = p.africasTalking().apiKey();
         if (kind == Kind.AFRICASTALKING) {
-            String chosen = rawBase != null ? rawBase : "https://" + (production ? LIVE_HOST : SANDBOX_HOST);
-            try {
-                base = URI.create(chosen.endsWith("/") ? chosen.substring(0, chosen.length() - 1) : chosen);
-            } catch (IllegalArgumentException e) {
-                throw refuse("BMS_SMS_AT_BASE_URL is not a URL");
+            base = base("BMS_SMS_AT_BASE_URL", rawBase, production ? LIVE_HOST : SANDBOX_HOST);
+        } else if (kind == Kind.EGOSMS) {
+            base = base("BMS_SMS_EGOSMS_BASE_URL", egoBase, production ? EGOSMS_LIVE_HOST : EGOSMS_SANDBOX_HOST);
+            if (!base.getRawPath().isEmpty() || base.getRawQuery() != null || base.getRawFragment() != null) {
+                // Their documentation prints the whole endpoint; the adapter adds the path itself.
+                throw refuse("BMS_SMS_EGOSMS_BASE_URL must be the host only, without a path");
             }
-            if (!"https".equalsIgnoreCase(base.getScheme())
-                    || base.getHost() == null
-                    || base.getRawUserInfo() != null) {
-                throw refuse("BMS_SMS_AT_BASE_URL must be an https URL without user info");
-            }
+            username = p.egosms().username();
+            apiKey = p.egosms().apiKey();
         }
         int cap = p.platformDailyCap() == null ? DEFAULT_PLATFORM_DAILY_CAP : p.platformDailyCap();
         if (cap < 0) {
             throw refuse("BMS_SMS_PLATFORM_DAILY_CAP must be 0 or more");
         }
-        return new SmsSettings(env, mode, kind, allowlist(p.allowlist()), cap, base, username, apiKey);
+        return new SmsSettings(
+                env, mode, kind, allowlist(p.allowlist()), cap, base, trimmed(username), trimmed(apiKey));
+    }
+
+    /** The chosen provider's base URL without a trailing slash, or the default host's; https and no user info. */
+    private static URI base(String variable, String raw, String defaultHost) {
+        String chosen = raw != null ? raw : "https://" + defaultHost;
+        URI base;
+        try {
+            base = URI.create(chosen.endsWith("/") ? chosen.substring(0, chosen.length() - 1) : chosen);
+        } catch (IllegalArgumentException e) {
+            throw refuse(variable + " is not a URL");
+        }
+        if (!"https".equalsIgnoreCase(base.getScheme()) || base.getHost() == null || base.getRawUserInfo() != null) {
+            throw refuse(variable + " must be an https URL without user info");
+        }
+        return base;
     }
 
     private static Mode mode(String raw, boolean staging) {
@@ -150,8 +182,9 @@ record SmsSettings(
         }
         return switch (k.toLowerCase(Locale.ROOT)) {
             case "africastalking" -> Kind.AFRICASTALKING;
+            case "egosms" -> Kind.EGOSMS;
             case "fake" -> Kind.FAKE;
-            default -> throw refuse("BMS_SMS_PROVIDER is not africastalking or fake");
+            default -> throw refuse("BMS_SMS_PROVIDER is not one of africastalking, egosms, fake");
         };
     }
 
@@ -173,12 +206,12 @@ record SmsSettings(
         return Set.copyOf(numbers);
     }
 
-    /** Exactly the sandbox host over https, with no user info, and the default port: no look-alike passes. */
-    static boolean hostIsSandbox(String url) {
+    /** Exactly this (sandbox) host over https, with no user info, and the default port: no look-alike passes. */
+    static boolean isHost(String url, String host) {
         try {
             URI uri = URI.create(url);
             return "https".equalsIgnoreCase(uri.getScheme())
-                    && SANDBOX_HOST.equalsIgnoreCase(uri.getHost())
+                    && host.equalsIgnoreCase(uri.getHost())
                     && uri.getRawUserInfo() == null
                     && (uri.getPort() == -1 || uri.getPort() == 443);
         } catch (IllegalArgumentException e) {

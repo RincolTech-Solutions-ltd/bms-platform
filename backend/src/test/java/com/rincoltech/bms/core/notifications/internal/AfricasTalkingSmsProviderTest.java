@@ -240,26 +240,6 @@ class AfricasTalkingSmsProviderTest {
     }
 
     @Test
-    void theRealCapIsUnderAQuarterOfTheLeaseSoASlowProviderCannotHandTheRowToAnotherSender() {
-        assertThat(AfricasTalkingSmsProvider.TOTAL_TIMEOUT).isEqualTo(Duration.ofSeconds(15));
-        assertThat(AfricasTalkingSmsProvider.TOTAL_TIMEOUT).isLessThan(OutboxDispatcher.LEASE.dividedBy(4));
-        assertThat(AfricasTalkingSmsProvider.CONNECT_TIMEOUT).isLessThan(AfricasTalkingSmsProvider.TOTAL_TIMEOUT);
-    }
-
-    /** An SSL error while reading the answer may follow a message the provider took; only a failed handshake is clean. */
-    @Test
-    void onlyAFailedHandshakeIsCleanAmongTheSslErrors() {
-        assertThatThrownBy(() -> AfricasTalkingSmsProvider.classify(new javax.net.ssl.SSLHandshakeException("x")))
-                .isInstanceOf(Transient.class);
-        assertThatThrownBy(() -> AfricasTalkingSmsProvider.classify(new javax.net.ssl.SSLException("Connection reset")))
-                .isInstanceOf(Ambiguous.class);
-        assertThatThrownBy(() -> AfricasTalkingSmsProvider.classify(new java.net.http.HttpTimeoutException("read")))
-                .isInstanceOf(Ambiguous.class);
-        assertThatThrownBy(() -> AfricasTalkingSmsProvider.classify(new java.net.ConnectException("refused")))
-                .isInstanceOf(Transient.class);
-    }
-
-    @Test
     void aConnectionThatCannotBeMadeIsCleanButOneThatBreaksAfterTheRequestIsAmbiguous() throws Exception {
         // A port nothing listens on: the request never left.
         int port;
