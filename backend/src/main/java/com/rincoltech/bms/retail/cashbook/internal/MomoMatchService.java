@@ -130,6 +130,7 @@ class MomoMatchService {
                 p.transactionId(),
                 p.amountMinor(),
                 p.paidAt(),
+                p.hasTime(),
                 p.senderName(),
                 p.senderPhone() == null ? null : Masking.lastFour(p.senderPhone()),
                 l.status(),

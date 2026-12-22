@@ -7384,6 +7384,10 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "has_time" : {
+            "description" : "False when the statement gives this line a date only: paid_at is then the start of that day, not a time to show",
+            "type" : "boolean"
+          },
           "line" : {
             "description" : "The line or message of the text it was read from, from 1",
             "format" : "int32",
@@ -7503,6 +7507,11 @@
           "amount_minor" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "branch_id" : {
+            "description" : "The branch of that loan or savings account, whose permissions decide its reversal",
+            "format" : "uuid",
+            "type" : "string"
           },
           "id" : {
             "description" : "The transaction's id",
@@ -19510,6 +19519,10 @@
           "amount_minor" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "has_time" : {
+            "description" : "False when the statement gives this line a date only: paid_at is then the start of that day, not a time to show",
+            "type" : "boolean"
           },
           "line" : {
             "description" : "The line or message of the text it was read from, from 1",
