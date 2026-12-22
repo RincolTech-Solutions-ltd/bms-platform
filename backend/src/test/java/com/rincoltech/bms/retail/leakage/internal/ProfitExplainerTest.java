@@ -57,6 +57,28 @@ class ProfitExplainerTest {
         assertThat(lines).extracting(Line::text).noneMatch(t -> t.matches(".*[\\u2013\\u2014].*"));
     }
 
+    /** Review of pull request #1383: money paid out for goods of a credit sale is part of the difference too. */
+    @Test
+    void withACreditSaleRefundedInMoneyNothingIsToldOfCredit() {
+        ProfitPeriod n = new ProfitPeriod(550_000, 300_000, 11, 0, 0, 50_000, 0, true);
+        assertThat(ProfitExplainer.sentences(facts(n, BEFORE, null)))
+                .extracting(Line::kind)
+                .doesNotContain("credit");
+    }
+
+    @Test
+    void aPeriodWithOnlyGoodsTakenBackOrOwnUseIsNotEmpty() {
+        List<Line> back = ProfitExplainer.sentences(
+                facts(new ProfitPeriod(-50_000, -30_000, 0, 0, 0, 0, 0), ProfitPeriod.NONE, null));
+        assertThat(back.getFirst().text())
+                .isEqualTo(
+                        "Profit from sales was a loss of UGX 20,000 from 1 Dec 2026 to 10 Dec 2026, against UGX 0 from"
+                                + " 21 Nov 2026 to 30 Nov 2026.");
+        assertThat(ProfitExplainer.sentences(facts(new ProfitPeriod(0, 0, 0, 0, 9_000, 0, 0), ProfitPeriod.NONE, null)))
+                .extracting(Line::kind)
+                .containsExactly("profit", "sales", "expenses");
+    }
+
     @Test
     void aLossIsWrittenInWordsAndQuietPartsAreLeftOut() {
         ProfitPeriod loss = new ProfitPeriod(100_000, 150_000, 2, 0, 0, 0, 0);

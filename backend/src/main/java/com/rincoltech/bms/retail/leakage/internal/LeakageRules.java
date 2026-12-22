@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.leakage.internal;
 
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Acts;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BelowFloor;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BelowZero;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CountShort;
@@ -8,33 +9,32 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ExpenseCateg
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.LargeExpense;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.OverLimit;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Overdue;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SellerDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SellerFigures;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShortDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SmallExpenses;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Usage;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Window2;
+import com.rincoltech.bms.retail.reports.ShopDayCash.NotBanked;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * The fixed rules of Where money is leaking (issue #1152, ADR-195), over the aggregates of {@link LeakageRepository}. A
  * pure function of its input: no clock, no database, no principal, so every rule is tested on planted figures. Each rule
- * sets a shop's last 4 weeks against its own normal (the 8 weeks before, scaled by how sales moved; for a seller, the
- * other sellers of the same shop over the 12 weeks, or the seller's own 8 weeks in a shop with one seller), and stays
+ * sets a shop's last 4 weeks against its own normal (the 8 weeks before, scaled by how sales moved), a person's changed prices
+ * against the other sellers of the shop or their own 8 weeks before, and what a person cancelled or took back against their own weeks
+ * before; it repeats the cash book's own figure of the cash not banked; and it stays
  * quiet under a floor of money so a small shop is not told about small change. The words state facts and figures only:
  * never a judgement of a person.
  */
@@ -53,6 +53,9 @@ final class LeakageRules {
     static final int BELOW_ZERO_FEWEST = 3;
     static final int ITEMS_PER_SHOP = 3;
 
+    /** The days of their own a person needs at the shop, in the 8 weeks before, to be named at all (issue #1382). */
+    static final int PERSON_FEWEST_DAYS = 10;
+
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK);
 
     private LeakageRules() {}
@@ -62,11 +65,12 @@ final class LeakageRules {
 
     static final String SELLERS = "sellers";
     static final String STOCK = "stock";
+    static final String CASH = "cash";
     static final String CREDIT = "credit";
     static final String PRICES = "prices";
 
     /**
-     * Who a sentence names: the real names for the owner, or the shop's name and "one seller" for a message that leaves the
+     * Who a sentence names: the real names for the owner, or the shop's name and "one person" for a message that leaves the
      * app.
      */
     interface Names {
@@ -77,7 +81,7 @@ final class LeakageRules {
 
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
-     * be null) and its words for a given set of names.
+     * be null), its words for a given set of names, and the records to open one by one (null for none).
      */
     record Draft(
             String kind,
@@ -86,7 +90,24 @@ final class LeakageRules {
             UUID branchId,
             UUID sellerId,
             String link,
-            Function<Names, String> words) {}
+            Function<Names, String> words,
+            List<Open> opens) {
+
+        /** With no record of its own to open. */
+        Draft(
+                String kind,
+                String area,
+                long impactMinor,
+                UUID branchId,
+                UUID sellerId,
+                String link,
+                Function<Names, String> words) {
+            this(kind, area, impactMinor, branchId, sellerId, link, words, null);
+        }
+    }
+
+    /** One record to open: its words for a given set of names, and its address in the app. */
+    record Open(Function<Names, String> label, String link) {}
 
     /** Everything the rules read. */
     record Input(
@@ -96,9 +117,10 @@ final class LeakageRules {
             List<LargeExpense> largeExpenses,
             List<SmallExpenses> smallExpenses,
             List<SellerFigures> sellers,
-            List<ShortDay> bankedDays,
-            List<SellerDay> sellerDays,
-            LocalDate recentFrom,
+            List<Acts> lateVoids,
+            List<Acts> returns,
+            List<ShopCash> cash,
+            LocalDate today,
             List<Usage> usage,
             List<CountShort> countShorts,
             List<BelowZero> belowZero,
@@ -107,6 +129,9 @@ final class LeakageRules {
             OverLimit overLimit,
             List<BelowFloor> belowFloor,
             List<PriceGap> priceGaps) {}
+
+    /** What the cash book says of one shop's cash. */
+    record ShopCash(UUID branchId, NotBanked cash) {}
 
     /** An item of Prices to check (ADR-171) with what it sold in the last 4 weeks, in base units. */
     record PriceGap(String item, String reason, long sellMinor, long floorMinor, BigDecimal recentQty) {}
@@ -121,7 +146,9 @@ final class LeakageRules {
         largeExpenses(in, m, out);
         smallExpenses(in, m, out);
         sellers(in, m, out);
-        cashShort(in, m, out);
+        lateVoids(in, sales, m, out);
+        returns(in, sales, m, out);
+        cash(in, m, out);
         usage(in, sales, m, out);
         countShorts(in, m, out);
         belowZero(in, m, out);
@@ -229,7 +256,9 @@ final class LeakageRules {
         for (List<SellerFigures> shop : byShop.values()) {
             for (SellerFigures s : shop) {
                 Window2 r = s.recent();
-                if (r.sales() < SELLER_FEWEST_SALES || r.salesMinor() <= 0) {
+                if (r.sales() < SELLER_FEWEST_SALES
+                        || r.salesMinor() <= 0
+                        || s.base().days() < PERSON_FEWEST_DAYS) {
                     continue;
                 }
                 String perDay = m.of(r.days() == 0 ? 0 : r.salesMinor() / r.days());
@@ -244,64 +273,86 @@ final class LeakageRules {
                         disc,
                         "seller_discounts",
                         n -> n.shop(s.branchId())
-                                + ": sales by " + n.seller(s.userId()) + " had " + m.of(r.discountMinor())
-                                + " off the usual prices on " + r.discounts() + " lines in the last 4 weeks, "
-                                + percent((double) r.discountMinor() / r.salesMinor()) + " of their sales of "
+                                + ": " + n.seller(s.userId()) + " took " + m.of(r.discountMinor())
+                                + " off the usual prices on " + r.discounts()
+                                + " lines of their own sales in the last 4 weeks, "
+                                + percent((double) r.discountMinor() / r.salesMinor()) + " of those sales of "
                                 + perDay
                                 + " a day; " + normalWords(disc) + " " + percent(disc.rate()) + ".");
-                // Voids made long after the sale.
-                Normal voids = normal(shop, s, w -> w.lateVoidMinor(), w -> w.salesMinor() + w.lateVoidMinor());
-                rate(
-                        out,
-                        s,
-                        r.lateVoids(),
-                        r.lateVoidMinor(),
-                        r.salesMinor() + r.lateVoidMinor(),
-                        voids,
-                        "seller_late_voids",
-                        n -> n.shop(s.branchId()) + ": " + r.lateVoids() + " sales by " + n.seller(s.userId())
-                                + " worth " + m.of(r.lateVoidMinor()) + " were voided more than "
-                                + LATE_VOID_MINUTES + " minutes after the sale in the last 4 weeks, "
-                                + percent((double) r.lateVoidMinor() / (r.salesMinor() + r.lateVoidMinor()))
-                                + " of their sales; " + normalWords(voids) + " " + percent(voids.rate()) + ".");
-                // Returns of their sales.
-                Normal ret = normal(shop, s, w -> w.returnMinor(), w -> w.salesMinor());
-                rate(
-                        out,
-                        s,
-                        r.returns(),
-                        r.returnMinor(),
-                        r.salesMinor(),
-                        ret,
-                        "seller_returns",
-                        n -> n.shop(s.branchId())
-                                + ": " + r.returns() + " returns of sales by " + n.seller(s.userId())
-                                + " gave back "
-                                + m.of(r.returnMinor()) + " in the last 4 weeks, "
-                                + percent((double) r.returnMinor() / r.salesMinor()) + " of their sales; "
-                                + normalWords(ret) + " " + percent(ret.rate()) + ".");
-                // Margin: profit over sales against the normal margin.
-                Normal margin = normal(shop, s, w -> w.salesMinor() - w.costMinor(), w -> w.salesMinor());
-                if (margin == null) {
-                    // A new seller in a new shop: no normal to set the margin against yet.
-                    continue;
-                }
-                double own = (double) (r.salesMinor() - r.costMinor()) / r.salesMinor();
-                long gapMinor = Math.round((margin.rate() - own) * r.salesMinor());
-                if (margin.rate() - own >= 0.05 && gapMinor >= MIN_MINOR) {
-                    out.add(new Draft(
-                            "seller_margin",
-                            SELLERS,
-                            gapMinor,
-                            s.branchId(),
-                            s.userId(),
-                            "/staff/retail/margins",
-                            n -> n.shop(s.branchId()) + ": sales by " + n.seller(s.userId()) + " of "
-                                    + m.of(r.salesMinor()) + " in the last 4 weeks made a margin of " + margin(own)
-                                    + "; " + normalWords(margin) + " " + margin(margin.rate()) + ", a difference of "
-                                    + m.of(gapMinor) + "."));
-                }
             }
+        }
+    }
+
+    /** A person is named for a cancelled sale only as the one who cancelled it, whoever sold it (issue #1382). */
+    private static void lateVoids(Input in, Map<UUID, ShopSales> sales, Money m, List<Draft> out) {
+        for (Acts a : in.lateVoids()) {
+            act(
+                    out,
+                    sales,
+                    a,
+                    "seller_late_voids",
+                    "/staff/retail/sales",
+                    n -> n.shop(a.branchId()) + ": " + n.seller(a.userId()) + " cancelled " + a.recent()
+                            + " sales more than " + LATE_VOID_MINUTES
+                            + " minutes after the sale in the last 4 weeks, worth "
+                            + aWeek(a, m),
+                    a.sales().stream()
+                            .map(x -> new Open(n -> "sale " + x.no(), "/staff/retail/sales" + "/" + x.id()))
+                            .toList());
+        }
+    }
+
+    /** A person is named for goods taken back only as the one who recorded the return, whoever sold them (issue #1382). */
+    private static void returns(Input in, Map<UUID, ShopSales> sales, Money m, List<Draft> out) {
+        for (Acts a : in.returns()) {
+            act(
+                    out,
+                    sales,
+                    a,
+                    "seller_returns",
+                    "/staff/retail/returns",
+                    n -> n.shop(a.branchId()) + ": " + n.seller(a.userId()) + " recorded " + a.recent()
+                            + " returns in the last 4 weeks, worth " + aWeek(a, m),
+                    null);
+        }
+    }
+
+    /** Both periods as an average a week, the one before since the person's first record in it. */
+    private static String aWeek(Acts a, Money m) {
+        return m.of(Math.round(a.recentMinor() / 4.0)) + " a week on average; before that it was "
+                + m.of(Math.round(weekly(a))) + " a week.";
+    }
+
+    private static double weekly(Acts a) {
+        return a.baseMinor() * 7.0 / Math.max(7, a.baseSpan());
+    }
+
+    /**
+     * What one person did three times or more in the last 4 weeks, at twice their own usual or more: their average a week before, scaled
+     * by how the shop's sales moved. Someone with fewer than {@link #PERSON_FEWEST_DAYS} days of their own at the shop before has no
+     * usual, and is not named.
+     */
+    private static void act(
+            List<Draft> out,
+            Map<UUID, ShopSales> sales,
+            Acts a,
+            String kind,
+            String link,
+            Function<Names, String> words,
+            List<Open> opens) {
+        ShopSales shop = sales.get(a.branchId());
+        if (shop == null
+                || shop.base() <= 0
+                || a.recent() < SELLER_FEWEST_EVENTS
+                || a.baseDays() < PERSON_FEWEST_DAYS) {
+            return;
+        }
+        double usual = weekly(a) * 4;
+        // Never against less than the sentence shows as their usual.
+        long normal = Math.round(usual * Math.max(1, salesRatio(shop)));
+        long above = a.recentMinor() - normal;
+        if (a.recentMinor() >= 2 * normal && above >= MIN_MINOR) {
+            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens));
         }
     }
 
@@ -349,84 +400,96 @@ final class LeakageRules {
         double own = (double) value / whole;
         long above = value - Math.round(normal.rate() * whole);
         if (own >= 2 * normal.rate() && above >= MIN_MINOR) {
-            out.add(new Draft(
-                    kind,
-                    SELLERS,
-                    above,
-                    s.branchId(),
-                    s.userId(),
-                    kind.equals("seller_returns") ? "/staff/retail/returns" : "/staff/retail/controls",
-                    words));
+            out.add(new Draft(kind, SELLERS, above, s.branchId(), s.userId(), "/staff/retail/controls", words));
         }
     }
 
+    /** The most records a finding opens one by one. */
+    static final int OPENS = 5;
+
+    /** The kind that says no banking of a shop is recorded in the app. */
+    static final String NO_BANKINGS = "cash_no_bankings";
+
     /**
-     * Cash short at closing on a seller's days: over the 12 weeks, the banked days of a shop that came short, set against
-     * whether the seller made a sale that day. Fires when the seller's days were short at least three times and twice as
-     * often as the shop's other banked days.
+     * Cash not banked is told above this many days of the shop's usual cash takings: a shop that banks once a week holds up to seven in
+     * the ordinary way. A shop with fewer days of takings has no usual yet.
      */
-    private static void cashShort(Input in, Money m, List<Draft> out) {
-        Map<UUID, Map<LocalDate, Long>> banked = new HashMap<>();
-        in.bankedDays()
-                .forEach(d -> banked.computeIfAbsent(d.branchId(), k -> new HashMap<>())
-                        .put(d.day(), d.shortMinor()));
-        Map<List<UUID>, Set<LocalDate>> worked = new HashMap<>();
-        in.sellerDays()
-                .forEach(d -> worked.computeIfAbsent(List.of(d.branchId(), d.userId()), k -> new HashSet<>())
-                        .add(d.day()));
-        for (Map.Entry<List<UUID>, Set<LocalDate>> e : worked.entrySet()) {
-            UUID branchId = e.getKey().get(0);
-            UUID userId = e.getKey().get(1);
-            Map<LocalDate, Long> days = banked.getOrDefault(branchId, Map.of());
-            int on = 0;
-            int onShort = 0;
-            long onSum = 0;
-            int off = 0;
-            int offShort = 0;
-            long offSum = 0;
-            boolean recent = false;
-            for (Map.Entry<LocalDate, Long> d : days.entrySet()) {
-                boolean isShort = d.getValue() > MIN_MINOR / 10;
-                if (e.getValue().contains(d.getKey())) {
-                    on++;
-                    if (isShort) {
-                        onShort++;
-                        onSum += d.getValue();
-                        recent |= !d.getKey().isBefore(in.recentFrom());
-                    }
-                } else {
-                    off++;
-                    if (isShort) {
-                        offShort++;
-                        offSum += d.getValue();
-                    }
-                }
-            }
-            if (onShort < SELLER_FEWEST_EVENTS || off < 4 || !recent) {
+    static final int HELD_DAYS = 7;
+
+    /** The bankings in the 12 weeks that show how often a shop banks. */
+    static final int HABIT_BANKINGS = 4;
+
+    private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
+
+    /**
+     * The cash book's own figure of each shop's cash not banked, the closing cash of the Cash summary (issue #1382). It infers nothing:
+     * the books do not say where the money is, nor in whose hands, so the owner is asked to check. It is told when it is above
+     * {@link #HELD_DAYS} days of the shop's usual cash takings; or when it is above one such day and nothing was banked for longer than
+     * the longest the shop went without in the 12 weeks, with a day to spare for money banked the next morning. A shop with no
+     * banking recorded in the app is told only that: imported ones say nothing of what it banked since. Cash below zero is told as it is.
+     */
+    private static void cash(Input in, Money m, List<Draft> out) {
+        for (ShopCash shop : in.cash()) {
+            NotBanked c = shop.cash();
+            UUID branchId = shop.branchId();
+            if (c.heldMinor() <= -MIN_MINOR) {
+                out.add(new Draft(
+                        "cash_below_zero",
+                        CASH,
+                        -c.heldMinor(),
+                        branchId,
+                        null,
+                        "/staff/retail/cash-summary",
+                        n -> n.shop(branchId) + ": the cash book shows " + m.of(-c.heldMinor())
+                                + " less than zero in cash, so something is not recorded, or recorded wrongly."));
                 continue;
             }
-            double onRate = (double) onShort / on;
-            double offRate = (double) offShort / off;
-            long expected = off == 0 ? 0 : Math.round((double) offSum / off * on);
-            long above = onSum - expected;
-            if (onRate >= 2 * offRate && onRate >= 0.25 && above >= MIN_MINOR) {
-                final int fOn = on;
-                final int fShort = onShort;
-                final long fSum = onSum;
+            // With every cash sale refunded there are no usual takings to compare with.
+            if (c.takingDays() < HELD_DAYS || c.takingsMinor() <= 0 || c.heldMinor() < MIN_MINOR) {
+                continue;
+            }
+            if (c.lastBanking() == null) {
+                out.add(
+                        new Draft(
+                                NO_BANKINGS,
+                                CASH,
+                                0,
+                                branchId,
+                                null,
+                                "/staff/retail/cash-summary",
+                                n -> n.shop(branchId)
+                                        + ": no banking is recorded in the app, so the cash book can't show how much of the cash is banked."));
+                continue;
+            }
+            double usual = (double) c.takingsMinor() / c.takingDays();
+            if (c.heldMinor() > HELD_DAYS * usual || (c.heldMinor() > usual && overdue(c, in.today()))) {
+                LocalDate last = c.lastBanking();
+                String on = (last.getYear() == in.today().getYear() ? DAY : DAY_YEAR).format(last);
                 out.add(new Draft(
-                        "seller_cash_short",
-                        SELLERS,
-                        above,
+                        "cash_not_banked",
+                        CASH,
+                        c.heldMinor(),
                         branchId,
-                        userId,
+                        null,
                         "/staff/retail/cash-summary",
-                        n -> n.shop(branchId) + ": on " + fShort + " of the " + fOn + " banked days "
-                                + n.seller(userId)
-                                + " made sales in the last 12 weeks, the cash banked was short by "
-                                + m.of(fSum) + " in all; on the other days it was short " + percent(offRate)
-                                + " of the time."));
+                        n -> n.shop(branchId) + ": by the cash book, " + m.of(c.heldMinor())
+                                + " in cash has not been banked. The last banking recorded was on " + on
+                                + ". Check that the money is in the shop. If it was banked, record the banking."));
             }
         }
+    }
+
+    /** Whether nothing was banked for longer than the shop's own habit, once it has one. */
+    private static boolean overdue(NotBanked c, LocalDate today) {
+        List<LocalDate> days = c.bankings();
+        if (days.size() < HABIT_BANKINGS) {
+            return false;
+        }
+        long longest = 0;
+        for (int i = 1; i < days.size(); i++) {
+            longest = Math.max(longest, ChronoUnit.DAYS.between(days.get(i - 1), days.get(i)));
+        }
+        return ChronoUnit.DAYS.between(days.getLast(), today) > longest + 1;
     }
 
     // ------------------------------------------------------------------------------------------------------- stock
@@ -701,8 +764,9 @@ final class LeakageRules {
             case "seller_discounts" -> "Next: agree how much may be taken off a price without asking you.";
             case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
             case "seller_returns" -> "Next: look at these returns and the reason given for each.";
-            case "seller_margin" -> "Next: compare the prices on these sales with your usual prices.";
-            case "seller_cash_short" -> "Next: count the cash together at closing.";
+            case "cash_not_banked" -> "Next: count the cash in the shop against the Cash summary.";
+            case "cash_below_zero" -> "Next: open the Cash summary.";
+            case NO_BANKINGS -> "Next: record each banking, so the cash book can show what is left.";
             case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
             case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";
             case "stock_count_short" -> "Next: count this item again and check its last deliveries.";

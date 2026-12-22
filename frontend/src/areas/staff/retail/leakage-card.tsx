@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { Me } from '../../../api/client';
-import { retailLeakage, type LeakageFinding, type LeakageLine } from '../../../api/retail-leakage';
+import { retailLeakage, type LeakageFinding, type LeakageLine, type LeakageOpen } from '../../../api/retail-leakage';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
@@ -46,6 +46,28 @@ export function Row({ text, link, label }: { text: string | undefined; link: str
   );
 }
 
+/** One finding with records of its own: the sentence, then each sale as a tap of its own. */
+function OpensRow({ text, link, opens }: { text: string | undefined; link: string; opens: LeakageOpen[] }) {
+  const me = useOptionalStaff()?.me;
+  return (
+    <li className="why-cause">
+      <p>{text}</p>
+      {mayOpen(me, link) && (
+        <ul className="why-causes" aria-label="Open the records">
+          {opens.map(({ label, link: to = link }) => (
+            <li key={to}>
+              <Link className="why-fix" to={to as never}>
+                <strong>Open {label}</strong>
+                <RowChevron />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
 export function LeakageView({ findings, lines }: { findings: LeakageFinding[]; lines: LeakageLine[] }) {
   if (findings.length === 0) {
     return <p className="empty-state">Nothing unusual in the last 4 weeks.</p>;
@@ -54,12 +76,15 @@ export function LeakageView({ findings, lines }: { findings: LeakageFinding[]; l
     <>
       <h3>In short</h3>
       <ul className="why-causes" aria-label="The biggest things to look at">
-        {lines.map((l, i) => <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />)}
+        {lines.map((l, i) => (l.link && l.opens?.length
+          ? <OpensRow key={`${l.kind}-${i}`} text={l.text} link={l.link} opens={l.opens} />
+          : <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />))}
       </ul>
       <h3>Everything found</h3>
       <ul className="why-causes" aria-label="Everything found">
-        {findings.map((f, i) => (
-          <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
+        {findings.map((f, i) => (f.link && f.opens?.length
+          ? <OpensRow key={`${f.kind}-${i}`} text={f.sentence} link={f.link} opens={f.opens} />
+          : <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={f.impact_minor ? `${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records` : 'See the records'} />
         ))}
       </ul>
     </>

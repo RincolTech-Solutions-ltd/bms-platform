@@ -205,11 +205,19 @@ class LeakageIT extends IntegrationTest {
     @Test
     void a04_sellerDiscounts() {
         fires("seller_discounts", SELLER_ONE, "UGX 200,000");
+        // Seller two's sales sent late by a phone carry the phone's old price: nobody changed it.
+        assertThat(kinds(leaky)).containsOnlyOnce("seller_discounts");
     }
 
     @Test
     void a05_sellerLateVoids() {
         fires("seller_late_voids", SELLER_ONE, "5 sales");
+        assertThat(finding(leaky, "seller_late_voids").get("opens")).hasSize(5).allSatisfy(o -> {
+            assertThat(o.get("label").asString()).startsWith("sale LK");
+            assertThat(o.get("link").asString()).startsWith("/staff/retail/sales/");
+        });
+        // Seller two asked for as many cancels, approved by another person hours later: neither is named.
+        assertThat(kinds(leaky)).containsOnlyOnce("seller_late_voids");
     }
 
     @Test
@@ -218,13 +226,17 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void a07_sellerMargin() {
-        fires("seller_margin", SELLER_ONE, "made a margin of");
+    void a07_aLowMarginNamesNoSeller() {
+        // What the goods earned is no act of whoever sold them.
+        assertThat(kinds(leaky)).doesNotContain("seller_margin");
     }
 
     @Test
-    void a08_cashShortOnASellersDays() {
-        fires("seller_cash_short", SELLER_ONE, "short by");
+    void a08_cashNamesNobody() {
+        // The planted sales are in no ledger, so the cash book holds no cash; LeakageRealBooksIT tells what it says of
+        // real ones.
+        assertThat(kinds(leaky)).noneMatch(k -> k.contains("cash"));
+        assertThat(kinds(normal)).noneMatch(k -> k.contains("cash"));
     }
 
     @Test
@@ -483,7 +495,7 @@ class LeakageIT extends IntegrationTest {
 
     /**
      * Twelve weeks of a shop at Head Office: three sellers, two sales each a day at UGX 100,000 with cost 70,000 (seller
-     * one on even days only), the cash banked as expected, weekly expenses and a little damage. With {@code leaky}, the
+     * one on even days only), a banking every day, weekly expenses and a little damage. With {@code leaky}, the
      * last 4 weeks also get every pattern.
      */
     final class Shop {
@@ -526,21 +538,18 @@ class LeakageIT extends IntegrationTest {
             for (int ago = 83; ago >= 0; ago--) {
                 LocalDate d = day(ago);
                 boolean recent = ago <= 27;
-                long cash = 0;
                 for (UUID s : List.of(s2, s3)) {
                     for (int k = 0; k < 2; k++) {
-                        cash += sale(t.headOffice(), s, d, 100_000, 70_000);
+                        sale(t.headOffice(), s, d, 100_000, 70_000);
                     }
                 }
                 if (ago % 2 == 0) {
                     for (int k = 0; k < 2; k++) {
                         long cost = leaky && recent ? 90_000 : 70_000;
-                        cash += sale(t.headOffice(), s1, d, 100_000, cost);
+                        sale(t.headOffice(), s1, d, 100_000, cost);
                     }
                 }
-                // The cash banked; in the leaky shop, short on 12 of seller one's days, 9 of them recent.
-                boolean shortDay = leaky && ago % 2 == 0 && ago <= 46 && ago % 4 == 0;
-                banking(t.headOffice(), d, cash, shortDay ? cash - 30_000 : cash);
+                banking(t.headOffice(), d, 400_000);
                 if (ago % 7 == 0) {
                     expense(t.headOffice(), transport, "Transport", d, leaky && recent ? 150_000 : 50_000);
                     expense(t.headOffice(), airtime, "Airtime", d, 10_000);
@@ -574,10 +583,57 @@ class LeakageIT extends IntegrationTest {
                         .update();
             }
             for (int i = 0; i < 5; i++) {
-                saleId(t.headOffice(), s1, day(2 * i + 1), 100_000, 70_000, 120);
+                UUID sale = UUID.randomUUID();
+                db.sql("""
+                    INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
+                        total_minor, cost_total_minor, paid_minor, status, created_by, created_at, client_sale_id,
+                        occurred_at, recorded_offline)
+                    VALUES (?, ?, ?, ?, ?, 'cash', 'UGX', 1000, 700, 1000, 'completed', ?, ?, ?, ?, true)
+                    """)
+                        .params(
+                                sale,
+                                t.tenantId(),
+                                t.headOffice(),
+                                "LK" + no.incrementAndGet(),
+                                Date.valueOf(day(i)),
+                                s2,
+                                at(day(i), 12),
+                                UUID.randomUUID(),
+                                at(day(i), 11))
+                        .update();
+                db.sql("""
+                    INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                        unit_cost_minor, line_total_minor, line_cost_minor, price_source, resolved_unit_price_minor,
+                        price_override_reason)
+                    VALUES (gen_random_uuid(), ?, ?, 1, ?, 1, 1000, 700, 1000, 700, 'override', 400000,
+                        'Test reason')
+                    """)
+                        .params(t.tenantId(), sale, product("LKPHONE", 700, 400_000))
+                        .update();
+            }
+            for (int i = 0; i < 5; i++) {
+                // Sold by seller three, cancelled by seller one: the one who cancelled is named.
+                saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 120);
+                UUID asked = saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 180, s2);
+                db.sql("""
+                    INSERT INTO approval_requests (id, tenant_id, branch_id, action_type, subject_type, subject_id,
+                        payload, status, requested_by, requested_at, expires_at, decided_by, decided_at)
+                    VALUES (gen_random_uuid(), ?, ?, 'retail_sale_void', 'retail.sale', ?, '{}'::jsonb, 'approved', ?,
+                        ?, ?, ?, ?)
+                    """)
+                        .params(
+                                t.tenantId(),
+                                t.headOffice(),
+                                asked,
+                                s2,
+                                at(day(2 * i + 1), 10),
+                                at(day(2 * i + 1), 20),
+                                s1,
+                                at(day(2 * i + 1), 13))
+                        .update();
             }
             for (int i = 0; i < 4; i++) {
-                UUID sale = saleId(t.headOffice(), s1, day(2 * i + 2), 100_000, 70_000, null);
+                UUID sale = saleId(t.headOffice(), s3, day(2 * i + 2), 100_000, 70_000, null);
                 db.sql("""
                     INSERT INTO retail_sale_returns (id, tenant_id, credit_note_no, branch_seq, sale_id, branch_id,
                         returned_on, currency, refund_branch_id, total_minor, cost_minor, refund_minor,
@@ -670,11 +726,22 @@ class LeakageIT extends IntegrationTest {
         }
 
         long sale(UUID branch, UUID seller, LocalDate d, long total, long cost) {
-            saleId(branch, seller, d, total, cost, null);
+            line(saleId(branch, seller, d, total, cost, null), goods(), 1, total, cost);
             return total;
         }
 
         UUID saleId(UUID branch, UUID seller, LocalDate d, long total, long cost, Integer voidAfterMinutes) {
+            return saleId(branch, seller, d, total, cost, voidAfterMinutes, s1);
+        }
+
+        UUID saleId(
+                UUID branch,
+                UUID seller,
+                LocalDate d,
+                long total,
+                long cost,
+                Integer voidAfterMinutes,
+                UUID cancelledBy) {
             UUID id = UUID.randomUUID();
             Timestamp created = at(d, 10);
             Timestamp voided = voidAfterMinutes == null
@@ -699,7 +766,7 @@ class LeakageIT extends IntegrationTest {
                             seller,
                             created,
                             voided,
-                            voided == null ? null : seller,
+                            voided == null ? null : cancelledBy,
                             voided == null ? null : "Test reason")
                     .update();
             return id;
@@ -715,13 +782,25 @@ class LeakageIT extends IntegrationTest {
                     .update();
         }
 
+        /** What an ordinary sale sold: the sales analysis counts lines, never a sale's header. */
+        UUID goods() {
+            if (goods == null) {
+                goods = product("LKGOODS", 70_000, 100_000);
+            }
+            return goods;
+        }
+
+        UUID goods;
+
         void credit(UUID buyer, LocalDate d, LocalDate due, long total) {
+            UUID id = UUID.randomUUID();
             db.sql("""
                 INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
                     due_date, currency, total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
+                VALUES (?, ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
                 """)
                     .params(
+                            id,
                             t.tenantId(),
                             t.headOffice(),
                             "LK" + no.incrementAndGet(),
@@ -733,15 +812,16 @@ class LeakageIT extends IntegrationTest {
                             s2,
                             at(d, 11))
                     .update();
+            line(id, goods(), 1, total, total * 7 / 10);
         }
 
-        void banking(UUID branch, LocalDate d, long expected, long banked) {
+        void banking(UUID branch, LocalDate d, long amount) {
             db.sql("""
                 INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
                     expected_minor, banked_at, recorded_by)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, 'UGX', ?, ?, ?)
                 """)
-                    .params(t.tenantId(), branch, Date.valueOf(d), banked, expected, at(d, 19), s2)
+                    .params(t.tenantId(), branch, Date.valueOf(d), amount, amount, at(d, 19), s2)
                     .update();
         }
 

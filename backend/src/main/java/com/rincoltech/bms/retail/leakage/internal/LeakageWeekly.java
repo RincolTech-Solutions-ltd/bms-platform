@@ -89,7 +89,11 @@ class LeakageWeekly {
     /** The note of the bound business, in the caller's transaction; returns the number of findings. */
     int send() {
         LeakageService.Computed computed = service.forBusiness();
-        List<Draft> drafts = computed.drafts();
+        // What the cash book says of the cash stays on the card (issue #1382): repeated every Sunday, its sum would
+        // only grow.
+        List<Draft> drafts = computed.drafts().stream()
+                .filter(d -> !d.area().equals(LeakageRules.CASH))
+                .toList();
         if (drafts.isEmpty()) {
             return 0;
         }
@@ -137,7 +141,7 @@ class LeakageWeekly {
 
             @Override
             public String seller(UUID userId) {
-                return "one seller";
+                return "one person";
             }
         };
         StringBuilder out = new StringBuilder("Where money is leaking, the 4 weeks to " + DAY.format(today) + ":\n");
@@ -150,7 +154,7 @@ class LeakageWeekly {
         if (drafts.size() > LeakageService.TOP) {
             out.append("And ").append(drafts.size() - LeakageService.TOP).append(" more. ");
         }
-        return out.append("Open Business evaluation in the app to see who and the records behind each.")
+        return out.append("Open Business evaluation in the app to see the records behind each.")
                 .toString();
     }
 

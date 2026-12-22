@@ -47,6 +47,23 @@ class EveningCash implements ShopDayCash {
                 d.bankedNet());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public NotBanked notBanked(UUID branchId, LocalDate from, LocalDate today) {
+        List<Day> took = figures.days(branchId, from, today.minusDays(1)).values().stream()
+                .filter(d -> !d.historical() && d.cashTakings() > 0)
+                .toList();
+        List<LocalDate> bankings = repo.bankingDays(branchId, today);
+        return new NotBanked(
+                figures.cashOnHand(branchId, today),
+                bankings.isEmpty() ? null : bankings.getLast(),
+                bankings.stream().filter(d -> !d.isBefore(from)).toList(),
+                took.size(),
+                took.stream()
+                        .mapToLong(d -> d.cashTakings() - d.cashSaleVoids())
+                        .sum());
+    }
+
     /**
      * The expenses report's own grouping over the whole period, one query however many days are asked, in the currency the
      * expenses report labels them with.

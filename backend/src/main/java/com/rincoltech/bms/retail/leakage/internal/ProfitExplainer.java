@@ -46,7 +46,16 @@ final class ProfitExplainer {
         }
 
         boolean empty() {
-            return now.sales() == 0 && before.sales() == 0 && now.expensesMinor() == 0 && before.expensesMinor() == 0;
+            return nothing(now) && nothing(before);
+        }
+
+        /** Goods taken back are no sale, and yet they move the figures. */
+        private static boolean nothing(ProfitPeriod p) {
+            return p.sales() == 0
+                    && p.salesMinor() == 0
+                    && p.costMinor() == 0
+                    && p.expensesMinor() == 0
+                    && p.usageMinor() == 0;
         }
     }
 
@@ -85,11 +94,14 @@ final class ProfitExplainer {
                                 + ".",
                 "/staff/retail/profit",
                 "profit"));
-        out.add(new Line(
-                "Sales were " + m.of(n.salesMinor()) + " on " + count(n.sales()) + ", against " + m.of(b.salesMinor())
-                        + " on " + count(b.sales()) + margins(n, b) + ".",
-                "/staff/retail/sales-analysis",
-                "sales"));
+        // Below zero when more was taken back than sold; the profit line above tells that period.
+        if (n.salesMinor() >= 0 && b.salesMinor() >= 0) {
+            out.add(new Line(
+                    "Sales were " + m.of(n.salesMinor()) + " on " + count(n.sales()) + ", against "
+                            + m.of(b.salesMinor()) + " on " + count(b.sales()) + margins(n, b) + ".",
+                    "/staff/retail/sales-analysis",
+                    "sales"));
+        }
         long nOut = n.expensesMinor() + n.usageMinor();
         long bOut = b.expensesMinor() + b.usageMinor();
         if (nOut > 0 || bOut > 0) {
@@ -106,7 +118,13 @@ final class ProfitExplainer {
                     "/staff/retail/expenses-report",
                     "expenses"));
         }
-        if (n.creditCollectedMinor() >= 0 && (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0)) {
+        // Below zero when more credit goods were taken back than sold, and with money paid out for goods of a credit
+        // sale credit is
+        // not the whole difference: then there is nothing true to tell in one line.
+        if (!n.creditRefunded()
+                && n.creditSoldMinor() >= 0
+                && n.creditCollectedMinor() >= 0
+                && (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0)) {
             long gap = n.creditSoldMinor() - n.creditCollectedMinor();
             out.add(new Line(
                     m.of(n.creditSoldMinor()) + " of the sales were on credit and "
