@@ -308,11 +308,10 @@ final class CashGapRules {
 
     private static Ranked bankingNotRecorded(Signal s, Inputs in, LongFunction<String> money) {
         LocalDate last = in.book().lastBanked(in.date());
-        String words = last == null
-                ? "Nothing has been banked yet. " + money.apply(s.amountMinor())
-                        + " is waiting to be banked. If it was banked, record the banking."
-                : "Nothing banked since " + day(last) + ", " + s.days() + " days ago. " + money.apply(s.amountMinor())
-                        + " is waiting to be banked. If it was banked, record the banking.";
+        // Told of the day asked about: the page opens past days too, and more may have been banked since.
+        String words = "By " + day(in.date()) + " nothing had been banked"
+                + (last == null ? "" : " for " + s.days() + " days, since " + day(last)) + ", and "
+                + money.apply(s.amountMinor()) + " was waiting. If it was banked, record the banking.";
         return new Ranked(
                 0,
                 new Cause(
@@ -337,7 +336,8 @@ final class CashGapRules {
                 e.id(),
                 null,
                 "An expense of " + money.apply(e.amountMinor()) + (what == null ? "" : " (" + what + ")") + " on "
-                        + day(e.day()) + " is saved as paid from shop cash, but " + took(in, e.day(), money)
+                        + day(e.day()) + " is saved as paid from shop cash, "
+                        + why(s, e.amountMinor(), in, e.day(), money)
                         + " If savings or the bank paid it, change Paid from.");
     }
 
@@ -351,7 +351,8 @@ final class CashGapRules {
                 r.id(),
                 null,
                 "Stock of " + money.apply(r.amountMinor()) + " bought on " + day(r.purchasedOn()) + " ("
-                        + r.purchaseNo() + ") is saved as paid in cash, but " + took(in, r.purchasedOn(), money)
+                        + r.purchaseNo() + ") is saved as paid in cash, "
+                        + why(s, r.amountMinor(), in, r.purchasedOn(), money)
                         + " If the bank paid it, open the purchase and use Edit to change how it was paid.");
     }
 
@@ -400,11 +401,16 @@ final class CashGapRules {
                 .toList();
     }
 
-    private static String took(Inputs in, LocalDate d, LongFunction<String> money) {
+    /** Why the record is listed: more than the shop took in cash that day, else exactly what was banked above the expected. */
+    private static String why(Signal s, long amount, Inputs in, LocalDate d, LongFunction<String> money) {
         long took = takings(in.book().days().get(d));
+        if (amount <= took) {
+            return "and it is exactly the " + money.apply(Math.abs(s.amountMinor()))
+                    + " banked above what was expected.";
+        }
         return took == 0
-                ? "the shop took no cash that day."
-                : "the shop took only " + money.apply(took) + " in cash that day.";
+                ? "but the shop took no cash that day."
+                : "but the shop took only " + money.apply(took) + " in cash that day.";
     }
 
     private static boolean within(LocalDate d, LocalDate from, LocalDate to) {

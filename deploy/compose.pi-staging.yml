@@ -277,9 +277,6 @@ services:
       # list, photo or file into draft rows for its import. Off for every business until BMS_SETUP_AI_TENANTS names it,
       # since the list is business data. Optional tuning; empty means the default (30 drafts a business a day, 10 a person
       # an hour, 25 seconds a provider, 8000 output tokens, 30000 characters of list). A photo goes to Gemini, and to Groq only with a vision model.
-      # Why the cash looks wrong (issue #1146, ADR-172): one grounded sentence from the same providers, off until named.
-      BMS_CASH_GAP_AI_TENANTS: ${BMS_CASH_GAP_AI_TENANTS:-}
-      BMS_CASH_GAP_AI_DAILY: ${BMS_CASH_GAP_AI_DAILY:-}
       # The evening report (issue #1144, ADR-170, docs/runbooks/evening-report.md): the businesses it may run for, and the
       # token our business line's sender polls the relay with (at least 32 characters; unset keeps the relay off). Issue #1169.
       BMS_EVENING_REPORT_TENANTS: ${BMS_EVENING_REPORT_TENANTS:-}

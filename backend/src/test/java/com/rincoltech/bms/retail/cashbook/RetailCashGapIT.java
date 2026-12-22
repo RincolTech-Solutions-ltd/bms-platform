@@ -109,12 +109,6 @@ class RetailCashGapIT extends IntegrationTest {
                         + " the shop took no cash that day. If savings or the bank paid it, change Paid from.");
         // Entered on a later day than the one it is dated: listed too, after the rule that matched it better.
         assertThat(codes(body.get("causes"))).contains("entered_late");
-        // The rules answer alone; the optional sentence is its own call, and no provider is named for this business
-        // here.
-        assertThat(body.has("sentence")).isFalse();
-        JsonNode sentence = cb.get("/reports/cash/why/sentence?branch_id=" + hq + "&date=" + YESTERDAY, ALL)
-                .getBody();
-        assertThat(sentence.has("sentence")).isFalse();
 
         // The daily summary marks the same day, and not the day the expense was entered for, whose opening was zero.
         JsonNode daily = cb.get("/reports/cash/daily?branch_id=" + hq + "&from=" + RENT_DAY + "&to=" + YESTERDAY, ALL)
@@ -180,21 +174,16 @@ class RetailCashGapIT extends IntegrationTest {
         assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=" + TODAY.plusDays(1), RetailTestSupport.SALES)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        for (String route : List.of("/reports/cash/why", "/reports/cash/why/sentence")) {
+        for (String route : List.of("/reports/cash/why")) {
             assertThat(cb.get(route + "?branch_id=" + hq + "&date=not-a-day", RetailTestSupport.SALES)
                             .getStatusCode())
                     .as(route)
                     .isEqualTo(HttpStatus.FORBIDDEN);
         }
-        // With the cash book, the sentence route checks the day even for a business with no sentence (it answers
-        // early without reading the day, but only after the same checks as /why).
-        assertThat(cb.get("/reports/cash/why/sentence?branch_id=" + hq + "&date=" + TODAY.plusDays(1), ALL)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         // Another business's shop is refused, as on every cash book route, and says nothing of it: to a caller over
         // every branch it is an unknown id, the 422 field problem unknown_branch (issue #257); to a scoped caller, 404.
         TestDatabase.Fixture other = TestDatabase.tenant("cb-why-other", false, true);
-        for (String route : List.of("/reports/cash/why", "/reports/cash/why/sentence")) {
+        for (String route : List.of("/reports/cash/why")) {
             String path = route + "?branch_id=" + other.headOffice() + "&date=" + YESTERDAY;
             ResponseEntity<JsonNode> foreign = cb.get(path, ALL);
             assertThat(foreign.getStatusCode())
@@ -204,7 +193,6 @@ class RetailCashGapIT extends IntegrationTest {
                     .isEqualTo("unknown_branch");
             assertThat(foreign.getBody().has("causes")).isFalse();
             assertThat(foreign.getBody().has("signals")).isFalse();
-            assertThat(foreign.getBody().has("sentence")).isFalse();
             ResponseEntity<JsonNode> scoped = cb.get(path, ALL, hq.toString());
             assertThat(scoped.getStatusCode())
                     .as("%s %s", route, scoped.getBody())

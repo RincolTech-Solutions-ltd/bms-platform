@@ -58,36 +58,19 @@ describe('the why page (issue #1146)', () => {
   it('lists what looks wrong, then each likely cause as one tap to its record', async () => {
     window.history.replaceState(null, '', `/staff/retail/cash-summary/why?branch=${shop}&day=${day}`);
     const asked = vi.spyOn(retail, 'cashGaps').mockResolvedValue(answer());
-    vi.spyOn(retail, 'cashGapSentence').mockResolvedValue({});
     draw(<CashWhyScreen />);
     expect(await screen.findByText(/Opening cash is below zero/)).toBeTruthy();
     expect(asked).toHaveBeenCalledWith({ branchId: shop, date: day });
     const fix = screen.getByText('Change the expense').closest('a');
     expect(fix?.getAttribute('href')).toContain('/staff/retail/expenses/new?edit=e0000000-0000-4000-8000-000000000001');
     expect(screen.getByText(words)).toBeTruthy();
-    expect(screen.queryByTestId('why-sentence')).toBeNull();
   });
 
-  it('shows the causes at once and adds the short sentence when it arrives', async () => {
-    window.history.replaceState(null, '', `/staff/retail/cash-summary/why?branch=${shop}&day=${day}`);
-    vi.spyOn(retail, 'cashGaps').mockResolvedValue(answer());
-    let arrive: (v: { sentence?: string }) => void = () => undefined;
-    const asked = vi.spyOn(retail, 'cashGapSentence').mockReturnValue(new Promise((done) => { arrive = done; }));
-    draw(<CashWhyScreen />);
-    expect(await screen.findByText('Change the expense')).toBeTruthy();
-    expect(screen.queryByTestId('why-sentence')).toBeNull();
-    expect(asked).toHaveBeenCalledWith({ branchId: shop, date: day });
-    arrive({ sentence: 'The UGX 400,000 expense was likely paid from savings.' });
-    expect((await screen.findByTestId('why-sentence')).textContent).toContain('UGX 400,000 expense');
-  });
-
-  it('asks for no sentence when no record stands out', async () => {
+  it('says so when no record stands out', async () => {
     window.history.replaceState(null, '', `/staff/retail/cash-summary/why?branch=${shop}&day=${day}`);
     vi.spyOn(retail, 'cashGaps').mockResolvedValue(answer({ causes: [] }));
-    const asked = vi.spyOn(retail, 'cashGapSentence');
     draw(<CashWhyScreen />);
     expect(await screen.findByText(/No record stands out/)).toBeTruthy();
-    expect(asked).not.toHaveBeenCalled();
   });
 
   it('says so when nothing looks wrong', async () => {

@@ -58,14 +58,12 @@ class CashGapService implements CashGapCauses {
      * any parameter is read; 404 outside a branch scope; 422 {@code unknown_branch} for an id the business does not have when
      * the scope is every branch, as every cash book route), the date today when absent and never after it. Every signal
      * rests on a figure for holders of {@code retail.profit.read} only (ADR-022 decision 13), so without it the answer has no signals and no causes.
-     * With {@code read} false the checks still run but the day is not read and the answer is empty: the sentence route for a
-     * business with no sentence, so it does not pay the read a second time.
      */
     @Transactional(readOnly = true)
-    Explanation forCaller(UUID branchId, LocalDate date, boolean read) {
+    Explanation forCaller(UUID branchId, LocalDate date) {
         UUID branch = branchContext.resolve(CashbookSupport.READ, branchId);
         LocalDate on = support.businessDate(date, "date");
-        if (!read || !mayProfit(branch)) {
+        if (!mayProfit(branch)) {
             return new Explanation(branch, on, support.currency(), List.of(), List.of());
         }
         return explain(branch, on);

@@ -214,7 +214,12 @@ class CashGapRulesTest {
                 List.of());
         assertThat(c).singleElement().satisfies(x -> {
             assertThat(x.recordId()).isEqualTo(id(31));
-            assertThat(x.words()).contains("(Staff)");
+            // The shop took 100,000, far more than the expense: never "but the shop took only".
+            assertThat(x.words())
+                    .isEqualTo(
+                            "An expense of UGX 40,000 (Staff) on 10 Mar 2026 is saved as paid from shop cash, and it is"
+                                    + " exactly the UGX 40,000 banked above what was expected. If savings or the bank paid it,"
+                                    + " change Paid from.");
         });
     }
 
@@ -239,8 +244,8 @@ class CashGapRulesTest {
             assertThat(x.recordId()).isNull();
             assertThat(x.businessDate()).isEqualTo(banked);
             assertThat(x.words())
-                    .isEqualTo("Nothing banked since 5 Mar 2026, 5 days ago. UGX 90,000 is waiting to be banked. If it"
-                            + " was banked, record the banking.");
+                    .isEqualTo("By 10 Mar 2026 nothing had been banked for 5 days, since 5 Mar 2026, and UGX 90,000 was"
+                            + " waiting. If it was banked, record the banking.");
         });
     }
 
@@ -250,7 +255,9 @@ class CashGapRulesTest {
         List<Cause> c = causes(b, D.minusDays(4), List.of(), List.of(), List.of(), List.of());
         assertThat(c).singleElement().satisfies(x -> {
             assertThat(x.businessDate()).isNull();
-            assertThat(x.words()).startsWith("Nothing has been banked yet. UGX 70,000 is waiting");
+            assertThat(x.words())
+                    .isEqualTo("By 10 Mar 2026 nothing had been banked, and UGX 70,000 was waiting. If it was banked,"
+                            + " record the banking.");
         });
     }
 

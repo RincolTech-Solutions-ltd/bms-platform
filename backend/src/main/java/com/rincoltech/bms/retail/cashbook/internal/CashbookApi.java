@@ -820,16 +820,6 @@ final class CashbookApi {
             @Schema(description = "Most likely first, at most 5")
             List<GapCause> causes) {}
 
-    @Schema(name = "RetailCashGapSentence")
-    record GapSentence(
-            @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(
-                    description =
-                            "One sentence on the top likely cause by the free tier models of Ask BMS, only for a"
-                                    + " business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts,"
-                                    + " else it is absent, as it is when no provider answers or the business's daily limit is spent")
-            String sentence) {}
-
     // JUSTIFICATION-A3: the request and answer of the new mobile money statement match (#1147, ADR-175).
     @Schema(name = "RetailMomoMatchRequest")
     record MomoMatchRequest(
