@@ -299,6 +299,8 @@ bms:
     price-output-micro-per-million: ${BMS_AI_PRICE_OUTPUT_MICRO_PER_MILLION:0}
     price-currency: ${BMS_AI_PRICE_CURRENCY:USD}
     enabled-tenants: ${BMS_AI_ENABLED_TENANTS:}
+    # Output tokens added to each call for a model that thinks first (ADR-209); empty: 2000 on Anthropic's endpoint, else 0.
+    thinking-tokens: ${BMS_AI_THINKING_TOKENS:}
   # The demo business (issue #1106, ADR-163, docs/runbooks/demo-tenant.md): its one shared sign-in. The email is fabricated;
   # the password comes from the host environment only, never the repository, and is at least 12 characters. The demo
   # business's sign-in page shows both; unset, the hint is hidden and reset-demo refuses.

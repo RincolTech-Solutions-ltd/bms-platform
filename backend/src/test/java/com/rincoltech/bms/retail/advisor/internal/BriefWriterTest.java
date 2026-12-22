@@ -260,4 +260,12 @@ class BriefWriterTest {
                 .as("one branch is not every branch")
                 .isFalse();
     }
+
+    /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
+    @Test
+    void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                BriefWriter.SCHEMA,
+                "{\"findings\": [{\"fact_keys\": [\"a.b\"], \"topic\": \"t\", \"action\": \"A\", \"priority\": \"low\"}], \"watch\": [\"a.b\"]}");
+    }
 }

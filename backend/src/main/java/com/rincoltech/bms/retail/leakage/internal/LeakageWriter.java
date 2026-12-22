@@ -68,6 +68,14 @@ class LeakageWriter {
         {"lines": [{"finding": 1, "text": ""}]}
         """;
 
+    /** The shape of the answer for a provider that takes only a schema (ADR-209). */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["lines"], "properties": {
+          "lines": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+            "required": ["finding", "text"], "properties": {
+              "finding": {"type": "integer"}, "text": {"type": "string"}}}}}}
+        """;
+
     /** Words a line may never carry: a judgement of a person. */
     static final Pattern BLAME = Pattern.compile(
             "\\b(lazy|laziness|careless|dishonest|steal|stealing|stole|stolen|theft|thief|thieves|fraud|cheat\\w*"
@@ -199,7 +207,8 @@ class LeakageWriter {
         LlmClient.Request request = new LlmClient.Request(
                 List.of(new LlmClient.Message("system", INSTRUCTIONS), new LlmClient.Message("user", user.toString())),
                 MAX_TOKENS,
-                true);
+                true,
+                SCHEMA);
         return new Prompt(request, coded, codes);
     }
 

@@ -140,4 +140,11 @@ class WatchWriterTest {
         assertThat(WatchWriter.forOwner("Loan L10 and Loan L1 are with Officer A.", codes, names))
                 .isEqualTo("A loan and Loan LN0001 are with Test Officer 01.");
     }
+
+    /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
+    @Test
+    void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                WatchWriter.SCHEMA, "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1.\"}]}");
+    }
 }

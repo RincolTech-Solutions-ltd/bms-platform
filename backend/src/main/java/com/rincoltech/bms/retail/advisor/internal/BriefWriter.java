@@ -48,6 +48,20 @@ import tools.jackson.databind.json.JsonMapper;
 final class BriefWriter {
 
     static final int MAX_TOKENS = 700;
+
+    /**
+     * The shape of the answer for a provider that takes only a schema (ADR-209): the words are held to the catalogue and the
+     * facts by our own check, as for every provider.
+     */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["findings", "watch"], "properties": {
+          "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+            "required": ["fact_keys", "topic", "action", "priority"], "properties": {
+              "fact_keys": {"type": "array", "items": {"type": "string"}},
+              "topic": {"type": "string"}, "action": {"type": "string"}, "priority": {"type": "string"}}}},
+          "watch": {"type": "array", "items": {"type": "string"}}}}
+        """;
+
     static final String CANARY = "RETAIL-BRIEF-PROMPT-V1";
     static final String RESOURCE = "/retail-advisor/system-prompt.txt";
     static final String VALIDATION = "validation";
@@ -114,7 +128,8 @@ final class BriefWriter {
         return new LlmClient.Request(
                 List.of(new LlmClient.Message("system", SYSTEM), new LlmClient.Message("user", content(facts))),
                 MAX_TOKENS,
-                true);
+                true,
+                SCHEMA);
     }
 
     static String content(PromptFacts facts) {

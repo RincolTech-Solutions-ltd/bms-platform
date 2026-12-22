@@ -32,15 +32,17 @@ final class OpenAiCompatibleFactory implements LlmClientFactory {
             String baseUrl, String apiKey, String model, Duration budget, String reasoningEffort) {
         return blank(baseUrl) || blank(apiKey) || blank(model)
                 ? Optional.empty()
-                : build(baseUrl, apiKey, model, budget, reasoningEffort, devOrTest, mapper);
+                : build(baseUrl, apiKey, model, budget, reasoningEffort, false, devOrTest, mapper);
     }
 
+    /** @param schemaOnly the schema-only request shape (ADR-209); a caller with its own providers never gets it */
     static Optional<LlmClient> build(
             String baseUrl,
             String apiKey,
             String model,
             Duration budget,
             String reasoningEffort,
+            boolean schemaOnly,
             boolean devOrTest,
             ObjectMapper mapper) {
         if (!AiConfiguration.wellFormedKey(apiKey)) {
@@ -56,6 +58,7 @@ final class OpenAiCompatibleFactory implements LlmClientFactory {
                 apiKey,
                 model.strip(),
                 blank(reasoningEffort) ? null : reasoningEffort.strip(),
+                schemaOnly,
                 budget,
                 mapper,
                 System::nanoTime,

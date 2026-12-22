@@ -920,6 +920,14 @@ class OutboxTemplates {
                     null,
                     "BMS SMS is off for every business since {day}: {count} on the list BMS_SMS_LIVE_TENANTS are unknown or"
                             + " the demo business. Correct the list and recreate the API (runbook sms-setup)."),
+            // ADR-209: the AI assistant's calls keep failing in a way that does not mend itself (issue #1363).
+            "ai.provider_alert",
+            new Template(
+                    null,
+                    "BMS AI assistant is failing on {day}: {reason} on every call of {purpose}, so businesses see the"
+                            + " automatic text. bad_request: the provider refuses our request, or its billing or spend limit"
+                            + " stops us. auth_error: check the key. cut_short: raise BMS_AI_THINKING_TOKENS."
+                            + " See section 5a of the AI assistant runbook."),
             "sms.cap_alert",
             new Template(
                     null,

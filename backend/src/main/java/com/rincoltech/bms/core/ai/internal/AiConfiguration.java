@@ -57,15 +57,24 @@ class AiConfiguration {
                     "AI provider off: BMS_AI_BASE_URL, BMS_AI_API_KEY and BMS_AI_MODEL must all be set (values not logged)");
             return new UnavailableLlmClient();
         }
-        return OpenAiCompatibleFactory.build(
+        LlmClient client = OpenAiCompatibleFactory.build(
                         p.baseUrl(),
                         p.apiKey(),
                         p.model(),
                         Duration.ofSeconds(p.budgetSeconds()),
                         null,
+                        p.schemaOnly(),
                         devOrTest,
                         mapper)
                 .orElseGet(UnavailableLlmClient::new);
+        if (client.available()) {
+            log.info(
+                    "AI provider on: model={} request shape={} thinking tokens={}",
+                    client.model(),
+                    p.schemaOnly() ? "schema only" : "usual",
+                    p.thinkingTokens());
+        }
+        return client;
     }
 
     /** The same adapter and checks for a caller with its own providers (Ask BMS, ADR-096). */

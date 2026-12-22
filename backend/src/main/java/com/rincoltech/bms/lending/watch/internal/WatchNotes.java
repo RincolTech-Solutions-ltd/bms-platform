@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The stored weekly note (table {@code lending_watch_notes}, V180): one row per business and week over every branch,
- * inserted once. It holds the lines our checks kept, with codes such as {@code Officer A} and never a name, and what each
+ * inserted once; only a row whose reason says the provider turned the call down is ever replaced (V191). It holds the lines our checks kept, with codes such as {@code Officer A} and never a name, and what each
  * code stands for as a token, so a name is read when the note is shown and nothing personal is stored here.
  */
 @Repository
@@ -39,11 +39,13 @@ class WatchNotes {
         this.jdbc = jdbc;
     }
 
+    /** Whether the week is settled; a row stored because the provider turned the call down (issue #1363) does not settle it. */
     @Transactional(readOnly = true)
     boolean exists(LocalDate weekOf) {
         return jdbc.sql("""
             SELECT count(*) FROM lending_watch_notes
              WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
+               AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
             """).param(Date.valueOf(weekOf)).query(Long.class).single() > 0;
     }
 
@@ -64,7 +66,7 @@ class WatchNotes {
                 .optional();
     }
 
-    /** Inserts the week once; false when it was already there. */
+    /** Inserts the week once; false when it was already there and settled. */
     @Transactional
     boolean insertOnce(
             LocalDate weekOf,
@@ -78,7 +80,10 @@ class WatchNotes {
             INSERT INTO lending_watch_notes
                 (tenant_id, week_of, source, reason, lines, codes, generated_at, call_id)
             VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?)
-            ON CONFLICT (tenant_id, week_of) DO NOTHING
+            ON CONFLICT (tenant_id, week_of) DO UPDATE
+               SET source = EXCLUDED.source, reason = EXCLUDED.reason, lines = EXCLUDED.lines, codes = EXCLUDED.codes,
+                   generated_at = EXCLUDED.generated_at, call_id = EXCLUDED.call_id
+             WHERE lending_watch_notes.reason IN ('bad_request', 'auth_error')
             """)
                         .param(Date.valueOf(weekOf))
                         .param(source)

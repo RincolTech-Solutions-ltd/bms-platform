@@ -35,6 +35,10 @@ import tools.jackson.databind.ObjectMapper;
  * <p>Nothing the provider says is kept in an exception: the status number and a closed kind only. The
  * request text and the key are never logged, and no JDK exception message (which can quote the URL)
  * is read. The model name is configuration, so a swap is a deployment change only.
+ *
+ * <p>Two request shapes (ADR-209), chosen by the configuration and never by the model name. The usual one sends
+ * {@code temperature} 0 and {@code json_object}. The schema-only one is for an endpoint that answers 400 to both: it sends no
+ * {@code temperature}, and {@code response_format} only as a strict {@code json_schema}, when the request has a schema.
  */
 final class OpenAiCompatibleClient implements LlmClient {
 
@@ -58,6 +62,8 @@ final class OpenAiCompatibleClient implements LlmClient {
     private final String model;
     /** Sent as {@code reasoning_effort} when not null (Ask BMS's Gemini, #601); other providers never get it. */
     private final String reasoningEffort;
+    /** The schema-only request shape (ADR-209); false for every provider of Ask BMS. */
+    private final boolean schemaOnly;
 
     private final Duration budget;
     private final HttpClient http;
@@ -75,7 +81,7 @@ final class OpenAiCompatibleClient implements LlmClient {
             LongSupplier nanoClock,
             Sleeper sleeper,
             DoubleSupplier jitter) {
-        this(endpoint, apiKey, model, null, budget, mapper, nanoClock, sleeper, jitter);
+        this(endpoint, apiKey, model, null, false, budget, mapper, nanoClock, sleeper, jitter);
     }
 
     OpenAiCompatibleClient(
@@ -83,6 +89,7 @@ final class OpenAiCompatibleClient implements LlmClient {
             String apiKey,
             String model,
             String reasoningEffort,
+            boolean schemaOnly,
             Duration budget,
             ObjectMapper mapper,
             LongSupplier nanoClock,
@@ -92,6 +99,7 @@ final class OpenAiCompatibleClient implements LlmClient {
         this.apiKey = apiKey;
         this.model = model;
         this.reasoningEffort = reasoningEffort;
+        this.schemaOnly = schemaOnly;
         this.budget = budget;
         this.mapper = mapper;
         this.nanoClock = nanoClock;
@@ -264,13 +272,25 @@ final class OpenAiCompatibleClient implements LlmClient {
         json.put("model", model);
         json.put("messages", messages);
         json.put("max_tokens", request.maxTokens());
-        json.put("temperature", 0);
+        if (!schemaOnly) {
+            json.put("temperature", 0);
+        }
         json.put("stream", false);
         if (reasoningEffort != null) {
             json.put("reasoning_effort", reasoningEffort);
         }
-        if (request.json()) {
+        if (request.json() && !schemaOnly) {
             json.put("response_format", Map.of("type", "json_object"));
+        } else if (request.json() && request.schema() != null) {
+            // The keys in a fixed order, and the schema as written: the provider caches it by its text.
+            Map<String, Object> schema = new LinkedHashMap<>();
+            schema.put("name", "answer");
+            schema.put("strict", true);
+            schema.put("schema", mapper.readTree(request.schema()));
+            Map<String, Object> format = new LinkedHashMap<>();
+            format.put("type", "json_schema");
+            format.put("json_schema", schema);
+            json.put("response_format", format);
         }
         return mapper.writeValueAsString(json).getBytes(StandardCharsets.UTF_8);
     }
@@ -283,6 +303,11 @@ final class OpenAiCompatibleClient implements LlmClient {
             JsonNode usage = root.path("usage");
             int in = usage.path("prompt_tokens").asInt(-1);
             int out = usage.path("completion_tokens").asInt(-1);
+            String finish = choice.path("finish_reason").asString("");
+            if (schemaOnly && !content.isString() && "length".equals(finish) && in >= 0 && out >= 0) {
+                // The model thought up to the limit and wrote nothing: say so, for the gateway to call it cut short.
+                return new Result("", in, out, finish, attempts);
+            }
             if (!content.isString()) {
                 // Billed all the same: hand the usage back so the caps count it.
                 throw new LlmException(Kind.BAD_RESPONSE, 0, 0, in, out);
@@ -293,7 +318,6 @@ final class OpenAiCompatibleClient implements LlmClient {
                 in = Math.max(1, asked.characters() / 3);
                 out = Math.max(1, text.length() / 3);
             }
-            String finish = choice.path("finish_reason").asString("");
             return new Result(text, in, out, finish.isEmpty() ? null : finish, attempts);
         } catch (LlmException e) {
             throw e;

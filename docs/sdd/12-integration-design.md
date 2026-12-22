@@ -203,7 +203,11 @@ LlmClient
 One OpenAI-compatible chat adapter reads `BMS_AI_BASE_URL`, `BMS_AI_MODEL` and `BMS_AI_API_KEY`, so another compatible
 provider is configuration (the first is DeepSeek, `https://api.deepseek.com`, its cheapest chat model). Built in #220 as
 `core.ai`: the adapter posts `<base>/chat/completions` with a bearer key, `temperature` 0, a `max_tokens` on every request and
-`response_format` `json_object` on request; the total budget is 30 seconds at most, a 429 or a 5xx is retried up to three
+`response_format` `json_object` on request. With a base URL on Anthropic's host (`api.anthropic.com`) it sends no `temperature`
+and only a strict `json_schema`, which each caller's request carries, and 2,000 output tokens are added to each limit for the
+model's thinking (`BMS_AI_THINKING_TOKENS`; the host decides, never the model name; ADR-209). An answer that stopped at the token
+limit is a failure, `cut_short`; `bad_request` and `auth_error` hold nothing against the caps, and three of these in a row
+for one purpose queue one Telegram notice a day to the operators (`ai.provider_alert`). The total budget is 30 seconds at most, a 429 or a 5xx is retried up to three
 attempts (pauses 0.5 s and 1 s, or a `Retry-After` of up to 10 s), a read timeout, another 4xx and a redirect are not;
 five failures in a row open the process-wide breaker for 60 seconds and one probe closes it; a provider error body is
 never read into an exception, a log line or the call log. Callers use `AiGateway`, never the port: it checks the tenant

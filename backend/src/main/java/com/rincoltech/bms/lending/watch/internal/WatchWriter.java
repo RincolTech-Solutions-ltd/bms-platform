@@ -58,6 +58,14 @@ final class WatchWriter {
         {"lines": [{"finding": 1, "text": ""}]}
         """;
 
+    /** The shape of the answer for a provider that takes only a schema (ADR-209). */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["lines"], "properties": {
+          "lines": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+            "required": ["finding", "text"], "properties": {
+              "finding": {"type": "integer"}, "text": {"type": "string"}}}}}}
+        """;
+
     /** Words a line may not hold: the write-up states facts and never blames (ADR-193 decision 4). */
     static final Set<String> BLAME = Set.of(
             "lazy",
@@ -141,7 +149,8 @@ final class WatchWriter {
         return new LlmClient.Request(
                 List.of(new LlmClient.Message("system", INSTRUCTIONS), new LlmClient.Message("user", user.toString())),
                 MAX_TOKENS,
-                true);
+                true,
+                SCHEMA);
     }
 
     /** The answer's lines when every one passes; empty when anything is wrong. Lines keep their codes. */

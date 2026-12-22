@@ -57,7 +57,12 @@ stub: the application refuses to start with it outside the dev and test profiles
    200,000) and `BMS_AI_PLATFORM_DAILY_COST_MICRO` (default 2,000,000, which is 2.00 of the currency). Optional: the default tenant
    caps `BMS_AI_TENANT_DAILY_TOKENS` (20,000) and `BMS_AI_TENANT_DAILY_COST_MICRO` (500,000), the per call limits
    `BMS_AI_MAX_TOKENS_PER_CALL` (800) and `BMS_AI_MAX_INPUT_TOKENS_PER_CALL` (8,000), and `BMS_AI_BUDGET_SECONDS` (30, never more).
-4. Restart the API. The start log must not contain "AI provider off"; if it does, one of the three values or the key's shape is wrong.
+   **On Anthropic's endpoint** (`BMS_AI_BASE_URL=https://api.anthropic.com/v1`) nothing else is needed: the host of the base URL
+   picks the request that endpoint takes, whatever the model (ADR-209). Its models think before they answer and the token limit
+   covers both, so 2,000 output tokens are added to every call there and reserved while it runs; `BMS_AI_THINKING_TOKENS` changes
+   that (0 for none). A business cap of 20,000 tokens a day is enough for the brief and a handful of explanations.
+4. Restart the API. The start log shows "AI provider on" with the model, the request shape (`schema only` on Anthropic's
+   endpoint, else `usual`) and the thinking tokens. It must not contain "AI provider off"; if it does, one of the three values or the key's shape is wrong.
 
 ## 4. Switching a tenant on
 
@@ -85,10 +90,19 @@ SELECT tenant_id, outcome, reason, count(*) AS calls, sum(tokens_counted) AS tok
 ```
 
 A call that failed **after its request was sent** keeps its reservation against the day (or the usage the provider reported),
-because a timeout or an unusable answer is still billed; only a call that never left (a refusal) holds nothing. So a flapping
+because a timeout or an unusable answer is still billed; a call that never left (a refusal) and one the provider turned down
+(`bad_request`, `auth_error`: not billed) hold nothing. So a flapping
 provider spends the cap and then stops, instead of probing round it every minute.
 
-Alert on: any `auth_error` (the key is wrong or revoked); five `provider_error` or `timeout` rows in a row (the breaker is open for
+**The operators are told by themselves (ADR-209).** After three calls in a row of one purpose, over every business, that end in `bad_request`,
+`auth_error` or `cut_short`, the operators' Telegram chat gets "BMS AI assistant is failing" with the purpose, at most once a day per
+reason, until a call of that purpose is answered. Each purpose is counted alone, so one failing use shows while others work; a
+second purpose failing for the same reason that day sends no second notice, so read `uses` below for all of them. The API log has `ai assistant failing on every call`, and the management port says so too:
+`assistant.failing` and `assistant.uses` in `/actuator/info`. The image has no curl, so read it from inside the API container with bash:
+`exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /actuator/info HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; cat <&3`. The count starts again
+at a restart.
+
+Also look for: any `auth_error` (the key is wrong or revoked); five `provider_error` or `timeout` rows in a row (the breaker is open for
 60 seconds, then probes once); `refused` rows with a cap reason (a cap is too low, or a loop calls too often); tokens or cost near
 the platform ceiling; and a pending row older than a few minutes (the nightly job closes it as `abandoned` after an hour).
 
@@ -98,6 +112,8 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 |---|---|---|
 | `auth_error` rows, breaker opening every minute | Key wrong, expired or revoked | Put the new key in `.env`, restart; revoke the old one at the provider; confirm the next call logs `ok` |
 | `provider_error` or `timeout` rows, then `breaker_open` refusals | Provider outage or slowness | Nothing to do: pages show the automatic summary. If it lasts, stop it (section 7, step 3) so the probes stop; check the provider's status page; start it again afterwards |
+| `bad_request` rows (HTTP 400) | The provider refuses our request: a new model or endpoint takes other parameters; or its billing stops us: no credit (HTTP 402) or the account's spend limit is reached, which Anthropic also answers with 400 | Nothing is billed or held. Look at the credit and the spend limit in the provider's console first. Then compare section 6 with the provider's documentation; go back to the last model that worked, or report it to the dev lead. After the fix nothing needs doing: today's brief and this week's note are made again within 15 to 30 minutes, also those already stored with this reason |
+| `cut_short` rows | The answer stopped at the token limit, often because the model used it to think | Raise `BMS_AI_THINKING_TOKENS` (for example to 4000), restart. The call was paid for, so that day keeps its automatic summary |
 | `rate_limited` rows | Over the provider's rate limit | Lower the per call or platform caps, or raise the limit with the provider |
 | `input_refused` rows | A caller built a prompt with digits, an email, a phone or an ID shape | A bug in the slice that builds prompts: nothing was sent; report it to the dev lead with the purpose and time (never the text, which is not stored) |
 | `tenant_*_cap` or `platform_*_cap` refusals | A cap is spent | Expected at the end of a busy day; raise the cap only after reading the day's calls above |
@@ -107,7 +123,9 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 ## 6. Swapping the model or the provider
 
 The model name is `BMS_AI_MODEL` alone: change it, restart, and the next call uses it (the call log records the model per row). A
-different OpenAI-compatible provider is `BMS_AI_BASE_URL`, `BMS_AI_API_KEY`, `BMS_AI_MODEL` and the prices. Before a swap on real
+different OpenAI-compatible provider is `BMS_AI_BASE_URL`, `BMS_AI_API_KEY`, `BMS_AI_MODEL` and the prices. After a swap, tap
+Explain this once on a demo business and check that the call log has an `ok` row: a provider that refuses a parameter answers
+400 to every call. Before a swap on real
 data, rerun the evaluation suite of spec 5.8 (the harness is built, section 9; the run against a provider is slice C5) and re-check the provider's written terms.
 
 ## 7. Stopping it
@@ -181,7 +199,8 @@ SELECT tenant_id, brief_date, source, reason, facts_as_of, generated_at, call_id
 | Sign | Likely cause | Do |
 |---|---|---|
 | `source = fallback`, `reason = validation` | The model's structured answer was refused (outside the schema, an unknown fact key) | Nothing for one day. If it repeats, report it to the dev lead with the date and the `call_id` (the answer is not stored); the call was paid for |
-| `reason = timeout`, `provider_error`, `rate_limited` | The provider failed after a call was paid for | Section 5a; the day stays the automatic summary, there is no retry for that date |
+| `reason = bad_request` or `auth_error` | Stored before ADR-209: the provider turned the request or the key down | Fix the cause (section 5a); the next tick makes today's brief again. Past days keep the automatic summary |
+| `reason = timeout`, `provider_error`, `rate_limited`, `cut_short` | The provider failed after a call was paid for | Section 5a; the day stays the automatic summary, there is no retry for that date |
 | No row while the breaker was open or the provider off | A refusal that sent nothing is not stored | Nothing: the next 15 minute tick tries again |
 | `reason = tenant_token_cap` and similar | A cap was spent before the morning run | Raise the tenant's cap in `/staff/assistant` (at most the platform ceiling) for tomorrow |
 | No row for a date, the tenant being on | A run of that date came after midnight, before the night's snapshot was written (nothing is stored then) | Nothing: the card says "not ready" and shows the automatic summary; the next day's run makes its brief |
@@ -234,10 +253,10 @@ role; nothing else reads them.
 The job `lending.loan-watch-weekly-note` runs every 30 minutes and does nothing on a Monday before 07:00 Kampala time. For each
 active lending business with the assistant on and no note for the week, it runs the Loans to watch checks over every branch and
 sends the top three findings, with officers, loans, members, products and branches as codes only, through the gateway with
-purpose `loan_watch` (at most two calls a business a day). The answer is kept only when every number and code in each line is in
+purpose `loan_watch` (at most two calls a business a day, those the provider turned down not counted). The answer is kept only when every number and code in each line is in
 the finding it rewrites; the week's row in `lending_watch_notes` is then `model`, else `facts` with the reason (`validation`,
-`nothing_found` or the gateway's reason word). A refusal that sent nothing (switch, list, provider, breaker) stores nothing and
-the next tick tries again.
+`nothing_found` or the gateway's reason word). A refusal that sent nothing (switch, list, provider, breaker) and a call the provider
+turned down (`bad_request`, `auth_error`) store nothing, and the next tick tries again.
 
 - How many calls this week: `SELECT count(*), sum(tokens_counted) FROM ai_calls WHERE purpose = 'loan_watch' AND created_at > now() - interval '7 days';`
   (as the owner role, for the platform; a business sees only its own rows).

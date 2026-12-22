@@ -180,7 +180,14 @@ class OpenAiCompatibleClientTest {
         script.add(new Reply(200, OK_BODY));
         script.add(new Reply(200, OK_BODY));
         LlmClient gemini = OpenAiCompatibleFactory.build(
-                        baseUrl(), KEY, "gemini-3.5-flash-lite", Duration.ofSeconds(30), " minimal ", true, MAPPER)
+                        baseUrl(),
+                        KEY,
+                        "gemini-3.5-flash-lite",
+                        Duration.ofSeconds(30),
+                        " minimal ",
+                        false,
+                        true,
+                        MAPPER)
                 .orElseThrow();
         gemini.complete(request());
         client("m", Duration.ofSeconds(30)).complete(request());
@@ -189,6 +196,82 @@ class OpenAiCompatibleClientTest {
         assertThat(sent.get("model").asString()).isEqualTo("gemini-3.5-flash-lite");
         assertThat(sent.has("extra_body")).isFalse();
         assertThat(MAPPER.readTree(seen.get(1).body()).has("reasoning_effort")).isFalse();
+    }
+
+    /**
+     * Issue #1363, ADR-209: Gemini, Groq and DeepSeek (Ask BMS, through the factory) get the body they always got, byte for
+     * byte, whether or not the request has a schema.
+     */
+    @Test
+    void theUsualRequestIsUnchangedByteForByte() throws Exception {
+        script.add(new Reply(200, OK_BODY));
+        LlmClient.Request plain = request();
+        LlmClient.Request withSchema = new LlmClient.Request(plain.messages(), plain.maxTokens(), true, SCHEMA);
+        OpenAiCompatibleFactory factory = new OpenAiCompatibleFactory(true, MAPPER);
+        LlmClient usual = factory.openAiCompatible(baseUrl(), KEY, "m", Duration.ofSeconds(30))
+                .orElseThrow();
+        LlmClient gemini = factory.openAiCompatible(baseUrl(), KEY, "m", Duration.ofSeconds(30), "minimal")
+                .orElseThrow();
+        usual.complete(plain);
+        usual.complete(withSchema);
+        gemini.complete(plain);
+        String start = "\"max_tokens\":400,\"temperature\":0,\"stream\":false,";
+        String end = "\"response_format\":{\"type\":\"json_object\"}}";
+        assertThat(seen.get(0).body())
+                .startsWith("{\"model\":\"m\",\"messages\":[")
+                .endsWith(start + end);
+        // A message's own two keys have no fixed order from one run to the next, so the bodies are compared whole here.
+        assertThat(seen.get(1).body()).isEqualTo(seen.get(0).body());
+        assertThat(seen.get(2).body())
+                .isEqualTo(seen.get(0).body().replace(start, start + "\"reasoning_effort\":\"minimal\","));
+    }
+
+    /** Issue #1363: the schema-only endpoint answers 400 to temperature 0 and to json_object, so neither is ever sent. */
+    @Test
+    void theSchemaOnlyRequestHasNoTemperatureAndAStrictSchemaOrNoFormat() throws Exception {
+        script.add(new Reply(200, OK_BODY));
+        LlmClient client = schemaOnly();
+        LlmClient.Request r = request();
+        client.complete(new LlmClient.Request(r.messages(), 2_400, true, SCHEMA));
+        client.complete(r);
+        client.complete(new LlmClient.Request(r.messages(), 2_400, false, SCHEMA));
+
+        JsonNode sent = MAPPER.readTree(seen.get(0).body());
+        assertThat(sent.has("temperature")).isFalse();
+        assertThat(sent.has("reasoning_effort")).isFalse();
+        assertThat(sent.get("max_tokens").asInt()).isEqualTo(2_400);
+        JsonNode format = sent.get("response_format");
+        assertThat(format.get("type").asString()).isEqualTo("json_schema");
+        assertThat(format.get("json_schema").get("strict").asBoolean()).isTrue();
+        assertThat(format.get("json_schema").get("name").asString()).isNotBlank();
+        assertThat(format.get("json_schema").get("schema")).isEqualTo(MAPPER.readTree(SCHEMA));
+        for (Seen other : seen.subList(1, 3)) {
+            assertThat(MAPPER.readTree(other.body()).has("temperature")).isFalse();
+            assertThat(MAPPER.readTree(other.body()).has("response_format")).isFalse();
+        }
+    }
+
+    /** A model that thought up to the limit and wrote nothing says so; the usual shape keeps refusing it as before. */
+    @Test
+    void noTextAtTheTokenLimitIsReportedAsTheLimitOnTheSchemaOnlyEndpoint() throws Exception {
+        script.add(new Reply(
+                200,
+                "{\"choices\":[{\"message\":{\"content\":null},\"finish_reason\":\"length\"}],"
+                        + "\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":400}}"));
+        LlmClient.Result result = schemaOnly().complete(request());
+        assertThat(result.finishReason()).isEqualTo("length");
+        assertThat(result.outputTokens()).isEqualTo(400);
+        assertThatThrownBy(() -> client("m", Duration.ofSeconds(30)).complete(request()))
+                .isInstanceOfSatisfying(
+                        LlmException.class, e -> assertThat(e.kind()).isEqualTo(Kind.BAD_RESPONSE));
+    }
+
+    static final String SCHEMA = "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"summary\"],"
+            + "\"properties\":{\"summary\":{\"type\":\"string\"}}}";
+
+    LlmClient schemaOnly() {
+        return OpenAiCompatibleFactory.build(baseUrl(), KEY, "m", Duration.ofSeconds(30), null, true, true, MAPPER)
+                .orElseThrow();
     }
 
     @Test
@@ -482,7 +565,22 @@ class OpenAiCompatibleClientTest {
     @Test
     void theBudgetIsNeverMoreThanThirtySecondsWhateverIsConfigured() {
         AiProperties huge = new AiProperties(
-                "openai_compatible", null, null, null, 600, null, null, null, null, null, null, null, null, null, null);
+                "openai_compatible",
+                null,
+                null,
+                null,
+                600,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
         assertThat(huge.budgetSeconds()).isEqualTo(30);
         // Zero or less is a mistake and fails startup; it never becomes the default.
         assertThatThrownBy(() -> new AiProperties(
@@ -491,6 +589,7 @@ class OpenAiCompatibleClientTest {
                         null,
                         null,
                         0,
+                        null,
                         null,
                         null,
                         null,
@@ -524,6 +623,7 @@ class OpenAiCompatibleClientTest {
                                 "https://llm.example.test",
                                 KEY,
                                 "m",
+                                null,
                                 null,
                                 null,
                                 null,

@@ -87,6 +87,12 @@ class ExplainLendingService {
         no dashes. Reply with one JSON object only: {"sentences": ["", "", ""]}
         """;
 
+    /** The shape of the answer for a provider that takes only a schema (ADR-209). */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["sentences"], "properties": {
+          "sentences": {"type": "array", "items": {"type": "string"}}}}
+        """;
+
     /**
      * The label sent for each expense account the system made, by its {@code system_key}. Every other account, one the
      * business made and named (perhaps "Salary - Grace"), goes as {@value #OTHER_EXPENSES}: its name stays on the screen and
@@ -191,7 +197,8 @@ class ExplainLendingService {
                                 new LlmClient.Message("system", INSTRUCTIONS),
                                 new LlmClient.Message("user", facts.text())),
                         MAX_TOKENS,
-                        true),
+                        true,
+                        SCHEMA),
                 CALLS_PER_DAY);
         if (!result.answered()) {
             return answer(f, template, "template", ReasonWords.of(result.reason()));

@@ -186,4 +186,11 @@ class ProfitExplainerTest {
         assertThat(ProfitExplainer.move(100, 100)).isEqualTo(": about the same");
         assertThat(ProfitExplainer.move(100, 0)).isEmpty();
     }
+
+    /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
+    @Test
+    void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                ProfitExplainer.SCHEMA, "{\"lines\": [{\"fact\": 1, \"text\": \"Sales were up.\"}]}");
+    }
 }

@@ -18,7 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The stored daily brief (table {@code lending_ai_briefs}, V55): one row per tenant and business date over all branches,
- * inserted once. It holds the text our renderer made, never anything the model wrote.
+ * inserted once; only a row whose reason says the provider turned the call down is ever replaced (V191). It holds the text our renderer made, never anything the model wrote.
  */
 @Repository
 class BriefStore {
@@ -34,13 +34,16 @@ class BriefStore {
         this.jdbc = jdbc;
     }
 
+    /**
+     * Whether the day is settled. A summary stored because the provider turned the request or the key down (before issue
+     * #1363) does not settle it: the next run makes the day again.
+     */
     @Transactional(readOnly = true)
     boolean exists(LocalDate date) {
-        return jdbc.sql("SELECT count(*) FROM lending_ai_briefs WHERE brief_date = ?")
-                        .param(Date.valueOf(date))
-                        .query(Long.class)
-                        .single()
-                > 0;
+        return jdbc.sql("""
+                        SELECT count(*) FROM lending_ai_briefs
+                         WHERE brief_date = ? AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
+                        """).param(Date.valueOf(date)).query(Long.class).single() > 0;
     }
 
     @Transactional(readOnly = true)
@@ -62,7 +65,7 @@ class BriefStore {
                 .optional();
     }
 
-    /** Stores the day once; returns false when a brief for the date exists already (a rerun changes nothing). */
+    /** Stores the day once; returns false when a brief for the date exists already (a rerun changes nothing), unless {@link #exists} says it is not settled. */
     @Transactional
     boolean insertOnce(LocalDate date, Brief brief, Instant generatedAt, String model, UUID callId) {
         return jdbc.sql("""
@@ -70,7 +73,11 @@ class BriefStore {
                             (tenant_id, brief_date, source, reason, summary, points, chips, facts_as_of,
                              generated_at, model, call_id)
                         VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?)
-                        ON CONFLICT (tenant_id, brief_date) DO NOTHING
+                        ON CONFLICT (tenant_id, brief_date) DO UPDATE
+                           SET source = EXCLUDED.source, reason = EXCLUDED.reason, summary = EXCLUDED.summary,
+                               points = EXCLUDED.points, chips = EXCLUDED.chips, facts_as_of = EXCLUDED.facts_as_of,
+                               generated_at = EXCLUDED.generated_at, model = EXCLUDED.model, call_id = EXCLUDED.call_id
+                         WHERE lending_ai_briefs.reason IN ('bad_request', 'auth_error')
                         """)
                         .param(Date.valueOf(date))
                         .param(brief.source())

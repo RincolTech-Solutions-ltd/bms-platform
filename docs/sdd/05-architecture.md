@@ -122,7 +122,7 @@ core.reporting        -> core.tenancy, core.audit, core.documents, core.jobs, co
                          (queued runs, the snapshot transaction, the spool, the JSON, CSV, PDF and Excel renderers, the file
                          expiry; the PDF is laid out by core.documents' shared report template under the letterhead of
                          core.tenancy, the Excel by a streaming writer of its own; verticals register reports, it names none; ADR-038)
-core.ai               -> core.tenancy (the settings group ai), the kernel (no vertical; ADR-037, built in #220); its retention job is a database function
+core.ai               -> core.tenancy (the settings group ai), core.notifications (Outbox: the operators' notice of failing calls, ADR-209), the kernel (no vertical; ADR-037, built in #220); its retention job is a database function
 lending               -> any core module
 lending.loans         -> lending.members, lending.products, lending.collateral, lending.savings (transfer), core.payments (the PurposeHandler interface it implements for lending.loan_repayment, #216; the payments module imports nothing of lending)
 lending.seed          -> lending.loans (LoanServicing), lending.savings (SavingsServicing),
