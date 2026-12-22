@@ -269,7 +269,7 @@ one evening stores the day with its files and queues exactly one outbox row per 
 second tick queues none), a stored day is queued as stored, and the relay hands rows out only with its token, serves the
 stored files only on a valid signature and while pending, and records once, storing a foreign error text as `relay_failed`.
 `EveningLinesTest` reads every What to look at line back against the figures of what it names over 30,000 made-up days, and meets
-every wording (issue #1378); `EveningReportIT` proves on the service's own output that an item at "0.000" is told as out of stock, an
+every wording (issue #1378); `EveningReportIT` proves on the service's own output that an item at "0.000" is told as none left in the app, an
 edited sale is not told or listed as cancelled, a shop whose sales were all taken back did sell, and last week is read up to the same
 time. It also proves the lines come with the AI assistant off and that one an AI wrote for an older day shows neither on the page nor
 in its picture.

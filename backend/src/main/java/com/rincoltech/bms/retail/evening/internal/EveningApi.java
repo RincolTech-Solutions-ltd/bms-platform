@@ -49,7 +49,7 @@ final class EveningApi {
             @Schema(
                     description =
                             "At most three What to look at lines, written by our code from these figures; no AI is asked."
-                                    + " Empty when they are switched off or nothing was sold")
+                                    + " Empty when they are switched off or there is nothing to tell")
             List<String> aiLines,
 
             @Schema(description = "Set only on the copy sent to WhatsApp (as_sent=true): when it was queued")

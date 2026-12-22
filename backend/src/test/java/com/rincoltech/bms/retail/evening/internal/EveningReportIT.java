@@ -398,7 +398,8 @@ class EveningReportIT extends IntegrationTest {
 
     private List<EveningLines.Point> points(UUID tenant, EveningApi.Report r) {
         return tenantJobs.callAs(
-                tenant, () -> EveningLines.points(r, new EveningLines.Moment(LocalTime.of(21, 30), Map.of(), 0)));
+                tenant,
+                () -> EveningLines.points(r, new EveningLines.Moment(LocalTime.of(21, 30), Map.of(), false, false)));
     }
 
     /** The lines on what the real service sends (review of pull request #1379): stock at zero, an edit, a void and a return. */
@@ -447,7 +448,7 @@ class EveningReportIT extends IntegrationTest {
                         assertThat(o.left()).as("the form the lines must read").isEqualTo("0.000"));
         assertThat(points(t.tenantId(), first))
                 .extracting(EveningLines.Point::text)
-                .anyMatch(l -> l.endsWith(" is out of stock at Head Office."));
+                .anyMatch(l -> l.startsWith("The app shows no ") && l.endsWith(" left at Head Office."));
 
         // A sale really cancelled is listed.
         UUID cancelled = RetailTestSupport.id(api.sell(t.headOffice(), "cash", other, "1"));
@@ -488,10 +489,12 @@ class EveningReportIT extends IntegrationTest {
         List<EveningLines.Point> then = tenantJobs.callAs(
                 t.tenantId(),
                 () -> EveningLines.points(
-                        second, new EveningLines.Moment(LocalTime.of(21, 30), Map.of(t.secondBranch(), 100_000L), 0)));
+                        second,
+                        new EveningLines.Moment(
+                                LocalTime.of(21, 30), Map.of(t.secondBranch(), 100_000L), false, false)));
         assertThat(then)
                 .extracting(EveningLines.Point::text)
-                .noneMatch(l -> l.contains("no sales"))
+                .noneMatch(l -> l.contains("No sales"))
                 .anyMatch(l -> l.contains(shop.name()) && l.contains("UGX 0") && l.contains("(UGX 100,000)"));
     }
 

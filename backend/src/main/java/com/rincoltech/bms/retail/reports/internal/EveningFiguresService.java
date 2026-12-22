@@ -12,6 +12,7 @@ import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Dimens
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Order;
 import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.Quantities;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -42,6 +43,7 @@ class EveningFiguresService implements EveningFigures {
     private final DailyProfits profits;
     private final ObjectProvider<ShopDayCash> cash;
     private final CurrentTenant tenant;
+    private final RetailCapabilities capabilities;
 
     EveningFiguresService(
             DashboardRepository dashboard,
@@ -52,7 +54,8 @@ class EveningFiguresService implements EveningFigures {
             HomeRepository home,
             DailyProfits profits,
             ObjectProvider<ShopDayCash> cash,
-            CurrentTenant tenant) {
+            CurrentTenant tenant,
+            RetailCapabilities capabilities) {
         this.dashboard = dashboard;
         this.analysis = analysis;
         this.pace = pace;
@@ -62,6 +65,7 @@ class EveningFiguresService implements EveningFigures {
         this.profits = profits;
         this.cash = cash;
         this.tenant = tenant;
+        this.capabilities = capabilities;
     }
 
     @Override
@@ -161,9 +165,8 @@ class EveningFiguresService implements EveningFigures {
 
     @Override
     @Transactional(readOnly = true)
-    public long bankingToleranceMinor() {
-        ShopDayCash cashBook = cash.getIfAvailable();
-        return cashBook == null ? 0 : cashBook.toleranceMinor();
+    public boolean creditWhenPaid(LocalDate date) {
+        return RetailCapabilities.ON_PAYMENT.equals(capabilities.creditRecognitionOn(date));
     }
 
     /** Whole days the stock lasts at the pace of the window, rounded down; negative stock counts as none. */

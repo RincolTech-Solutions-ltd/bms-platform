@@ -48,6 +48,7 @@ class EveningLinesTest {
 
     private static final String U = "UGX (-?[\\d,]+)";
     private static final String SHOP = "(Shop \\d+)";
+    private static final String CHOSEN = "( in the shops chosen)?";
     private static final String DAY = "last (\\w+day)";
 
     private static long n(String s) {
@@ -107,29 +108,23 @@ class EveningLinesTest {
                 .anyMatch(o -> o.name().equals(buyer) && o.owedMinor() == n(owed) && o.overdueMinor() == n(late));
     }
 
-    private static boolean loss(Case c, String shop, String loss, String expenses) {
+    private static boolean loss(Case c, String shop, String loss, String before) {
         ShopDay s = shop(c, shop);
-        return -s.profitMinor() == n(loss)
-                && n(loss) > 0
-                && (expenses == null ? s.expensesMinor() == 0 : s.expensesMinor() == n(expenses));
+        String left = c.m().creditWhenPaid()
+                ? "expenses and unpaid credit sales"
+                : s.expensesMinor() == 0 ? "expenses" : EveningText.money("UGX", s.expensesMinor()) + " of expenses";
+        return -s.profitMinor() == n(loss) && n(loss) > 0 && before.equals(left);
     }
 
-    private static boolean banked(Case c, String shop, String banked, String expected) {
-        ShopDay s = shop(c, shop);
-        return s.bankedMinor() == n(banked)
-                && s.expectedToBankMinor() == n(expected)
-                && s.expectedToBankMinor() - s.bankedMinor() > c.m().toleranceMinor();
+    private static boolean chosen(Case c, String words) {
+        return c.m().someShops() == (words != null);
     }
 
     private static final Map<String, Says> SHAPES = new LinkedHashMap<>();
 
     static {
-        String before = ", before (?:expenses|" + U + " of expenses)\\.";
         SHAPES.put(
-                "So far " + SHOP + " has made a loss of " + U + before,
-                (c, m) -> loss(c, m.group(1), m.group(2), m.group(3)));
-        SHAPES.put(
-                SHOP + " is at a loss of " + U + " so far" + before,
+                "The profit shown for " + SHOP + " so far is " + U + " below zero, before (.+)\\.",
                 (c, m) -> loss(c, m.group(1), m.group(2), m.group(3)));
         String than = ", (\\d+)% (more|less) than by then " + DAY + " \\(" + U + "\\)\\.";
         SHAPES.put(
@@ -139,21 +134,11 @@ class EveningLinesTest {
                 "By 21:30 sales at " + SHOP + " were " + U + than,
                 (c, m) -> moved(c, m.group(1), m.group(2), m.group(3), m.group(4), m.group(5), m.group(6)));
         SHAPES.put(
-                SHOP + " had no sales by 21:30\\. By then " + DAY + " they were " + U + "\\.",
+                "No sales were recorded at " + SHOP + " by 21:30\\. By then " + DAY + " they were " + U + "\\.",
                 (c, m) -> shop(c, m.group(1)).saleCount() == 0
                         && events(c.r(), "returned").stream()
                                 .noneMatch(x -> x.shop().equals(m.group(1)))
                         && moved(c, m.group(1), "0", "100", "less", m.group(2), m.group(3)));
-        SHAPES.put(
-                SHOP + " had banked nothing by 21:30\\. " + U + " was expected so far\\.",
-                (c, m) -> banked(c, m.group(1), "0", m.group(2))
-                        && c.r().shops().stream().anyMatch(s -> s.bankedMinor() > 0));
-        SHAPES.put(
-                SHOP + " had banked " + U + " by 21:30\\. " + U + " was expected so far\\.",
-                (c, m) -> banked(c, m.group(1), m.group(2), m.group(3)));
-        SHAPES.put(
-                "By 21:30 " + U + " was banked at " + SHOP + ", and " + U + " was expected so far\\.",
-                (c, m) -> banked(c, m.group(2), m.group(1), m.group(3)));
         SHAPES.put(
                 "(At least )?(\\d+) sales? (?:was|were) cancelled, worth (at least )?" + U + "\\.",
                 (c, m) -> cancelled(c, m.group(1), m.group(2), m.group(3), m.group(4)));
@@ -171,10 +156,13 @@ class EveningLinesTest {
                     && s.expensesMinor() > s.profitMinor();
         };
         SHAPES.put(
-                "Expenses at " + SHOP + " are " + U + " so far, more than the " + U + " it made before them\\.", spent);
-        SHAPES.put(SHOP + " has spent " + U + " so far, more than the " + U + " it made before expenses\\.", spent);
+                "Expenses at " + SHOP + " are " + U + " so far, more than the " + U + " of profit shown before them\\.",
+                spent);
         SHAPES.put(
-                "(Item \\d+) is out of stock at (a shop|Shop \\d+)\\.",
+                SHOP + " has spent " + U + " so far, more than the " + U + " of profit shown before expenses\\.",
+                spent);
+        SHAPES.put(
+                "The app shows no (Item \\d+) left at (a shop|Shop \\d+)\\.",
                 (c, m) -> new BigDecimal(stock(c, m.group(1), m.group(2)).left()).signum() == 0);
         SHAPES.put(
                 "(Item \\d+) at (a shop|Shop \\d+) will last (.+) at the usual pace\\.",
@@ -183,14 +171,14 @@ class EveningLinesTest {
                 "At the usual pace, (Item \\d+) at (a shop|Shop \\d+) will last (.+)\\.",
                 (c, m) -> lasts(stock(c, m.group(1), m.group(2)), m.group(3)));
         SHAPES.put(
-                "(Buyer \\d+) owes " + U + ", all of it past due\\.",
-                (c, m) -> owes(c, m.group(1), m.group(2), m.group(2)));
+                "(Buyer \\d+) owes " + U + CHOSEN + ", all of it past due\\.",
+                (c, m) -> chosen(c, m.group(3)) && owes(c, m.group(1), m.group(2), m.group(2)));
         SHAPES.put(
-                "(Buyer \\d+) owes " + U + ", and " + U + " of it is past due\\.",
-                (c, m) -> owes(c, m.group(1), m.group(2), m.group(3)));
+                "(Buyer \\d+) owes " + U + CHOSEN + ", and " + U + " of it is past due\\.",
+                (c, m) -> chosen(c, m.group(3)) && owes(c, m.group(1), m.group(2), m.group(4)));
         SHAPES.put(
-                U + " of the " + U + " (Buyer \\d+) owes is past due\\.",
-                (c, m) -> owes(c, m.group(3), m.group(2), m.group(1)));
+                U + " of the " + U + " (Buyer \\d+) owes" + CHOSEN + " is past due\\.",
+                (c, m) -> chosen(c, m.group(4)) && owes(c, m.group(3), m.group(2), m.group(1)));
         SHAPES.put(
                 U + " of the day's " + U + " in sales so far was on credit\\.",
                 (c, m) -> credit(c, m.group(1), m.group(2)));
@@ -212,7 +200,8 @@ class EveningLinesTest {
                 && n(credit) <= n(sales)
                 && t.cashMinor() >= 0
                 && t.mobileMoneyMinor() >= 0
-                && t.otherMinor() >= 0;
+                && t.otherMinor() >= 0
+                && events(c.r(), "returned").isEmpty();
     }
 
     private static long some(Random r, boolean minus) {
@@ -296,7 +285,7 @@ class EveningLinesTest {
                         List.of(),
                         null,
                         null),
-                new Moment(AT, lastWeek, r.nextInt(3) * 5_000L));
+                new Moment(AT, lastWeek, r.nextBoolean(), r.nextBoolean()));
     }
 
     private static int events(List<Cancel> all, String kind) {
@@ -311,7 +300,7 @@ class EveningLinesTest {
     static Moment moment(Report r) {
         Map<UUID, Long> lastWeek = new HashMap<>();
         r.shops().forEach(s -> lastWeek.put(s.branchId(), s.lastWeek().salesMinor()));
-        return new Moment(AT, lastWeek, 0);
+        return new Moment(AT, lastWeek, false, false);
     }
 
     private static List<String> lines(Report r) {
@@ -354,17 +343,17 @@ class EveningLinesTest {
         }
     }
 
-    /** Many shops bank the next morning: nothing banked anywhere is an ordinary evening, one shop short of the others is not. */
+    /** Money banked today may be yesterday's, and a banking may not be recorded yet: the page shows both figures, no line does. */
     @Test
-    void nothingBankedIsToldOnlyWhenAnotherShopBanked() {
+    void nothingIsToldOfTheBanking() {
         Report r = EveningSamples.report();
-        ShopDay town = r.shops().getFirst();
-        ShopDay market = r.shops().getLast();
-        assertThat(kinds(EveningSamples.with(r, List.of(banked(town, 0), banked(market, 0)))))
-                .doesNotContain("not_banked");
-        assertThat(lines(EveningSamples.with(r, List.of(town, banked(market, 0))))
-                        .getFirst())
-                .isEqualTo("Market Shop had banked nothing by 21:30. UGX 155,000 was expected so far.");
+        assertThat(EveningLines.points(
+                        EveningSamples.with(
+                                r,
+                                List.of(r.shops().getFirst(), banked(r.shops().getLast(), 0))),
+                        moment(r)))
+                .extracting(Point::text)
+                .noneMatch(l -> l.contains("bank"));
     }
 
     private static List<String> kinds(Report r) {
@@ -461,7 +450,7 @@ class EveningLinesTest {
                     List.of(),
                     null,
                     null);
-            for (Point p : EveningLines.points(big, new Moment(AT, then, 0))) {
+            for (Point p : EveningLines.points(big, new Moment(AT, then, i % 2 == 0, true))) {
                 assertThat(p.text())
                         .hasSizeLessThanOrEqualTo(EveningLines.MAX_CHARS)
                         .endsWith(".");
@@ -531,28 +520,44 @@ class EveningLinesTest {
                         sold("Town Shop", 9, 900_000, 0, 200_000, 0),
                         List.of(new RunningOut("Town Shop", "cement", "bag", "0.000", 0)),
                         List.of())))
-                .contains("Cement is out of stock at Town Shop.");
-        // Five sales, all taken back: never "had no sales".
+                .contains("The app shows no cement left at Town Shop.");
+        // Five sales, all taken back: never "no sales".
         assertThat(lines(only(
                         sold("Market Shop", 5, 0, 0, 0, 0),
                         List.of(),
                         List.of(event("returned", "Market Shop", 500_000)))))
                 .contains(
                         "By 21:30 sales at Market Shop were UGX 0, 100% less than by then last Tuesday (UGX 800,000).")
-                .noneMatch(l -> l.contains("no sales"));
-        // Cash sales refunded in full hide behind the net: the share on credit is of the net sales, never "all".
-        assertThat(lines(only(sold("Town Shop", 3, 0, 200_000, 50_000, 0), List.of(), List.of())))
-                .contains("Of the day's UGX 200,000 in sales so far, UGX 200,000 was on credit.");
-        // The loss is the report's own profit figure, before expenses, and the expenses are told with it.
-        assertThat(lines(only(sold("Town Shop", 9, 900_000, 0, -10_000, 300_000), List.of(), List.of()))
-                        .getFirst())
-                .isEqualTo("Town Shop is at a loss of UGX 10,000 so far, before UGX 300,000 of expenses.");
+                .noneMatch(l -> l.contains("No sales"));
+        // Goods taken back that day hide behind the net: no share on credit is told.
+        Report credit = only(sold("Town Shop", 3, 0, 200_000, 50_000, 0), List.of(), List.of());
+        assertThat(lines(credit)).contains("Of the day's UGX 200,000 in sales so far, UGX 200,000 was on credit.");
+        assertThat(kinds(only(credit.shops().getFirst(), List.of(), List.of(event("returned", "Town Shop", 50_000)))))
+                .doesNotContain("credit");
+        // Nothing recorded is not nothing sold: a phone may send its sales later.
+        assertThat(EveningLines.points(
+                        only(
+                                sold("Town Shop", 0, 0, 0, 0, 0),
+                                List.of(),
+                                List.of(event("cancelled", "Town Shop", 1_000))),
+                        moment(credit)))
+                .extracting(Point::kind)
+                .containsExactly("cancelled");
+        // The profit is the report's own figure, told with what it leaves out.
+        Report below = only(sold("Town Shop", 9, 900_000, 0, -5_000, 300_000), List.of(), List.of());
+        assertThat(lines(below).getFirst())
+                .isEqualTo(
+                        "The profit shown for Town Shop so far is UGX 5,000 below zero, before UGX 300,000 of expenses.");
+        assertThat(EveningLines.of(below, new Moment(AT, Map.of(), true, false)).getFirst())
+                .isEqualTo(
+                        "The profit shown for Town Shop so far is UGX 5,000 below zero, before expenses and unpaid credit"
+                                + " sales.");
     }
 
     @Test
     void aShopWhoseHoursOfLastWeekAreNotKnownIsNotCompared() {
         Report r = EveningSamples.report();
-        assertThat(EveningLines.points(r, new Moment(AT, Map.of(), 0)))
+        assertThat(EveningLines.points(r, new Moment(AT, Map.of(), false, false)))
                 .extracting(Point::kind)
                 .doesNotContain("fall", "rise");
     }

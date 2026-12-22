@@ -37,8 +37,8 @@ public interface EveningFigures {
      */
     Map<UUID, Long> salesUntil(List<UUID> branchIds, LocalDate date, LocalTime until);
 
-    /** How far a banking may be off what was expected before the cash book calls it wrong. */
-    long bankingToleranceMinor();
+    /** Whether the profit of {@code date} counts a credit sale only when it is paid (ADR-043). */
+    boolean creditWhenPaid(LocalDate date);
 
     record Shop(UUID id, String name) {}
 

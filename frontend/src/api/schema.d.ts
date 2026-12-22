@@ -18697,7 +18697,7 @@ export interface components {
         };
         /** @description The evening close report of one business day */
         RetailEveningReport: {
-            /** @description At most three What to look at lines, written by our code from these figures; no AI is asked. Empty when they are switched off or nothing was sold */
+            /** @description At most three What to look at lines, written by our code from these figures; no AI is asked. Empty when they are switched off or there is nothing to tell */
             ai_lines?: string[];
             /** Format: date */
             business_date?: string;

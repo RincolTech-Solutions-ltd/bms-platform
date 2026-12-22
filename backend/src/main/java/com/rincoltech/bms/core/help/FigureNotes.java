@@ -1,8 +1,8 @@
 package com.rincoltech.bms.core.help;
 
 /**
- * A few short lines written by the free tier models from figures a vertical hands over (issue #1144, ADR-170): the
- * cash book's "why" sentence. The chain, keys, never-Claude guard and spend log are Ask BMS's (ADR-096): Gemini, then Groq,
+ * A few short lines written by the free tier models from figures a vertical hands over (issue #1144, ADR-170). Nothing calls
+ * {@link #write} since ADR-213 and ADR-214 (issue #1390); the questions about figures use {@link Result}. The chain, keys, never-Claude guard and spend log are Ask BMS's (ADR-096): Gemini, then Groq,
  * then DeepSeek, each on its own host, every call reserved in {@code help_ask_spend} before it is made. The instructions go
  * first and unchanged on every call, so a provider that caches a repeated prefix (Gemini does it by itself) serves them from
  * its cache; the figures follow.

@@ -19,18 +19,22 @@ The figures of the day, and what each buyer owes, left the server for these thre
      sale of that day whose hour we do not know (imported, entered on another day, or edited twice) is not compared. A change under 20
      percent is an ordinary day, and a rise above 500 percent is one from almost nothing.
    - What may still change says "so far" or the time.
-   - The report's profit is before expenses, so a loss says "before UGX E of expenses".
+   - Profit below zero is told as the profit the report shows, with what it leaves out: expenses, and credit sales not paid yet where the
+     business counts those when paid (ADR-043).
    - A sale voided by an edit is not a cancelled sale. It is not in the report's list of cancelled sales either.
-   - A banking is short only by more than the business's own tolerance.
-   - A shop with nothing banked is told only when another shop banked today, since many bank the next morning.
+   - Nothing is told of the banking: money banked today may be yesterday's, and a banking may not be recorded yet. The page and the
+     PDF show what was expected and what was banked.
+   - A shop with no sales is told as "no sales were recorded", and an item at zero as "the app shows none left".
+   - The share on credit is left out on a day goods were taken back. What a buyer owes says "in the shops chosen" when the owner chose
+     only some.
    - The report lists at most 20 cancelled sales and 20 returns, so a full list says "at least".
    - Two items level at the top have no "most". A name is cut when it is long, a figure never.
-2. **The order is fixed:** a loss, banking short, sales down, cancelled sales or returns of a twentieth of the day or more, expenses
+2. **The order is fixed:** profit below zero, sales down, cancelled sales or returns of a twentieth of the day or more, expenses
    above profit, stock running out, a debt past due, credit, sales up, the best item. The first three are shown. The words change
    from one day to the next.
 3. **No model is asked, not even to choose.** On six made-up days the model picked 3 lines a day from ours. 15 of its 18 picks were our
-   own first three. The rest showed two faults of our order, since mended: banking now comes before sales, and a small cancelled sale
-   last. `claude-haiku-5-5` stood in for the providers of the live chain.
+   own first three. The rest showed two faults of our order, since mended: a small cancelled sale now comes
+   last, and the banking line, which it put first, is gone. `claude-haiku-5-5` stood in for the providers of the live chain.
 4. **The owner's switch stays**, off by default (`ai_lines`, a name kept because stored days and older pages use it). It needs no AI
    assistant and no provider now, so `provider_configured` and `ai_refusal` leave the settings.
 5. **Lines an AI wrote show no more.** A stored day with an `ai_provider` is read without its lines, and its picture and PDF are drawn

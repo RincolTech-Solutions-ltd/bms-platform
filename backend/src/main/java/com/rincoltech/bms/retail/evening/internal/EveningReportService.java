@@ -387,7 +387,9 @@ class EveningReportService {
                 new EveningLines.Moment(
                         at,
                         figures.salesUntil(branchIds, report.businessDate().minusWeeks(1), at),
-                        figures.bankingToleranceMinor())));
+                        figures.creditWhenPaid(report.businessDate()),
+                        branchIds != null
+                                && report.shops().size() < figures.shops().size())));
     }
 
     /** A send this long after the owner's time says it is late. */

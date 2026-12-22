@@ -49,12 +49,6 @@ class EveningCash implements ShopDayCash {
 
     @Override
     @Transactional(readOnly = true)
-    public long toleranceMinor() {
-        return support.toleranceMinor();
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public NotBanked notBanked(UUID branchId, LocalDate from, LocalDate today) {
         List<Day> took = figures.days(branchId, from, today.minusDays(1)).values().stream()
                 .filter(d -> !d.historical() && d.cashTakings() > 0)

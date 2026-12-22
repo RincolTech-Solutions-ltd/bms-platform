@@ -28,11 +28,6 @@ public interface ShopDayCash {
         return new Spent(sum, null);
     }
 
-    /** The banking tolerance of the business (ADR-022 decision 10); none when the cash book module is absent. */
-    default long toleranceMinor() {
-        return 0;
-    }
-
     /**
      * The cash of {@code branchId} not banked by the end of {@code today}, and how it is usually banked since {@code from}, for Where
      * money is leaking (issue #1382). Null when the cash book module is absent.

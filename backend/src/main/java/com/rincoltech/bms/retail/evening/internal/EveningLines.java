@@ -57,9 +57,10 @@ final class EveningLines {
      *
      * @param at the clock time
      * @param lastWeek each shop's sales of the same weekday of last week up to that time; a shop that is not in it is not compared
-     * @param toleranceMinor how far a banking may be off, by the business's own setting
+     * @param creditWhenPaid the business counts a credit sale when it is paid, so the day's profit leaves out what is not paid yet
+     * @param someShops the owner chose only some of the shops, so what a buyer owes is of those
      */
-    record Moment(LocalTime at, Map<UUID, Long> lastWeek, long toleranceMinor) {
+    record Moment(LocalTime at, Map<UUID, Long> lastWeek, boolean creditWhenPaid, boolean someShops) {
 
         String time() {
             return String.format(Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute());
@@ -91,15 +92,14 @@ final class EveningLines {
             // Nothing sold in any shop is a day off, unless every sale of it was cancelled.
             return List.copyOf(undone);
         }
-        loss(r, cur, other, out);
-        notBanked(r, m, cur, other, out);
+        loss(r, m, cur, out);
         fall(r, m, cur, other, out);
         if (large) {
             out.addAll(undone);
         }
         expenses(r, cur, other, out);
         runningOut(r, other, out);
-        pastDue(r, cur, other, out);
+        pastDue(r, m, cur, other, out);
         credit(r, cur, other, out);
         rise(r, m, cur, other, out);
         if (!large) {
@@ -121,22 +121,20 @@ final class EveningLines {
                 .orElse(null);
     }
 
-    /** The profit the report shows is before expenses, and so is the loss. */
-    private static void loss(Report r, String cur, boolean other, List<Point> out) {
+    /** The report's own figure, with what it leaves out: a debt written off or credit not paid yet may put a good day below zero. */
+    private static void loss(Report r, Moment m, String cur, List<Point> out) {
         ShopDay s = most(r, d -> -d.profitMinor());
         if (s == null) {
             return;
         }
-        String loss = EveningText.money(cur, -s.profitMinor());
-        String before = s.expensesMinor() > 0
-                ? ", before " + EveningText.money(cur, s.expensesMinor()) + " of expenses."
-                : ", before expenses.";
+        String before = m.creditWhenPaid()
+                ? "expenses and unpaid credit sales"
+                : s.expensesMinor() > 0 ? EveningText.money(cur, s.expensesMinor()) + " of expenses" : "expenses";
         add(
                 out,
                 "loss",
-                other
-                        ? "So far " + shop(s.name()) + " has made a loss of " + loss + before
-                        : cap(shop(s.name())) + " is at a loss of " + loss + " so far" + before);
+                "The profit shown for " + shop(s.name()) + " so far is " + EveningText.money(cur, -s.profitMinor())
+                        + " below zero, before " + before + ".");
     }
 
     /** How far sales are below the same hours of last week, when that is worth a line. */
@@ -162,7 +160,8 @@ final class EveningLines {
             add(
                     out,
                     "fall",
-                    cap(shop(s.name())) + " had no sales by " + m.time() + ". By then last " + weekday(r)
+                    "No sales were recorded at " + shop(s.name()) + " by " + m.time() + ". By then last "
+                            + weekday(r)
                             + " they were "
                             + EveningText.money(cur, m.lastWeek().get(s.branchId())) + ".");
             return;
@@ -194,34 +193,6 @@ final class EveningLines {
         return other
                 ? cap(shop(s.name())) + "'s sales were " + told + " by " + m.time() + than
                 : "By " + m.time() + " sales at " + shop(s.name()) + " were " + told + than;
-    }
-
-    /** Two figures side by side: the money banked may be an earlier day's, so it is never told as a part of today's. */
-    private static void notBanked(Report r, Moment m, String cur, boolean other, List<Point> out) {
-        // Many shops bank the next morning. Nothing banked is worth a line only when another shop has banked today.
-        boolean banking = r.shops().stream().anyMatch(d -> d.bankedMinor() > 0);
-        ShopDay s = most(r, d -> {
-            long shortBy = d.expectedToBankMinor() - d.bankedMinor();
-            return banking && d.expectedToBankMinor() > 0 && d.bankedMinor() >= 0 && shortBy > m.toleranceMinor()
-                    ? shortBy
-                    : 0;
-        });
-        if (s == null) {
-            return;
-        }
-        String expected = EveningText.money(cur, s.expectedToBankMinor());
-        String banked = EveningText.money(cur, s.bankedMinor());
-        add(
-                out,
-                "not_banked",
-                s.bankedMinor() == 0
-                        ? cap(shop(s.name())) + " had banked nothing by " + m.time() + ". " + expected
-                                + " was expected so far."
-                        : other
-                                ? cap(shop(s.name())) + " had banked " + banked + " by " + m.time() + ". " + expected
-                                        + " was expected so far."
-                                : "By " + m.time() + " " + banked + " was banked at " + shop(s.name()) + ", and "
-                                        + expected + " was expected so far.");
     }
 
     private static List<Cancel> of(Report r, boolean cancelled) {
@@ -277,9 +248,9 @@ final class EveningLines {
                 "expenses",
                 other
                         ? "Expenses at " + shop(s.name()) + " are " + spent + " so far, more than the " + made
-                                + " it made before them."
+                                + " of profit shown before them."
                         : cap(shop(s.name())) + " has spent " + spent + " so far, more than the " + made
-                                + " it made before expenses.");
+                                + " of profit shown before expenses.");
     }
 
     /** What the shop still has of it, "0.000" as the service writes it; null when it is not a number. */
@@ -300,19 +271,20 @@ final class EveningLines {
         }
         String item = name(o.name(), "an item");
         String shop = shop(o.shop());
+        String left = name(o.name(), "stock of an item");
         String lasts =
                 o.daysLeft() <= 0 ? "less than a day" : "about " + EveningText.plural(o.daysLeft(), "day", "days");
         add(
                 out,
                 "running_out",
                 none(o)
-                        ? cap(item) + " is out of stock at " + shop + "."
+                        ? "The app shows no " + left + " left at " + shop + "."
                         : other
                                 ? cap(item) + " at " + shop + " will last " + lasts + " at the usual pace."
                                 : "At the usual pace, " + item + " at " + shop + " will last " + lasts + ".");
     }
 
-    private static void pastDue(Report r, String cur, boolean other, List<Point> out) {
+    private static void pastDue(Report r, Moment m, String cur, boolean other, List<Point> out) {
         Owing o = r.owing().stream()
                 .filter(x -> x.overdueMinor() > 0)
                 .max(Comparator.comparingLong(Owing::overdueMinor))
@@ -323,23 +295,24 @@ final class EveningLines {
         String owed = EveningText.money(cur, o.owedMinor());
         String late = EveningText.money(cur, o.overdueMinor());
         String buyer = name(o.name(), "a buyer");
+        String where = m.someShops() ? " in the shops chosen" : "";
         out.add(new Point(
                 "past_due",
                 o.overdueMinor() >= o.owedMinor()
-                        ? cap(buyer) + " owes " + owed + ", all of it past due."
+                        ? cap(buyer) + " owes " + owed + where + ", all of it past due."
                         : other
-                                ? cap(buyer) + " owes " + owed + ", and " + late + " of it is past due."
-                                : late + " of the " + owed + " " + buyer + " owes is past due.",
+                                ? cap(buyer) + " owes " + owed + where + ", and " + late + " of it is past due."
+                                : late + " of the " + owed + " " + buyer + " owes" + where + " is past due.",
                 true));
     }
 
     private static void credit(Report r, String cur, boolean other, List<Point> out) {
         ShopDay t = r.total();
-        // A third of the day's sales or more. Each way of paying is net of what was taken back, so one below zero hides
-        // sales of
-        // another, and then no share is told.
+        // A third of the day's sales or more. The figures are net of goods taken back, so on a day with any the share
+        // says nothing.
         if (t.salesMinor() <= 0
                 || t.creditMinor() * 3 < t.salesMinor()
+                || !of(r, false).isEmpty()
                 || Math.min(Math.min(t.cashMinor(), t.mobileMoneyMinor()), t.otherMinor()) < 0) {
             return;
         }
