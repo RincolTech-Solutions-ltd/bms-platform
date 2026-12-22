@@ -82,7 +82,7 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     await sheet.getByRole('radio', { name: 'Low stock' }).click();
     await sheet.getByRole('button', { name: 'Show 5 items' }).waitFor();
     await shot(page, `filter-sheet-${width}`);
-    expect(await sheet.evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await sheet.locator('.sheet-body').evaluate((s) => s.scrollWidth - s.clientWidth), 'the sheet scrolls sideways').toBeLessThanOrEqual(0);
     await sheet.getByRole('button', { name: 'Show 5 items' }).click();
     await sheet.waitFor({ state: 'hidden' });
     expect(await page.locator('.ps-line').count()).toBe(5);
@@ -137,6 +137,27 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     expect(await hidden()).toBe('');
     await page.close();
   });
+});
+
+it.each([[412, 915], [393, 760]])('opens the grouped list as high, and names the shop it was opened into: %i by %i', async (width, height) => {
+  const page = await open(browser, { width, height }, 'view=grouped');
+  await shot(page, `grouped-${width}`);
+  const top = async () => (await page.locator('.rt-drill-list .list-row').first().boundingBox())?.y ?? Infinity;
+  expect(await top(), 'the first group').toBeLessThanOrEqual(height * 0.45);
+  await page.locator('.rt-drill-list .list-row', { hasText: 'Test Shop One' }).click();
+  await page.locator('.rt-drill-list .list-row', { hasText: 'Test category 2' }).click();
+  await page.locator('.ps-line').first().waitFor();
+  await settle(page.locator('.lh-heads'));
+  await shot(page, `grouped-items-${width}`);
+  await scrollTo(page, 3000);
+  const m = await measure(page);
+  await shot(page, `grouped-items-scrolled-${width}`);
+  // The picker says All branches; the figures are of one shop, and the header says which.
+  expect(m.where).toMatchObject({ text: 'Test Shop One', shown: true });
+  expect(m.headings).toEqual(['In stock', 'Buying price', 'Selling price']);
+  expect(m.items).toBeGreaterThanOrEqual(9);
+  expect(m.fixed).toBeLessThanOrEqual(100);
+  await page.close();
 });
 
 it('says it is offline in the bar while it shows, and over the headings after a scroll', async () => {

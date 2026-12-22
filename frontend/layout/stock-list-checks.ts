@@ -7,7 +7,7 @@ import { openLayout, settle } from './open';
 
 export async function open(browser: Browser, size: { width: number; height: number }, params = '', more: BrowserContextOptions = {}): Promise<Page> {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, ...more, viewport: size });
-  await openLayout(page, `layout/stock-list.html?${params}`, page.locator('.ps-line'));
+  await openLayout(page, `layout/stock-list.html?${params}`, page.locator('.ps-line, .rt-drill-list .list-row'));
   await settle(page.locator('.lh-heads'));
   return page;
 }
@@ -74,8 +74,9 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
   expect(first.sideways, 'sideways scroll').toBeLessThanOrEqual(0);
   expect(first.where.shown, 'the shop is said twice').toBe(false);
   expect(first.items, `whole items on the first screen: ${first.heights.join(' ')}`).toBeGreaterThanOrEqual(least.open);
-  // Where each line stands in the page, which a scroll must never change.
-  const places = () => page.locator('.ps-line').evaluateAll((all) => all.slice(0, 40).map((l) => Math.round(l.getBoundingClientRect().top + window.scrollY)));
+  // Where the lines of the first screen stand in the page, which a scroll must never change. A line not drawn yet has a height only
+  // guessed (content-visibility), so those further down are left out.
+  const places = () => page.locator('.ps-line').evaluateAll((all, seen) => all.slice(0, seen).map((l) => Math.round(l.getBoundingClientRect().top + window.scrollY)), first.items);
   const before = await places();
 
   // No gap opens over the list at any point of the first scroll.
@@ -96,7 +97,9 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
   await scrollTo(page, 2900);
   const back = await measure(page);
   expect(back.bar.top, 'the top bar is back').toBeCloseTo(0, 0);
-  expect(back.fixed).toBeCloseTo(first.fixed, 0);
+  // Whole again; a notice that stood over the search on the first screen has scrolled away.
+  expect(back.fixed).toBeLessThanOrEqual(first.fixed + 0.5);
+  expect(back.chips.bottom, 'the chips are back under the search').toBeGreaterThanOrEqual(back.search.bottom + 47.5);
   expect(back.where.shown).toBe(false);
   expect(await places()).toEqual(before);
   await scrollTo(page, 0);

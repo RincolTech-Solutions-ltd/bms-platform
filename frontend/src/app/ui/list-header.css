@@ -374,6 +374,8 @@
 
 .lh-sheet {
   display: grid;
+  /* The categories scroll in their own row; they never widen the sheet. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 

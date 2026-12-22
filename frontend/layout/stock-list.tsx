@@ -3,7 +3,7 @@ import { RouterContextProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
-import type { AllBranchesStock, StockRow } from '../src/api/retail';
+import { retail, type AllBranchesStock, type StockRow, type StockSummary, type StockSummaryQuery } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
 import { StaffContext } from '../src/areas/staff/context';
@@ -23,7 +23,7 @@ import { layoutRouter } from './router';
 // The page stock-list.layout.test.ts lays out in a real browser (issue #1395, ADR-216): the whole My stock screen as the staff
 // layout draws it, the one-row top bar, the list header and the bottom tabs, with ?count= items in the query cache. ?shop=one is
 // one shop with a long name, else every shop is chosen; ?role=sales a seller, whose answer carries no buying price; ?waiting=1 has
-// counts waiting for the owner; ?offline=1 no server and a sale waiting. ?font= scales the root font size as a phone's large text
+// counts waiting for the owner; ?offline=1 no server and a sale waiting; ?view=grouped the list by shop, then category. ?font= scales the root font size as a phone's large text
 // setting does, ?theme=dark draws the dark theme. The network is off, so nothing is fetched. Every name is invented.
 
 const query = new URLSearchParams(window.location.search);
@@ -76,6 +76,22 @@ if (query.get('waiting') === '1') {
 for (const [categoryId, level, of] of [['', '', rows], ['c0', '', rows.slice(0, 13)], ['', 'low', rows.slice(4, 24)], ['c0', 'low', rows.slice(4, 9)]] as const) {
   client.setQueryData(['retail', 'stock', shop, '', categoryId, false, level, false], of);
   client.setQueryData(allBranchesKey({ query: '', categoryId, negativeOnly: false, level, includeClosed: false, includeInactive: false }), everywhere(of));
+}
+
+// Grouped: stand-ins for the summary and for the items under it, the only reads that run with the network off.
+if (query.get('view') === 'grouped') {
+  localStorage.setItem(`bms.listView.stock.${me.user_id ?? 'staff'}`, 'grouped');
+  client.setQueryDefaults(['retail', 'stock'], { networkMode: 'always' });
+  Object.assign(retail, {
+    stockSummary: (q: StockSummaryQuery) => Promise.resolve({
+      group_by: q.level, levels: q.chain, currency: 'UGX', has_more: false,
+      items: q.level === 'branch'
+        ? [shop, second].map((key, i) => ({ key, label: i === 0 ? 'Test Shop One' : 'Test Shop Two', items_count: 300, negative_count: i, value_minor: 9_000_000, cost_minor: 7_000_000 }))
+        : Array.from({ length: 14 }, (_, i) => ({ key: `c${i}`, label: `Test category ${i + 1}`, items_count: 20, negative_count: 0, value_minor: 600_000, cost_minor: 400_000 })),
+    } as unknown as StockSummary),
+    listStock: () => Promise.resolve(rows),
+    listStockAllBranches: () => Promise.resolve(everywhere(rows)),
+  });
 }
 
 const down = query.get('offline') === '1';

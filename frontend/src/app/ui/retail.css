@@ -476,7 +476,7 @@
 .ps-list > li {
   border-bottom: 1px solid var(--color-border);
   content-visibility: auto;
-  contain-intrinsic-size: auto 60px;
+  contain-intrinsic-size: auto 54px;
 }
 
 .ps-line {

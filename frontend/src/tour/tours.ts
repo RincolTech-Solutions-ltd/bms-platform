@@ -116,7 +116,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More, and on My stock it is in your menu at the top right.',
+  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. On My stock on a phone it is in your menu at the top right.',
 };
 
 /**
@@ -745,7 +745,7 @@ export const stockPage: Tour = {
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
-    { id: 'filter', target: 'list-filter', module: 'retail', optional: true, title: 'Filter the list', body: 'Tap Filter for one category, the stock level, negative stock, inactive items and closed shops. The list behind it changes as you choose. Each filter that is on shows under the search: tap it to take it off.' },
+    { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
     { ...groupedViewStep('your stock by shop and category, with its value', 'shop and product category'), title: 'See it in groups', body: 'Choose Grouped to see your stock by shop and category, with its value. On a phone it is in Filter. Tap a line to open it. Tap the Group by icon to choose the order: shop and product category. We remember your choice. Choose Flat list to go back.' },
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
