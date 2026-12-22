@@ -74,6 +74,10 @@ const BY_CODE: Record<string, string> = {
   renewal_changed: 'The loan changed while the renewal waited. Ask for it again.',
   renewal_fee_not_held: 'The renewal fee is no longer held on the loan. Ask for the renewal again.',
   nothing_held: 'The loan holds no renewal fee to give back.',
+  // Check mobile money (issue #1355, ADR-175): the lender's words, never the retail report's "range".
+  statement_too_long: 'The statement covers more than two months. Paste up to two months at a time.',
+  statement_too_large: 'That is too much text to check at once. Paste a shorter part of the statement.',
+  statement_empty: 'Nothing was pasted. Paste the statement or the payment messages.',
 };
 
 /** The message to show a person for a failed lending call. */

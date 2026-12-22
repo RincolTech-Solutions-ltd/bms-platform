@@ -5,13 +5,16 @@ import { lending, type LendingMomoLine, type LendingMomoMatch, type LendingMomoR
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { branchFilter } from '../../../auth/branch';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { SkippedLines } from '../retail/momo-match';
 import { showDate } from '../retail/transfers';
 import { useBranchName } from '../retail/ui';
 import { money } from './loan-state';
-import { showLending } from './permissions';
+import { holds } from './member-permissions';
+import { LOANS_READ, mayDo, showLending } from './permissions';
+import { maySave } from './savings-permissions';
 
 // Issue #1355 (part of #1147, ADR-175, FR-SAV-09): Check mobile money for a lender. The person pastes the business's MTN MoMo
 // or Airtel Money statement (the CSV export as text, or the SMS lines) and the server says, for each payment into the line,
@@ -40,24 +43,39 @@ function recordWords(r: LendingMomoRecord): string {
   return `${KIND_WORDS[r.kind ?? ''] ?? 'Record'} ${r.ref ?? ''}${who}`;
 }
 
-/** The loan or the savings account the record belongs to, where its reversal and a new record are made. */
+/**
+ * The loan or the savings account the record belongs to, where its reversal and a new record are made. The accessible name
+ * carries the record's number, so a screen reader's list of links tells the rows apart; it starts with the visible words.
+ */
 function OpenRecord({ r }: { r: LendingMomoRecord }) {
   if (!r.parent_id) return null;
   return r.kind === 'savings_deposit'
-    ? <Link className="btn" to="/staff/lending/savings/accounts/$accountId" params={{ accountId: r.parent_id }}>Open the account</Link>
-    : <Link className="btn" to="/staff/lending/loans/$loanId" params={{ loanId: r.parent_id }}>Open the loan</Link>;
+    ? <Link className="btn" to="/staff/lending/savings/accounts/$accountId" params={{ accountId: r.parent_id }} aria-label={`Open the account for deposit ${r.ref ?? ''}`.trim()}>Open the account</Link>
+    : <Link className="btn" to="/staff/lending/loans/$loanId" params={{ loanId: r.parent_id }} aria-label={`Open the loan for repayment ${r.ref ?? ''}`.trim()}>Open the loan</Link>;
+}
+
+/** When the money came in: the day, and the time unless the line has none (a date-only CSV row reads as midnight, no id). */
+function whenOf(line: LendingMomoLine): string {
+  if (!line.paid_at) return '';
+  const day = showDate(line.paid_at.slice(0, 10));
+  const time = line.paid_at.slice(11, 16);
+  return !time || (time === '00:00' && !line.transaction_id) ? day : `${day} ${time}`;
 }
 
 /** One payment: what came in, from whom and when, and what it matched in plain words. */
 function LineRow({ line, currency }: { line: LendingMomoLine; currency: string | undefined }) {
+  const { me } = useStaff();
   const rec = line.record;
   // The server sends the number masked to its last four digits; show them after an ellipsis, not a row of stars.
   const phone = line.sender_phone ? `…${line.sender_phone.slice(-4)}` : undefined;
   const who = [line.sender_name, phone].filter(Boolean).join(', ');
-  const when = line.paid_at ? `${showDate(line.paid_at.slice(0, 10))} ${line.paid_at.slice(11, 16)}`.trim() : '';
+  const when = whenOf(line);
   const by = PROVIDER_WORDS[line.provider ?? ''];
   const agreed = (line.reasons ?? []).map((r) => REASON_WORDS[r] ?? r).join(', ');
   const deposit = rec?.kind === 'savings_deposit';
+  // A repayment is reversed under lending.repayments.reverse_request, a deposit under the savings withdraw permission (as the
+  // loan and account pages offer Reverse); a person without it is told to ask the owner, as the shop's till is.
+  const mayReverse = deposit ? maySave(me, 'withdraw') : mayDo(me, 'reverse');
   return (
     <li data-testid="lending-momo-line">
       <strong className="num">{money(line.amount_minor ?? 0, currency)}{who && ` from ${who}`}</strong>
@@ -67,10 +85,14 @@ function LineRow({ line, currency }: { line: LendingMomoLine; currency: string |
         <>
           <span>Saved as cash: {recordWords(rec)}</span>
           {agreed && <span className="hint">Same {agreed}.</span>}
-          <span>
-            If it came by mobile money, reverse this {deposit ? 'deposit on the account' : 'repayment on the loan'} and record it
-            again as mobile money.
-          </span>
+          {mayReverse ? (
+            <span>
+              If it came by mobile money, reverse this {deposit ? 'deposit on the account' : 'repayment on the loan'} and record it
+              again as mobile money.
+            </span>
+          ) : (
+            <span>If it came by mobile money, ask the owner to correct this {deposit ? 'deposit' : 'repayment'}.</span>
+          )}
         </>
       )}
       {line.status === 'unmatched' && <span>If it is a borrower's payment, record it on their loan or savings.</span>}
@@ -80,17 +102,19 @@ function LineRow({ line, currency }: { line: LendingMomoLine; currency: string |
   );
 }
 
+/** The count line, said by the live region that is on the page before any check (so a screen reader announces it). */
+function countLine(data: LendingMomoMatch | undefined): string {
+  if (!data) return '';
+  if ((data.lines ?? []).length === 0) return 'No money received was found in what you pasted.';
+  return `${data.matched ?? 0} in the books, ${data.wrong_method ?? 0} maybe saved as cash, ${data.unmatched ?? 0} not found.`;
+}
+
 function Result({ data }: { data: LendingMomoMatch }) {
   const lines = data.lines ?? [];
   const notOn = data.not_on_statement ?? [];
   const skipped = data.skipped ?? [];
   return (
     <div className="stack">
-      <p role="status">
-        {lines.length === 0
-          ? 'No money received was found in what you pasted.'
-          : `${data.matched ?? 0} in the books, ${data.wrong_method ?? 0} maybe saved as cash, ${data.unmatched ?? 0} not found.`}
-      </p>
       {GROUPS.map((g) => {
         const these = lines.filter((l) => (l.status ?? 'unmatched') === g.status);
         if (these.length === 0) return null;
@@ -129,8 +153,13 @@ export function LendingMomoMatchScreen() {
   const [text, setText] = useState('');
   const [missing, setMissing] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  // The branch in use, or none for All branches (or none chosen yet). A branch where the person does not read loans (a shop of a
+  // business with both) is never sent, which the server would refuse as not found: every branch where they do is checked.
+  const chosen = branchFilter(branch)?.[0];
+  const noLoansHere = chosen !== undefined && !holds(me, LOANS_READ, chosen);
+  const sent = noLoansHere ? undefined : chosen;
   // toast-exempt: saves nothing: the check only reads the pasted statement against the books; the answer is drawn below
-  const check = useMutation({ mutationFn: () => lending.momoMatch({ branchId: branch ?? undefined, text }) });
+  const check = useMutation({ mutationFn: () => lending.momoMatch({ branchId: sent, text }) });
   // The button stays enabled (product-ui-craft): an empty paste says what to do under the box and puts the cursor there.
   const send = () => {
     if (text.trim() === '') {
@@ -152,7 +181,11 @@ export function LendingMomoMatchScreen() {
     <main className="rt ln">
       <h1>Check mobile money</h1>
       <p className="hint" data-tour="lending-momo-branch">
-        {branch ? `Checked against the loans and savings of ${branchName(branch)}.` : 'Checked against the loans and savings of all your branches.'}
+        {noLoansHere
+          ? `You do not see loans at ${branchName(chosen)}, so the statement is checked against all the branches where you do.`
+          : sent
+            ? `Checked against the loans and savings of ${branchName(sent)}.`
+            : 'Checked against the loans and savings of all your branches.'}
       </p>
       <div className="stack" data-tour="lending-momo-paste">
         <label htmlFor="lending-momo-text">Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone</label>
@@ -165,6 +198,7 @@ export function LendingMomoMatchScreen() {
           aria-invalid={missing || undefined}
           aria-describedby={missing ? 'lending-momo-missing' : undefined}
           onChange={(e) => { setText(e.target.value); setMissing(false); check.reset(); }}
+          onBlur={() => setMissing(text.trim() === '')}
         />
         {missing && <span id="lending-momo-missing" className="field-error">{icons.error}Paste the statement or the payment messages first.</span>}
         <p className="hint">Nothing is kept or changed.</p>
@@ -176,7 +210,10 @@ export function LendingMomoMatchScreen() {
       </ActionBar>
       {check.error && <p role="alert" className="alert alert-danger">{check.error instanceof Error ? check.error.message : 'Something went wrong.'}</p>}
       {/* The anchor of the tour's result step is drawn before any check, where the answer appears. */}
-      <div data-tour="lending-momo-result">{check.data && <Result data={check.data} />}</div>
+      <div data-tour="lending-momo-result">
+        <p role="status" data-testid="lending-momo-count">{countLine(check.data)}</p>
+        {check.data && <Result data={check.data} />}
+      </div>
     </main>
   );
 }
