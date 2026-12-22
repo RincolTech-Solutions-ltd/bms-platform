@@ -1,6 +1,6 @@
 import type { Me } from '../api/client';
 import { capabilityEnabled, type Tour, type TourStep } from './model';
-import { profitInEveryShop } from '../areas/staff/retail/permissions';
+import { canUse, profitInEveryShop } from '../areas/staff/retail/permissions';
 
 // Page tours for retail home, stock moves, usage, restock and the report screens (issue #337). Plain words, short
 // sentences, say what to tap. tours-retail-reports.test.tsx renders each page and fails if an anchor is missing.
@@ -103,7 +103,7 @@ export const pricesAndStockPage: Tour = {
   id: 'page-prices-and-stock',
   version: 1,
   title: 'This page: prices and stock',
-  audience: (me) => held(me, STOCK_READ),
+  audience: (me) => canUse(me, 'pricesAndStock'),
   autoStart: false,
   page: '/staff/retail/prices-and-stock',
   steps: [

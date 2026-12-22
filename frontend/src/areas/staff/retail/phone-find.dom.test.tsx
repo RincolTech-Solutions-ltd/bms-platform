@@ -97,10 +97,10 @@ afterEach(() => {
 });
 
 describe('My stock', () => {
-  it('puts Items and Categories first, one tap each', async () => {
+  it('puts Prices and stock (issue #1384), then Items and Categories first, one tap each', async () => {
     show(<StockPage />);
     const entries = screen.getByRole('navigation', { name: 'Items and categories' });
-    expect(within(entries).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/staff/retail/catalogue/products', '/staff/retail/catalogue/categories']);
+    expect(within(entries).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/staff/retail/prices-and-stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories']);
   });
 
   it('filters by the chip tapped, through the category filter, and remembers it for the next visit', async () => {

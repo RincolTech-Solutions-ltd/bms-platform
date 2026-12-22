@@ -1,12 +1,12 @@
 ---
-title: What are the prices of my items, and how many do I have?
+title: What are the quantity, buying price and selling price of each item?
 job: items
 order: 60
 module: retail
 needs: retail.stock.read
 needs_any: retail.sale.create, retail.price.edit, retail.sale.all_sellers, retail.profit.read
 screens: /staff/retail/prices-and-stock
-words: cost price, buying price, selling price, price list, prices, item price, quantity, quantity available, how many, how much, cost, below cost
+words: cost price, buying price, selling price, price list, prices, item price, quantity, quantity available, cost, below cost
 ---
 **Prices and stock** shows every item on one list: how many you have, the buying price and the selling price.
 

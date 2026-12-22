@@ -213,18 +213,6 @@ describe('every shop chosen', () => {
   });
 });
 
-it('is the first link on Stock', async () => {
-  const { StockPage } = await import('./stock');
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me: owner, branch: shop, chooseBranch: () => true }}><StockPage /></StaffContext.Provider>
-    </QueryClientProvider>,
-  );
-  const links = within(screen.getByRole('navigation', { name: 'Items and categories' })).getAllByRole('link');
-  expect(links.map((l) => l.textContent)).toEqual(['Prices and stock', 'Items', 'Categories']);
-  expect(links[0]?.getAttribute('href')).toBe('/staff/retail/prices-and-stock');
-});
-
 it('is refused to a storekeeper, who sees no price anywhere (ADR-055)', () => {
   show({ ...owner, permissions: ['retail.stock.read', 'retail.stock.transfer'] } as Me);
   expect(screen.queryByRole('searchbox')).toBeNull();
