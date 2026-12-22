@@ -13,7 +13,7 @@ import { Note, Problem } from './ui';
 
 // JUSTIFICATION-A3: issue #1144 asks the owner to choose the time, the numbers and the shops; no existing card holds a time and numbers.
 // The evening report on WhatsApp (issue #1144, ADR-170 decision 6): on or off, the time, up to three WhatsApp numbers, which
-// shops, and whether to add the AI lines (off by default, ADR-173). The operator opens it for a business first; until then the
+// shops, and whether to add What to look at (off by default, ADR-213). The operator opens it for a business first; until then the
 // card says so and cannot be switched on. A changed list of numbers asks for the person's password or authenticator code,
 // and every administrator is emailed. Saved under If-Match on the card's own version; the server audits it without the
 // numbers.
@@ -30,13 +30,6 @@ export const TIMES: readonly string[] = Array.from({ length: 16 }, (_, i) => `${
 
 /** The numbers typed, trimmed, the empty boxes left out. */
 export const phonesOf = (boxes: string[]): string[] => boxes.map((p) => p.trim()).filter((p) => p !== '');
-
-/** Why the AI lines cannot be switched on, in plain words; null when they can. */
-export function aiBlocked(refusal: string | null | undefined): string | null {
-  if (refusal === 'ai_off') return 'Switch on the AI assistant in Business set-up first. Until then the report goes without these lines.';
-  if (refusal === 'not_acknowledged') return 'An administrator must first read and accept what the AI assistant sends, in Business set-up.';
-  return null;
-}
 
 export function EveningSettingsForm({ settings, branches, mfa = false, busy, error, onSave }: {
   settings: EveningSettings;
@@ -67,7 +60,6 @@ export function EveningSettingsForm({ settings, branches, mfa = false, busy, err
   const noProof = numbersChanged && proof.trim() === ''
     ? (mfa ? 'Enter the code from your authenticator app to change the numbers.' : 'Enter your password to change the numbers.')
     : null;
-  const blocked = aiBlocked(settings.ai_refusal);
   const dirty = enabled !== saved.enabled || sendAt !== saved.sendAt || JSON.stringify(phones) !== JSON.stringify(saved.phones)
     || JSON.stringify(shops) !== JSON.stringify(saved.shops) || aiLines !== saved.aiLines;
   const ids = branches.map((b) => b.id ?? '').filter((id) => id !== '');
@@ -156,14 +148,8 @@ export function EveningSettingsForm({ settings, branches, mfa = false, busy, err
       )}
       <fieldset className="stack">
         <legend>Add &quot;What to look at&quot;</legend>
-        <Segmented label="Add What to look at" options={ON_OFF} value={aiLines ? 'on' : 'off'} onChange={(v) => setAiLines(v === 'on' && (blocked === null || saved.aiLines))} />
-        <Hint full>
-          Up to three short lines written by AI. When this is on, the day&apos;s amounts and percentages leave BMS for an AI service
-          (Google Gemini, else Groq, else DeepSeek). Shops, items and buyers go as codes such as S1; names, phone numbers, staff
-          and notes never leave BMS. A line with a number that was not sent is left out.
-          {settings.provider_configured === false && ' The AI is not set up on this server yet, so the report goes without them.'}
-        </Hint>
-        {blocked && <Note>{blocked}</Note>}
+        <Segmented label="Add What to look at" options={ON_OFF} value={aiLines ? 'on' : 'off'} onChange={(v) => setAiLines(v === 'on')} />
+        <Hint full>Up to three short lines on what stands out in the day. BMS writes them from your own figures.</Hint>
       </fieldset>
       <Problem error={error} />
       {dirty && (

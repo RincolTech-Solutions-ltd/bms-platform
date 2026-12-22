@@ -17078,9 +17078,9 @@
         "description" : "The evening close report of one business day",
         "properties" : {
           "ai_lines" : {
-            "description" : "At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered",
+            "description" : "At most three What to look at lines, written by our code from these figures; no AI is asked. Empty when they are switched off or there is nothing to tell",
             "items" : {
-              "description" : "At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered",
+              "description" : "At most three What to look at lines, written by our code from these figures; no AI is asked. Empty when they are switched off or there is nothing to tell",
               "type" : "string"
             },
             "type" : "array"
@@ -17194,12 +17194,8 @@
       "RetailEveningSettings" : {
         "properties" : {
           "ai_lines" : {
-            "description" : "Add up to three What to look at lines written by AI from coded figures; off by default",
+            "description" : "Add up to three What to look at lines, written by our code from the day's figures; off by default",
             "type" : "boolean"
-          },
-          "ai_refusal" : {
-            "description" : "Why the figures may not be sent to the AI now, or null when they may: ai_off (the AI assistant is off or not open for the business), not_acknowledged (no administrator has read what is sent), daily_cap (today's limit is used up)",
-            "type" : "string"
           },
           "allowed" : {
             "description" : "The platform has opened the evening report for the business; switching on is refused otherwise",
@@ -17228,10 +17224,6 @@
               "type" : "string"
             },
             "type" : "array"
-          },
-          "provider_configured" : {
-            "description" : "A provider is configured on the platform; false means the report goes without AI lines",
-            "type" : "boolean"
           },
           "send_at" : {
             "description" : "The time it goes, HH:mm in the business's time zone",
@@ -48361,7 +48353,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the AI lines",
+        "summary" : "The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the What to look at lines",
         "tags" : [ "retail-evening-report" ]
       },
       "put" : {
