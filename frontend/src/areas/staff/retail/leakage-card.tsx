@@ -1,13 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { Me } from '../../../api/client';
-import { retailLeakage, type LeakageFinding, type LeakageLine } from '../../../api/retail-leakage';
+import { retailLeakage, type LeakageFinding, type LeakageLine, type LeakageOpen } from '../../../api/retail-leakage';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { Section } from './analytics-ui';
 import { canUse, holds, SCREENS } from './permissions';
-import { showDate } from './transfers';
 import { Problem } from './ui';
 
 // Where money is leaking (issue #1152, ADR-195): the card on Business evaluation. The server's fixed rules compare the last
@@ -47,22 +46,25 @@ export function Row({ text, link, label }: { text: string | undefined; link: str
   );
 }
 
-/** One finding told of certain days: the sentence, then each day as a tap of its own that opens the screen on that day. */
-function DaysRow({ text, link, days }: { text: string | undefined; link: string; days: string[] }) {
+/** One finding with records of its own: the sentence, then each day or sale as a tap of its own. */
+function OpensRow({ text, link, opens }: { text: string | undefined; link: string; opens: LeakageOpen[] }) {
   const me = useOptionalStaff()?.me;
   return (
     <li className="why-cause">
       <p>{text}</p>
       {mayOpen(me, link) && (
-        <ul className="why-causes" aria-label="Open a day">
-          {days.map((day) => (
-            <li key={day}>
-              <Link className="why-fix" to={link as never} search={{ day } as never}>
-                <strong>Open {showDate(day)}</strong>
-                <RowChevron />
-              </Link>
-            </li>
-          ))}
+        <ul className="why-causes" aria-label="Open the records">
+          {opens.map(({ label, link: address = link }) => {
+            const [to, search] = address.split('?');
+            return (
+              <li key={address}>
+                <Link className="why-fix" to={to as never} search={Object.fromEntries(new URLSearchParams(search ?? '')) as never}>
+                  <strong>Open {label}</strong>
+                  <RowChevron />
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </li>
@@ -77,14 +79,14 @@ export function LeakageView({ findings, lines }: { findings: LeakageFinding[]; l
     <>
       <h3>In short</h3>
       <ul className="why-causes" aria-label="The biggest things to look at">
-        {lines.map((l, i) => (l.link && l.days?.length
-          ? <DaysRow key={`${l.kind}-${i}`} text={l.text} link={l.link} days={l.days} />
+        {lines.map((l, i) => (l.link && l.opens?.length
+          ? <OpensRow key={`${l.kind}-${i}`} text={l.text} link={l.link} opens={l.opens} />
           : <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />))}
       </ul>
       <h3>Everything found</h3>
       <ul className="why-causes" aria-label="Everything found">
-        {findings.map((f, i) => (f.link && f.days?.length
-          ? <DaysRow key={`${f.kind}-${i}`} text={f.sentence} link={f.link} days={f.days} />
+        {findings.map((f, i) => (f.link && f.opens?.length
+          ? <OpensRow key={`${f.kind}-${i}`} text={f.sentence} link={f.link} opens={f.opens} />
           : <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
         ))}
       </ul>

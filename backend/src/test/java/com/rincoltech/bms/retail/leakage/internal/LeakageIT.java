@@ -212,6 +212,12 @@ class LeakageIT extends IntegrationTest {
     @Test
     void a05_sellerLateVoids() {
         fires("seller_late_voids", SELLER_ONE, "5 sales");
+        assertThat(finding(leaky, "seller_late_voids").get("opens")).hasSize(5).allSatisfy(o -> {
+            assertThat(o.get("label").asString()).startsWith("sale LK");
+            assertThat(o.get("link").asString()).startsWith("/staff/retail/sales/");
+        });
+        // Seller two asked for as many cancels, approved by another person hours later: neither is named.
+        assertThat(kinds(leaky)).containsOnlyOnce("seller_late_voids");
     }
 
     @Test
@@ -228,18 +234,15 @@ class LeakageIT extends IntegrationTest {
     @Test
     void a08_cashShortNamesTheShopAndTheDaysAndNobody() {
         // Days 4 to 44, every fourth: today's is still open.
-        fires("cash_short", "Head Office", "UGX 330,000 less than the cash book expected, on 11 days (the last 5: ");
+        fires("cash_short", "Head Office", "at least UGX 330,000 that should be banked", "on 11 days (the last 5: ");
         JsonNode f = finding(leaky, "cash_short");
         assertThat(f.get("sentence").asString()).doesNotContain("Testseller");
         LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-        assertThat(f.get("days"))
-                .extracting(JsonNode::asString)
-                .containsExactly(
-                        today.minusDays(20).toString(),
-                        today.minusDays(16).toString(),
-                        today.minusDays(12).toString(),
-                        today.minusDays(8).toString(),
-                        today.minusDays(4).toString());
+        assertThat(f.get("opens"))
+                .extracting(o -> o.get("link").asString())
+                .containsExactly(java.util.stream.IntStream.of(20, 16, 12, 8, 4)
+                        .mapToObj(ago -> "/staff/retail/cash-summary?day=" + today.minusDays(ago))
+                        .toArray(String[]::new));
         assertThat(kinds(leaky)).doesNotContain("seller_cash_short");
     }
 
@@ -544,7 +547,9 @@ class LeakageIT extends IntegrationTest {
                 boolean recent = ago <= 27;
                 for (UUID s : List.of(s2, s3)) {
                     for (int k = 0; k < 2; k++) {
-                        sale(t.headOffice(), s, d, 100_000, 70_000);
+                        // One sale a day of another size, so that a day's takings are not those of the days near it.
+                        long more = s == s3 && k == 1 ? ago * 7L % 11 * 6_000 : 0;
+                        sale(t.headOffice(), s, d, 100_000 + more, 70_000 + more * 7 / 10);
                     }
                 }
                 if (ago % 2 == 0) {
@@ -620,6 +625,23 @@ class LeakageIT extends IntegrationTest {
             for (int i = 0; i < 5; i++) {
                 // Sold by seller three, cancelled by seller one: the one who cancelled is named.
                 saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 120);
+                UUID asked = saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 180, s2);
+                db.sql("""
+                    INSERT INTO approval_requests (id, tenant_id, branch_id, action_type, subject_type, subject_id,
+                        payload, status, requested_by, requested_at, expires_at, decided_by, decided_at)
+                    VALUES (gen_random_uuid(), ?, ?, 'retail_sale_void', 'retail.sale', ?, '{}'::jsonb, 'approved', ?,
+                        ?, ?, ?, ?)
+                    """)
+                        .params(
+                                t.tenantId(),
+                                t.headOffice(),
+                                asked,
+                                s2,
+                                at(day(2 * i + 1), 10),
+                                at(day(2 * i + 1), 20),
+                                s1,
+                                at(day(2 * i + 1), 13))
+                        .update();
             }
             for (int i = 0; i < 4; i++) {
                 UUID sale = saleId(t.headOffice(), s3, day(2 * i + 2), 100_000, 70_000, null);
@@ -733,6 +755,17 @@ class LeakageIT extends IntegrationTest {
         }
 
         UUID saleId(UUID branch, UUID seller, LocalDate d, long total, long cost, Integer voidAfterMinutes) {
+            return saleId(branch, seller, d, total, cost, voidAfterMinutes, s1);
+        }
+
+        UUID saleId(
+                UUID branch,
+                UUID seller,
+                LocalDate d,
+                long total,
+                long cost,
+                Integer voidAfterMinutes,
+                UUID cancelledBy) {
             UUID id = UUID.randomUUID();
             Timestamp created = at(d, 10);
             Timestamp voided = voidAfterMinutes == null
@@ -757,7 +790,7 @@ class LeakageIT extends IntegrationTest {
                             seller,
                             created,
                             voided,
-                            voided == null ? null : s1,
+                            voided == null ? null : cancelledBy,
                             voided == null ? null : "Test reason")
                     .update();
             if (voided == null && branch.equals(t.headOffice())) {

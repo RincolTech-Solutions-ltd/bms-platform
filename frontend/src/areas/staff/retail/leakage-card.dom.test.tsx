@@ -16,7 +16,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   return {
     ...real,
     Link: ({ children, to, search, className }: { children: unknown; to: string; search?: Record<string, string>; className?: string }) => (
-      <a href={search ? `${to}?${new URLSearchParams(search)}` : to} className={className}>{children as never}</a>
+      <a href={search && Object.keys(search).length > 0 ? `${to}?${new URLSearchParams(search)}` : to} className={className}>{children as never}</a>
     ),
   };
 });
@@ -66,7 +66,7 @@ function report(findings: LeakageFinding[]): LeakageReport {
     base_to: '2026-11-20',
     currency: 'UGX',
     findings,
-    write_up: { lines: findings.slice(0, 3).map((f) => ({ text: `${f.sentence} Next: look at it.`, link: f.link ?? '', kind: f.kind ?? '', days: f.days })) },
+    write_up: { lines: findings.slice(0, 3).map((f) => ({ text: `${f.sentence} Next: look at it.`, link: f.link ?? '', kind: f.kind ?? '', opens: f.opens })) },
   };
 }
 
@@ -95,15 +95,16 @@ describe('the Where money is leaking card (issue #1152)', () => {
       area: 'cash',
       severity: 'low',
       impact_minor: 90000,
-      sentence: 'Test Shop North: the cash banked was UGX 90,000 less than the cash book expected, on 3 days (12, 14 and 15 Dec). Open those days to see who sold.',
+      sentence: 'Test Shop North: at least UGX 90,000 that should be banked by now is not. Less than the day\'s own amount was banked on 3 days (12, 14 and 15 Dec). Open those days in the Cash summary to compare the cash book with the bank slips.',
       link: '/staff/retail/cash-summary',
-      days: ['2026-12-12', '2026-12-14', '2026-12-15'],
+      opens: ['12', '14', '15'].map((d) => ({ label: `${d} Dec, Test Shop North`, link: `/staff/retail/cash-summary?day=2026-12-${d}` })),
     };
     vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([short]));
     draw();
     expect(await screen.findByText(short.sentence ?? '')).toBeTruthy();
     const all = within(screen.getByRole('list', { name: 'Everything found' })).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(all).toEqual(['12', '14', '15'].map((d) => `/staff/retail/cash-summary?day=2026-12-${d}`));
+    expect(screen.getAllByText('Open 12 Dec, Test Shop North')).toHaveLength(2);
     cleanup();
     draw({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.cashbook.read') } as typeof owner);
     expect(await screen.findByText(short.sentence ?? '')).toBeTruthy();

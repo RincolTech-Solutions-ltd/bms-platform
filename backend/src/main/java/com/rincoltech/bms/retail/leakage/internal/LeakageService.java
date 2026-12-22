@@ -166,7 +166,7 @@ class LeakageService {
                 .toList();
     }
 
-    /** The banked days of each shop from the cash book, before today: a day still open is not short yet. */
+    /** The banked days of each shop from the cash book, today included: what is banked today may be for the days before. */
     private List<BankedDay> bankedDays(List<UUID> branchIds, LocalDate from, LocalDate today) {
         ShopDayCash cash = cashBook.getIfAvailable();
         if (cash == null) {
@@ -174,7 +174,7 @@ class LeakageService {
         }
         List<BankedDay> out = new ArrayList<>();
         for (UUID branch : branchIds) {
-            cash.banked(branch, from, today.minusDays(1))
+            cash.banked(branch, from, today)
                     .forEach((day, d) -> out.add(new BankedDay(
                             branch,
                             day,
@@ -217,7 +217,7 @@ class LeakageService {
                 repo.smallExpenses(w),
                 repo.sellers(w),
                 repo.lateVoids(w, zone, LeakageRules.LATE_VOID_MINUTES),
-                repo.returns(w),
+                repo.returns(w, zone),
                 bankedDays(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
                 recentFrom,
                 repo.usage(w),
@@ -248,7 +248,11 @@ class LeakageService {
                         d.words().apply(names),
                         d.link(),
                         d.branchId(),
-                        d.days()))
+                        d.opens() == null
+                                ? null
+                                : d.opens().stream()
+                                        .map(o -> new LeakageApi.Open(o.label().apply(names), o.link()))
+                                        .toList()))
                 .toList();
         Report report = new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings));
         return new Computed(report, drafts, shops, sellers);
@@ -259,7 +263,7 @@ class LeakageService {
         return new WriteUp(findings.stream()
                 .limit(TOP)
                 .map(f -> new Line(
-                        (f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind(), f.days()))
+                        (f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind(), f.opens()))
                 .toList());
     }
 

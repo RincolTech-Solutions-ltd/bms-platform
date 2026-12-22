@@ -57,8 +57,13 @@ final class LeakageApi {
             @Schema(description = "The shop; absent for a finding over the whole business")
             UUID branchId,
 
-            @Schema(description = "The days to open on that screen, oldest first, at most 5; only for cash_short")
-            List<LocalDate> days) {}
+            @Schema(
+                    description =
+                            "The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids")
+            List<Open> opens) {}
+
+    @Schema(name = "RetailLeakageOpen", description = "One record to open: a day of a shop, or a sale")
+    record Open(String label, String link) {}
 
     @Schema(name = "RetailLeakageWriteUp", description = "The top findings, each with what to do next")
     record WriteUp(List<Line> lines) {}
@@ -70,10 +75,12 @@ final class LeakageApi {
             String link,
             String kind,
 
-            @Schema(description = "The days to open on that screen, oldest first, at most 5; only for cash_short")
-            List<LocalDate> days) {
+            @Schema(
+                    description =
+                            "The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids")
+            List<Open> opens) {
 
-        /** With no day of its own to open. */
+        /** With no record of its own to open. */
         Line(String text, String link, String kind) {
             this(text, link, kind, null);
         }

@@ -6,6 +6,7 @@ import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -288,48 +289,102 @@ class LeakageRepository {
 
     /**
      * What one person did at a shop, counted for whoever the record names as doing it (issue #1382), never for whose sale it was.
-     * {@code recent} is the last 4 weeks, {@code base} the 8 before.
+     *
+     * @param recent how many in the last 4 weeks, worth {@code recentMinor}
+     * @param baseMinor what they came to in the 8 weeks before
+     * @param baseDays the days of those 8 weeks the person recorded anything here: a sale, a cancel or a return
+     * @param baseSpan the days from the first of them to the last 4 weeks
+     * @param sales the latest sales cancelled, to open; none for returns
      */
-    record Acts(UUID branchId, UUID userId, int recent, long recentMinor, long baseMinor) {}
+    record Acts(
+            UUID branchId,
+            UUID userId,
+            int recent,
+            long recentMinor,
+            long baseMinor,
+            int baseDays,
+            int baseSpan,
+            List<ActSale> sales) {}
 
-    /** Sales cancelled more than {@code lateMinutes} after they were made, by the person who cancelled them. An edit is no cancel. */
+    /** A sale to open. */
+    record ActSale(UUID id, String no) {}
+
+    /**
+     * Sales cancelled more than {@code lateMinutes} after they were made, by the person who cancelled them. An edit is no cancel. A cancel
+     * that needed an approval counts for nobody: one person asked and another decided, and its time is the approval's.
+     */
     List<Acts> lateVoids(Window w, ZoneId zone, int lateMinutes) {
-        String day = "(s.voided_at AT TIME ZONE :zone)::date";
-        return acts(sql(
-                        "SELECT s.branch_id, s.voided_by AS user_id, count(*) FILTER (WHERE " + day + " >= :rf) AS n,"
-                                + " coalesce(sum(s.total_minor) FILTER (WHERE " + day + " >= :rf), 0) AS recent,"
-                                + " coalesce(sum(s.total_minor) FILTER (WHERE " + day + " < :rf), 0) AS base"
-                                + " FROM retail_sales s WHERE s.tenant_id = " + TENANT
-                                + " AND s.status = 'voided' AND s.voided_by IS NOT NULL AND NOT s.historical"
-                                + " AND " + day + " >= :bf AND " + day + " <= :to"
-                                + " AND s.voided_at > s.created_at + make_interval(mins => :late)"
-                                + " AND NOT EXISTS (SELECT 1 FROM retail_sales r WHERE r.tenant_id = s.tenant_id AND"
-                                + " r.replaces_sale_id = s.id)" + branch(w, "s.branch_id") + " GROUP BY 1, 2",
-                        w)
-                .param("zone", zone.getId())
-                .param("late", lateMinutes));
+        return acts(
+                w,
+                zone,
+                "SELECT s.branch_id, s.voided_by AS user_id, (s.voided_at AT TIME ZONE :zone)::date AS day,"
+                        + " s.total_minor AS minor, s.id AS sale_id, s.sale_no, s.voided_at AS at"
+                        + " FROM retail_sales s WHERE s.tenant_id = " + TENANT
+                        + " AND s.status = 'voided' AND s.voided_by IS NOT NULL AND NOT s.historical"
+                        + " AND s.voided_at > s.created_at + make_interval(mins => " + lateMinutes + ")"
+                        + " AND NOT EXISTS (SELECT 1 FROM retail_sales r WHERE r.tenant_id = s.tenant_id AND"
+                        + " r.replaces_sale_id = s.id)"
+                        + " AND NOT EXISTS (SELECT 1 FROM approval_requests a WHERE a.tenant_id = s.tenant_id"
+                        + " AND a.subject_id = s.id AND a.action_type = 'retail_sale_void' AND a.status = 'approved')"
+                        + branch(w, "s.branch_id"));
     }
 
-    /** Goods taken back, by the person who recorded the return. */
-    List<Acts> returns(Window w) {
-        return acts(sql(
-                "SELECT r.branch_id, r.created_by AS user_id, count(*) FILTER (WHERE r.returned_on >= :rf) AS n,"
-                        + " coalesce(sum(r.total_minor) FILTER (WHERE r.returned_on >= :rf), 0) AS recent,"
-                        + " coalesce(sum(r.total_minor) FILTER (WHERE r.returned_on < :rf), 0) AS base"
+    /** Goods taken back, by the person who recorded the return; one that needed an approval counts for nobody. */
+    List<Acts> returns(Window w, ZoneId zone) {
+        return acts(
+                w,
+                zone,
+                "SELECT r.branch_id, r.created_by AS user_id, r.returned_on AS day, r.total_minor AS minor,"
+                        + " NULL::uuid AS sale_id, NULL::text AS sale_no, r.created_at AS at"
                         + " FROM retail_sale_returns r WHERE r.tenant_id = " + TENANT
-                        + " AND r.status = 'completed' AND r.returned_on >= :bf AND r.returned_on <= :to"
-                        + branch(w, "r.branch_id") + " GROUP BY 1, 2",
-                w));
+                        + " AND r.status = 'completed' AND r.approved_by IS NULL" + branch(w, "r.branch_id"));
     }
 
-    private static List<Acts> acts(JdbcClient.StatementSpec asked) {
-        return asked.query((rs, n) -> new Acts(
+    /** The acts of {@code did} by person, beside the days each person recorded anything at the shop in the 8 weeks before. */
+    private List<Acts> acts(Window w, ZoneId zone, String did) {
+        String sql = "WITH did AS (" + did + "), per AS (SELECT d.branch_id, d.user_id,"
+                + " count(*) FILTER (WHERE d.day >= :rf) AS n,"
+                + " coalesce(sum(d.minor) FILTER (WHERE d.day >= :rf), 0) AS recent,"
+                + " coalesce(sum(d.minor) FILTER (WHERE d.day < :rf), 0) AS base,"
+                + " string_agg(d.sale_id::text || ' ' || d.sale_no, '|' ORDER BY d.at DESC)"
+                + " FILTER (WHERE d.day >= :rf) AS sales"
+                + " FROM did d WHERE d.day >= :bf AND d.day <= :to GROUP BY 1, 2), there AS ("
+                + "SELECT s.branch_id, s.created_by AS user_id, s.sale_date AS day FROM retail_sales s"
+                + " WHERE s.tenant_id = " + TENANT
+                + " AND NOT s.historical AND s.sale_date >= :bf AND s.sale_date < :rf" + branch(w, "s.branch_id")
+                + " UNION SELECT s.branch_id, s.voided_by, (s.voided_at AT TIME ZONE :zone)::date FROM retail_sales s"
+                + " WHERE s.tenant_id = " + TENANT
+                + " AND s.status = 'voided' AND s.voided_by IS NOT NULL AND NOT s.historical"
+                + " AND (s.voided_at AT TIME ZONE :zone)::date >= :bf AND (s.voided_at AT TIME ZONE :zone)::date < :rf"
+                + branch(w, "s.branch_id")
+                + " UNION SELECT r.branch_id, r.created_by, r.returned_on FROM retail_sale_returns r"
+                + " WHERE r.tenant_id = " + TENANT + " AND r.returned_on >= :bf AND r.returned_on < :rf"
+                + branch(w, "r.branch_id")
+                + "), days AS (SELECT branch_id, user_id, count(DISTINCT day) AS days, min(day) AS first FROM there"
+                + " GROUP BY 1, 2) SELECT p.*, coalesce(y.days, 0) AS days, coalesce(CAST(:rf AS date) - y.first, 0) AS span"
+                + " FROM per p LEFT JOIN days y USING (branch_id, user_id)";
+        return sql(sql, w)
+                .param("zone", zone.getId())
+                .query((rs, n) -> new Acts(
                         rs.getObject("branch_id", UUID.class),
                         rs.getObject("user_id", UUID.class),
                         rs.getInt("n"),
                         rs.getLong("recent"),
-                        rs.getLong("base")))
+                        rs.getLong("base"),
+                        rs.getInt("days"),
+                        rs.getInt("span"),
+                        sales(rs.getString("sales"))))
                 .list();
+    }
+
+    private static List<ActSale> sales(String listed) {
+        if (listed == null) {
+            return List.of();
+        }
+        return Arrays.stream(listed.split("\\|"))
+                .limit(LeakageRules.DAYS_NAMED)
+                .map(x -> new ActSale(UUID.fromString(x.substring(0, 36)), x.substring(37)))
+                .toList();
     }
 
     /**

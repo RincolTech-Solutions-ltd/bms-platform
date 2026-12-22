@@ -26,16 +26,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.NavigableMap;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 
 /**
  * The fixed rules of Where money is leaking (issue #1152, ADR-195), over the aggregates of {@link LeakageRepository}. A
  * pure function of its input: no clock, no database, no principal, so every rule is tested on planted figures. Each rule
- * sets a shop's last 4 weeks against its own normal (the 8 weeks before, scaled by how sales moved; for a seller, the
- * other sellers of the same shop over the 12 weeks, or the seller's own 8 weeks in a shop with one seller), and stays
+ * sets a shop's last 4 weeks against its own normal (the 8 weeks before, scaled by how sales moved), a person's changed prices
+ * against the other sellers of the shop or their own 8 weeks before, and what a person cancelled or took back against their own weeks
+ * before; it judges a shop's cash by its running balance over the 12 weeks; and it stays
  * quiet under a floor of money so a small shop is not told about small change. The words state facts and figures only:
  * never a judgement of a person.
  */
@@ -53,6 +52,9 @@ final class LeakageRules {
     static final int COUNT_FEWEST = 2;
     static final int BELOW_ZERO_FEWEST = 3;
     static final int ITEMS_PER_SHOP = 3;
+
+    /** The days of their own a person needs at the shop, in the 8 weeks before, to be named at all (issue #1382). */
+    static final int PERSON_FEWEST_DAYS = 10;
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK);
 
@@ -79,7 +81,7 @@ final class LeakageRules {
 
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
-     * be null), its words for a given set of names, and the days to open on its screen (null for none).
+     * be null), its words for a given set of names, and the records to open one by one (null for none).
      */
     record Draft(
             String kind,
@@ -89,9 +91,9 @@ final class LeakageRules {
             UUID sellerId,
             String link,
             Function<Names, String> words,
-            List<LocalDate> days) {
+            List<Open> opens) {
 
-        /** With no day of its own to open. */
+        /** With no record of its own to open. */
         Draft(
                 String kind,
                 String area,
@@ -103,6 +105,9 @@ final class LeakageRules {
             this(kind, area, impactMinor, branchId, sellerId, link, words, null);
         }
     }
+
+    /** One record to open: its words for a given set of names, and its address in the app. */
+    record Open(Function<Names, String> label, String link) {}
 
     /** Everything the rules read. */
     record Input(
@@ -248,7 +253,9 @@ final class LeakageRules {
         for (List<SellerFigures> shop : byShop.values()) {
             for (SellerFigures s : shop) {
                 Window2 r = s.recent();
-                if (r.sales() < SELLER_FEWEST_SALES || r.salesMinor() <= 0) {
+                if (r.sales() < SELLER_FEWEST_SALES
+                        || r.salesMinor() <= 0
+                        || s.base().days() < PERSON_FEWEST_DAYS) {
                     continue;
                 }
                 String perDay = m.of(r.days() == 0 ? 0 : r.salesMinor() / r.days());
@@ -281,11 +288,14 @@ final class LeakageRules {
                     sales,
                     a,
                     "seller_late_voids",
-                    "/staff/retail/controls",
+                    "/staff/retail/sales",
                     n -> n.shop(a.branchId()) + ": " + n.seller(a.userId()) + " cancelled " + a.recent()
-                            + " sales worth " + m.of(a.recentMinor()) + " more than " + LATE_VOID_MINUTES
-                            + " minutes after the sale in the last 4 weeks, against " + m.of(a.baseMinor())
-                            + " in the 8 weeks before.");
+                            + " sales more than " + LATE_VOID_MINUTES
+                            + " minutes after the sale in the last 4 weeks, worth "
+                            + aWeek(a, m),
+                    a.sales().stream()
+                            .map(x -> new Open(n -> "sale " + x.no(), "/staff/retail/sales" + "/" + x.id()))
+                            .toList());
         }
     }
 
@@ -299,14 +309,25 @@ final class LeakageRules {
                     "seller_returns",
                     "/staff/retail/returns",
                     n -> n.shop(a.branchId()) + ": " + n.seller(a.userId()) + " recorded " + a.recent()
-                            + " returns worth " + m.of(a.recentMinor()) + " in the last 4 weeks, against "
-                            + m.of(a.baseMinor()) + " in the 8 weeks before.");
+                            + " returns in the last 4 weeks, worth " + aWeek(a, m),
+                    null);
         }
     }
 
+    /** Both periods as an average a week, the one before since the person's first record in it. */
+    private static String aWeek(Acts a, Money m) {
+        return m.of(Math.round(a.recentMinor() / 4.0)) + " a week on average; before that it was "
+                + m.of(Math.round(weekly(a))) + " a week.";
+    }
+
+    private static double weekly(Acts a) {
+        return a.baseMinor() * 7.0 / Math.max(7, a.baseSpan());
+    }
+
     /**
-     * What one person did three times or more in the last 4 weeks, at twice their own usual or more: half of their 8 weeks before,
-     * scaled by how the shop's sales moved. A shop with no sales in those 8 weeks has no usual yet.
+     * What one person did three times or more in the last 4 weeks, at twice their own usual or more: their average a week before, scaled
+     * by how the shop's sales moved. Someone with fewer than {@link #PERSON_FEWEST_DAYS} days of their own at the shop before has no
+     * usual, and is not named.
      */
     private static void act(
             List<Draft> out,
@@ -314,15 +335,21 @@ final class LeakageRules {
             Acts a,
             String kind,
             String link,
-            Function<Names, String> words) {
+            Function<Names, String> words,
+            List<Open> opens) {
         ShopSales shop = sales.get(a.branchId());
-        if (shop == null || shop.base() <= 0 || a.recent() < SELLER_FEWEST_EVENTS) {
+        if (shop == null
+                || shop.base() <= 0
+                || a.recent() < SELLER_FEWEST_EVENTS
+                || a.baseDays() < PERSON_FEWEST_DAYS) {
             return;
         }
-        long usual = Math.round(a.baseMinor() / 2.0 * salesRatio(shop));
-        long above = a.recentMinor() - usual;
-        if (a.recentMinor() >= 2 * usual && above >= MIN_MINOR) {
-            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words));
+        double usual = weekly(a) * 4;
+        // Never against less than the sentence shows as their usual.
+        long normal = Math.round(usual * Math.max(1, salesRatio(shop)));
+        long above = a.recentMinor() - normal;
+        if (a.recentMinor() >= 2 * normal && above >= MIN_MINOR) {
+            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens));
         }
     }
 
@@ -377,90 +404,140 @@ final class LeakageRules {
     /** What a day's banking may be short without counting, whatever the business's own tolerance. */
     static final long SHORT_MINOR = MIN_MINOR / 10;
 
-    static final int SHORT_FEWEST = 3;
-
-    /** The most days a finding names and opens. */
+    /** The most days a finding names, and the most records it opens one by one. */
     static final int DAYS_NAMED = 5;
 
-    /**
-     * The cash of one shop banked short, since it last caught up (issue #1382).
-     *
-     * @param days the days some cash was banked and it was less than expected, with how much less
-     * @param laterMinor what days after the first of them banked above their own amount
-     * @param withdrawn cash drawn from the bank was banked again, and is not in {@code laterMinor}
-     * @param missingMinor the most that can still be missing of those days
-     */
-    record Short(NavigableMap<LocalDate, Long> days, long laterMinor, boolean withdrawn, long missingMinor) {
+    /** A banking may be of whole days up to this many days old, and of up to this many days together. */
+    static final int WAITING = 7;
 
-        long sum() {
-            return days.values().stream().mapToLong(Long::longValue).sum();
+    /** The banking days that must each show a shortage before it is told: one alone may look like it by chance. */
+    static final int STAYS = 3;
+
+    /**
+     * The cash of one shop that should have been banked by now and was not (issue #1382).
+     *
+     * @param missingMinor the least that must be missing, however the shop banks; 0 when all of it may have arrived or be waiting
+     * @param days the days that banked less than their own amount since the shop last had everything banked
+     */
+    record Short(long missingMinor, List<LocalDate> days) {}
+
+    /**
+     * Judges the running balance of the whole window: what each day's records say should be banked, less what was banked, never below
+     * nothing. From it comes the money that may still be waiting, and only what is left on three banking days or more is short.
+     *
+     * <ul>
+     *   <li>A banking of a day's own amount leaves nothing of that day waiting.
+     *   <li>A banking that is just the amount of one or more earlier whole days leaves every day after them waiting: a shop that banks the
+     *       next morning, every second day or once a week. This comes before the first, so a banking that could be either is taken as
+     *       money still waiting.
+     *   <li>Any other banking may leave its own day and the day before waiting.
+     * </ul>
+     *
+     * <p>What was short on a day is still missing only as far as the balance never fell below it since. Cash drawn from the bank and banked
+     * again makes up nothing. A day of the imported history is not judged. Today's takings are not due yet, but money banked today for
+     * other days counts.
+     */
+    static Short shortCash(List<BankedDay> all, LocalDate from, LocalDate today) {
+        List<BankedDay> days = all.stream()
+                .filter(d -> !d.imported() && !d.day().isAfter(today))
+                .sorted(Comparator.comparing(BankedDay::day))
+                .toList();
+        // Books that began well inside the window have no money of days before it.
+        boolean earlier = !days.isEmpty() && days.getFirst().day().isBefore(from.plusDays(2 * WAITING));
+        List<LocalDate> shorts = new ArrayList<>();
+        List<LocalDate> unbanked = new ArrayList<>();
+        // What was surely missing on each banking day, lowered as the balance falls; newest last.
+        List<Long> sure = new ArrayList<>();
+        long balance = 0;
+        long drawn = 0;
+        for (int t = 0; t < days.size(); t++) {
+            BankedDay d = days.get(t);
+            drawn = Math.max(0, drawn + d.withdrawnMinor());
+            long off = d.expectedMinor() - d.bankedMinor();
+            if (d.day().equals(today)) {
+                off = Math.abs(off) <= allowed(d) ? 0 : -d.bankedMinor();
+            }
+            if (off < 0) {
+                long again = Math.min(-off, drawn);
+                drawn -= again;
+                off += again;
+            }
+            // Small change is not short, and is not added up either.
+            balance = Math.max(0, balance + (off > 0 && off <= allowed(d) ? 0 : off));
+            if (balance == 0) {
+                shorts.clear();
+                unbanked.clear();
+            }
+            long now = balance;
+            sure.replaceAll(x -> Math.min(x, now));
+            if (d.day().equals(today)) {
+                break;
+            }
+            if (d.bankedMinor() <= 0) {
+                if (off > allowed(d)) {
+                    unbanked.add(d.day());
+                }
+                continue;
+            }
+            long waiting = waitingAfterWholeDays(days, t, earlier);
+            boolean own = waiting < 0 && Math.abs(d.expectedMinor() - d.bankedMinor()) <= allowed(d);
+            if (own) {
+                shorts.addAll(unbanked);
+            } else if (waiting < 0 && off > allowed(d)) {
+                shorts.add(d.day());
+            }
+            unbanked.clear();
+            if (waiting < 0) {
+                waiting = own ? 0 : takings(d) + (t > 0 ? takings(days.get(t - 1)) : 0);
+            }
+            sure.add(Math.max(0, balance - waiting));
         }
+        long missing = sure.size() < STAYS
+                ? 0
+                : sure.stream().sorted(Comparator.reverseOrder()).toList().get(STAYS - 1);
+        return new Short(missing, List.copyOf(shorts));
     }
 
     /**
-     * Goes through a shop's days, oldest first. A day has one expected amount, set against all its bankings. What a day banks above
-     * its own amount takes from all that is missing by then, and never says which day it was for; once nothing is missing, the
-     * count starts again. Two things are missing and yet not short: a day with nothing banked, which may be waiting, and a day that
-     * banked just what the day before was still missing, as a shop does that banks each day's money the next morning. Cash drawn from
-     * the bank and banked again makes up nothing. A day of the imported history is not judged.
+     * The takings still waiting when the banking of day {@code t} is the amount of earlier whole days, the most when it may be several
+     * such runs; -1 when it is none. With {@code earlier} there were days before the first one read, and a banking that could reach back
+     * to them counts as one.
      */
-    static Short shortDays(List<BankedDay> days) {
-        NavigableMap<LocalDate, Long> shorts = new TreeMap<>();
-        long missing = 0;
-        long later = 0;
-        long drawn = 0;
-        boolean withdrawn = false;
-        BankedDay before = null;
-        for (BankedDay d :
-                days.stream().sorted(Comparator.comparing(BankedDay::day)).toList()) {
-            if (d.imported()) {
-                continue;
-            }
-            drawn = Math.max(0, drawn + d.withdrawnMinor());
-            long off = d.expectedMinor() - d.bankedMinor();
-            if (off > allowed(d)) {
-                missing += off;
-                if (d.bankedMinor() > 0 && !yesterdays(before, d)) {
-                    shorts.put(d.day(), off);
-                }
-            } else if (off < 0) {
-                long over = -off;
-                long again = Math.min(over, drawn);
-                drawn -= again;
-                over -= again;
-                missing -= over;
-                if (missing <= 0) {
-                    missing = 0;
-                    later = 0;
-                    withdrawn = false;
-                    shorts.clear();
-                } else if (!shorts.isEmpty()) {
-                    later += over;
-                    withdrawn |= again > 0;
+    private static long waitingAfterWholeDays(List<BankedDay> days, int t, boolean earlier) {
+        long banked = days.get(t).bankedMinor();
+        long allowed = allowed(days.get(t));
+        long waiting = takings(days.get(t));
+        long most = -1;
+        for (int last = t - 1; last >= Math.max(-1, t - WAITING); last--) {
+            long sum = 0;
+            int first = last;
+            for (; first >= 0 && last - first < WAITING; first--) {
+                sum += days.get(first).expectedMinor();
+                if (Math.abs(banked - sum) <= allowed) {
+                    most = waiting;
                 }
             }
-            if (d.expectedMinor() > 0) {
-                before = d;
+            if (earlier && first < 0 && last - first < WAITING && banked >= sum - allowed) {
+                most = waiting;
+            }
+            if (last >= 0) {
+                waiting += takings(days.get(last));
             }
         }
-        long sum = shorts.values().stream().mapToLong(Long::longValue).sum();
-        return new Short(shorts, later, withdrawn, Math.min(sum, missing));
+        return most;
+    }
+
+    private static long takings(BankedDay d) {
+        return Math.max(0, d.expectedMinor());
     }
 
     private static long allowed(BankedDay d) {
         return Math.max(SHORT_MINOR, d.toleranceMinor());
     }
 
-    /** Whether what {@code d} banked is the whole amount of the day before, which had not banked it itself. */
-    private static boolean yesterdays(BankedDay before, BankedDay d) {
-        return before != null
-                && before.expectedMinor() - before.bankedMinor() > allowed(before)
-                && Math.abs(d.bankedMinor() - before.expectedMinor()) <= allowed(d);
-    }
-
     /**
-     * Cash banked short, over the 12 weeks before today: today's shop is still taking money. It names the shop, the days and the
-     * amounts, and never a person: the books do not say in whose hands the money was, so the owner opens the days and asks.
+     * Cash that should have been banked and was not, over the 12 weeks. It names the shop, the days and the least amount, and never a
+     * person: the books do not say in whose hands the money was.
      */
     private static void cashShort(Input in, Money m, List<Draft> out) {
         Map<UUID, List<BankedDay>> shops = new LinkedHashMap<>();
@@ -468,19 +545,16 @@ final class LeakageRules {
                 .forEach(d -> shops.computeIfAbsent(d.branchId(), k -> new ArrayList<>())
                         .add(d));
         shops.forEach((branchId, days) -> {
-            Short s = shortDays(days);
-            if (s.days().size() < SHORT_FEWEST
-                    || s.days().lastKey().isBefore(in.recentFrom())
-                    || s.missingMinor() < MIN_MINOR) {
+            Short s = shortCash(
+                    days, in.recentFrom().minusDays(56), in.recentFrom().plusDays(27));
+            List<LocalDate> all = s.days();
+            if (s.missingMinor() < MIN_MINOR
+                    || s.missingMinor() <= allowed(days.getLast())
+                    || all.isEmpty()
+                    || all.getLast().isBefore(in.recentFrom())) {
                 return;
             }
-            List<LocalDate> all = List.copyOf(s.days().keySet());
             List<LocalDate> named = all.subList(Math.max(0, all.size() - DAYS_NAMED), all.size());
-            String madeUp = s.laterMinor() == 0
-                    ? ""
-                    : " Later days came to " + m.of(s.laterMinor()) + " more than expected"
-                            + (s.withdrawn() ? ", cash drawn from the bank not counted" : "") + "; at most "
-                            + m.of(s.missingMinor()) + " is still missing.";
             out.add(new Draft(
                     "cash_short",
                     CASH,
@@ -488,11 +562,17 @@ final class LeakageRules {
                     branchId,
                     null,
                     "/staff/retail/cash-summary",
-                    n -> n.shop(branchId) + ": the cash banked was " + m.of(s.sum())
-                            + " less than the cash book expected, on " + all.size() + " days ("
+                    n -> n.shop(branchId) + ": at least " + m.of(s.missingMinor())
+                            + " that should be banked by now is not. Less than the day's own amount was banked on "
+                            + all.size() + (all.size() == 1 ? " day (" : " days (")
                             + (named.size() < all.size() ? "the last " + named.size() + ": " : "") + dates(named)
-                            + ")." + madeUp + " Open those days to see who sold.",
-                    List.copyOf(named)));
+                            + "). Open " + (named.size() == 1 ? "that day" : "those days")
+                            + " in the Cash summary to compare the cash book with the bank slips.",
+                    named.stream()
+                            .map(d -> new Open(
+                                    n -> DAY.format(d) + ", " + n.shop(branchId),
+                                    "/staff/retail/cash-summary" + "?day=" + d))
+                            .toList()));
         });
     }
 

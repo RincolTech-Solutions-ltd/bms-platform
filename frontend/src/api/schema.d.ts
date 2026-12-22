@@ -19714,8 +19714,6 @@ export interface components {
              * @description The shop; absent for a finding over the whole business
              */
             branch_id?: string;
-            /** @description The days to open on that screen, oldest first, at most 5; only for cash_short */
-            days?: string[];
             /**
              * Format: int64
              * @description The money involved, in minor units; the list is ranked by it
@@ -19725,6 +19723,8 @@ export interface components {
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             /** @description A plain sentence of facts and figures */
             sentence?: string;
             /** @description high, medium or low, by the money against the last 4 weeks' sales */
@@ -19732,11 +19732,16 @@ export interface components {
         };
         /** @description One line of the write-up and the screen behind it */
         RetailLeakageLine: {
-            /** @description The days to open on that screen, oldest first, at most 5; only for cash_short */
-            days?: string[];
             kind?: string;
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             text?: string;
+        };
+        /** @description One record to open: a day of a shop, or a sale */
+        RetailLeakageOpen: {
+            label?: string;
+            link?: string;
         };
         /** @description The patterns where money may be leaking, largest money first, from fixed rules over the shop's own records: the last 4 weeks against the 8 before */
         RetailLeakageReport: {

@@ -2378,7 +2378,7 @@ main:has(.add-fab) {
   background: var(--color-surface);
 }
 
-/* The days of one finding (issue #1382), close under its sentence. */
+/* The records of one finding (issue #1382), close under its sentence. */
 .why-cause > .why-causes {
   margin: var(--space-2) 0 0;
 }

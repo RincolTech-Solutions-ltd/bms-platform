@@ -142,27 +142,35 @@ call log every caller uses.
 Two sentences could be untrue. Each banking keeps the whole day's expected amount, and the finding added them up, so a day banked
 in two parts counted as short and a named seller stood beside it. And Explain this left out goods taken back.
 
-1. **A day has one expected amount**, the cash book's own (`ShopDayCash.banked`), against all bankings of that day, late ones included.
-   A day of the imported history, and today, are never short. Nor is a day with nothing banked, which may be waiting, or one that
-   banked just what the day before still had to bank, as in a shop that banks the next morning.
-2. **Cash short never names a person.** `cash_short` replaces `seller_cash_short` and tells the shop, the days and the amounts, with
-   each day one tap away: three days or more, UGX 20,000 or more still missing, one of the days in the last 4 weeks. The books do not
-   say in whose hands the money was, and matching people to days named the wrong one twice in review.
-3. **What later days bank above their own amount lowers the total, and is said of no day.** Once nothing is missing the count starts
-   again. Cash drawn from the bank and banked again makes up nothing.
+1. **Cash is judged by a shop's running balance over the 12 weeks**: what each day's records say should be banked
+   (`ShopDayCash.banked`), less every banking, never below nothing. Money that may still be waiting is taken off, and what is left must
+   show on three banking days:
+   - a banking that is just the amount of one to seven earlier whole days leaves all days after them waiting (the next morning, every
+     second day, once a week);
+   - a banking of the day's own amount, and of no earlier days, leaves nothing waiting;
+   - any other may leave its own day and the day before waiting.
+
+   So no shop is called short when all its money arrives in whole days up to a week late. The amount told is the least that must be missing.
+   Small change, imported days and today's takings are not short; money banked today for other days counts. Cash drawn from the bank and
+   banked again makes up nothing.
+2. **Cash short never names a person.** `cash_short` replaces `seller_cash_short` and tells the shop, the least amount and the days, each
+   one tap away: UGX 20,000 or more, one of the days in the last 4 weeks. The books do not say in whose hands the money was, and matching
+   people to days named the wrong one twice in review.
+3. **A person needs 10 days of their own at the shop in the 8 weeks before** (a sale, a cancel or a return that day) to be named in any
+   finding. With fewer there is no usual to compare with. Both periods are told as an average a week.
 4. **A person is named only for what the record says they did:**
 
    | Finding | Who is named | The record |
    |---|---|---|
    | `seller_discounts` | who changed the price on their own sale | `price_overridden_by`, or `created_by` of a sale typed as it stands |
-   | `seller_late_voids` | who cancelled the sale, whoever sold it | `retail_sales.voided_by` |
-   | `seller_returns` | who recorded the return, whoever sold the goods | `retail_sale_returns.created_by` |
+   | `seller_late_voids` | who cancelled the sale, whoever sold it | `retail_sales.voided_by`, with no approval |
+   | `seller_returns` | who recorded the return, whoever sold the goods | `retail_sale_returns.created_by`, with no approval |
 
-   A price that came with a corrected sale, a quotation or a sale made without the internet counts for nobody. Cancelled sales and
+   A cancel or a return that needed an approval counts for nobody: one person asked and another decided. A price that came with a corrected sale, a quotation or a sale made without the internet counts for nobody. Cancelled sales and
    returns are set against the same person's 8 weeks before. `seller_margin` is gone: what the goods earned is no act of whoever sold
    them, and items sold under the lowest price have their own finding.
 5. **Explain this reads `NetSales`**, the lines Business evaluation, the dashboard and the sales analysis count. The credit line is left
    out when money was paid out for goods of a credit sale, and a period with only a return is told, not called empty.
 
-Worse: a shop with one short day, however large, is not told here; the Cash summary shows it. An expense typed as paid from the drawer
-but paid from elsewhere still looks like money made up.
+Worse: a shop that never banks a day's exact amount is told only once more than two days' takings are missing. An expense typed as paid
+from the drawer but paid from elsewhere still looks like money made up.
