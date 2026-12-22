@@ -93,7 +93,7 @@ export function AlreadyOwes({ loan }: { loan: Loan }) {
   const where = scope && !scope.all_branches ? ' in your branches' : '';
   return (
     <div className="ln-owes" data-testid="already-owes">
-      <p>{o.loans > 0 ? <>Already owes <strong className="num">{o.owed}</strong> on {loansWords(o.loans)}{where}.</> : `No other loan running${where}.`}</p>
+      <p>{o.loans > 0 ? <>Owes <strong className="num">{o.owed}</strong> on {o.loans === 1 ? '1 other loan' : `${o.loans} other loans`}{where}.</> : `No other loan running${where}.`}</p>
       {o.lateLoans > 0
         ? <p className="rt-flag">Late now on {loansWords(o.lateLoans)}{o.lateLoans === 1 ? '' : ', the longest'} by {o.lateDays === 1 ? '1 day' : `${o.lateDays} days`}.</p>
         : o.loans > 0 && <p>No payment is late.</p>}

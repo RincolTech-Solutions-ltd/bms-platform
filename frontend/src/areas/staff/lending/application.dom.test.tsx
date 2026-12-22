@@ -524,7 +524,7 @@ describe('deciding', () => {
     const owes = await within(top).findByTestId('already-owes');
     expect(top.textContent).toContain('UGX 1,000,000 over 6 months');
     expect(top.textContent).toContain('More stock');
-    expect(owes.textContent).toContain('Already owes UGX 450,000 on 2 loans.');
+    expect(owes.textContent).toContain('Owes UGX 450,000 on 2 other loans.');
     expect(owes.textContent).toContain('Late now on 1 loan by 12 days.');
     expect(owes.textContent).toContain('UGX 200,000 more is approved, not paid out.');
     expect(owes.textContent).toContain('An earlier loan was written off.');
