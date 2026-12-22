@@ -8,7 +8,7 @@ import type { Me } from '../../../api/client';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 
-// The new notice of what the AI assistant sends (FR-AIA-01, issue #1364, ADR-209): a business that accepted an earlier one is told
+// The new notice of what the AI assistant sends (FR-AIA-01, issue #1364, ADR-210): a business that accepted an earlier one is told
 // on Home and on the assistant's page, the assistant stays on, and only an administrator who ticks the box accepts it. The server
 // is a mock and every text is fabricated.
 
@@ -64,6 +64,8 @@ describe('the new notice of the AI assistant', () => {
     expect(noticeChanged(saved('assistant-2-both+0123456789ab'))).toBe(true);
     expect(noticeChanged(saved(NEW))).toBe(false);
     expect(noticeChanged(saved(OLD, false))).toBe(false);
+    // The platform took the add-on away: nothing is sent, and accepting would be refused.
+    expect(noticeChanged({ ...saved(OLD), allowed: false })).toBe(false);
   });
 
   it('is told on Home to an administrator, with the way to read it, and to nobody else', async () => {
@@ -113,6 +115,23 @@ describe('the new notice of the AI assistant', () => {
     expect(screen.queryByRole('form', { name: 'Accept the new notice' })).toBeNull();
     // The notice stays readable after it is accepted.
     expect(screen.getByText('Fabricated short part.')).toBeTruthy();
+  });
+
+  it('claims nothing is on and offers no acceptance once the platform took the add-on away', async () => {
+    api.settings.mockResolvedValue({ ...saved(OLD), allowed: false });
+    show(<AssistantSettingsPage />);
+    expect(await screen.findByText(/An earlier notice was accepted on/)).toBeTruthy();
+    expect(screen.getByText(/The assistant sends nothing/)).toBeTruthy();
+    expect(screen.queryByText(/still on/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Accept the new notice' })).toBeNull();
+  });
+
+  it('says the modules changed, not that the notice is new, when only they did', async () => {
+    api.settings.mockResolvedValue(saved('assistant-2-both+0123456789ab'));
+    show(<AssistantSettingsPage />);
+    const note = await screen.findByRole('note');
+    expect(note.textContent).toContain('for the parts of BMS your business uses now');
+    expect(note.textContent).not.toContain('This notice is new');
   });
 
   it('shows the text but no way to accept it to someone who may not switch the assistant', async () => {

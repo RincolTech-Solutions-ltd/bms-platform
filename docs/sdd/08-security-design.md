@@ -1323,7 +1323,7 @@ Detailed requirements are NFR-DP-01 to NFR-DP-08 in chapter 4. Design consequenc
   card data ever reaches the platform (the hosted page takes it). **SMS:** the delivery log keeps the recipient masked to
   the last four digits plus a keyed hash, never the message text; the platform outbox row keeps the full number and the
   parameters only until sent (ADR-024) and the number until the 30 day purge; an opted-out member is never texted for
-  reminders. **AI:** the morning brief sends only aggregates and aliases for branches and products, with groups under five suppressed and no officer dimension; the later uses also send coded facts about single loans, members, officers, sellers and buyers, the vetted words of a question, and item, category and expense category names as typed, each named in the notice the administrator accepts (`AiNotice`, ADR-209); the call log holds no personal data by construction
+  reminders. **AI:** the morning brief sends only aggregates and aliases for branches and products, with groups under five suppressed and no officer dimension; the later uses also send coded facts about single loans, members, officers, sellers and buyers, the vetted words of a question, and item, category and expense category names as typed, each named in the notice the administrator accepts (`AiNotice`, ADR-210); the call log holds no personal data by construction
   and by test; the tenant acknowledges what is sent and where (ADR-037; spec section 5.11 lists the Data Protection and
   Privacy Act considerations). **Reports:** files with member names and balances are deleted after 30 days; downloads
   are audited.

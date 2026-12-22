@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -38,7 +39,7 @@ import tools.jackson.databind.ObjectMapper;
  * #CALLS_PER_DAY} calls a day. The fixed instructions go first, as the system message, and only the findings last, so a
  * provider's prompt cache serves the prefix (D111). What is sent is the rules' own sentences worded with codes: a shop is
  * {@code Shop 1}, a person {@code Seller A}, mapped back to the names here; categories, items and figures as they are;
- * never the name of a seller or a customer we hold, or a phone number (an item or category name goes as the business
+ * never what fewer than five buyers owe ({@link Draft#fewBuyers}), the name of a seller or a customer we hold, or a phone number (an item or category name goes as the business
  * typed it, so a name typed into one is sent). Every line is checked before it is shown: it names one of the
  * findings, every number in it is a number of that finding (a code's digits are not numbers), every shop or seller code
  * in it, in any case or spacing, is exactly a code of that finding, and it holds no dash and no word of blame; a line
@@ -214,14 +215,25 @@ class LeakageWriter {
         }
         List<Draft> top = computed.drafts()
                 .subList(0, Math.min(LeakageService.TOP, computed.drafts().size()));
-        Prompt prompt = prompt(top);
+        // What a few buyers owe keeps the rules' own words: it is not sent (ADR-210).
+        List<Draft> sent = top.stream().filter(d -> !d.fewBuyers()).toList();
+        if (sent.isEmpty()) {
+            return LeakageService.rules(findings, null);
+        }
+        Prompt prompt = prompt(sent);
         String key = TenantContext.require() + ":" + hash(prompt.request());
         Names real = LeakageService.real(computed.shops(), computed.sellers());
         Asked asked = asking.shared(key, () -> ask(key, prompt, askedBy));
         if (asked.written() == null) {
             return LeakageService.rules(findings, asked.status());
         }
-        return new WriteUp("ai", null, lines(asked.written(), prompt, top, real));
+        Iterator<Line> written = lines(asked.written(), prompt, sent, real).iterator();
+        return new WriteUp(
+                "ai",
+                null,
+                top.stream()
+                        .map(d -> d.fewBuyers() ? new Line(d.words().apply(real), d.link(), d.kind()) : written.next())
+                        .toList());
     }
 
     /** What one call gave: the checked coded lines, or none and the reason. */

@@ -254,7 +254,7 @@ class RetailBriefIT extends IntegrationTest {
                 api.call(HttpMethod.GET, "/advisor/settings", null, "retail.advisor.use", "*", Map.of());
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
-        // Issue #1364 (ADR-209): the newer notice is accepted while the assistant stays on; an old or wrong version is
+        // Issue #1364 (ADR-210): the newer notice is accepted while the assistant stays on; an old or wrong version is
         // refused.
         Map<String, String> read =
                 Map.of("If-Match", String.valueOf(s.getHeaders().getETag()));

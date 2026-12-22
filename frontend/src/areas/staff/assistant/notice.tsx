@@ -6,7 +6,7 @@ import { retailAdvisor } from '../../../api/retail-advisor';
 import { SETTINGS_MANAGE, canConfigureAdvisor } from '../insights/permissions';
 import { canConfigureRetailAdvisor } from '../retail/advisor-card';
 
-// The notice of what the AI assistant sends, after it changed (issue #1364, ADR-209). A business that accepted an earlier notice
+// The notice of what the AI assistant sends, after it changed (issue #1364, ADR-210). A business that accepted an earlier notice
 // is told on Home and on the assistant's own page; the assistant is never stopped for it, so nobody loses it without a word.
 
 /**
@@ -26,13 +26,24 @@ export function settingsClientFor(me: Parameters<typeof canConfigureAdvisor>[0])
   return null;
 }
 
+/** The record names another notice than the one shown now, whether or not the assistant can be used. */
+export function acceptedAnother(saved: Pick<AdvisorSettings, 'acknowledged_text_version' | 'acknowledgement'>): boolean {
+  const accepted = saved.acknowledged_text_version;
+  return !!accepted && accepted.split('+')[0] !== saved.acknowledgement.text_version;
+}
+
+/** The same edition for other modules (`assistant-2-both`, then `assistant-2-shop`): the business's modules changed, not the text. */
+export function modulesChanged(saved: Pick<AdvisorSettings, 'acknowledged_text_version' | 'acknowledgement'>): boolean {
+  const edition = (version: string | null) => /^assistant-\d+/.exec(version ?? '')?.[0];
+  return acceptedAnother(saved) && edition(saved.acknowledged_text_version) === edition(saved.acknowledgement.text_version);
+}
+
 /**
- * True while the assistant is on under an earlier notice than the one the server shows now. The record holds the version accepted
+ * True while the assistant is on, and open to the business (the add-on), under an earlier notice than the one the server shows now. The record holds the version accepted
  * and a digest of its text (`assistant-2-shop+1a2b3c`); the server raises the version with every change of wording.
  */
-export function noticeChanged(saved: Pick<AdvisorSettings, 'enabled' | 'acknowledged_text_version' | 'acknowledgement'>): boolean {
-  const accepted = saved.acknowledged_text_version;
-  return saved.enabled && !!accepted && accepted.split('+')[0] !== saved.acknowledgement.text_version;
+export function noticeChanged(saved: Pick<AdvisorSettings, 'enabled' | 'allowed' | 'acknowledged_text_version' | 'acknowledgement'>): boolean {
+  return saved.enabled && saved.allowed && acceptedAnother(saved);
 }
 
 /** The first notices (`advisor-1`, `retail-advisor-1`) did not say everything that was sent; the page says so plainly. */

@@ -6,7 +6,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The notice of what the AI assistant sends (FR-AIA-01, ADR-209, issue #1364): one text for the modules a business uses, under a
+ * The notice of what the AI assistant sends (FR-AIA-01, ADR-210, issue #1364): one text for the modules a business uses, under a
  * version of its own, and a wording that cannot change without a new edition.
  */
 class AiNoticeTest {
@@ -96,8 +96,8 @@ class AiNoticeTest {
     void frAia01_theWordingOfAnEditionNeverChanges() {
         assertThat(List.of(LENDING.acceptedAs(), SHOP.acceptedAs(), BOTH.acceptedAs()))
                 .containsExactly(
-                        "assistant-2-lending+569d63036c98",
-                        "assistant-2-shop+30130c43f328",
-                        "assistant-2-both+d01597be2e8c");
+                        "assistant-2-lending+ccae311771b6",
+                        "assistant-2-shop+d5ade71dc69b",
+                        "assistant-2-both+1644fd17c259");
     }
 }

@@ -11,7 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * The words a question about figures may hold (FR-AIA-11, ADR-176, ADR-209, issue #1364): what owners type every day passes, and
+ * The words a question about figures may hold (FR-AIA-11, ADR-176, ADR-210, issue #1364): what owners type every day passes, and
  * a name still stops the whole question, whatever case it is typed in. Fabricated places; the names are common given and family
  * names, nobody's in particular.
  */
@@ -125,7 +125,31 @@ class FigureQuestionWordsTest {
                 "Young",
                 "Major",
                 "King",
-                "Haven"
+                "Haven",
+                "Said",
+                "Among",
+                "Too",
+                "Night",
+                "Never",
+                "Million",
+                "Nothing",
+                "Momo",
+                "Amin",
+                "Noor",
+                "Hassan",
+                "Juma",
+                "Musa",
+                "Yusuf",
+                "Ismail",
+                "Aisha",
+                "Zainab",
+                "Rehema",
+                "Neema",
+                "Baraka",
+                "Sang",
+                "Aber",
+                "Apio",
+                "Deng"
             })
     void frAia11_aNameStillStopsTheWholeQuestionInAnyCase(String name) {
         for (String typed : new String[] {name, name.toLowerCase(), name.toUpperCase()}) {
@@ -140,6 +164,67 @@ class FigureQuestionWordsTest {
                 assertThat(vetted.stoppedBy()).as(question).isEqualTo(typed);
             }
         }
+    }
+
+    // Issue #1364: a phone or ID number never passes, however it is split or spelled; every number here is made up.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "How much does 07 72 12 34 56 owe?",
+                "How much does 0772123456 owe?",
+                "How much does 0772 123 456 owe?",
+                "loan for 04 14 12 34 56",
+                "loan for 77 21 23 45 6",
+                "loan for 7 7 2 1 2 3 4 5 6",
+                "how much does +256 772 123 456 owe",
+                "how much does +25 67 72 12 34 56 owe",
+                "how much does 25-67-72-12-34-56 owe",
+                "how much does 07.72.12.34.56 owe",
+                "balance of seven seven two one two three four five six",
+                "balance of 07 seven two 12 three four five six",
+                "balance of 77 two 12 thirty four 5 six",
+                "how much does 07 and 72 and 12 and 34 and 56 owe",
+                "how much does 77 or 21 or 23 or 45 or 6 owe",
+                "loan of 90 01 23 45 67 89 01",
+                "loan of 12345678",
+                "loan 07",
+                "loan 17 12 2026 77 21"
+            })
+    void frAia11_aPhoneOrIdNumberInAnyFormIsNeverSent(String question) {
+        FigureQuestionsService.Vetted vetted = vet(question, PLACES);
+        assertThat(vetted.sent()).as(question).isNull();
+        assertThat(Answer.unanswered(Result.notSent(vetted.stoppedBy()), null).answer())
+                .as(question)
+                .contains("could be a phone, ID or account number")
+                .contains("then ask again");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "How many loans are more than 30 days late?",
+                "How much was due in the last 30, 60 and 90 days?",
+                "How much did we collect on 5 December 2026?",
+                "How much did we collect on 05 December?",
+                "How much did we collect on 17/12/2026?",
+                "How much did we lend between 1 and 15 November 2026?",
+                "How much did we sell between 10 December and 25 December, and 10 November and 25 November?",
+                "Did we lend more in 2026 than in 2025?",
+                "sales 2025 2026",
+                "How many loans over five hundred thousand did we give this year?",
+                "How much did the two shops sell in the last three months?",
+                "What are the top 10 loans of the first quarter?"
+            })
+    void frAia11_anOrdinaryAmountDateOrCountStillPasses(String question) {
+        FigureQuestionsService.Vetted vetted = vet(question, PLACES);
+        assertThat(vetted.stoppedBy()).as(question).isNull();
+        assertThat(vetted.sent()).as(question).isNotBlank();
+    }
+
+    @Test
+    void frAia11_wereIsReadButNeverSentAsItIsAlsoAFamilyName() {
+        assertThat(vet("how many loans were late", PLACES).sent()).isEqualTo("how many loans late");
+        assertThat(vet("how much does Were owe", PLACES).sent()).isEqualTo("how much does owe");
     }
 
     @Test

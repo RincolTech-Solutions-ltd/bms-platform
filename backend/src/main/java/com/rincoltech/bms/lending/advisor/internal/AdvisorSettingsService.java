@@ -62,7 +62,7 @@ class AdvisorSettingsService {
         }
         int version = expected;
         // Switching on needs the notice accepted. While on, an acceptance sent with it records a newer notice
-        // (ADR-209); the
+        // (ADR-210); the
         // assistant is never stopped for want of one.
         if (Boolean.TRUE.equals(change.enabled()) && (!before.enabled() || change.acknowledgedTextVersion() != null)) {
             AiNotice notice = notice();
@@ -86,7 +86,7 @@ class AdvisorSettingsService {
         return view(settings.status());
     }
 
-    /** The notice of the modules the business uses now: one switch serves them all, so the text covers them all (ADR-209). */
+    /** The notice of the modules the business uses now: one switch serves them all, so the text covers them all (ADR-210). */
     private AiNotice notice() {
         return AiNotice.forModules(modules.isEnabled("lending"), modules.isEnabled("retail"));
     }

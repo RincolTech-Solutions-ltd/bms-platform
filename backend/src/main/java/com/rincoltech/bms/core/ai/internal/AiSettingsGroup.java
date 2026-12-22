@@ -22,7 +22,7 @@ import org.springframework.stereotype.Component;
  * whoever calls: switching on for a tenant that is not on the list is refused with 403
  * {@code advisor_not_available}, and so is any attempt to write the acknowledgement while the
  * assistant is off or without saying it is on ({@code enabled: true} with a whole acknowledgement
- * while it is on records a newer notice, ADR-209). A cap above the platform ceiling is refused; the gateway also takes the lower of the
+ * while it is on records a newer notice, ADR-210). A cap above the platform ceiling is refused; the gateway also takes the lower of the
  * two on every call, so lowering the ceiling later bites at once.
  */
 @Component

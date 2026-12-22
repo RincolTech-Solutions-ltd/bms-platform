@@ -363,20 +363,24 @@ class LeakageIT extends IntegrationTest {
     void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
         assistantOn(LEAKY);
         long before = calls(LEAKY);
+        // What the one buyer over the limit or overdue owes is on the card and never sent (ADR-210), so finding 1 of
+        // the
+        // request is the first of the top three that is not about that debt.
+        JsonNode found = get(LEAKY, "", PROFIT, "*").getBody().get("findings");
+        int first = 0;
+        while (List.of("credit_over_limit", "credit_overdue")
+                .contains(found.get(first).get("kind").asString())) {
+            first++;
+        }
+        assertThat(first).isLessThan(3);
         String one = "In plain words, finding one again"
-                + directionsOf(get(LEAKY, "", PROFIT, "*")
-                        .getBody()
-                        .get("findings")
-                        .get(0)
-                        .get("sentence")
-                        .asString())
-                + ".";
+                + directionsOf(found.get(first).get("sentence").asString()) + ".";
         recording.thenAnswer(
                 new LlmClient.Result("{\"lines\": [{\"finding\": 1, \"text\": \"" + one + "\"}]}", 900, 60, "stop"));
         JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines")).hasSize(3);
-        assertThat(w.get("lines").get(0).get("text").asString()).isEqualTo(one);
+        assertThat(w.get("lines").get(first).get("text").asString()).isEqualTo(one);
         assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
         // Counted under the caps, as purpose leakage.
         assertThat(calls(LEAKY)).isEqualTo(before + 1);
@@ -401,6 +405,8 @@ class LeakageIT extends IntegrationTest {
                 .doesNotContain(PHONE)
                 .doesNotContain("Head Office")
                 .doesNotContain("Test Branch Two")
+                .doesNotContain("credit limit")
+                .doesNotContain("overdue")
                 .contains("UGX")
                 .containsPattern("Shop \\d");
         // The same findings are never paid for twice.

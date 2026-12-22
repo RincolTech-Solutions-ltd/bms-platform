@@ -172,6 +172,10 @@ public interface FigureQuestions {
             if (!"not_sent".equals(result.reason()) || word == null) {
                 return message(result.reason());
             }
+            if (word.indexOf(' ') >= 0 || word.chars().anyMatch(Character::isDigit)) {
+                return "Your question was not sent. It has a number that could be a phone, ID or account number. Take the"
+                        + " number out, then ask again.";
+            }
             String shown = word.length() > MAX_WORD ? word.substring(0, MAX_WORD) + "..." : word;
             return "Your question was not sent. The assistant cannot tell what \"" + shown
                     + "\" means here, and it may be a name."

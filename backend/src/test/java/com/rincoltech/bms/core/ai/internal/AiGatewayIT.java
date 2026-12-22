@@ -346,7 +346,7 @@ class AiGatewayIT extends IntegrationTest {
         assertThat(again.version()).isEqualTo(on.version());
     }
 
-    // Issue #1364, ADR-209: a newer notice is accepted while the assistant stays on, and the record stays honest.
+    // Issue #1364, ADR-210: a newer notice is accepted while the assistant stays on, and the record stays honest.
     @Test
     void acceptingANewerNoticeWhileOnReplacesTheRecordKeepsTheOldInTheAuditAndNeverStopsTheAssistant() {
         TestDatabase.Fixture t = enabledTenant();

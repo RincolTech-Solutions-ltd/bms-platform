@@ -44,6 +44,11 @@ class LeakageRulesTest {
     }
 
     static LeakageRules.Input input(List<SellerFigures> sellers) {
+        return input(sellers, List.of(), new OverLimit(0, 0));
+    }
+
+    static LeakageRules.Input input(
+            List<SellerFigures> sellers, List<LeakageRepository.Overdue> overdue, OverLimit overLimit) {
         return new LeakageRules.Input(
                 "UGX",
                 List.of(new ShopSales(SHOP, 600_000, 0)),
@@ -57,11 +62,26 @@ class LeakageRulesTest {
                 List.of(),
                 List.of(),
                 List.of(),
+                overdue,
                 List.of(),
-                List.of(),
-                new OverLimit(0, 0),
+                overLimit,
                 List.of(),
                 List.of());
+    }
+
+    /** Issue #1364, ADR-210: what a few buyers owe is found and shown, and marked so that it is never sent. */
+    @Test
+    void whatFewerThanFiveBuyersOweIsShownAndNeverSent() {
+        for (int buyers : new int[] {1, 4, 5}) {
+            List<LeakageRules.Draft> found = LeakageRules.findings(input(
+                    List.of(),
+                    List.of(new LeakageRepository.Overdue(SHOP, 9, 900_000, 0, buyers)),
+                    new OverLimit(buyers, 800_000)));
+            assertThat(found)
+                    .extracting(LeakageRules.Draft::kind)
+                    .containsExactlyInAnyOrder("credit_overdue", "credit_over_limit");
+            assertThat(found).allMatch(d -> d.fewBuyers() == (buyers < 5));
+        }
     }
 
     @Test

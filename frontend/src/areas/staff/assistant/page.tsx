@@ -6,14 +6,14 @@ import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../..
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { SETTINGS_MANAGE } from '../insights/permissions';
-import { NoticeText, firstNotice, noticeChanged, settingsClientFor } from './notice';
+import { NoticeText, acceptedAnother, firstNotice, modulesChanged, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
 
 // The AI assistant's settings (extras slice C3, issue #226; ADR-037; spec 5.2): the switch with the acknowledgement of what is
 // sent and where, the two daily caps (a cap of 0 stops every call), and what was used today. Off until a business administrator
 // switches it on, and only possible when the platform has named the business. Saved under the version that was read. When the
-// notice changes after a business accepted an earlier one (issue #1364, ADR-209), the page shows the new one to accept; the
+// notice changes after a business accepted an earlier one (issue #1364, ADR-210), the page shows the new one to accept; the
 // assistant stays on meanwhile, and the page says so.
 
 function When({ iso }: { iso: string | null }) {
@@ -38,15 +38,15 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
     <section className="rt-card stack" aria-labelledby="assistant-switch">
       <h2 id="assistant-switch">AI assistant (advisory)</h2>
       <p>
-        {saved.enabled ? <span className="badge badge-success">On</span> : <span className="badge">Off</span>}{' '}
-        {saved.enabled
+        {saved.enabled && saved.allowed ? <span className="badge badge-success">On</span> : <span className="badge">Off</span>}{' '}
+        {saved.enabled && saved.allowed
           ? 'A summary of your business figures is made each morning. It only advises and changes nothing.'
           : 'Off. The assistant sends nothing.'}
       </p>
       {!saved.allowed && <p role="note" className="alert alert-info">The AI assistant is an add-on to your plan. The platform has not opened it for your business yet. Ask the platform operator to switch it on.</p>}
       {saved.allowed && !saved.provider_configured && <p role="note" className="alert alert-info">No provider is set up on the platform, so the automatic summary is shown.</p>}
       {saved.enabled && saved.acknowledged_at && !changed && (
-        <p className="hint">The notice was accepted on <When iso={saved.acknowledged_at} />.</p>
+        <p className="hint">{acceptedAnother(saved) ? 'An earlier notice' : 'The notice'} was accepted on <When iso={saved.acknowledged_at} />.</p>
       )}
       {saved.enabled && !changed && (
         <NoticeText notice={saved.acknowledgement} />
@@ -62,7 +62,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
         >
           <p role="note" className="alert alert-info">
             <span>
-              This notice is new. Your business accepted an earlier one{saved.acknowledged_at && <> on <When iso={saved.acknowledged_at} /></>}
+              {modulesChanged(saved) ? 'This notice is for the parts of BMS your business uses now.' : 'This notice is new.'} Your business accepted an earlier one{saved.acknowledged_at && <> on <When iso={saved.acknowledged_at} /></>}
               {firstNotice(saved.acknowledged_text_version) ? ', which did not say everything that is sent' : ''}.
               {' '}The assistant is still on. {canManage ? 'Read the new notice and accept it, or switch the assistant off.' : 'A business administrator has to read it and accept it.'}
             </span>

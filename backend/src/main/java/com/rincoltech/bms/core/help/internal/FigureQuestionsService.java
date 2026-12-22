@@ -97,50 +97,57 @@ class FigureQuestionsService implements FigureQuestions {
      * The ordinary words people put round a report word when they ask about loans, savings, sales, money and time (issue #1364:
      * "How much money is out on loan?" was refused for "out"). The rule of {@link #REPORT_WORDS} holds here too: no word that is
      * also a name people here are given, so none of given, grace, hope, joy, peace, gift, patience, mercy, faith, rose, happy,
-     * bright, early, price, long, young, mark, grant, rich, major or bill, however ordinary. {@code FigureQuestionWordsTest}
-     * holds the list to that.
+     * bright, early, price, long, young, mark, grant, rich, major or bill, however ordinary; nor said, among, too, night, never
+     * or million, each a given or family name in Uganda or its neighbours. A doubtful word stays out. {@code
+     * FigureQuestionWordsTest} holds the list to that.
      *
      * <p>A shop or branch may be named with one of these ("Main Street Shop"). In one place's name the word still stands for
      * that place, so "the main shop" never becomes every shop; in the names of two it names neither and the question is not
      * sent, as before the word was on this list.
      */
     static final Set<String> EVERYDAY_WORDS = words("""
-            out off into onto over under above below between among before after during within without through per against
-            around near here back down right still already yet ever never always often usually recently lately again once twice when while
-            because if else also too very really quite almost nearly exactly
+            out off into onto over under above below between before after during within without through per against
+            around near here back down right still already yet always often usually recently lately again once twice when while
+            because if else also very really quite almost nearly exactly
             am being not cannot dont doesnt didnt isnt arent wasnt werent havent hasnt cant wont whats thats whos hows
             might must
-            they them their theirs he she him her his hers ours yours mine myself someone anyone everyone nobody people person
-            something anything everything nothing no yes hello hi thanks thank
+            they them their theirs he she him her his hers ours yours mine myself someone anyone everyone people person
+            something anything everything no yes hello hi thanks thank
             go goes going gone went come comes coming came get gets getting got give gives giving gave take takes taking took
             taken put keep keeps kept left leave remain remains remaining bring brings brought look looking check see seen
-            say says said think ask asking know known mean means meaning help explain compare compared comparing comparison
+            think ask asking know known mean means meaning help explain compare compared comparing comparison
             difference different same change changed changes increase increased increasing decrease decreased decreasing
             low lower high higher rise rising fall fell falling drop dropped dropping grow grew growing better worse good bad well
             happen happened happening doing work working use used using
             open opened close closed active running start started starting begin began end ended ending finish finished
-            finishing complete completed new old big small large main full half part whole
+            finishing complete completed new old big large main full half part whole
             first second third final one two three four five six seven eight nine ten eleven twelve twenty thirty sixty ninety
-            hundred thousand million billion percent percentage rate rates average usual normal count list report reports
-            summary details amounts totals balances sum add added plus minus whether latest
-            hour hours minute minutes morning afternoon evening night weekend weekends quarter quarters later soon ago ahead
-            daytime midday noon
+            hundred thousand percent percentage rate rates average usual normal count list report reports
+            summary details amounts totals balances add added plus minus whether latest
+            hour hours minute minutes morning afternoon evening weekend weekends quarter quarters later ago ahead
+            daytime midday
             borrow borrows borrowed borrowing borrower borrowers lender lending client clients member members group groups
             repay repays repaying instalment instalments installment installments schedule scheduled term terms
-            interest fee fees penalty penalties charge charges charged fine fines waived
+            interest fee fees penalty penalties charge charges charged fines waived
             save saves saved saving savings saver savers deposit deposits deposited depositing withdraw withdraws withdrew withdrawn withdrawal
             withdrawals account accounts share shares investment investments
-            receive received receiving receipt receipts missed missing miss delayed delay delays written write writeoff
-            writeoffs recover recovering bank banked banking mobile momo wallet till cashbook
+            receive received receiving receipt receipts missed missing delayed delay delays written write writeoff
+            writeoffs recover recovering bank banked banking mobile wallet till cashbook
             buy buys buying bought purchase purchases purchased supplier suppliers item items product products piece pieces
             unit units order orders ordered delivered delivery return returns returned refund refunds refunded discount
             discounts prices wholesale retail seller sellers cashier cashiers staff worker workers officer officers manager
             lose losing lost loss losses leaking wasted damaged stolen expired
             wages salary salaries rent transport fuel electricity water tax taxes airtime food
             shilling shillings ugx
-            """);
+""");
 
-    /** Every word that may leave: the report words and the ordinary words round them. */
+    /**
+     * Words that are read but never sent. "Were" is a common family name here and too ordinary to refuse ("how many loans were
+     * late"), and a question means the same without it, so it is left out of what leaves.
+     */
+    static final Set<String> UNSENT = words("were");
+
+    /** Every word a question may hold: the report words and the ordinary words round them. */
     static final Set<String> VOCABULARY = joined(REPORT_WORDS, EVERYDAY_WORDS);
 
     /**
@@ -163,6 +170,18 @@ class FigureQuestionsService implements FigureQuestions {
 
     private static final Pattern VERB_SHORT =
             Pattern.compile("(?i)(?<=[a-z])['\u2019](?:re|ve|ll|d|m)(?![\\p{L}\\p{N}])");
+
+    /** The digits each number word stands for when a number is read out, "seven seven two"; hundred and thousand add none. */
+    private static final Map<String, Integer> SPOKEN = spoken();
+
+    /** A phone or ID number has at least this many digits, however it is split or spelled. */
+    static final int LONG_NUMBER = 7;
+
+    private static final Set<String> MONTHS = words("""
+            january february march april may june july august september october november december
+            jan feb mar apr jun jul aug sep sept oct nov dec
+            """);
+
     private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,2}");
     private static final Pattern YEAR = Pattern.compile("20[0-9]{2}");
     private static final Pattern CODE = Pattern.compile("[A-Z][0-9]{1,3}");
@@ -193,6 +212,15 @@ class FigureQuestionsService implements FigureQuestions {
 
     private static Set<String> words(String text) {
         return Arrays.stream(text.strip().split("\\s+")).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static Map<String, Integer> spoken() {
+        Map<String, Integer> out = new HashMap<>();
+        words("one two three four five six seven eight nine first second third twenty thirty sixty ninety")
+                .forEach(w -> out.put(w, 1));
+        words("ten eleven twelve").forEach(w -> out.put(w, 2));
+        words("hundred thousand").forEach(w -> out.put(w, 0));
+        return Map.copyOf(out);
     }
 
     private static Set<String> joined(Set<String> a, Set<String> b) {
@@ -350,7 +378,7 @@ class FigureQuestionsService implements FigureQuestions {
     /**
      * What leaves the server, or empty when nothing may: the coded question rebuilt from its words alone, each a place code
      * of the request, a word of {@link #VOCABULARY}, a number of one or two digits or a year. Punctuation is dropped. One
-     * other word, in any case, and the question is not sent, so a name the vertical does not know (a buyer, a member, a
+     * other word, in any case, or a number that could be a phone or ID number ({@link #longNumber}), and the question is not sent, so a name the vertical does not know (a buyer, a member, a
      * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} or {@link #EVERYDAY_WORDS} word held by a
      * place name is not a report word either.
      */
@@ -373,6 +401,10 @@ class FigureQuestionsService implements FigureQuestions {
 
     /** {@link #vetted} with the word that stopped the question. */
     static Vetted vet(String coded, Map<String, String> places) {
+        String number = longNumber(coded);
+        if (number != null) {
+            return new Vetted(null, number);
+        }
         Set<String> placeWords = new HashSet<>();
         places.values().forEach(name -> placeWords.addAll(nameWords(name)));
         List<String> out = new ArrayList<>();
@@ -388,12 +420,91 @@ class FigureQuestionsService implements FigureQuestions {
             } else if (VOCABULARY.contains(lower)
                     || SHORT_NUMBER.matcher(word).matches()
                     || YEAR.matcher(word).matches()) {
-                out.add(lower);
+                if (!UNSENT.contains(lower)) {
+                    out.add(lower);
+                }
             } else {
                 return new Vetted(null, word);
             }
         }
         return new Vetted(out.isEmpty() ? null : String.join(" ", out), null);
+    }
+
+    /**
+     * The first number of the question that could be a phone, ID or account number, as typed, or null (issue #1364): one word
+     * holding more digits than a year; two digits starting with 0 that are no day or month, as phone numbers start; {@link
+     * #LONG_NUMBER} digits or more in a row of numbers, in figures, in words or in both, however they are split; or as many
+     * spread through the question. A date (17 12 2026), a day beside its month, a year and two years side by side are not.
+     */
+    static String longNumber(String text) {
+        List<String> words = new ArrayList<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            words.add(m.group());
+        }
+        List<String> loose = new ArrayList<>();
+        int looseDigits = 0;
+        int i = 0;
+        while (i < words.size()) {
+            if (digits(words.get(i)) < 0) {
+                i++;
+                continue;
+            }
+            int end = i;
+            int total = 0;
+            while (end < words.size() && digits(words.get(end)) >= 0) {
+                total += digits(words.get(end));
+                end++;
+            }
+            List<String> run = words.subList(i, end);
+            boolean besideMonth =
+                    (i > 0 && isMonth(words.get(i - 1))) || (end < words.size() && isMonth(words.get(end)));
+            i = end;
+            if (isDate(run, besideMonth)) {
+                continue;
+            }
+            String shown = String.join(" ", run);
+            if (total >= LONG_NUMBER
+                    || run.stream().anyMatch(w -> w.matches("0[0-9]*") || (w.matches("[0-9]{3,}") && !isYear(w)))) {
+                return shown;
+            }
+            loose.add(shown);
+            looseDigits += total;
+        }
+        return looseDigits >= LONG_NUMBER ? String.join(" ", loose) : null;
+    }
+
+    /** The digits a word adds to a number read aloud, or -1 for a word that is no number. */
+    private static int digits(String word) {
+        return word.matches("[0-9]+") ? word.length() : SPOKEN.getOrDefault(word.toLowerCase(Locale.ROOT), -1);
+    }
+
+    private static boolean isMonth(String word) {
+        return MONTHS.contains(word.toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isYear(String word) {
+        return YEAR.matcher(word).matches();
+    }
+
+    /** A day and month with or without a year, in either order, a year, two years, or a day beside the month's name. */
+    private static boolean isDate(List<String> run, boolean besideMonth) {
+        List<String> small = run.stream().filter(w -> !isYear(w)).toList();
+        int years = run.size() - small.size();
+        if (small.isEmpty()) {
+            return years <= 2;
+        }
+        if (!small.stream()
+                .allMatch(w -> w.matches("[0-9]{1,2}") && Integer.parseInt(w) >= 1 && Integer.parseInt(w) <= 31)) {
+            return false;
+        }
+        if (years == 1) {
+            boolean outside = isYear(run.getFirst()) || isYear(run.getLast());
+            return outside
+                    && (small.size() == 1 && besideMonth
+                            || small.size() == 2 && small.stream().anyMatch(w -> Integer.parseInt(w) <= 12));
+        }
+        return years == 0 && small.size() == 1 && besideMonth;
     }
 
     /** "haven't" as "have not", "can't" as "not", "they're" as "they". Any other apostrophe stays where it is. */

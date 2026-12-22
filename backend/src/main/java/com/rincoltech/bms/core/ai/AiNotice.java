@@ -8,7 +8,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * The notice a business administrator reads and accepts before the AI assistant is switched on (ADR-209, issue #1364): what
+ * The notice a business administrator reads and accepts before the AI assistant is switched on (ADR-210, issue #1364): what
  * leaves BMS for each use of the assistant, where it goes and what comes back. One switch serves every module of a business, so
  * one notice does too, and it lives beside the switch: it holds the paragraphs of the modules the business uses and of no other,
  * under a version of its own ({@code assistant-2-lending}, {@code assistant-2-shop}, {@code assistant-2-both}).
@@ -41,16 +41,18 @@ public record AiNotice(String version, String shortText, String text) {
                     + " officers, marked Loan L1, Member M1 or Officer A.";
 
     private static final String SHORT_SHOP =
-            "What goes: totals, the words of your questions, figures about single sellers, marked Seller A, and, if you"
-                    + " switch on What to look at, what single buyers owe, marked B1.";
+            "What goes: totals, even when only one buyer is behind them, the words of your questions,"
+                    + " figures about single sellers, marked Seller A, and, if you switch on What to look at, what"
+                    + " single buyers owe, marked B1.";
 
     private static final String SHORT_BOTH =
-            "What goes: totals, the words of your questions, and amounts and dates about single loans, members, loan"
-                    + " officers and sellers, marked Loan L1, Member M1, Officer A or Seller A. If you switch on What to"
-                    + " look at, also what single buyers owe, marked B1.";
+            "What goes: totals, even when only one buyer is behind them, the words of your questions, and"
+                    + " amounts and dates about single loans, members, loan officers and sellers, marked Loan L1,"
+                    + " Member M1, Officer A or Seller A. If you switch on What to look at, also what single buyers"
+                    + " owe, marked B1.";
 
     private static final String SHORT_TYPED =
-            " Names of items, categories and expense categories go as you typed them, even with a person's name in them.";
+            " Names of items, categories and expense categories go as you typed them, even if they hold a person's name or number.";
 
     private static final String SHORT_NOT =
             "What does not go: phone numbers, ID numbers, and the names of your business, %s. The one%s exception is a"
@@ -70,50 +72,62 @@ public record AiNotice(String version, String shortText, String text) {
                     + " about fewer than 5 loans or members is not sent.";
 
     private static final String LENDING_EXPLAIN =
-            "Explain this, on How my lending is doing: income, expenses, money lent out and arrears for the dates you"
-                    + " choose, and what each loan officer collected and has in arrears. Officers go as Officer A and"
-                    + " Officer B.";
+            "Explain this, on How my lending is doing: income, expenses, net income, money collected and"
+                    + " lent out, the number of loans, write-offs, recoveries and arrears, for the dates you choose"
+                    + " and the time before them, even when only a few loans are behind a total; and what each loan"
+                    + " officer collected and has in arrears, with their number of active loans. Officers go as"
+                    + " Officer A and Officer B.";
 
     private static final String LENDING_WEEKLY =
-            "Weekly note on loans to watch: facts about single loans, members and loan officers, with the real amounts"
-                    + " and dates, such as what is still owed, missed payments, write-offs and cash payments that were"
-                    + " reversed. They go as Loan L1, Member M1 and Officer A.";
+            "Weekly note on loans to watch: facts about single loans, members and loan officers, and"
+                    + " about the loans of one product and branch, with the real amounts, counts and dates. For"
+                    + " example what is still owed, missed or late payments, loans rescheduled, written off, above"
+                    + " the limit or without a guarantor, and cash payments reversed or entered late. They go as"
+                    + " Loan L1, Member M1, Officer A, Product A and Branch 1.";
 
     private static final String SHOP_BRIEF =
-            "Shop morning brief: totals, counts and changes for your sales, profit, stock, credit and orders, and for"
-                    + " cancelled sales, returns and changed prices. Your best selling items go as Item A and Item B.";
+            "Shop morning brief: totals, counts and changes for your sales, profit, stock, credit and"
+                    + " orders, and for cancelled sales, returns and changed prices. A credit total goes even when"
+                    + " only one buyer owes you. Your best selling items go as Item A and Item B.";
 
     private static final String SHOP_EVENING =
-            "Evening report, only if you switch on What to look at: each shop's sales, profit, expenses and banking,"
-                    + " your top items, the items about to run out, cancelled sales and returns, and how much each of the"
-                    + " buyers who owe you most owes. Shops, items and buyers go as S1, I1 and B1.";
+            "Evening report, only if you switch on What to look at: each shop's sales, how they were"
+                    + " paid, profit, expenses and banking, against the day before and the same day last week;"
+                    + " your top items, the items about to run out, cancelled sales and returns; and how much each of the"
+                    + " buyers who owe you most owes. In this report shops, items and buyers go as S1, I1 and B1.";
 
     private static final String SHOP_LEAKAGE =
-            "Where money is leaking: amounts, counts and dates about your shops and about single sellers, such as"
-                    + " discounts, cancelled sales and cash banked short. Shops and sellers go as Shop 1 and Seller A."
-                    + " Names of items and expense categories go as you typed them.";
+            "Where money is leaking: amounts, counts and dates about your shops and about single sellers,"
+                    + " such as discounts, cancelled sales, returns, profit margins and cash banked short, and"
+                    + " about expenses, stock, credit and prices. Shops and sellers go as Shop 1 and Seller A. What"
+                    + " is overdue or over a credit limit is not sent when fewer than 5 buyers owe it. Names of"
+                    + " items, units and expense categories go as you typed them.";
 
     private static final String SHOP_EXPLAIN =
-            "Explain this, on Business evaluation: your sales, profit, expense and credit totals with their dates, and"
-                    + " the name of one item category as you typed it.";
+            "Explain this, on Business evaluation: your sales, profit, expenses, own use and damage, and"
+                    + " credit sold and collected, with their dates, and the profit and name of one item category"
+                    + " as you typed it.";
 
     private static final String SHOP_NAMES =
             "Name suggestions, while you add an item or a category, and Tidy my names: your kind of business and the"
                     + " names of your items, categories and units as you typed them.";
 
     private static final String SHOP_TYPED =
-            "If you typed a person's name into the name of an item, a category or an expense category, that name can be"
-                    + " sent.";
+            "If you typed a person's name or a number into the name of an item, a unit, a category or an"
+                    + " expense category, it can be sent. BMS stops most phone and ID numbers there, but not one"
+                    + " split into small parts.";
 
     private static final String QUESTIONS =
-            "Ask about your figures: the words of your question, never your figures. BMS checks every word first."
-                    + " Names of your %s go as codes such as %s. If a word is not on our list of everyday words, and most"
-                    + " people's names are not, the question is not sent and BMS shows you the word. A name that is also"
-                    + " an everyday word, such as May, Sunday or Will, can be sent.";
+            "Ask about your figures: the words of your question and any small number or amount in words"
+                    + " you type, never a figure from your records. BMS checks every word first. Names of your %s"
+                    + " go as codes such as %s. If a word is not on our list of everyday words, and most people's"
+                    + " names are not, or a number could be a phone or ID number, the question is not sent and BMS"
+                    + " tells you why. A name that is also an everyday word, such as May, Sunday or Will, can be"
+                    + " sent.";
 
     private static final String HELP =
             "Ask BMS, when no help page has the answer: only the words of your question that the app itself uses, and"
-                    + " the app's list of screens.";
+                    + " the app's own list of screens and tips.";
 
     private static final String NOT_SENT =
             "Apart from what is said above, BMS does not send the name of your business or of any %s, and it does not"
@@ -149,7 +163,7 @@ public record AiNotice(String version, String shortText, String text) {
         }
         out.add(
                 loans && shop
-                        ? QUESTIONS.formatted("shops and branches", "S1 or B1")
+                        ? QUESTIONS.formatted("shops and branches", "S1 for a shop or B1 for a branch")
                         : loans ? QUESTIONS.formatted("branches", "B1") : QUESTIONS.formatted("shops", "S1"));
         out.add(HELP);
         out.add(

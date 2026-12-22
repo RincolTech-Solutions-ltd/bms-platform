@@ -1,10 +1,10 @@
-# ADR-209: One notice of what the AI assistant sends, and a new edition is accepted while the assistant stays on
+# ADR-210: One notice of what the AI assistant sends, and a new edition is accepted while the assistant stays on
 
 ## Status
 
 Accepted (2026-12-22, issue #1364); the product owner approves the wording of each edition before it merges. Amends ADR-037 (the
 acknowledgement, and "each with its own notice text" of its amendment of 2026-11-02) and ADR-176 (decision 4, the word list, and
-its consequence about the link). Both stay in force otherwise.
+its consequence about the link), and narrows what ADR-195 decision 3 sends. All three stay in force otherwise.
 
 ## Context
 
@@ -37,11 +37,21 @@ And a refusal did not say which word stopped the question.
    `enabled: true` and the version shown; `AiSettings.acceptNotice` replaces the user, the time and the text version, and the audit
    row keeps both. The same text again writes nothing. Turning a module on or off changes the version, so the business is asked again.
 4. **Everyday words, by the same rule as before.** `FigureQuestionsService` keeps its report words and gains the ordinary words
-   people put round them. A word that is also a name people here are given stays out, however ordinary (given, grace, price, early).
+   people put round them. A word that is also a name people here are given stays out, however ordinary (given, grace, price, early; said, among, too, night, never and million, each a name in
+   Uganda or its neighbours), and a doubtful word stays out too. "Were", a report word and a common family name, is read but
+   left out of what is sent.
    Short forms are spelled out first, so "haven't" leaves no "haven". An everyday word in the name of one shop or branch still
    stands for that place, and in two it stops the question, as before.
-5. **A refusal shows the word and says what to do.** The word goes back to the asker alone, never to a log or a table.
-6. **The answer says which branches it covers**, read from the scope the figure was computed for: one branch, all branches, or the
+5. **A number that could be a phone, ID or account number stops the question.** Figures and number words are read together: seven
+   digits or more in a row or spread through the question, however split, a longer word of digits than a year, or two digits
+   starting with 0 that are no date. Dates, years, counts and amounts such as "five hundred thousand" still pass. An amount in
+   words can stand beside a name that is also a listed word; we send it, since it is the asker's own guess and not a record, and
+   the full list says so.
+6. **What fewer than five buyers owe is not sent from Where money is leaking.** The overdue and over the limit findings stay on
+   the owner's card in the app's own words. Totals, such as credit owed in the morning brief, are sent however few buyers are
+   behind them, and the notice says so.
+7. **A refusal shows the word and says what to do.** The word goes back to the asker alone, never to a log or a table.
+8. **The answer says which branches or shops it covers**, read from the scope the figure was computed for: one branch, all branches, or the
    ones this person may see; and, for an officer, that it counts only their own loans. It then says what to choose in Insights to
    see the same. We did not make the link change the branch at the top: that choice is kept for the person across every screen, and
    a link that moved it would change the next screens without a word.
@@ -56,12 +66,13 @@ And a refusal did not say which word stopped the question.
 
 **Worse:**
 
-- The full list is long: about 410 words for a lender, 510 for a shop and 650 for both. An owner may accept on the short part
+- The full list is long: about 500 words for a lender, 620 for a shop and 820 for both. An owner may accept on the short part
   alone, so what goes in the short part is the choice that matters.
 - Until an administrator accepts the new notice, the assistant sends what the earlier one did not say. The business is told, not
   stopped; nothing reminds it outside the app.
 - A family name that is also an ordinary English word, such as Small, passes the word list, as a name that is a month already did.
-- The list of names in the test is a sample, not every name.
+- The list of names in the test is a sample, not every name. A few report words were names before this change (May, April, June,
+  August, the weekdays, Will, Best) and still pass.
 
 **Watch for:**
 

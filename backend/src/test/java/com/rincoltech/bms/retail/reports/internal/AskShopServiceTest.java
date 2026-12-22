@@ -279,6 +279,35 @@ class AskShopServiceTest {
         assertThat(answer.link()).isEqualTo(AskShopService.CREDIT);
     }
 
+    // Issue #1364: someone who sees some of the shops is told which ones, never "all your shops".
+
+    @Test
+    void frAia11_aManagerOfSomeShopsIsToldWhichShopsTheAnswerCovers() {
+        Set<String> reads =
+                Set.of("retail.sale.read", "retail.sale.all_sellers", "retail.stock.read", "retail.profit.read");
+        signIn(reads, false, Set.of(SHOP_A, SHOP_B));
+        chooses("owed", null, null);
+        CreditApi.Report owed = mock(CreditApi.Report.class);
+        when(owed.totals()).thenReturn(new CreditApi.Ageing(900_000, 900_000, 0, 0, 0, 0));
+        when(credit.report(null, null, null, null, null)).thenReturn(owed);
+        assertThat(service.ask("who owes me?").answer())
+                .isEqualTo("Buyers owe Zorvex Test Shop and Quillam Test Shop UGX 900,000, none of it past due.");
+
+        signIn(reads, false, Set.of(SHOP_B));
+        assertThat(service.ask("who owes me?").answer()).startsWith("Buyers owe Quillam Test Shop UGX 900,000");
+        chooses("sales", null, THIS_WEEK);
+        DashboardApi.Report report = withRange(1_250_000, 42, 300_000L);
+        when(dashboard.dashboard(null, "custom", LocalDate.of(2026, 12, 14), TODAY))
+                .thenReturn(report);
+        assertThat(service.ask("how much did we sell this week?").answer())
+                .isEqualTo("Quillam Test Shop sold UGX 1,250,000 this week (42 sales).");
+
+        // A branch that is not a selling shop has no name here: the answer never claims to list them all.
+        signIn(reads, false, Set.of(SHOP_B, UUID.randomUUID()));
+        chooses("owed", null, null);
+        assertThat(service.ask("who owes me?").answer()).startsWith("Buyers owe the shops you can see UGX 900,000");
+    }
+
     @Test
     void frAia11_theShopThatSoldMostIsTheDashboardsBestShop() {
         chooses("best_shop", null, THIS_WEEK);
