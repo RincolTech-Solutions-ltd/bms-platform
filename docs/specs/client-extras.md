@@ -954,6 +954,9 @@ review in section 11, a forged delivery report, holds as answered there). Where 
 
 ### 5.1 Summary
 
+**Superseded for the daily brief by ADR-215 (issue #1377):** our code ranks and writes at most three points each time the brief is
+opened; no AI is asked and nothing is stored, so sections 5.3, 5.4, 5.6 to 5.8, 5.13 and 5.14 describe what was built before for it.
+
 Two features over the insights metrics, for a tenant that switches them on: a **daily brief** in plain
 language and **ask about my portfolio**. Advisory only: the model never changes a record, sends
 nothing, and has no tools. The first provider is DeepSeek through its OpenAI-compatible chat API, using

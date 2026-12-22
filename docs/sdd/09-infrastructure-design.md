@@ -376,7 +376,7 @@ Jobs added by the client extras design (issue #210, each with its slice): `core.
 transaction open). A report run is stamped with the process that holds it and beaten every 10 seconds (`bms.reports.heartbeat`); a run
 with no beat for a minute (`bms.reports.heartbeat-stale`; the same limit on the first tick of a new process) is failed as `interrupted`,
 and a clean stop interrupts the workers and gives them 15 seconds to close their runs (the api containers set `stop_grace_period: 30s`),
-`lending.advisor.daily-brief` (per tenant with the assistant on, idempotent by date), and a higher batch for the SMS
+and a higher batch for the SMS
 channel of the outbox sender.
 
 `core.imports.quarantine-cleanup` (issue #128, daily at 04:25 Kampala time, per active business): removes the staged rows and

@@ -58,7 +58,7 @@ const brief: MorningBrief = {
       link: null,
     },
   ],
-  note: 'Written by BMS from your loan records. Check before you act. It changes no record.',
+  note: 'Written by BMS from your loan records, penalties not counted. Check before you act. It changes no record.',
 };
 
 function shell(card: ReactElement) {

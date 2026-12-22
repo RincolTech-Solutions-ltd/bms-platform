@@ -30,7 +30,8 @@ import org.springframework.stereotype.Service;
 class BriefReadService {
 
     static final String LABEL = "Your morning brief";
-    static final String NOTE = "Written by BMS from your loan records. Check before you act. It changes no record.";
+    static final String NOTE =
+            "Written by BMS from your loan records, penalties not counted. Check before you act. It changes no record.";
 
     private static final String LOANS_READ = "lending.loans.read";
     private static final String LOANS_APPROVE = "lending.loans.approve";

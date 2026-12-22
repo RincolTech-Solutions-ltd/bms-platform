@@ -5,6 +5,8 @@
 Accepted (2026-12-22, issue #1363). Amends ADR-037 (the adapter's request, the call log's reservation of a rejected call, the
 daily brief stored once) and ADR-193 decision 4 (the weekly note stored once). Ask BMS's providers (ADR-096) are unchanged.
 
+Amended by ADR-215 (issue #1377): lending's morning brief makes no call, so only the shop's is made again.
+
 ## Context
 
 The gateway of `core.ai` sent every provider the same request: `temperature` 0 and, for JSON, `response_format`

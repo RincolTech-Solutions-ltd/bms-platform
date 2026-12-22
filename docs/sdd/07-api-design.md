@@ -1890,34 +1890,28 @@ minor units in the business's currency. `Cache-Control: no-store`. No new permis
 
 ### 7.11.24 Lending: AI assistant (`/lending/advisor`, ADR-037, off by default)
 
-Built in #220 (the gateway, the call log and the settings group), #223 (the facts, the aliases, the structured validator and
-renderer and the offline harness) and #226 (the daily brief, the stored brief, the two routes below and the settings routes). The
-question box and the call list are #230 and a later slice.
+Built in #220 (the gateway, the call log and the settings group), #226 (the two routes and the settings) and #1377 (the morning
+brief as it is now, ADR-215). The call list is a later slice.
 
-Responses carry `Cache-Control: no-store`. A brief body has `advisory: true`, `as_of` (when it was made), `facts_as_of` (the
-business date of the figures), `source` (`model` or `fallback`), a `label` (`AI assistant (advisory)` or `Automatic summary`),
-`summary`, `points` (the text), `facts` (chips: key, label, display value and the insights `metric` whose rows open from it) and
-`note` (the line under the card). The text is written by our code from a structured model answer (findings that choose facts, a
-topic, a catalogue action and a priority; spec 5.13), never taken from the model. Provider errors and refused answers never reach
-the client; the deterministic facts-only brief is returned instead, labelled `Automatic summary`.
+Responses carry `Cache-Control: no-store`. A brief body has `advisory: true`, `label`, `as_of` (when the figures were read),
+`facts_as_of` (their business date), `summary` (the one line of a day that needs nothing, else empty), `points` (at most three, the
+most important first) and `note` (the small line under them). A point has `code` (`due_today`, `late`, `money_out`, `decide`,
+`ending` or `coming`), `happening`, `why`, `action`, `text` (the three as one) and `link`, null when the person may not open the
+screen: `screen` is `loan` with `loan_id`, `investments`, or `rows` with the drill-down `table`, `params`, `title`, `from` and `to`
+of the Insights page. `facts` is always empty, for a page opened before ADR-215. Every word is written by our code and no AI is
+asked.
 
-**Decision of #226 (the coordinator's).** The assistant is invisible while it is off. `GET /lending/advisor/brief` answers **204 No
-Content** when the assistant is not active for the tenant, that is when its own switch is off OR the tenant is not named in
-`BMS_AI_ENABLED_TENANTS` (a tenant removed from the list while on is off at once, and an old stored model brief is not served).
-Nothing is read for a 204 (no figures of the caller), and the card is not drawn. For a tenant where it is active the route answers
-200 on every path, with the automatic summary when there is no model brief for the caller, so the page loads. The design's 404
-`advisor_disabled` is not used for the brief.
+**The assistant is invisible while it is off.** `GET /lending/advisor/brief` answers **204 No Content** when its own switch is off OR
+the business has no add-on; no figure is read and the card is not drawn. Else it answers 200 on every path: when the figures cannot
+be read, `summary` says so and the page loads.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| GET | `/lending/advisor/brief` | `lending.advisor.use` | Today's brief. The stored model brief (one per tenant and day, over every branch) is returned only to a caller whose branch scope covers every branch in `lending.advisor.use`, `lending.insights.read` and `lending.insights.all_officers` and who holds the last; anyone else, and every case where no model brief exists, gets `source: fallback` computed for their own scope with `reason`: `scope`, `not_ready` (the day's job has not run), `validation`, `provider_down` (provider error, timeout, an open breaker), `cap`, or `unavailable` (the figures could not be read); 204 when the assistant is off. Needs `lending.insights.read` for the figures (403 otherwise). A branch manager holds all officers but only for their own branches, so they never receive the all-branches brief |
+| GET | `/lending/advisor/brief` | `lending.advisor.use` | The morning brief, written now from the loans the caller may see on the Insights page: the branches of `lending.insights.read` (403 without it) and, without `lending.insights.all_officers`, only their own loans; `note` says so when it is not the whole business. A member's name only in the branches of `lending.members.read`, else the loan's number; loan links need `lending.loans.read`, the investments link `lending.investments.read`, and "Decide" `lending.loans.approve`. 204 when the assistant is off (FR-AIA-08) |
 | GET | `/lending/advisor/settings` | `lending.advisor.configure` | `enabled`, `allowed` (named in `BMS_AI_ENABLED_TENANTS`), `provider_configured`, the two daily caps with their currency, today's use, the acknowledgement record (user, time, text version with a digest of the text), the notice (`acknowledgement`: `short_text`, always shown, `text`, the full list, and one `text_version` for both), and `version` as the `ETag`. The notice is the one of the modules the business uses, `assistant-2-lending`, `assistant-2-shop` or `assistant-2-both` (ADR-210); while the assistant is on, a record that does not start with the notice's version means a newer notice waits to be accepted |
 | PUT | `/lending/advisor/settings` | `lending.advisor.configure`; `core.settings.manage` as well to switch on or off | `If-Match` the version read. `enabled: true` needs `acknowledged_text_version` equal to the notice's version (422 `acknowledgement_required`), is refused with 403 `advisor_not_available` when the tenant is not in `BMS_AI_ENABLED_TENANTS`, and stores who, when and which text. While the assistant is on, `enabled: true` with the notice's version accepts a newer notice the same way (the same text again changes nothing, another version is 422 `acknowledgement_required`); `daily_token_cap` and `daily_cost_cap_micro` are at most the platform ceiling (422 `above_platform_ceiling`) and 0 stops every call; 409 `version_conflict`, 428 `precondition_required`; audited as `core.ai.settings.changed` with before and after |
 | POST | `/lending/advisor/questions` | `lending.advisor.use` | Ask about my portfolio (issues #230 and #1148, ADR-176, FR-AIA-11). `FigureQuestion` `{question}` of 3 to 300 characters (422 otherwise). The model picks one of `outstanding`, `arrears`, `collected` or `disbursed`, a branch code and a period; the figure is read from the insights figures for the caller's own scope (`lending.insights.read`, their branches and officers) and the sentence is the application's: it names the branches the figure covers and says what to choose in Insights to see the same (issue #1364). 200 `FigureAnswer` `{source: figure, not_allowed or unanswered, reason (unanswered only: unknown, not_sent, ai_off, not_acknowledged, daily_cap, rate_limited, no_provider, all_failed), answer, link {to, label}}`; never cached. A question with any word that is not a report word, a branch name or a short number is refused on the server with `not_sent`, the answer showing the word that stopped it, and nothing is sent (ADR-176 decision 4 keeps FR-AIA-07; ADR-210 adds the everyday words); each provider call is charged to the AI assistant's caps in `ai_calls`; the business date is the tenant's own time zone; amounts carry the currency's decimals |
 | GET | `/lending/advisor/calls` | `lending.advisor.configure` | Not built. The call log without personal data, 90 days |
-
-The daily job `lending.advisor-daily-brief` is not a route: every 15 minutes it makes, for each active lending tenant with the
-assistant on and on the platform list, the brief of the Africa/Kampala business date its run was due on (not before 06:00), once per tenant and date.
 
 ### 7.11.24a Retail: AI brief (`/retail/advisor`, ADR-037 amendment of #422, off by default)
 

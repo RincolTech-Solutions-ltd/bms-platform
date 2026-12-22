@@ -132,7 +132,7 @@ class MorningFiguresService implements MorningFigures {
         return asked.branchIds().containsAll(open) ? Coverage.EVERYTHING : Coverage.SOME_BRANCHES;
     }
 
-    /** The active loans that still owe something. */
+    /** The active loans. */
     private List<Running> running(Scope s, LocalDate until) {
         if (s.empty()) {
             return List.of();
@@ -161,7 +161,6 @@ class MorningFiguresService implements MorningFigures {
                        max(due_date) FILTER (WHERE unpaid > 0) AS last_due
                   FROM items
                  GROUP BY id, loan_no, member_id, branch_id
-                HAVING sum(unpaid) > 0
                  ORDER BY loan_no
                 """;
         return jdbc.sql(sql)

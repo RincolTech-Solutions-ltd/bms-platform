@@ -113,7 +113,7 @@ public interface MorningFigures {
             long unpaidMinor) {}
 
     /**
-     * @param running loans that still owe something
+     * @param running the active loans
      * @param owedMinor everything unpaid on them
      * @param investorsMinor what the business owes investors on investments that ended or end by {@code coming.until()}
      * @param ending the largest loan, not late, that ends in the next {@link #ENDING_DAYS} days, or null

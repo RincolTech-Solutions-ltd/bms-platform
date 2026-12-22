@@ -7,6 +7,8 @@ call log), ADR-038 (the report permissions) and ADR-159 (the drill in the addres
 no new permission. The requirements are FR-INS-12 (the cards), FR-INS-13 (the income drill), FR-INS-14 (the statement),
 FR-INS-15 (Explain this) and FR-AIA-13 (its AI half).
 
+Amended by ADR-215 (issue #1377): the platform's own staff are not among the officers of Explain this.
+
 ## Context
 
 The owner of a lending business (a money lender, a microfinance or a savings group) asks two questions the app answered only
