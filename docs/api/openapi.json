@@ -15142,6 +15142,16 @@
           "currency" : {
             "type" : "string"
           },
+          "owed_minor" : {
+            "description" : "Owed in scope by every buyer with a record, whatever the row limit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owed_without_record_minor" : {
+            "description" : "Owed in scope on sales to a typed name with no record, who are not listed here; with owed_minor it is the total of credit control for the same branches",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "promises_broken" : {
             "description" : "Live promises of the buyers listed whose day has passed unpaid",
             "format" : "int32",
@@ -35978,6 +35988,18 @@
     "/api/v1/lending/advisor/brief" : {
       "get" : {
         "operationId" : "getAdvisorBrief",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -35990,7 +36012,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked",
+        "summary" : "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see in the branches asked for; no AI is asked",
         "tags" : [ "lending-advisor" ]
       }
     },

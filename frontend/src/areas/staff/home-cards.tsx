@@ -10,6 +10,7 @@ import { icons } from '../../components/icons';
 import { useStaff } from './context';
 import { money as lendingMoney } from './lending/loan-state';
 import { mayDo, showLending, showPerformance } from './lending/permissions';
+import { Covers } from './covers';
 import { HeldFeesCard } from './lending/held-fees-card';
 import { LoanWatchCard } from './lending/loan-watch-card';
 import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, recordsSalesOffline, showRetail } from './retail/permissions';
@@ -136,6 +137,7 @@ function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
   return (
     <article className="card home-card" aria-labelledby="home-shop">
       <h2 id="home-shop" className="card-title">{icons.shop}<span>Shop</span></h2>
+      <Covers days="today" word="shops" />
       <dl className="home-figures">
         {parts.sales && answered(home, 'sales_today') && (
           <Figure label="Sales today" query={home}>
@@ -152,10 +154,11 @@ function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
 }
 
 /** A shop summary card: a heading, its body once the summary has answered, and the link to its full page. */
-function SummaryCard({ id, title, home, tour, children, link }: { id: string; title: string; home: Summary; tour?: string; children: () => ReactNode; link: ReactNode }) {
+function SummaryCard({ id, title, covers, home, tour, children, link }: { id: string; title: string; /** What its figures cover; without it, the key figure inside says so. */ covers?: ReactNode; home: Summary; tour?: string; children: () => ReactNode; link: ReactNode }) {
   return (
     <article className="card home-card home-summary" aria-labelledby={id} data-tour={tour}>
       <h2 id={id} className="card-title"><span>{title}</span></h2>
+      {covers}
       <div className="home-summary-body">
         {home.isError ? <p className="hint">Could not load</p> : home.isPending ? <p className="hint">Loading</p> : children()}
       </div>
@@ -177,7 +180,7 @@ function TakingsCard({ home }: { home: Summary }) {
       {() => (
         <>
           {/* The total as the key figure, the cash, mobile money and bank behind it in rows (issue #526). */}
-          <KeyFigure label="Total" value={retailMoney(takings?.total_minor ?? 0)}>
+          <KeyFigure label="Total" covers={<Covers days="today" word="shops" />} value={retailMoney(takings?.total_minor ?? 0)}>
             {(takings?.methods ?? []).map((m) => (
               <KeyFigureRow key={m.method} label={METHODS[m.method ?? ''] ?? 'Other'} value={retailMoney(m.amount_minor ?? 0)} />
             ))}
@@ -194,7 +197,7 @@ function TakingsCard({ home }: { home: Summary }) {
 function CreditCard({ home }: { home: Summary }) {
   const owed = home.data?.credit_owed;
   return (
-    <SummaryCard id="home-credit" title="Credit owed" home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
+    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers days="as of today" word="shops" />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
       {() =>
         !owed?.owed_minor ? (
           <p className="hint">No customer owes you money.</p>
@@ -221,7 +224,7 @@ function TopItemsCard({ home }: { home: Summary }) {
   const [week, setWeek] = useState(false);
   const items: HomeTopItem[] = (week ? home.data?.top_items?.week : home.data?.top_items?.today) ?? [];
   return (
-    <SummaryCard id="home-top" title="Top items" home={home} link={<Link className="link-row" to="/staff/retail/sales-analysis">Open sales analysis<RowChevron /></Link>}>
+    <SummaryCard id="home-top" title="Top items" covers={<Covers days={week ? 'this week' : 'today'} word="shops" />} home={home} link={<Link className="link-row" to="/staff/retail/sales-analysis">Open sales analysis<RowChevron /></Link>}>
       {() => (
         <>
           <div className="cluster" role="group" aria-label="Top items of">
@@ -309,6 +312,7 @@ function LendingCard({ parts }: { parts: Parts }) {
   return (
     <article className="card home-card" aria-labelledby="home-lending">
       <h2 id="home-lending" className="card-title">{icons.lending}<span>Lending</span></h2>
+      <Covers days="as of today" word="branches" />
       <dl className="home-figures">
         {parts.loans && (
           <Figure label="Due today" query={summary}>
@@ -317,7 +321,7 @@ function LendingCard({ parts }: { parts: Parts }) {
         )}
         {parts.loans && (
           <Figure label="In arrears" tip="inArrears" query={summary}>
-            {() => <>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}</span></>}
+            {() => <>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}, penalties counted</span></>}
           </Figure>
         )}
         {parts.approvals && (
@@ -348,7 +352,7 @@ export function HomeCards() {
   if (!shop && !lendingCard && !brief && !watch && !morning) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
-      {morning && <div className="home-advisor"><MorningBriefCard /></div>}
+      {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}
       {lendingCard && <LendingCard parts={parts} />}

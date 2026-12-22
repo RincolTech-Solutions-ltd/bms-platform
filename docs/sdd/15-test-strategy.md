@@ -755,7 +755,7 @@ output changed.
   isolation suite covers `ai_calls` through its factory row.
   The morning brief (#1377, ADR-215) is covered by `MorningBriefTest` (every sentence of every point read back against the
   instalments and payments of 20,000 made-up businesses by loops of its own, an unknown shape failing; an owner's words only; no
-  name without one given; no action that leads to a closed door; late money always heard; the sample briefs word for word) and `MorningBriefIT` (the same
+  name without one given; no action that leads to a closed door; late money always heard; the sample briefs word for word) and `MorningBriefIT` (its late total against Home's card for one branch and all, #1401; the same
   businesses built through the staff routes with the clock on each day, the same words read back, the rows behind each link adding
   up to the amount told, no call sent, who sees which loans and names, 204 while off, a brief stored in the old words not shown).
   The switch, the notice and the caps are covered by `AdvisorSettingsIT`. Staff of the platform left out of notes about officers:

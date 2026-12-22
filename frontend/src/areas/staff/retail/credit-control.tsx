@@ -4,6 +4,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
 import { oldestLateWords } from './account-state';
@@ -12,6 +13,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { SaleLink } from './screen-link';
 
@@ -46,7 +48,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
   const payments = data.payments ?? [];
   return (
     <>
-      <KeyFigure label="Owed by customers" value={money(totals.owed_minor ?? 0)} />
+      <KeyFigure label="Owed by customers" covers={<Covers days="as of today" />} value={money(totals.owed_minor ?? 0)} />
       <p><ToSales credit>See the credit sales</ToSales></p>
       <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       <Section title="Ageing">
@@ -111,7 +113,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
       <Section title="Payments received" hint={`Payments on credit sales from ${data.from} to ${data.to}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
-            <p className="rt-total">Received {money(data.payments_minor ?? 0)}</p>
+            <p className="rt-total"><Covers days={showRange(data.from ?? '', data.to ?? '')} />Received {money(data.payments_minor ?? 0)}</p>
             <div className="table-wrap"><table>
               <thead><tr><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>

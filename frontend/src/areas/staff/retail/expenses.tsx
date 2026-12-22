@@ -7,6 +7,8 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
+import { showRange } from '../../../app/ui/PeriodPicker';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { voidLandsOn, type CashFigures } from './cash-state';
@@ -484,7 +486,7 @@ const GROUPS: { value: ReportGroup; label: string }[] = [
   { value: 'month', label: 'By month' },
 ];
 
-export function ExpenseGroups({ groups, total, count, by }: { groups: ExpenseGroup[]; total: number; count: number; by: ReportGroup }) {
+export function ExpenseGroups({ groups, total, count, by, days }: { groups: ExpenseGroup[]; total: number; count: number; by: ReportGroup; /** The days added up, in words. */ days?: string }) {
   const shopName = useBranchName();
   if (groups.length === 0) return <p className="empty-state">No expenses in this period.</p>;
   return (
@@ -500,7 +502,7 @@ export function ExpenseGroups({ groups, total, count, by }: { groups: ExpenseGro
           </li>
         ))}
       </ul>
-      <p className="rt-total">Total {money(total)}<span className="hint">{count} {count === 1 ? 'expense' : 'expenses'}</span></p>
+      <p className="rt-total"><Covers days={days} />Total {money(total)}<span className="hint">{count} {count === 1 ? 'expense' : 'expenses'}</span></p>
     </>
   );
 }
@@ -543,7 +545,7 @@ export function ExpensesReportScreen() {
             <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
             {report.isError && <Problem error={report.error} />}
             {report.isPending && <p className="loading">Loading</p>}
-            {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} />}
+            {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} days={showRange(window.from, window.to)} />}
           </>
         )}
       </div>

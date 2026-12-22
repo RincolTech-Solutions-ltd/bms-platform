@@ -2252,6 +2252,13 @@ and delete it later: a commit is permanent.
   past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
   `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
 
+- **Built (every total says which shops and days it covers, issue #1401, ADR-215 amendment, FR-UXN-20, ui-rules rule 53):** no migration, no
+  permission. `Covers` (`frontend/src/areas/staff/covers.tsx`) draws "Test Shop One, as of today" beside a total; the shops come from
+  `placeOf` (`page-scope.ts`), which the three pickers read too. **A page that sends no branch goes in `ALL_SHOPS_PAGES`**, so the picker
+  says All shops there; a new `KeyFigure` must pass `covers`, and `covers-guard.test.ts` fails on any other bare total or missing page.
+  `GET /lending/advisor/brief` takes `branch_id` (Home and Insights send the branch chosen), and `GET /retail/credit-collector`
+  adds `owed_minor` and `owed_without_record_minor`, together Credit control's total. No figure counts anything it did not count before.
+
 ## Architecture decision records
 
 Accepted (this list is the ADR index):

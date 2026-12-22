@@ -158,11 +158,14 @@ class CollectorService {
                     CollectorRules.nextRemindOn(v.lastSent()),
                     p));
         }
+        CollectorRepository.OwedTotals owed = repo.owedTotals(filter, today);
         return new Collector(
                 today,
                 tenant.profile().currency(),
                 CollectorRules.REMIND_GAP_DAYS,
                 repo.owingCount(filter, today),
+                owed.withRecord(),
+                owed.withoutRecord(),
                 dueToday,
                 broken,
                 buyers);

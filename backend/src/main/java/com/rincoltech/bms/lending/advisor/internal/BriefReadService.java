@@ -16,6 +16,7 @@ import com.rincoltech.bms.lending.insights.MorningFigures.Morning;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -47,15 +48,18 @@ class BriefReadService {
         this.clock = clock;
     }
 
-    /** Empty when the assistant is not active for the business: no figure is read and no card is drawn. */
-    Optional<BriefView> today() {
+    /**
+     * Empty when the assistant is not active for the business: no figure is read and no card is drawn. {@code branchIds} is the
+     * branch chosen on the screen (issue #1401), so the brief and the figures beside it cover the same loans; null for all.
+     */
+    Optional<BriefView> today(List<UUID> branchIds) {
         if (!settings.active()) {
             return Optional.empty();
         }
         Principal principal = CurrentPrincipal.require();
         May may = new May(principal.hasPermission(INVESTMENTS_READ));
         try {
-            Morning morning = figures.forCaller();
+            Morning morning = figures.forCaller(branchIds);
             Brief brief = MorningBrief.of(morning, may);
             return Optional.of(view(
                     morning.today(),

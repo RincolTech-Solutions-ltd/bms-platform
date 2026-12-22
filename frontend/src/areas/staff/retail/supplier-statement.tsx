@@ -7,6 +7,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { defaultStatementRange } from './account-state';
 import { canUse } from './permissions';
@@ -40,7 +41,7 @@ export function SupplierStatementView({ statement }: { statement: SupplierStatem
           ))}
         </ul>
       )}
-      <p className="rt-total">Owed at the end of {showDate(statement.to)}: <span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
+      <p className="rt-total"><Covers />Owed at the end of {showDate(statement.to)}: <span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
     </section>
   );
 }

@@ -220,7 +220,7 @@ function InsightsPage() {
 
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">
-          {canUseAdvisor(me) && <MorningBriefCard onRows={openRows} />}
+          {canUseAdvisor(me) && <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />}
           <Problem error={brief.error} />
           {brief.data && (
             <>

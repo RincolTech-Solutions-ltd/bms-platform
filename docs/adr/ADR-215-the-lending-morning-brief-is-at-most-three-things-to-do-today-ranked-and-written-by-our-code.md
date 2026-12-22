@@ -6,6 +6,8 @@ Accepted (2026-12-22, issue #1377). Amends ADR-037 (decisions 3, 5 and 6 for len
 stored brief and its job end), ADR-193 and ADR-199 (whom a note about loan officers leaves out), and ADR-209 and ADR-211 (a refused
 brief made again: the shop's only). ADR-212 stays: Explain this still lets the model choose. The shop's brief is unchanged until #1386.
 
+Amended 2026-12-23 (issue #1401): the brief covers the branch chosen at the top; see the amendment at the end.
+
 ## Context
 
 The brief was true, and read like a form: up to seven lines such as "High priority. Arrears (UGX ...); PAR 1 (19.0 percent). Suggested
@@ -65,3 +67,15 @@ recognised.
 
 **Watch for:** a new sentence goes with its shape and its truth in `MorningBriefTest`. A new point needs a weight, a link and a business
 in the samples. Penalties are not in the amounts, as on the Insights page, and the small line says so.
+
+## Amendment (2026-12-23, issue #1401): the brief covers the branch chosen at the top
+
+Decision 5 gave the brief every branch the person may see, while the Lending card under it on Home counted only the branch chosen, so
+one page told two late totals and nothing said why. The brief now takes `branch_id`, as Home's card and the Insights page do: one branch
+chosen, and it speaks of that branch; All branches, and it speaks of all of them. The card names what it covers beside its day, the small
+line says "It covers only the branch chosen.", and the rows behind a point open for the same branches.
+
+**Better:** the two late totals of Home are of the same loans. **Worse:** an owner who keeps one branch chosen is not told of another
+branch's late loan until All branches is chosen; the name beside the day is what tells them.
+**Watch for:** the two can still differ in two said ways: the card counts penalties and the brief does not, and on most days the brief
+tells loans more than 90 days late apart ("besides 4 more than 90 days late"). What each counts has not changed.

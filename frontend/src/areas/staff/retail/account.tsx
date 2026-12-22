@@ -9,6 +9,7 @@ import { businessToday, retail, type AccountPayment, type CustomerAccount, type 
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import {
   MIN_REASON, accountFormOf, accountProblem, accountRequest, allocatableMinor, buildPaymentRequest, defaultStatementRange, settledPayment, splitCountsWhenPaid, kindWords, limitWords, methodWords, oldestFirst,
@@ -48,11 +49,11 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
   const problem = accountProblem(form);
   return (
     <section aria-label="Account" className="rt-card" data-tour="account-summary">
-      <p className="rt-total" data-testid="owed">{account.balance_minor && account.balance_minor > 0 ? `Owes ${money(account.balance_minor)}` : 'Owes nothing'}</p>
+      <p className="rt-total" data-testid="owed"><Covers days="as of today" />{account.balance_minor && account.balance_minor > 0 ? `Owes ${money(account.balance_minor)}` : 'Owes nothing'}</p>
       <Hint>Counted over the branches you may read. A payment on account pays these sales.</Hint>
       {(account.delivery_fees ?? []).length > 0 && (
         <div data-testid="delivery-fees-owed">
-          <p className="rt-total">Also owes {money(account.delivery_fees_owed_minor ?? 0)} of delivery fees, paid on each order:</p>
+          <p className="rt-total"><Covers days="as of today" />Also owes {money(account.delivery_fees_owed_minor ?? 0)} of delivery fees, paid on each order:</p>
           <ul>
             {(account.delivery_fees ?? []).map((f) => (
               <li key={f.order_id}>

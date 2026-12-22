@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { lending, type LoanWatchFinding } from '../../../api/lending';
 import { showDate } from '../../../app/ui/PeriodPicker';
+import { Covers } from '../covers';
 import { money } from './loan-state';
 
 // Loans to watch (issue #1154, ADR-193): the owner's weekly early warning over the loan book. The server runs the checks
@@ -70,6 +71,7 @@ export function LoanWatchCard({ branchIds }: { branchIds?: string[] }) {
       <h2 id="home-loan-watch" className="card-title">
         <span>Loans to watch</span>
       </h2>
+      <Covers days="as of today" word="branches" />
       {watch.isPending && <p className="hint">Checking the loans...</p>}
       {watch.isError && <p role="alert">Could not check the loans. Try again in a moment.</p>}
       {data && findings.length === 0 && <p>No loans to worry about this week.</p>}

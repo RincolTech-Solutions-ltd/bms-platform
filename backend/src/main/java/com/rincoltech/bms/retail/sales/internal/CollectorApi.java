@@ -87,6 +87,14 @@ final class CollectorApi {
             @Schema(description = "Every buyer with a record who owes in scope, whatever the row limit")
             int buyerCount,
 
+            @Schema(description = "Owed in scope by every buyer with a record, whatever the row limit")
+            long owedMinor,
+
+            @Schema(
+                    description = "Owed in scope on sales to a typed name with no record, who are not listed here; with"
+                            + " owed_minor it is the total of credit control for the same branches")
+            long owedWithoutRecordMinor,
+
             @Schema(description = "Live promises of the buyers listed whose day is today and not yet kept")
             int promisesDueToday,
 

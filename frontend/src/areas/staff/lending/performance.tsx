@@ -15,6 +15,7 @@ import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { SkeletonList } from '../../../components/states';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { ColumnChart } from '../insights/charts';
 import { DrillTrail, useDrillOpen, type DrillOpen } from '../retail/drill-ui';
@@ -106,6 +107,7 @@ export function PortfolioCardView({ card, title, currency, chosen, onChoose }: {
       <h3 className="lp-card-title">
         <button type="button" className="btn-link" aria-pressed={chosen} onClick={onChoose}>{title}</button>
       </h3>
+      <Covers place="" days="as of today" />
       <div className="key-figure">
         <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
         <strong className="key-figure-value num">{money(card.principal_outstanding_minor)}</strong>
@@ -159,13 +161,14 @@ function Line({ tip, minor, money, less = false, strong = false, extra }: { tip:
 }
 
 /** The statement of one period: income, then what is taken off, then net income; arrears now and lending as context. */
-export function StatementView({ statement, title }: { statement: LendingStatement; title: string }) {
+export function StatementView({ statement, title, place }: { statement: LendingStatement; title: string; place?: string }) {
   const money = (minor: number) => lendingMoney(minor, statement.currency);
   const f = statement.figures;
   const net = f.net_minor < 0 ? `a loss of ${money(-f.net_minor)}` : money(f.net_minor);
   return (
     <div className="lp-statement">
       <h3>{title}</h3>
+      <Covers place={place} />
       <dl className="lp-lines">
         <Line tip="lendingInterestCollected" minor={f.interest_minor} money={money} />
         <Line tip="lendingFeesCollected" minor={f.fees_minor} money={money} />
@@ -249,7 +252,7 @@ export function LevelView({ level, rows, currency, basis, onOpen }: { level: Lev
   );
 }
 
-function MadeSoFar({ focus }: { focus: string | null }) {
+function MadeSoFar({ focus, place }: { focus: string | null; /** The name of the branch chosen on the cards; none for all of them. */ place?: string }) {
   const branchIds = focus ? [focus] : undefined;
   const [basis, setBasis] = useState<Basis>('net');
   const drill = useDrillOpen(() => new Map(), (open) => pathParts(open) !== undefined);
@@ -281,6 +284,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   return (
     <section className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
       <h2 id="lp-made-title">Made so far</h2>
+      <Covers place={place} days={shown} />
       <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />
       {/* Issue #1317 (ADR-196): the loan book, the level and days on screen, and their statement. */}
       <ExportButton exportKey="lending.export.performance" what="how your lending is doing" params={{ level, branch_id: branchIds, from: range?.from, to: range?.to, basis }} />
@@ -298,7 +302,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
       )}
       <div data-tour="lending-perf-statement">
         {statement.isError && <p role="alert" className="alert alert-danger">{(statement.error as Error).message}</p>}
-        {s && <StatementView statement={s} title={shown} />}
+        {s && <StatementView statement={s} title={shown} place={place} />}
         {/* Keyed by the period, so moving to another one never asks again without a tap (an answer may cost a call). */}
         {s && <ExplainLending key={`${s.from}~${s.to}`} from={s.from} to={s.to} branchIds={branchIds} />}
       </div>
@@ -309,6 +313,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
 export function LendingPerformancePage() {
   const { me } = useStaff();
   const [focus, setFocus] = useState<string | null>(null);
+  const place = (me.branches ?? []).find((b) => b.id === focus)?.name;
   if (!showPerformance(me)) {
     return (
       <main className="rt ln">
@@ -323,7 +328,7 @@ export function LendingPerformancePage() {
         <h1>How my lending is doing</h1>
       </div>
       <Cards focus={focus} onFocus={setFocus} />
-      <MadeSoFar key={focus ?? 'all'} focus={focus} />
+      <MadeSoFar key={focus ?? 'all'} focus={focus} place={place} />
     </main>
   );
 }

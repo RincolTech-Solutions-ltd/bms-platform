@@ -7,6 +7,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateField } from '../../../app/ui/DateField';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
 import { SkeletonList } from '../../../components/states';
@@ -14,6 +15,7 @@ import { icons } from '../../../components/icons';
 import {
   REMINDER_MAX, STOP_LINE, consentWords, owesWords, promiseProblem, promiseWords, promisesSummary, reminderBody, reminderHrefs, remindBlockedWords,
 } from './credit-collector-state';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useToast } from './ui';
@@ -224,14 +226,34 @@ function BuyerRow({ buyer, today, open, onToggle }: { buyer: CollectorBuyer; tod
   );
 }
 
-/** The list alone (ADR-169): a line about promises, then the buyers, first to chase first. */
+/**
+ * What is owed in all (issue #1401): the same sum as Credit control over the same shops. That page also counts names typed in with a
+ * sale, which have no record to remind, so where there are any the two parts are told apart.
+ */
+function Owed({ data }: { data: Collector }) {
+  if (data.owed_minor === undefined) return null;
+  const typed = data.owed_without_record_minor ?? 0;
+  return (
+    <KeyFigure label="Owed by customers" covers={<Covers days="as of today" />} value={money(data.owed_minor + typed)}>
+      {typed > 0 && (
+        <>
+          <KeyFigureRow label="With a record, listed here" value={money(data.owed_minor)} />
+          <KeyFigureRow label="No record, only in Credit sales" value={money(typed)} />
+        </>
+      )}
+    </KeyFigure>
+  );
+}
+
+/** The list alone (ADR-169): what is owed in all, a line about promises, then the buyers, first to chase first. */
 export function CreditCollectorView({ data, today }: { data: Collector; today: string }) {
   const [open, setOpen] = useState<string | null>(null);
   const buyers = data.buyers ?? [];
   const summary = promisesSummary(data.promises_due_today ?? 0, data.promises_broken ?? 0);
-  if (buyers.length === 0) return <EmptyState text="Nobody with a customer record owes you anything." />;
+  if (buyers.length === 0) return <>{(data.owed_without_record_minor ?? 0) > 0 && <Owed data={data} />}<EmptyState text="Nobody with a customer record owes you anything." /></>;
   return (
     <>
+      <Owed data={data} />
       {summary && <p role="note" className="alert alert-info">{summary}</p>}
       <ul className="collector-list" data-tour="collector-list">
         {buyers.map((b) => (

@@ -6,9 +6,10 @@ import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
+import { Covers } from '../covers';
 import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { needsOf } from './permissions';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
@@ -28,7 +29,7 @@ type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 function Headline({ sums }: { sums: Sums }) {
   const withCost = sums.cost !== undefined;
   return (
-    <KeyFigure label="Stock at selling price" value={money(sums.sales ?? 0)} tour="valuation-total">
+    <KeyFigure label="Stock at selling price" covers={<Covers days="now" />} value={money(sums.sales ?? 0)} tour="valuation-total">
       {withCost && (
         <>
           <KeyFigureRow label="At buying price" value={money(sums.cost ?? 0)} />
@@ -266,8 +267,9 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
   const atSale = report.counted_at_sale_minor ?? 0;
   return (
     <>
-      <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} value={money(report.profit_minor ?? 0)} />
+      <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} covers={<Covers days={showRange(report.from ?? '', report.to ?? '')} />} value={money(report.profit_minor ?? 0)} />
       <p><ToSales>See the sales behind it</ToSales></p>
+      {onPayment && <Covers days={showRange(report.from ?? '', report.to ?? '')} />}
       {onPayment && (
         <ul className="an-stats" data-testid="credit-recognition-summary">
           <li className="an-stat"><span className="an-stat-label">Sold</span><strong className="an-stat-value num">{money(report.sold_minor ?? 0)}</strong><span className="hint">Everything sold, credit included</span></li>

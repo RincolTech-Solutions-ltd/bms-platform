@@ -1249,7 +1249,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked */
+        /** The morning brief: at most three things to do today, each with its screen, for the loans the caller may see in the branches asked for; no AI is asked */
         get: operations["getAdvisorBrief"];
         put?: never;
         post?: never;
@@ -17543,6 +17543,16 @@ export interface components {
             buyers?: components["schemas"]["RetailCollectorBuyer"][];
             currency?: string;
             /**
+             * Format: int64
+             * @description Owed in scope by every buyer with a record, whatever the row limit
+             */
+            owed_minor?: number;
+            /**
+             * Format: int64
+             * @description Owed in scope on sales to a typed name with no record, who are not listed here; with owed_minor it is the total of credit control for the same branches
+             */
+            owed_without_record_minor?: number;
+            /**
              * Format: int32
              * @description Live promises of the buyers listed whose day has passed unpaid
              */
@@ -29080,7 +29090,9 @@ export interface operations {
     };
     getAdvisorBrief: {
         parameters: {
-            query?: never;
+            query?: {
+                branch_id?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;

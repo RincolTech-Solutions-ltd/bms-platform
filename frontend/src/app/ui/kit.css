@@ -1095,3 +1095,21 @@ h2 > .figure-link,
   width: 20px;
   height: 20px;
 }
+
+/* What a total covers, under its label (areas/staff/covers.tsx, issue #1401): the shop or shops, then the days. */
+.covers {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* In a total's one-row box it takes a line of its own above the words and the amount. */
+.rt-total:has(> .covers) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rt-total > .covers {
+  flex: 1 0 100%;
+}

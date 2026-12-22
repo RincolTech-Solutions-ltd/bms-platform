@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, daysBefore, retail, type SalesSummaryGroup } from '../../../api/retail';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker, type ChartPoint } from './range-ui';
 import { daysBetween, previousWords, rangeDays, rangeTitle, readRange, shortDate, stepWords, writeRange, type RangeChoice, type RangeDays } from './range-state';
@@ -144,11 +145,13 @@ export function OwnSales() {
       {figures && (
         <>
           {prev && <CompareLine words={words} />}
+          <Covers place={(me.branches ?? []).length > 1 ? 'Your sales in every shop' : undefined} days={title} />
           <div className="rc-headline">
             <strong className="rc-total num">{money(figures.total)}</strong>
             <ChangeLine now={figures.total} before={prev?.total} words={words} />
           </div>
           {points.length > 1 && <RangeChart points={points} group={level} label={`Your sales ${title.toLowerCase()}, ${money(figures.total)} in all`} beforeWords={prev ? 'before' : undefined} legend={<ChartLegend before={prev ? words.replace(/^the /, 'The ') : undefined} />} />}
+          <Covers place={(me.branches ?? []).length > 1 ? 'Your sales in every shop' : undefined} days={title} />
           <ul className="an-stats">
             <li className="an-stat"><span className="an-stat-label">Number of sales</span> <strong className="an-stat-value num">{figures.count}</strong> <ChangeLine now={figures.count} before={prev?.count} words={words} format={String} /></li>
             <li className="an-stat"><span className="an-stat-label">Average sale</span> <strong className="an-stat-value num">{figures.average === null ? 'No sales' : money(figures.average)}</strong> {figures.average !== null && prev?.average != null && <ChangeLine now={figures.average} before={prev.average} words={words} />}</li>

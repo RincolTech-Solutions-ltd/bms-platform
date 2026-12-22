@@ -1,6 +1,7 @@
 package com.rincoltech.bms.lending.insights;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -20,13 +21,19 @@ public interface MorningFigures {
     /** A loan ends soon when its last unpaid instalment falls due in this many days, from tomorrow. */
     int ENDING_DAYS = 14;
 
-    /** Reads in its own read-only transaction. Refuses a caller without {@code lending.insights.read}. */
-    Morning forCaller();
+    /**
+     * Reads in its own read-only transaction. Refuses a caller without {@code lending.insights.read}.
+     *
+     * @param branchIds the branches asked for, kept to those the caller may see; null for every one of them
+     */
+    Morning forCaller(List<UUID> branchIds);
 
     /** Which loans the figures cover. */
     enum Coverage {
         EVERYTHING,
         SOME_BRANCHES,
+        /** The branches the person asked for, fewer than the business has. */
+        CHOSEN_BRANCHES,
         OWN_LOANS
     }
 

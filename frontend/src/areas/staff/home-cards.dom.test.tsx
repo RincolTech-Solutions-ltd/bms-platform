@@ -498,6 +498,39 @@ describe('the shop summary cards (issue #485)', () => {
   });
 });
 
+describe('what the cards of Home cover (issue #1401)', () => {
+  const lendingOwner = { ...lender, permissions: [...LENDING, 'lending.advisor.use', 'lending.insights.read'] } as unknown as Me;
+  const brief = { label: 'Your morning brief', as_of: new Date().toISOString(), summary: '', points: [{ code: 'late', happening: 'UGX 420,000 is late on 1 loan.', why: 'Test why.', action: 'Call them', link: null }], note: 'Test note.' };
+  const covers = (name: string, role = 'article') => screen.getByRole(role, { name }).querySelector('.covers')?.textContent ?? '';
+
+  it('asks for the late total of the brief and of the Lending card over the same branches', async () => {
+    calls.brief.mockResolvedValue(brief);
+    calls.summary.mockResolvedValue({ currency: 'UGX', due_today_count: 0, due_today_minor: 0, in_arrears_count: 1, in_arrears_minor: 420_000 });
+    calls.approvals.mockResolvedValue({ items: [] });
+    const one = lendingOwner.branches?.[1]?.id ?? '';
+    show(lendingOwner, one);
+    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(calls.brief).toHaveBeenLastCalledWith([one]);
+    expect(calls.summary).toHaveBeenLastCalledWith([one]);
+    expect(covers('Lending')).toContain(lendingOwner.branches?.[1]?.name);
+    cleanup();
+    show(lendingOwner, 'all');
+    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(calls.brief).toHaveBeenLastCalledWith(undefined);
+    expect(calls.summary).toHaveBeenLastCalledWith(undefined);
+    expect(covers('Lending')).toBe('All branches, as of today');
+  });
+
+  it('names the shop and the days on every shop card', async () => {
+    calls.home.mockResolvedValue(HOME);
+    show(both);
+    await screen.findByText('UGX 450,000', { exact: false });
+    const shop = both.branches?.[0]?.name ?? '';
+    for (const name of ['Shop', 'Takings today', 'Credit owed', 'Top items']) expect(covers(name)).toContain(shop);
+    expect(covers('Credit owed')).toContain('as of today');
+  });
+});
+
 describe('Home summary freshness', () => {
   it('has no freshness window, so Home reads again on every visit and shows a sale just recorded (#544)', () => {
     const me = mockMe('admin');

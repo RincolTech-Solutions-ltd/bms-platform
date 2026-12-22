@@ -6,6 +6,8 @@ import { retailAnalytics, type Dashboard } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import type { HelpTipKey } from '../../../app/help-tips';
+import { showRange } from '../../../app/ui/PeriodPicker';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { showQty } from './maths';
 import { canUse } from './permissions';
@@ -70,6 +72,7 @@ export function CashBookCards({ from, to, branchIds }: { from: string; to: strin
   const saved = sum((r) => r.savings_minor);
   return (
     <>
+      <Covers days={showRange(from, to)} />
       <ul className="an-stats" data-testid="home-cash">
         <Stat label="Banked" value={money(banked)} hint={expected !== undefined ? `Expected to bank ${money(expected)}` : undefined} />
         {saved !== undefined && <Stat label="Savings set aside" value={money(saved)} />}
@@ -107,6 +110,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
   const todayCard = (
     <>
       <h2 id="today-title">Today, {data.date}</h2>
+      <Covers days="today" />
       <ul className="an-stats" aria-labelledby="today-title" data-testid="today-card">
         {onPayment ? (
           <>
@@ -154,6 +158,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
       {picker}
       {updating && <p className="loading">Loading the days you picked</p>}
       {withBefore && <CompareLine words={before} />}
+      <Covers days={title} />
       <div className="rc-headline">
         <strong className="rc-total num">{money(cur.sales_minor ?? 0)}</strong>
         <ChangeLine now={cur.sales_minor ?? 0} before={prev?.sales_minor} words={before} />
@@ -169,6 +174,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
         legend={<ChartLegend before={withBefore ? before.replace(/^the /, 'The ') : undefined} />}
       />
 
+      <Covers days={title} />
       <ul className="an-stats" data-testid="range-detail">
         <Stat label="Number of sales" value={cur.sale_count ?? 0} change={<ChangeLine now={cur.sale_count ?? 0} before={prev?.sale_count} words={before} format={count} />} />
         <Stat label="Average sale" value={cur.average_sale_minor !== undefined ? money(cur.average_sale_minor) : 'No sales'} change={cur.average_sale_minor !== undefined && prev?.average_sale_minor !== undefined ? <ChangeLine now={cur.average_sale_minor} before={prev.average_sale_minor} words={before} /> : undefined} />
@@ -250,6 +256,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
       {stock && (
         <>
           <h3>Stock now</h3>
+          <Covers days="now" />
           <ul className="an-stats">
             {stock.value_at_cost_minor !== undefined && <Stat label="Stock at buying price" value={money(stock.value_at_cost_minor)} />}
             {stock.value_at_price_minor !== undefined && <Stat label="Stock at selling price" value={money(stock.value_at_price_minor)} />}

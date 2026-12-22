@@ -523,3 +523,14 @@ back to what opened it.
     full-width row with the server's words, the fix as its label and a chevron, opening the record. The page works out no
     figure, and a report page carries no explainer of its own (rule 49). `cash-why.dom.test.tsx` and
     `layout/cash-why.layout.test.ts`.
+
+## A total says what it covers (issue #1401)
+
+53. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
+    (`frontend/src/areas/staff/covers.tsx`), "Test Shop One, as of today". A page writes only the days; the shops come from the page
+    itself. `KeyFigure` asks for it by type (`covers`), and `covers-guard.test.ts` fails on any other total drawn without it. A group
+    of figures under one heading says it once, at its head. The amount of the one record or form on screen needs none.
+    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`): "All shops"
+    ("All branches" for a lender, "Your shops" for a person kept to some) then stands in the picker's place, in the bar and the menu
+    too, with nothing to choose. The same guard fails when such a page is missing from the list. Two totals of the same thing on one
+    page cover the same shops and days, or each says how it differs. `layout/totals-scope.layout.test.ts` measures 412 and 360.
