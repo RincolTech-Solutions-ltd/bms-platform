@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-18, issue #1152). Builds on ADR-037 (the AI assistant's gate, caps and call log), ADR-050 (a notice on a
+Accepted (2026-12-18, issue #1152), the AI half of decisions 3 and 5 ended by ADR-212 (issue #1375). Builds on ADR-037 (the AI assistant's gate, caps and call log), ADR-050 (a notice on a
 lock screen carries a count, never a figure or a name), ADR-055 (what a seller who sees only their own figures may see),
 ADR-170 (the evening report's WhatsApp relay and numbers) and ADR-186 (cheap AI only where fixed checks have done the work,
 checked answers kept by hash); it supersedes none of them. No migration and no permission are added. The requirements are
@@ -143,11 +143,26 @@ Two sentences could be untrue. Each banking keeps the whole day's expected amoun
 in two parts counted as short and a named seller stood beside it. And Explain this left out goods taken back.
 
 1. **A day has one expected amount**, the cash book's own (`ShopDayCash.banked`), against all bankings of that day, late ones included.
-   What a later day banks above its own amount first makes up the oldest day still missing money. A day of the imported history, and
-   today, are never short.
-2. **A person is named only for days on which they alone took cash and also did all the banking** (`seller_cash_short`): short at least
-   three times, a quarter of those days and twice as often as the shop's other banked days. Otherwise the shop is named and nobody
-   (`cash_short`, area `cash`): short on three banked days or more, by UGX 20,000 or more in all, one of them in the last 4 weeks.
-3. **Explain this reads `NetSales`**, the lines Business evaluation, the dashboard and the sales analysis count.
+   A day of the imported history, and today, are never short. Nor is a day with nothing banked, which may be waiting, or one that
+   banked just what the day before still had to bank, as in a shop that banks the next morning.
+2. **Cash short never names a person.** `cash_short` replaces `seller_cash_short` and tells the shop, the days and the amounts, with
+   each day one tap away: three days or more, UGX 20,000 or more still missing, one of the days in the last 4 weeks. The books do not
+   say in whose hands the money was, and matching people to days named the wrong one twice in review.
+3. **What later days bank above their own amount lowers the total, and is said of no day.** Once nothing is missing the count starts
+   again. Cash drawn from the bank and banked again makes up nothing.
+4. **A person is named only for what the record says they did:**
 
-Worse: fewer findings name a person, since most shops have several people at the till.
+   | Finding | Who is named | The record |
+   |---|---|---|
+   | `seller_discounts` | who changed the price on their own sale | `price_overridden_by`, or `created_by` of a sale typed as it stands |
+   | `seller_late_voids` | who cancelled the sale, whoever sold it | `retail_sales.voided_by` |
+   | `seller_returns` | who recorded the return, whoever sold the goods | `retail_sale_returns.created_by` |
+
+   A price that came with a corrected sale, a quotation or a sale made without the internet counts for nobody. Cancelled sales and
+   returns are set against the same person's 8 weeks before. `seller_margin` is gone: what the goods earned is no act of whoever sold
+   them, and items sold under the lowest price have their own finding.
+5. **Explain this reads `NetSales`**, the lines Business evaluation, the dashboard and the sales analysis count. The credit line is left
+   out when money was paid out for goods of a credit sale, and a period with only a return is told, not called empty.
+
+Worse: a shop with one short day, however large, is not told here; the Cash summary shows it. An expense typed as paid from the drawer
+but paid from elsewhere still looks like money made up.

@@ -838,18 +838,25 @@ class AiGatewayIT extends IntegrationTest {
             AiResult r = as(t, () -> gateway.complete("naming", null, small(100)));
             first = first == null ? r.callId() : first;
             as(t, () -> {
-                gateway.checked("naming", r.callId(), false, "invented_number");
+                gateway.checked("naming", r.callId(), false, "invented_number", true);
                 return null;
             });
             assertThat(row(r.callId())).containsEntry("outcome", "ok").containsEntry("refused_by", "invented_number");
         }
+        // A first try that is asked again is on its row and does not count: two requests have been refused so far.
+        AiResult tried = as(t, () -> gateway.complete("naming", null, small(100)));
+        as(t, () -> {
+            gateway.checked("naming", tried.callId(), false, "blame", false);
+            return null;
+        });
+        assertThat(row(tried.callId())).containsEntry("refused_by", "blame");
         assertThat(refusedAlerts("naming")).isEmpty();
         assertThat(assistantInfo()).containsEntry("refused", Map.of());
         // Anything but a closed word never reaches the row.
         AiResult third = as(t, () -> gateway.complete("naming", null, small(100)));
         for (int i = 0; i < 2; i++) {
             as(t, () -> {
-                gateway.checked("naming", third.callId(), false, "Loan L1 owes UGX 999,999");
+                gateway.checked("naming", third.callId(), false, "Loan L1 owes UGX 999,999", true);
                 return null;
             });
         }
@@ -861,7 +868,7 @@ class AiGatewayIT extends IntegrationTest {
         // The first word stays.
         UUID id = first;
         as(t, () -> {
-            gateway.checked("naming", id, true, "blame");
+            gateway.checked("naming", id, true, "blame", true);
             return null;
         });
         assertThat(row(id)).containsEntry("refused_by", "invented_number");

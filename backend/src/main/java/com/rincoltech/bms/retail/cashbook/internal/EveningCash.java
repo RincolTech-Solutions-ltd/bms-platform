@@ -55,8 +55,14 @@ class EveningCash implements ShopDayCash {
         long tolerance = support.toleranceMinor();
         NavigableMap<LocalDate, Banked> out = new TreeMap<>();
         figures.days(branchId, from, to)
-                .forEach((day, d) ->
-                        out.put(day, new Banked(d.expectedToBank(), d.bankedNet(), d.historical(), tolerance)));
+                .forEach((day, d) -> out.put(
+                        day,
+                        new Banked(
+                                d.expectedToBank(),
+                                d.bankedNet(),
+                                d.historical(),
+                                tolerance,
+                                d.withdrawalsIn() - d.withdrawalVoids())));
         return out;
     }
 

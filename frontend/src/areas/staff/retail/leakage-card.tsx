@@ -7,12 +7,12 @@ import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { Section } from './analytics-ui';
 import { canUse, holds, SCREENS } from './permissions';
+import { showDate } from './transfers';
 import { Problem } from './ui';
 
 // Where money is leaking (issue #1152, ADR-195): the card on Business evaluation. The server's fixed rules compare the last
 // 4 weeks with the 8 before and send each finding as a plain sentence with its figures and the screen behind it, largest
-// money first. The top three show first, in the AI assistant's words when it is on (asked after the findings show), else in
-// the rules' own words. The card works out no figure and names no one the server did not; it is for the owner and the
+// money first. The top three show first, each with what to do next. The card works out no figure and names no one the server did not; it is for the owner and the
 // holders of retail.profit.read only.
 
 export const LEAKAGE_READ = 'retail.profit.read';
@@ -47,7 +47,29 @@ export function Row({ text, link, label }: { text: string | undefined; link: str
   );
 }
 
-export function LeakageView({ findings, lines, ai }: { findings: LeakageFinding[]; lines: LeakageLine[]; ai: boolean }) {
+/** One finding told of certain days: the sentence, then each day as a tap of its own that opens the screen on that day. */
+function DaysRow({ text, link, days }: { text: string | undefined; link: string; days: string[] }) {
+  const me = useOptionalStaff()?.me;
+  return (
+    <li className="why-cause">
+      <p>{text}</p>
+      {mayOpen(me, link) && (
+        <ul className="why-causes" aria-label="Open a day">
+          {days.map((day) => (
+            <li key={day}>
+              <Link className="why-fix" to={link as never} search={{ day } as never}>
+                <strong>Open {showDate(day)}</strong>
+                <RowChevron />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+export function LeakageView({ findings, lines }: { findings: LeakageFinding[]; lines: LeakageLine[] }) {
   if (findings.length === 0) {
     return <p className="empty-state">Nothing unusual in the last 4 weeks.</p>;
   }
@@ -55,13 +77,15 @@ export function LeakageView({ findings, lines, ai }: { findings: LeakageFinding[
     <>
       <h3>In short</h3>
       <ul className="why-causes" aria-label="The biggest things to look at">
-        {lines.map((l, i) => <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />)}
+        {lines.map((l, i) => (l.link && l.days?.length
+          ? <DaysRow key={`${l.kind}-${i}`} text={l.text} link={l.link} days={l.days} />
+          : <Row key={`${l.kind}-${i}`} text={l.text} link={l.link} label="See the records" />))}
       </ul>
-      {ai && <p className="hint">Written by the AI assistant from the figures below; check them before acting.</p>}
       <h3>Everything found</h3>
       <ul className="why-causes" aria-label="Everything found">
-        {findings.map((f, i) => (
-          <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
+        {findings.map((f, i) => (f.link && f.days?.length
+          ? <DaysRow key={`${f.kind}-${i}`} text={f.sentence} link={f.link} days={f.days} />
+          : <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
         ))}
       </ul>
     </>
@@ -79,22 +103,14 @@ export function LeakageCard({ branchId }: { branchId?: string }) {
     staleTime: 5 * 60_000,
   });
   const findings = report.data?.findings ?? [];
-  const said = useQuery({
-    queryKey: ['retail', 'leakage-write-up', branchId ?? 'all'],
-    queryFn: () => retailLeakage.writeUp(branchId),
-    enabled: allowed && findings.length > 0,
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
   if (!allowed) return null;
-  const ai = said.data?.source === 'ai';
-  const lines = ai ? (said.data?.lines ?? []) : (report.data?.write_up?.lines ?? []);
+  const lines = report.data?.write_up?.lines ?? [];
   return (
     <div data-tour="evaluation-leakage">
       <Section title="Where money is leaking" hint="From your own records: the last 4 weeks set against the 8 weeks before.">
         {report.isPending && <SkeletonList label="Loading where money is leaking" />}
         <Problem error={report.error} />
-        {report.data && <LeakageView findings={findings} lines={lines} ai={ai} />}
+        {report.data && <LeakageView findings={findings} lines={lines} />}
       </Section>
     </div>
   );

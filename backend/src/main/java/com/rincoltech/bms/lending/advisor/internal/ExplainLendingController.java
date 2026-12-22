@@ -46,7 +46,7 @@ class ExplainLendingController {
     @RequiresPermission("lending.reports.portfolio")
     @Operation(
             summary = "Explain this: 3 to 5 plain sentences on a period against the one before, from computed"
-                    + " figures; the fixed wording when the AI assistant is off",
+                    + " figures; our own choice of them when the AI assistant is off",
             operationId = "explainLendingPeriod")
     ResponseEntity<Explanation> explain(@Valid @RequestBody ExplainRequest request) {
         return ResponseEntity.ok()

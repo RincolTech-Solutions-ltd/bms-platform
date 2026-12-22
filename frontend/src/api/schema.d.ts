@@ -2907,7 +2907,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off */
+        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; our own choice of them when the AI assistant is off */
         post: operations["explainLendingPeriod"];
         delete?: never;
         options?: never;
@@ -6640,26 +6640,9 @@ export interface paths {
         };
         /**
          * Explain this: a period's profit against the period before, in plain sentences (issue #1152)
-         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)
+         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). Our code writes every sentence; no AI is asked (ADR-212)
          */
         get: operations["getRetailProfitExplanation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/retail/leakage/write-up": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The top findings in plain words by the AI assistant, or the rules' own words (issue #1152) */
-        get: operations["getRetailLeakageWriteUp"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13680,12 +13663,12 @@ export interface components {
             compared_to?: string;
             /** Format: date */
             from?: string;
-            /** @description True when the answer was kept from an earlier ask of the same figures */
+            /** @description True when the choice was kept from an earlier ask of the same figures */
             kept?: boolean;
-            /** @description Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer */
+            /** @description Why it is our own choice: off (the assistant is off), daily_cap, refused or unavailable; null when the assistant chose */
             reason?: string;
             sentences?: string[];
-            /** @description ai (written by the assistant from the figures) or template (the fixed wording) */
+            /** @description ai (the assistant chose the points) or template (our own choice of them); our code writes the sentences either way */
             source?: string;
             /** Format: date */
             to?: string;
@@ -14768,7 +14751,6 @@ export interface components {
             findings?: components["schemas"]["LoanWatchFinding"][];
             /** Format: int32 */
             more?: number;
-            note?: components["schemas"]["LoanWatchNote"];
         };
         LoanWatchFinding: {
             /** Format: int64 */
@@ -14780,21 +14762,10 @@ export interface components {
             /** Format: uuid */
             link_id?: string;
             link_kind?: string;
+            /** @description What to do about it, for the first few findings; null for the rest */
+            next_step?: string;
             sentence?: string;
             severity?: string;
-        };
-        LoanWatchLine: {
-            /** Format: uuid */
-            link_id?: string;
-            link_kind?: string;
-            text?: string;
-        };
-        LoanWatchNote: {
-            lines?: components["schemas"]["LoanWatchLine"][];
-            /** Format: date */
-            week_of?: string;
-            /** Format: date-time */
-            written_at?: string;
         };
         Me: {
             all_branches?: boolean;
@@ -19743,12 +19714,14 @@ export interface components {
              * @description The shop; absent for a finding over the whole business
              */
             branch_id?: string;
+            /** @description The days to open on that screen, oldest first, at most 5; only for cash_short */
+            days?: string[];
             /**
              * Format: int64
              * @description The money involved, in minor units; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;
@@ -19759,6 +19732,8 @@ export interface components {
         };
         /** @description One line of the write-up and the screen behind it */
         RetailLeakageLine: {
+            /** @description The days to open on that screen, oldest first, at most 5; only for cash_short */
+            days?: string[];
             kind?: string;
             link?: string;
             text?: string;
@@ -19777,13 +19752,9 @@ export interface components {
             recent_to?: string;
             write_up?: components["schemas"]["RetailLeakageWriteUp"];
         };
-        /** @description The top findings in plain words */
+        /** @description The top findings, each with what to do next */
         RetailLeakageWriteUp: {
             lines?: components["schemas"]["RetailLeakageLine"][];
-            /** @description ai when the AI assistant wrote at least one line, else rules */
-            source?: string;
-            /** @description Why the rules' words show: off (the assistant is off), daily_cap, refused, unavailable; absent when the assistant answered or was not asked */
-            status?: string;
         };
         /** @description One entry per branch of the report, in its order */
         RetailLocationBalance: {
@@ -21499,10 +21470,6 @@ export interface components {
             previous_from?: string;
             /** Format: date */
             previous_to?: string;
-            /** @description ai when the AI assistant wrote at least one line, else rules (the fixed sentences) */
-            source?: string;
-            /** @description Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask */
-            status?: string;
             /** Format: date */
             to?: string;
         };
@@ -38145,28 +38112,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailProfitExplanation"];
-                };
-            };
-        };
-    };
-    getRetailLeakageWriteUp: {
-        parameters: {
-            query?: {
-                branch_id?: string[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailLeakageWriteUp"];
                 };
             };
         };

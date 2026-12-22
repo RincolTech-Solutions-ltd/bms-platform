@@ -77,7 +77,7 @@ class LeakageService {
         this.clock = clock;
     }
 
-    /** The findings worded for the owner, with everything a write-up needs to word them again with codes. */
+    /** The findings worded for the owner, with the drafts and names behind them for the weekly message. */
     record Computed(Report report, List<Draft> drafts, Map<UUID, String> shops, Map<UUID, String> sellers) {}
 
     /**
@@ -110,7 +110,7 @@ class LeakageService {
     /**
      * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
      * month to today; a {@code to} after today is read as today, so the period before is never set against days still to come), the
-     * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
+     * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words come after it, in {@link ProfitExplainer}.
      */
     @Transactional(readOnly = true)
     ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
@@ -131,11 +131,10 @@ class LeakageService {
             return new ProfitExplainer.Facts(
                     start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
         }
-        CategoryProfit mover =
-                movers(netSales.categories(filter, start, end), netSales.categories(filter, previousFrom, previousTo))
-                        .stream()
-                        .findFirst()
-                        .orElse(null);
+        List<CategoryProfit> movers =
+                movers(netSales.categories(filter, start, end), netSales.categories(filter, previousFrom, previousTo));
+        CategoryProfit mover = movers.isEmpty() ? null : movers.getFirst();
+        boolean tied = movers.size() > 1 && moved(movers.get(1)) == moved(mover);
         return new ProfitExplainer.Facts(
                 start,
                 end,
@@ -144,7 +143,12 @@ class LeakageService {
                 currency,
                 repo.profitPeriod(start, end, filter, netSales.total(filter, start, end)),
                 repo.profitPeriod(previousFrom, previousTo, filter, netSales.total(filter, previousFrom, previousTo)),
-                mover);
+                mover,
+                tied);
+    }
+
+    private static long moved(CategoryProfit c) {
+        return Math.abs(c.now() - c.before());
     }
 
     /** Every category whose profit changed, the one that moved most first, then by name. */
@@ -172,7 +176,13 @@ class LeakageService {
         for (UUID branch : branchIds) {
             cash.banked(branch, from, today.minusDays(1))
                     .forEach((day, d) -> out.add(new BankedDay(
-                            branch, day, d.expectedMinor(), d.bankedMinor(), d.imported(), d.toleranceMinor())));
+                            branch,
+                            day,
+                            d.expectedMinor(),
+                            d.bankedMinor(),
+                            d.imported(),
+                            d.toleranceMinor(),
+                            d.withdrawnMinor())));
         }
         return out;
     }
@@ -185,8 +195,7 @@ class LeakageService {
         String currency = tenant.profile().currency();
         if (filter != null && filter.isEmpty()) {
             return new Computed(
-                    new Report(
-                            recentFrom, today, w.baseFrom(), w.baseTo(), currency, List.of(), rules(List.of(), null)),
+                    new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, List.of(), rules(List.of())),
                     List.of(),
                     Map.of(),
                     Map.of());
@@ -206,9 +215,10 @@ class LeakageService {
                 repo.expenseCategories(w),
                 repo.largeExpenses(w, LeakageRules.OUTLIER_TIMES, LeakageRules.OUTLIER_FEWEST),
                 repo.smallExpenses(w),
-                repo.sellers(w, LeakageRules.LATE_VOID_MINUTES),
+                repo.sellers(w),
+                repo.lateVoids(w, zone, LeakageRules.LATE_VOID_MINUTES),
+                repo.returns(w),
                 bankedDays(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
-                repo.cashHands(w),
                 recentFrom,
                 repo.usage(w),
                 repo.countShorts(w, zone, LeakageRules.COUNT_FEWEST),
@@ -237,22 +247,20 @@ class LeakageService {
                         d.impactMinor(),
                         d.words().apply(names),
                         d.link(),
-                        d.branchId()))
+                        d.branchId(),
+                        d.days()))
                 .toList();
-        Report report =
-                new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings, null));
+        Report report = new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings));
         return new Computed(report, drafts, shops, sellers);
     }
 
-    /** The top findings in the rules' own words: what shows with the AI assistant off. */
-    static WriteUp rules(List<Finding> findings, String status) {
-        return new WriteUp(
-                "rules",
-                status,
-                findings.stream()
-                        .limit(TOP)
-                        .map(f -> new Line(f.sentence(), f.link(), f.kind()))
-                        .toList());
+    /** The top findings in the rules' own words, each with what to do next. No AI is asked (ADR-212). */
+    static WriteUp rules(List<Finding> findings) {
+        return new WriteUp(findings.stream()
+                .limit(TOP)
+                .map(f -> new Line(
+                        (f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind(), f.days()))
+                .toList());
     }
 
     /** The names an owner reads: the shop's and the person's own. */
@@ -265,7 +273,7 @@ class LeakageService {
 
             @Override
             public String seller(UUID userId) {
-                return sellers.getOrDefault(userId, "a seller");
+                return sellers.getOrDefault(userId, "a person");
             }
         };
     }

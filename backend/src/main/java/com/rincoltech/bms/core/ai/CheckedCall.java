@@ -53,18 +53,23 @@ public final class CheckedCall {
         if (!first.answered()) {
             return new Asked<>(first, null, null);
         }
-        Asked<T> asked = judged(gateway, purpose, first, check);
+        Asked<T> asked = judged(gateway, purpose, first, check, false);
         if (asked.value() != null) {
             return asked;
         }
         AiResult second = gateway.complete(purpose, askedBy, again(request, asked.refusedBy()), callsPerDay);
-        return second.answered() ? judged(gateway, purpose, second, check) : asked;
+        if (second.answered()) {
+            return judged(gateway, purpose, second, check, true);
+        }
+        gateway.checked(purpose, null, false, asked.refusedBy(), true);
+        return asked;
     }
 
     private static <T> Asked<T> judged(
-            AiGateway gateway, String purpose, AiResult result, Function<String, Verdict<T>> check) {
+            AiGateway gateway, String purpose, AiResult result, Function<String, Verdict<T>> check, boolean second) {
         Verdict<T> verdict = check.apply(result.text());
-        gateway.checked(purpose, result.callId(), verdict.value() != null, verdict.refusedBy());
+        boolean used = verdict.value() != null;
+        gateway.checked(purpose, result.callId(), used, verdict.refusedBy(), used || second);
         return new Asked<>(result, verdict.value(), verdict.refusedBy());
     }
 

@@ -48,6 +48,28 @@ final class Words {
         return days <= 0 ? "on time" : count(days, "day late", "days late");
     }
 
+    static String capital(String text) {
+        return text.isEmpty() ? text : Character.toUpperCase(text.charAt(0)) + text.substring(1);
+    }
+
+    /** What to do next about a finding of a kind: an action, never a claim about a person or the business. */
+    static String nextStep(String kind) {
+        return switch (kind) {
+            case "first_miss" -> "Next: call the borrower and agree a date for this payment.";
+            case "paying_later" -> "Next: call the borrower and ask if the payment dates still suit them.";
+            case "ending_with_balance" -> "Next: agree with the borrower how the rest will be paid.";
+            case "vintage_arrears" -> "Next: go through these loans together and see what they have in common.";
+            case "officer_facts" -> "Next: go through these loans with the officer and agree whom to call first.";
+            case "receipts_reversed" -> "Next: check the reversed payments against the receipt book.";
+            case "back_dated_receipts" -> "Next: ask for cash to be entered on the day it comes in.";
+            case "repeat_reschedules" -> "Next: meet the borrower before you agree to new dates again.";
+            case "several_loans" -> "Next: look at all their loans together before you give another.";
+            case "above_limit" -> "Next: check that the approval for this loan is on record.";
+            case "no_guarantor" -> "Next: ask for a guarantor and record them on the loan.";
+            default -> null;
+        };
+    }
+
     /** {@code a}, {@code a and b}, {@code a, b and c}. */
     static String list(List<String> parts) {
         if (parts.isEmpty()) {

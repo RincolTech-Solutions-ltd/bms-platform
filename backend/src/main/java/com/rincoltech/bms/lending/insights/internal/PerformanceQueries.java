@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.insights.internal;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -230,6 +231,18 @@ class PerformanceQueries {
         jdbc.sql(sql)
                 .params(p)
                 .query((rs, n) -> out.put(rs.getObject("officer_user_id", UUID.class), rs.getLong("amount")))
+                .list();
+        return out;
+    }
+
+    /** The names of the staff users asked for; one with an empty name is left out. */
+    Map<UUID, String> officerNames(Collection<UUID> ids) {
+        Map<UUID, String> out = new HashMap<>();
+        jdbc.sql("SELECT id, full_name FROM users"
+                        + " WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id IN (:ids)"
+                        + " AND coalesce(full_name, '') <> ''")
+                .param("ids", ids)
+                .query((rs, n) -> out.put(rs.getObject("id", UUID.class), rs.getString("full_name")))
                 .list();
         return out;
     }

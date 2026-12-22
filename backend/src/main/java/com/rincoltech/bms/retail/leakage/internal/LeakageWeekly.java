@@ -137,7 +137,7 @@ class LeakageWeekly {
 
             @Override
             public String seller(UUID userId) {
-                return "one seller";
+                return "one person";
             }
         };
         StringBuilder out = new StringBuilder("Where money is leaking, the 4 weeks to " + DAY.format(today) + ":\n");

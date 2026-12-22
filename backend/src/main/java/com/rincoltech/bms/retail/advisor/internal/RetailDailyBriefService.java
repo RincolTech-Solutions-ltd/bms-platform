@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.core.ai.LlmClient;
+import com.rincoltech.bms.core.ai.RemakeWait;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.advisor.internal.BriefWriter.Brief;
@@ -64,6 +65,8 @@ class RetailDailyBriefService {
 
     private static final Logger log = LoggerFactory.getLogger(RetailDailyBriefService.class);
 
+    private final RemakeWait remakes = new RemakeWait();
+
     private final AiSettings settings;
     private final AiGateway gateway;
     private final RetailBriefFacts briefFacts;
@@ -98,6 +101,9 @@ class RetailDailyBriefService {
         if (store.exists(date)) {
             return Outcome.EXISTS;
         }
+        if (remakes.waiting(date, clock.now())) {
+            return Outcome.NOT_STORED;
+        }
         PromptFacts facts;
         try {
             facts = PromptFacts.of(briefFacts.forOwner(date));
@@ -125,7 +131,14 @@ class RetailDailyBriefService {
         boolean called = result.answered() || CALLED.contains(result.reason());
         Instant now = clock.now();
         try {
-            store.insertOnce(date, brief, now, called ? llm.model() : null, called ? result.callId() : null);
+            boolean stored =
+                    store.insertOnce(date, brief, now, called ? llm.model() : null, called ? result.callId() : null);
+            if (!stored && !called) {
+                // Nothing was asked, so the summary an earlier edition left stays (issue #1375).
+                remakes.start(date, now);
+                log.info("retail brief not made again date={} reason={}", date, brief.reason());
+                return Outcome.NOT_STORED;
+            }
         } catch (RuntimeException e) {
             // The call is paid for: store a minimal facts only row so the next tick does not pay again.
             log.error(

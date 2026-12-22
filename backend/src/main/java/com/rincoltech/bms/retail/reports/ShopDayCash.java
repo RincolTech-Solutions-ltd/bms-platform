@@ -45,8 +45,9 @@ public interface ShopDayCash {
      * @param bankedMinor every banking of the day, less those voided
      * @param imported a record of the day came from the imported history, so the day is not judged
      * @param toleranceMinor how far off a banking may be by the business's own setting
+     * @param withdrawnMinor cash drawn from the bank that day, less such withdrawals voided: banking it again makes up nothing
      */
-    record Banked(long expectedMinor, long bankedMinor, boolean imported, long toleranceMinor) {}
+    record Banked(long expectedMinor, long bankedMinor, boolean imported, long toleranceMinor, long withdrawnMinor) {}
 
     /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
     record Spent(long expensesMinor, String currency) {}

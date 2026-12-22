@@ -226,22 +226,17 @@ class LeakageRepository {
     record SellerFigures(UUID branchId, UUID userId, Window2 recent, Window2 base) {}
 
     /** One window of one seller. */
-    record Window2(
-            int sales,
-            long salesMinor,
-            long costMinor,
-            int days,
-            int discounts,
-            long discountMinor,
-            int lateVoids,
-            long lateVoidMinor,
-            int returns,
-            long returnMinor) {}
+    record Window2(int sales, long salesMinor, int days, int discounts, long discountMinor) {}
 
-    List<SellerFigures> sellers(Window w, int lateMinutes) {
+    /**
+     * What each person sold, and the prices they changed on it themselves (issue #1382). A changed price is a person's only when the
+     * record says so: the line names them, or it names nobody and the sale was typed as it stands. So a price that came with a
+     * corrected sale, a quotation or a sale made without the internet counts for nobody.
+     */
+    List<SellerFigures> sellers(Window w) {
         String sql = "WITH sold AS (SELECT s.branch_id, s.created_by AS user_id, (s.sale_date >= :rf) AS"
                 + " recent, count(*) AS sales, sum(s.total_minor) AS sales_minor,"
-                + " sum(s.cost_total_minor) AS cost_minor, count(DISTINCT s.sale_date) AS days FROM"
+                + " count(DISTINCT s.sale_date) AS days FROM"
                 + " retail_sales s WHERE s.tenant_id = " + TENANT
                 + " AND s.status = 'completed' AND NOT s.historical AND s.sale_date >= :bf AND"
                 + " s.sale_date <= :to"
@@ -255,36 +250,16 @@ class LeakageRepository {
                 + " AND s.status = 'completed' AND NOT s.historical AND s.sale_date >= :bf AND"
                 + " s.sale_date <= :to AND l.price_source = 'override' AND l.resolved_unit_price_minor"
                 + " > coalesce(l.sale_unit_price_minor, l.unit_price_minor)"
+                + " AND (l.price_overridden_by = s.created_by OR (l.price_overridden_by IS NULL"
+                + " AND s.replaces_sale_id IS NULL AND NOT s.recorded_offline AND NOT EXISTS (SELECT 1 FROM"
+                + " retail_quotations q WHERE q.tenant_id = s.tenant_id AND q.converted_sale_id = s.id)))"
                 + branch(w, "s.branch_id")
-                + " GROUP BY 1, 2, 3), voided AS (SELECT s.branch_id, s.created_by AS user_id,"
-                + " (s.sale_date >= :rf) AS recent, count(*) AS n, sum(s.total_minor) AS minor FROM"
-                + " retail_sales s WHERE s.tenant_id = " + TENANT
-                + " AND s.status = 'voided' AND NOT s.historical AND s.sale_date >= :bf AND"
-                + " s.sale_date <= :to AND s.voided_at > s.created_at + make_interval(mins => :late)"
-                + " AND NOT EXISTS (SELECT 1 FROM retail_sales r WHERE r.tenant_id = s.tenant_id AND"
-                + " r.replaces_sale_id = s.id)"
-                + branch(w, "s.branch_id")
-                + " GROUP BY 1, 2, 3), returned AS (SELECT s.branch_id, s.created_by AS user_id,"
-                + " (r.returned_on >= :rf) AS recent, count(*) AS n, sum(r.total_minor) AS minor FROM"
-                + " retail_sale_returns r JOIN retail_sales s ON s.tenant_id = r.tenant_id AND s.id ="
-                + " r.sale_id WHERE r.tenant_id = " + TENANT
-                + " AND r.status = 'completed' AND NOT s.historical AND r.returned_on >= :bf AND"
-                + " r.returned_on <= :to"
-                + branch(w, "s.branch_id")
-                + " GROUP BY 1, 2, 3), keys AS (SELECT branch_id, user_id, recent FROM sold UNION"
-                + " SELECT branch_id, user_id, recent FROM voided UNION SELECT branch_id, user_id,"
-                + " recent FROM returned) SELECT k.branch_id, k.user_id, k.recent,"
-                + " coalesce(sold.sales, 0) AS sales, coalesce(sold.sales_minor, 0) AS sales_minor,"
-                + " coalesce(sold.cost_minor, 0) AS cost_minor, coalesce(sold.days, 0) AS days,"
-                + " coalesce(given.n, 0) AS discounts, coalesce(given.minor, 0) AS discount_minor,"
-                + " coalesce(voided.n, 0) AS late_voids, coalesce(voided.minor, 0) AS late_void_minor,"
-                + " coalesce(returned.n, 0) AS returns, coalesce(returned.minor, 0) AS return_minor"
-                + " FROM keys k LEFT JOIN sold USING (branch_id, user_id, recent) LEFT JOIN given"
-                + " USING (branch_id, user_id, recent) LEFT JOIN voided USING (branch_id, user_id,"
-                + " recent) LEFT JOIN returned USING (branch_id, user_id, recent)";
+                + " GROUP BY 1, 2, 3) SELECT sold.branch_id, sold.user_id, sold.recent, sold.sales,"
+                + " sold.sales_minor, sold.days, coalesce(given.n, 0) AS discounts,"
+                + " coalesce(given.minor, 0) AS discount_minor"
+                + " FROM sold LEFT JOIN given USING (branch_id, user_id, recent)";
         record Row(UUID branchId, UUID userId, boolean recent, Window2 figures) {}
         List<Row> rows = sql(sql, w)
-                .param("late", lateMinutes)
                 .query((rs, n) -> new Row(
                         rs.getObject("branch_id", UUID.class),
                         rs.getObject("user_id", UUID.class),
@@ -292,21 +267,16 @@ class LeakageRepository {
                         new Window2(
                                 rs.getInt("sales"),
                                 rs.getLong("sales_minor"),
-                                rs.getLong("cost_minor"),
                                 rs.getInt("days"),
                                 rs.getInt("discounts"),
-                                rs.getLong("discount_minor"),
-                                rs.getInt("late_voids"),
-                                rs.getLong("late_void_minor"),
-                                rs.getInt("returns"),
-                                rs.getLong("return_minor"))))
+                                rs.getLong("discount_minor"))))
                 .list();
         Map<List<UUID>, Window2[]> by = new LinkedHashMap<>();
         for (Row r : rows) {
             Window2[] pair = by.computeIfAbsent(List.of(r.branchId(), r.userId()), k -> new Window2[2]);
             pair[r.recent() ? 0 : 1] = r.figures();
         }
-        Window2 none = new Window2(0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        Window2 none = new Window2(0, 0, 0, 0, 0);
         return by.entrySet().stream()
                 .map(e -> new SellerFigures(
                         e.getKey().get(0),
@@ -314,6 +284,52 @@ class LeakageRepository {
                         e.getValue()[0] == null ? none : e.getValue()[0],
                         e.getValue()[1] == null ? none : e.getValue()[1]))
                 .toList();
+    }
+
+    /**
+     * What one person did at a shop, counted for whoever the record names as doing it (issue #1382), never for whose sale it was.
+     * {@code recent} is the last 4 weeks, {@code base} the 8 before.
+     */
+    record Acts(UUID branchId, UUID userId, int recent, long recentMinor, long baseMinor) {}
+
+    /** Sales cancelled more than {@code lateMinutes} after they were made, by the person who cancelled them. An edit is no cancel. */
+    List<Acts> lateVoids(Window w, ZoneId zone, int lateMinutes) {
+        String day = "(s.voided_at AT TIME ZONE :zone)::date";
+        return acts(sql(
+                        "SELECT s.branch_id, s.voided_by AS user_id, count(*) FILTER (WHERE " + day + " >= :rf) AS n,"
+                                + " coalesce(sum(s.total_minor) FILTER (WHERE " + day + " >= :rf), 0) AS recent,"
+                                + " coalesce(sum(s.total_minor) FILTER (WHERE " + day + " < :rf), 0) AS base"
+                                + " FROM retail_sales s WHERE s.tenant_id = " + TENANT
+                                + " AND s.status = 'voided' AND s.voided_by IS NOT NULL AND NOT s.historical"
+                                + " AND " + day + " >= :bf AND " + day + " <= :to"
+                                + " AND s.voided_at > s.created_at + make_interval(mins => :late)"
+                                + " AND NOT EXISTS (SELECT 1 FROM retail_sales r WHERE r.tenant_id = s.tenant_id AND"
+                                + " r.replaces_sale_id = s.id)" + branch(w, "s.branch_id") + " GROUP BY 1, 2",
+                        w)
+                .param("zone", zone.getId())
+                .param("late", lateMinutes));
+    }
+
+    /** Goods taken back, by the person who recorded the return. */
+    List<Acts> returns(Window w) {
+        return acts(sql(
+                "SELECT r.branch_id, r.created_by AS user_id, count(*) FILTER (WHERE r.returned_on >= :rf) AS n,"
+                        + " coalesce(sum(r.total_minor) FILTER (WHERE r.returned_on >= :rf), 0) AS recent,"
+                        + " coalesce(sum(r.total_minor) FILTER (WHERE r.returned_on < :rf), 0) AS base"
+                        + " FROM retail_sale_returns r WHERE r.tenant_id = " + TENANT
+                        + " AND r.status = 'completed' AND r.returned_on >= :bf AND r.returned_on <= :to"
+                        + branch(w, "r.branch_id") + " GROUP BY 1, 2",
+                w));
+    }
+
+    private static List<Acts> acts(JdbcClient.StatementSpec asked) {
+        return asked.query((rs, n) -> new Acts(
+                        rs.getObject("branch_id", UUID.class),
+                        rs.getObject("user_id", UUID.class),
+                        rs.getInt("n"),
+                        rs.getLong("recent"),
+                        rs.getLong("base")))
+                .list();
     }
 
     /**
@@ -325,32 +341,8 @@ class LeakageRepository {
             long expectedMinor,
             long bankedMinor,
             boolean imported,
-            long toleranceMinor) {}
-
-    /** Someone who took cash at a shop on a day, by a sale or from a buyer who owed, or who recorded a banking of that day. */
-    record CashHand(UUID branchId, LocalDate day, UUID userId, boolean banked) {}
-
-    List<CashHand> cashHands(Window w) {
-        return sql(
-                        "SELECT s.branch_id, s.sale_date AS day, s.created_by AS user_id, false AS banked FROM retail_sales s"
-                                + " WHERE s.tenant_id = " + TENANT
-                                + " AND s.payment_method = 'cash' AND NOT s.historical"
-                                + " AND s.sale_date >= :bf AND s.sale_date <= :to" + branch(w, "s.branch_id")
-                                + " UNION SELECT s.branch_id, p.paid_on, p.created_by, false FROM retail_sale_payments p"
-                                + " JOIN retail_sales s ON s.tenant_id = p.tenant_id AND s.id = p.sale_id"
-                                + " WHERE p.tenant_id = " + TENANT + " AND p.method = 'cash' AND NOT p.historical"
-                                + " AND p.paid_on >= :bf AND p.paid_on <= :to" + branch(w, "s.branch_id")
-                                + " UNION SELECT k.branch_id, k.business_date, k.recorded_by, true FROM retail_cash_bankings k"
-                                + " WHERE k.tenant_id = " + TENANT + " AND k.voided_at IS NULL"
-                                + " AND k.business_date >= :bf AND k.business_date <= :to" + branch(w, "k.branch_id"),
-                        w)
-                .query((rs, n) -> new CashHand(
-                        rs.getObject("branch_id", UUID.class),
-                        rs.getDate("day").toLocalDate(),
-                        rs.getObject("user_id", UUID.class),
-                        rs.getBoolean("banked")))
-                .list();
-    }
+            long toleranceMinor,
+            long withdrawnMinor) {}
 
     // ------------------------------------------------------------------------------------------------------------
     // Stock: own use and damage at cost (an undone entry left out), the counts short, the items that
@@ -605,7 +597,10 @@ class LeakageRepository {
     // included),
     // with what sits beside it.
 
-    /** One period's figures: profit from sales is {@code salesMinor - costMinor}. */
+    /**
+     * One period's figures: profit from sales is {@code salesMinor - costMinor}. {@code creditRefunded}: money was paid out, or came
+     * back, for goods returned on a credit sale, so credit alone no longer says how the cash differs from the sales.
+     */
     record ProfitPeriod(
             long salesMinor,
             long costMinor,
@@ -613,7 +608,20 @@ class LeakageRepository {
             long expensesMinor,
             long usageMinor,
             long creditSoldMinor,
-            long creditCollectedMinor) {
+            long creditCollectedMinor,
+            boolean creditRefunded) {
+
+        /** With no money paid out for goods of a credit sale. */
+        ProfitPeriod(
+                long salesMinor,
+                long costMinor,
+                int sales,
+                long expensesMinor,
+                long usageMinor,
+                long creditSoldMinor,
+                long creditCollectedMinor) {
+            this(salesMinor, costMinor, sales, expensesMinor, usageMinor, creditSoldMinor, creditCollectedMinor, false);
+        }
 
         static final ProfitPeriod NONE = new ProfitPeriod(0, 0, 0, 0, 0, 0, 0);
 
@@ -647,7 +655,13 @@ class LeakageRepository {
                                 + " p.tenant_id ="
                                 + " " + TENANT
                                 + " AND s.payment_method = 'credit' AND p.paid_on >= :bf AND p.paid_on <= :to"
-                                + branch(w, "s.branch_id") + ") AS collected",
+                                + branch(w, "s.branch_id") + ") AS collected,"
+                                + " EXISTS (SELECT 1 FROM retail_sale_returns r JOIN retail_sales s"
+                                + " ON s.tenant_id = r.tenant_id AND s.id = r.sale_id WHERE r.tenant_id = " + TENANT
+                                + " AND s.payment_method = 'credit' AND r.refund_minor > 0"
+                                + " AND ((r.returned_on >= :bf AND r.returned_on <= :to)"
+                                + " OR (r.voided_on >= :bf AND r.voided_on <= :to))"
+                                + branch(w, "s.branch_id") + ") AS credit_refunded",
                         w)
                 .query((rs, n) -> new ProfitPeriod(
                         sold.salesMinor(),
@@ -656,7 +670,8 @@ class LeakageRepository {
                         rs.getLong("expenses"),
                         rs.getLong("usage_minor"),
                         sold.creditMinor(),
-                        rs.getLong("collected")))
+                        rs.getLong("collected"),
+                        rs.getBoolean("credit_refunded")))
                 .single();
     }
 
