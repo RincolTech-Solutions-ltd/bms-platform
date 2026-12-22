@@ -14,7 +14,7 @@ import { useBranchName } from '../retail/ui';
 import { money } from './loan-state';
 import { holds } from './member-permissions';
 import { LOANS_READ, mayDo, showLending } from './permissions';
-import { maySave } from './savings-permissions';
+import { SAVINGS_READ, maySave } from './savings-permissions';
 
 // Issue #1355 (part of #1147, ADR-175, FR-SAV-09): Check mobile money for a lender. The person pastes the business's MTN MoMo
 // or Airtel Money statement (the CSV export as text, or the SMS lines) and the server says, for each payment into the line,
@@ -54,12 +54,11 @@ function OpenRecord({ r }: { r: LendingMomoRecord }) {
     : <Link className="btn" to="/staff/lending/loans/$loanId" params={{ loanId: r.parent_id }} aria-label={`Open the loan for repayment ${r.ref ?? ''}`.trim()}>Open the loan</Link>;
 }
 
-/** When the money came in: the day, and the time unless the line has none (a date-only CSV row reads as midnight, no id). */
+/** When the money came in: the day, and the time unless the statement gave this line a date only (issue #1360). */
 function whenOf(line: LendingMomoLine): string {
   if (!line.paid_at) return '';
   const day = showDate(line.paid_at.slice(0, 10));
-  const time = line.paid_at.slice(11, 16);
-  return !time || (time === '00:00' && !line.transaction_id) ? day : `${day} ${time}`;
+  return line.has_time === false ? day : `${day} ${line.paid_at.slice(11, 16)}`.trim();
 }
 
 /** One payment: what came in, from whom and when, and what it matched in plain words. */
@@ -74,8 +73,9 @@ function LineRow({ line, currency }: { line: LendingMomoLine; currency: string |
   const agreed = (line.reasons ?? []).map((r) => REASON_WORDS[r] ?? r).join(', ');
   const deposit = rec?.kind === 'savings_deposit';
   // A repayment is reversed under lending.repayments.reverse_request, a deposit under the savings withdraw permission (as the
-  // loan and account pages offer Reverse); a person without it is told to ask the owner, as the shop's till is.
-  const mayReverse = deposit ? maySave(me, 'withdraw') : mayDo(me, 'reverse');
+  // loan and account pages offer Reverse), held in the branch of the loan or account, which the server checks (issue #1360); a
+  // person without it there is told to ask the owner, as the shop's till is.
+  const mayReverse = deposit ? maySave(me, 'withdraw', rec.branch_id) : mayDo(me, 'reverse', rec?.branch_id);
   return (
     <li data-testid="lending-momo-line">
       <strong className="num">{money(line.amount_minor ?? 0, currency)}{who && ` from ${who}`}</strong>
@@ -152,12 +152,16 @@ export function LendingMomoMatchScreen() {
   const branchName = useBranchName();
   const [text, setText] = useState('');
   const [missing, setMissing] = useState(false);
+  // Set once something was typed or pasted: leaving a box nobody has used yet is not a mistake to flag (issue #1360).
+  const used = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   // The branch in use, or none for All branches (or none chosen yet). A branch where the person does not read loans (a shop of a
   // business with both) is never sent, which the server would refuse as not found: every branch where they do is checked.
   const chosen = branchFilter(branch)?.[0];
   const noLoansHere = chosen !== undefined && !holds(me, LOANS_READ, chosen);
   const sent = noLoansHere ? undefined : chosen;
+  // Deposits are checked only where the person reads savings, so the hint names them only then.
+  const what = holds(me, SAVINGS_READ, sent) ? 'loans and savings' : 'loans';
   // toast-exempt: saves nothing: the check only reads the pasted statement against the books; the answer is drawn below
   const check = useMutation({ mutationFn: () => lending.momoMatch({ branchId: sent, text }) });
   // The button stays enabled (product-ui-craft): an empty paste says what to do under the box and puts the cursor there.
@@ -182,25 +186,27 @@ export function LendingMomoMatchScreen() {
       <h1>Check mobile money</h1>
       <p className="hint" data-tour="lending-momo-branch">
         {noLoansHere
-          ? `You do not see loans at ${branchName(chosen)}, so the statement is checked against all the branches where you do.`
+          ? `You do not see loans at ${branchName(chosen)}, so the statement is checked against the ${what} of every branch where you see them.`
           : sent
-            ? `Checked against the loans and savings of ${branchName(sent)}.`
-            : 'Checked against the loans and savings of all your branches.'}
+            ? `Checked against the ${what} of ${branchName(sent)}.`
+            : `Checked against the ${what} of all your branches.`}
       </p>
       <div className="stack" data-tour="lending-momo-paste">
-        <label htmlFor="lending-momo-text">Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone</label>
-        <textarea
-          id="lending-momo-text"
-          ref={box}
-          rows={8}
-          value={text}
-          spellCheck={false}
-          aria-invalid={missing || undefined}
-          aria-describedby={missing ? 'lending-momo-missing' : undefined}
-          onChange={(e) => { setText(e.target.value); setMissing(false); check.reset(); }}
-          onBlur={() => setMissing(text.trim() === '')}
-        />
-        {missing && <span id="lending-momo-missing" className="field-error">{icons.error}Paste the statement or the payment messages first.</span>}
+        <div className="field">
+          <label htmlFor="lending-momo-text">Paste the MoMo or Airtel Money statement, or copy the payment messages from the phone</label>
+          <textarea
+            id="lending-momo-text"
+            ref={box}
+            rows={8}
+            value={text}
+            spellCheck={false}
+            aria-invalid={missing || undefined}
+            aria-describedby={missing ? 'lending-momo-missing' : undefined}
+            onChange={(e) => { used.current = true; setText(e.target.value); setMissing(false); check.reset(); }}
+            onBlur={() => { if (used.current && text.trim() === '') setMissing(true); }}
+          />
+          {missing && <span id="lending-momo-missing" className="field-error">{icons.error}Paste the statement or the payment messages first.</span>}
+        </div>
         <p className="hint">Nothing is kept or changed.</p>
       </div>
       <ActionBar>
