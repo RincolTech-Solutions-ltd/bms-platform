@@ -45,6 +45,7 @@ class ModularityTest {
                         "core.onboarding",
                         "core.reporting",
                         "core.feedback",
+                        "core.help",
                         "core.imports",
                         "core.referrals",
                         "lending.advisor",
