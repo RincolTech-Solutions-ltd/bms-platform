@@ -45,8 +45,8 @@ What reading the send path showed:
    reaches only the numbers in `BMS_SMS_ALLOWLIST` and sinks the rest: the first test, our own number on the live provider before any
    customer. `customers` opens the mode to the listed businesses' customers. The start is refused when the variable is unset or
    unknown, when `allowlist` has no number, and when `customers` stands beside a list. So one lost, empty or mistyped line in
-   `.env`, which the next automatic deploy would apply with nobody watching, stops the start (the old release keeps serving,
-   or the API stays down until it is corrected) and never turns a test into texts to customers. An empty allow-list meaning
+   `.env`, which the next automatic deploy would apply with nobody watching, stops the start (at the
+   price under "Worse") and never turns a test into texts to customers. An empty allow-list meaning
    "everybody", our first version, was rejected in review for that reason. The start also logs which of the two it is, and
    production refuses the variable as it does the list.
 6. **Every change is a new start.** The database keeps one keyed hash of what the mode covers (provider and host, whether it has
@@ -58,7 +58,8 @@ What reading the send path showed:
    the demo) means hold the row, and the test message says `channel_off`. An answer is the moment sending began: a row queued
    before it is refused, which covers a row that was being sent during the drop and "send again" on an old one.
 8. **The demo business and unknown ids are refused by the database**, when the mode is recorded. Then nothing is sent for anyone and
-   an error is logged and the operator gets a Telegram alert, once a day for a list; the API still starts, because a business flagged or removed later must not keep the host that everybody
+   an error is logged and the operator gets a Telegram alert. It is written when an API starts and finds the list refused, at most once a
+   day for the same configuration, and is not a daily reminder: a refusal that lasts a week without a start is announced once. The API still starts, because a business flagged or removed later must not keep the host that everybody
    works on from starting. **A rehearsal or a test business cannot be recognised**, so listing one works: the runbook has the
    operator read the names behind the ids before the switch.
 9. **The limits stay on top.** Listing switches nothing on. A message still needs the operator's switch for the business, whose row
@@ -79,8 +80,13 @@ refused but absent; the first real message goes to our own phone.
 **Worse:** the live key of a provider now sits on the staging host. Changing the list loses the queued messages of all businesses,
 including those listed before. A release before this one does not start with `named` (nor with a live host on staging), so
 the mode is changed before going back to one. With Africa's Talking, switching off needs the live account name taken out too.
+**A refused `.env` takes the staging API down for every business**, not only for SMS. A half-finished edit saved in `/opt/bms/.env` is
+read by the next automatic deploy: the new container is refused and removed, and the rollback does not help, because it reads the same
+file. Compose sees that the old container's settings changed and recreates it (`roll()` in `deploy.sh`), and it is refused too. The API
+then stays down until the file is corrected, and the release is marked failed and not retried. Nobody is texted, so it fails on the safe side,
+but nobody can work either.
 
-**Watch for:** an edited `.env` is applied by the next automatic deploy, not only by the operator's own command, so a half-finished
-edit can stop that deploy. Dropping only the rows of the businesses whose coverage changed would be kinder than dropping all, and can
+**Watch for:** an edited `.env` is applied by the next automatic deploy, not only by the operator's own command. So the runbook never edits
+the file in place: the operator edits a copy, checks it, and moves it into place and applies it under the deploy lock. Dropping only the rows of the businesses whose coverage changed would be kinder than dropping all, and can
 come later. A failed deploy that changed the configuration: the old instance holds its messages until it is restarted (decision 7). The mode is a bridge: when
 the businesses move to production, take the mode and the live key off staging.

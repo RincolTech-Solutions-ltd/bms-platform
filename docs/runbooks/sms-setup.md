@@ -28,31 +28,87 @@ one, only the host, so put the live EgoSMS key on staging only for the mode `nam
 
 ## Apply a change of `.env`
 
-"Restart the API" in this runbook always means this block, run in `bash` as the user that owns `/opt/bms` (`bms` on staging). It
-recreates the API container, which is the only way it reads a changed `.env`: **`docker compose restart` and `docker restart` keep
-the old values**, so a switch-off done with them keeps texting.
+"Restart the API" in this runbook always means the three steps here, and "set in `.env`" always means in the copy of step 1. Run them in
+`bash` as the user that owns `/opt/bms`; on staging that is `bms`, which has no login shell: `sudo -u bms bash`.
+**Never edit `/opt/bms/.env` itself**: on staging the next automatic deploy reads whatever is saved there, and a half-finished edit can take the API down for every business ("When the API refuses the new `.env`" below).
 
-```bash
-cd /opt/bms
-(
-  flock 9
-  for s in api web proxy; do
-    export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
-      "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
-  done
-  docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
-) 9> state/deploy.lock
-docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
-  | grep -E 'SMS (channel|mode|configuration)'
-```
+1. Edit a copy, which keeps the owner and the mode of the file:
 
-- It is what `deploy.sh` runs when the image did not change (`pull-staging.sh` starts it on staging), under the same lock, so it waits for a running deploy and
-  never brings back an older image. The image names come from the containers, because only `deploy.sh` sets them.
-- The API is away for the time of a start. If a variable is refused, it does not come up: the last command shows `SMS configuration refused`
-  with the variable's name. Correct `.env` and run the block again.
+   ```bash
+   cd /opt/bms
+   cp -p .env .env.new
+   nano .env.new
+   ```
+
+   No spaces in a list (`id1,id2`) and a phone number as `+2567XXXXXXXX`: a space splits the number and the API refuses it, and `backup.sh` and
+   `monitor.sh` read this file as shell. Put a key that has anything but letters and digits in single quotes (`NAME='...'`): without them
+   Compose cuts it at a `$`, and can print the piece after it. A key with a single quote in it does not work here: ask for another.
+2. Check the copy. None of this prints a key:
+
+   ```bash
+   ls -l .env .env.new
+   grep -E '^BMS_SMS_(PROVIDER|MODE|LIVE_TENANTS|NAMED_AUDIENCE|ALLOWLIST|EGOSMS_BASE_URL|AT_BASE_URL|AT_USERNAME)=' .env.new
+   grep -cE '^BMS_SMS_EGOSMS_(USERNAME|API_KEY)=.' .env.new
+   ```
+
+   Both files must show the same owner and mode `-rw-------`. Each variable must be there once, with the value you mean. The last line
+   counts the EgoSMS values that are set: 2 when EgoSMS is to send. To give up, `rm .env.new`: nothing has changed.
+3. Put it in place and apply it at once:
+
+   ```bash
+   cd /opt/bms
+   (
+     flock -w 60 9 || { echo "NOT APPLIED, .env is unchanged: a deploy, demo reset, rehearsal or drill holds state/deploy.lock"; exit 1; }
+     for s in api web proxy; do
+       export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
+         "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
+     done
+     docker compose --project-name bms --file compose.yml --env-file .env.new config --quiet > /dev/null 2>&1 \
+       || { echo "NOT APPLIED, .env is unchanged: Compose cannot use .env.new (missing, a broken line or a lost value)"; exit 1; }
+     mv .env.new .env || exit 1
+     docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 360 api
+     docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+       | grep -E 'SMS (channel|mode|configuration)'
+   ) 9> state/deploy.lock
+   ```
+
+   **If it has not returned after two minutes, do not wait for it.** Read the log in a second shell (again `sudo -u bms bash`):
+
+   ```bash
+   docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+     | grep -E 'SMS (channel|mode|configuration)' | tail -n 5
+   ```
+
+   If it says `SMS configuration refused`, press Ctrl-C in the first shell, which also frees the lock, and start again at step 1 at once: the API is
+   down for every business. The refused container keeps restarting, so the block would show this only after the full 360 seconds.
+   If the log shows no refusal, let the block go on.
+
+- The `mv` replaces the file in one step, under the lock that `deploy.sh` holds for its whole run, so no deploy ever reads half an edit or
+  sees the file change under it. The `up` is what `deploy.sh` runs when the image did not change. The image names come from the containers,
+  because only `deploy.sh` sets them, so no older image comes back.
+- `NOT APPLIED` means that this run changed nothing; correct `.env.new` if Compose cannot use it. The `mv` uses the copy up, so after a run
+  that got past it (a timeout, a Ctrl-C, a lost connection) the new `.env` is already in place, and step 3 alone says `NOT APPLIED` for want of
+  a copy: start again at step 1. The lock is waited for one minute. A
+  deploy holds it for minutes, an import rehearsal for up to six hours. Run step 3 again later; if sending has to stop now, use the `PUT` per
+  business ("Stop all sending now" in `docs/runbooks/sms-incident.md`).
+- The API is away for the time of a start, about a minute on the staging host. The wait ends after 360 seconds, what a
+  staging deploy allows too.
 - The last command must show the values you just set. If it shows the old ones, the container was not recreated.
-- **A saved `.env` does not wait for you**: on staging the next release that `pull-staging.sh` deploys reads it too. Finish an edit in one go, and
-  run the block straight after.
+- With an unchanged `.env` the `up` recreates nothing. To recreate the API all the same, do the three steps with an unedited copy and add
+  `--force-recreate` after `--no-deps`.
+- **`docker compose restart` and `docker restart` keep the old values**, so a switch-off done with them keeps texting.
+
+### When the API refuses the new `.env`
+
+If a variable is refused, the API does not come up, **for every business on the host**, until it is corrected: nobody is texted, and nobody can
+work. The log shows `SMS configuration refused` with the variable's name, never its value (the command is under step 3).
+Correct it with the three steps above at once.
+
+The same happens without you when a bad `.env` is saved and a new release arrives. `deploy.sh` removes the refused new container and rolls back,
+but the rollback reads the same `.env`: it recreates the old container with it, and that one is refused too. `state/history.log` then says
+`rollback-unhealthy`, although the Telegram alert says that staging "stays on" the old release. Correct `.env` with the three steps, which
+brings the old release back. The new one is marked failed and is not retried: `rm /opt/bms/state/last_failed_tag` lets the next run
+(within two minutes) deploy it.
 
 ## Staging
 
@@ -91,7 +147,7 @@ is shown; the differences for Africa's Talking are at the end. Run the SQL as `b
 
 ### Switch on, for our own number only
 
-1. In `/opt/bms/.env`:
+1. Make the copy (step 1 of "Apply a change of `.env`") and set in it, leaving every other line as it is:
 
    ```
    BMS_SMS_PROVIDER=egosms
@@ -108,32 +164,23 @@ is shown; the differences for Africa's Talking are at the end. Run the SQL as `b
 
    The empty EgoSMS address means its live host in this mode; `https://comms.egosms.co` is the only other value it takes.
    `BMS_SMS_NAMED_AUDIENCE` has no default: without it, or with `allowlist` and no number, the API does not start.
-2. Recreate the API; the last command shows its log lines:
-
-   ```bash
-   cd /opt/bms
-   (
-     flock 9
-     for s in api web proxy; do
-       export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
-         "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
-     done
-     docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
-   ) 9> state/deploy.lock
-   docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
-     | grep -E 'SMS (channel|mode|configuration)'
-   ```
+2. Check the copy and apply it (steps 2 and 3 of "Apply a change of `.env`"). The check must show the eight lines as above and the count 2.
+   After the apply the log lines come last.
 
    They must say both:
    - `SMS channel: environment=staging mode=named provider=egosms credentials=set`
    - `SMS mode named: real messages for 1 named business(es), to 1 allow-listed number(s) only; ...`
 
    If it says `to their customers`, the audience is `customers`: switch off (below) before anything else. If the API does not
-   start, the log says which variable was refused, never its value. `SMS mode named refused` within a minute or two, with a Telegram
-   alert to the operator chat, means an id on the list is unknown or the demo business: nothing is sent for anyone until the list
-   is corrected and the API recreated.
+   start, the log says which variable was refused, never its value.
+
+   **Read the log again about a minute later**, with the second command of step 3. The list is checked when the SMS sender first runs, after
+   the block has ended; until then a test message answers `channel_off`. `SMS mode named refused` means
+   an id on the list is unknown or the demo business: nothing is sent for anyone until the list is corrected and the API recreated. The
+   operator chat gets a Telegram alert for it, written when an API starts and at most once a day; it is not a daily reminder.
 3. `GET /api/v1/platform/tenants/{tenant_id}/sms` shows `"mode": "allowlist"` for the business. Any other business shows `sink`.
-4. Switch the business on: the same `PUT` with `"enabled": true` and the cap, and its administrator switches SMS on in the SMS settings.
+4. Switch the business on: the same `PUT` ("Switch a tenant on" below has the command) with `"enabled": true` and the cap,
+   and its administrator switches SMS on in the SMS settings.
 
 ### Test with our own number
 
@@ -147,39 +194,27 @@ is shown; the differences for Africa's Talking are at the end. Run the SQL as `b
 ### Open it to the business's customers
 
 1. In the sending window, not at night: the nightly reminders wait in the queue until the window opens, and this drops them.
-2. Change **both** lines, `BMS_SMS_NAMED_AUDIENCE=customers` and `BMS_SMS_ALLOWLIST=` (empty), and run the block of "Apply a change of
-   `.env`". With only one of them changed the API does not start. The log now says `to their customers`, and the `GET` shows `"mode": "live"`.
+2. With the three steps of "Apply a change of `.env`", change **both** lines in the copy: `BMS_SMS_NAMED_AUDIENCE=customers` and
+   `BMS_SMS_ALLOWLIST=` (empty). With only one of them changed the API does not start, for anyone, so check both before step 3. The log
+   now says `to their customers`, and the `GET` shows `"mode": "live"`.
 3. Messages queued before that are dropped (`backlog_dropped`), and "send again" does not bring them back. Tell the business
    that texts go from this moment.
 4. Test messages are no longer sent for this business (`live_mode_preview_only`); put both lines back to test again.
 5. Check that nobody else reached the provider; every row must be a business on the list:
    `SELECT tenant_id, provider, count(*) FROM sms_deliveries WHERE created_at > now() - interval '1 day' AND provider <> 'sink' GROUP BY 1, 2;`
 
-Adding or removing a business, a change of the audience, the allow-list or the provider: change the variables and run the same block.
+Adding or removing a business, a change of the audience, the allow-list or the provider: the same three steps.
 Each time every queued SMS row is dropped, also of the businesses already on the list, so do it in the sending window and at a quiet moment.
 Test a new business with the audience `allowlist` first; it narrows **every** listed business meanwhile.
 
 ### Switch off
 
-- **One business, at once and without touching the host**: the `PUT` with `"enabled": false`. Its queued rows are refused. In a hurry
+- **One business, at once and without touching the host**: the `PUT` with `{"enabled": false, "daily_cap": <n>}`
+  (both fields are required; keep the cap it has). Its queued rows are refused. In a hurry
   do this first, for each business on the list.
-- **Everything**: in `/opt/bms/.env` set `BMS_SMS_MODE=` (empty, the sink). If `BMS_SMS_EGOSMS_BASE_URL` holds the live host, empty it in
-  the same step: **with it set the API does not start in any other mode**. The list, the audience and the allow-list may stay. Then
-  recreate the API:
-
-  ```bash
-  cd /opt/bms
-  (
-    flock 9
-    for s in api web proxy; do
-      export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
-        "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
-    done
-    docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
-  ) 9> state/deploy.lock
-  docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
-    | grep -E 'SMS (channel|mode|configuration)'
-  ```
+- **Everything**: with the three steps of "Apply a change of `.env`". In the copy set `BMS_SMS_MODE=` (empty, the sink). If
+  `BMS_SMS_EGOSMS_BASE_URL` holds the live host, empty it in the same edit: **with it set the API does not start in any other mode**. The
+  list, the audience and the allow-list may stay. If step 3 says `NOT APPLIED`, sending goes on: use the `PUT` above.
 
   The log line must say `mode=sink`. The queued rows are recorded `sunk`; no phone gets them. If it stays off, take the live key
   out of `.env` too.
@@ -188,7 +223,7 @@ Test a new business with the audience `allowlist` first; it narrows **every** li
 
 A release from before `V190` does not start with `BMS_SMS_MODE=named`. Switch everything off as above, see `mode=sink`,
 then roll back. An automatic rollback cannot do that for you: if one leaves the API down with `BMS_SMS_MODE is not one of`,
-empty the mode in `.env` and run the block of "Apply a change of `.env`". To go forward again, start at "Switch on": the messages queued meanwhile are dropped.
+empty the mode with the three steps of "Apply a change of `.env`". To go forward again, start at "Switch on": the messages queued meanwhile are dropped.
 
 ### With Africa's Talking
 
@@ -255,6 +290,24 @@ PUT /api/v1/platform/tenants/{tenant_id}/sms        (platform console, permissio
 { "enabled": true, "daily_cap": 500 }
 GET /api/v1/platform/tenants/{tenant_id}/sms        (platform.tenants.read)  -> enabled, daily_cap, used_today, platform_daily_cap, mode
 ```
+
+There is no screen for it. The access token is the part after `Bearer ` in the `Authorization` header of any `/api/v1/platform/` request of
+the operator portal (the browser's developer tools, Network), and it is valid for 15 minutes: after a 401, take a new one. In `bash` on your own machine, read it first, so that it is
+neither shown nor in the shell history:
+
+```bash
+read -rs TOKEN
+```
+
+Paste the token and press Enter, then:
+
+```bash
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl --config - -sS -X PUT \
+  "https://<BMS_PLATFORM_HOST>/api/v1/platform/tenants/<tenant_id>/sms" \
+  -H 'Content-Type: application/json' -d '{"enabled": true, "daily_cap": <n>}'
+```
+
+The answer shows `enabled` and `daily_cap` as they are now. `unset TOKEN` when you are done.
 
 While a tenant is off, no SMS row is written for it at all. Every change is in the platform audit log
 (`platform.sms.controls_changed`, with before and after).

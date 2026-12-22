@@ -918,8 +918,9 @@ class OutboxTemplates {
             "sms.named_refused",
             new Template(
                     null,
-                    "BMS SMS is off for every business since {day}: {count} on the list BMS_SMS_LIVE_TENANTS are unknown or"
-                            + " the demo business. Correct the list and recreate the API (runbook sms-setup)."),
+                    "BMS SMS is off for every business, found when the API started on {day}: {count} on the list"
+                            + " BMS_SMS_LIVE_TENANTS are unknown or the demo business. It stays off, with no daily"
+                            + " reminder, until the list is corrected and the API recreated (runbook sms-setup)."),
             // ADR-209: the AI assistant's calls keep failing in a way that does not mend itself (issue #1363).
             "ai.provider_alert",
             new Template(

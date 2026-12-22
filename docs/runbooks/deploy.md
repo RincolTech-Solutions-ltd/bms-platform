@@ -211,7 +211,8 @@ Caddyfiles. Lines to know:
 
 - `the new api container is not healthy; removing it, the old one keeps serving`: the release did
   not start. Its last 40 log lines follow; the previous release is still live and the rollback
-  finds nothing to change.
+  finds nothing to change, unless `.env` changed since it started: then the rollback recreates it with the new
+  `.env` (`docs/runbooks/rollback.md`, "When the rollback itself is unhealthy").
 - `<n> MB free, a second api needs <m> MB; restarting api in place (a short gap)`: the host, or
   `bms.slice` below its `MemoryHigh`, had less than the api's own memory limit plus 64 MB free, so
   the api restarted as before. Caddy holds requests for up to 30 seconds and the app says it is
@@ -312,6 +313,6 @@ timer run; stop `bms-pull.timer` first if it must stay.
 
 ```bash
 tail -n 20 /opt/bms/state/history.log
-docker compose --project-name bms -f /opt/bms/compose.yml ps
-docker compose --project-name bms -f /opt/bms/compose.yml logs --tail 100 api
+docker ps -a --filter label=com.docker.compose.project=bms
+docker logs --tail 100 "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1
 ```
