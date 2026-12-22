@@ -5,7 +5,7 @@ import type { AdvisorBrief } from '../../../api/advisor';
 import { retailAdvisor } from '../../../api/retail-advisor';
 import { advisor } from '../../../api/advisor';
 import { AdvisorBriefView } from '../insights/advisor';
-import { settingsClientFor } from '../assistant/page';
+import { settingsClientFor } from '../assistant/notice';
 import { canConfigureRetailAdvisor, canUseRetailAdvisor, pageOf } from './advisor-card';
 
 // The shop's AI assistant card on Home (issue #422). Every figure and name here is fabricated.

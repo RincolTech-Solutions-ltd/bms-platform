@@ -114,7 +114,7 @@ class RetailBriefIT extends IntegrationTest {
                 api.userId(), "staff", Set.of("core.settings.manage", "retail.advisor.configure"), true, Set.of()));
         try {
             int version = TenantContext.callAs(ON.tenantId(), ai::status).version();
-            TenantContext.callAs(ON.tenantId(), () -> ai.enable("retail-advisor-1", version));
+            TenantContext.callAs(ON.tenantId(), () -> ai.enable("retail-advisor-1+0123456789ab", version));
         } finally {
             CurrentPrincipal.clear();
         }
@@ -266,12 +266,43 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(s.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(s.getBody().get("enabled").asBoolean()).isTrue();
         assertThat(s.getBody().get("acknowledgement").get("text_version").asString())
-                .isEqualTo("retail-advisor-1");
+                .isEqualTo("assistant-2-shop");
+        assertThat(s.getBody().get("acknowledgement").get("short_text").asString())
+                .contains("go as you typed them");
+        // The earlier notice is what was accepted, and it is still what the record says.
+        assertThat(s.getBody().get("acknowledged_text_version").asString()).startsWith("retail-advisor-1+");
         assertThat(s.getBody().get("acknowledgement").get("text").asString())
                 .contains("Item A")
                 .contains("outside Uganda");
         ResponseEntity<JsonNode> refused =
                 api.call(HttpMethod.GET, "/advisor/settings", null, "retail.advisor.use", "*", Map.of());
         assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // Issue #1364 (ADR-210): the newer notice is accepted while the assistant stays on; an old or wrong version is
+        // refused.
+        Map<String, String> read =
+                Map.of("If-Match", String.valueOf(s.getHeaders().getETag()));
+        ResponseEntity<JsonNode> wrong = api.call(
+                HttpMethod.PUT,
+                "/advisor/settings",
+                Map.of("enabled", true, "acknowledged_text_version", "retail-advisor-1"),
+                OWNER,
+                "*",
+                read);
+        assertThat(wrong.getStatusCode().value()).isEqualTo(422);
+        assertThat(wrong.getBody().get("code").asString()).isEqualTo("acknowledgement_required");
+        ResponseEntity<JsonNode> accepted = api.call(
+                HttpMethod.PUT,
+                "/advisor/settings",
+                Map.of("enabled", true, "acknowledged_text_version", "assistant-2-shop"),
+                OWNER,
+                "*",
+                read);
+        assertThat(accepted.getStatusCode()).as("%s", accepted.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(accepted.getBody().get("enabled").asBoolean()).isTrue();
+        assertThat(accepted.getBody().get("acknowledged_text_version").asString())
+                .startsWith("assistant-2-shop+");
+        assertThat(accepted.getBody().get("acknowledged_by").asString())
+                .isEqualTo(api.userId().toString());
     }
 }

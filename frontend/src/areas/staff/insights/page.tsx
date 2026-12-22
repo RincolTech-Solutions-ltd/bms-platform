@@ -23,6 +23,7 @@ import { showLending } from '../lending/permissions';
 import { showMembers } from '../lending/member-permissions';
 import { showInvestments } from '../lending/investment-state';
 import { canExport, canManageDigest, canUseAdvisor, ownPortfolioOnly, showInsights } from './permissions';
+import { InsightsTabs } from './tabs';
 import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
@@ -229,20 +230,7 @@ function InsightsPage() {
         {showLending(me) && showInvestments(me) && ' '}
         {showInvestments(me) && <Link to="/staff/lending/investments/maturities">See what matures soon</Link>}
       </p>
-      <div className="iv-tabs iv-noprint" role="tablist" aria-label="Insights sections" data-tour="insights-tabs">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            className={tab === t.key ? 'iv-tab iv-tab-on' : 'iv-tab'}
-            onClick={() => setTab(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <InsightsTabs tabs={tabs} tab={tab} onTab={setTab} />
 
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">

@@ -78,6 +78,9 @@ final class LeakageRules {
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
      * be null) and its words for a given set of names.
+     *
+     * @param fewBuyers what fewer than {@link #FEWEST_BUYERS} buyers owe: it stays on the owner's card and is never sent to
+     *     the AI assistant, as a figure about fewer than five loans is not (ADR-037, ADR-210)
      */
     record Draft(
             String kind,
@@ -86,7 +89,23 @@ final class LeakageRules {
             UUID branchId,
             UUID sellerId,
             String link,
-            Function<Names, String> words) {}
+            Function<Names, String> words,
+            boolean fewBuyers) {
+
+        Draft(
+                String kind,
+                String area,
+                long impactMinor,
+                UUID branchId,
+                UUID sellerId,
+                String link,
+                Function<Names, String> words) {
+            this(kind, area, impactMinor, branchId, sellerId, link, words, false);
+        }
+    }
+
+    /** What fewer buyers than this owe is a figure about a person, so it is not sent to the AI assistant. */
+    static final int FEWEST_BUYERS = 5;
 
     /** Everything the rules read. */
     record Input(
@@ -520,7 +539,8 @@ final class LeakageRules {
                     "/staff/retail/credit-control",
                     n -> n.shop(o.branchId()) + ": " + m.of(o.overdue()) + " is overdue on " + o.sales()
                             + (o.sales() == 1 ? " credit sale" : " credit sales")
-                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : ".")));
+                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : "."),
+                    o.buyers() < FEWEST_BUYERS));
         }
         for (CreditFlow f : in.creditFlow()) {
             long net = f.givenRecent() - f.collectedRecent();
@@ -557,7 +577,8 @@ final class LeakageRules {
                     n -> l.buyers() == 1
                             ? "1 customer owes " + m.of(l.overMinor()) + " more than their credit limit."
                             : l.buyers() + " customers owe " + m.of(l.overMinor())
-                                    + " more than their credit limits in all."));
+                                    + " more than their credit limits in all.",
+                    l.buyers() < FEWEST_BUYERS));
         }
     }
 

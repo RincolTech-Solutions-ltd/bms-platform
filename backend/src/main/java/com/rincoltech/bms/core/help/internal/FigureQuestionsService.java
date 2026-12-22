@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -66,7 +67,7 @@ class FigureQuestionsService implements FigureQuestions {
      * the words of a question about the figures of shops and loans. Any other word may be a name, so the question is not
      * sent at all (ADR-176 decision 2). Lower case; a question is matched without regard to case.
      */
-    static final Set<String> VOCABULARY = words("""
+    static final Set<String> REPORT_WORDS = words("""
             a an the and or but of in on at to for from by with about than then so as
             i me my we us our you your it its this that these those there here
             how much many what which who whose when where why did does do done is are was were be been has have had
@@ -93,6 +94,65 @@ class FigureQuestionsService implements FigureQuestions {
             """);
 
     /**
+     * The ordinary words people put round a report word when they ask about loans, savings, sales, money and time (issue #1364:
+     * "How much money is out on loan?" was refused for "out"). The rule of {@link #REPORT_WORDS} holds here too: no word that is
+     * also a name people here are given, so none of given, grace, hope, joy, peace, gift, patience, mercy, faith, rose, happy,
+     * bright, early, price, long, young, mark, grant, rich, major or bill, however ordinary; nor said, among, too, night, never
+     * or million, each a given or family name in Uganda or its neighbours. A doubtful word stays out. {@code
+     * FigureQuestionWordsTest} holds the list to that.
+     *
+     * <p>A shop or branch may be named with one of these ("Main Street Shop"). In one place's name the word still stands for
+     * that place, so "the main shop" never becomes every shop; in the names of two it names neither and the question is not
+     * sent, as before the word was on this list.
+     */
+    static final Set<String> EVERYDAY_WORDS = words("""
+            out off into onto over under above below between before after during within without through per against
+            around near here back down right still already yet always often usually recently lately again once twice when while
+            because if else also very really quite almost nearly exactly
+            am being not cannot dont doesnt didnt isnt arent wasnt werent havent hasnt cant wont whats thats whos hows
+            might must
+            they them their theirs he she him her his hers ours yours mine myself someone anyone everyone people person
+            something anything everything no yes hello hi thanks thank
+            go goes going gone went come comes coming came get gets getting got give gives giving gave take takes taking took
+            taken put keep keeps kept left leave remain remains remaining bring brings brought look looking check see seen
+            think ask asking know known mean means meaning help explain compare compared comparing comparison
+            difference different same change changed changes increase increased increasing decrease decreased decreasing
+            low lower high higher rise rising fall fell falling drop dropped dropping grow grew growing better worse good bad well
+            happen happened happening doing work working use used using
+            open opened close closed active running start started starting begin began end ended ending finish finished
+            finishing complete completed new old big large main full half part whole
+            first second third final one two three four five six seven eight nine ten eleven twelve thirteen
+            fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
+            hundred thousand percent percentage rate rates average usual normal count list report reports
+            summary details amounts totals balances add added plus minus whether latest
+            time times hour hours minute minutes morning afternoon evening weekend weekends quarter quarters later ago ahead
+            daytime midday
+            borrow borrows borrowed borrowing borrower borrowers lender lending client clients member members group groups
+            repay repays repaying instalment instalments installment installments schedule scheduled term terms
+            interest fee fees penalty penalties charge charges charged fines waived
+            save saves saved saving savings saver savers deposit deposits deposited depositing withdraw withdraws withdrew withdrawn withdrawal
+            withdrawals account accounts share shares investment investments
+            receive received receiving receipt receipts missed missing delayed delay delays written write writeoff
+            writeoffs recover recovering bank banked banking mobile wallet till cashbook
+            buy buys buying bought purchase purchases purchased supplier suppliers item items product products piece pieces
+            unit units order orders ordered delivered delivery return returns returned refund refunds refunded discount
+            discounts prices wholesale retail seller sellers cashier cashiers staff worker workers officer officers manager
+            lose losing lost loss losses leaking wasted damaged stolen expired
+            wages salary salaries rent transport fuel electricity water tax taxes airtime food
+            shilling shillings ugx
+""");
+
+    /**
+     * Words that are read but never sent. "Were" is a common family name here and an ordinary verb ("how many loans were
+     * late"): where it can only be the verb ({@link #isVerbWere}) the question means the same without it and it is left out;
+     * anywhere else the question is not sent, so nobody gets the whole business's figure for one person's.
+     */
+    static final Set<String> UNSENT = words("were");
+
+    /** Every word a question may hold: the report words and the ordinary words round them. */
+    static final Set<String> VOCABULARY = joined(REPORT_WORDS, EVERYDAY_WORDS);
+
+    /**
      * Report words that are also common names (issue #1148 review): a month or its short form, a weekday, "will". Such a word
      * is taken as a report word only while no place name of the request holds it; when one does, the question may be about
      * that person or place, so nothing is sent.
@@ -105,7 +165,33 @@ class FigureQuestionsService implements FigureQuestions {
             """);
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
-    private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,2}");
+
+    /** Short forms, spelled out before the words are read: "haven't" would else leave a "haven" and a "t". */
+    private static final Pattern NOT_SHORT =
+            Pattern.compile("(?i)(?<![\\p{L}\\p{N}])(?:(ca|wo)n|([a-z]+)n)['\u2019]t(?![\\p{L}\\p{N}])");
+
+    private static final Pattern VERB_SHORT =
+            Pattern.compile("(?i)(?<=[a-z])['\u2019](?:re|ve|ll|d|m)(?![\\p{L}\\p{N}])");
+
+    /** The digits each number word stands for when a number is read out, "seven seven two"; hundred and thousand add none. */
+    private static final Map<String, Integer> SPOKEN = spoken();
+
+    /** A phone or ID number has at least this many digits, however it is split or spelled. */
+    static final int LONG_NUMBER = 7;
+
+    private static final Set<String> MONTHS = words("""
+            january february march april may june july august september october november december
+            jan feb mar apr jun jul aug sep sept oct nov dec
+            """);
+
+    private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,3}");
+
+    /** 05/12, 1-12, 01/12/26 or 17.12.2026, with no more digits joined to it. */
+    private static final Pattern TYPED_DATE = Pattern.compile(
+            "(?<![0-9][/.\\-]?|[+])([0-9]{1,2})([/.\\-])([0-9]{1,2})(?:\\2(2[0-9]|20[0-9]{2}))?(?![/.\\-]?[0-9])");
+
+    private static final Set<String> TIME_UNITS =
+            words("day days week weeks month months year years hour hours minute minutes");
     private static final Pattern YEAR = Pattern.compile("20[0-9]{2}");
     private static final Pattern CODE = Pattern.compile("[A-Z][0-9]{1,3}");
     private static final Pattern TRAILING_PLACE_WORD = Pattern.compile("(?i)\\s+(?:shop|branch|store|outlet)$");
@@ -137,6 +223,21 @@ class FigureQuestionsService implements FigureQuestions {
         return Arrays.stream(text.strip().split("\\s+")).collect(Collectors.toUnmodifiableSet());
     }
 
+    private static Map<String, Integer> spoken() {
+        Map<String, Integer> out = new HashMap<>();
+        words("one two three four five six seven eight nine first second third twenty thirty forty fifty sixty"
+                        + " seventy eighty ninety")
+                .forEach(w -> out.put(w, 1));
+        words("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen")
+                .forEach(w -> out.put(w, 2));
+        words("hundred thousand").forEach(w -> out.put(w, 0));
+        return Map.copyOf(out);
+    }
+
+    private static Set<String> joined(Set<String> a, Set<String> b) {
+        return Stream.concat(a.stream(), b.stream()).collect(Collectors.toUnmodifiableSet());
+    }
+
     @Override
     public String refusal() {
         String refused = caps.refusal();
@@ -165,10 +266,10 @@ class FigureQuestionsService implements FigureQuestions {
             log.info("figure question refused kind={} reason={}", request.kind(), refused);
             return Result.none(refused);
         }
-        Optional<String> sent = vetted(coded(request.question(), request.places()), request.places());
-        if (sent.isEmpty()) {
+        Vetted vetted = vet(coded(request.question(), request.places()), request.places());
+        if (vetted.sent() == null) {
             log.info("figure question not sent kind={} reason=not_sent", request.kind());
-            return Result.none("not_sent");
+            return Result.notSent(vetted.stoppedBy());
         }
         Instant now = clock.now();
         UUID asker = CurrentPrincipal.require().userId();
@@ -178,7 +279,7 @@ class FigureQuestionsService implements FigureQuestions {
         LlmClient.Request prompt = new LlmClient.Request(
                 List.of(
                         new LlmClient.Message("system", instructions(request)),
-                        new LlmClient.Message("user", userMessage(request, sent.get()))),
+                        new LlmClient.Message("user", userMessage(request, vetted.sent()))),
                 MAX_TOKENS,
                 true);
         Predicate<String> valid = text -> usable(check(text, request, today, defaultPeriod, null));
@@ -248,7 +349,7 @@ class FigureQuestionsService implements FigureQuestions {
             }
         });
         names.sort(Comparator.comparingInt((Name n) -> n.text().length()).reversed());
-        String out = QuestionScrubber.normalise(question == null ? "" : question);
+        String out = spelledOut(QuestionScrubber.normalise(question == null ? "" : question));
         for (Name name : names) {
             if (name.text().length() >= 3) {
                 out = replaceWord(out, name.text(), name.code());
@@ -256,7 +357,7 @@ class FigureQuestionsService implements FigureQuestions {
         }
         Map<String, Set<String>> owners = new HashMap<>();
         places.forEach((code, name) -> nameWords(name).stream()
-                .filter(w -> w.length() >= 3 && !VOCABULARY.contains(w))
+                .filter(w -> w.length() >= 3 && !REPORT_WORDS.contains(w))
                 .forEach(w -> owners.computeIfAbsent(w, k -> new HashSet<>()).add(code)));
         for (Map.Entry<String, Set<String>> word : owners.entrySet()) {
             if (word.getValue().size() == 1) {
@@ -288,32 +389,246 @@ class FigureQuestionsService implements FigureQuestions {
     /**
      * What leaves the server, or empty when nothing may: the coded question rebuilt from its words alone, each a place code
      * of the request, a word of {@link #VOCABULARY}, a number of one or two digits or a year. Punctuation is dropped. One
-     * other word, in any case, and the question is not sent, so a name the vertical does not know (a buyer, a member, a
-     * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} word held by a place name is not a
-     * report word either.
+     * other word, in any case, or a number that could be a phone or ID number ({@link #longNumber}), and the question is not sent, so a name the vertical does not know (a buyer, a member, a
+     * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} or {@link #EVERYDAY_WORDS} word held by a
+     * place name is not a report word either.
      */
     static Optional<String> vetted(String coded, Map<String, String> places) {
+        return Optional.ofNullable(vet(coded, places).sent());
+    }
+
+    /**
+     * @param sent the words that may leave, or null when nothing may
+     * @param stoppedBy the first word that stopped the question, told to the asker alone and never logged; null when there was
+     *     no word at all
+     */
+    record Vetted(String sent, String stoppedBy) {
+
+        @Override
+        public String toString() {
+            return "Vetted[sent=" + (sent != null) + "]";
+        }
+    }
+
+    /** {@link #vetted} with the word that stopped the question. */
+    static Vetted vet(String coded, Map<String, String> places) {
+        String number = longNumber(coded);
+        if (number != null) {
+            return new Vetted(null, number);
+        }
         Set<String> placeWords = new HashSet<>();
         places.values().forEach(name -> placeWords.addAll(nameWords(name)));
         List<String> out = new ArrayList<>();
-        Matcher m = WORD.matcher(coded);
-        while (m.find()) {
-            String word = m.group();
+        List<String> words = wordsOf(coded);
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
             String upper = word.toUpperCase(Locale.ROOT);
             String lower = word.toLowerCase(Locale.ROOT);
             if (CODE.matcher(upper).matches() && places.containsKey(upper)) {
                 out.add(upper);
-            } else if (NAME_LIKE.contains(lower) && placeWords.contains(lower)) {
-                return Optional.empty();
+            } else if ((NAME_LIKE.contains(lower) || EVERYDAY_WORDS.contains(lower)) && placeWords.contains(lower)) {
+                return new Vetted(null, word);
+            } else if ("were".equals(lower) && !isVerbWere(words, i)) {
+                return new Vetted(null, word);
             } else if (VOCABULARY.contains(lower)
                     || SHORT_NUMBER.matcher(word).matches()
                     || YEAR.matcher(word).matches()) {
-                out.add(lower);
+                if (!UNSENT.contains(lower)) {
+                    out.add(lower);
+                }
             } else {
-                return Optional.empty();
+                return new Vetted(null, word);
             }
         }
-        return out.isEmpty() ? Optional.empty() : Optional.of(String.join(" ", out));
+        return new Vetted(out.isEmpty() ? null : String.join(" ", out), null);
+    }
+
+    private static List<String> wordsOf(String text) {
+        List<String> words = new ArrayList<>();
+        Matcher m = WORD.matcher(text);
+        while (m.find()) {
+            words.add(m.group());
+        }
+        return words;
+    }
+
+    private static final Set<String> BEFORE_WERE = words("""
+            we you they there these those that who what which where when why how many people everyone all both some
+            """);
+
+    private static final Set<String> AFTER_FIRST_WERE =
+            words("we they there these those the any all our my both people everyone");
+
+    private static final Set<String> NOT_AFTER_WERE = words(
+            "s owe owes pay pays has had have is was does did do borrow borrows repay repays sell sells make makes");
+
+    /**
+     * Whether the "were" at {@code i} can only be the verb: after a plural or a word such as "they", or first before one, not
+     * followed by a verb a person does, and not written with a capital inside a question that uses small letters.
+     */
+    private static boolean isVerbWere(List<String> words, int i) {
+        String word = words.get(i);
+        boolean shouting = words.stream().allMatch(w -> w.equals(w.toUpperCase(Locale.ROOT)));
+        if (i > 0 && !shouting && Character.isUpperCase(word.charAt(0))) {
+            return false;
+        }
+        String next = i + 1 < words.size() ? words.get(i + 1).toLowerCase(Locale.ROOT) : "";
+        if (NOT_AFTER_WERE.contains(next)) {
+            return false;
+        }
+        if (i == 0 || "much".equalsIgnoreCase(words.get(i - 1))) {
+            return AFTER_FIRST_WERE.contains(next) || isPlural(next);
+        }
+        String before = words.get(i - 1).toLowerCase(Locale.ROOT);
+        return BEFORE_WERE.contains(before) || isPlural(before);
+    }
+
+    /** A listed noun in the plural: "loans", "sales", "customers"; not "does", "has", "is" or "was". */
+    private static boolean isPlural(String word) {
+        return word.length() > 4 && word.endsWith("s") && VOCABULARY.contains(word) && !NOT_AFTER_WERE.contains(word);
+    }
+
+    /**
+     * The first number of the question that could be a phone, ID or account number, as typed, or null (issue #1364): a word of
+     * four figures or more that is no year; a number starting with 0 that is no date, as phone numbers start; two groups of
+     * figures side by side with six or more between them where one has three ("772 123", "500,000"); {@link #LONG_NUMBER} digits
+     * or more in a row of numbers, in figures, in words or in both, however they are split; or as many spread through the
+     * question. Not counted: dates (17 12 2026, 05/12, 01/12/26, a day beside its month), years, and up to four rising numbers
+     * before a unit of time ("the last 7, 14, 30 and 60 days").
+     */
+    static String longNumber(String text) {
+        String undated = withoutTypedDates(text);
+        // Beside a typed date few other figures pass, or the date could hold the first pairs of a phone number.
+        int most = undated.equals(text) ? LONG_NUMBER : 4;
+        List<String> words = wordsOf(undated);
+        dropDayCounts(words);
+        List<String> loose = new ArrayList<>();
+        int looseDigits = 0;
+        int i = 0;
+        while (i < words.size()) {
+            if (digits(words.get(i)) < 0) {
+                i++;
+                continue;
+            }
+            int end = i;
+            int total = 0;
+            while (end < words.size() && digits(words.get(end)) >= 0) {
+                total += digits(words.get(end));
+                end++;
+            }
+            List<String> run = words.subList(i, end);
+            boolean besideMonth =
+                    (i > 0 && isMonth(words.get(i - 1))) || (end < words.size() && isMonth(words.get(end)));
+            i = end;
+            if (isDate(run, besideMonth)) {
+                continue;
+            }
+            String shown = String.join(" ", run);
+            boolean grouped = total >= 6 && run.size() > 1 && run.stream().anyMatch(w -> w.matches("[0-9]{3}"));
+            if (total >= most
+                    || grouped
+                    || run.stream().anyMatch(w -> w.matches("0[0-9]*") || (w.matches("[0-9]{4,}") && !isYear(w)))) {
+                return shown;
+            }
+            loose.add(shown);
+            looseDigits += total;
+        }
+        return looseDigits >= most ? String.join(" ", loose) : null;
+    }
+
+    /** The word that stands where a typed date was: no number, so the numbers on both sides of it stay apart. */
+    private static final String DATE_WAS_HERE = " date ";
+
+    /**
+     * The text without one or two typed dates of the same shape ("between 01/12/26 and 15/12/26"). Three, two of different
+     * shapes, or one beside another number are left in, to be counted: pairs of a phone number could be written so.
+     */
+    private static String withoutTypedDates(String text) {
+        List<Boolean> withYear = new ArrayList<>();
+        Matcher m = TYPED_DATE.matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            int a = Integer.parseInt(m.group(1));
+            int b = Integer.parseInt(m.group(3));
+            boolean real = a >= 1 && b >= 1 && Math.min(a, b) <= 12 && Math.max(a, b) <= 31;
+            List<String> before = wordsOf(text.substring(0, m.start()));
+            List<String> after = wordsOf(text.substring(m.end()));
+            boolean alone = (before.isEmpty() || digits(before.getLast()) < 0)
+                    && (after.isEmpty() || digits(after.getFirst()) < 0);
+            if (!real || !alone) {
+                return text;
+            }
+            withYear.add(m.group(4) != null);
+            m.appendReplacement(out, DATE_WAS_HERE);
+        }
+        m.appendTail(out);
+        return withYear.size() <= 2 && withYear.stream().distinct().count() <= 1 ? out.toString() : text;
+    }
+
+    /** Takes out up to four numbers that rise and stand before a unit of time, at most eight digits in the question. */
+    private static void dropDayCounts(List<String> words) {
+        List<Integer> at = new ArrayList<>();
+        List<Integer> waiting = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) {
+            String lower = words.get(i).toLowerCase(Locale.ROOT);
+            if (lower.matches("[1-9][0-9]{0,2}")) {
+                waiting.add(i);
+            } else if (TIME_UNITS.contains(lower)) {
+                at.addAll(waiting);
+                waiting.clear();
+            } else if (!Set.of("and", "or", "to").contains(lower)) {
+                waiting.clear();
+            }
+        }
+        int digits = at.stream().mapToInt(i -> words.get(i).length()).sum();
+        boolean rising = true;
+        for (int i = 1; i < at.size(); i++) {
+            rising &= Integer.parseInt(words.get(at.get(i))) > Integer.parseInt(words.get(at.get(i - 1)));
+        }
+        if (rising && at.size() <= 4 && digits <= 8) {
+            at.forEach(i -> words.set(i, "days"));
+        }
+    }
+
+    /** The digits a word adds to a number read aloud, or -1 for a word that is no number. */
+    private static int digits(String word) {
+        return word.matches("[0-9]+") ? word.length() : SPOKEN.getOrDefault(word.toLowerCase(Locale.ROOT), -1);
+    }
+
+    private static boolean isMonth(String word) {
+        return MONTHS.contains(word.toLowerCase(Locale.ROOT));
+    }
+
+    private static boolean isYear(String word) {
+        return YEAR.matcher(word).matches();
+    }
+
+    /** A day and month with or without a year, in either order, a year, two years, or a day beside the month's name. */
+    private static boolean isDate(List<String> run, boolean besideMonth) {
+        List<String> small = run.stream().filter(w -> !isYear(w)).toList();
+        int years = run.size() - small.size();
+        if (small.isEmpty()) {
+            return years <= 2;
+        }
+        if (!small.stream()
+                .allMatch(w -> w.matches("[0-9]{1,2}") && Integer.parseInt(w) >= 1 && Integer.parseInt(w) <= 31)) {
+            return false;
+        }
+        if (years == 1) {
+            boolean outside = isYear(run.getFirst()) || isYear(run.getLast());
+            return outside
+                    && (small.size() == 1 && besideMonth
+                            || small.size() == 2 && small.stream().anyMatch(w -> Integer.parseInt(w) <= 12));
+        }
+        return years == 0 && small.size() == 1 && besideMonth;
+    }
+
+    /** "haven't" as "have not", "can't" as "not", "they're" as "they". Any other apostrophe stays where it is. */
+    private static String spelledOut(String text) {
+        String s = NOT_SHORT
+                .matcher(text)
+                .replaceAll(m -> m.group(2) == null ? "not" : Matcher.quoteReplacement(m.group(2)) + " not");
+        return VERB_SHORT.matcher(s).replaceAll(" ");
     }
 
     /** The answer, held to the request: anything not offered is {@code all_failed}, a "none" tool is {@code unknown}. */

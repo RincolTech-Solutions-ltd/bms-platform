@@ -28,6 +28,14 @@ public interface AiSettings {
      */
     Status enable(String acknowledgedTextVersion, int expectedVersion);
 
+    /**
+     * Records that the administrator accepted a newer notice while the assistant is on (ADR-210): the user, the time and the
+     * text version replace the earlier acceptance, which stays in the audit log, and nothing else changes. The assistant is
+     * never stopped for want of it. The same text again writes nothing; refused with 422 when the assistant is off (switching
+     * on takes the acceptance then) or the text version is blank.
+     */
+    Status acceptNotice(String acknowledgedTextVersion, int expectedVersion);
+
     /** Switches it off; every call is refused from then on. The acknowledgement record is kept. */
     Status disable(int expectedVersion);
 

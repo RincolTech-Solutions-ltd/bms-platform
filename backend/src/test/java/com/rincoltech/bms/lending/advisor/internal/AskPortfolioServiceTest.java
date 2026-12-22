@@ -121,7 +121,10 @@ class AskPortfolioServiceTest {
 
         assertThat(answer.source()).isEqualTo("figure");
         assertThat(answer.answer())
-                .isEqualTo("You collected UGX 4,500,000 in November 2026. That is 80.0% of what fell due on time.");
+                .isEqualTo(
+                        "You collected UGX 4,500,000 across all branches in November 2026. That is 80.0% of what fell"
+                                + " due on time. To see this in Insights, choose All branches at the top of the page and"
+                                + " the same dates.");
     }
 
     @Test
@@ -138,7 +141,8 @@ class AskPortfolioServiceTest {
 
         assertThat(answer.answer())
                 .isEqualTo("Arrears at Test East Branch are UGX 1,200,000 today. Portfolio at risk over 30 days is"
-                        + " 12.5%. The arrears list shows who is late.");
+                        + " 12.5%. The arrears list shows who is late. To see this in Insights, choose Test"
+                        + " East Branch at the top of the page.");
     }
 
     @Test
@@ -188,9 +192,59 @@ class AskPortfolioServiceTest {
         Answer answer = service.ask("what is outstanding?");
 
         // 125,000 cents are 1,250 dollars, never "USD 125,000".
-        assertThat(answer.answer()).isEqualTo("Principal outstanding is USD 1,250.00 on 3 loans.");
+        assertThat(answer.answer())
+                .isEqualTo(
+                        "Principal outstanding across all branches is USD 1,250.00 on 3 loans. To see this in Insights,"
+                                + " choose All branches at the top of the page.");
         assertThat(AskPortfolioService.money("UGX", 4_500_000)).isEqualTo("UGX 4,500,000");
         assertThat(AskPortfolioService.money("KES", -5)).isEqualTo("-KES 0.05");
+    }
+
+    /** The outstanding answer for a scope the insights service resolved to these branches and this officer. */
+    String outstandingFor(List<UUID> covered, UUID officer) {
+        chooses("outstanding", null, null);
+        PortfolioScope scope = new PortfolioScope(TODAY, TODAY, TODAY, covered, officer, null);
+        when(insights.scope(TODAY, TODAY, null, null, null)).thenReturn(scope);
+        when(insights.portfolio(eq(scope), eq(ParGroupBy.NONE), any()))
+                .thenReturn(new InsightsFigures.PortfolioFigures(
+                        TODAY,
+                        "live",
+                        "UGX",
+                        new InsightsFigures.PortfolioGroup("all", "All", 3, 3, 125_000, 9_000, 0, 41_667L),
+                        List.of()));
+        return service.ask("how much money is out on loan?").answer();
+    }
+
+    // Issue #1364: the figure covers what the asker may see, while Insights opens on the branch chosen at the top.
+
+    @Test
+    void frAia11_theAnswerNamesTheBranchesItCoversForSomeoneWhoSeesOnlySome() {
+        assertThat(outstandingFor(List.of(HEAD, EAST), null))
+                .isEqualTo(
+                        "Principal outstanding across Test Head Office and Test East Branch is UGX 125,000 on 3 loans."
+                                + " Insights shows one branch at a time, so its figure can differ.");
+        assertThat(outstandingFor(List.of(EAST), null))
+                .startsWith("Principal outstanding at Test East Branch is ")
+                .endsWith("choose Test East Branch at the top of the page.");
+        // No branch at all, or one that is closed and has no name here, never breaks the sentence.
+        assertThat(outstandingFor(List.of(), null))
+                .startsWith("Principal outstanding across the branches you can see is ");
+        assertThat(outstandingFor(List.of(CLOSED), null))
+                .startsWith("Principal outstanding across the branches you can see is ");
+    }
+
+    @Test
+    void frAia11_anOfficerIsToldTheAnswerCountsOnlyTheirOwnLoans() {
+        assertThat(outstandingFor(null, UUID.randomUUID()))
+                .contains("This counts only the loans you are the officer for.");
+        assertThat(outstandingFor(null, null)).doesNotContain("officer");
+    }
+
+    @Test
+    void frAia11_aBusinessWithOneBranchIsToldNothingAboutBranches() {
+        when(branches.all())
+                .thenReturn(List.of(new Branches.Branch(HEAD, "HQ", "Test Head Office", true, true, true, true, null)));
+        assertThat(outstandingFor(null, null)).isEqualTo("Principal outstanding is UGX 125,000 on 3 loans.");
     }
 
     @Test

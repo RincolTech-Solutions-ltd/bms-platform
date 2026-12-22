@@ -64,6 +64,10 @@ import tools.jackson.databind.JsonNode;
 class LeakageIT extends IntegrationTest {
 
     static final TestDatabase.Fixture LEAKY = TestDatabase.tenant("leak-a", false, true);
+
+    /** Leaky too, for c04 alone: no other test asks about it, so no kept answer can serve c04's question. */
+    static final TestDatabase.Fixture LEAKY_FRESH = TestDatabase.tenant("leak-c", false, true);
+
     static final TestDatabase.Fixture NORMAL = TestDatabase.tenant("leak-b", false, true);
 
     static final String PROFIT = "retail.profit.read,retail.stock.read,retail.sale.read,retail.sale.all_sellers";
@@ -82,7 +86,9 @@ class LeakageIT extends IntegrationTest {
 
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
-        registry.add("bms.ai.enabled-tenants", () -> LEAKY.tenantId() + "," + NORMAL.tenantId());
+        registry.add(
+                "bms.ai.enabled-tenants",
+                () -> LEAKY.tenantId() + "," + LEAKY_FRESH.tenantId() + "," + NORMAL.tenantId());
         // The operator opened the evening report for the leaky business only (BMS_EVENING_REPORT_TENANTS).
         registry.add("bms.retail.evening-report.tenants", () -> LEAKY.tenantId().toString());
     }
@@ -137,6 +143,7 @@ class LeakageIT extends IntegrationTest {
         ready = true;
         LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
         new Shop(LEAKY, today, true).seed();
+        new Shop(LEAKY_FRESH, today, true).seed();
         new Shop(NORMAL, today, false).seed();
         leaky = get(LEAKY, "", PROFIT, "*").getBody();
         normal = get(NORMAL, "", PROFIT, "*").getBody();
@@ -359,24 +366,36 @@ class LeakageIT extends IntegrationTest {
         assertThat(recording.requests()).isEmpty();
     }
 
+    /** Which of the top three findings are sent, in order: not the ones about what a few buyers owe (ADR-210). */
+    static List<Integer> sent(JsonNode findings) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < Math.min(LeakageService.TOP, findings.size()); i++) {
+            if (!List.of("credit_over_limit", "credit_overdue")
+                    .contains(findings.get(i).get("kind").asString())) {
+                out.add(i);
+            }
+        }
+        assertThat(out).isNotEmpty();
+        return out;
+    }
+
     @Test
     void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
         assistantOn(LEAKY);
         long before = calls(LEAKY);
+        // What the one buyer over the limit or overdue owes is on the card and never sent (ADR-210), so finding 1 of
+        // the
+        // request is the first of the top three that is not about that debt.
+        JsonNode found = get(LEAKY, "", PROFIT, "*").getBody().get("findings");
+        int first = sent(found).getFirst();
         String one = "In plain words, finding one again"
-                + directionsOf(get(LEAKY, "", PROFIT, "*")
-                        .getBody()
-                        .get("findings")
-                        .get(0)
-                        .get("sentence")
-                        .asString())
-                + ".";
+                + directionsOf(found.get(first).get("sentence").asString()) + ".";
         recording.thenAnswer(
                 new LlmClient.Result("{\"lines\": [{\"finding\": 1, \"text\": \"" + one + "\"}]}", 900, 60, "stop"));
         JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines")).hasSize(3);
-        assertThat(w.get("lines").get(0).get("text").asString()).isEqualTo(one);
+        assertThat(w.get("lines").get(first).get("text").asString()).isEqualTo(one);
         assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
         // Counted under the caps, as purpose leakage.
         assertThat(calls(LEAKY)).isEqualTo(before + 1);
@@ -401,6 +420,8 @@ class LeakageIT extends IntegrationTest {
                 .doesNotContain(PHONE)
                 .doesNotContain("Head Office")
                 .doesNotContain("Test Branch Two")
+                .doesNotContain("credit limit")
+                .doesNotContain("overdue")
                 .contains("UGX")
                 .containsPattern("Shop \\d");
         // The same findings are never paid for twice.
@@ -434,25 +455,31 @@ class LeakageIT extends IntegrationTest {
 
     @Test
     void c04_aMixedAnswerKeepsTheLineThatPassesAndMapsItBack() {
-        assistantOn(LEAKY);
-        // A fresh question: a scoped caller's findings are different, so the cache does not answer. The
-        // second line carries a number that is not in its finding, so it is replaced by the rules' words.
-        String scope = LEAKY.headOffice().toString();
-        JsonNode report = get(LEAKY, "", PROFIT, scope).getBody();
-        String directions =
-                directionsOf(report.get("findings").get(0).get("sentence").asString());
+        assistantOn(LEAKY_FRESH);
+        // A business no other test asks about: a scoped caller of LEAKY can send the very text c02 sent, since what a
+        // few
+        // buyers owe is not sent, and would be served the answer kept then. The second line carries a number that is
+        // not in
+        // its finding, so it is replaced by the rules' words.
+        String scope = LEAKY_FRESH.headOffice().toString();
+        JsonNode report = get(LEAKY_FRESH, "", PROFIT, scope).getBody();
+        List<Integer> sent = sent(report.get("findings"));
+        assertThat(sent).hasSizeGreaterThan(1);
+        String directions = directionsOf(
+                report.get("findings").get(sent.get(0)).get("sentence").asString());
         recording.thenAnswer(new LlmClient.Result(
                 "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at" + directions
                         + ".\"}, {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
                 500,
                 40,
                 "stop"));
-        JsonNode w = get(LEAKY, "/write-up", PROFIT, scope).getBody();
+        JsonNode w = get(LEAKY_FRESH, "/write-up", PROFIT, scope).getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
-        assertThat(w.get("lines").get(0).get("text").asString())
+        assertThat(w.get("lines").get(sent.get(0)).get("text").asString())
                 .isEqualTo("At Head Office there is something to look at" + directions + ".");
-        assertThat(w.get("lines").get(1).get("text").asString())
-                .isEqualTo(report.get("findings").get(1).get("sentence").asString());
+        assertThat(w.get("lines").get(sent.get(1)).get("text").asString())
+                .isEqualTo(
+                        report.get("findings").get(sent.get(1)).get("sentence").asString());
         assertThat(w.toString()).doesNotContain("123,456,789");
         assertThat(recording.requests()).hasSize(1);
     }

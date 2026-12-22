@@ -87,6 +87,34 @@ class AiSettingsService implements AiSettings {
 
     @Override
     public Status enable(String acknowledgedTextVersion, int expectedVersion) {
+        Map<String, Object> change = acceptance(acknowledgedTextVersion);
+        if (Boolean.TRUE.equals(settings.group(AiSettingsGroup.KEY).get(AiSettingsGroup.ENABLED))) {
+            // Already on: nothing to acknowledge again, nothing written. A newer notice goes through acceptNotice.
+            return status();
+        }
+        settings.change(AiSettingsGroup.KEY, change, expectedVersion);
+        return status();
+    }
+
+    @Override
+    public Status acceptNotice(String acknowledgedTextVersion, int expectedVersion) {
+        Map<String, Object> change = acceptance(acknowledgedTextVersion);
+        Map<String, Object> group = settings.group(AiSettingsGroup.KEY);
+        if (!Boolean.TRUE.equals(group.get(AiSettingsGroup.ENABLED))) {
+            throw ApiException.rule(
+                    "acknowledgement_only_when_switching_on",
+                    "The assistant is off. Switch it on to accept the notice.");
+        }
+        if (acknowledgedTextVersion.equals(group.get(AiSettingsGroup.ACK_VERSION))) {
+            // The first acceptance of a text stands: a second press never moves its date or its person.
+            return status();
+        }
+        settings.change(AiSettingsGroup.KEY, change, expectedVersion);
+        return status();
+    }
+
+    /** The switch on with who accepted which text and when. */
+    private Map<String, Object> acceptance(String acknowledgedTextVersion) {
         if (acknowledgedTextVersion == null || acknowledgedTextVersion.isBlank()) {
             throw ApiException.validation(List.of(
                     new FieldProblem(AiSettingsGroup.ACK_VERSION, "required", "Acknowledge the text that was shown.")));
@@ -96,12 +124,7 @@ class AiSettingsService implements AiSettings {
         change.put(AiSettingsGroup.ACK_BY, CurrentPrincipal.require().userId().toString());
         change.put(AiSettingsGroup.ACK_AT, clock.now().toString());
         change.put(AiSettingsGroup.ACK_VERSION, acknowledgedTextVersion);
-        if (Boolean.TRUE.equals(settings.group(AiSettingsGroup.KEY).get(AiSettingsGroup.ENABLED))) {
-            // Already on: nothing to acknowledge again, nothing written.
-            return status();
-        }
-        settings.change(AiSettingsGroup.KEY, change, expectedVersion);
-        return status();
+        return change;
     }
 
     @Override

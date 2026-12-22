@@ -52,6 +52,11 @@ class AskShopService {
             new Tool("stock_value", "what the stock is worth now at selling prices, at one shop or all", false),
             new Tool("owed", "how much buyers owe now, and how much of it is past due, at one shop or all", false));
 
+    static final String ALL = "All your shops";
+
+    /** Up to this many shops are named in an answer. */
+    static final int MOST_NAMED = 3;
+
     static final Link DASHBOARD = new Link("/staff/retail", "Retail home");
     static final Link SALES = new Link("/staff/retail/sales-analysis", "Sales analysis");
     static final Link PROFIT = new Link("/staff/retail/profit", "Daily profit");
@@ -100,7 +105,7 @@ class AskShopService {
         FigureQuestions.Result result = questions.choose(
                 new FigureQuestions.Request(KIND, ABOUT, TOOLS, names, question), today, DEFAULT_PERIOD);
         if (result.choice() == null) {
-            return Answer.unanswered(result.reason(), DASHBOARD);
+            return Answer.unanswered(result, DASHBOARD);
         }
         return answer(result.choice(), places, principal);
     }
@@ -123,14 +128,14 @@ class AskShopService {
     Answer answer(Choice choice, Map<String, Place> places, Principal principal) {
         Place place = choice.place() == null ? null : places.get(choice.place());
         List<UUID> branches = place == null ? null : List.of(place.branchId());
-        String where = place == null ? "All your shops" : place.name();
+        String where = place == null ? shops(covered(principal, choice.tool()), places) : place.name();
         Period period = choice.period();
         try {
             return switch (choice.tool()) {
                 case "sales" -> sales(branches, where, period);
                 case "profit" -> profit(branches, where, period);
                 case "expenses" -> expenses(principal, branches, where, period, places);
-                case "best_shop" -> bestShop(period, places);
+                case "best_shop" -> bestShop(period, where, places);
                 case "stock_value" -> stockValue(branches, where);
                 case "owed" -> owed(branches, where);
                 default -> Answer.unanswered("unknown", DASHBOARD);
@@ -144,6 +149,44 @@ class AskShopService {
             }
             throw e;
         }
+    }
+
+    /**
+     * The shops an answer about no one shop covers, in words (issue #1364): every shop for someone who sees every shop, else
+     * the ones this person sees by name, up to {@link #MOST_NAMED}.
+     *
+     * @param seen the branches the figure is read for, null for every branch
+     */
+    static String shops(List<UUID> seen, Map<String, Place> places) {
+        if (seen == null) {
+            return ALL;
+        }
+        List<String> names = places.values().stream()
+                .filter(p -> seen.contains(p.branchId()))
+                .map(Place::name)
+                .toList();
+        if (names.isEmpty() || names.size() != seen.size() || names.size() > MOST_NAMED) {
+            return "The shops you can see";
+        }
+        return names.size() == 1
+                ? names.getFirst()
+                : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
+    }
+
+    /** The branches each report covers when none is asked for, by the report's own rule. */
+    private static List<UUID> covered(Principal principal, String tool) {
+        return switch (tool) {
+            case "sales", "profit", "best_shop" -> AnalyticsSupport.everySellerScope(principal, null);
+            case "stock_value" -> principal.branchFilter("retail.stock.read", null);
+            default -> principal.branchFilter("retail.sale.read", null);
+        };
+    }
+
+    /** {@code where} inside a sentence: "The shops you can see" and "All your shops" lose their capital, a name keeps it. */
+    private static String inside(String where) {
+        return where.equals(ALL) || where.startsWith("The shops ")
+                ? Character.toLowerCase(where.charAt(0)) + where.substring(1)
+                : where;
     }
 
     private DashboardApi.Report report(List<UUID> branches, Period period) {
@@ -177,11 +220,15 @@ class AskShopService {
                 PROFIT);
     }
 
-    private Answer bestShop(Period period, Map<String, Place> places) {
+    private Answer bestShop(Period period, String where, Map<String, Place> places) {
         DashboardApi.Report report = report(null, period);
         DashboardApi.Leader best = report.range().bestShop();
         if (best == null || best.salesMinor() == 0) {
-            return Answer.figure("No shop sold anything " + period.words() + ".", SALES);
+            return Answer.figure(
+                    ALL.equals(where)
+                            ? "No shop sold anything " + period.words() + "."
+                            : "Nothing was sold " + period.words() + " at " + inside(where) + ".",
+                    SALES);
         }
         String amount = money(currency(report.currency()), best.salesMinor());
         String name = best.label() != null && !best.label().isBlank()
@@ -191,7 +238,8 @@ class AskShopService {
                         .map(Place::name)
                         .findFirst()
                         .orElse("One shop");
-        return Answer.figure(name + " sold most " + period.words() + ": " + amount + ".", SALES);
+        String among = ALL.equals(where) || where.equals(name) ? "" : " of " + inside(where);
+        return Answer.figure(name + " sold most" + among + " " + period.words() + ": " + amount + ".", SALES);
     }
 
     private Answer stockValue(List<UUID> branches, String where) {
@@ -199,7 +247,7 @@ class AskShopService {
         if (report.stock() == null || report.stock().valueAtPriceMinor() == null) {
             return Answer.notAllowed("You do not have access to the stock value. Ask the owner.", STOCK);
         }
-        String subject = branches == null ? "The stock in all your shops" : "The stock at " + where;
+        String subject = "The stock " + (ALL.equals(where) ? "in " : "at ") + inside(where);
         return Answer.figure(
                 subject + " is worth "
                         + money(currency(report.currency()), report.stock().valueAtPriceMinor())
@@ -212,7 +260,7 @@ class AskShopService {
         CreditApi.Ageing totals = report.totals();
         String currency = currency(report.currency());
         long pastDue = totals.owedMinor() - totals.notDueMinor();
-        String subject = branches == null ? "Buyers owe you " : "Buyers owe " + where + " ";
+        String subject = ALL.equals(where) ? "Buyers of all your shops owe you " : "Buyers owe " + inside(where) + " ";
         String rest = totals.owedMinor() == 0
                 ? "."
                 : pastDue > 0 ? ", " + money(currency, pastDue) + " of it past due." : ", none of it past due.";

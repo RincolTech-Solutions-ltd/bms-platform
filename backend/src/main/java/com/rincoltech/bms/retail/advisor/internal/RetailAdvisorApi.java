@@ -56,7 +56,7 @@ final class RetailAdvisorApi {
     @Schema(
             name = "RetailAdvisorAcknowledgement",
             description = "The text to show before switching on, and its version")
-    record Acknowledgement(String textVersion, String text) {}
+    record Acknowledgement(String textVersion, String shortText, String text) {}
 
     @Schema(name = "RetailAdvisorSettings")
     record SettingsView(

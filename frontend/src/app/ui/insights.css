@@ -83,16 +83,20 @@
   }
 }
 
-/* Tabs: a row that scrolls sideways on a phone rather than wrapping into a block. */
+/* Tabs: a row that scrolls sideways on a phone rather than wrapping into a block, as the shop rail does (.shop-rail). A tab
+   never shrinks: every button has a min-width (buttons.css), which lets a flex row squeeze it under its own words, so at 412px
+   the words of one tab ran over the next (issue #1364). */
 .iv-tabs {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--tap-gap);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin: var(--space-4) 0;
   padding-bottom: var(--space-1);
 }
 
 .iv-tab {
+  flex: none;
   min-height: var(--tap);
   padding: 0 var(--space-4);
   white-space: nowrap;
@@ -107,6 +111,19 @@
   background: var(--color-primary);
   color: var(--color-on-primary);
   border-color: var(--color-primary);
+}
+
+/* The notice of what the AI assistant sends (issue #1364): the control that opens the full list is a 48px target that keeps the
+   browser's open and close triangle (issue #935). */
+.ai-notice > p {
+  margin: 0;
+}
+
+.ai-notice summary {
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  color: var(--color-link);
+  cursor: pointer;
 }
 
 /* Number cards. */

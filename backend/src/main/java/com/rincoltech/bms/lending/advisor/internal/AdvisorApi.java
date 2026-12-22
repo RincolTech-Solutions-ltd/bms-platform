@@ -54,7 +54,7 @@ final class AdvisorApi {
             String note) {}
 
     @Schema(name = "AdvisorAcknowledgement", description = "The text to show before switching on, and its version")
-    record Acknowledgement(String textVersion, String text) {}
+    record Acknowledgement(String textVersion, String shortText, String text) {}
 
     @Schema(name = "AdvisorSettings")
     record SettingsView(

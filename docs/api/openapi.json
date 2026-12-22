@@ -357,6 +357,9 @@
       "AdvisorAcknowledgement" : {
         "description" : "The text to show before switching on, and its version",
         "properties" : {
+          "short_text" : {
+            "type" : "string"
+          },
           "text" : {
             "type" : "string"
           },
@@ -13044,6 +13047,9 @@
       "RetailAdvisorAcknowledgement" : {
         "description" : "The text to show before switching on, and its version",
         "properties" : {
+          "short_text" : {
+            "type" : "string"
+          },
           "text" : {
             "type" : "string"
           },

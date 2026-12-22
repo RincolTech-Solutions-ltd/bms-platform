@@ -123,8 +123,8 @@ class AskFiguresIT extends IntegrationTest {
     /** A fabricated staff user of the business, as the hourly ticket and the call log need one. */
     static void user(TestDatabase.Fixture t, UUID id) {
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff', 'Test Staff 01', ?, 'active')")
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff',"
+                        + " 'Test Staff 01', ?, 'active')")
                 .params(id, t.tenantId(), "staff-" + id + "@example.test")
                 .update();
     }
@@ -291,6 +291,10 @@ class AskFiguresIT extends IntegrationTest {
 
         assertThat(a.get("source").asString()).isEqualTo("unanswered");
         assertThat(a.get("reason").asString()).isEqualTo("not_sent");
+        assertThat(a.get("answer").asString())
+                .contains("\"okwerra\"")
+                .contains("it may be a name")
+                .contains("then ask again");
         assertThat(a.get("link").get("to").asString()).isEqualTo("/staff/insights");
         assertThat(r.getHeaders().getCacheControl()).contains("no-store");
         assertThat(GEMINI.requests()).isEmpty();
@@ -311,12 +315,15 @@ class AskFiguresIT extends IntegrationTest {
         assertThat(foreign.get("reason").asString()).isEqualTo("not_sent");
         assertThat(GEMINI.requests()).isEmpty();
 
+        // The asker does not hold lending.insights.all_officers, so the answer says it counts their own loans only.
         // A's own branch by name: the model gets its code, the application writes the figure.
         modelPicks("{\"tool\":\"outstanding\",\"place\":\"B1\",\"period\":\"none\"}");
         JsonNode answered = ok(askLender(a, asker, LENDER, "what is outstanding at Head Office?"));
         assertThat(answered.get("source").asString()).isEqualTo("figure");
         assertThat(answered.get("answer").asString())
-                .isEqualTo("Principal outstanding at Head Office is UGX 0 on 0 loans.");
+                .isEqualTo(
+                        "Principal outstanding at Head Office is UGX 0 on 0 loans. This counts only the loans you are"
+                                + " the officer for. To see this in Insights, choose Head Office at the top of the page.");
         assertThat(answered.get("link").get("to").asString()).isEqualTo("/staff/insights");
         assertThat(userPrompt(0))
                 .startsWith("PLACES: B1, B2\n")

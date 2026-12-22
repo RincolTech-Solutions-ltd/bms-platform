@@ -35,6 +35,8 @@ export interface AdvisorBrief {
 
 export interface AdvisorAcknowledgement {
   text_version: string;
+  /** The part of the notice that is always shown; `text` is the full list that opens under it. One version covers both. */
+  short_text: string;
   text: string;
 }
 

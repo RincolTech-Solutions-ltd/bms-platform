@@ -10,6 +10,8 @@ FR-RET-136 (the leakage card and the weekly note), FR-RET-137 (Explain this) and
 number 195 is still free on main after #1244, #1250, #1251, #1260, #1261, #1266 and #1284 (18 Dec 2026), and no open pull
 request holds it.
 
+Amended by ADR-210 (issue #1364): what fewer than five buyers owe is no longer sent.
+
 ## Context
 
 An owner of several shops cannot read every void, discount, expense, count and credit sale. The patterns that cost money

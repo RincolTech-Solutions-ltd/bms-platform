@@ -349,6 +349,41 @@ class AiGatewayIT extends IntegrationTest {
         assertThat(again.version()).isEqualTo(on.version());
     }
 
+    // Issue #1364, ADR-210: a newer notice is accepted while the assistant stays on, and the record stays honest.
+    @Test
+    void acceptingANewerNoticeWhileOnReplacesTheRecordKeepsTheOldInTheAuditAndNeverStopsTheAssistant() {
+        TestDatabase.Fixture t = enabledTenant();
+        Status old = as(t, ai::status);
+        assertThat(old.acknowledgedTextVersion()).isEqualTo("ack-v1");
+        // An older acceptance stops nothing.
+        assertThat(as(t, () -> gateway.complete("brief", null, small(100))).answered())
+                .isTrue();
+
+        UUID second = staff(t);
+        Status newer = as(t, () -> ai.acceptNotice("ack-v2", old.version()));
+        assertThat(newer.enabled()).isTrue();
+        assertThat(newer.acknowledgedTextVersion()).isEqualTo("ack-v2");
+        assertThat(newer.acknowledgedBy()).isEqualTo(second);
+        assertThat(newer.version()).isEqualTo(old.version() + 1);
+        assertThat(newer.dailyTokenCap()).isEqualTo(old.dailyTokenCap());
+        String audited = TestDatabase.owner()
+                .sql("SELECT data::text FROM audit_log WHERE tenant_id = ? AND action = 'core.ai.settings.changed'"
+                        + " AND actor_user_id = ?")
+                .params(t.tenantId(), second)
+                .query(String.class)
+                .single();
+        assertThat(audited).contains("ack-v1").contains("ack-v2");
+
+        // The same text again writes nothing, so the first date and person stand.
+        assertThat(as(t, () -> ai.acceptNotice("ack-v2", newer.version())).version())
+                .isEqualTo(newer.version());
+        // Off: switching on is what takes the acceptance.
+        Status off = as(t, () -> ai.disable(newer.version()));
+        assertThatThrownBy(() -> as(t, () -> ai.acceptNotice("ack-v3", off.version())))
+                .isInstanceOf(ApiException.class);
+        assertThat(as(t, ai::status).acknowledgedTextVersion()).isEqualTo("ack-v2");
+    }
+
     @Test
     void switchingOnWithoutAnAcknowledgementIsRefused() {
         TestDatabase.Fixture t = allowed();

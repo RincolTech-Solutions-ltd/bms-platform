@@ -461,14 +461,17 @@ class LeakageRepository {
     // Credit: what is overdue now, the credit given and collected in both windows, and the buyers
     // over their limit.
 
-    record Overdue(UUID branchId, int sales, long overdue, long over30) {}
+    /** @param buyers how many different buyers owe it, by account or, without one, by name as credit control counts them */
+    record Overdue(UUID branchId, int sales, long overdue, long over30, int buyers) {}
 
     /** Credit sales past their due date and not fully paid, imported ones included: an imported debt is still owed. */
     List<Overdue> overdue(Window w) {
         return sql(
                         "SELECT s.branch_id, count(*) AS sales, sum(s.total_minor - s.paid_minor) AS overdue,"
                                 + " coalesce(sum(s.total_minor - s.paid_minor) FILTER (WHERE s.due_date < CAST(:to"
-                                + " AS date) - 30), 0) AS over30 FROM retail_sales s WHERE s.tenant_id = " + TENANT
+                                + " AS date) - 30), 0) AS over30,"
+                                + " count(DISTINCT coalesce(s.customer_id::text, 'n:' || lower(btrim(s.buyer_name))))"
+                                + " AS buyers FROM retail_sales s WHERE s.tenant_id = " + TENANT
                                 + " AND s.payment_method = 'credit' AND s.status = 'completed'"
                                 + " AND s.total_minor > s.paid_minor AND s.due_date < :to"
                                 + branch(w, "s.branch_id")
@@ -478,7 +481,8 @@ class LeakageRepository {
                         rs.getObject("branch_id", UUID.class),
                         rs.getInt("sales"),
                         rs.getLong("overdue"),
-                        rs.getLong("over30")))
+                        rs.getLong("over30"),
+                        rs.getInt("buyers")))
                 .list();
     }
 

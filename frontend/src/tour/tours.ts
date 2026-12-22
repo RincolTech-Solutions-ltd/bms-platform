@@ -1091,8 +1091,9 @@ export const retailSettingsPage: Tour = {
 // screens adds the tour here and sets `ready` in capabilities-state.ts (tours.test.tsx checks both).
 export const assistantPage: Tour = {
   id: 'page-assistant',
-  // Version 2 opens the page to a shop's administrator too (issue #422) and words the limit for any brief.
-  version: 2,
+  // Version 2 opens the page to a shop's administrator too (issue #422) and words the limit for any brief. Version 3 names the
+  // new notice to accept (issue #1364).
+  version: 3,
   title: 'This page: AI assistant',
   audience: (me) => held(me, 'lending.advisor.configure') || (showRetail(me) && held(me, 'retail.advisor.configure')),
   autoStart: false,
@@ -1102,7 +1103,7 @@ export const assistantPage: Tour = {
       id: 'switch',
       target: 'assistant-switch',
       title: 'Switch it on or off',
-      body: 'The assistant is off until an administrator reads the notice and switches it on. While it is off nothing leaves your business.',
+      body: 'The assistant is off until an administrator reads the notice and switches it on. While it is off it sends nothing. If the notice changes later, the new one waits here for you to accept.',
     },
     {
       id: 'limit',
