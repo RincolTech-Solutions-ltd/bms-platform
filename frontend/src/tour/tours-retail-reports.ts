@@ -99,6 +99,19 @@ export const usageHistoryPage: Tour = {
   ],
 };
 
+export const pricesAndStockPage: Tour = {
+  id: 'page-prices-and-stock',
+  version: 1,
+  title: 'This page: prices and stock',
+  audience: (me) => held(me, STOCK_READ),
+  autoStart: false,
+  page: '/staff/retail/prices-and-stock',
+  steps: [
+    retail({ id: 'search', target: 'prices-stock-search', title: 'Find an item', body: 'Type part of the name, the code or the barcode. The list gets shorter as you type.' }),
+    retail({ id: 'list', target: 'prices-stock-list', title: 'Quantity and prices', body: 'Each line is one item: how many you have and its prices. Tap it to open the item. With all shops chosen, tap it to see each shop.' }),
+  ],
+};
+
 export const itemPage: Tour = {
   id: 'page-item',
   version: 1,
@@ -324,6 +337,6 @@ export const creditCollectorPage: Tour = {
 };
 
 export const RETAIL_REPORT_TOURS: readonly Tour[] = [
-  retailHomePage, restockPage, usagePage, usageHistoryPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
+  retailHomePage, restockPage, usagePage, usageHistoryPage, pricesAndStockPage, itemPage, salePage, branchPage, transferPage, transfersPage, valuationPage, profitPage, eveningReportPage,
   salesAnalysisPage, marginsPage, stockHealthPage, creditControlPage, evaluationPage, pricesToCheckPage, creditCollectorPage,
 ];

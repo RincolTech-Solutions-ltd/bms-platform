@@ -18,7 +18,7 @@ describe('retail permission gating', () => {
     expect(canUse(sales, 'stocktake')).toBe(true);
     // Stock value, even at the selling price, is the owner's figure (ADR-055), so the seller has no Stock value tile.
     // Since V74 the cash book is the till's (ADR-055), so the seeded sales role has no cash book tile.
-    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'stocktake', 'transfers', 'stockHealth', 'creditControl', 'catalogue']);
+    expect(screensFor(sales).map((s) => s.screen)).toEqual(['sale', 'creditSales', 'salesHistory', 'orders', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'transfers', 'stockHealth', 'creditControl', 'catalogue']);
     expect(canUse(sales, 'transfer')).toBe(false);
   });
 
@@ -61,6 +61,15 @@ describe('retail permission gating', () => {
     expect(only('retail.order.manage')).toEqual(['orders']);
   });
 
+  it('opens Prices and stock with a stock read and any permission that shows selling prices, never to a storekeeper (issue #1384)', () => {
+    const opens = (...p: string[]) => canUse({ permissions: p }, 'pricesAndStock');
+    for (const p of ['retail.sale.create', 'retail.price.edit', 'retail.sale.all_sellers', 'retail.profit.read']) {
+      expect(opens('retail.stock.read', p), p).toBe(true);
+      expect(opens(p), p).toBe(false);
+    }
+    expect(opens('retail.stock.read', 'retail.stock.transfer', 'retail.stocktake.count')).toBe(false);
+  });
+
   it('opens Prices to check only with the price and the cost permissions, and never as a tile', () => {
     // Issue #1145, ADR-171 decision 3: every row shows the cost, so a price editor who may not read cost is not offered it.
     expect(canUse({ permissions: ['retail.price.edit'] }, 'pricesToCheck')).toBe(false);
@@ -75,7 +84,7 @@ describe('retail permission gating', () => {
     // features on. The tile of a capability (Branch roles) is absent while the capability is off.
     expect(screensFor(admin).map((s) => s.screen)).toEqual(
       [
-        'sale', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'profit',
+        'sale', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'profit',
         'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'evaluation', 'controls', 'catalogue',
         'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
         // Paying suppliers and what is owed need no capability (issue #557): they pay what Buy stock bought on credit.
@@ -155,7 +164,7 @@ describe('the shop rows of the staff menu', () => {
     expect(rows(mockMe('admin'))).toEqual([
       ['home', ['Home', 'How do I?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories']],
+      ['stock', ['My stock', 'Prices and stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories']],
       ['money', ['Cash book', 'Expenses', 'Customers who owe', 'What I owe suppliers', 'Savings and advances']],
       ['prices', []],
       ['wholesale', []],
@@ -168,7 +177,7 @@ describe('the shop rows of the staff menu', () => {
     expect(rows(mockMe('cashier'))).toEqual([
       ['home', ['Home', 'How do I?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Count stock', 'Items and categories']],
+      ['stock', ['My stock', 'Prices and stock', 'Count stock', 'Items and categories']],
       ['money', ['Cash book', 'Expenses', 'Customers who owe', 'Savings and advances']],
       ['prices', []],
       ['wholesale', []],
@@ -196,7 +205,7 @@ describe('the shop rows of the staff menu', () => {
     expect(rows(mockMe('sales'))).toEqual([
       ['home', ['Home', 'How do I?']],
       ['today', ['Sell', 'Orders']],
-      ['stock', ['My stock', 'Count stock', 'Items and categories']],
+      ['stock', ['My stock', 'Prices and stock', 'Count stock', 'Items and categories']],
       ['money', ['Customers who owe']],
       ['prices', []],
       ['wholesale', []],

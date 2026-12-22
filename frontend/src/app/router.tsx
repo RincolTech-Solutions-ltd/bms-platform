@@ -192,6 +192,8 @@ const retailUsageRoute = retailScreen('/usage', 'Usage and damage').lazy(() => s
 // Issue #798: `branch`, `from`, `to` and `kind` (used or damaged) open the records behind a count on Stock health.
 const retailUsageHistoryRoute = retailScreen('/usage-history', 'Past usage and damage', textParams('branch', 'from', 'to', 'kind')).lazy(() => screenFile(import('../areas/staff/retail/usage-history')).then((m) => m.Route));
 const retailStockRoute = retailScreen('/stock', 'Stock', textParams('item', 'branch')).lazy(() => screenFile(import('../areas/staff/retail/stock')).then((m) => m.Route));
+// Issue #1384: quantity, buying price and selling price of every item, and a search over them.
+const retailPricesAndStockRoute = retailScreen('/prices-and-stock', 'Prices and stock').lazy(() => screenFile(import('../areas/staff/retail/prices-and-stock')).then((m) => m.Route));
 // The item page (issue #813): one item's stock in each shop and every movement of it with the balance after each.
 const retailItemPageRoute = retailScreen('/items/$productId', 'Item', textParams('branch')).lazy(() => screenFile(import('../areas/staff/retail/item-page')).then((m) => m.Route));
 // Quick add (issue #632): `name` is what Sell's search typed before it found nothing, so the form starts with it.
@@ -537,6 +539,7 @@ export const router = createRouter({
         retailUsageRoute,
         retailUsageHistoryRoute,
         retailStockRoute,
+        retailPricesAndStockRoute,
         retailItemPageRoute,
         retailStocktakeRoute,
         retailPricesToCheckRoute,

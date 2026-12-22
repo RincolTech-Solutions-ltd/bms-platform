@@ -14,7 +14,7 @@ import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { CorrectItem, mayCorrect } from './stock-correct';
 import { useStaff } from '../context';
-import { needsOf } from './permissions';
+import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { STOCK_NAMES, STOCK_ORDER, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { GroupedStock, type StockFilter } from './stock-grouped';
@@ -451,8 +451,9 @@ export function StockPage() {
   const narrowing = { pending: result.isPlaceholderData, searching: query !== '', flat: phone, filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
   return (
     <Gate screen="stock" title="Stock">
-      {/* Issue #690: Items and Categories one tap from My stock, before anything else. */}
+      {/* Issue #1384: the quick look at quantity and prices first; issue #690: then Items and Categories, one tap from My stock. */}
       <nav className="find-entries" aria-label="Items and categories">
+        <ScreenLink screen="pricesAndStock" to="/staff/retail/prices-and-stock">{PRICES_AND_STOCK}</ScreenLink>
         <ScreenLink screen="products" to="/staff/retail/catalogue/products">Items</ScreenLink>
         <ScreenLink screen="categories" to="/staff/retail/catalogue/categories">Categories</ScreenLink>
       </nav>

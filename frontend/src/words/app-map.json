@@ -1100,6 +1100,32 @@
       ]
     },
     {
+      "path": "/staff/retail/prices-and-stock",
+      "label": "Prices and stock",
+      "hint": "How many you have of each item, and its prices",
+      "words": [
+        "cost price",
+        "buying price",
+        "selling price",
+        "price list",
+        "prices",
+        "item prices",
+        "quantity",
+        "quantity available",
+        "how much",
+        "how many",
+        "bbeeyi"
+      ],
+      "needs": [
+        "retail.sale.create",
+        "retail.stock.read"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/retail/prices-to-check",
       "label": "Prices to check",
       "hint": "Items selling below cost or the minimum profit",

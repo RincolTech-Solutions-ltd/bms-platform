@@ -407,6 +407,206 @@
   display: none;
 }
 
+/* Issue #1384: Prices and stock. A line is the name, then its figures in equal columns under headings that stay in the sticky search
+   bar; one hairline between lines, no card. Off screen lines are not laid out, so 1,000 items scroll smoothly. */
+.ps {
+  --ps-inset: var(--space-1);
+}
+
+.ps .find-bar {
+  margin-bottom: var(--space-2);
+}
+
+.ps .find-bar label {
+  margin-top: 0;
+}
+
+.ps .find-bar .sb-status:empty {
+  min-height: 0;
+  margin: 0;
+}
+
+.ps-headings,
+.ps-list {
+  container-type: inline-size;
+}
+
+.ps-headings,
+.ps-figures {
+  display: grid;
+  /* A price is wider than a quantity: UGX 1,250,000 fits on one line at 360. A longer one puts its UGX on the line above. */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 4fr);
+  column-gap: var(--space-2);
+}
+
+.ps-headings[data-columns='2'],
+.ps-list[data-columns='2'] .ps-figures {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ps-headings[data-columns='1'],
+.ps-list[data-columns='1'] .ps-figures {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ps-headings {
+  padding-inline: var(--ps-inset);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+}
+
+.ps-headings > span {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.ps-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ps-list > li {
+  border-bottom: 1px solid var(--color-border);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
+
+.ps-line {
+  display: block;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 6px var(--ps-inset);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ps-line:hover {
+  background: var(--color-hover);
+  text-decoration: none;
+}
+
+/* Inside the line: a line that is not drawn off screen would cut an outline around it. */
+.ps-line:focus-visible {
+  outline-offset: -3px;
+}
+
+.ps-name {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.ps-name .list-row-chevron {
+  margin-right: 0;
+}
+
+button.ps-line .list-row-chevron > svg {
+  transform: rotate(90deg);
+}
+
+button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
+  transform: rotate(-90deg);
+}
+
+.ps-figure {
+  text-align: right;
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ps-figure small,
+.ps-table small {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+
+.ps-word {
+  font-size: var(--text-sm);
+}
+
+.ps-figure-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ps-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-warning);
+  font-size: var(--text-sm);
+}
+
+.ps-warning svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.ps-shops {
+  padding: 0 var(--ps-inset) var(--space-3);
+}
+
+.ps-shops ul {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.ps-shops li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  overflow-wrap: anywhere;
+}
+
+/* Large text: three figures no longer fit side by side, so each takes its own line with its name and no number is ever cut. */
+@container (max-width: 18.5rem) {
+  .ps-headings > span:not(:has(> *)) {
+    display: none;
+  }
+
+  .ps-list .ps-figures {
+    display: block;
+  }
+
+  .ps-figure {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .ps-figure-name {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    color: var(--color-text-muted);
+    font-weight: var(--weight-regular);
+    white-space: normal;
+  }
+}
+
 .rt-card > strong:first-child {
   display: block;
   font-size: var(--text-base);

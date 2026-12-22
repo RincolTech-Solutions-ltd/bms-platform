@@ -60,6 +60,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/restock': ['buy', 'purchase', 'restock', 'supplier', 'goods in', 'new stock', 'gula', 'okugula'],
   '/staff/retail/usage': ['use', 'used', 'damage', 'broken', 'spoilt', 'expired', 'lost', 'write off'],
   '/staff/retail/stock': ['stock', 'shelf', 'inventory', 'quantity', 'how many', 'low stock', 'ebintu'],
+  // Issue #1384: the owner says cost price; the screens say buying price.
+  '/staff/retail/prices-and-stock': ['cost price', 'buying price', 'selling price', 'price list', 'prices', 'item prices', 'quantity', 'quantity available', 'how much', 'how many', 'bbeeyi'],
   '/staff/retail/quick-add': ['quick add', 'add item', 'new item', 'add stock', 'how many i have', 'quick', 'yongera'],
   // Issue #870: Import items is where many items are added at once, typed, pasted or from a file.
   '/staff/retail/catalogue/import': ['add many', 'many items', 'import', 'list', 'paste', 'excel', 'sheets', 'whatsapp list', 'bulk'],

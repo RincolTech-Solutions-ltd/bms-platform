@@ -56,6 +56,8 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   'why-only-some-items-are-low',
   // The wholesaler's articles (walkthrough suite slice 2) come with their how-to videos first.
   'add-a-price-list', 'put-customers-in-a-group', 'sell-at-a-price-list', 'sell-on-account', 'take-a-payment-on-account', 'see-who-owes-by-age', 'open-a-customer-account', 'make-a-quotation', 'make-a-purchase-order', 'receive-goods-against-an-order', 'record-a-supplier-invoice', 'add-a-landed-cost', 'record-a-supplier-credit',
+  // Prices and stock (issue #1384) ships as text first.
+  'see-prices-and-stock',
   // Business evaluation's cards (issue #1248) come with their how-to video first.
   'how-much-is-my-stock-worth',
   // Business evaluation's profit drill (issue #1255) comes with its how-to video first.
