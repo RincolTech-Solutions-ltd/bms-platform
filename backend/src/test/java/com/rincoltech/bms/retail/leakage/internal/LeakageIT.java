@@ -232,18 +232,11 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void a08_cashShortNamesTheShopAndTheDaysAndNobody() {
-        // Days 4 to 44, every fourth: today's is still open.
-        fires("cash_short", "Head Office", "at least UGX 330,000 that should be banked", "on 11 days (the last 5: ");
-        JsonNode f = finding(leaky, "cash_short");
-        assertThat(f.get("sentence").asString()).doesNotContain("Testseller");
-        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
-        assertThat(f.get("opens"))
-                .extracting(o -> o.get("link").asString())
-                .containsExactly(java.util.stream.IntStream.of(20, 16, 12, 8, 4)
-                        .mapToObj(ago -> "/staff/retail/cash-summary?day=" + today.minusDays(ago))
-                        .toArray(String[]::new));
-        assertThat(kinds(leaky)).doesNotContain("seller_cash_short");
+    void a08_cashNamesNobody() {
+        // The planted sales are in no ledger, so the cash book holds no cash; LeakageRealBooksIT tells what it says of
+        // real ones.
+        assertThat(kinds(leaky)).noneMatch(k -> k.contains("cash"));
+        assertThat(kinds(normal)).noneMatch(k -> k.contains("cash"));
     }
 
     @Test
@@ -502,7 +495,7 @@ class LeakageIT extends IntegrationTest {
 
     /**
      * Twelve weeks of a shop at Head Office: three sellers, two sales each a day at UGX 100,000 with cost 70,000 (seller
-     * one on even days only), the cash banked as expected, weekly expenses and a little damage. With {@code leaky}, the
+     * one on even days only), a banking every day, weekly expenses and a little damage. With {@code leaky}, the
      * last 4 weeks also get every pattern.
      */
     final class Shop {
@@ -547,9 +540,7 @@ class LeakageIT extends IntegrationTest {
                 boolean recent = ago <= 27;
                 for (UUID s : List.of(s2, s3)) {
                     for (int k = 0; k < 2; k++) {
-                        // One sale a day of another size, so that a day's takings are not those of the days near it.
-                        long more = s == s3 && k == 1 ? ago * 7L % 11 * 6_000 : 0;
-                        sale(t.headOffice(), s, d, 100_000 + more, 70_000 + more * 7 / 10);
+                        sale(t.headOffice(), s, d, 100_000, 70_000);
                     }
                 }
                 if (ago % 2 == 0) {
@@ -558,6 +549,7 @@ class LeakageIT extends IntegrationTest {
                         sale(t.headOffice(), s1, d, 100_000, cost);
                     }
                 }
+                banking(t.headOffice(), d, 400_000);
                 if (ago % 7 == 0) {
                     expense(t.headOffice(), transport, "Transport", d, leaky && recent ? 150_000 : 50_000);
                     expense(t.headOffice(), airtime, "Airtime", d, 10_000);
@@ -571,11 +563,9 @@ class LeakageIT extends IntegrationTest {
                 }
             }
             if (!leaky) {
-                bankings();
                 return;
             }
-            // Paid from the bank: the drawer never held so much in a day.
-            expense(t.headOffice(), repairs, "Repairs", day(5), 900_000, "bank");
+            expense(t.headOffice(), repairs, "Repairs", day(5), 900_000);
             for (int i = 0; i < 20; i++) {
                 expense(t.headOffice(), airtime, "Airtime", day(i), 8_000);
             }
@@ -611,7 +601,6 @@ class LeakageIT extends IntegrationTest {
                                 UUID.randomUUID(),
                                 at(day(i), 11))
                         .update();
-                till.merge(day(i), 1_000L, Long::sum);
                 db.sql("""
                     INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
                         unit_cost_minor, line_total_minor, line_cost_minor, price_source, resolved_unit_price_minor,
@@ -661,7 +650,6 @@ class LeakageIT extends IntegrationTest {
                                 t.headOffice(),
                                 s1)
                         .update();
-                till.merge(day(2 * i + 1), -50_000L, Long::sum);
             }
             // An item counted short in 3 counts; another that went below zero 3 times.
             UUID counted = product("LKCOUNT", 4_000, 6_000);
@@ -726,18 +714,6 @@ class LeakageIT extends IntegrationTest {
             db.sql("UPDATE retail_products SET cost_minor = 12000 WHERE tenant_id = ? AND id = ?")
                     .params(t.tenantId(), rise)
                     .update();
-            bankings();
-        }
-
-        /** Head Office's cash of each day, as the cash book has it: sales, less refunds and expenses paid from the drawer. */
-        final Map<LocalDate, Long> till = new java.util.TreeMap<>();
-
-        /** Each day's cash is banked whole; in the leaky shop it is short on 12 of seller one's days, 7 of them recent. */
-        void bankings() {
-            till.forEach((d, cash) -> {
-                long ago = java.time.temporal.ChronoUnit.DAYS.between(d, today);
-                banking(t.headOffice(), d, cash, leaky && ago <= 46 && ago % 4 == 0 ? cash - 30_000 : cash);
-            });
         }
 
         UUID product(String code, long cost, long sell) {
@@ -793,9 +769,6 @@ class LeakageIT extends IntegrationTest {
                             voided == null ? null : cancelledBy,
                             voided == null ? null : "Test reason")
                     .update();
-            if (voided == null && branch.equals(t.headOffice())) {
-                till.merge(d, total, Long::sum);
-            }
             return id;
         }
 
@@ -842,13 +815,13 @@ class LeakageIT extends IntegrationTest {
             line(id, goods(), 1, total, total * 7 / 10);
         }
 
-        void banking(UUID branch, LocalDate d, long expected, long banked) {
+        void banking(UUID branch, LocalDate d, long amount) {
             db.sql("""
                 INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
                     expected_minor, banked_at, recorded_by)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, 'UGX', ?, ?, ?)
                 """)
-                    .params(t.tenantId(), branch, Date.valueOf(d), banked, expected, at(d, 19), s2)
+                    .params(t.tenantId(), branch, Date.valueOf(d), amount, amount, at(d, 19), s2)
                     .update();
         }
 
@@ -864,17 +837,11 @@ class LeakageIT extends IntegrationTest {
         }
 
         void expense(UUID branch, UUID category, String name, LocalDate d, long amount) {
-            expense(branch, category, name, d, amount, "cash");
-            till.merge(d, -amount, Long::sum);
-        }
-
-        void expense(UUID branch, UUID category, String name, LocalDate d, long amount, String paidFrom) {
             db.sql("""
                 INSERT INTO retail_expenses (id, tenant_id, branch_id, business_date, category_id, item_id,
-                    category_name, item_name, amount_minor, currency, occurred_at, recorded_by, paid_from)
+                    category_name, item_name, amount_minor, currency, occurred_at, recorded_by)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?,
-                    (SELECT id FROM retail_expense_items WHERE tenant_id = ? AND category_id = ?), ?, ?, ?, 'UGX', ?, ?,
-                    ?)
+                    (SELECT id FROM retail_expense_items WHERE tenant_id = ? AND category_id = ?), ?, ?, ?, 'UGX', ?, ?)
                 """)
                     .params(
                             t.tenantId(),
@@ -887,8 +854,7 @@ class LeakageIT extends IntegrationTest {
                             name,
                             amount,
                             at(d, 9),
-                            s2,
-                            paidFrom)
+                            s2)
                     .update();
         }
 

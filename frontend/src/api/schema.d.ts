@@ -19719,11 +19719,11 @@ export interface components {
              * @description The money involved, in minor units; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;
-            /** @description The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids */
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
             opens?: components["schemas"]["RetailLeakageOpen"][];
             /** @description A plain sentence of facts and figures */
             sentence?: string;
@@ -19734,11 +19734,11 @@ export interface components {
         RetailLeakageLine: {
             kind?: string;
             link?: string;
-            /** @description The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids */
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
             opens?: components["schemas"]["RetailLeakageOpen"][];
             text?: string;
         };
-        /** @description One record to open: a day of a shop, or a sale */
+        /** @description One record to open: a sale */
         RetailLeakageOpen: {
             label?: string;
             link?: string;

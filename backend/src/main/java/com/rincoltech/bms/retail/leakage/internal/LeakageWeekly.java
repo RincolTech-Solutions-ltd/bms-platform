@@ -89,7 +89,10 @@ class LeakageWeekly {
     /** The note of the bound business, in the caller's transaction; returns the number of findings. */
     int send() {
         LeakageService.Computed computed = service.forBusiness();
-        List<Draft> drafts = computed.drafts();
+        // A shop that never records a banking is told so on the card, not again every Sunday.
+        List<Draft> drafts = computed.drafts().stream()
+                .filter(d -> !d.kind().equals(LeakageRules.NO_BANKINGS))
+                .toList();
         if (drafts.isEmpty()) {
             return 0;
         }

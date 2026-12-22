@@ -5,17 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ActSale;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Acts;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BankedDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.OverLimit;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SellerFigures;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Window2;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRules.ShopCash;
+import com.rincoltech.bms.retail.reports.ShopDayCash.NotBanked;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -56,7 +55,7 @@ class LeakageRulesTest {
     }
 
     static LeakageRules.Input input(
-            List<SellerFigures> sellers, long salesBefore, List<Acts> voids, List<Acts> returns, List<BankedDay> days) {
+            List<SellerFigures> sellers, long salesBefore, List<Acts> voids, List<Acts> returns, List<ShopCash> cash) {
         return new LeakageRules.Input(
                 "UGX",
                 List.of(new ShopSales(SHOP, 600_000, salesBefore)),
@@ -66,8 +65,8 @@ class LeakageRulesTest {
                 sellers,
                 voids,
                 returns,
-                days,
-                LocalDate.of(2026, 11, 20),
+                cash,
+                TODAY,
                 List.of(),
                 List.of(),
                 List.of(),
@@ -88,7 +87,8 @@ class LeakageRulesTest {
                 "seller_discounts",
                 "seller_late_voids",
                 "seller_returns",
-                "cash_short",
+                "cash_not_banked",
+                "cash_no_bankings",
                 "stock_used_rising",
                 "stock_damaged_rising",
                 "stock_count_short",
@@ -208,183 +208,65 @@ class LeakageRulesTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 17);
 
-    private static BankedDay day(int daysAgo, long expected, long banked) {
-        return day(daysAgo, expected, banked, 0);
+    /** A shop that takes UGX 100,000 a day in cash, with what it holds and the days ago it banked. */
+    private static List<Draft> cash(long held, int... bankedDaysAgo) {
+        List<LocalDate> days =
+                IntStream.of(bankedDaysAgo).mapToObj(TODAY::minusDays).toList();
+        return cash(new NotBanked(held, days.isEmpty() ? null : days.getLast(), days, 60, 6_000_000));
     }
 
-    private static BankedDay day(int daysAgo, long expected, long banked, long withdrawn) {
-        return new BankedDay(SHOP, TODAY.minusDays(daysAgo), expected, banked, false, 0, withdrawn);
+    private static List<Draft> cash(NotBanked c) {
+        return LeakageRules.findings(input(List.of(), 0, List.of(), List.of(), List.of(new ShopCash(SHOP, c))));
     }
 
-    private static List<Draft> cash(List<BankedDay> days) {
-        return LeakageRules.findings(input(List.of(), 0, List.of(), List.of(), days));
-    }
-
-    /** Takings that rise and fall. */
-    private static final long[] TAKINGS = {151_000, 98_000, 187_000, 123_000, 174_000, 86_000, 139_000, 110_000, 162_000
-    };
-
-    /** Those days, 9 to 1 days ago, each banked in full the same day but for {@code short} on the days ago named. */
-    private static List<BankedDay> sameDay(long less, int... ago) {
-        List<BankedDay> out = new ArrayList<>();
-        for (int n = 9; n >= 1; n--) {
-            int back = n;
-            long took = TAKINGS[9 - n];
-            out.add(day(n, took, IntStream.of(ago).anyMatch(a -> a == back) ? took - less : took));
-        }
-        return out;
-    }
-
-    /** Issue #1382: the shop, the days and the least amount, and never a person. */
+    /** Issue #1382: the cash book's own figure and the last banking, and nothing inferred from them. */
     @Test
-    void cashShortNamesTheShopAndTheDaysAndNobody() {
-        List<Draft> found = cash(sameDay(30_000, 5, 6, 9));
+    void cashNotBankedAboveAWeeksTakingsIsToldAsTheCashBookHasIt() {
+        List<Draft> found = cash(700_001, 3);
         assertThat(found).hasSize(1);
         Draft d = found.getFirst();
-        assertThat(d.kind()).isEqualTo("cash_short");
+        assertThat(d.kind()).isEqualTo("cash_not_banked");
         assertThat(d.sellerId()).isNull();
-        assertThat(d.impactMinor()).isEqualTo(90_000);
+        assertThat(d.opens()).isNull();
+        assertThat(d.link()).isEqualTo("/staff/retail/cash-summary");
+        assertThat(d.impactMinor()).isEqualTo(700_001);
         assertThat(d.words().apply(CODES))
                 .isEqualTo(
-                        "Shop 1: at least UGX 90,000 that should be banked by now is not. Less than the day's own amount was"
-                                + " banked on 3 days (8, 11 and 12 Dec). Open those days in the Cash summary to compare the cash book"
-                                + " with the bank slips.");
-        assertThat(d.opens())
-                .extracting(LeakageRules.Open::link)
-                .containsExactly(
-                        "/staff/retail/cash-summary?day=2026-12-08",
-                        "/staff/retail/cash-summary?day=2026-12-11",
-                        "/staff/retail/cash-summary?day=2026-12-12");
-        assertThat(d.opens().getFirst().label().apply(CODES)).isEqualTo("8 Dec, Shop 1");
-        // One short day is told too, once it stayed short.
-        assertThat(cash(sameDay(30_000, 5)).getFirst().words().apply(CODES))
-                .contains("on 1 day (12 Dec). Open that day in");
-        assertThat(cash(sameDay(30_000, 1))).isEmpty();
-        assertThat(cash(sameDay(10_000, 5))).isEmpty();
+                        "Shop 1: by the cash book, UGX 700,001 in cash has not been banked. The last banking was on 14 Dec."
+                                + " Check that the money is in the shop.");
+        // Seven days' takings is what a shop that banks once a week holds.
+        assertThat(cash(700_000, 3)).isEmpty();
+        assertThat(cash(700_001, 400).getFirst().words().apply(CODES)).contains("was on 12 Nov 2025.");
     }
 
     @Test
-    void aDayNeverBankedAndNeverMadeUpIsShort() {
-        Draft d = cash(sameDay(TAKINGS[4], 5)).getFirst();
-        assertThat(d.impactMinor()).isEqualTo(TAKINGS[4]);
-        assertThat(d.words().apply(CODES)).contains("on 1 day (12 Dec)");
+    void cashIsToldWhenNothingWasBankedForLongerThanTheShopsOwnHabit() {
+        // Every day: today and yesterday may still be waiting.
+        assertThat(cash(200_000, 6, 5, 4, 3, 2)).isEmpty();
+        assertThat(cash(300_000, 7, 6, 5, 4, 3).getFirst().words().apply(CODES))
+                .isEqualTo(
+                        "Shop 1: by the cash book, UGX 300,000 in cash has not been banked. The last banking was on 14 Dec."
+                                + " Check that the money is in the shop.");
+        // Once a week.
+        assertThat(cash(650_000, 29, 22, 15, 8)).isEmpty();
+        assertThat(cash(650_000, 30, 23, 16, 9)).hasSize(1);
+        // Up to one day's takings is change in the till, and three bankings show no habit.
+        assertThat(cash(100_000, 30, 29, 28, 27, 26)).isEmpty();
+        assertThat(cash(300_000, 30, 29, 28)).isEmpty();
     }
 
     @Test
-    void whatIsMadeUpLaterComesOffTheTotalAndOffNoDay() {
-        List<BankedDay> some = sameDay(30_000, 5, 6, 9);
-        some.set(6, day(3, TAKINGS[6], TAKINGS[6] + 40_000));
-        assertThat(cash(some).getFirst().impactMinor()).isEqualTo(50_000);
-        assertThat(cash(some).getFirst().words().apply(CODES)).contains("on 3 days (8, 11 and 12 Dec)");
-        some.set(6, day(3, TAKINGS[6], TAKINGS[6] + 90_000));
-        assertThat(cash(some)).isEmpty();
-        // Money banked today for the days before counts today; today's own takings do not.
-        List<BankedDay> today = sameDay(30_000, 5, 6, 9);
-        today.add(day(0, 70_000, 90_000));
-        assertThat(cash(today)).isEmpty();
-        today.set(9, day(0, 70_000, 70_000));
-        assertThat(cash(today).getFirst().impactMinor()).isEqualTo(90_000);
-        today.set(9, day(0, 70_000, 0));
-        assertThat(cash(today).getFirst().impactMinor()).isEqualTo(90_000);
-    }
-
-    @Test
-    void cashDrawnFromTheBankAndBankedAgainHidesNoShortage() {
-        List<BankedDay> days = sameDay(30_000, 5, 6, 9);
-        days.set(6, day(3, TAKINGS[6], TAKINGS[6] + 90_000, 90_000));
-        assertThat(cash(days).getFirst().impactMinor()).isEqualTo(90_000);
-    }
-
-    @Test
-    void smallChangeAndImportedDaysAreNotShort() {
-        assertThat(cash(sameDay(2_000, 1, 2, 3, 4, 5, 6, 7, 8, 9))).isEmpty();
-        assertThat(cash(sameDay(30_000, 5, 6, 9).stream()
-                        .map(d -> new BankedDay(SHOP, d.day(), d.expectedMinor(), d.bankedMinor(), true, 0, 0))
-                        .toList()))
-                .isEmpty();
-        assertThat(cash(sameDay(30_000, 5, 6, 9).stream()
-                        .map(d -> new BankedDay(SHOP, d.day(), d.expectedMinor(), d.bankedMinor(), false, 30_000, 0))
-                        .toList()))
-                .isEmpty();
-    }
-
-    /** The takings of the review, each banked in full the next morning. */
-    @Test
-    void takingsThatRiseAndFallBankedTheNextMorningAreNotShort() {
-        long[] takings = {100, 80, 120, 70, 110, 90, 130, 60, 100};
-        List<BankedDay> days = new ArrayList<>();
-        for (int i = 0; i < takings.length; i++) {
-            days.add(day(9 - i, takings[i] * 1_000, i == 0 ? 0 : takings[i - 1] * 1_000));
+    void aShopThatNeverRecordsABankingIsToldOnlyThat() {
+        for (long held : new long[] {500_000, 5_000_000, 90_000_000}) {
+            Draft d = cash(held).getFirst();
+            assertThat(d.kind()).isEqualTo("cash_no_bankings");
+            assertThat(d.impactMinor()).isZero();
+            assertThat(d.words().apply(CODES))
+                    .isEqualTo(
+                            "Shop 1: no banking is recorded in the cash book, so it can't show how much of the cash is banked.");
         }
-        assertThat(cash(days)).isEmpty();
-    }
-
-    /**
-     * Money that all arrives is never short: random takings, some days shut, banked up to a week late, one or more days together, by a
-     * new shop or one with money waiting from before the window, and one that changes how it banks.
-     */
-    @Test
-    void whenAllTheMoneyArrivesNothingIsShort() {
-        for (int seed = 0; seed < 40_000; seed++) {
-            Random random = new Random(seed);
-            int count = random.nextInt(3, 100);
-            int step = seed % 4 == 0 ? 50_000 : seed % 4 == 1 ? 10_000 : 100;
-            long[] took = new long[count];
-            for (int i = 0; i < count; i++) {
-                took[i] = random.nextInt(8) == 0 ? 0 : random.nextLong(1, 600_000 / step) * step;
-            }
-            long[] banked = new long[count];
-            int every = 1 + random.nextInt(7);
-            int late = random.nextInt(8 - every + 1);
-            int changes = random.nextInt(3) == 0 ? random.nextInt(count) : count;
-            int next = 0;
-            for (int i = 0; i < count; i++) {
-                if (i == changes) {
-                    every = 1 + random.nextInt(3);
-                    late = random.nextInt(2);
-                }
-                if (i % every == 0) {
-                    while (next <= i - late) {
-                        banked[i] += took[next++];
-                    }
-                }
-            }
-            // The window opens on day 0, or later with money of the days before still waiting.
-            int first = Math.max(0, count - 84);
-            List<BankedDay> days = new ArrayList<>();
-            for (int i = first; i < count; i++) {
-                if (took[i] > 0 || banked[i] > 0) {
-                    days.add(day(count - i, took[i], banked[i]));
-                }
-            }
-            assertThat(LeakageRules.shortCash(days, TODAY.minusDays(83), TODAY).missingMinor())
-                    .as("seed %s, every %s days, %s late, %s", seed, every, late, days)
-                    .isZero();
-        }
-    }
-
-    /** What is told is never more than what is really missing, and money that keeps going missing is found. */
-    @Test
-    void whatIsToldIsNeverMoreThanWhatIsMissing() {
-        int found = 0;
-        for (int seed = 0; seed < 5_000; seed++) {
-            Random random = new Random(seed);
-            List<BankedDay> days = new ArrayList<>();
-            long gone = 0;
-            int late = random.nextInt(2);
-            long before = 0;
-            for (int n = 60; n >= 1; n--) {
-                long took = random.nextLong(300, 6_000) * 100;
-                long due = late == 0 ? took : before;
-                long less = random.nextInt(5) == 0 ? Math.min(due, random.nextLong(100, 500) * 100) : 0;
-                gone += less;
-                days.add(day(n, took, due - less));
-                before = took;
-            }
-            long told = LeakageRules.shortCash(days, TODAY.minusDays(83), TODAY).missingMinor();
-            assertThat(told).as("seed %s", seed).isLessThanOrEqualTo(gone);
-            found += told > 0 ? 1 : 0;
-        }
-        assertThat(found).isGreaterThan(4_500);
+        // New books, and a shop with no cash.
+        assertThat(cash(new NotBanked(600_000, null, List.of(), 6, 600_000))).isEmpty();
+        assertThat(cash(0)).isEmpty();
     }
 }

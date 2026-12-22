@@ -11,7 +11,6 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Finding;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Line;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Report;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.WriteUp;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BankedDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CategoryProfit;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ProfitPeriod;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
@@ -20,13 +19,13 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Input;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.PriceGap;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRules.ShopCash;
 import com.rincoltech.bms.retail.reports.NetSales;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -166,25 +165,16 @@ class LeakageService {
                 .toList();
     }
 
-    /** The banked days of each shop from the cash book, today included: what is banked today may be for the days before. */
-    private List<BankedDay> bankedDays(List<UUID> branchIds, LocalDate from, LocalDate today) {
+    /** What the cash book says of each shop's cash. */
+    private List<ShopCash> cash(List<UUID> branchIds, LocalDate from, LocalDate today) {
         ShopDayCash cash = cashBook.getIfAvailable();
         if (cash == null) {
             return List.of();
         }
-        List<BankedDay> out = new ArrayList<>();
-        for (UUID branch : branchIds) {
-            cash.banked(branch, from, today)
-                    .forEach((day, d) -> out.add(new BankedDay(
-                            branch,
-                            day,
-                            d.expectedMinor(),
-                            d.bankedMinor(),
-                            d.imported(),
-                            d.toleranceMinor(),
-                            d.withdrawnMinor())));
-        }
-        return out;
+        return branchIds.stream()
+                .map(id -> new ShopCash(id, cash.notBanked(id, from, today)))
+                .filter(c -> c.cash() != null)
+                .toList();
     }
 
     private Computed compute(List<UUID> filter, boolean everySeller) {
@@ -218,8 +208,8 @@ class LeakageService {
                 repo.sellers(w),
                 repo.lateVoids(w, zone, LeakageRules.LATE_VOID_MINUTES),
                 repo.returns(w, zone),
-                bankedDays(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
-                recentFrom,
+                cash(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
+                today,
                 repo.usage(w),
                 repo.countShorts(w, zone, LeakageRules.COUNT_FEWEST),
                 repo.belowZero(w, zone, LeakageRules.BELOW_ZERO_FEWEST),

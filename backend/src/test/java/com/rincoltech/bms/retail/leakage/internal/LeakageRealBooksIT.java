@@ -8,8 +8,8 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,19 +26,13 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Where money is leaking on books made through the app's own routes (issue #1382): sales, bankings and returns as people enter them,
- * so the findings meet the shapes the services really write. The cash banked is short only when the day's bankings together are, it is
- * told of the shop and its days and never of a person, and Explain this agrees with Business evaluation after goods come back. Every
- * amount is invented.
+ * so the findings meet the shapes the services really write. The cash not banked is the closing cash of the Cash summary, told of the
+ * shop and never of a person, and Explain this agrees with Business evaluation after goods come back. Every amount is invented.
  */
 class LeakageRealBooksIT extends IntegrationTest {
 
     /** A paid credit sale: two of 50,000. */
     static final long TWO = 100_000;
-
-    /** What a shop took in cash that many days ago: no two days the same. */
-    static long day(int daysAgo) {
-        return 50_000L * (daysAgo + 2);
-    }
 
     @Autowired
     TestRestTemplate http;
@@ -83,16 +77,7 @@ class LeakageRealBooksIT extends IntegrationTest {
     }
 
     UUID sell(CashbookTestSupport who, int daysAgo) {
-        return sell(who, daysAgo, 2);
-    }
-
-    /** The day's takings in one sale, {@link #day}. */
-    UUID trade(CashbookTestSupport who, int daysAgo) {
-        return sell(who, daysAgo, daysAgo + 2);
-    }
-
-    private UUID sell(CashbookTestSupport who, int daysAgo, int qty) {
-        ResponseEntity<JsonNode> r = who.sale(hq, "cash", product, String.valueOf(qty), today.minusDays(daysAgo));
+        ResponseEntity<JsonNode> r = who.sale(hq, "cash", product, "2", today.minusDays(daysAgo));
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
         return UUID.fromString(r.getBody().get("id").asString());
     }
@@ -111,136 +96,95 @@ class LeakageRealBooksIT extends IntegrationTest {
         return com.rincoltech.bms.retail.RetailTestSupport.id(r);
     }
 
-    /** The sentences of the findings on cash banked short; none of them, nor its line on top, names a person. */
-    List<String> shortages() {
+    /** What is told of the cash, as "kind: sentence"; it names nobody. */
+    List<String> cash() {
         ResponseEntity<JsonNode> r = one.get("/leakage", ALL + ",retail.sale.all_sellers");
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(r.getBody().toString()).doesNotContain("Test Seller", "seller_cash_short");
+        assertThat(r.getBody().toString()).doesNotContain("Test Seller", "cash_short");
         List<String> out = new ArrayList<>();
         for (JsonNode f : r.getBody().get("findings")) {
-            if (f.get("kind").asString().equals("cash_short")) {
-                out.add(f.get("sentence").asString());
+            if (f.get("area").asString().equals("cash")) {
+                out.add(f.get("kind").asString() + ": " + f.get("sentence").asString());
                 assertThat(f.get("link").asString()).isEqualTo("/staff/retail/cash-summary");
-                assertThat(f.get("opens")).isNotEmpty();
-                f.get("opens").forEach(o -> {
-                    assertThat(o.get("label").asString()).endsWith(", Head Office");
-                    assertThat(o.get("link").asString()).startsWith("/staff/retail/cash-summary?day=");
-                });
             }
         }
         return out;
     }
 
-    private String shortOn(long least, int... daysAgo) {
-        List<LocalDate> days = Arrays.stream(daysAgo).mapToObj(today::minusDays).toList();
-        return String.format(Locale.ROOT, "Head Office: at least UGX %,d that should be banked by now is not.", least)
-                + " Less than the day's own amount was banked on " + days.size()
-                + (days.size() == 1 ? " day (" : " days (")
-                + LeakageRules.dates(days) + "). Open " + (days.size() == 1 ? "that day" : "those days")
-                + " in the Cash summary to compare the cash book with the bank slips.";
+    /** The sentence with the closing cash the Cash summary shows on its newest day. */
+    private String notBanked(int lastBankedDaysAgo) {
+        JsonNode days = one.get("/reports/cash/daily?from=" + today.minusDays(20) + "&to=" + today, ALL)
+                .getBody()
+                .get("items");
+        JsonNode newest = days.get(0);
+        long closing = newest.get("closing_minor").asLong()
+                + newest.path("other_movements_minor").asLong();
+        LocalDate last = today.minusDays(lastBankedDaysAgo);
+        String on = DateTimeFormatter.ofPattern(last.getYear() == today.getYear() ? "d MMM" : "d MMM yyyy", Locale.UK)
+                .format(last);
+        return String.format(
+                        Locale.ROOT,
+                        "cash_not_banked: Head Office: by the cash book, UGX %,d in cash has not been banked.",
+                        closing)
+                + " The last banking was on " + on + ". Check that the money is in the shop.";
     }
 
     @Test
-    void aDayBankedInTwoPartsIsNotShort() {
-        for (int ago = 9; ago >= 2; ago--) {
-            trade(one, ago);
-            bank(one, ago, 60_000);
-            bank(one, ago, day(ago) - 60_000);
+    void cashNotBankedForLongerThanTheShopsHabitIsTheClosingCashOfTheCashSummary() {
+        for (int ago = 12; ago >= 1; ago--) {
+            sell(one, ago);
+            if (ago > 4) {
+                // In two parts, by two people; only what is left of the days since counts.
+                bank(one, ago, 60_000);
+                bank(two, ago, 40_000);
+            }
         }
-        assertThat(shortages()).isEmpty();
-    }
-
-    @Test
-    void aRealShortageNamesTheShopAndItsDaysAndLateBankingsTakeItAway() {
-        for (int ago = 9; ago >= 2; ago--) {
-            // Seller one is alone on 9, 7, 5 and 3 days ago and short on three of them; still nobody is named.
-            boolean ones = ago % 2 == 1;
-            CashbookTestSupport who = ones ? one : two;
-            trade(who, ago);
-            bank(who, ago, ones && ago > 3 ? day(ago) - 30_000 : day(ago));
-        }
-        assertThat(shortages()).containsExactly(shortOn(90_000, 9, 7, 5));
-
-        // The rest of each day is banked late, for that day.
-        UUID late = bank(two, 9, 30_000);
-        assertThat(shortages()).containsExactly(shortOn(60_000, 7, 5));
-        bank(two, 7, 30_000);
-        bank(two, 5, 30_000);
-        assertThat(shortages()).isEmpty();
-        // One of those is voided. The day was closed, so the cash book takes the money out today: nothing is overdue
-        // yet.
-        ResponseEntity<JsonNode> gone = two.voidIt("/bankings/" + late, "Typed by mistake", ALL);
+        assertThat(cash()).containsExactly(notBanked(5)).allMatch(s -> s.contains("UGX 400,000"));
+        // Drawn from the bank for change: that is cash in the shop too, on both screens.
+        money("/withdrawals", two, 2, 50_000);
+        assertThat(cash()).containsExactly(notBanked(5)).allMatch(s -> s.contains("UGX 450,000"));
+        // Banked today, for whichever days.
+        UUID all = bank(two, 0, 400_000);
+        assertThat(cash()).isEmpty();
+        ResponseEntity<JsonNode> gone = two.voidIt("/bankings/" + all, "Typed by mistake", ALL);
         assertThat(gone.getStatusCode()).as("%s", gone.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(shortages()).isEmpty();
-    }
-
-    /** Two people's short days, and one makes up some: the total falls, and it is said of no day and no person. */
-    @Test
-    void twoPeoplesShortDaysWithACatchUpAreToldOfTheShopOnly() {
-        for (int ago = 9; ago >= 2; ago--) {
-            CashbookTestSupport who = ago > 7 ? two : one;
-            boolean less = ago > 7 || ago == 6 || ago == 5;
-            trade(who, ago);
-            bank(who, ago, day(ago) + (less ? -30_000 : ago == 3 ? 60_000 : 0));
-        }
-        assertThat(shortages()).containsExactly(shortOn(60_000, 9, 8, 6, 5));
-    }
-
-    /** An edited sale moves its money to the day of the edit, so the day it was made stays as it was banked. */
-    @Test
-    void anEditedSaleMakesNoDayShort() {
-        for (int ago = 9; ago >= 2; ago--) {
-            UUID sale = trade(one, ago);
-            bank(two, ago, day(ago));
-            if (ago > 5) {
-                ResponseEntity<JsonNode> edited = two.post(
-                        "/sales/" + sale + "/edit",
-                        Map.of(
-                                "reason",
-                                "Wrong price typed",
-                                "lines",
-                                List.of(Map.of("line_no", 1, "unit_price_minor", 80_000))),
-                        ALL);
-                assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
-            }
-        }
-        assertThat(shortages()).isEmpty();
+        assertThat(cash()).containsExactly(notBanked(5));
     }
 
     @Test
-    void cashDrawnFromTheBankAndBankedAgainHidesNoShortage() {
-        for (int ago = 9; ago >= 2; ago--) {
-            trade(one, ago);
-            bank(two, ago, day(ago) + (ago > 6 ? -30_000 : ago == 3 ? 90_000 : 0));
-            if (ago == 4) {
-                money("/withdrawals", two, ago, 90_000);
-            }
-        }
-        assertThat(shortages()).containsExactly(shortOn(90_000, 9, 8, 7));
-    }
-
-    @Test
-    void eachDaysMoneyBankedTheNextMorningIsNotShort() {
+    void moreThanAWeeksTakingsNotBankedIsTold() {
         for (int ago = 9; ago >= 1; ago--) {
-            trade(one, ago);
-            if (ago < 9) {
-                bank(two, ago, day(ago + 1));
+            sell(one, ago);
+            if (ago == 9) {
+                bank(one, ago, 100_000);
+            }
+            if (ago == 2) {
+                assertThat(cash()).isEmpty();
             }
         }
-        assertThat(shortages()).isEmpty();
+        assertThat(cash()).containsExactly(notBanked(9)).allMatch(s -> s.contains("UGX 800,000"));
     }
 
     @Test
-    void moneyBankedTodayForTheDaysBeforeCountsToday() {
-        for (int ago = 7; ago >= 1; ago--) {
-            trade(one, ago);
-            bank(two, ago, day(ago) - (ago > 4 ? 30_000 : 0));
+    void eachDaysMoneyBankedTheNextMorningIsQuiet() {
+        for (int ago = 9; ago >= 1; ago--) {
+            sell(one, ago);
+            if (ago < 9) {
+                bank(two, ago, 100_000);
+            }
         }
-        trade(one, 0);
-        // Today's own takings are not due yet.
-        assertThat(shortages()).containsExactly(shortOn(90_000, 7, 6, 5));
-        bank(two, 0, 90_000);
-        assertThat(shortages()).isEmpty();
+        assertThat(cash()).isEmpty();
+    }
+
+    @Test
+    void aShopThatNeverRecordsABankingIsToldOnlyThat() {
+        for (int ago = 9; ago >= 1; ago--) {
+            sell(one, ago);
+        }
+        assertThat(cash())
+                .containsExactly(
+                        "cash_no_bankings: Head Office: no banking is recorded in the cash book, so it can't show how"
+                                + " much of the cash is banked.");
     }
 
     /** The text says the sales and the profit that Business evaluation shows for the same days, goods taken back included. */

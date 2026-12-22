@@ -46,7 +46,7 @@ export function Row({ text, link, label }: { text: string | undefined; link: str
   );
 }
 
-/** One finding with records of its own: the sentence, then each day or sale as a tap of its own. */
+/** One finding with records of its own: the sentence, then each sale as a tap of its own. */
 function OpensRow({ text, link, opens }: { text: string | undefined; link: string; opens: LeakageOpen[] }) {
   const me = useOptionalStaff()?.me;
   return (
@@ -54,17 +54,14 @@ function OpensRow({ text, link, opens }: { text: string | undefined; link: strin
       <p>{text}</p>
       {mayOpen(me, link) && (
         <ul className="why-causes" aria-label="Open the records">
-          {opens.map(({ label, link: address = link }) => {
-            const [to, search] = address.split('?');
-            return (
-              <li key={address}>
-                <Link className="why-fix" to={to as never} search={Object.fromEntries(new URLSearchParams(search ?? '')) as never}>
-                  <strong>Open {label}</strong>
-                  <RowChevron />
-                </Link>
-              </li>
-            );
-          })}
+          {opens.map(({ label, link: to = link }) => (
+            <li key={to}>
+              <Link className="why-fix" to={to as never}>
+                <strong>Open {label}</strong>
+                <RowChevron />
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </li>

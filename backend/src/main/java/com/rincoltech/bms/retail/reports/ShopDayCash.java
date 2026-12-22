@@ -2,8 +2,6 @@ package com.rincoltech.bms.retail.reports;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.NavigableMap;
-import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -31,23 +29,22 @@ public interface ShopDayCash {
     }
 
     /**
-     * Each day of {@code branchId} from {@code from} to {@code to} with cash expected or banked, oldest first (issue #1382), for
-     * Where money is leaking: one expected amount a day, the cash book's own, against every banking of that day added up, late
-     * ones too. The amount a banking keeps is a snapshot of the whole day's, so those are never added. Empty when the cash book
-     * module is absent.
+     * The cash of {@code branchId} not banked by the end of {@code today}, and how it is usually banked since {@code from}, for Where
+     * money is leaking (issue #1382). Null when the cash book module is absent.
      */
-    default NavigableMap<LocalDate, Banked> banked(UUID branchId, LocalDate from, LocalDate to) {
-        return new TreeMap<>();
+    default NotBanked notBanked(UUID branchId, LocalDate from, LocalDate today) {
+        return null;
     }
 
     /**
-     * @param expectedMinor what the day's records say should be banked, as they stand now
-     * @param bankedMinor every banking of the day, less those voided
-     * @param imported a record of the day came from the imported history, so the day is not judged
-     * @param toleranceMinor how far off a banking may be by the business's own setting
-     * @param withdrawnMinor cash drawn from the bank that day, less such withdrawals voided: banking it again makes up nothing
+     * @param heldMinor the ledger's cash on hand, the closing cash of the Cash summary
+     * @param lastBanking the latest day with a banking that stands, ever; null when none was recorded
+     * @param bankings the days with one since {@code from}, oldest first
+     * @param takingDays the days since {@code from} and before today that took cash, imported ones left out
+     * @param takingsMinor what they took, less the cash sales cancelled or refunded on them
      */
-    record Banked(long expectedMinor, long bankedMinor, boolean imported, long toleranceMinor, long withdrawnMinor) {}
+    record NotBanked(
+            long heldMinor, LocalDate lastBanking, List<LocalDate> bankings, int takingDays, long takingsMinor) {}
 
     /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
     record Spent(long expensesMinor, String currency) {}

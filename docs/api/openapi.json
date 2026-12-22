@@ -18967,7 +18967,7 @@
             "type" : "integer"
           },
           "kind" : {
-            "description" : "expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised",
+            "description" : "expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised",
             "type" : "string"
           },
           "link" : {
@@ -18975,7 +18975,7 @@
             "type" : "string"
           },
           "opens" : {
-            "description" : "The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids",
+            "description" : "The records behind it to open one by one, at most 5; only for seller_late_voids",
             "items" : {
               "$ref" : "#/components/schemas/RetailLeakageOpen"
             },
@@ -19001,7 +19001,7 @@
             "type" : "string"
           },
           "opens" : {
-            "description" : "The records behind it to open one by one, at most 5; only for cash_short and seller_late_voids",
+            "description" : "The records behind it to open one by one, at most 5; only for seller_late_voids",
             "items" : {
               "$ref" : "#/components/schemas/RetailLeakageOpen"
             },
@@ -19013,7 +19013,7 @@
         }
       },
       "RetailLeakageOpen" : {
-        "description" : "One record to open: a day of a shop, or a sale",
+        "description" : "One record to open: a sale",
         "properties" : {
           "label" : {
             "type" : "string"

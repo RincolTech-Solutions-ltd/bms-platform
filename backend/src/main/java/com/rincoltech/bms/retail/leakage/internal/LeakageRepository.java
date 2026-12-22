@@ -382,22 +382,10 @@ class LeakageRepository {
             return List.of();
         }
         return Arrays.stream(listed.split("\\|"))
-                .limit(LeakageRules.DAYS_NAMED)
+                .limit(LeakageRules.OPENS)
                 .map(x -> new ActSale(UUID.fromString(x.substring(0, 36)), x.substring(37)))
                 .toList();
     }
-
-    /**
-     * A day of a shop with cash expected or banked, from the cash book ({@link com.rincoltech.bms.retail.reports.ShopDayCash#banked}).
-     */
-    record BankedDay(
-            UUID branchId,
-            LocalDate day,
-            long expectedMinor,
-            long bankedMinor,
-            boolean imported,
-            long toleranceMinor,
-            long withdrawnMinor) {}
 
     // ------------------------------------------------------------------------------------------------------------
     // Stock: own use and damage at cost (an undone entry left out), the counts short, the items that
