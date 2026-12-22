@@ -663,14 +663,33 @@ line.iv-grid {
   border-bottom: 1px solid var(--color-border);
 }
 
+.late-loan-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.late-loan-no {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* The member's number is a target of its own under the row's: 48px tall, its line no taller for it. */
+.late-loan-no a {
+  display: inline-block;
+  min-width: var(--tap);
+  margin-bottom: calc(-1 * var(--space-2));
+  padding-block: var(--space-2) var(--space-4);
+}
+
 .late-loan {
   display: flex;
-  flex: 1;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
-  min-height: 64px;
+  min-height: 56px;
   color: var(--color-text);
   text-decoration: none;
 }

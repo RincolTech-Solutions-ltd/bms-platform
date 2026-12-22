@@ -702,6 +702,7 @@ class LoanRepository {
                                         + rs.getLong("penalties_outstanding_minor"),
                                 rs.getInt("days_past_due"),
                                 rs.getObject("next_due_date", LocalDate.class),
+                                null,
                                 instant(rs.getTimestamp("created_at"))),
                         match != null))
                 .list();
@@ -754,6 +755,31 @@ class LoanRepository {
                         rs.getLong("owed"),
                         rs.getInt("days_past_due")))
                 .list();
+    }
+
+    /**
+     * Issue #1405: how many days late each of these running loans is on {@code today}, from the schedule itself: R-DPD
+     * as {@code Servicing.position} has it, without waiting for the nightly run. A loan that is not late is not in it.
+     */
+    Map<UUID, Integer> daysLate(List<UUID> loanIds, LocalDate today) {
+        Map<UUID, Integer> out = new LinkedHashMap<>();
+        if (loanIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                        SELECT i.loan_id, CAST(:today AS date) - min(i.due_date) AS days
+                          FROM lending_schedule_items i JOIN lending_loans l ON l.id = i.loan_id
+                         WHERE l.status = 'active' AND i.loan_id IN (:loans) AND i.due_date < :today
+                           AND i.principal_due_minor + i.interest_due_minor + i.fees_due_minor
+                               - i.principal_paid_minor - i.interest_paid_minor - i.fees_paid_minor
+                               - i.interest_waived_minor - i.fees_waived_minor > 0
+                         GROUP BY i.loan_id
+                        """)
+                .param("today", today)
+                .param("loans", loanIds)
+                .query((rs, n) -> out.put(rs.getObject("loan_id", UUID.class), rs.getInt("days")))
+                .list();
+        return out;
     }
 
     /** What a loan search matches (ADR-039); the member's phone and national id only where the caller may read members. */

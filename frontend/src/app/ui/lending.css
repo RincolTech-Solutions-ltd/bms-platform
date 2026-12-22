@@ -600,18 +600,35 @@
 /* The top of the loan pages (issue #1405): the amount and the time under the borrower's name, what they owe, then the decision,
    on the first screen of a phone. */
 .ln-asked {
-  margin-top: 0;
+  margin-block: 0;
 }
 
-/* The warnings' link: its line is its target with the lines around it, and it never adds height over the decision. */
-.ln-warnings {
-  display: inline-block;
-  margin-block: calc(-1 * var(--space-3));
-  padding-block: var(--space-3);
+/* Small lines, their amounts still bold: every sentence there can be fits over the choices on the first screen. */
+.ln-owes,
+.ln-asked > p:not(.ln-asked-amount) {
+  font-size: var(--text-sm);
+}
+
+.dc-choices + .alert {
+  margin-top: var(--space-3);
+}
+
+/* Brought to the top when Approve is chosen, clear of the bars that stay there. */
+.ln-approve-warnings {
+  scroll-margin-top: 9rem;
+}
+
+.ln-approve-warnings ul {
+  margin: 0;
+  padding-left: var(--space-4);
 }
 
 .mf > .ln-asked + .mf-group {
   margin-top: 0;
+}
+
+.ln-asked + .mf-group > .fields-needed {
+  margin-bottom: var(--space-2);
 }
 
 .ln-asked p {

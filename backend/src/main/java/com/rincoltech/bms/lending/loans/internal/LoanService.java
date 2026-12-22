@@ -257,7 +257,20 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(items.stream().map(Search.Ranked::row).toList(), next, null);
+        return new LoanPage(listed(items, memberId), next, null);
+    }
+
+    /** The rows as they are answered; in a list of one member's loans, with the days late as of now (issue #1405). */
+    private List<LoanListItem> listed(List<Search.Ranked<LoanListItem>> items, UUID memberId) {
+        List<LoanListItem> rows = items.stream().map(Search.Ranked::row).toList();
+        if (memberId == null) {
+            return rows;
+        }
+        Map<UUID, Integer> late =
+                repo.daysLate(rows.stream().map(LoanListItem::id).toList(), today());
+        return rows.stream()
+                .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                .toList();
     }
 
     /**
@@ -307,8 +320,7 @@ class LoanService {
                         Cursor.encode(CollectPlace.of(items.getLast().row()).encoded()))
                 : null;
         boolean first = after == null && search == null && memberId == null && officerId == null && productId == null;
-        return new LoanPage(
-                items.stream().map(Search.Ranked::row).toList(), next, first ? repo.runningTotals(scope) : null);
+        return new LoanPage(listed(items, memberId), next, first ? repo.runningTotals(scope) : null);
     }
 
     /** The most members {@link #positions} answers for at once: one page of the member list. */

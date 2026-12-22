@@ -56,7 +56,7 @@ const HEADS = ['Still to pay', 'Due', 'Late'];
 
 /** A loan as a row: a running one in figures, any other in words, since it has nothing to collect. */
 function rowOf(l: LoanListItem, term: string): LenderRow {
-  const late = l.days_past_due ?? 0;
+  const late = l.days_late_now ?? l.days_past_due ?? 0;
   const name = <Highlight text={l.member_name || `Member ${l.member_no ?? ''}`} term={term} />;
   const no = <Highlight text={l.loan_no ?? ''} term={term} />;
   if (l.status === 'active') {

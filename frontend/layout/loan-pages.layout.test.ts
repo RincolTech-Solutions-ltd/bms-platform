@@ -20,12 +20,12 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function open(page: string, width: number, height: number, name = ''): Promise<Page> {
+async function open(page: string, width: number, height: number, name = '', more = ''): Promise<Page> {
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720 });
-  await openLayout(p, `layout/loan-pages.html?page=${page}${name && `&name=${encodeURIComponent(name)}`}`, p.getByRole('heading', { level: 1 }));
+  await openLayout(p, `layout/loan-pages.html?page=${page}${name && `&name=${encodeURIComponent(name)}`}${more}`, p.getByRole('heading', { level: 1 }));
   if (page === 'decide') await p.getByTestId('already-owes').waitFor();
   await settle(p.locator('body'));
-  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}${name && '-short-name'}.png` });
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}${name && '-short-name'}${more.replace(/\W+/g, '-')}.png` });
   return p;
 }
 
@@ -74,11 +74,12 @@ describe.each([
     await p.close();
   });
 
-  it('starts Approve and Decline at most 600px down, side by side, each a 48px target', async () => {
+  // The longest is two late loans, one approved, two written off, only some branches, and the person's own application.
+  it.each([['as most are', ''], ['with the longest wording', '&longest=1']])('starts Approve and Decline at most 600px down, side by side, each a 48px target: %s', async (_how, more) => {
     // A name of everyday length; a longer one adds a line, and is still over the choices on the first screen above.
-    const p = await open('decide', width, height, 'Test Borrower 01');
+    const p = await open('decide', width, height, 'Test Borrower 01', more);
     const choices = await p.locator('.dc-choices > label').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height, x: r.x, right: r.right })));
-    console.info(`decision at ${width}: Approve starts ${Math.round(choices[0]?.y ?? 0)}px into the page, ${Math.round((choices[0]?.y ?? 0) + BAR)}px down the screen`);
+    console.info(`decision at ${width}${more}: Approve starts ${Math.round((choices[0]?.y ?? 0) + BAR)}px down the screen`);
     expect(choices).toHaveLength(2);
     expect(choices[0]?.y).toBe(choices[1]?.y);
     for (const c of choices) {
@@ -86,6 +87,18 @@ describe.each([
       expect(c.y + BAR).toBeLessThanOrEqual(600);
     }
     expect((choices[1]?.x ?? 0) - (choices[0]?.right ?? 0)).toBeGreaterThanOrEqual(8);
+    await p.close();
+  });
+
+  it('has every warning on the screen once Approve is chosen, clear of the bar that saves', async () => {
+    const p = await open('decide', width, height);
+    await p.getByRole('radio', { name: 'Approve' }).check();
+    const note = p.getByRole('note', { name: 'Before you approve' });
+    await settle(note);
+    const seen = await note.evaluate((n) => ({ top: n.getBoundingClientRect().top, bottom: n.getBoundingClientRect().bottom, save: (document.querySelector('.mf-savebar') as HTMLElement).getBoundingClientRect().top }));
+    // 120px is the tallest top bar that stays; 64px the bottom tabs the save bar would stand on.
+    expect(seen.top).toBeGreaterThanOrEqual(120);
+    expect(seen.bottom).toBeLessThanOrEqual(seen.save - 64);
     await p.close();
   });
 
@@ -102,8 +115,9 @@ describe.each([
     const rows = await p.getByRole('list', { name: 'Late loans' }).getByRole('listitem').evaluateAll((all) =>
       all.map((li) => {
         const call = (li.querySelector('.ln-call') as HTMLElement).getBoundingClientRect();
+        const no = (li.querySelector('.late-loan-no') as HTMLElement).getBoundingClientRect();
         const facts = (li.querySelector('.late-loan-facts') as HTMLElement).getBoundingClientRect();
-        return { right: call.right, callHeight: call.height, callWidth: call.width, factsRight: facts.right, callLeft: call.left };
+        return { right: call.right, callHeight: call.height, callWidth: call.width, factsRight: Math.max(facts.right, no.right), callLeft: call.left };
       }),
     );
     expect(rows).toHaveLength(8);

@@ -95,23 +95,47 @@ describe('the payments on a phone', () => {
   });
 });
 
+describe('what is left on a payment', () => {
+  it('says what is left when some was waived and nothing paid, as the full table does (review of #1417)', () => {
+    const waived = { ...row(1, day(-3), 'overdue', 0), interest_waived_minor: 20_000, outstanding_minor: 200_000 };
+    show(<ScheduleTable schedule={{ currency: 'UGX', items: [waived, row(2, day(30), 'pending', 0)] }} currency="UGX" />);
+    const [first, second] = within(screen.getByRole('list', { name: 'Payments' })).getAllByRole('listitem');
+    expect(first?.querySelector('.phone-row-line')?.textContent).toContain('UGX 200,000 left');
+    expect(within(screen.getByRole('table')).getByText('UGX 200,000', { selector: 'td:nth-last-child(2)' })).toBeTruthy();
+    // Nothing paid or waived: the amount says it all.
+    expect(second?.querySelector('.phone-row-line')?.textContent).not.toContain('left');
+  });
+
+  it('reads Due today, late or not due yet from the day, not from a word the nightly run has not moved on', () => {
+    show(<ScheduleTable schedule={{ currency: 'UGX', items: [row(1, day(-1), 'due', 0), row(2, day(0), 'pending', 0), row(3, day(1), 'pending', 0)] }} currency="UGX" />);
+    const states = [...screen.getByRole('list', { name: 'Payments' }).querySelectorAll('.phone-row-state')].map((s) => s.textContent);
+    expect(states).toEqual(['Late', 'Due today', 'Not due yet']);
+  });
+});
+
 describe('the late loans of the morning brief', () => {
   const table = (phone: boolean): InsightsTable => ({
     key: 'arrears', title: 'Loans in arrears', currency: 'UGX', truncated: false,
     columns: [
-      { key: 'loan_no', label: 'Loan', kind: 'text' }, { key: 'member_name', label: 'Name', kind: 'text' },
+      { key: 'loan_no', label: 'Loan', kind: 'text' }, { key: 'member_no', label: 'Member', kind: 'text' }, { key: 'officer', label: 'Officer', kind: 'text' }, { key: 'member_id', label: 'Member id', kind: 'id' }, { key: 'member_name', label: 'Name', kind: 'text' },
       { key: 'days_past_due', label: 'Days past due', kind: 'days' }, { key: 'arrears_minor', label: 'Arrears', kind: 'money' },
       { key: 'loan_id', label: 'Loan id', kind: 'id' }, ...(phone ? [{ key: 'phone', label: 'Phone', kind: 'phone' }] : []),
     ],
-    rows: [['LN000001', 'Test Borrower 01', '12', '360000', 'l1', ...(phone ? [PHONE] : [])], ['LN000002', 'Test Borrower 02', '1', '90000', 'l2', ...(phone ? [''] : [])]],
+    rows: [['LN000001', 'M000201', 'Test Officer 01', 'm1', 'Test Borrower 01', '12', '360000', 'l1', ...(phone ? [PHONE] : [])], ['LN000002', 'M000202', 'Test Officer 02', 'm2', 'Test Borrower 01', '1', '90000', 'l2', ...(phone ? [''] : [])]],
   });
 
   it('shows the name, the amount and the days late on each row, with Call where the server gave a number', () => {
     show(<DrillTable table={table(true)} />);
     const rows = within(screen.getByRole('list', { name: 'Late loans' })).getAllByRole('listitem');
-    expect(rows.map((r) => r.querySelector('.late-loan')?.textContent)).toEqual(['Test Borrower 01 UGX 360,000, 12 days late', 'Test Borrower 02 UGX 90,000, 1 day late']);
+    expect(rows.map((r) => r.querySelector('.late-loan')?.textContent)).toEqual(['Test Borrower 01 UGX 360,000, 12 days late', 'Test Borrower 01 UGX 90,000, 1 day late']);
     expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Call Test Borrower 01' }).getAttribute('href')).toBe('tel:+256700000021');
     expect(within(rows[1] as HTMLElement).queryByRole('link', { name: /^Call/ })).toBeNull();
+    // Two people of one name are told apart by the quiet line, and the member opens for who may read members.
+    expect(rows.map((r) => r.querySelector('.late-loan-no')?.textContent)).toEqual(['LN000001, M000201, Test Officer 01', 'LN000002, M000202, Test Officer 02']);
+    expect(within(rows[0] as HTMLElement).queryByRole('link', { name: 'M000201' })).toBeNull();
+    cleanup();
+    show(<DrillTable table={table(true)} />, ['lending.loans.read', 'lending.insights.read', 'lending.members.read']);
+    expect(within(screen.getByRole('list', { name: 'Late loans' })).getByRole('link', { name: 'M000201' }).getAttribute('href')).toBe('/staff/lending/members/m1');
   });
 
   it('has no call button, and no sign of a number, for anyone else; and a loan opens only for a reader of loans', () => {
