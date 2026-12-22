@@ -34,6 +34,8 @@ export interface MorningBrief {
   summary: string;
   points: BriefPoint[];
   note: string;
+  /** The branches and whose loans it covers; absent when the figures could not be read */
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface AdvisorPoint {
@@ -63,6 +65,8 @@ export interface AdvisorBrief {
   points: AdvisorPoint[];
   facts: AdvisorFact[];
   note: string;
+  /** The shops of a stored brief; absent on one made for the caller, whose figures each have a scope of their own */
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface AdvisorAcknowledgement {

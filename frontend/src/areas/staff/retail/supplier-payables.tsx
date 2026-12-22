@@ -4,11 +4,11 @@ import { retail, type SupplierPayables, type SupplierPayablesRow } from '../../.
 import { WORDS } from '../../../app/glossary';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { SkeletonList } from '../../../components/states';
-import { Covers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { canUse, capabilityOn } from './permissions';
 import { AGEING_COLUMNS } from './payables-state';
-import { showDate } from './transfers';
 import { Gate, Problem, Money, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -45,7 +45,7 @@ function SupplierActions({ row }: { row: SupplierPayablesRow }) {
 function OwedInAll({ report }: { report: SupplierPayables }) {
   return (
     <div data-testid="payables-total">
-      <KeyFigure label="You owe suppliers" covers={<Covers days={`as of ${showDate(report.as_of)}`} />} value={<Money minor={report.totals?.owed_minor ?? 0} />} />
+      <KeyFigure label="You owe suppliers" covers={<Covers of={report.covers} days={asOf(report.as_of)} />} value={<Money minor={report.totals?.owed_minor ?? 0} />} />
     </div>
   );
 }
@@ -139,6 +139,7 @@ export function SupplierPayablesPage() {
   const phone = useIsPhone();
   const purchasing = capabilityOn(me, 'retail', 'purchasing');
   const report = useQuery({ queryKey: ['retail', 'supplier-payables'], queryFn: () => retail.supplierPayables(), enabled: canUse(me, 'supplierPayables') });
+  useSaysCovers(report.data?.covers);
   return (
     <Gate screen="supplierPayables" title={WORDS.whatIOweSuppliers} wide={purchasing}>
       <Hint tour="payables-help">

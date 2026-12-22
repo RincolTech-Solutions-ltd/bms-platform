@@ -299,7 +299,7 @@ describe('the savings screen for sales staff', () => {
     expect(savingsSuggestion).toHaveBeenCalledWith(expect.objectContaining({ date: today }));
     expect(document.body.textContent).not.toMatch(/Profit|Expenses for the day/);
     const records = await screen.findByRole('region', { name: 'Savings records' });
-    await waitFor(() => expect(records.textContent).toContain('Saved in all shops UGX 3,500'));
+    await waitFor(() => expect(records.textContent).toContain('Saved UGX 3,500'));
     // The month headings carry their totals, last month's included, and each person their own.
     expect(within(records).getByRole('heading', { name: new RegExp(`${monthLabel(today)}\\s*UGX 1,000`) })).toBeTruthy();
     expect(within(records).getByRole('heading', { name: new RegExp(`${monthLabel(lastMonthDay)}\\s*UGX 2,500`) })).toBeTruthy();
@@ -322,7 +322,7 @@ describe('the savings screen for sales staff', () => {
     const panel = await screen.findByRole('region', { name: 'Savings recorded' });
     expect(panel.textContent).toContain('Amount saved: UGX 3,000');
     // The totals are read again (the toast is in save-toasts.dom.test.tsx).
-    await waitFor(() => expect(records.textContent).toContain('Saved in all shops UGX 6,500'));
+    await waitFor(() => expect(records.textContent).toContain('Saved UGX 6,500'));
     // The new record is in its group right after the save: the seller's line, the month and the shop carry it.
     expect(savingsGroups).toHaveBeenCalledTimes(2);
     expect(records.textContent).toMatch(/Test Seller 01\s*UGX 4,000/);

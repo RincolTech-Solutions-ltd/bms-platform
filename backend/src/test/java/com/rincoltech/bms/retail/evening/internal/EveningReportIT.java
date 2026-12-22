@@ -190,6 +190,25 @@ class EveningReportIT extends IntegrationTest {
                 .contains("UGX 1,500")
                 .contains("Head Office")
                 .contains("Test Branch Two");
+        assertThat(r.get("covers").get("every").asBoolean()).isTrue();
+
+        // Issue #1401: one of the two shops ticked, and the report says so.
+        ResponseEntity<JsonNode> view = api.get("/evening-report/settings", OWNER);
+        Map<String, Object> one = body(false, List.of(), null);
+        one.put("branch_ids", List.of(t.headOffice()));
+        ResponseEntity<JsonNode> saved = api.call(
+                HttpMethod.PUT,
+                "/evening-report/settings",
+                one,
+                OWNER,
+                "*",
+                Map.of("If-Match", view.getHeaders().getETag()));
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode covers = api.get("/evening-report", ADMIN).getBody().get("covers");
+        assertThat(covers.get("every").asBoolean()).isFalse();
+        assertThat(covers.get("count").asInt()).isEqualTo(1);
+        assertThat(covers.get("of").asInt()).isEqualTo(2);
+        assertThat(covers.get("branch").asString()).isEqualTo("Head Office");
     }
 
     @Test

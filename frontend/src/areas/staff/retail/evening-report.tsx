@@ -3,7 +3,6 @@ import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
-import { WORDS } from '../../../app/glossary';
 import { DateField } from '../../../app/ui/DateField';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { forgetEveningLink, linkSettled, peekEveningLink } from '../../../auth/evening-link';
@@ -12,7 +11,8 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { Covers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { LAYOUT_HOME, currentLayout } from '../layout-choice';
 import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { showDate } from './maths';
@@ -98,7 +98,7 @@ function Lists({ r }: { r: EveningReport }) {
       {top.length > 0 && (
         <section className="rt-card" aria-label="Top items">
           <h2>Top items</h2>
-          <Covers days={showDate(r.business_date)} />
+          <Covers of={r.covers} days={showDate(r.business_date)} />
           {top.map((i) => (
             <div key={i.name} className="rt-row">
               <span>{i.name}<br /><span className="hint">Sold {qtyWords(i.quantity ?? '0', i.unit)}</span></span>
@@ -121,7 +121,8 @@ function Lists({ r }: { r: EveningReport }) {
       {owing.length > 0 && (
         <section className="rt-card" aria-label="Who owes you most">
           <h2>Who owes you most</h2>
-          <Covers days={`as of ${showDate(r.business_date)}`} />
+          {/* What is unpaid at the moment of reading: the copy sent was read on its day, the live figures now, whatever day is picked. */}
+          <Covers of={r.covers} days={r.sent_at ? asOf(r.business_date) : 'now'} />
           {owing.map((o) => (
             <div key={o.name} className="rt-row">
               <span>
@@ -135,7 +136,7 @@ function Lists({ r }: { r: EveningReport }) {
       )}
       <section className="rt-card" aria-label="Who recorded what">
         <h2>Who recorded what</h2>
-        <Covers days={showDate(r.business_date)} />
+        <Covers of={r.covers} days={showDate(r.business_date)} />
         {sellers.length === 0 && <p className="hint">No sales recorded.</p>}
         {sellers.map((s) => (
           <div key={s.name} className="rt-row">
@@ -192,7 +193,7 @@ export function EveningReportView({ r }: { r: EveningReport }) {
   return (
     <>
       <div data-tour="evening-total">
-        <KeyFigure label="Sales" covers={<Covers place={several ? WORDS.allShops : shops[0]?.name} days={showDate(r.business_date)} />} value={money(total.sales_minor ?? 0)}>
+        <KeyFigure label="Sales" covers={<Covers of={r.covers} days={showDate(r.business_date)} />} value={money(total.sales_minor ?? 0)}>
           <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
           <Paid day={total} />
         </KeyFigure>
@@ -271,6 +272,7 @@ export function EveningReportPage() {
     mutationFn: async (format: 'png' | 'pdf') => shareOrSave(await evening.picture(chosen, format, asSent), `evening-report-${chosen}.${format}`),
   });
   const r = report.data;
+  useSaysCovers(r?.covers);
   const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
   return (
     <Gate screen="eveningReport" title="Evening report">

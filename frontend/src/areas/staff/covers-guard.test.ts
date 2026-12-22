@@ -3,10 +3,10 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { Me } from '../../api/client';
-import { ALL_BRANCHES } from '../../auth/branch';
-import { ALL_SHOPS_PAGES, allPlaces, alwaysCovers, placeOf } from './page-scope';
+import { coversWords, placesWord, type FiguresCover } from './covers-words';
+import { ALL_SHOPS_PAGES, allPlaces, alwaysCovers } from './page-scope';
 
-// Issue #1401 (docs/ui-rules.md rule 53): every total says which shops and which days it covers. KeyFigure asks for it by type; this
+// Issue #1401 (docs/ui-rules.md rule 54): every total says which shops and which days it covers. KeyFigure asks for it by type; this
 // guard holds the other ways a total is drawn, and that a page which ignores the shop chosen at the top is known to do so.
 
 const STAFF = fileURLToPath(new URL('.', import.meta.url));
@@ -35,34 +35,69 @@ const OF_ONE_RECORD: Record<string, number> = {
   'retail/sale.tsx': 2,
 };
 
+// A second group of figures under the same heading, shops and days as the labelled one above it: said once, at the head.
+const SAME_HEADING: Record<string, number> = {
+  'retail/dashboard.tsx': 1, // the figures under the sales chart
+  'retail/own-sales.tsx': 1, // the figures under the seller's chart
+};
+
 const TOTAL = /className="(?:rt-total|an-stats|rc-total)[ "]/;
 
-/** The lines that draw a total with no Covers on them or in the few lines above. */
+/** The lines that draw a total with no Covers of its own: on its line, or in the four above with no other total taking it first. */
 export function bareTotals(source: string): number[] {
-  const lines = source.split('\n');
-  return lines.flatMap((line, i) => (TOTAL.test(line) && !lines.slice(Math.max(0, i - 4), i + 1).some((l) => l.includes('<Covers')) ? [i + 1] : []));
+  const bare: number[] = [];
+  let label = Number.NEGATIVE_INFINITY;
+  source.split('\n').forEach((line, i) => {
+    if (line.includes('<Covers')) label = i;
+    if (!TOTAL.test(line)) return;
+    if (i - label > 4) bare.push(i + 1);
+    label = Number.NEGATIVE_INFINITY;
+  });
+  return bare;
 }
 
 describe('every total says what it covers', () => {
+  const sources = screens(STAFF).map((path) => ({ file: relative(STAFF, path), source: readFileSync(path, 'utf8') }));
+
   it('has a Covers beside it, or is of the one record on screen', () => {
-    const found = Object.fromEntries(
-      screens(STAFF).flatMap((path) => {
-        const bare = bareTotals(readFileSync(path, 'utf8'));
-        return bare.length > 0 ? [[relative(STAFF, path), bare.length]] : [];
-      }),
-    );
-    expect(found).toEqual(OF_ONE_RECORD);
+    const allowed: Record<string, number> = { ...OF_ONE_RECORD };
+    for (const [file, n] of Object.entries(SAME_HEADING)) allowed[file] = (allowed[file] ?? 0) + n;
+    const found = Object.fromEntries(sources.flatMap(({ file, source }) => (bareTotals(source).length > 0 ? [[file, bareTotals(source).length]] : [])));
+    expect(found).toEqual(allowed);
+  });
+
+  // A sum can be drawn as a table, a row of a drill or a line of words, which no class name tells: a screen that reads a sum the
+  // server made, or draws the levels of a report, has a Covers, or is named here with why its sum needs none.
+  it('is on every screen that draws the sums of an answer or the levels of a report', () => {
+    const missing = sources.filter(({ source }) => SUMS.test(source) && !source.includes('<Covers')).map(({ file }) => file);
+    expect(missing.sort()).toEqual(Object.keys(NO_COVERS).sort());
+  });
+
+  it('prints the scope of the answer, never one guessed from the page', () => {
+    // `of` is the answer's own, `place` one shop named by the figure itself; days alone are for a figure whose heading names its shop.
+    const bare = sources.flatMap(({ file, source }) => [...source.matchAll(/<Covers\b([^>]*(?:=>[^>]*)*)\/>/g)].filter(([, props]) => !/\b(?:of|place)=/.test(props ?? '')).map(() => file));
+    expect(bare).toEqual(['lending/performance.tsx']);
   });
 
   it('finds a bare total and passes a labelled one', () => {
     expect(bareTotals('<p className="rt-total">Total {money(1)}</p>')).toEqual([1]);
     expect(bareTotals('<ul className="an-stats">')).toEqual([1]);
-    expect(bareTotals('<p className="rt-total"><Covers days="today" />Total {money(1)}</p>')).toEqual([]);
-    expect(bareTotals('<Covers days="today" />\n<ul className="an-stats">')).toEqual([]);
-    // A form's fixed bar and the class of one figure in a group are not totals of a report.
+    expect(bareTotals('<p className="rt-total"><Covers of={c} />Total {money(1)}</p>')).toEqual([]);
+    expect(bareTotals('<Covers of={c} />\n<ul className="an-stats">')).toEqual([]);
+    // One label is one total's: a second close under it needs its own.
+    expect(bareTotals('<Covers of={c} />\n<p className="rt-total">1</p>\n<p className="rt-total">2</p>')).toEqual([3]);
+    // The class of one figure in a group is not a total of a report.
     expect(bareTotals('<strong className="an-stat-value num">')).toEqual([]);
   });
 });
+
+const SUMS = /\.totals\b|<DrillTrail\b/;
+const NO_COVERS: Record<string, string> = {
+  'lending/loan.tsx': 'the schedule of the one loan on screen',
+  'referrals/page.tsx': 'the commission of a referrer, of no shop',
+  'retail/profit-drill.tsx': 'its heading names the shop and its path the days',
+  'retail/stock-by-location.tsx': 'every column names its shop',
+};
 
 // The pages that show amounts, read a list, and send no shop, though no figure on them is of a shop.
 const NO_SHOP_FIGURES: Record<string, string> = {
@@ -78,9 +113,12 @@ const NO_SHOP_FIGURES: Record<string, string> = {
 /** Every list or report page of the router with its source; one record's page and a form are not lists. */
 function pages(): { path: string; source: string }[] {
   const router = readFileSync(join(STAFF, '../../app/router.tsx'), 'utf8');
-  const found = [...router.matchAll(/(retail|lending)Screen\('([^']+)'.*?import\('\.\.\/areas\/staff\/([^']+)'\)/g)];
-  return found
-    .map(([, area, path, file]) => ({ path: `/staff/${area}${path}`, source: readFileSync(join(STAFF, `${file}.tsx`), 'utf8') }))
+  const read = (file: string) => readFileSync(join(STAFF, `${file}.tsx`), 'utf8');
+  const screen = [...router.matchAll(/(retail|lending)Screen\('([^']+)'.*?import\('\.\.\/areas\/staff\/([^']+)'\)/g)].map(([, area, path, file]) => ({ path: `/staff/${area}${path}`, source: read(file as string) }));
+  // Money pages outside the two trades: payments, insights and the lists of loans.
+  const other = [...router.matchAll(/getParentRoute: \(\) => staffRoute, path: '(\/(?:payments|insights)[^']*)'[\s\S]{0,120}?import\('\.\.\/areas\/staff\/([^']+)'\)/g)].map(([, path, file]) => ({ path: `/staff${path}`, source: read(file as string) }));
+  expect(other.length, 'payments and insights').toBeGreaterThan(3);
+  return [...screen, ...other]
     .filter(({ path }) => !/\$|\/(?:new|edit|import)$/.test(path));
 }
 
@@ -100,31 +138,59 @@ describe('a page that ignores the chosen shop', () => {
 });
 
 const shop = (id: string, name: string) => ({ id, code: name, name });
-const owner = { all_branches: true, branches: [shop('b-1', 'Test Shop One'), shop('b-2', 'Test Shop Two')] } as unknown as Me;
+const owner = { all_branches: true, branches: [shop('b-1', 'Test Shop One'), shop('b-2', 'Test Shop Two')], modules: ['retail'] } as unknown as Me;
+const cover = (c: Partial<FiguresCover>): FiguresCover => ({ count: 2, of: 2, every: true, open_only: false, branch_closed: false, people: 'everyone', ...c });
 
-describe('what a page covers', () => {
-  it('follows the chosen shop, in the words of the page', () => {
-    expect(placeOf(owner, 'b-1', '/staff/retail/credit-control')).toBe('Test Shop One');
-    expect(placeOf(owner, ALL_BRANCHES, '/staff/retail/credit-control')).toBe('All shops');
-    expect(placeOf(owner, ALL_BRANCHES, '/staff/insights')).toBe('All branches');
-    expect(placeOf(owner, ALL_BRANCHES, '/staff', 'branches')).toBe('All branches');
+describe('the words of an answer', () => {
+  it('says All only when every shop was counted, and names one or counts some', () => {
+    expect(coversWords(cover({}), 'shops')).toBe('All shops');
+    expect(coversWords(cover({}), 'branches')).toBe('All branches');
+    expect(coversWords(cover({ count: 1, of: 3, every: false, branch: 'Town Shop' }), 'shops')).toBe('Town Shop');
+    expect(coversWords(cover({ count: 2, of: 3, every: false }), 'shops')).toBe('2 of 3 shops');
+    expect(coversWords(cover({ open_only: true }), 'shops')).toBe('All open shops');
+    expect(coversWords(cover({ count: 1, of: 2, every: false, branch: 'Old Shop', branch_closed: true }), 'shops')).toBe('Old Shop (closed)');
+    expect(coversWords(cover({ count: 0, of: 2, every: false }), 'branches')).toBe('No branch');
   });
 
-  it('says All shops where the page counts them all, whatever is chosen', () => {
-    for (const path of ['evening-report', 'credit-collector', 'evaluation', 'supplier-payables', 'returns']) {
-      expect(placeOf(owner, 'b-1', `/staff/retail/${path}`)).toBe('All shops');
-    }
-    expect(alwaysCovers(owner, '/staff/lending/performance')).toBe('All branches');
-    // A form under the list, and one record of a shop, keep the picker.
-    expect(alwaysCovers(owner, '/staff/retail/supplier-payments/new')).toBeNull();
-    expect(alwaysCovers(owner, '/staff/retail/returns/r-1')).toBeNull();
+  it("says whose records they are, and nothing at all when the answer doesn't", () => {
+    expect(coversWords(cover({ people: 'own' }), 'branches', 'loans')).toBe('Your own loans, all branches');
+    expect(coversWords(cover({ people: 'own', count: 1, every: false, branch: 'Town Shop' }), 'shops')).toBe('Your own sales, Town Shop');
+    expect(coversWords(cover({ people: 'some' }), 'branches', 'loans')).toBe('The loans you may see, all branches');
+    expect(coversWords(undefined, 'shops')).toBe('');
+  });
+
+  it('uses one word for a business: shops where it keeps one, branches where it only lends', () => {
+    expect(placesWord(owner)).toBe('shops');
+    expect(placesWord({ ...owner, modules: ['lending'] })).toBe('branches');
+    expect(placesWord({ ...owner, modules: ['lending', 'retail'] })).toBe('shops');
+  });
+});
+
+describe('what the picker says on a page that always counts every shop', () => {
+  it('says All shops, or what the answer of the page covers once it is in', () => {
+    for (const path of ['credit-collector', 'evaluation', 'supplier-payables', 'returns']) expect(alwaysCovers(owner, `/staff/retail/${path}`)).toBe('All shops');
+    expect(alwaysCovers(owner, '/staff/retail/evaluation', '2 of 3 shops')).toBe('2 of 3 shops');
+    // The Evening report's shops are chosen in its settings: nothing is claimed before its answer.
+    expect(alwaysCovers(owner, '/staff/retail/evening-report')).toBe('The shops of this report');
+    expect(alwaysCovers({ ...owner, modules: ['lending'] }, '/staff/lending/performance')).toBe('All branches');
+    // A form under the list, one record of a shop, and a page that follows the choice keep the picker.
+    for (const path of ['supplier-payments/new', 'returns/r-1', 'credit-control']) expect(alwaysCovers(owner, `/staff/retail/${path}`)).toBeNull();
   });
 
   it('never says All to a person kept to some shops', () => {
-    const kept = { ...owner, all_branches: false } as unknown as Me;
-    expect(allPlaces(kept)).toBe('Your shops');
-    const one = { ...owner, permission_scopes: { 'retail.profit.read': { all_branches: false, branch_ids: ['b-2'] } } } as unknown as Me;
+    expect(allPlaces({ ...owner, all_branches: false })).toBe('Your shops');
+    const one = { ...owner, permission_scopes: { 'retail.profit.read': { all_branches: false, branch_ids: ['b-2'] } } };
     expect(alwaysCovers(one, '/staff/retail/evaluation')).toBe('Test Shop Two');
-    expect(alwaysCovers({ ...owner, branches: [shop('b-1', 'Test Shop One')] } as unknown as Me, '/staff/retail/evaluation')).toBeNull();
+  });
+
+  it('never names the one open shop over a closed one whose money is in the figures', () => {
+    const open = { ...owner, branches: [shop('b-1', 'Test Shop One')] };
+    expect(alwaysCovers(open, '/staff/retail/credit-collector')).toBe('Test Shop One');
+    expect(alwaysCovers({ ...open, closed_branches: 1 }, '/staff/retail/credit-collector')).toBe('All shops');
+    // A person whose right is kept to the open shop and a closed one: neither name alone is true.
+    const kept = { ...open, all_branches: false, permission_scopes: { 'retail.credit.manage': { all_branches: false, branch_ids: ['b-1', 'b-9'] } } };
+    expect(alwaysCovers(kept, '/staff/retail/credit-collector')).toBe('Your shops');
+    // Nothing to choose: the picker says what the page's answer covers.
+    expect(alwaysCovers(open, '/staff/retail/credit-control', 'All shops')).toBe('All shops');
   });
 });

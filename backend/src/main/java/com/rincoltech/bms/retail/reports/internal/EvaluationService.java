@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT_READ;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -47,8 +48,15 @@ class EvaluationService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
+    private final Branches places;
+
     EvaluationService(
-            EvaluationRepository repo, SalesAnalysisRepository sales, CurrentTenant tenant, BusinessClock clock) {
+            EvaluationRepository repo,
+            SalesAnalysisRepository sales,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.sales = sales;
         this.tenant = tenant;
@@ -132,7 +140,16 @@ class EvaluationService {
                 period(todaySales, todayCost),
                 stock(all[2], all[3]),
                 runRate(paceSales, paceCost, all[2]));
-        return new Report(w.from(), w.to(), tenant.profile().currency(), top, RUN_RATE_DAYS, NOTE, total, branches);
+        return new Report(
+                w.from(),
+                w.to(),
+                tenant.profile().currency(),
+                top,
+                RUN_RATE_DAYS,
+                NOTE,
+                total,
+                branches,
+                places.cover(filter));
     }
 
     private static Period period(long sales, long cost) {

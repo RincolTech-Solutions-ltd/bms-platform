@@ -88,7 +88,7 @@ export function MorningBriefView({ brief, today, branchIds, failed = false, onRo
   return (
     <section className="card brief" aria-labelledby="morning-brief" data-tour="lending-morning-brief">
       <h2 id="morning-brief" className="card-title">{brief.label}</h2>
-      {day && <p className="hint brief-day"><Covers word="branches" days={`${dayWords(day)}${time && `, ${time}`}`} /></p>}
+      {day && <p className="hint brief-day"><Covers of={brief.covers} records="loans" days={`${dayWords(day)}${time && `, ${time}`}`} /></p>}
       {brief.points.length > 0 && (
         <ol className="brief-points">
           {brief.points.map((p) => (

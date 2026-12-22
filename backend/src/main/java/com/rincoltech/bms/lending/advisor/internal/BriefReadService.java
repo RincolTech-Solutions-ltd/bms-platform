@@ -1,6 +1,8 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -34,6 +36,7 @@ class BriefReadService {
     static final String NOTE =
             "Written by BMS from your loan records, penalties not counted. Check before you act. It changes no record.";
 
+    private static final String INSIGHTS_READ = "lending.insights.read";
     private static final String INVESTMENTS_READ = "lending.investments.read";
 
     private static final Logger log = LoggerFactory.getLogger(BriefReadService.class);
@@ -42,7 +45,10 @@ class BriefReadService {
     private final MorningFigures figures;
     private final BusinessClock clock;
 
-    BriefReadService(AiSettings settings, MorningFigures figures, BusinessClock clock) {
+    private final Branches places;
+
+    BriefReadService(AiSettings settings, MorningFigures figures, BusinessClock clock, Branches places) {
+        this.places = places;
         this.settings = settings;
         this.figures = figures;
         this.clock = clock;
@@ -60,6 +66,11 @@ class BriefReadService {
         May may = new May(principal.hasPermission(INVESTMENTS_READ));
         try {
             Morning morning = figures.forCaller(branchIds);
+            FiguresCover covers = places.cover(principal.branchFilter(INSIGHTS_READ, branchIds))
+                    .people(
+                            morning.coverage() == MorningFigures.Coverage.OWN_LOANS
+                                    ? FiguresCover.OWN
+                                    : FiguresCover.EVERYONE);
             Brief brief = MorningBrief.of(morning, may);
             return Optional.of(view(
                     morning.today(),
@@ -67,7 +78,8 @@ class BriefReadService {
                             .filter(java.util.Objects::nonNull)
                             .collect(java.util.stream.Collectors.joining(" ")),
                     brief.points().stream().map(BriefReadService::point).toList(),
-                    NOTE + MorningBrief.covers(morning.coverage())));
+                    NOTE + MorningBrief.covers(morning.coverage()),
+                    covers));
         } catch (ApiException e) {
             if (e.status() == HttpStatus.FORBIDDEN) {
                 throw e;
@@ -78,11 +90,12 @@ class BriefReadService {
             log.error("morning brief failed error={}", e.getClass().getSimpleName());
         }
         // The brief never breaks the page it stands on.
-        return Optional.of(view(null, "The brief cannot be made right now. Open it again in a moment.", List.of(), ""));
+        return Optional.of(
+                view(null, "The brief cannot be made right now. Open it again in a moment.", List.of(), "", null));
     }
 
-    private BriefView view(LocalDate today, String summary, List<PointView> points, String note) {
-        return new BriefView(true, LABEL, clock.now(), today, summary, points, List.of(), note);
+    private BriefView view(LocalDate today, String summary, List<PointView> points, String note, FiguresCover covers) {
+        return new BriefView(true, LABEL, clock.now(), today, summary, points, List.of(), note, covers);
     }
 
     private static PointView point(MorningBrief.Point p) {

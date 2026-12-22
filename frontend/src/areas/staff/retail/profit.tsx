@@ -6,7 +6,9 @@ import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
+import { WORDS } from '../../../app/glossary';
 import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { needsOf } from './permissions';
 import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
@@ -26,10 +28,10 @@ type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 
 /** The headline figures of a valuation as a small two column table, so no figure wraps on a phone. */
 /** The stock at price as the key figure (issue #526), with the cost and the profit expected under it for a reader of costs. */
-function Headline({ sums }: { sums: Sums }) {
+function Headline({ sums, covers, date }: { sums: Sums; covers: Valuation['covers']; date: string | undefined }) {
   const withCost = sums.cost !== undefined;
   return (
-    <KeyFigure label="Stock at selling price" covers={<Covers days="now" />} value={money(sums.sales ?? 0)} tour="valuation-total">
+    <KeyFigure label="Stock at selling price" covers={<Covers of={covers} days={asOf(date)} />} value={money(sums.sales ?? 0)} tour="valuation-total">
       {withCost && (
         <>
           <KeyFigureRow label="At buying price" value={money(sums.cost ?? 0)} />
@@ -129,7 +131,7 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
   );
   return (
     <>
-      <Headline sums={sumsOf(valuation)} />
+      <Headline sums={sumsOf(valuation)} covers={valuation.covers} date={valuation.as_of} />
       {categories.length > 0 && (
         <>
           <h2>By category</h2>
@@ -164,7 +166,7 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
     <>
       <h2>By branch</h2>
       <SummaryRows label="Branch" withCost={withCost} rows={branches.map((b) => ({ key: b.branch_id ?? '', name: nameOf(b.branch_id), sums: sumsOf(b) }))} />
-      <h2>All branches together</h2>
+      <h2>{WORDS.allShops} together</h2>
     </>
   );
 }
@@ -267,22 +269,22 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
   const atSale = report.counted_at_sale_minor ?? 0;
   return (
     <>
-      <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} covers={<Covers days={showRange(report.from ?? '', report.to ?? '')} />} value={money(report.profit_minor ?? 0)} />
+      <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} covers={<Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />} value={money(report.profit_minor ?? 0)} />
       <p><ToSales>See the sales behind it</ToSales></p>
-      {onPayment && <Covers days={showRange(report.from ?? '', report.to ?? '')} />}
+      {onPayment && <Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />}
       {onPayment && (
         <ul className="an-stats" data-testid="credit-recognition-summary">
           <li className="an-stat"><span className="an-stat-label">Sold</span><strong className="an-stat-value num">{money(report.sold_minor ?? 0)}</strong><span className="hint">Everything sold, credit included</span></li>
           <li className="an-stat"><span className="an-stat-label">Received</span><strong className="an-stat-value num">{money(report.received_minor ?? 0)}</strong><span className="hint">Money collected, including payments on earlier credit sales</span></li>
           {atSale !== 0 && <li className="an-stat"><span className="an-stat-label">Net credit profit counted at the sale</span><strong className="an-stat-value num">{money(atSale)}</strong><span className="hint">From credit made before the rule started, after returns. In the profit, not taken off Received</span></li>}
-          <li className="an-stat"><span className="an-stat-label">On credit now</span><strong className="an-stat-value num">{money(report.on_credit_minor ?? 0)}</strong><span className="hint">Not paid yet, not counted as profit. Credit sales from before the rule started are not in it</span></li>
+          <li className="an-stat"><span className="an-stat-label">Still on credit</span><strong className="an-stat-value num">{money(report.on_credit_minor ?? 0)}</strong><span className="hint">Not paid yet when these figures were read, whatever the days above; not counted as profit. Credit sales from before the rule started are not in it</span></li>
         </ul>
       )}
       {nameOf && (
         <>
           <h2>By branch</h2>
           <FiguresTable label="Branch" onPayment={onPayment} rows={[...byBranch.entries()].map(([id, f]) => ({ key: id, name: nameOf(id), f }))} />
-          <h2>By day, all branches</h2>
+          <h2>By day, {WORDS.allShops.toLowerCase()}</h2>
         </>
       )}
       <FiguresTable label="Day" onPayment={onPayment} rows={days} />

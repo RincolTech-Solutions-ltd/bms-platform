@@ -10597,6 +10597,7 @@ export interface components {
              * @description When the figures were read
              */
             as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             facts?: string[];
             /**
              * Format: date
@@ -12086,6 +12087,32 @@ export interface components {
         FigureQuestion: {
             question: string;
         };
+        /** @description What the figures of this answer cover, as counted (issue #1401). Print it beside a total */
+        FiguresCover: {
+            /** @description The branch's name when one was counted; absent otherwise */
+            branch?: string;
+            /** @description That one branch is closed */
+            branch_closed?: boolean;
+            /**
+             * Format: int32
+             * @description How many branches were counted
+             */
+            count?: number;
+            /** @description Every one of them was counted */
+            every?: boolean;
+            /**
+             * Format: int32
+             * @description Of how many: the open branches, or every branch when a closed one was counted
+             */
+            of?: number;
+            /** @description The business has closed branches and none of them was counted */
+            open_only?: boolean;
+            /**
+             * @description Whose records: everyone's; only the caller's own; or some: everyone's in one branch and only the caller's own in another
+             * @enum {string}
+             */
+            people?: "everyone" | "own" | "some";
+        };
         /** @description The same words whether or not the address matched */
         FindSignInAccepted: {
             message?: string;
@@ -12145,6 +12172,7 @@ export interface components {
         HeldRenewalFees: {
             /** @description Every branch's ledger equals what its loans hold; false even when differences in two branches cancel out in difference_minor */
             balanced?: boolean;
+            covers?: components["schemas"]["FiguresCover"];
             /**
              * Format: int64
              * @description The ledger less what the loans hold by their fee transactions; not 0 means the books and the loans disagree (FR-GL-10)
@@ -13886,6 +13914,7 @@ export interface components {
             as_of?: string;
             /** @description One card per branch, only when there is more than one */
             branches?: components["schemas"]["LendingPortfolioCard"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             together?: components["schemas"]["LendingPortfolioCard"];
             /** @description all (the person sees every branch: All branches together) or yours (a person who sees some branches only: Your branch) */
@@ -13899,6 +13928,7 @@ export interface components {
              * @description What is overdue on the active loans today, whatever the period
              */
             arrears_now_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             expense_kinds?: components["schemas"]["LendingExpenseKind"][];
             figures?: components["schemas"]["LendingIncomePeriod"];
@@ -14176,6 +14206,7 @@ export interface components {
         };
         /** @description The Lending card on Home (issue #471, ADR-072): active loans in the caller's lending.loans.read scope and in the business's currency, read live from the schedule, not from the nightly arrears run */
         LoanHomeSummary: {
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /**
              * Format: date
@@ -14743,6 +14774,7 @@ export interface components {
         LoanWatch: {
             /** Format: date */
             as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             findings?: components["schemas"]["LoanWatchFinding"][];
             /** Format: int32 */
@@ -14766,6 +14798,11 @@ export interface components {
         Me: {
             all_branches?: boolean;
             branches?: components["schemas"]["MeBranch"][];
+            /**
+             * Format: int32
+             * @description Closed branches the user may still read: their money is in every total read over every branch, though no picker lists them (issue #1401)
+             */
+            closed_branches?: number;
             /** Format: uuid */
             default_branch_id?: string;
             email?: string;
@@ -16397,8 +16434,11 @@ export interface components {
             repaid_minor?: number;
         };
         RetailAdvanceReport: {
+            /** Format: date */
+            as_of?: string;
             /** Format: int64 */
             balance_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             items?: components["schemas"]["RetailAdvanceParty"][];
         };
@@ -16437,6 +16477,7 @@ export interface components {
              * @description When the brief was made (a stored brief) or computed (the caller's own summary)
              */
             as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             facts?: components["schemas"]["RetailAdvisorFact"][];
             /**
              * Format: date
@@ -16798,6 +16839,7 @@ export interface components {
         };
         RetailBusinessEvaluation: {
             branches?: components["schemas"]["RetailEvaluationBranch"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -16899,6 +16941,7 @@ export interface components {
             name: string;
         };
         RetailCashDailyReport: {
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -17215,6 +17258,14 @@ export interface components {
             /** @description ok, or why a reminder cannot go now: nothing_owed, no_phone, stopped, number_changed, not_agreed, too_soon or quiet_hours */
             remind?: string;
         };
+        /** @description Owed on the sales of a shop that is closed */
+        RetailCollectorClosedShop: {
+            /** Format: uuid */
+            branch_id?: string;
+            name?: string;
+            /** Format: int64 */
+            owed_minor?: number;
+        };
         RetailCollectorConsent: {
             /** Format: date-time */
             changed_at?: string;
@@ -17290,6 +17341,7 @@ export interface components {
             cards?: components["schemas"]["RetailControlsCard"][];
             /** @description Present only with retail.profit.read in every branch the figures cover; the below_cost card is sent only then */
             cost_visible?: boolean;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             period?: components["schemas"]["RetailControlsPeriod"];
             previous?: components["schemas"]["RetailControlsPeriod"];
@@ -17531,6 +17583,14 @@ export interface components {
             /** Format: int32 */
             sale_count?: number;
         };
+        /** @description Owed on the sales of a shop that is closed */
+        RetailCreditClosedShop: {
+            /** Format: uuid */
+            branch_id?: string;
+            name?: string;
+            /** Format: int64 */
+            owed_minor?: number;
+        };
         /** @description Who to chase for credit and how: the buyers with a record who owe, the amount owed times the days owing first, as of today in the business time zone */
         RetailCreditCollector: {
             /** Format: date */
@@ -17541,6 +17601,9 @@ export interface components {
              */
             buyer_count?: number;
             buyers?: components["schemas"]["RetailCollectorBuyer"][];
+            /** @description Closed shops counted in the sums that are still owed money, by name */
+            closed_shops?: components["schemas"]["RetailCollectorClosedShop"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /**
              * Format: int64
@@ -17575,6 +17638,9 @@ export interface components {
             buyer_count?: number;
             /** @description Buyers owing the most first */
             buyers?: components["schemas"]["RetailCreditBuyer"][];
+            /** @description Closed shops counted in totals that are still owed money, by name */
+            closed_shops?: components["schemas"]["RetailCreditClosedShop"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -17649,6 +17715,11 @@ export interface components {
         };
         RetailCustomerAccount: {
             /**
+             * Format: date
+             * @description The business day the sums stand at
+             */
+            as_of?: string;
+            /**
              * Format: int64
              * @description The limit less the exposure, never below zero; present with a limit and exposure_minor
              */
@@ -17658,6 +17729,7 @@ export interface components {
              * @description Owed on credit sales in the caller's branch scope, historical imports included: what a payment on account can settle
              */
             balance_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             /**
              * Format: int64
              * @description Absent means no limit
@@ -17712,6 +17784,7 @@ export interface components {
         RetailCustomerAgeing: {
             /** Format: date */
             as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: int32 */
             customer_count?: number;
@@ -17861,6 +17934,7 @@ export interface components {
              * @description Present only with on_payment: the profit counted at the sale for credit sales (not imported ones) entered and dated before the rule started, net of their returns (informational; part of the profit, never subtracted from Received)
              */
             counted_at_sale_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             /**
              * Format: date
              * @description The first business day of the rule on_payment, when it was chosen; it can lie in the future. credit_sale_recognition is on_payment once that day has come, whatever days the period spans
@@ -18005,6 +18079,7 @@ export interface components {
             used_qty?: string;
         };
         RetailDashboard: {
+            covers?: components["schemas"]["FiguresCover"];
             /**
              * Format: date
              * @description The first business day of the rule on_payment, when it was chosen; it can lie in the future. credit_sale_recognition is on_payment once that day has come
@@ -18049,6 +18124,7 @@ export interface components {
             range?: components["schemas"]["RetailDashboardRange"];
             shops?: components["schemas"]["RetailDashboardShop"][];
             stock?: components["schemas"]["RetailDashboardStock"];
+            stock_covers?: components["schemas"]["FiguresCover"];
             today?: components["schemas"]["RetailDashboardToday"];
         };
         /** @description The day with the most sales; absent with no sale */
@@ -18732,6 +18808,7 @@ export interface components {
             business_name?: string;
             /** @description Sales cancelled and goods taken back that day, newest first */
             cancels?: components["schemas"]["RetailEveningCancel"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** @description The buyers who owe most, as it stood when the report was made */
             owing?: components["schemas"]["RetailEveningOwing"][];
@@ -18907,6 +18984,7 @@ export interface components {
         RetailExpenseReport: {
             /** Format: int64 */
             count?: number;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -19182,6 +19260,7 @@ export interface components {
         RetailHomeSummary: {
             /** @description Present only with retail.sale.all_sellers in every branch the summary covers (ADR-055): everybody's money; and only when the summary covers two or more shops: one line per shop, most sales first */
             branches?: components["schemas"]["RetailHomeBranch"][];
+            covers?: components["schemas"]["FiguresCover"];
             credit_owed?: components["schemas"]["RetailHomeCreditOwed"];
             currency?: string;
             /**
@@ -19199,7 +19278,9 @@ export interface components {
              * @description Present only with retail.order.manage: customer orders ordered, packed or out for delivery
              */
             open_orders?: number;
+            orders_covers?: components["schemas"]["FiguresCover"];
             sales_today?: components["schemas"]["RetailHomeSales"];
+            stock_covers?: components["schemas"]["FiguresCover"];
             takings?: components["schemas"]["RetailHomeTakings"];
             top_items?: components["schemas"]["RetailHomeTopItems"];
             /**
@@ -19958,6 +20039,7 @@ export interface components {
             by_category?: components["schemas"]["RetailMarginRow"][];
             /** @description The top items by profit; an item with sizes counts once, all its sizes together */
             by_product?: components["schemas"]["RetailMarginRow"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -20393,6 +20475,7 @@ export interface components {
         RetailOrderCancellationsReport: {
             /** @description By source; fees_minor is 0 */
             by_source?: components["schemas"]["RetailOrderReportRow"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -20489,6 +20572,7 @@ export interface components {
         };
         /** @description Delivered orders and the delivery fees taken, by day, source or rider */
         RetailOrderFeesReport: {
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: int64 */
             fees_minor?: number;
@@ -21796,6 +21880,7 @@ export interface components {
         RetailPurchasesSummary: {
             /** @description Every level group_by accepts */
             available_levels?: string[];
+            covers?: components["schemas"]["FiguresCover"];
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
@@ -23020,6 +23105,7 @@ export interface components {
             /** @description The top items by sales; an item with sizes counts once, all its sizes together */
             by_product?: components["schemas"]["RetailSalesAnalysisRow"][];
             by_seller?: components["schemas"]["RetailSalesAnalysisRow"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -23117,6 +23203,7 @@ export interface components {
         RetailSalesSummary: {
             /** @description Every level group_by accepts from this caller; seller needs retail.profit.read in some branch in scope */
             available_levels?: string[];
+            covers?: components["schemas"]["FiguresCover"];
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
@@ -23271,6 +23358,7 @@ export interface components {
             total_sold_minor?: number;
         };
         RetailSavingsGroups: {
+            covers?: components["schemas"]["FiguresCover"];
             shops?: components["schemas"]["RetailSavingsShop"][];
             /** Format: int64 */
             total_minor?: number;
@@ -23306,6 +23394,7 @@ export interface components {
              * @description What the savings hold at the end of the period, from the ledger's savings reserve, over the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)
              */
             balance_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -24513,6 +24602,7 @@ export interface components {
         RetailSupplierPayables: {
             /** Format: date */
             as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             suppliers?: components["schemas"]["RetailSupplierPayablesRow"][];
             totals?: components["schemas"]["RetailSupplierPayablesRow"];
@@ -24657,6 +24747,7 @@ export interface components {
              * @description Opening plus the lines: owed at the end of to, in the caller's branch scope
              */
             closing_minor?: number;
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /** Format: date */
             from?: string;
@@ -25100,6 +25191,7 @@ export interface components {
         RetailUsageSummary: {
             /** @description Every level group_by accepts: branch, year, month, day, category and item */
             available_levels?: string[];
+            covers?: components["schemas"]["FiguresCover"];
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
@@ -25220,6 +25312,7 @@ export interface components {
             as_of?: string;
             branches?: components["schemas"]["RetailValuationBranch"][];
             categories?: components["schemas"]["RetailValuationCategory"][];
+            covers?: components["schemas"]["FiguresCover"];
             currency?: string;
             /**
              * Format: int64

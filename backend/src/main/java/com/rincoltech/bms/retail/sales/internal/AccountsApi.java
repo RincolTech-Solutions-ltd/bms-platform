@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -93,7 +94,12 @@ final class AccountsApi {
             Boolean overLimit,
 
             @Schema(description = "Send as If-Match when updating the account")
-            int version) {}
+            int version,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @Schema(description = "The business day the sums stand at")
+            LocalDate asOf) {}
 
     // ---- Statement ---------------------------------------------------------------------------
 

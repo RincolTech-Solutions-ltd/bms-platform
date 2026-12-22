@@ -87,7 +87,7 @@ export function ControlsCards({ data, metric, onPick, within }: { data: Controls
         {daysIn(range) === 1 ? dayWords(range.from) : `${dayWords(range.from)} to ${dayWords(range.to)}`}: {data.period?.sales_count ?? 0} sales entered, {money(data.period?.sales_minor ?? 0)} sold.
         Each count is set against {before}.
       </p>
-      <Covers days={showRange(range.from, range.to)} />
+      <Covers of={data.covers} days={showRange(range.from, range.to)} />
       <ul className="an-stats ctl-cards">
         {cards.map((c) => (
           <Card key={c.metric} card={c} selected={c.metric === metric} onPick={() => onPick(c.metric as Metric)} before={before} within={within} />

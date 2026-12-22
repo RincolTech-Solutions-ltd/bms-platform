@@ -1,5 +1,7 @@
 package com.rincoltech.bms.lending.watch.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,7 +18,13 @@ final class WatchApi {
      * @param more findings found beyond those listed
      */
     @Schema(name = "LoanWatch")
-    record LoanWatch(LocalDate asOf, String currency, List<WatchFinding> findings, int more) {
+    record LoanWatch(
+            LocalDate asOf,
+            String currency,
+            List<WatchFinding> findings,
+            int more,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {
 
         LoanWatch {
             findings = List.copyOf(findings);

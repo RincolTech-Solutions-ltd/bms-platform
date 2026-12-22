@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,7 +51,13 @@ final class HomeApi {
             @Schema(
                     description = "Present only with retail.order.manage: customer orders ordered, packed or out "
                             + "for delivery")
-            Integer openOrders) {}
+            Integer openOrders,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover stockCovers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover ordersCovers) {}
 
     @Schema(name = "RetailHomeSales")
     record Sales(long salesMinor, long saleCount) {}

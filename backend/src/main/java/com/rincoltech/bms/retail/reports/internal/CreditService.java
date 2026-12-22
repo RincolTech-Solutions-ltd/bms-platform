@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -9,6 +10,7 @@ import com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.Window;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.Ageing;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.AgeingCustomer;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.Buyer;
+import com.rincoltech.bms.retail.reports.internal.CreditApi.ClosedShop;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.CustomerReport;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.Overdue;
 import com.rincoltech.bms.retail.reports.internal.CreditApi.PaymentDay;
@@ -36,7 +38,15 @@ class CreditService {
     private final BusinessClock clock;
     private final RetailCapabilities capabilities;
 
-    CreditService(CreditRepository repo, CurrentTenant tenant, BusinessClock clock, RetailCapabilities capabilities) {
+    private final Branches places;
+
+    CreditService(
+            CreditRepository repo,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            RetailCapabilities capabilities,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
         this.clock = clock;
@@ -119,7 +129,9 @@ class CreditService {
                         .toList(),
                 days,
                 methods,
-                methods.stream().mapToLong(PaymentMethod::amountMinor).sum());
+                methods.stream().mapToLong(PaymentMethod::amountMinor).sum(),
+                places.cover(filter),
+                closedShops(filter, today));
     }
 
     /**
@@ -157,7 +169,25 @@ class CreditService {
                         wholeBook && b.creditLimitMinor() != null ? b.buckets().owed() > b.creditLimitMinor() : null))
                 .toList();
         return new CustomerReport(
-                today, tenant.profile().currency(), top, ageing(total.buckets()), total.buyers(), rows);
+                today,
+                tenant.profile().currency(),
+                top,
+                ageing(total.buckets()),
+                total.buyers(),
+                rows,
+                places.cover(filter));
+    }
+
+    /** The closed shops of {@code filter} still owed money (issue #1401): no picker names them, so the report does. */
+    private List<ClosedShop> closedShops(List<UUID> filter, LocalDate today) {
+        return places.all().stream()
+                .filter(b -> !b.active() && (filter == null || filter.contains(b.id())))
+                .map(b -> new ClosedShop(
+                        b.id(),
+                        b.name(),
+                        repo.totals(List.of(b.id()), today).buckets().owed()))
+                .filter(c -> c.owedMinor() != 0)
+                .toList();
     }
 
     private static Ageing ageing(Buckets b) {

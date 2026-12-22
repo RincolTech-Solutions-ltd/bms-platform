@@ -1,6 +1,7 @@
 package com.rincoltech.bms.lending.insights.internal;
 
 import com.rincoltech.bms.core.identity.StaffDirectory;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -52,12 +53,16 @@ class PerformanceService implements LendingPerformance {
     private final BusinessClock clock;
     private final StaffDirectory staff;
 
+    private final Branches places;
+
     PerformanceService(
             Positions positions,
             PerformanceQueries queries,
             CurrentTenant tenant,
             BusinessClock clock,
-            StaffDirectory staff) {
+            StaffDirectory staff,
+            Branches places) {
+        this.places = places;
         this.positions = positions;
         this.queries = queries;
         this.tenant = tenant;
@@ -159,7 +164,8 @@ class PerformanceService implements LendingPerformance {
         LocalDate today = today();
         String label = everyBranch ? "all" : "yours";
         if (none(branchIds)) {
-            return new Cards(today, currency(), List.of(), new Tally().card(null, null, 0), label);
+            return new Cards(
+                    today, currency(), List.of(), new Tally().card(null, null, 0), label, places.cover(branchIds));
         }
         Map<UUID, Tally> byBranch = new LinkedHashMap<>();
         Tally together = new Tally();
@@ -183,7 +189,7 @@ class PerformanceService implements LendingPerformance {
         }
         // A member with loans in two branches is one borrower of the business.
         Card all = together.card(null, null, together.borrowers.size());
-        return new Cards(today, currency(), cards.size() > 1 ? cards : List.of(), all, label);
+        return new Cards(today, currency(), cards.size() > 1 ? cards : List.of(), all, label, places.cover(branchIds));
     }
 
     // ---- Periods ----------------------------------------------------------------------------
@@ -334,7 +340,7 @@ class PerformanceService implements LendingPerformance {
                 }
             }
         }
-        return new Statement(w[0], w[1], currency(), figures, kinds, arrears, arrearsLoans);
+        return new Statement(w[0], w[1], currency(), figures, kinds, arrears, arrearsLoans, places.cover(branchIds));
     }
 
     // ---- Facts for the explainer --------------------------------------------------------------

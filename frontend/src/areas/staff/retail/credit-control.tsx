@@ -4,7 +4,8 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Covers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
 import { oldestLateWords } from './account-state';
@@ -12,7 +13,7 @@ import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
-import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { SaleLink } from './screen-link';
@@ -48,7 +49,10 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
   const payments = data.payments ?? [];
   return (
     <>
-      <KeyFigure label="Owed by customers" covers={<Covers days="as of today" />} value={money(totals.owed_minor ?? 0)} />
+      <KeyFigure label="Owed by customers" covers={<Covers of={data.covers} days={asOf(data.as_of)} />} value={money(totals.owed_minor ?? 0)}>
+        {/* Issue #1401: a closed shop is in no picker, so its part of the sum is named here. */}
+        {(data.closed_shops ?? []).map((c) => <KeyFigureRow key={c.branch_id} label={`Of it, at ${c.name} (closed)`} value={money(c.owed_minor ?? 0)} />)}
+      </KeyFigure>
       <p><ToSales credit>See the credit sales</ToSales></p>
       <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       <Section title="Ageing">
@@ -113,7 +117,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
       <Section title="Payments received" hint={`Payments on credit sales from ${data.from} to ${data.to}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
-            <p className="rt-total"><Covers days={showRange(data.from ?? '', data.to ?? '')} />Received {money(data.payments_minor ?? 0)}</p>
+            <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received {money(data.payments_minor ?? 0)}</p>
             <div className="table-wrap"><table>
               <thead><tr><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>
@@ -151,7 +155,11 @@ export function ToCreditCollector() {
 
 export function CreditControlPage() {
   const { me } = useStaff();
-  const { all, branchId } = useBranchView();
+  const view = useBranchView();
+  // Issue #1401: with one open shop there is nothing to choose, so the page reads every shop the person may, closed ones too, as Collect
+  // credit does; the two give one sum.
+  const all = view.all || (me.branches ?? []).length === 1;
+  const branchId = view.branchId;
   const nameOf = useBranchName();
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
@@ -164,6 +172,7 @@ export function CreditControlPage() {
     queryFn: () => retailAnalytics.creditControl({ branchId: all ? undefined : (branchId ?? ''), from, to, top, sort }),
     enabled: !problem && (all || branchId !== null),
   });
+  useSaysCovers(report.data?.covers);
   return (
     <Gate screen="creditControl" title="Credit control" wide>
       <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>

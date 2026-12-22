@@ -378,6 +378,18 @@ class EveningPicture {
         });
     }
 
+    /** The shops the sales are of, as the page says it (issue #1401); a copy stored before that names what it holds. */
+    static String salesOf(Report r) {
+        if (r.shops().size() == 1) {
+            return "Sales at " + r.total().name();
+        }
+        return r.covers() == null
+                ? "Sales, " + r.shops().size() + " shops"
+                : r.covers().every()
+                        ? "Sales, all shops"
+                        : "Sales, " + r.covers().shopWords();
+    }
+
     /** Sales of every shop as the hero, the count, both comparisons and the profit. */
     private static Block hero(Report r) {
         String cur = r.currency();
@@ -387,15 +399,7 @@ class EveningPicture {
             c.card(top, h, SURFACE, true);
             int x = MARGIN + PAD;
             int y = top + PAD;
-            y = c.row(
-                    r.shops().size() == 1 ? "Sales at " + t.name() : "Sales, all shops",
-                    EveningText.plural(t.saleCount(), "sale", "sales"),
-                    SMALL,
-                    SMALL,
-                    MUTED,
-                    x,
-                    y,
-                    40);
+            y = c.row(salesOf(r), EveningText.plural(t.saleCount(), "sale", "sales"), SMALL, SMALL, MUTED, x, y, 40);
             y = c.hero(cur, t.salesMinor(), x, y);
             y = compareLine(c, cur, t.salesMinor(), t.yesterday(), false, x, y);
             y = compareLine(c, cur, t.salesMinor(), t.lastWeek(), true, x, y) + 4;

@@ -113,6 +113,20 @@ class CollectorRepository {
                 .single();
     }
 
+    /** What is still owed at each closed shop of the scope (issue #1401): no picker names them, so the page does. */
+    List<CollectorApi.ClosedShop> closedShops(List<UUID> branchIds, LocalDate today) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT b.id, b.name, sum(" + OWED + ") AS owed FROM retail_sales s"
+                        + " JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id" + STILL_OWING
+                        + branch(branchIds) + " AND b.status <> 'active' GROUP BY b.id, b.name ORDER BY b.name, b.id")
+                .params(params(branchIds, today))
+                .query((rs, n) -> new CollectorApi.ClosedShop(
+                        rs.getObject("id", UUID.class), rs.getString("name"), rs.getLong("owed")))
+                .list();
+    }
+
     /** How many buyers with a record owe in scope. */
     int owingCount(List<UUID> branchIds, LocalDate today) {
         if (branchIds != null && branchIds.isEmpty()) {

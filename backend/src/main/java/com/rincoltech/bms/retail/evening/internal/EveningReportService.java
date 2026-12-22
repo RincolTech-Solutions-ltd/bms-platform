@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.notifications.EmailAttachments;
 import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Cancel;
@@ -244,7 +245,10 @@ class EveningReportService {
                         .toList(),
                 List.of(),
                 null,
-                null);
+                null,
+                FiguresCover.named(
+                        shops.stream().map(ShopDay::name).toList(),
+                        figures.shops().size()));
     }
 
     private static Map<UUID, EveningFigures.ShopDay> byShop(EveningFigures.Day day) {
