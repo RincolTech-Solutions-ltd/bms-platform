@@ -40,6 +40,19 @@ public interface AiGateway {
      */
     AiResult complete(String purpose, UUID askedBy, LlmClient.Request request, int callsPerDay);
 
+    // JUSTIFICATION-A3: only the caller can judge an answer, and only the gateway owns the log and the alert (#1371).
+
+    /**
+     * Tells the gateway what the caller's own check made of an answer (issue #1371, ADR-211), so that a refusal leaves a
+     * trace: the rule is kept on the call's row and logged, and the operators are told when a use is refused again and again.
+     * Never throws. {@link CheckedCall} calls it for its callers. Call it outside a transaction.
+     *
+     * @param used whether anything of the answer is shown
+     * @param refusedBy the rule that refused the answer or a part of it, a closed lower case word and never text of an
+     *     answer; null when nothing was refused
+     */
+    void checked(String purpose, UUID callId, boolean used, String refusedBy);
+
     // JUSTIFICATION-A3: issue #1148 charges Ask BMS's chain to these caps; the two calls and their type belong here.
 
     /**

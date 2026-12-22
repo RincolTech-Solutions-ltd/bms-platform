@@ -25,6 +25,12 @@ class RetailBriefStore {
 
     record Stored(Brief brief, Instant generatedAt) {}
 
+    /**
+     * The edition of the prompt, the answer's schema and the check (issue #1371, ADR-211). Raise it in the change that
+     * mends any of them: today's brief, if an earlier edition refused its answer, is then made again, once.
+     */
+    static final int EDITION = 2;
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final JdbcClient jdbc;
@@ -42,7 +48,12 @@ class RetailBriefStore {
         return jdbc.sql("""
                         SELECT count(*) FROM retail_ai_briefs
                          WHERE brief_date = ? AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
-                        """).param(Date.valueOf(date)).query(Long.class).single() > 0;
+               AND NOT (coalesce(reason, '') = 'validation' AND edition < ?)
+            """)
+                        .params(Date.valueOf(date), EDITION)
+                        .query(Long.class)
+                        .single()
+                > 0;
     }
 
     @Transactional(readOnly = true)
@@ -70,13 +81,16 @@ class RetailBriefStore {
         return jdbc.sql("""
                         INSERT INTO retail_ai_briefs
                             (tenant_id, brief_date, source, reason, summary, points, chips, facts_as_of,
-                             generated_at, model, call_id)
-                        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?)
+                 generated_at, model, call_id, edition)
+            VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?)
                         ON CONFLICT (tenant_id, brief_date) DO UPDATE
                            SET source = EXCLUDED.source, reason = EXCLUDED.reason, summary = EXCLUDED.summary,
                                points = EXCLUDED.points, chips = EXCLUDED.chips, facts_as_of = EXCLUDED.facts_as_of,
-                               generated_at = EXCLUDED.generated_at, model = EXCLUDED.model, call_id = EXCLUDED.call_id
+                   generated_at = EXCLUDED.generated_at, model = EXCLUDED.model, call_id = EXCLUDED.call_id,
+                   edition = EXCLUDED.edition
                          WHERE retail_ai_briefs.reason IN ('bad_request', 'auth_error')
+                OR (retail_ai_briefs.reason = 'validation' AND retail_ai_briefs.edition < EXCLUDED.edition
+                    AND EXCLUDED.call_id IS NOT NULL)
                         """)
                         .param(Date.valueOf(date))
                         .param(brief.source())
@@ -88,6 +102,7 @@ class RetailBriefStore {
                         .param(Timestamp.from(generatedAt))
                         .param(model)
                         .param(callId)
+                        .param(EDITION)
                         .update()
                 == 1;
     }

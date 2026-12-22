@@ -218,6 +218,24 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(String.valueOf(row.get("points"))).doesNotContain("unlikely");
     }
 
+    /** Issue #1371: as the lending brief, a day an earlier edition refused is made again once, and never by the same edition. */
+    @Test
+    void cABADayAnEarlierEditionRefusedIsMadeAgainOnce() {
+        LocalDate date = nextDay();
+        TestDatabase.owner().sql("""
+            INSERT INTO retail_ai_briefs (tenant_id, brief_date, source, reason, summary, points, chips,
+                                          facts_as_of, generated_at)
+            VALUES (?, ?, 'fallback', 'validation', 'An old summary.', '[]'::jsonb, '[]'::jsonb, ?, now())
+            """).params(ON.tenantId(), date, date).update();
+        assertThat(TenantContext.callAs(ON.tenantId(), () -> daily.generate(date)))
+                .isEqualTo(Outcome.STORED_FALLBACK);
+        assertThat(row(date).get("summary")).isNotEqualTo("An old summary.");
+        assertThat(recording.requests()).as("refused, and asked once more").hasSize(2);
+        assertThat(TenantContext.callAs(ON.tenantId(), () -> daily.generate(date)))
+                .isEqualTo(Outcome.EXISTS);
+        assertThat(recording.requests()).hasSize(2);
+    }
+
     /** Issue #1363: as the lending brief, a day stored as failed because the provider turned the call down is made again. */
     @Test
     void cBADayTheProviderTurnedDownIsMadeAgain() {

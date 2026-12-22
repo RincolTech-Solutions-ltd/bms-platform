@@ -90,8 +90,9 @@ class PromptContractTest {
         AliasedFacts facts = AliasedFacts.of(Facts.standard());
         String content = PromptBuilder.content(facts);
         assertThat(content)
-                .contains("FACTS (key | name | value | note)")
-                .contains("portfolio.par30 | PAR 30 | 12.5 percent");
+                .contains(
+                        "portfolio.par30 | PAR 30 | 12.5 percent | up is bad | week_change -0.40 points | month_change"
+                                + " +0.25 points | topics: arrears_follow_up, risk_monitoring\n");
         assertThat(content).contains("branch_2.loans | Branch 2: Active loans | fewer than 5");
         assertThat(content).doesNotContain("Fabricated").doesNotContain("{{");
     }

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
+import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.retail.advisor.internal.BriefCatalogue.Action;
 import com.rincoltech.bms.retail.advisor.internal.BriefCatalogue.Topic;
@@ -51,14 +52,16 @@ final class BriefWriter {
 
     /**
      * The shape of the answer for a provider that takes only a schema (ADR-209): the words are held to the catalogue and the
-     * facts by our own check, as for every provider.
+     * facts by our own check, as for every provider. The topic comes first, since a model writes the fields in this order and
+     * so settles what a finding is about before it cites. The codes and keys are not listed: that more than doubles the
+     * tokens of a brief (ADR-211).
      */
     static final String SCHEMA = """
         {"type": "object", "additionalProperties": false, "required": ["findings", "watch"], "properties": {
           "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-            "required": ["fact_keys", "topic", "action", "priority"], "properties": {
-              "fact_keys": {"type": "array", "items": {"type": "string"}},
-              "topic": {"type": "string"}, "action": {"type": "string"}, "priority": {"type": "string"}}}},
+            "required": ["topic", "action", "fact_keys", "priority"], "properties": {
+              "topic": {"type": "string"}, "action": {"type": "string"},
+              "fact_keys": {"type": "array", "items": {"type": "string"}}, "priority": {"type": "string"}}}},
           "watch": {"type": "array", "items": {"type": "string"}}}}
         """;
 
@@ -138,19 +141,36 @@ final class BriefWriter {
                 .append(facts.asOf())
                 .append(". Currency: ")
                 .append(facts.currency());
-        out.append(".\nFACTS (key | name | value | note)\n");
+        out.append(".\nFACTS\n");
         for (PromptFact f : facts.facts()) {
+            if (f.isChange()) {
+                continue;
+            }
             out.append(f.key()).append(" | ").append(f.label()).append(" | ").append(f.display());
-            out.append(" | ")
-                    .append(
-                            switch (f.polarity()) {
-                                case HIGHER_IS_BETTER -> "higher is better";
-                                case HIGHER_IS_WORSE -> "lower is better";
-                                case NEUTRAL -> "neither higher nor lower is better";
-                            });
-            out.append('\n');
+            out.append(
+                    switch (f.polarity()) {
+                        case HIGHER_IS_BETTER -> " | up is good";
+                        case HIGHER_IS_WORSE -> " | up is bad";
+                        case NEUTRAL -> "";
+                    });
+            facts.facts().stream()
+                    .filter(c -> f.key().equals(c.deltaOf()) && c.value() != 0)
+                    .forEach(c -> out.append(" | change ")
+                            .append(c.display())
+                            .append(" on ")
+                            .append(c.against()));
+            out.append(" | ").append(topicsOf(f)).append('\n');
         }
         return out.append("END FACTS\n").toString();
+    }
+
+    /** The topics that may cite a fact, beside the fact itself (issue #1371). */
+    private static String topicsOf(PromptFact f) {
+        String topics = BriefCatalogue.INSTANCE.topics.values().stream()
+                .filter(t -> t.facts().contains(f.family()))
+                .map(Topic::code)
+                .collect(Collectors.joining(", "));
+        return "topics: " + (topics.isEmpty() ? "none" : topics);
     }
 
     private static String topics() {
@@ -286,78 +306,98 @@ final class BriefWriter {
 
     /** The rendered points of an accepted answer, or null when it is refused. It fails closed. */
     static List<Point> validate(String raw, PromptFacts facts) {
+        return verdict(raw, facts).value();
+    }
+
+    /** The rendered points of an accepted answer, or the rule that refused it. It fails closed. */
+    static Verdict<List<Point>> verdict(String raw, PromptFacts facts) {
         try {
             return check(raw, facts);
         } catch (RuntimeException e) {
-            return null;
+            return Verdict.refused("validator_error");
         }
     }
 
-    private static List<Point> check(String raw, PromptFacts facts) {
-        if (raw == null || raw.isBlank() || raw.length() > MAX_RAW_CHARS) {
-            return null;
+    private static Verdict<List<Point>> check(String raw, PromptFacts facts) {
+        if (raw == null || raw.isBlank()) {
+            return Verdict.refused("not_json");
+        }
+        if (raw.length() > MAX_RAW_CHARS) {
+            return Verdict.refused("too_long");
         }
         String trimmed = raw.strip();
         if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
-            return null;
+            return Verdict.refused("not_json");
         }
         JsonNode root;
         try {
             root = MAPPER.readTree(trimmed);
         } catch (JacksonException e) {
-            return null;
+            return Verdict.refused("not_json");
         }
         if (root == null || !root.isObject() || !exactly(root, ROOT_FIELDS)) {
-            return null;
+            return Verdict.refused("schema");
         }
         JsonNode findingsNode = root.get("findings");
         JsonNode watchNode = root.get("watch");
-        if (!findingsNode.isArray()
-                || !watchNode.isArray()
-                || findingsNode.size() > MAX_FINDINGS
-                || watchNode.size() > MAX_WATCH) {
-            return null;
+        if (!findingsNode.isArray() || !watchNode.isArray()) {
+            return Verdict.refused("schema");
+        }
+        if (findingsNode.size() > MAX_FINDINGS || watchNode.size() > MAX_WATCH) {
+            return Verdict.refused("too_many");
         }
         Map<String, PromptFact> byKey = byKey(facts);
         BriefCatalogue catalogue = BriefCatalogue.INSTANCE;
         List<Finding> findings = new ArrayList<>();
         for (JsonNode node : findingsNode) {
             if (!node.isObject() || !exactly(node, FINDING_FIELDS)) {
-                return null;
+                return Verdict.refused("schema");
             }
             List<String> keys = strings(node.get("fact_keys"));
             JsonNode topicNode = node.get("topic");
             JsonNode actionNode = node.get("action");
             JsonNode priorityNode = node.get("priority");
-            if (keys == null
-                    || keys.isEmpty()
-                    || keys.size() > MAX_FACT_KEYS
-                    || !topicNode.isString()
-                    || !actionNode.isString()
-                    || !priorityNode.isString()) {
-                return null;
+            if (keys == null || !topicNode.isString() || !actionNode.isString() || !priorityNode.isString()) {
+                return Verdict.refused("schema");
+            }
+            if (keys.isEmpty() || keys.size() > MAX_FACT_KEYS) {
+                return Verdict.refused("too_many");
             }
             Topic topic = catalogue.topics.get(topicNode.asString());
             Action action = catalogue.actions.get(actionNode.asString());
             String priority = priorityNode.asString();
-            if (topic == null
-                    || action == null
-                    || !action.topic().equals(topic.code())
-                    || !BriefCatalogue.PRIORITIES.contains(priority)
-                    || !keysValid(keys, topic, byKey)) {
-                return null;
+            if (topic == null) {
+                return Verdict.refused("unknown_topic");
+            }
+            if (action == null) {
+                return Verdict.refused("unknown_action");
+            }
+            if (!action.topic().equals(topic.code())) {
+                return Verdict.refused("action_topic_mismatch");
+            }
+            if (!BriefCatalogue.PRIORITIES.contains(priority)) {
+                return Verdict.refused("bad_priority");
+            }
+            String broken = brokenKeys(keys, topic, byKey);
+            if (broken != null) {
+                return Verdict.refused(broken);
             }
             if (action.calm()
                     && (!"low".equals(priority) || keys.stream().map(byKey::get).anyMatch(PromptFact::isWorse))) {
-                return null;
+                return Verdict.refused("calm_action_mismatch");
             }
             findings.add(new Finding(keys, topic, action, priority));
         }
         List<String> watch = strings(watchNode);
-        if (watch == null || !keysValid(watch, null, byKey)) {
-            return null;
+        if (watch == null) {
+            return Verdict.refused("schema");
         }
-        return render(findings, watch, byKey, facts, catalogue);
+        String broken = brokenKeys(watch, null, byKey);
+        if (broken != null) {
+            return Verdict.refused(broken);
+        }
+        List<Point> points = render(findings, watch, byKey, facts, catalogue);
+        return points == null ? Verdict.refused("render_check_failed") : Verdict.of(points);
     }
 
     private static boolean exactly(JsonNode node, Set<String> fields) {
@@ -379,18 +419,21 @@ final class BriefWriter {
         return out;
     }
 
-    /** Every key exists, none twice, and with a topic each is of a family the topic may cite. */
-    private static boolean keysValid(List<String> keys, Topic topic, Map<String, PromptFact> byKey) {
+    /** The rule the keys break, or null: every key exists, none twice, and with a topic each is of a family it may cite. */
+    private static String brokenKeys(List<String> keys, Topic topic, Map<String, PromptFact> byKey) {
         if (new LinkedHashSet<>(keys).size() != keys.size()) {
-            return false;
+            return "duplicate_fact";
         }
         for (String key : keys) {
             PromptFact fact = byKey.get(key);
-            if (fact == null || (topic != null && !topic.facts().contains(fact.family()))) {
-                return false;
+            if (fact == null) {
+                return "unknown_fact";
+            }
+            if (topic != null && !topic.facts().contains(fact.family())) {
+                return "fact_topic_mismatch";
             }
         }
-        return true;
+        return null;
     }
 
     private static List<Point> render(

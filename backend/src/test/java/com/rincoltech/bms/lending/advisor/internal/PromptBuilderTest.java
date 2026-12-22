@@ -163,15 +163,17 @@ class PromptBuilderTest {
         String content = PromptBuilder.content(FACTS);
         assertThat(content).startsWith("As of: 2026-10-14\n");
         assertThat(content).contains("Totals cover 2026-10-01 to 2026-10-14. Currency: UGX.");
-        assertThat(content).contains("portfolio.par30 | PAR 30 | 12.5 percent | lower is better");
         assertThat(content)
-                .contains("portfolio.par30.week_change | PAR 30, change on last week | -0.40 points | lower is better");
-        assertThat(content).contains("portfolio.par30.month_change | PAR 30, change on last month | +0.25 points");
+                .contains("portfolio.par30 | PAR 30 | 12.5 percent | up is bad"
+                        + " | week_change -0.40 points | month_change +0.25 points | topics: ");
+        assertThat(content).contains("portfolio.active_loans | Active loans | 312 | week_change +4 | month_change");
+        // What did not move is not sent as a change.
         assertThat(content)
-                .contains("portfolio.active_loans | Active loans | 312 | neither higher nor lower is better");
+                .contains("portfolio.written_off_count | Loans written off | 3 | up is bad | month_change +1 |");
         assertThat(content).contains("brief.collection_rate_today | Collection rate today | not available\n");
         assertThat(content.lines().filter(l -> l.contains(" | ")).count())
-                .isEqualTo(FACTS.facts().size() + 1L); // plus the header line
+                .as("a change stands on the line of its figure")
+                .isEqualTo(FACTS.facts().stream().filter(f -> !f.isChange()).count());
         assertThat(content).endsWith("END FACTS\n");
     }
 
@@ -242,11 +244,48 @@ class PromptBuilderTest {
         assertThat(EvaluationSupport.prepare(figure, List.of()).clean()).isFalse();
     }
 
+    private static String finding(String topic, String action, String key, String priority) {
+        return "{\"findings\": [{\"topic\": \"%s\", \"action\": \"%s\", \"fact_keys\": [\"%s\"], \"priority\": \"%s\"}], \"watch\": []}"
+                .formatted(topic, action, key, priority);
+    }
+
     /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
     @Test
     void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
         com.rincoltech.bms.core.ai.AnswerSchemas.check(
                 PromptBuilder.SCHEMA,
-                "{\"findings\": [{\"fact_keys\": [\"a.b\"], \"topic\": \"t\", \"action\": \"A\", \"priority\": \"low\"}], \"watch\": [\"a.b\"]}");
+                "{\"findings\": [{\"topic\": \"arrears_follow_up\", \"action\": \"ARREARS_REVIEW_OLDEST\","
+                        + " \"fact_keys\": [\"portfolio.par30\", \"branch_1.par30\"], \"priority\": \"high\"}], \"watch\":"
+                        + " [\"members.new_members\"]}");
+    }
+
+    /**
+     * Issue #1371: every real answer cited a fact its topic may not cite, because nothing told the model which it may. Each
+     * fact's line now names its topics, exactly those the check accepts it under.
+     */
+    @Test
+    void eachFactNamesTheTopicsTheCheckAcceptsItUnder() {
+        AliasedFacts facts = AliasedFacts.of(Facts.standard());
+        List<String> lines = PromptBuilder.content(facts).lines().toList();
+        int accepted = 0;
+        for (Catalogue.Action action : Catalogue.INSTANCE.actions().values()) {
+            for (AliasedFacts.PromptFact fact : facts.facts()) {
+                if (fact.value() == null && !fact.suppressed()) {
+                    continue; // not available: no topic is offered
+                }
+                String answer = finding(action.topic(), action.code(), fact.key(), "low");
+                NumericValidator.Result r = StructuredValidator.validate(answer, NumericValidator.Context.of(facts));
+                String line = lines.stream()
+                        .filter(l -> l.startsWith((fact.isChange() ? fact.deltaOf() : fact.key()) + " | "))
+                        .findFirst()
+                        .orElseThrow();
+                boolean named = !fact.suppressed()
+                        && List.of(line.substring(line.indexOf("topics: ") + 8).split(", "))
+                                .contains(action.topic());
+                assertThat(named).as(answer).isEqualTo(!r.has("fact_topic_mismatch") && !r.has("hidden_fact"));
+                accepted += r.valid() ? 1 : 0;
+            }
+        }
+        assertThat(accepted).isGreaterThan(20);
     }
 }

@@ -186,7 +186,8 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 
-.home-list li > span:last-child {
+/* The amount beside its words. Words that stand alone wrap like any others (issue #1371). */
+.home-list li > span:last-child:not(:only-child) {
   font-weight: var(--weight-semibold);
   text-align: end;
   white-space: nowrap;

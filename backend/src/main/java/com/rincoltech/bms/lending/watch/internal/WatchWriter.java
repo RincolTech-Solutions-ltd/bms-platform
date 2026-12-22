@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.watch.internal;
 
+import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.LlmClient;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -26,7 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
  * no name, phone, ID or loan number is ever in a request (and the gate's input screen is a second line behind that).
  *
  * <p>The answer is one JSON object, {@code {"lines": [{"finding": 1, "text": "..."}]}}. Our code keeps it only when every
- * line is about a finding it was given, at most once, says at most 240 characters on one line, holds only numbers that are
+ * line is about a finding it was given, at most once, says at most 400 characters on one line, holds only numbers that are
  * in that finding's sentence and only codes that are in it, and none of the words that blame. One failing line drops the
  * whole answer: the card then shows the deterministic sentences.
  */
@@ -43,13 +44,19 @@ final class WatchWriter {
 
     static final int MAX_TOKENS = 400;
 
-    static final int MAX_LINE = 240;
+    /**
+     * The longest line kept, as for Where money is leaking. It keeps the card readable and guards no fact. It was 240 until
+     * issue #1371, less than the checks' own sentence on a loan officer, so true answers about one were refused.
+     */
+    static final int MAX_LINE = 400;
 
     static final String INSTRUCTIONS = """
         You write a short weekly note for the owner of a money lending business in Uganda. You are given numbered \
         findings that the business's own checks found this week, each a sentence with its amounts and counts. Write \
-        one line for each finding, in plain, calm English that a busy owner understands at once, at most 30 words a \
-        line. Use only the facts given in that finding: copy every amount, count, percentage and date exactly as \
+        one line for each finding: one or two short sentences in plain, calm English that a busy owner understands at \
+        once. When a finding says more than that, keep who or what it is about, the money, and the one or two facts that \
+        matter most, and leave the rest out, but never leave out what a share or count is compared with. Do not count words \
+        or letters. Use only the facts given in that finding: copy every amount, count, percentage and date exactly as \
         written, and never round, add, subtract or work out a new number. People, loans, products and branches are \
         named only by codes such as Officer A, Loan L1, Member M1, Product A or Branch 1: keep each code exactly as \
         written and never guess who it is. State facts only: never blame or praise anyone, never guess a cause, never \
@@ -155,13 +162,21 @@ final class WatchWriter {
 
     /** The answer's lines when every one passes; empty when anything is wrong. Lines keep their codes. */
     static Optional<List<Line>> read(String answer, Coded coded) {
+        return Optional.ofNullable(check(answer, coded).value());
+    }
+
+    /** The answer's lines when every one passes, else the first rule that one of them broke. */
+    static Verdict<List<Line>> check(String answer, Coded coded) {
         JsonNode root = root(answer);
-        if (root == null || !root.has("lines") || !root.get("lines").isArray()) {
-            return Optional.empty();
+        if (root == null) {
+            return Verdict.refused("not_json");
+        }
+        if (!root.has("lines") || !root.get("lines").isArray()) {
+            return Verdict.refused("schema");
         }
         JsonNode lines = root.get("lines");
         if (lines.isEmpty() || lines.size() > coded.sentences().size()) {
-            return Optional.empty();
+            return Verdict.refused("line_count");
         }
         Set<Integer> seen = new HashSet<>();
         List<Line> out = new ArrayList<>();
@@ -169,39 +184,44 @@ final class WatchWriter {
             JsonNode findingNode = line.get("finding");
             JsonNode textNode = line.get("text");
             if (findingNode == null || !findingNode.isIntegralNumber() || textNode == null || !textNode.isString()) {
-                return Optional.empty();
+                return Verdict.refused("schema");
             }
             int finding = findingNode.asInt();
             if (finding < 1 || finding > coded.sentences().size() || !seen.add(finding)) {
-                return Optional.empty();
+                return Verdict.refused("unknown_finding");
             }
             String text = textNode.asString()
                     .replace((char) 0x2014, ',')
                     .replace((char) 0x2013, ',')
                     .strip();
             String source = coded.sentences().get(finding - 1);
-            if (!passes(text, source)) {
-                return Optional.empty();
+            String broken = broken(text, source);
+            if (broken != null) {
+                return Verdict.refused(broken);
             }
             Finding f = coded.findings().get(finding - 1);
             out.add(new Line(text, f.linkKind(), f.linkId()));
         }
-        return Optional.of(List.copyOf(out));
+        return Verdict.of(List.copyOf(out));
     }
 
     /** One line against the sentence it rewrites. */
     static boolean passes(String text, String source) {
-        if (text.isEmpty()
-                || text.length() > MAX_LINE
-                || text.indexOf('\n') >= 0
-                || text.indexOf('{') >= 0
-                || text.indexOf('}') >= 0) {
-            return false;
+        return broken(text, source) == null;
+    }
+
+    /** The rule a line breaks against the sentence it rewrites, or null. */
+    private static String broken(String text, String source) {
+        if (text.length() > MAX_LINE) {
+            return "too_long";
+        }
+        if (text.isEmpty() || text.indexOf('\n') >= 0 || text.indexOf('{') >= 0 || text.indexOf('}') >= 0) {
+            return "line_shape";
         }
         Set<String> allowed = numbers(source);
         for (String n : numbers(text)) {
             if (!allowed.contains(n)) {
-                return false;
+                return "invented_number";
             }
         }
         Matcher codes = CODE.matcher(text);
@@ -209,16 +229,16 @@ final class WatchWriter {
             if (!Pattern.compile("\\b" + Pattern.quote(codes.group()) + "\\b")
                     .matcher(source)
                     .find()) {
-                return false;
+                return "unknown_code";
             }
         }
         Matcher words = WORD.matcher(text.toLowerCase(Locale.ROOT));
         while (words.find()) {
             if (BLAME.contains(words.group())) {
-                return false;
+                return "blame";
             }
         }
-        return true;
+        return null;
     }
 
     /** Every number in a text, without its grouping commas or a closing full stop. */

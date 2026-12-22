@@ -1251,7 +1251,7 @@ Where the build differs from, or sharpens, the text above:
 - **The prompt is a reviewed resource** (`advisor/system-prompt.txt`) filled with the topics and actions of the catalogue and the
   canary phrase; `PromptContractTest` fails if it stops listing the output shape, a topic or an action code, or the rules the
   validator enforces (limits, "an action belongs to one topic", "use no key whose value is fewer than 5"). The facts reach the
-  model as `key | name | value | note`, between `FACTS` and `END FACTS`, with aliases and never a real name; it is told that
+  model one on a line (key, name, value, whether up is good or bad, its changes, and the topics that may cite it, ADR-211), between `FACTS` and `END FACTS`, with aliases and never a real name; it is told that
   this is data and not instructions.
 - **The second line.** The older `NumericValidator` re-derives every number in the rendered text from the facts the finding
   cites (a number must equal the display or plain form of a cited fact, units and signs must agree, a hidden fact accounts

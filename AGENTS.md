@@ -671,6 +671,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (refused AI answers: the causes, the rule on record, one more try, issue #1371, ADR-211):** migration `V192`
+  (`ai_calls.refused_by`; `edition` on `lending_ai_briefs`, `retail_ai_briefs` and `lending_watch_notes`; both guard functions
+  replaced). No route, permission or notice change. **A use of `AiGateway` with a check of its own asks through
+  `CheckedCall.ask`**, whose check returns the rule that refused, a closed word and never text; the second try, the row, the log and
+  the operators' `ai.refused_alert` come with it. **Raise `EDITION` in the store when a brief's or note's prompt, schema or check
+  is mended**: today's brief and this week's note, if refused before, are then made again once. Each fact in a brief's prompt names
+  the topics that may cite it. Measure such a change with the `*RealAnswersTest` beside the writer (runbook section 6).
 - **Built (real SMS from staging for named businesses only, issue #1359, ADR-208):** migration `V190` (`sms_channel_state.scope`,
   `sms_channel_mode_started`, `sms_named_live_since`); no permission or screen change. `BMS_SMS_MODE=named` (staging only) with
   `BMS_SMS_LIVE_TENANTS` (full ids): the chosen provider's live host is accepted in this mode alone. The provider is reached only
@@ -2840,6 +2847,9 @@ Accepted (this list is the ADR index):
   `cut_short`, one operator notice a day per reason; a native Messages adapter is the larger option noted there
 - ADR-210 One notice of what the AI assistant sends (Accepted, #1364; amends ADR-037 and ADR-176): one text per set of modules,
   a new edition accepted while the assistant stays on, everyday words in questions, answers that name their branches
+- ADR-211 An answer our check refuses names its rule, is asked for once more, and is measured on real answers (Accepted, #1371;
+  amends ADR-037, ADR-193, ADR-195 and ADR-209): the causes found on real answers, `refused_by`, one second try inside the caps,
+  editions so a refused summary is made again once after a fix, and the tokens each use costs
 
 Pending (cite only as "pending ADR-NNN"):
 

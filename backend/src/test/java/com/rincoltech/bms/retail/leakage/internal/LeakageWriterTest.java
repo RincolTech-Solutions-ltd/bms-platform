@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The AI write-up's guards of Where money is leaking (issue #1152, ADR-195, FR-RET-136, FR-AIA-14), without a database:
@@ -108,6 +109,65 @@ class LeakageWriterTest {
         // A line need not name every code of its finding, only none of another's.
         assertThat(LeakageWriter.passes("UGX 200,000 went off on 10 lines.", finding))
                 .isTrue();
+    }
+
+    /** Issue #1371: real answers told the finding's own period first, which moves no figure to another time or shop. */
+    @Test
+    void theFindingsFirstPeriodMayBeToldFirstAndNothingElseMayMove() {
+        String finding = "Shop 2: Transport expenses were UGX 28,860,000 in the last 4 weeks, 92% above the usual UGX"
+                + " 15,000,000, while sales rose 6%.";
+        assertThat(LeakageWriter.passes(
+                        "In the last 4 weeks, Shop 2 transport expenses were UGX 28,860,000, 92% above the usual UGX"
+                                + " 15,000,000, while sales rose 6%.",
+                        finding))
+                .isTrue();
+        // another period, a period of our own, amounts swapped, a figure added behind the period, the period told twice
+        for (String line : List.of(
+                "In the last 12 weeks, Shop 2 transport expenses were UGX 28,860,000, 92% above the usual UGX"
+                        + " 15,000,000, while sales rose 6%.",
+                "In the last 4 days, Shop 2 transport expenses were UGX 28,860,000, 92% above the usual UGX 15,000,000,"
+                        + " while sales rose 6%.",
+                "In the last 4 weeks, Shop 2 transport expenses were UGX 15,000,000, 92% above the usual UGX"
+                        + " 28,860,000, while sales rose 6%.",
+                "In the last 4 weeks, 3 Shop 2 transport expenses were UGX 28,860,000, 92% above the usual UGX"
+                        + " 15,000,000, while sales rose 6%.",
+                "In the last 4 weeks, Shop 2 transport expenses were UGX 28,860,000, 92% above the usual UGX 15,000,000"
+                        + " in the last 4 weeks, while sales rose 6%.")) {
+            assertThat(LeakageWriter.passes(line, finding)).as(line).isFalse();
+        }
+        String profit =
+                "Profit from sales was UGX 300,000 from 1 Nov 2026 to 30 Nov 2026, against UGX 640,000 from 2 Oct"
+                        + " 2026 to 31 Oct 2026: down 53%.";
+        assertThat(LeakageWriter.passes(
+                        "From 1 Nov 2026 to 30 Nov 2026, profit from sales was UGX 300,000, against UGX 640,000 from 2"
+                                + " Oct 2026 to 31 Oct 2026. That is down 53%.",
+                        profit))
+                .isTrue();
+        // The other period told first would put each amount in the wrong month.
+        assertThat(LeakageWriter.passes(
+                        "From 2 Oct 2026 to 31 Oct 2026, profit from sales was UGX 300,000, against UGX 640,000 from 1"
+                                + " Nov 2026 to 30 Nov 2026. That is down 53%.",
+                        profit))
+                .isFalse();
+    }
+
+    /** Issue #1371: the operator reads which rule refused a line, never the line. */
+    @Test
+    void theRuleThatRefusedALineIsNamed() {
+        List<String> source = List.of("Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.");
+        Map<String, String> byLine = Map.of(
+                "Seller A gave UGX 250,000 off.", "invented_number",
+                "On 10 lines Seller A gave UGX 200,000 off.", "number_order",
+                "Seller B gave UGX 200,000 off.", "unknown_code",
+                "Seller A may be stealing.", "blame",
+                "Seller A gave UGX 200,000 off, up from before.", "direction_mismatch");
+        byLine.forEach((line, rule) -> assertThat(LeakageWriter.verdict(
+                        JsonMapper.builder().build(),
+                        "{\"lines\": [{\"finding\": 1, \"text\": \"" + line + "\"}]}",
+                        "finding",
+                        source))
+                .as(line)
+                .isEqualTo(com.rincoltech.bms.core.ai.CheckedCall.Verdict.refused(rule)));
     }
 
     @Test

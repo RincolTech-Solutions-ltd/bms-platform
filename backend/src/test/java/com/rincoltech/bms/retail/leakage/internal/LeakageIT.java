@@ -450,7 +450,7 @@ class LeakageIT extends IntegrationTest {
         assertThat(w.get("source").asString()).isEqualTo("rules");
         assertThat(w.get("status").asString()).isEqualTo("unavailable");
         assertThat(w.get("lines").toString()).doesNotContain("123,456,789");
-        assertThat(recording.requests()).hasSize(1);
+        assertThat(recording.requests()).as("refused, and asked once more").hasSize(2);
     }
 
     @Test
@@ -606,8 +606,8 @@ class LeakageIT extends IntegrationTest {
         assertThat(e.get("status").asString()).isEqualTo("unavailable");
         assertThat(e.toString()).doesNotContain("987,654,321");
         assertThat(e.get("lines").get(0).get("text").asString()).startsWith("Profit from sales was");
-        // A refused answer was still paid for, so it still counts.
-        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
+        // A refused answer was still paid for, so it still counts, and so does the second try.
+        assertThat(explainCalls(LEAKY)).isEqualTo(before + 2);
     }
 
     @Test

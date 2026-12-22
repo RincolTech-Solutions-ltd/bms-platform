@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.LlmException;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -41,6 +42,9 @@ class AiGatewayService implements AiGateway {
     private static final Logger log = LoggerFactory.getLogger(AiGatewayService.class);
     /** The {@code finish_reason} of an answer that stopped at the token limit. */
     private static final String CUT_SHORT = "length";
+
+    /** Stands for a rule that is not a closed word, so nothing else can reach the row or a log line. */
+    private static final String UNKNOWN_RULE = "unknown_rule";
 
     private static final Pattern PURPOSE = Pattern.compile("^[a-z][a-z_]{1,39}$");
 
@@ -150,6 +154,24 @@ class AiGatewayService implements AiGateway {
             return AiResult.fallback(Reason.BREAKER_OPEN, id);
         }
         return network(purpose, id, sent, permit.get(), start, profile.id());
+    }
+
+    @Override
+    public void checked(String purpose, UUID callId, boolean used, String refusedBy) {
+        String rule = refusedBy == null || PURPOSE.matcher(refusedBy).matches() ? refusedBy : UNKNOWN_RULE;
+        if (rule != null) {
+            // The rule is a closed word; what the model wrote is never logged.
+            log.warn(
+                    "ai answer refused tenant={} purpose={} rule={} partly={}",
+                    TenantContext.require(),
+                    purpose,
+                    rule,
+                    used);
+            if (callId != null) {
+                quietly("refused by", () -> callLog.refusedBy(callId, rule));
+            }
+        }
+        failures.checked(purpose, used ? null : rule);
     }
 
     // JUSTIFICATION-A3: the request row is shared by complete and the #1148 charge, which the review asked for.

@@ -278,6 +278,13 @@ class AiCallLog {
                         latencyMs));
     }
 
+    /** Keeps the rule of the caller's own check that refused an answered call (issue #1371), once: a word, never text. */
+    void refusedBy(UUID id, String rule) {
+        writes.executeWithoutResult(status -> jdbc.sql("""
+            UPDATE ai_calls SET refused_by = ? WHERE id = ? AND outcome = 'ok' AND refused_by IS NULL
+            """).params(rule, id).update());
+    }
+
     /** @param keepReservation leave tokens_counted, cost_counted_micro and the estimate as the reservation set them */
     private record Finish(
             String outcome,

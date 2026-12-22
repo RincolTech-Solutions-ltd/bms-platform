@@ -918,6 +918,7 @@ class OutboxIT extends IntegrationTest {
                 Map.entry("reason", "provider_auth_failed"),
                 // Which use of the AI assistant keeps failing (issue #1363).
                 Map.entry("purpose", "loan_watch"),
+                Map.entry("rule", "invented_number"),
                 Map.entry("change", "saved"),
                 Map.entry("who", "Test Administrator"),
                 Map.entry("when", "18 Oct 2026 10:00 UTC"),
