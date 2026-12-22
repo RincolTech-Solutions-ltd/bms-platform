@@ -73,6 +73,12 @@ describe('Loans on a phone', () => {
     expect(screen.getByRole('link', { name: 'New loan application' }).getAttribute('href')).toBe('/staff/lending/applications/new');
   });
 
+  it('never says All branches of a total that covers fewer', async () => {
+    vi.spyOn(lending, 'listLoans').mockResolvedValue({ items: [loan({})], totals: [{ currency: 'UGX', loans: 1, owed_minor: 450_000, late_loans: 0, late_minor: 0 }] });
+    show(<Loans />, ['lending.loans.read'], { 'lending.loans.read': { all_branches: false, branch_ids: [HERE] } } as Me['permission_scopes']);
+    expect((await screen.findByTestId('still-to-collect')).textContent).toBe('UGX 450,000 still to pay on 1 loan, the branches you can see');
+  });
+
   it('shows ended and late loans as filters, each a chip that comes off, and one status in the Filter sheet', async () => {
     const list = vi.spyOn(lending, 'listLoans').mockResolvedValue({ items: [loan({})] });
     show(<Loans />, ['lending.loans.read']);

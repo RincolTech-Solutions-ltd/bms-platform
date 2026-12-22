@@ -666,7 +666,7 @@
 .ll-list > li > .ln-item {
   display: block;
   min-height: var(--tap);
-  padding: 7px var(--ps-inset, 0);
+  padding: 5px var(--ps-inset, 0);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -692,6 +692,13 @@
 }
 
 .ll-amount {
+  white-space: nowrap;
+}
+
+/* The quiet line keeps to one line, so a long owner's name never costs the next row its place. */
+.ll-list .ps-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -728,4 +735,6 @@
 /* How my lending is doing (issue #1418): a level just opened starts under the bar that stays at the top. */
 .lp-made {
   scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-2));
+  /* The trail that appears over the chart must not push the page on: the browser would hide this part's heading to hold the rest still. */
+  overflow-anchor: none;
 }

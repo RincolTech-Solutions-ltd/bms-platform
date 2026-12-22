@@ -257,7 +257,8 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   useUnderTheBars();
   const section = useRef<HTMLElement>(null);
   // Each level is a step of the address, and the router takes the page to its top on every step (issue #1418). What was opened is
-  // here, so this part's own top comes back into view as the step is drawn, before the person sees it move.
+  // here, so this part's own top comes back into view as the step is drawn, before the person sees it move. On Back the browser
+  // then puts the page where the person tapped, as on every screen.
   const router = useRouter({ warn: false });
   const seen = useRef(drill.open);
   const place = useRef(drill.open);

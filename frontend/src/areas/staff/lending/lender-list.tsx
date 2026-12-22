@@ -16,10 +16,11 @@ import { money } from './loan-state';
 // filters and the links stand over the list as before. A row is the person's name first, then figures in columns under headings,
 // with the loan or account number small; the same lines as My stock (.ps-line).
 
-/** The branch the list covers, in words, for the header and a total. */
-export function useWhere(): string {
+/** The branch the list covers, in words, for the header and a total; `permission` is what the total is read under, which may reach fewer branches than the person has. */
+export function useWhere(permission?: string): string {
   const { me, branch } = useStaff();
-  if (branch === ALL_BRANCHES) return 'All branches';
+  const scope = permission ? me.permission_scopes?.[permission] : undefined;
+  if (branch === ALL_BRANCHES) return scope && !scope.all_branches ? 'the branches you can see' : 'All branches';
   const at = (me.branches ?? []).find((b) => b.id === branch);
   return at ? branchLabel(at) : '';
 }

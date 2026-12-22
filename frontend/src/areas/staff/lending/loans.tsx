@@ -11,7 +11,7 @@ import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { loanStatusWords, money, words } from './loan-state';
 import { canBringIn } from './existing-loans-state';
-import { mayApply, showLending } from './permissions';
+import { LOANS_READ, mayApply, showLending } from './permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amount, LenderList, RowBody, Rows, useWhere, type LenderRow } from './lender-list';
@@ -103,7 +103,7 @@ export function StillToCollect({ totals, where }: { totals: LoanTotals[]; where:
 export function Loans() {
   const { branch, me } = useStaff();
   const search = useLiveSearch();
-  const where = useWhere();
+  const where = useWhere(LOANS_READ);
   const [show, setShow] = useState('live');
   // A search looks through every loan until a filter is chosen, so an old loan is found by its borrower's name.
   const asked = show === 'live' && search.term !== '' ? showOf('all') : showOf(show);

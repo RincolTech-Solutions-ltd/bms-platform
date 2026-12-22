@@ -83,23 +83,31 @@ describe.each([
       return colour;
     });
     expect(await p.locator('.lp-made .iv-bar').first().evaluate((b) => getComputedStyle(b).fill)).toBe(blue);
-    const top = async () => Math.round((await p.locator('.lp-made').boundingBox())?.y ?? -9999);
-    const inView = async (what: string) => {
+    // What was opened: the trail that names it, whole under the bar that stays, with its chart beginning on the same screen.
+    const opened = async (what: string) => {
       await p.waitForTimeout(300);
-      const y = await top();
-      expect(y, what).toBeGreaterThanOrEqual(0);
-      expect(y, what).toBeLessThan(height / 3);
+      const at = await p.evaluate(() => ({
+        bar: document.querySelector('.staff-bar')?.getBoundingClientRect().bottom ?? 0,
+        trail: document.querySelector('.rt-trail-line')?.getBoundingClientRect().top ?? -9999,
+        chart: document.querySelector('.lp-made .iv-chart')?.getBoundingClientRect().top ?? 9999,
+      }));
+      expect(at.trail, `${what}: the trail under the bar`).toBeGreaterThanOrEqual(at.bar);
+      expect(at.chart, `${what}: the chart on the screen`).toBeLessThan(height * 0.6);
     };
     await p.getByRole('list', { name: 'Each year' }).getByRole('button', { name: /^2026/ }).click();
     await p.getByRole('list', { name: 'Each month' }).waitFor();
-    await inView('a year opened');
+    await opened('a year');
     await p.getByRole('list', { name: 'Each month' }).getByRole('button', { name: /^June 2026/ }).click();
     await p.getByRole('list', { name: 'Each week' }).waitFor();
-    await inView('a month opened');
+    await opened('a month');
     if (SHOTS) await p.screenshot({ path: `${SHOTS}/performance-month-${width}.png` });
+    // Back shows the year again, at its months or its chart, never the cards at the top of the page.
     await p.goBack();
     await p.getByRole('list', { name: 'Each month' }).waitFor();
-    await inView('back to the year');
+    await p.waitForTimeout(300);
+    const made = await p.locator('.lp-made').evaluate((m) => { const r = m.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    expect(made.top).toBeLessThan(height * 0.4);
+    expect(made.bottom).toBeGreaterThan(height * 0.4);
     await p.close();
   });
 });
