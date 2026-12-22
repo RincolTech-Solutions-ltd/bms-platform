@@ -88,16 +88,19 @@ describe('loan page', () => {
 
   it('shows the header, the balances and the arrears in words', () => {
     expect(html).toContain('LN-BR1-000001');
-    expect(html).toContain('Test Borrower 01 (M-000001)');
+    expect(html).toContain('Loan LN-BR1-000001, member M-000001');
+    // Issue #1405: what is still to pay and what is late come first.
+    expect(html).toContain('Still to pay');
+    expect(html).toContain('UGX 120,000, 12 days late');
     expect(html).toContain('Product TEST-MONTHLY, principal UGX 1,000,000');
     expect(html).toContain('>Active<');
     expect(html).toContain('UGX 560,000');
     expect(html).toContain('Days past due');
-    expect(html).toContain('2027-05-01');
+    expect(html).toContain('1 May 2027');
   });
 
   it('shows the schedule in a focusable scroll region with its totals row', () => {
-    expect(html).toMatch(/class="table-wrap" tabindex="0" role="region"/);
+    expect(html).toMatch(/class="table-wrap has-phone-rows" tabindex="0" role="region"/);
     expect(html).toContain('<tfoot>');
     expect(html).toContain('UGX 1,150,000');
     expect(html).toContain('Overdue');
@@ -128,7 +131,7 @@ describe('loan page', () => {
     expect(read).toContain('Payoff quote');
     expect(read).not.toContain('Record repayment');
     expect(read).not.toContain('>Reverse<');
-    expect(read).toContain('Member M-000001');
+    expect(read).toContain('member M-000001');
   });
 
   it('hides the pages from a user without lending.loans.read', () => {

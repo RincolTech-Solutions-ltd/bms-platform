@@ -646,3 +646,47 @@ line.iv-grid {
 .iv-bar-below {
   fill: color-mix(in srgb, var(--color-text) 35%, transparent);
 }
+
+/* The late loans on a phone (issue #1405): the name, the amount and the days late, and a Call button, with nothing to swipe. */
+.late-loans {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.late-loans > li {
+  display: flex;
+  align-items: center;
+  gap: var(--tap-gap);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.late-loan {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 64px;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.late-loan-name {
+  display: block;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.late-loan-facts {
+  font-size: var(--text-sm);
+}
+
+.late-loan-facts > * {
+  white-space: nowrap;
+}
+
+.late-loans .ln-call {
+  flex: none;
+}

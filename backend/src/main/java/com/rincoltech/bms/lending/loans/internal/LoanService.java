@@ -41,6 +41,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -561,8 +562,7 @@ class LoanService {
 
     private LoanResponse respond(Loan l) {
         ProductTerms product = versionOf(l);
-        String memberNo =
-                members.find(l.memberId()).map(MemberSummary::memberNo).orElse(null);
+        Optional<MemberSummary> member = members.find(l.memberId());
         List<Guarantor> guarantors = repo.guarantors(l.id()).stream()
                 .map(g -> new Guarantor(
                         g.memberId(),
@@ -588,7 +588,8 @@ class LoanService {
                 l.loanNo(),
                 l.branchId(),
                 l.memberId(),
-                memberNo,
+                member.map(MemberSummary::memberNo).orElse(null),
+                member.map(MemberSummary::fullName).orElse(null),
                 product.productId(),
                 product.productCode(),
                 l.productVersionId(),

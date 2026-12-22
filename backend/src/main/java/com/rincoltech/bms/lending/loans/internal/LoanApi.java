@@ -103,6 +103,10 @@ final class LoanApi {
             UUID branchId,
             UUID memberId,
             String memberNo,
+
+            @Schema(description = "Issue #1405: the borrower's name, as the loan list shows it to the same reader")
+            String memberName,
+
             UUID productId,
             String productCode,
             UUID productVersionId,

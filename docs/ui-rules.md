@@ -523,3 +523,13 @@ back to what opened it.
     full-width row with the server's words, the fix as its label and a chevron, opening the record. The page works out no
     figure, and a report page carries no explainer of its own (rule 49). `cash-why.dom.test.tsx` and
     `layout/cash-why.layout.test.ts`.
+
+## Tables on a phone (issue #1405)
+
+53. No page of a loan, a statement, an investment or a credit note has a table wider than a phone. Under 720px on a screen the
+    table gives way to `PhoneRows` (`frontend/src/app/ui/PhoneRows.tsx`), placed straight after a `.table-wrap` with the class
+    `has-phone-rows`: one line per row, what it is and its day on the left, the amount and its state on the right, neither ever
+    over two lines. The other columns open in place under the row (a native `details`, a 48px line), with any action of that row.
+    The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
+    (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
+    `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.

@@ -256,3 +256,132 @@ tfoot td {
   padding-left: var(--space-2);
   padding-right: var(--space-2);
 }
+
+/*
+ * The rows a wide table becomes on a phone (#1405, PhoneRows.tsx): under 720px on a screen the table gives way to one line per
+ * row, what it is on the left and its amount on the right. Paper always gets the full table, whatever printed it. The summary
+ * stays a list item so it keeps the browser's open and close triangle (issue #935).
+ */
+.phone-rows {
+  display: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+@media screen and (max-width: 719px) {
+  .has-phone-rows {
+    display: none;
+  }
+
+  .phone-rows {
+    display: block;
+  }
+}
+
+.phone-rows > li {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.phone-rows > li > .phone-row-line,
+.phone-rows summary {
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+}
+
+.phone-rows summary {
+  cursor: pointer;
+}
+
+.phone-rows > li > .phone-row-line {
+  align-content: center;
+}
+
+/* Beside the triangle, on its own line of the summary. */
+.phone-rows summary > .phone-row-line {
+  display: inline-grid;
+  width: calc(100% - var(--space-6));
+  vertical-align: top;
+}
+
+.phone-row-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--space-3);
+}
+
+.phone-row-title {
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.phone-row-amount {
+  font-weight: var(--weight-semibold);
+}
+
+.phone-row-amount,
+.phone-row-state {
+  grid-column: 2;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-row-note,
+.phone-row-state {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.phone-row-note {
+  grid-column: 1;
+  overflow-wrap: anywhere;
+}
+
+.phone-row-parts {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+}
+
+.phone-row-parts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+}
+
+.phone-row-parts dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.phone-row-parts dd {
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-rows details > .btn,
+.phone-rows details > button {
+  margin: 0 0 var(--space-3) var(--space-5);
+}
+
+.phone-rows-total {
+  border-top: 1px solid var(--color-border);
+}
+
+/* A day never breaks over two lines, and a line only a phone needs beside its rows. */
+.nowrap {
+  white-space: nowrap;
+}
+
+.phone-only {
+  display: none;
+}
+
+@media screen and (max-width: 719px) {
+  .phone-only {
+    display: block;
+  }
+}

@@ -457,6 +457,50 @@ class InsightsGoldenIT extends IntegrationTest {
                 .doesNotContain("Member id");
     }
 
+    /**
+     * Issue #1405: the late loans carry the borrower's number for a call button only where the caller holds
+     * lending.members.contact in the loan's branch, whole, and no other table and no export ever does.
+     */
+    // JUSTIFICATION-A3: issue #1405 asks for proof that nobody who may not see a phone number is given one.
+    @Test
+    void lateLoansCarryAPhoneOnlyForWhoMayCallInTheBranch() {
+        String contact = ALL + ",lending.members.contact";
+        JsonNode without = owner(a, "/tables/arrears");
+        assertThat(keys(without)).doesNotContain("phone");
+        assertThat(without.toString()).doesNotContain("+256");
+
+        JsonNode with = get(a, "/tables/arrears", headers(a, UUID.randomUUID(), contact, "*"));
+        assertThat(with.get("rows").size())
+                .isPositive()
+                .isEqualTo(without.get("rows").size());
+        int phone = column(with, "phone");
+        int member = column(with, "member_id");
+        assertThat(with.get("columns").get(phone).get("kind").asString()).isEqualTo("phone");
+        for (JsonNode row : with.get("rows")) {
+            assertThat(row.get(phone).asString())
+                    .isEqualTo(TestDatabase.owner()
+                            .sql("SELECT phone_e164 FROM lending_members WHERE tenant_id = ? AND id = ?::uuid")
+                            .params(a.tenantId(), row.get(member).asString())
+                            .query(String.class)
+                            .single());
+        }
+        assertThat(keys(get(a, "/tables/active_loans", headers(a, UUID.randomUUID(), contact, "*"))))
+                .doesNotContain("phone");
+        ResponseEntity<String> csv = http.exchange(
+                BASE + "/tables/arrears/export",
+                HttpMethod.GET,
+                new HttpEntity<>(headers(a, UUID.randomUUID(), contact, "*")),
+                String.class);
+        assertThat(csv.getBody())
+                .contains("Demo Borrower")
+                .doesNotContain("+256")
+                .doesNotContain("Phone");
+    }
+
+    static List<String> keys(JsonNode table) {
+        return table.get("columns").findValuesAsString("key");
+    }
+
     static int column(JsonNode table, String key) {
         JsonNode columns = table.get("columns");
         for (int i = 0; i < columns.size(); i++) {

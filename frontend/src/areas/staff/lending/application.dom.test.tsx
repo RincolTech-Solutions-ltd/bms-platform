@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CollateralItem } from '../../../api/collateral';
@@ -78,7 +78,7 @@ const appraisal: LoanAppraisal = {
 };
 
 /** An in-memory application client that records each call, the server's version rule included. */
-function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = []) {
+function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = [], others: LoanListItem[] | (() => Promise<LoanListItem[]>) = [], appraisals: LoanAppraisal[] = [appraisal]) {
   let current: Loan | undefined = start;
   const calls: { name: string; version?: number; body?: unknown }[] = [];
   let failOnce: { name: string; error: FormError } | null = null;
@@ -109,6 +109,7 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
     },
     async get() { if (!current) throw new FormError('Not found.', 404, 'not_found'); return { ...current }; },
     async drafts() { return drafts; },
+    async owing() { return typeof others === 'function' ? others() : others; },
     async history() { return []; },
     async create(body) {
       calls.push({ name: 'create', body });
@@ -121,7 +122,7 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
     async setCollateral(_id, version, collateral) { return step('collateral', version, collateral, (l) => ({ ...l, collateral: collateral.map((p) => ({ ...p, collateral_type: 'land_title', collateral_value_minor: 3_000_000 })) })); },
     async submit(_id, version) { return step('submit', version, undefined, (l) => ({ ...l, status: 'submitted', submitted_by: ME_ID })); },
     async appraise(_id, version, body) { step('appraise', version, body, (l) => ({ ...l, status: 'appraised' })); return appraisal; },
-    async appraisals() { return [appraisal]; },
+    async appraisals() { return appraisals; },
     async decide(_id, version, body) { return step('decide', version, body, (l) => ({ ...l, status: body.decision === 'approve' ? 'approved' : 'rejected' })); },
     async sendBack(_id, version, note) { return step('send_back', version, note, (l) => ({ ...l, status: 'draft' })); },
     async cancel(_id, version, note) { return step('cancel', version, note, (l) => ({ ...l, status: 'cancelled' })); },
@@ -129,8 +130,8 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
   return { api, calls, failNext: (name: string, error: FormError) => { failOnce = { name, error }; }, loseNext: (name: string) => { loseOnce = name; } };
 }
 
-function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]> } = {}) {
-  const applications = createApplicationsMock(opts.loan, opts.tightened, opts.drafts);
+function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]>; others?: LoanListItem[] | (() => Promise<LoanListItem[]>); appraisals?: LoanAppraisal[] } = {}) {
+  const applications = createApplicationsMock(opts.loan, opts.tightened, opts.drafts, opts.others, opts.appraisals);
   const members = createMembersMock([borrower, guarantor]);
   const collateral = createCollateralMock(opts.items ?? [plot, unvalued]);
   render(
@@ -510,6 +511,64 @@ describe('appraising', () => {
 });
 
 describe('deciding', () => {
+  // JUSTIFICATION-A3: issue #1405 asks that a decision is never made without the name, what the person owes and what is late.
+  it('is headed by the borrower, the amount and the time, then what they already owe and what is late, before Approve (issue #1405)', async () => {
+    const other = (over: Partial<LoanListItem>): LoanListItem => ({ id: 'x', status: 'active', currency: 'UGX', total_outstanding_minor: 0, days_past_due: 0, ...over });
+    mount(<DecideBody loanId="l1" />, {
+      me: MANAGER,
+      loan: loan('appraised', { member_name: 'Test Borrower 01', purpose_text: 'More stock' }),
+      others: [other({ id: 'a', total_outstanding_minor: 300_000 }), other({ id: 'b', total_outstanding_minor: 150_000, days_past_due: 12 }), other({ id: 'c', status: 'approved', approved_principal_minor: 200_000 }), other({ id: 'd', status: 'written_off' }), other({ id: 'l1', status: 'approved', approved_principal_minor: 1_000_000 })],
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Borrower 01' })).toBeTruthy();
+    const top = screen.getByRole('region', { name: 'The application' });
+    const owes = await within(top).findByTestId('already-owes');
+    expect(top.textContent).toContain('UGX 1,000,000 over 6 months');
+    expect(top.textContent).toContain('More stock');
+    expect(owes.textContent).toContain('Already owes UGX 450,000 on 2 loans.');
+    expect(owes.textContent).toContain('Late now on 1 loan by 12 days.');
+    expect(owes.textContent).toContain('Another UGX 200,000 is approved and not paid out yet.');
+    expect(owes.textContent).toContain('An earlier loan was written off.');
+    const approve = screen.getByRole('radio', { name: 'Approve' });
+    expect(top.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(approve.compareDocumentPosition(screen.getByRole('region', { name: 'Appraisal' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says which branches the sum covers for a person of some branches, and never reads a failed look as owing nothing', async () => {
+    const scoped = staff(['lending.loans.approve'], { 'lending.loans.read': { all_branches: false, branch_ids: [BRANCH] }, 'lending.loans.approve': { all_branches: false, branch_ids: [BRANCH] } } as Me['permission_scopes']);
+    mount(<DecideBody loanId="l1" />, { me: scoped, loan: loan('appraised') });
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in your branches.');
+    // An older answer without the name still says whose loan it is, by member number.
+    expect(screen.getByRole('heading', { level: 1, name: 'Member M000201' })).toBeTruthy();
+    cleanup();
+    let down = true;
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), others: () => (down ? Promise.reject(new Error('down')) : Promise.resolve([])) });
+    expect((await screen.findByText(/Could not check what they already owe/)).textContent).toContain('before you decide');
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running.');
+  });
+
+  it('says plainly when an application marked appraised has no appraisal to read, on the decision and on the loan', async () => {
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), appraisals: [] });
+    expect((await screen.findByText(/no appraisal to show for it/)).textContent).toContain('marked as appraised');
+    expect(screen.queryByText(/No appraisal is on record/)).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Appraisal' })).toBeNull();
+    cleanup();
+    mount(<LoanView loan={loan('appraised')} />, { me: MANAGER, loan: loan('appraised'), appraisals: [] });
+    expect(await screen.findByText(/no appraisal to show for it/)).toBeTruthy();
+  });
+
+  it('heads Appraise and Change the application with the borrower, the amount and the time (issue #1405)', async () => {
+    const named = { member_name: 'Test Borrower 01' };
+    mount(<AppraiseBody loanId="l1" />, { me: APPRAISER, loan: loan('submitted', named) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Borrower 01' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'The application' }).textContent).toContain('UGX 1,000,000 over 6 months');
+    cleanup();
+    mount(<EditApplicationBody loanId="l1" />, { loan: loan('draft', named) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Borrower 01' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'The application' }).textContent).toContain('UGX 1,000,000 over 6 months');
+  });
+
   it('switches Approve off, with the reason, for whoever sent or appraised the application, and leaves Decline (FR-APR-03)', () => {
     mount(<DecisionForm loan={loan('appraised', { submitted_by: COLLEAGUE, appraised_by: ME_ID })} appraisal={appraisal} />, { me: MANAGER });
     expect((screen.getByRole('radio', { name: 'Approve' }) as HTMLInputElement).disabled).toBe(true);

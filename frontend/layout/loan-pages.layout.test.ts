@@ -1,0 +1,139 @@
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// The loan pages and the statements on a phone, in Chromium (issue #1405, FR-UXN-20, docs/ui-rules.md rule 53): no table wider
+// than the screen, no day or amount over two lines, the borrower's name first, and Approve and Decline on the first screen. The
+// pages are laid out without the staff bar, so a place on the screen is measured from the page's own top plus the tallest bar the
+// phone audit measured.
+
+const BAR = 252;
+/** LAYOUT_SHOTS=1 keeps a picture of each page's first screen, for the reviewer; never committed. */
+const SHOTS = process.env.LAYOUT_SHOTS ? 'layout-shots' : null;
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function open(page: string, width: number, height: number): Promise<Page> {
+  const p = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720 });
+  await openLayout(p, `layout/loan-pages.html?page=${page}`, p.getByRole('heading', { level: 1 }));
+  if (page === 'decide') await p.getByTestId('already-owes').waitFor();
+  await settle(p.locator('body'));
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}.png` });
+  return p;
+}
+
+/** The visible words that hold a day or an amount and are drawn over more than one line. */
+const broken = (p: Page) =>
+  p.evaluate(() => {
+    const out: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.textContent ?? '';
+      if (!(n.parentElement as HTMLElement).checkVisibility()) continue;
+      for (const m of text.matchAll(/UGX [\d,]+|\b\d{1,2} [A-Z][a-z]{2} \d{4}\b/g)) {
+        const range = document.createRange();
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        if (tops.size > 1) out.push(`${m[0]} in ${text.slice(0, 60)}`);
+      }
+    }
+    return out;
+  });
+
+const PAGES = ['decide', 'appraise', 'edit', 'application', 'loan', 'late', 'savings', 'investment', 'certificate', 'credit', 'supplier'];
+
+describe.each([
+  [412, 915],
+  [360, 760],
+])('at %i by %i', (width, height) => {
+  it.each(PAGES)('%s: nothing wider than the screen, no day or amount over two lines', async (page) => {
+    const p = await open(page, width, height);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+    const tables = await p.locator('table').evaluateAll((all) =>
+      all.filter((t) => t.checkVisibility()).map((t) => ({ table: Math.ceil(t.getBoundingClientRect().width), room: Math.ceil((t.parentElement as HTMLElement).getBoundingClientRect().width) })),
+    );
+    for (const t of tables) expect(t.table, 'table within its box').toBeLessThanOrEqual(t.room);
+    expect(await broken(p)).toEqual([]);
+    await p.close();
+  });
+
+  it.each(['decide', 'appraise', 'edit', 'application', 'loan'])('%s is headed by the borrower\'s name', async (page) => {
+    const p = await open(page, width, height);
+    const h1 = p.getByRole('heading', { level: 1 });
+    expect(await h1.textContent()).toBe('Test Borrower With A Rather Long Name 01');
+    const box = await h1.boundingBox();
+    expect(BAR + (box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThan(height);
+    await p.close();
+  });
+
+  it('starts Approve and Decline at most 600px down, side by side, each a 48px target', async () => {
+    const p = await open('decide', width, height);
+    const choices = await p.locator('.dc-choices > label').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height, x: r.x, right: r.right })));
+    console.info(`decision at ${width}: Approve starts ${Math.round(choices[0]?.y ?? 0)}px into the page, ${Math.round((choices[0]?.y ?? 0) + BAR)}px under the tallest bar`);
+    expect(choices).toHaveLength(2);
+    expect(choices[0]?.y).toBe(choices[1]?.y);
+    for (const c of choices) {
+      expect(c.height).toBeGreaterThanOrEqual(48);
+      expect(c.y + BAR).toBeLessThanOrEqual(600);
+    }
+    expect((choices[1]?.x ?? 0) - (choices[0]?.right ?? 0)).toBeGreaterThanOrEqual(8);
+    await p.close();
+  });
+
+  it('opens a loan on what is still to pay, what is late and the next payment', async () => {
+    const p = await open('loan', width, height);
+    const box = await p.locator('.ln-still').boundingBox();
+    console.info(`loan at ${width}: the three figures end ${Math.round((box?.y ?? 0) + (box?.height ?? 0) + BAR)}px down under the tallest bar`);
+    expect((box?.y ?? 9999) + (box?.height ?? 0) + BAR).toBeLessThanOrEqual(height - 64);
+    await p.close();
+  });
+
+  it('shows the amount and the days late of every late loan with no swipe, and a 48px Call beside it', async () => {
+    const p = await open('late', width, height);
+    const rows = await p.getByRole('list', { name: 'Late loans' }).getByRole('listitem').evaluateAll((all) =>
+      all.map((li) => {
+        const call = (li.querySelector('.ln-call') as HTMLElement).getBoundingClientRect();
+        const facts = (li.querySelector('.late-loan-facts') as HTMLElement).getBoundingClientRect();
+        return { right: call.right, callHeight: call.height, callWidth: call.width, factsRight: facts.right, callLeft: call.left };
+      }),
+    );
+    expect(rows).toHaveLength(8);
+    for (const r of rows) {
+      expect(r.right).toBeLessThanOrEqual(width);
+      expect(r.factsRight).toBeLessThanOrEqual(r.callLeft);
+      expect(Math.min(r.callHeight, r.callWidth)).toBeGreaterThanOrEqual(48);
+    }
+    await p.close();
+  });
+});
+
+it('keeps the full table on a laptop and on paper, and the rows off both', async () => {
+  const wide = await open('loan', 1280, 900);
+  expect(await wide.locator('.has-phone-rows table').first().isVisible()).toBe(true);
+  expect(await wide.locator('.phone-rows').first().isVisible()).toBe(false);
+  await wide.close();
+  const phone = await open('loan', 412, 915);
+  expect(await phone.locator('.has-phone-rows table').first().isVisible()).toBe(false);
+  await phone.emulateMedia({ media: 'print' });
+  expect(await phone.locator('.has-phone-rows table').first().isVisible()).toBe(true);
+  expect(await phone.locator('.phone-rows').first().isVisible()).toBe(false);
+  await phone.close();
+});
+
+it('opens a payment to its parts by keyboard', async () => {
+  const p = await open('loan', 412, 915);
+  const summary = p.getByRole('list', { name: 'Payments' }).locator('summary').first();
+  await summary.focus();
+  await p.keyboard.press('Enter');
+  expect(await p.getByRole('list', { name: 'Payments' }).getByText('Interest').first().isVisible()).toBe(true);
+  expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  await p.close();
+});

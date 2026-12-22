@@ -849,6 +849,29 @@ public class LendingSeeder {
                             """).params(UUID.randomUUID(), id, from, to, by).update();
             from = to;
         }
+        if (appraised) {
+            appraisal(id, decided.minus(1, ChronoUnit.DAYS));
+        }
         return id;
+    }
+
+    /**
+     * The appraisal behind an application the seed made appraised, as the appraise step always stores one (issue #1405:
+     * without it the decision page found none). The parts add up to the score, with the default weights.
+     */
+    private void appraisal(UUID loan, Instant at) {
+        jdbc.sql("""
+                        INSERT INTO lending_loan_appraisals (id, tenant_id, created_at, loan_id, appraised_by,
+                            declared_monthly_income_minor, monthly_obligations_minor, visit_notes, score, band,
+                            components, flags, exposure, weights, recommendation)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, 900000, 0, 'Fabricated visit', 60, 'B',
+                            '{"repayment_history": {"points": 20, "max": 40}, "affordability": {"points": 30, "max": 30},
+                              "collateral_cover": {"points": 0, "max": 20}, "exposure": {"points": 10, "max": 10}}'::jsonb,
+                            '{}', '{"own_loans": [], "guaranteed_loans": [], "linked_party_loans": []}'::jsonb,
+                            '{"repayment_history": 40, "affordability": 30, "collateral_cover": 20, "exposure": 10}'::jsonb,
+                            'approve')
+                        """)
+                .params(UUID.randomUUID(), Timestamp.from(at), loan, APPRAISER)
+                .update();
     }
 }

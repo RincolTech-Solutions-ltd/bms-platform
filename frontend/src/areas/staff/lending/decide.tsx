@@ -14,6 +14,7 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { blankDecision, DECISION_ORDER, decisionBody, decisionProblems, selfApproval, termWords, type DecisionDraft } from './application-state';
 import { AppraisalCard, ApplicationFacts } from './application-view';
+import { AlreadyOwes, AppraisalInShort, AskedFor, borrowerOf } from './loan-top';
 import { Group, SaveBar, TextField, useFormErrors } from './form-fields';
 import { LendingGate } from './loans';
 import { currencyOf, money } from './loan-state';
@@ -71,18 +72,18 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
 
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label="Decide on the application" data-tour="decide-form">
-      <section className="rt-card stack" aria-labelledby="dc-loan" data-tour="decide-loan">
-        <h2 id="dc-loan">The application</h2>
-        <p>Loan {loan.loan_no}, member {loan.member_no}, product {loan.product_code}</p>
-        <ApplicationFacts loan={loan} />
-      </section>
-      {appraisal ? <AppraisalCard appraisal={appraisal} currency={currency} /> : <p className="alert alert-info">No appraisal is on record.</p>}
-      <FieldsNeededNote />
+      <AskedFor loan={loan} page="Decision on" tour="decide-loan">
+        <AlreadyOwes loan={loan} />
+        <AppraisalInShort appraisal={appraisal} />
+      </AskedFor>
       <fieldset className="mf-group" data-tour="decide-choice" aria-required="true">
         <legend>Your decision<span className="field-star" aria-hidden="true"> *</span></legend>
+        <FieldsNeededNote />
         {own && <p className="alert alert-info" id="dc-own">{own}</p>}
-        {choice('approve', 'Approve', !!own)}
-        {choice('reject', 'Decline')}
+        <div className="dc-choices">
+          {choice('approve', 'Approve', !!own)}
+          {choice('reject', 'Decline')}
+        </div>
         {error && <p id={`${form.idOf('decision')}-error`} className="field-error" role="alert">{error}</p>}
       </fieldset>
       {draft.decision === 'approve' && (
@@ -101,6 +102,12 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
         </Group>
       )}
       <Problem error={failure ? new Error(failure) : null} />
+      <section className="rt-card stack" aria-labelledby="dc-loan">
+        <h2 id="dc-loan">More about the application</h2>
+        <p>Loan {loan.loan_no}, member {loan.member_no}, product {loan.product_code}</p>
+        <ApplicationFacts loan={loan} />
+      </section>
+      {appraisal && <AppraisalCard appraisal={appraisal} currency={currency} />}
       <SaveBar label={LABELS[draft.decision]} busy={busy} tourId="decide-save"
         cancel={<Link to="/staff/lending/loans/$loanId" params={{ loanId: loan.id ?? '' }} className="btn btn-ghost">Cancel</Link>} />
     </form>
@@ -123,7 +130,7 @@ export function DecideBody({ loanId }: { loanId: string }) {
   const l = loan.data;
   useCrumbLabel(l?.loan_no ? `Decide ${l.loan_no}` : undefined);
   return (
-    <LendingGate title="Decision">
+    <LendingGate title={borrowerOf(l, 'Decision')}>
       {(loan.isPending || appraisals.isPending) && <p className="loading">Loading the application</p>}
       <Problem error={loan.error ?? appraisals.error} />
       {l && appraisals.data && (applicationSteps(me, l).includes('decide') ? <DecisionForm loan={l} appraisal={appraisals.data[0]} /> : <NoAccess what="decide on this application" />)}
