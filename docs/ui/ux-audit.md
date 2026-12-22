@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 166 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 167 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -280,6 +280,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/savings` | Savings | `page-savings` v3 | meets: grouped in the person's Group by order; fixed #1142: the form left the list page, Add savings is the round + | meets | meets |
 | `/staff/retail/savings/new` | Add savings | `page-savings-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/settings` | Retail settings | `page-retail-settings` v5 | meets: sections | meets | meets |
+| `/staff/retail/prices-and-stock` | Prices and stock | `page-prices-and-stock` v1 | meets: one line per item (name, in stock, buying price, selling price) under one search box and nothing else; each shop's quantity opens on a tap with All branches (#1384) | meets: a line opens the item; first link on Stock, a menu row under Stock, search finds it by "cost price" and "price list" | meets: an unset price, no stock, stock below zero and a price below the buying price are said in words |
 | `/staff/retail/stock` | Stock | `page-stock` v4 | meets: grouped by category | meets: Open the item on each row; `?item=` and `?branch=` | meets |
 | `/staff/retail/stock-by-location` | Stores and shops | `page-stock-by-location` v1 | meets: branches behind Show branches on a phone | meets: each item and each branch open (this change) | meets |
 | `/staff/retail/stock-health` | Stock health | `page-stock-health` v4 | meets: top lists, grouped by shop | meets: items and shops open their page; counts open the rows (#798, #863) | meets |

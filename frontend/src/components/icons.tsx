@@ -115,6 +115,14 @@ export const icons = {
       <circle cx="7.5" cy="8.5" r="1.3" />
     </Svg>
   ),
+  // A price tag beside the lines of a list: quantity and prices of every item (issue #1384).
+  pricesAndStock: (
+    <Svg>
+      <path d="M3 11V5h6l6 6-6 6z" />
+      <circle cx="6.5" cy="8.5" r="1" />
+      <path d="M15 5h6M18 11h3M15 17h6" />
+    </Svg>
+  ),
   customerGroups: (
     <Svg>
       <circle cx="9" cy="8" r="3" />

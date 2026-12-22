@@ -169,6 +169,8 @@ class StockService {
         List<ProductTotal> page = ranked.stream().map(Search.Ranked::row).toList();
         Map<UUID, Map<UUID, BigDecimal>> held =
                 repo.balances(page.stream().map(ProductTotal::id).toList(), ids);
+        Map<UUID, Map<UUID, BigDecimal>> kept =
+                repo.kept(page.stream().map(ProductTotal::id).toList(), ids);
         boolean cost = ids.stream().allMatch(b -> principal.may(PROFIT_READ, b));
         boolean packs = capabilities.enabled(RetailCapabilities.UNITS);
         List<AllBranchesRow> items = page.stream()
@@ -187,7 +189,13 @@ class StockService {
                                 .map(b -> {
                                     BigDecimal q =
                                             held.getOrDefault(p.id(), Map.of()).getOrDefault(b, BigDecimal.ZERO);
-                                    return new BranchBalance(b, Quantities.format(q), q.signum() < 0);
+                                    BigDecimal r =
+                                            kept.getOrDefault(p.id(), Map.of()).get(b);
+                                    return new BranchBalance(
+                                            b,
+                                            Quantities.format(q),
+                                            q.signum() < 0,
+                                            r == null ? null : Quantities.format(r));
                                 })
                                 .toList(),
                         packs ? p.standardPack() : null))

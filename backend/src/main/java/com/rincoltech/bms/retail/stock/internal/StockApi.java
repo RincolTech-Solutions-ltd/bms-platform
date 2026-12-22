@@ -134,7 +134,11 @@ final class StockApi {
             String qty,
 
             @Schema(description = "Below zero in this branch")
-            boolean negative) {}
+            boolean negative,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Of qty, what open customer orders keep aside here; absent when nothing is kept")
+            String reservedQty) {}
 
     @Schema(name = "RetailAllBranchesRow", description = "One product with its balance in every branch of the page")
     record AllBranchesRow(

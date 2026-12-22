@@ -321,6 +321,13 @@ class RetailRolesIT extends IntegrationTest {
         // A seller still sees the selling price, to sell.
         assertThat(get("/products/" + product, seller).getBody().has("sell_minor"))
                 .isTrue();
+        // FR-RET-142: the two reads of Prices and stock carry the selling price to a seller and never the buying price.
+        for (String list : List.of("/stock?branch_id=" + t.headOffice(), "/stock/all-branches")) {
+            JsonNode rows = get(list, seller).getBody().get("items");
+            assertThat(rows).as(list).isNotEmpty();
+            rows.forEach(r -> assertThat(r.has("sell_minor")).as(list).isTrue());
+            rows.forEach(r -> assertThat(r.has("cost_minor")).as(list).isFalse());
+        }
         line.put("sell_minor", 7_000);
         allowed(post("/purchases", repriced, buyer), "a buyer sends the price unchanged");
         assertThat(retail.get("/products/" + product, ADMIN)

@@ -153,7 +153,8 @@ a no-op export.
   wholesale tools' screens keep their own Wholesale heading after the groups, unchanged (issue #424). The catalogue tiles
   (`TILE_ICONS`) are unaffected: Catalogue is still a tile grid of its own, one level down.
 - The staff menu lists the shop's pages in groups (issue #564, ADR-086): Today (Sell, Orders with the open count),
-  Stock (My stock with "N low", Buy stock, Count stock, Move stock, Items and categories) and Money (Cash book, Expenses,
+  Stock (My stock with "N low", Prices and stock since issue #1384, Buy stock, Count stock, Move stock, Items and
+  categories) and Money (Cash book, Expenses,
   Customers who owe, What I owe suppliers, Savings and advances), then Retail under Business (named Reports before issue
   #1026), which opens this retail home with the figures and every shop page. Each row shows only when the session may use
   its page, with no cap (the five retail shortcuts of issue #455 and the Retail item they hung under are gone). On a phone

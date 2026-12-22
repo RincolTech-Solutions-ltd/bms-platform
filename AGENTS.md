@@ -996,6 +996,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (Prices and stock, issue #1384, FR-RET-142):** no new route, permission or migration;
+  `GET /retail/stock/all-branches` gains `reserved_qty` in each shop's balance (`StockRepository.kept`), so what is free is said
+  for every shop as on My stock (`keptWords`). The app map gains `needs_any` (ADR-189 as amended).
+  `/staff/retail/prices-and-stock` (`retail/prices-and-stock.tsx`): a line per item with the quantity, the buying price (the
+  average `cost_minor` of the stock list, a column only when the server sent it) and the selling price, under one search box. It
+  reads `retail.listStock` and `listStockAllBranches` under My stock's own keys, so both share one answer and one offline copy;
+  a search shows the phone's own matches (`filterItems`) until the server's answer, and offline those alone. The headings of a
+  phone's figures sit in the sticky `FindBar` (`.ps-*` in `retail.css`). Screen `pricesAndStock`: `retail.stock.read` and any
+  permission that shows selling prices (`RetailCatalogue.maySeePrices`). First link on Stock, a menu row, search words, tour
+  `page-prices-and-stock`, article `see-prices-and-stock`. Tests: `prices-and-stock.dom.test.tsx`,
+  `prices-and-stock.layout.test.ts`, `RetailRolesIT`.
+
 - **Built (low stock counts only items that are selling, issue #1289, ADR-203, FR-RET-139 to FR-RET-141):** migration `V183`
   (`retail_stock_minimums.set_by_owner`, `retail_stock_quiet_hides`). `LowStockRule.atBranchSql` and `overBranchesSql` take a
   `since` parameter (null for the rule off) and add `sellingSql` to low: a completed sale line of the item at that branch on or

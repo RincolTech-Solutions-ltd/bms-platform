@@ -21,6 +21,7 @@ function allowed(screen: AppMap['screens'][number], me: Me) {
   const caps = (me.module_capabilities ?? {}) as Record<string, string[]>;
   return (
     screen.needs.every((p) => (me.permissions ?? []).includes(p)) &&
+    (!screen.needs_any || screen.needs_any.some((p) => (me.permissions ?? []).includes(p))) &&
     screen.modules.every((m) => (me.modules ?? []).includes(m)) &&
     screen.capabilities.every((c) => {
       const [module, capability] = c.split(':') as [string, string];

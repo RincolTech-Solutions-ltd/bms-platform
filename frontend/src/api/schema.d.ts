@@ -16770,6 +16770,8 @@ export interface components {
             /** @description Below zero in this branch */
             negative?: boolean;
             qty?: string;
+            /** @description Of qty, what open customer orders keep aside here; absent when nothing is kept */
+            reserved_qty?: string;
         };
         RetailBranchQty: {
             /** Format: uuid */

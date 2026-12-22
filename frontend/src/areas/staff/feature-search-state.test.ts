@@ -89,11 +89,17 @@ describe('feature search: what it lists (issue #551)', () => {
   });
 
   it('leaves out the screens a seller may not open, whatever is typed', () => {
-    for (const term of ['expense', 'spend', 'profit', 'amagoba', 'users', 'staff', 'abakozi', 'settings', 'invite', 'bank', 'add an item', 'price list']) {
+    for (const term of ['expense', 'spend', 'profit', 'amagoba', 'users', 'staff', 'abakozi', 'settings', 'invite', 'bank', 'add an item']) {
       expect(labels(seller, term), term).toEqual([]);
     }
     expect(paths(seller)).not.toContain('/staff/retail/expenses');
     expect(paths(seller)).not.toContain('/staff/users');
+  });
+
+  it('finds Prices and stock first by the words an owner types, and is the only price list a seller is offered (issue #1384)', () => {
+    for (const term of ['cost price', 'buying price', 'selling price', 'quantity available']) expect(labels(admin, term)[0], term).toBe('Prices and stock');
+    expect(labels(admin, 'price list')).toContain('Prices and stock');
+    expect(labels(seller, 'price list')).toEqual(['Prices and stock']);
   });
 
   it('follows the modules: no retail screen without retail, no lending screen without lending', () => {

@@ -233,6 +233,28 @@ class RetailCustomerOrdersIT extends IntegrationTest {
         assertThat(cancelled.getBody().get("cancel_reason").asString()).isEqualTo("Cancelled");
     }
 
+    /** FR-RET-142: the list of every shop says what open orders keep aside in each shop, and nothing where none is kept. */
+    @Test
+    void frRet142TheListOfEveryShopSaysWhatOrdersKeepInEach() {
+        api.stockUp(hq, product, "8");
+        api.stockUp(hq, other, "3");
+        placed("5", 0);
+        JsonNode items =
+                api.get("/stock/all-branches", "retail.stock.read").getBody().get("items");
+        assertThat(items).hasSize(2);
+        for (JsonNode item : items) {
+            boolean kept = item.get("product_id").asString().equals(product.toString());
+            for (JsonNode shop : item.get("balances")) {
+                boolean here = shop.get("branch_id").asString().equals(hq.toString());
+                assertThat(shop.has("reserved_qty")).isEqualTo(kept && here);
+                if (kept && here) {
+                    assertThat(shop.get("qty").asString()).isEqualTo("8.000");
+                    assertThat(shop.get("reserved_qty").asString()).isEqualTo("5.000");
+                }
+            }
+        }
+    }
+
     /** FR-RET-53, FR-RET-55, FR-RET-56: ordered, packed, out for delivery, delivered and paid in cash; the history says who did what, when. */
     @Test
     void anOrderMovesThroughEveryStepAndBecomesASale() {

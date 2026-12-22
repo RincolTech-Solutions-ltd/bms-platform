@@ -51,13 +51,20 @@ class AppMap {
             String hint,
             List<String> words,
             List<String> needs,
+            List<String> needsAny,
             List<String> modules,
             List<String> capabilities) {
 
-        /** Every permission, module and capability it needs; capabilities as {@code module:capability}. */
+        /**
+         * Every permission, module and capability it needs, and one at least of {@code needsAny} when it names some;
+         * capabilities as {@code module:capability}.
+         */
         boolean openTo(
                 Set<String> permissions, Set<String> enabledModules, Map<String, List<String>> enabledCapabilities) {
             if (!permissions.containsAll(needs) || !enabledModules.containsAll(modules)) {
+                return false;
+            }
+            if (!needsAny.isEmpty() && needsAny.stream().noneMatch(permissions::contains)) {
                 return false;
             }
             for (String c : capabilities) {
@@ -95,6 +102,7 @@ class AppMap {
                     n.path("hint").asString(""),
                     strings(n.path("words")),
                     strings(n.path("needs")),
+                    strings(n.path("needs_any")),
                     strings(n.path("modules")),
                     strings(n.path("capabilities"))));
         }
