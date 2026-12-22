@@ -671,6 +671,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (our code writes every sentence, the assistant only chooses, issue #1375, ADR-212):** migration `V193` (deletes the ended
+  weekly note job's row), no permission or notice change; route `GET /retail/leakage/write-up` removed. Lending's Explain this: `lending.advisor.internal.ExplainMenu` offers points
+  that are true of the period, with proved reasons and fixed next steps, and the model answers with their codes. The weekly note,
+  Where money is leaking and the profit's Explain this ask no AI. **Never show a sentence a model wrote about a business's figures;
+  never check free text with word lists.** A new phrasing goes with its shape in `ExplainMenuTest`, which reads every sentence back
+  against 20,000 made-up periods. A new finding kind needs a `nextStep`.
 - **Built (refused AI answers: the causes, the rule on record, one more try, issue #1371, ADR-211):** migration `V192`
   (`ai_calls.refused_by`; `edition` on `lending_ai_briefs`, `retail_ai_briefs` and `lending_watch_notes`; both guard functions
   replaced). No route, permission or notice change. **A use of `AiGateway` with a check of its own asks through
@@ -1673,14 +1679,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (why the cash looks wrong, issue #1146, ADR-172, FR-RET-123):** no migration, no new permission. `CashGapRules`
   (pure: the signals and the causes with their words), `CashGapService` (implements the port `retail.reports.CashGapCauses`;
   reads 31 days of positions, cash expenses, cash restocks through `CashPurchases.cashRestocks`, the day's cash and mobile money
-  sales through `CashSales.cashAndMobileSales`, and records entered after their day), `CashGapSentence` (the optional grounded
-  sentence through `core.help.FigureNotes` from structured facts only, tenants in `BMS_CASH_GAP_AI_TENANTS`, a daily limit
-  `BMS_CASH_GAP_AI_DAILY`). `GET /retail/reports/cash/why` (cash book read plus the till; profit or empty lists; 422 for a
-  future day), `GET /retail/reports/cash/why/sentence` (asked after the causes show) and `checks` on
+  sales through `CashSales.cashAndMobileSales`, and records entered after their day). No AI is asked (ADR-214, issue #1380), and a
+  cause's words must be true on any day the page can open, not only today. `GET /retail/reports/cash/why` (cash book read plus the till; profit or empty lists; 422 for a
+  future day) and `checks` on
   `GET /retail/reports/cash/daily`, both from one `CashGapRules.Book` read per branch. PWA: the
   one small Why? (`WhyLink`) on the Cash summary day card and the banking done screen, and the page
   `/staff/retail/cash-summary/why` (screen `cashWhy`: cash book, till and profit read; tour `page-cash-why`). Tests: `RetailCashGapIT`, `CashGapRulesTest`,
-  `CashGapSentenceTest`, `cash-why.dom.test.tsx`, `cash-state.test.ts`, `layout/cash-why.layout.test.ts`. Rule 51 of
+  `cash-why.dom.test.tsx`, `cash-state.test.ts`, `layout/cash-why.layout.test.ts`. Rule 51 of
   `docs/ui-rules.md`.
 - **Built (questions about your own figures, issue #1148 merged with #230, ADR-176, FR-AIA-11):** no migration, no new
   permission. `core.help.FigureQuestions` (public port, `FigureQuestionsService`): the AI assistant's gate (ADR-037), place
@@ -1939,16 +1944,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (Where money is leaking and Explain this, issue #1152, ADR-195, FR-RET-136, FR-RET-137, FR-AIA-14):** no migration,
   no permission added. The module `retail.leakage`: `LeakageRepository` (one read-only aggregate per check, the last 28 days
   against the 56 before, imported history left out), `LeakageRules` (pure; the thresholds and the sentences, facts only),
-  `LeakageService`, `LeakageWriter` (the top three through `AiGateway.complete`, purpose `leakage`, 12 a day, codes `Shop 1` and
-  `Seller A`, each line's numbers and codes checked against its finding, the coded lines kept by hash and mapped back to
-  the caller's own names on every request), `LeakageWeekly` (job `retail.leakage-weekly`,
+  `LeakageService` (the top three each with a next step; no AI since ADR-212), `LeakageWeekly` (job `retail.leakage-weekly`,
   Sunday 18:00: a count-only notice to the Owner, the top three as WhatsApp text to the evening report's numbers with no
-  person named) and `ProfitExplainer` (Explain this: at most five fixed sentences of a period against the one before, the
-  assistant's checked words with purpose `profit_explain`, 20 a day). Routes `GET /retail/leakage`, `/write-up` and
-  `/explain-profit`, all `retail.profit.read` (chapter 7 section 7.11.21c). PWA: `leakage-card.tsx` (the card on Business
+  person named) and `ProfitExplainer` (Explain this: at most five fixed sentences of a period against the one before, no AI since
+  ADR-212). Routes `GET /retail/leakage` and `/explain-profit`, both `retail.profit.read` (chapter 7 section 7.11.21c). PWA: `leakage-card.tsx` (the card on Business
   evaluation, the slot #1259 left) and `explain-profit.tsx` (Explain this under the period's figures, nothing asked until tapped); the page tour
   `page-evaluation` version 4; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageRulesTest`,
-  `LeakageWriterTest`, `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`, `leakage-links.test.ts` (every link the server sends is a registered route).
+  `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`, `leakage-links.test.ts` (every link the server sends is a registered route).
+- **Fixed (cash banked short, and Explain this after returns, issue #1382):** a banking's `expected_minor` is a snapshot of the whole day,
+  so **never add it up over bankings**, and never infer a shortage from expected and banked: `cash_not_banked` repeats the ledger's cash on
+  hand (`ShopDayCash.notBanked`, the closing cash of the Cash summary) and names nobody. A finding names a person only for what the record says they did (`voided_by`, the
+  return's `created_by`, who changed the price; the table in ADR-195). A sentence about a period's sales or profit reads `NetSales`.
 - **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
   `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
   each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying
@@ -1956,12 +1962,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   officer facts over four weeks (collected against due, fallen behind, write-offs, reschedules, early defaults; facts, never
   blame), cash receipts reversed or back dated by the person who recorded them, and risky patterns (rescheduled twice or more,
   several active loans, above the product's limit, no guarantor where asked); ranked by money at risk, one finding per loan or
-  member, ten returned. The weekly note (`WeeklyNotes`, job `lending.loan-watch-weekly-note`, Monday from 07:00 Kampala) sends the
-  top three with codes only (Officer A, Loan L1) through `AiGateway.complete`, purpose `loan_watch`, two calls a day; `WatchWriter`
-  keeps a line only when its numbers and codes are its finding's; stored with codes, shown with names to a caller who sees every
-  branch. The card `lending/loan-watch-card.tsx` is on Home until the lending performance page holds it. Not built: collections
+  member, ten returned. The first three carry a next step. The weekly AI note ended with ADR-212;
+  `lending_watch_notes` stays and is not read or written. The card `lending/loan-watch-card.tsx` is on Home until the lending performance page holds it. Not built: collections
   against banking (#1264), the note on WhatsApp (#1265). Help: `what-is-loans-to-watch.md`. Tests: `LoanWatchIT`,
-  `WatchChecksTest`, `WatchWriterTest`, `loan-watch-card.dom.test.tsx`.
+  `WatchChecksTest`, `loan-watch-card.dom.test.tsx`.
 
 - **Built (How my lending is doing, issue #1256, slice #1257, ADR-199, FR-INS-12 to FR-INS-15, FR-AIA-13):** no migration,
   no new permission. `lending.insights` adds `PerformanceQueries`, `PerformanceService` and `PerformanceController`
@@ -2057,7 +2061,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending.investments` | Investment products, investments, returns job, maturity, rollover, early withdrawal, maturity ladder (ADR-031) | INV; 3.25.1 R-INV | 6.7 | 7.11.16 |
 | `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `PortfolioFacts` (ADR-037) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-199) | INS | 6.7 | 7.11.22 |
 | `lending.advisor` (ADR-037; facts, aliases, structured output and harness built in #223; the daily brief job, the stored brief `lending_ai_briefs`, the brief and settings routes in #226) | The advisory AI brief and question box over insights facts; aggregates and aliases only; the model returns structured JSON and our code renders every sentence from a reviewed catalogue; the stored all-branches brief goes only to users who may see every branch | FR-AIA | 6.13 `lending_ai_briefs` | 7.11.24 |
-| `lending.watch` (ADR-193, issue #1154, migration `V180`) | Loans to watch: the deterministic checks over the loan book against the business's own record, ranked by money at risk, the route behind `lending.reports.portfolio`, and the weekly plain-words note through `core.ai` with codes only (`lending_watch_notes`); reads the loan tables with SQL, read only, as `lending.insights` does | INS-10, INS-11 | 6.13 `lending_watch_notes` | 7.11.22a |
+| `lending.watch` (ADR-193, issue #1154, migration `V180`) | Loans to watch: the deterministic checks over the loan book against the business's own record, ranked by money at risk, the first three with a next step, the route behind `lending.reports.portfolio` (the weekly AI note ended with ADR-212); reads the loan tables with SQL, read only, as `lending.insights` does | INS-10, INS-11 | 6.13 `lending_watch_notes` | 7.11.22a |
 | `lending.reports` (ADR-038; `lending.par` built in #214, `lending.portfolio_outstanding` in #217) | The definitions of the seven formal reports and the monthly pack, built on the insights figures through the public `InsightsFigures` port | RPT; chapter 14 section 14.10 | 6.5 `report_runs` | 7.11.8 |
 | `lending` collections | Due lists, arrears, actions | CLN | 6.7 | 7.11.17 |
 | Member area | Member self-service | MSS; chapter 11 | none | 7.11.18 |
@@ -2069,7 +2073,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `retail.reports` | Valuation, revaluation difference, daily profit; the analytics reports of issue #149 (sales analysis, margins, stock health, credit control, business evaluation, owner dashboard), read only; the Controls page (issue #358, ADR-047) behind `retail.controls.read` | RET-09, RET-10 | 6.11.3 | 7.11.20 |
 | `retail.cashbook` (ADR-022, issue #147, migration `V34`) | Daily savings, cash banked, withdrawals, expenses, advances to owner or company, cash reports | FR-RET-17 to FR-RET-32 | 6.11.5 | 7.11.21 |
 | `retail.evening` (ADR-170, issue #1144, migration `V170`) | The evening close report on the owner's WhatsApp: the day of every shop, the phone picture and its PDF, the What to look at lines our code writes, the owner's settings, the daily job queueing `whatsapp` outbox rows; the WhatsApp relay itself is in `core.notifications` | FR-RET-121 | 6.11.3h | 7.11.21a |
-| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three in the AI assistant's checked words (purpose `leakage`), the Sunday note to the Owner; Explain this, a period's profit against the period before (purpose `profit_explain`); read only, `retail.profit.read` | FR-RET-136, FR-RET-137, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
+| `retail.leakage` (ADR-195, issue #1152, no migration) | Where money is leaking: fixed rules over the shop's own records ranked by money, the top three with a next step, the Sunday note to the Owner; Explain this, a period's profit against the period before; no AI (ADR-212); read only, `retail.profit.read` | FR-RET-136, FR-RET-137, FR-AIA-14 | none (reads 6.11) | 7.11.21c |
 | `retail.imports` | The canonical template `retail_v1` (#135: the export's fields, the retail codes, the receivable decision, forecast, books) whose loader is the code of the `import-retail` command: pilot history, legacy balances, opening journals through the framework; the command is its wrapper, a `core.imports` run of origin `import_retail`; `import_refs`, with `retail_import_refs` still written until the contract step (V145) | RET-12; chapter 13 sections 13.13 and 13.14.1 | 6.11.4 | none (a command, `docs/runbooks/import-retail.md`; the template through the import routes) |
 | `retail.demo` | The `reset-demo` command of the demo business (issue #1106, ADR-163): the guarded wipe, the help videos' Demo Shop as a fabricated export through `retail.imports.RetailExports`, the cartons, price list and the shared demo login; refused in production and for any business not flagged `is_demo` | FR-DEMO | none (writes 6.11 tables through the import) | none (a command, `docs/runbooks/demo-tenant.md`) |
 
@@ -2638,13 +2642,12 @@ Accepted (this list is the ADR index):
   business's prices use (at least 50 for UGX); the route and page need `retail.profit.read` as well as `retail.price.edit`;
   `GET /retail/prices/to-check` and the port `PricesToCheck` (the evening report, #1144), read only; Update prices is the existing
   audited price change, one per item with its own key; no menu row; no migration
+- ADR-214 The cash book's "why" page asks no AI, and its causes are told of their day (Accepted, #1380; amends ADR-172)
 - ADR-172 The cash book says why a day looks wrong (Accepted, #1146): three server signals (opening below zero, banked differs,
   unbanked growing) as `checks` on the daily cash report; `GET /retail/reports/cash/why` lists at most five likely causes from
   fixed rules over the records (cash expense or restock on a slow day, cash sale like a mobile money sale, banking not recorded,
   entered more than a day late, cash out only), each linked to its record; a catch-up banking is not a surplus; port
-  `retail.reports.CashGapCauses` for the evening report; an optional sentence from the Ask BMS providers through `FigureNotes`
-  on its own call (`/why/sentence`), sent structured facts only and kept only when every number is in them
-  (`BMS_CASH_GAP_AI_TENANTS`, off by default; `BMS_CASH_GAP_AI_DAILY` a business a day); one small Why? on the day card and
+  `retail.reports.CashGapCauses` for the evening report; its optional AI sentence ended with ADR-214; one small Why? on the day card and
   the banking done screen; no migration, no new permission
 
 - ADR-170 The evening close report goes to the owner's WhatsApp through an outbox relay (Accepted, #1144): module
@@ -2750,7 +2753,7 @@ Accepted (this list is the ADR index):
   the size limit and the link to Business set-up are unchanged (ADR-074 decision 9). Cause found on staging: no
   `BMS_MAIL_ALLOWLIST`, so every email there was refused from 3 Nov 2026
 - ADR-195 Where money is leaking: fixed rules first, plain words second, and Explain this for a period's profit (Accepted,
-  #1152; FR-RET-136, FR-RET-137, FR-AIA-14; no migration, no permission): `retail.leakage` runs one read-only aggregate per check, the last 4 weeks against the 8 before, over expenses,
+  #1152; the AI half ended by ADR-212; FR-RET-136, FR-RET-137, FR-AIA-14; no migration, no permission): `retail.leakage` runs one read-only aggregate per check, the last 4 weeks against the 8 before, over expenses,
   sellers (facts only, against the other sellers of the shop), stock, credit and prices, at least UGX 20,000 each, at most 20,
   largest money first, each a sentence of figures and the screen behind it, for `retail.profit.read` in its own shops; the
   top three in the AI assistant's words through the ADR-037 gate (purpose `leakage`, 12 a day), fixed instructions first and
@@ -2776,7 +2779,7 @@ Accepted (this list is the ADR index):
   count and another business's open transaction does not), apart from sign-ins, report runs, files, devices, feedback, AI,
   help and the weekly switch, `?fresh=true` always builds; a second request joins the caller's build (per person: a file is its requester's alone)
 - ADR-193 Loans to watch: deterministic checks against the business's own record, ranked by money at risk, and a weekly note
-  in plain words through the AI gate (Accepted, #1154; FR-INS-10, FR-INS-11, migration V180): module `lending.watch`,
+  in plain words through the AI gate (Accepted, #1154; the note ended by ADR-212; FR-INS-10, FR-INS-11, migration V180): module `lending.watch`,
   `GET /lending/watch` behind `lending.reports.portfolio`; slipping borrowers, vintages by product, branch and month, officer
   facts, cash receipts reversed or back dated, risky patterns; one finding per loan or member, ranked by money at risk; the top
   three written weekly by the model (purpose `loan_watch`, codes only, every number and code checked, two calls a day), stored
@@ -2816,7 +2819,7 @@ Accepted (this list is the ADR index):
   gross less own use and damage, bad debts and expenses, a credit sale counted when sold and what customers still owe said apart;
   the drill pattern of ADR-159 with Home's chart as bars, Gross | Net, a HelpTip on each statement line and What these mean
 - ADR-199 How my lending is doing: portfolio cards, an income drill on cash collected, a net statement and a checked explainer
-  (Accepted, #1256, slice #1257; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
+  (Accepted, #1256, slice #1257; Explain this amended by ADR-212; FR-INS-12 to FR-INS-15, FR-AIA-13; no migration): `/lending/performance` under
   `lending.reports.portfolio`; cards from the live positions, All branches together or Your branch; income is the repayment
   allocations by value date plus upfront fees, net less write-offs and the expense accounts not posted by retail; the drill
   of ADR-159 by year, month, week and day with a bar chart; Explain this through the ADR-037 gate (purpose `lending_explain`),
@@ -2850,9 +2853,9 @@ Accepted (this list is the ADR index):
 - ADR-211 An answer our check refuses names its rule, is asked for once more, and is measured on real answers (Accepted, #1371;
   amends ADR-037, ADR-193, ADR-195 and ADR-209): the causes found on real answers, `refused_by`, one second try inside the caps,
   editions so a refused summary is made again once after a fix, and the tokens each use costs
-
-Pending (cite only as "pending ADR-NNN"):
-
+- ADR-212 Our code writes every sentence, and the assistant only chooses among true ones (Accepted, #1375; amends ADR-193, ADR-195,
+  ADR-199 and ADR-211): `ExplainMenu` for lending's Explain this, no AI for the weekly note, leakage and the profit's Explain
+  this, refusals counted by request, a remake a cap refuses is left for two hours
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

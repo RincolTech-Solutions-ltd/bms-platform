@@ -2907,7 +2907,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off */
+        /** Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; our own choice of them when the AI assistant is off */
         post: operations["explainLendingPeriod"];
         delete?: never;
         options?: never;
@@ -6640,26 +6640,9 @@ export interface paths {
         };
         /**
          * Explain this: a period's profit against the period before, in plain sentences (issue #1152)
-         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)
+         * @description ADR-195. from and to default to this month to today, at most 366 days apart (else 422). Our code writes every sentence; no AI is asked (ADR-212)
          */
         get: operations["getRetailProfitExplanation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/retail/leakage/write-up": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The top findings in plain words by the AI assistant, or the rules' own words (issue #1152) */
-        get: operations["getRetailLeakageWriteUp"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8329,29 +8312,9 @@ export interface paths {
         };
         /**
          * Why a shop's cash looks wrong on a day: the signals and the likely causes (issue #1146)
-         * @description ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. Answers at once: the optional sentence is GET /retail/reports/cash/why/sentence. ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. No AI is asked (ADR-214). ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashGapExplanation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/retail/reports/cash/why/sentence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * One optional sentence on the top likely cause of GET /retail/reports/cash/why (issue #1146)
-         * @description ADR-172: the same branch, day and checks as GET /retail/reports/cash/why. For a business named in BMS_CASH_GAP_AI_TENANTS, the Ask BMS providers (never Claude) are sent the causes as structured facts only (cause, amount, date, record kind; no names or free text) and write one sentence, kept only when it is at most 280 characters, every number in it is in those facts as written, and it spells out no number the facts do not use as a word themselves (below zero is kept; four hundred, half or percent drop it). Cached per business and facts; at most BMS_CASH_GAP_AI_DAILY new sentences a business a day. For any other business, or with no provider set, the day is not read again. The sentence is absent otherwise, with no error
-         */
-        get: operations["getRetailCashGapSentence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13680,12 +13643,12 @@ export interface components {
             compared_to?: string;
             /** Format: date */
             from?: string;
-            /** @description True when the answer was kept from an earlier ask of the same figures */
+            /** @description True when the choice was kept from an earlier ask of the same figures */
             kept?: boolean;
-            /** @description Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer */
+            /** @description Why it is our own choice: off (the assistant is off), daily_cap, refused or unavailable; null when the assistant chose */
             reason?: string;
             sentences?: string[];
-            /** @description ai (written by the assistant from the figures) or template (the fixed wording) */
+            /** @description ai (the assistant chose the points) or template (our own choice of them); our code writes the sentences either way */
             source?: string;
             /** Format: date */
             to?: string;
@@ -14768,7 +14731,6 @@ export interface components {
             findings?: components["schemas"]["LoanWatchFinding"][];
             /** Format: int32 */
             more?: number;
-            note?: components["schemas"]["LoanWatchNote"];
         };
         LoanWatchFinding: {
             /** Format: int64 */
@@ -14780,21 +14742,10 @@ export interface components {
             /** Format: uuid */
             link_id?: string;
             link_kind?: string;
+            /** @description What to do about it, for the first few findings; null for the rest */
+            next_step?: string;
             sentence?: string;
             severity?: string;
-        };
-        LoanWatchLine: {
-            /** Format: uuid */
-            link_id?: string;
-            link_kind?: string;
-            text?: string;
-        };
-        LoanWatchNote: {
-            lines?: components["schemas"]["LoanWatchLine"][];
-            /** Format: date */
-            week_of?: string;
-            /** Format: date-time */
-            written_at?: string;
         };
         Me: {
             all_branches?: boolean;
@@ -17090,10 +17041,6 @@ export interface components {
             causes?: components["schemas"]["RetailCashGapCause"][];
             currency?: string;
             signals?: components["schemas"]["RetailCashGapSignal"][];
-        };
-        RetailCashGapSentence: {
-            /** @description One sentence on the top likely cause by the free tier models of Ask BMS, only for a business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts, else it is absent, as it is when no provider answers or the business's daily limit is spent */
-            sentence?: string;
         };
         /** @description Something that looks wrong on the day (issue #1146, ADR-172) */
         RetailCashGapSignal: {
@@ -19732,7 +19679,7 @@ export interface components {
         };
         /** @description One pattern, with the figures behind it and where to see them */
         RetailLeakageFinding: {
-            /** @description expenses, sellers, stock, credit or prices */
+            /** @description expenses, sellers, cash, stock, credit or prices */
             area?: string;
             /**
              * Format: uuid
@@ -19741,13 +19688,15 @@ export interface components {
             branch_id?: string;
             /**
              * Format: int64
-             * @description The money involved, in minor units; the list is ranked by it
+             * @description The money involved, in minor units, 0 when it has no amount; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             /** @description A plain sentence of facts and figures */
             sentence?: string;
             /** @description high, medium or low, by the money against the last 4 weeks' sales */
@@ -19757,7 +19706,14 @@ export interface components {
         RetailLeakageLine: {
             kind?: string;
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             text?: string;
+        };
+        /** @description One record to open: a sale */
+        RetailLeakageOpen: {
+            label?: string;
+            link?: string;
         };
         /** @description The patterns where money may be leaking, largest money first, from fixed rules over the shop's own records: the last 4 weeks against the 8 before */
         RetailLeakageReport: {
@@ -19773,13 +19729,9 @@ export interface components {
             recent_to?: string;
             write_up?: components["schemas"]["RetailLeakageWriteUp"];
         };
-        /** @description The top findings in plain words */
+        /** @description The top findings, each with what to do next */
         RetailLeakageWriteUp: {
             lines?: components["schemas"]["RetailLeakageLine"][];
-            /** @description ai when the AI assistant wrote at least one line, else rules */
-            source?: string;
-            /** @description Why the rules' words show: off (the assistant is off), daily_cap, refused, unavailable; absent when the assistant answered or was not asked */
-            status?: string;
         };
         /** @description One entry per branch of the report, in its order */
         RetailLocationBalance: {
@@ -21495,10 +21447,6 @@ export interface components {
             previous_from?: string;
             /** Format: date */
             previous_to?: string;
-            /** @description ai when the AI assistant wrote at least one line, else rules (the fixed sentences) */
-            source?: string;
-            /** @description Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask */
-            status?: string;
             /** Format: date */
             to?: string;
         };
@@ -38145,28 +38093,6 @@ export interface operations {
             };
         };
     };
-    getRetailLeakageWriteUp: {
-        parameters: {
-            query?: {
-                branch_id?: string[];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailLeakageWriteUp"];
-                };
-            };
-        };
-    };
     matchRetailMomoStatement: {
         parameters: {
             query?: never;
@@ -41155,29 +41081,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailCashGapExplanation"];
-                };
-            };
-        };
-    };
-    getRetailCashGapSentence: {
-        parameters: {
-            query?: {
-                branch_id?: string;
-                date?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailCashGapSentence"];
                 };
             };
         };

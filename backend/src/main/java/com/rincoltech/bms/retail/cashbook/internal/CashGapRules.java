@@ -67,6 +67,7 @@ final class CashGapRules {
             NavigableMap<LocalDate, Position> positions,
             NavigableMap<LocalDate, Long> running,
             NavigableSet<LocalDate> bankingDays,
+            NavigableSet<LocalDate> anyBankingDays,
             long toleranceMinor) {
 
         static Book of(
@@ -76,17 +77,30 @@ final class CashGapRules {
                 Map<LocalDate, Long> running,
                 long toleranceMinor) {
             NavigableSet<LocalDate> banked = new TreeSet<>();
+            NavigableSet<LocalDate> any = new TreeSet<>();
             for (Day d : days.values()) {
+                if (d.bankedNet() > 0) {
+                    any.add(d.date());
+                }
                 if (firstLive != null && !d.date().isBefore(firstLive) && !d.historical() && d.bankedNet() > 0) {
                     banked.add(d.date());
                 }
             }
-            return new Book(firstLive, days, new TreeMap<>(positions), new TreeMap<>(running), banked, toleranceMinor);
+            return new Book(
+                    firstLive, days, new TreeMap<>(positions), new TreeMap<>(running), banked, any, toleranceMinor);
         }
 
         /** The last live day on or before {@code date} with something banked, or null. */
         LocalDate lastBanked(LocalDate date) {
             return bankingDays.floor(date);
+        }
+
+        /**
+         * As {@link #lastBanked}, with the bankings imported from the history the days hold: what may be told. They change no
+         * signal, since the unbanked running total does not count them.
+         */
+        LocalDate lastTold(LocalDate date) {
+            return anyBankingDays.floor(date);
         }
 
         /** The unbanked running total at the end of the last live day on or before {@code date}, or null. */
@@ -150,7 +164,9 @@ final class CashGapRules {
                     : ChronoUnit.DAYS.between(last, date);
             Long before = b.runningOn(date.minusDays(UNBANKED_DAYS));
             if (since >= UNBANKED_DAYS && unbanked > (before == null ? 0 : before)) {
-                out.add(new Signal(CashGapCauses.UNBANKED_GROWING, unbanked, (int) since, null));
+                LocalDate told = b.lastTold(date);
+                long days = told == null ? since : ChronoUnit.DAYS.between(told, date);
+                out.add(new Signal(CashGapCauses.UNBANKED_GROWING, unbanked, (int) days, null));
             }
         }
         return out;
@@ -308,11 +324,16 @@ final class CashGapRules {
 
     private static Ranked bankingNotRecorded(Signal s, Inputs in, LongFunction<String> money) {
         LocalDate last = in.book().lastBanked(in.date());
-        String words = last == null
-                ? "Nothing has been banked yet. " + money.apply(s.amountMinor())
-                        + " is waiting to be banked. If it was banked, record the banking."
-                : "Nothing banked since " + day(last) + ", " + s.days() + " days ago. " + money.apply(s.amountMinor())
-                        + " is waiting to be banked. If it was banked, record the banking.";
+        // Told of the days it covers: the page opens past days too, and more may have been banked since. A banking
+        // imported from the history is named, never denied. One older than the days read is not seen, so then only the
+        // live days are spoken of.
+        LocalDate told = in.book().lastTold(in.date());
+        long days = told == null ? 0 : ChronoUnit.DAYS.between(told, in.date());
+        String words = (told == null
+                        ? "From " + day(in.book().firstLive()) + " to " + day(in.date()) + " nothing was banked"
+                        : "By " + day(in.date()) + " nothing had been banked for " + days
+                                + (days == 1 ? " day" : " days") + ", since " + day(told))
+                + ", and " + money.apply(s.amountMinor()) + " was waiting. If it was banked, record the banking.";
         return new Ranked(
                 0,
                 new Cause(
@@ -337,7 +358,8 @@ final class CashGapRules {
                 e.id(),
                 null,
                 "An expense of " + money.apply(e.amountMinor()) + (what == null ? "" : " (" + what + ")") + " on "
-                        + day(e.day()) + " is saved as paid from shop cash, but " + took(in, e.day(), money)
+                        + day(e.day()) + " is saved as paid from shop cash, "
+                        + why(s, e.amountMinor(), in, e.day(), money)
                         + " If savings or the bank paid it, change Paid from.");
     }
 
@@ -351,7 +373,8 @@ final class CashGapRules {
                 r.id(),
                 null,
                 "Stock of " + money.apply(r.amountMinor()) + " bought on " + day(r.purchasedOn()) + " ("
-                        + r.purchaseNo() + ") is saved as paid in cash, but " + took(in, r.purchasedOn(), money)
+                        + r.purchaseNo() + ") is saved as paid in cash, "
+                        + why(s, r.amountMinor(), in, r.purchasedOn(), money)
                         + " If the bank paid it, open the purchase and use Edit to change how it was paid.");
     }
 
@@ -400,11 +423,16 @@ final class CashGapRules {
                 .toList();
     }
 
-    private static String took(Inputs in, LocalDate d, LongFunction<String> money) {
+    /** Why the record is listed: more than the shop took in cash that day, else exactly what was banked above the expected. */
+    private static String why(Signal s, long amount, Inputs in, LocalDate d, LongFunction<String> money) {
         long took = takings(in.book().days().get(d));
+        if (amount <= took) {
+            return "and it is exactly the " + money.apply(Math.abs(s.amountMinor()))
+                    + " banked above what was expected.";
+        }
         return took == 0
-                ? "the shop took no cash that day."
-                : "the shop took only " + money.apply(took) + " in cash that day.";
+                ? "but the shop took no cash that day."
+                : "but the shop took only " + money.apply(took) + " in cash that day.";
     }
 
     private static boolean within(LocalDate d, LocalDate from, LocalDate to) {

@@ -149,11 +149,11 @@ class EveningLinesTest {
                 (c, m) -> banked(c, m.group(1), "0", m.group(2))
                         && c.r().shops().stream().anyMatch(s -> s.bankedMinor() > 0));
         SHAPES.put(
-                SHOP + " had banked " + U + " by 21:30, of the " + U + " expected so far\\.",
+                SHOP + " had banked " + U + " by 21:30\\. " + U + " was expected so far\\.",
                 (c, m) -> banked(c, m.group(1), m.group(2), m.group(3)));
         SHAPES.put(
-                "Of the " + U + " expected so far at " + SHOP + ", " + U + " was banked by 21:30\\.",
-                (c, m) -> banked(c, m.group(2), m.group(3), m.group(1)));
+                "By 21:30 " + U + " was banked at " + SHOP + ", and " + U + " was expected so far\\.",
+                (c, m) -> banked(c, m.group(2), m.group(1), m.group(3)));
         SHAPES.put(
                 "(At least )?(\\d+) sales? (?:was|were) cancelled, worth (at least )?" + U + "\\.",
                 (c, m) -> cancelled(c, m.group(1), m.group(2), m.group(3), m.group(4)));

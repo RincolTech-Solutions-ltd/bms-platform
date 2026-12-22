@@ -47,7 +47,7 @@ class AiFailureAlert implements InfoContributor {
     /** The failures in a row by purpose: a handful of words fixed in the code. */
     private final Map<String, Failing> byPurpose = new TreeMap<>();
 
-    /** The answers in a row that a use's own check refused, by purpose: an answered call does not clear it. */
+    /** The requests in a row that a use's own check refused, by purpose: an answered call does not clear it. */
     private final Map<String, Refused> refused = new TreeMap<>();
 
     AiFailureAlert(Outbox outbox, BusinessClock clock, PlatformTransactionManager transactions) {
@@ -57,7 +57,7 @@ class AiFailureAlert implements InfoContributor {
     }
 
     /**
-     * What a use's own check made of an answer (issue #1371, ADR-211): a rule counts one more refusal in a row, null clears
+     * What a use's own check made of an answer (issue #1371, ADR-211): a rule counts one more request refused in a row, null clears
      * the count. At {@value #THRESHOLD} in a row, over every business, the operators are told, once a day for each use. Call
      * it outside a transaction; never throws.
      */

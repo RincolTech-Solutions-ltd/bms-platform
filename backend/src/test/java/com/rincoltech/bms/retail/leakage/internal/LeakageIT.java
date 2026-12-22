@@ -43,10 +43,8 @@ import tools.jackson.databind.JsonNode;
  * Where money is leaking and Explain this on a real database (issue #1152, ADR-195, FR-RET-136, FR-RET-137, FR-AIA-14).
  * Two businesses get the same 12 weeks of fabricated trading; one of them also gets every pattern planted in its last 4 weeks. Each check fires on the planted
  * pattern and stays quiet on the normal business, which shows "nothing unusual". One business never sees another's
- * findings, a caller without retail.profit.read is refused, and a caller scoped to one shop sees that shop only. The AI
- * write-up goes through the ADR-037 gate (purpose leakage, counted in ai_calls), sends the fixed instructions first and
- * only codes and figures last, never a person's name, a phone or a customer, and maps the codes back; with the assistant
- * off the rules' own words show. The weekly note queues one WhatsApp text per number and week with no person named.
+ * findings, a caller without retail.profit.read is refused, and a caller scoped to one shop sees that shop only. No AI is asked, with the
+ * assistant on too (ADR-212). The weekly note queues one WhatsApp text per number and week with no person named.
  * Every name, number and amount here is fabricated.
  */
 @TestPropertySource(
@@ -64,9 +62,6 @@ import tools.jackson.databind.JsonNode;
 class LeakageIT extends IntegrationTest {
 
     static final TestDatabase.Fixture LEAKY = TestDatabase.tenant("leak-a", false, true);
-
-    /** Leaky too, for c04 alone: no other test asks about it, so no kept answer can serve c04's question. */
-    static final TestDatabase.Fixture LEAKY_FRESH = TestDatabase.tenant("leak-c", false, true);
 
     static final TestDatabase.Fixture NORMAL = TestDatabase.tenant("leak-b", false, true);
 
@@ -86,9 +81,7 @@ class LeakageIT extends IntegrationTest {
 
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
-        registry.add(
-                "bms.ai.enabled-tenants",
-                () -> LEAKY.tenantId() + "," + LEAKY_FRESH.tenantId() + "," + NORMAL.tenantId());
+        registry.add("bms.ai.enabled-tenants", () -> LEAKY.tenantId() + "," + NORMAL.tenantId());
         // The operator opened the evening report for the leaky business only (BMS_EVENING_REPORT_TENANTS).
         registry.add("bms.retail.evening-report.tenants", () -> LEAKY.tenantId().toString());
     }
@@ -143,7 +136,6 @@ class LeakageIT extends IntegrationTest {
         ready = true;
         LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
         new Shop(LEAKY, today, true).seed();
-        new Shop(LEAKY_FRESH, today, true).seed();
         new Shop(NORMAL, today, false).seed();
         leaky = get(LEAKY, "", PROFIT, "*").getBody();
         normal = get(NORMAL, "", PROFIT, "*").getBody();
@@ -213,11 +205,19 @@ class LeakageIT extends IntegrationTest {
     @Test
     void a04_sellerDiscounts() {
         fires("seller_discounts", SELLER_ONE, "UGX 200,000");
+        // Seller two's sales sent late by a phone carry the phone's old price: nobody changed it.
+        assertThat(kinds(leaky)).containsOnlyOnce("seller_discounts");
     }
 
     @Test
     void a05_sellerLateVoids() {
         fires("seller_late_voids", SELLER_ONE, "5 sales");
+        assertThat(finding(leaky, "seller_late_voids").get("opens")).hasSize(5).allSatisfy(o -> {
+            assertThat(o.get("label").asString()).startsWith("sale LK");
+            assertThat(o.get("link").asString()).startsWith("/staff/retail/sales/");
+        });
+        // Seller two asked for as many cancels, approved by another person hours later: neither is named.
+        assertThat(kinds(leaky)).containsOnlyOnce("seller_late_voids");
     }
 
     @Test
@@ -226,13 +226,17 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void a07_sellerMargin() {
-        fires("seller_margin", SELLER_ONE, "made a margin of");
+    void a07_aLowMarginNamesNoSeller() {
+        // What the goods earned is no act of whoever sold them.
+        assertThat(kinds(leaky)).doesNotContain("seller_margin");
     }
 
     @Test
-    void a08_cashShortOnASellersDays() {
-        fires("seller_cash_short", SELLER_ONE, "short by");
+    void a08_cashNamesNobody() {
+        // The planted sales are in no ledger, so the cash book holds no cash; LeakageRealBooksIT tells what it says of
+        // real ones.
+        assertThat(kinds(leaky)).noneMatch(k -> k.contains("cash"));
+        assertThat(kinds(normal)).noneMatch(k -> k.contains("cash"));
     }
 
     @Test
@@ -283,8 +287,15 @@ class LeakageIT extends IntegrationTest {
         assertThat(impacts).isSortedAccordingTo((x, y) -> Long.compare(y, x));
         assertThat(normal.get("findings")).isEmpty();
         assertThat(normal.get("write_up").get("lines")).isEmpty();
-        assertThat(leaky.get("write_up").get("source").asString()).isEqualTo("rules");
-        assertThat(leaky.get("write_up").get("lines")).hasSize(3);
+        JsonNode top = leaky.get("write_up").get("lines");
+        assertThat(top).hasSize(3);
+        for (int i = 0; i < 3; i++) {
+            // The finding's own sentence, then what to do next (ADR-212).
+            JsonNode f = leaky.get("findings").get(i);
+            assertThat(top.get(i).get("text").asString())
+                    .isEqualTo(f.get("sentence").asString() + " "
+                            + LeakageRules.nextStep(f.get("kind").asString()));
+        }
     }
 
     // ------------------------------------------------------------------------------------------------- access and
@@ -312,11 +323,6 @@ class LeakageIT extends IntegrationTest {
                 .doesNotContain(SELLER_ONE)
                 .doesNotContain(SELLER_TWO)
                 .doesNotContain(SELLER_THREE);
-        JsonNode said = get(LEAKY, "/write-up", OWN_FIGURES, "*").getBody();
-        assertThat(said.toString())
-                .doesNotContain(SELLER_ONE)
-                .doesNotContain(SELLER_TWO)
-                .doesNotContain(SELLER_THREE);
     }
 
     @Test
@@ -330,22 +336,14 @@ class LeakageIT extends IntegrationTest {
 
     // -------------------------------------------------------------------------------------------------------- the AI
 
+    // FR-RET-137, FR-AIA-14: with the assistant on, the card and Explain this are still our own words and nothing is
+    // sent.
     @Test
-    void c01_offShowsTheRulesWords() {
-        JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-        assertThat(w.get("source").asString()).isEqualTo("rules");
-        assertThat(w.get("status").asString()).isEqualTo("off");
-        assertThat(w.get("lines")).hasSize(3);
-        assertThat(recording.requests()).isEmpty();
-    }
-
-    // FR-RET-137: before the assistant is switched on for this business (c02), Explain this gives the
-    // fixed sentences.
-    @Test
-    void c01b_explainProfitOffGivesTheFixedSentences() {
+    void c01_withTheAssistantOnTheWordsAreOursAndNothingIsSent() {
+        assistantOn(LEAKY);
+        assertThat(get(LEAKY, "", PROFIT, "*").getBody().get("write_up").get("lines"))
+                .hasSize(3);
         JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
-        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
-        assertThat(e.get("status").asString()).isEqualTo("off");
         LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
         assertThat(e.get("from").asString()).isEqualTo(today.minusDays(27).toString());
         assertThat(e.get("previous_to").asString())
@@ -353,7 +351,6 @@ class LeakageIT extends IntegrationTest {
         assertThat(e.get("previous_from").asString())
                 .isEqualTo(today.minusDays(55).toString());
         assertThat(e.get("lines").size()).isBetween(3, 5);
-        profitFactOne = e.get("lines").get(0).get("text").asString();
         List<String> kinds = new ArrayList<>();
         e.get("lines").forEach(l -> {
             kinds.add(l.get("kind").asString());
@@ -364,127 +361,8 @@ class LeakageIT extends IntegrationTest {
         assertThat(kinds).startsWith("profit", "sales").contains("credit");
         assertThat(e.toString()).doesNotContain(SELLER_ONE).doesNotContain(CUSTOMER);
         assertThat(recording.requests()).isEmpty();
+        assertThat(calls(LEAKY)).isZero();
     }
-
-    /** Which of the top three findings are sent, in order: not the ones about what a few buyers owe (ADR-210). */
-    static List<Integer> sent(JsonNode findings) {
-        List<Integer> out = new ArrayList<>();
-        for (int i = 0; i < Math.min(LeakageService.TOP, findings.size()); i++) {
-            if (!List.of("credit_over_limit", "credit_overdue")
-                    .contains(findings.get(i).get("kind").asString())) {
-                out.add(i);
-            }
-        }
-        assertThat(out).isNotEmpty();
-        return out;
-    }
-
-    @Test
-    void c02_onWritesThroughTheGateWithCodesOnlyAndCounts() {
-        assistantOn(LEAKY);
-        long before = calls(LEAKY);
-        // What the one buyer over the limit or overdue owes is on the card and never sent (ADR-210), so finding 1 of
-        // the
-        // request is the first of the top three that is not about that debt.
-        JsonNode found = get(LEAKY, "", PROFIT, "*").getBody().get("findings");
-        int first = sent(found).getFirst();
-        String one = "In plain words, finding one again"
-                + directionsOf(found.get(first).get("sentence").asString()) + ".";
-        recording.thenAnswer(
-                new LlmClient.Result("{\"lines\": [{\"finding\": 1, \"text\": \"" + one + "\"}]}", 900, 60, "stop"));
-        JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-        assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
-        assertThat(w.get("lines")).hasSize(3);
-        assertThat(w.get("lines").get(first).get("text").asString()).isEqualTo(one);
-        assertThat(w.get("lines").get(0).get("link").asString()).startsWith("/staff/retail/");
-        // Counted under the caps, as purpose leakage.
-        assertThat(calls(LEAKY)).isEqualTo(before + 1);
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'"
-                                + " AND input_tokens = 900")
-                        .param(LEAKY.tenantId())
-                        .query(Long.class)
-                        .single())
-                .isEqualTo(1);
-        // What was sent: the fixed instructions first, then codes and figures only.
-        assertThat(recording.requests()).hasSize(1);
-        LlmClient.Request sent = recording.requests().getFirst();
-        assertThat(sent.messages().get(0).role()).isEqualTo("system");
-        assertThat(sent.messages().get(0).content()).doesNotContain("UGX 1").doesNotContain("Head Office");
-        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
-        assertThat(all)
-                .doesNotContain(SELLER_ONE)
-                .doesNotContain(SELLER_TWO)
-                .doesNotContain(SELLER_THREE)
-                .doesNotContain(CUSTOMER)
-                .doesNotContain(PHONE)
-                .doesNotContain("Head Office")
-                .doesNotContain("Test Branch Two")
-                .doesNotContain("credit limit")
-                .doesNotContain("overdue")
-                .contains("UGX")
-                .containsPattern("Shop \\d");
-        // The same findings are never paid for twice.
-        JsonNode again = get(LEAKY, "/write-up", PROFIT, "*").getBody();
-        assertThat(again.get("source").asString()).isEqualTo("ai");
-        assertThat(calls(LEAKY)).isEqualTo(before + 1);
-    }
-
-    @Test
-    void c03_nothingFoundAsksNothing() {
-        assistantOn(NORMAL);
-        // The normal business has no findings: nothing is asked at all.
-        JsonNode none = get(NORMAL, "/write-up", PROFIT, "*").getBody();
-        assertThat(none.get("lines")).isEmpty();
-        assertThat(recording.requests()).isEmpty();
-    }
-
-    @Test
-    void c03b_anAnswerWithNoLinePassingGivesTheRulesWords() {
-        assistantOn(LEAKY);
-        // Scoped to the second shop: findings of their own, so the kept answers do not serve it.
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Something cost UGX 123,456,789.\"}]}", 400, 30, "stop"));
-        JsonNode w =
-                get(LEAKY, "/write-up", PROFIT, LEAKY.secondBranch().toString()).getBody();
-        assertThat(w.get("source").asString()).isEqualTo("rules");
-        assertThat(w.get("status").asString()).isEqualTo("unavailable");
-        assertThat(w.get("lines").toString()).doesNotContain("123,456,789");
-        assertThat(recording.requests()).as("refused, and asked once more").hasSize(2);
-    }
-
-    @Test
-    void c04_aMixedAnswerKeepsTheLineThatPassesAndMapsItBack() {
-        assistantOn(LEAKY_FRESH);
-        // A business no other test asks about: a scoped caller of LEAKY can send the very text c02 sent, since what a
-        // few
-        // buyers owe is not sent, and would be served the answer kept then. The second line carries a number that is
-        // not in
-        // its finding, so it is replaced by the rules' words.
-        String scope = LEAKY_FRESH.headOffice().toString();
-        JsonNode report = get(LEAKY_FRESH, "", PROFIT, scope).getBody();
-        List<Integer> sent = sent(report.get("findings"));
-        assertThat(sent).hasSizeGreaterThan(1);
-        String directions = directionsOf(
-                report.get("findings").get(sent.get(0)).get("sentence").asString());
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at" + directions
-                        + ".\"}, {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
-                500,
-                40,
-                "stop"));
-        JsonNode w = get(LEAKY_FRESH, "/write-up", PROFIT, scope).getBody();
-        assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
-        assertThat(w.get("lines").get(sent.get(0)).get("text").asString())
-                .isEqualTo("At Head Office there is something to look at" + directions + ".");
-        assertThat(w.get("lines").get(sent.get(1)).get("text").asString())
-                .isEqualTo(
-                        report.get("findings").get(sent.get(1)).get("sentence").asString());
-        assertThat(w.toString()).doesNotContain("123,456,789");
-        assertThat(recording.requests()).hasSize(1);
-    }
-
-    // ------------------------------------------------------------------------------------------------ the weekly note
 
     void eveningOn(TestDatabase.Fixture t) {
         TestDatabase.owner()
@@ -549,67 +427,6 @@ class LeakageIT extends IntegrationTest {
         return "/explain-profit?from=" + today.minusDays(daysAgo) + "&to=" + today;
     }
 
-    long explainCalls(TestDatabase.Fixture t) {
-        return TestDatabase.owner()
-                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'profit_explain'")
-                .param(t.tenantId())
-                .query(Long.class)
-                .single();
-    }
-
-    @Test
-    void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
-        assistantOn(LEAKY);
-        long before = explainCalls(LEAKY);
-        String moved = "Profit from sales moved this period" + directionsOf(profitFactOne) + "; see the figures.";
-        recording.thenAnswer(
-                new LlmClient.Result("{\"lines\": [{\"fact\": 1, \"text\": \"" + moved + "\"}]}", 700, 50, "stop"));
-        JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
-        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("ai");
-        assertThat(e.get("lines").get(0).get("text").asString()).isEqualTo(moved);
-        assertThat(e.get("lines").get(0).get("link").asString()).isEqualTo("/staff/retail/profit");
-        // The lines the model did not write keep the fixed sentences.
-        assertThat(e.get("lines").get(1).get("text").asString()).startsWith("Sales were UGX");
-        // Counted under the caps, as purpose profit_explain.
-        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
-        // What was sent: the fixed instructions first, then business totals, dates and categories only.
-        assertThat(recording.requests()).hasSize(1);
-        LlmClient.Request sent = recording.requests().getFirst();
-        assertThat(sent.messages().get(0).role()).isEqualTo("system");
-        assertThat(sent.messages().get(0).content()).isEqualTo(ProfitExplainer.INSTRUCTIONS);
-        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
-        assertThat(all)
-                .doesNotContain(SELLER_ONE)
-                .doesNotContain(SELLER_TWO)
-                .doesNotContain(SELLER_THREE)
-                .doesNotContain(CUSTOMER)
-                .doesNotContain(PHONE)
-                .doesNotContain("Head Office")
-                .doesNotContain("Test Branch Two")
-                .contains("UGX");
-        // The same period with the same figures is never paid for twice.
-        JsonNode again = get(LEAKY, explain(27), PROFIT, "*").getBody();
-        assertThat(again.get("source").asString()).isEqualTo("ai");
-        assertThat(explainCalls(LEAKY)).isEqualTo(before + 1);
-        assertThat(recording.requests()).hasSize(1);
-    }
-
-    @Test
-    void e02_aLineWithANumberNotInItsFactFallsBackToTheFixedSentences() {
-        assistantOn(LEAKY);
-        long before = explainCalls(LEAKY);
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 987,654,321.\"}]}", 600, 30, "stop"));
-        // Another period: other figures, so the kept answer does not serve it.
-        JsonNode e = get(LEAKY, explain(13), PROFIT, "*").getBody();
-        assertThat(e.get("source").asString()).as(e.toString()).isEqualTo("rules");
-        assertThat(e.get("status").asString()).isEqualTo("unavailable");
-        assertThat(e.toString()).doesNotContain("987,654,321");
-        assertThat(e.get("lines").get(0).get("text").asString()).startsWith("Profit from sales was");
-        // A refused answer was still paid for, so it still counts, and so does the second try.
-        assertThat(explainCalls(LEAKY)).isEqualTo(before + 2);
-    }
-
     @Test
     void e03_explainProfitIsForProfitReadersWithAValidPeriod() {
         assertThat(get(LEAKY, explain(27), "retail.stock.read,retail.sale.read", "*")
@@ -638,18 +455,6 @@ class LeakageIT extends IntegrationTest {
         assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
     }
 
-    /**
-     * The directions of a fixed sentence (a loss, up, down) as words a fake answer carries, so the answer keeps its
-     * source's directions as the check asks (review of 7c53f28, must-fix 1): "" or " (loss, down)".
-     */
-    static String directionsOf(String sentence) {
-        List<String> d = LeakageWriter.directions(sentence);
-        return d.isEmpty() ? "" : " (" + String.join(", ", d) + ")";
-    }
-
-    /** Explain this's first fixed sentence, as c01b read it before the assistant was on. */
-    static String profitFactOne;
-
     int sendFor(TestDatabase.Fixture t) {
         TransactionTemplate tx = new TransactionTemplate(transactions);
         return TenantContext.callAs(t.tenantId(), () -> tx.execute(s -> weekly.send()));
@@ -657,7 +462,7 @@ class LeakageIT extends IntegrationTest {
 
     long calls(TestDatabase.Fixture t) {
         return TestDatabase.owner()
-                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'leakage'")
+                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose IN ('leakage', 'profit_explain')")
                 .param(t.tenantId())
                 .query(Long.class)
                 .single();
@@ -690,7 +495,7 @@ class LeakageIT extends IntegrationTest {
 
     /**
      * Twelve weeks of a shop at Head Office: three sellers, two sales each a day at UGX 100,000 with cost 70,000 (seller
-     * one on even days only), the cash banked as expected, weekly expenses and a little damage. With {@code leaky}, the
+     * one on even days only), a banking every day, weekly expenses and a little damage. With {@code leaky}, the
      * last 4 weeks also get every pattern.
      */
     final class Shop {
@@ -733,21 +538,18 @@ class LeakageIT extends IntegrationTest {
             for (int ago = 83; ago >= 0; ago--) {
                 LocalDate d = day(ago);
                 boolean recent = ago <= 27;
-                long cash = 0;
                 for (UUID s : List.of(s2, s3)) {
                     for (int k = 0; k < 2; k++) {
-                        cash += sale(t.headOffice(), s, d, 100_000, 70_000);
+                        sale(t.headOffice(), s, d, 100_000, 70_000);
                     }
                 }
                 if (ago % 2 == 0) {
                     for (int k = 0; k < 2; k++) {
                         long cost = leaky && recent ? 90_000 : 70_000;
-                        cash += sale(t.headOffice(), s1, d, 100_000, cost);
+                        sale(t.headOffice(), s1, d, 100_000, cost);
                     }
                 }
-                // The cash banked; in the leaky shop, short on 12 of seller one's days, 9 of them recent.
-                boolean shortDay = leaky && ago % 2 == 0 && ago <= 46 && ago % 4 == 0;
-                banking(t.headOffice(), d, cash, shortDay ? cash - 30_000 : cash);
+                banking(t.headOffice(), d, 400_000);
                 if (ago % 7 == 0) {
                     expense(t.headOffice(), transport, "Transport", d, leaky && recent ? 150_000 : 50_000);
                     expense(t.headOffice(), airtime, "Airtime", d, 10_000);
@@ -781,10 +583,57 @@ class LeakageIT extends IntegrationTest {
                         .update();
             }
             for (int i = 0; i < 5; i++) {
-                saleId(t.headOffice(), s1, day(2 * i + 1), 100_000, 70_000, 120);
+                UUID sale = UUID.randomUUID();
+                db.sql("""
+                    INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
+                        total_minor, cost_total_minor, paid_minor, status, created_by, created_at, client_sale_id,
+                        occurred_at, recorded_offline)
+                    VALUES (?, ?, ?, ?, ?, 'cash', 'UGX', 1000, 700, 1000, 'completed', ?, ?, ?, ?, true)
+                    """)
+                        .params(
+                                sale,
+                                t.tenantId(),
+                                t.headOffice(),
+                                "LK" + no.incrementAndGet(),
+                                Date.valueOf(day(i)),
+                                s2,
+                                at(day(i), 12),
+                                UUID.randomUUID(),
+                                at(day(i), 11))
+                        .update();
+                db.sql("""
+                    INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                        unit_cost_minor, line_total_minor, line_cost_minor, price_source, resolved_unit_price_minor,
+                        price_override_reason)
+                    VALUES (gen_random_uuid(), ?, ?, 1, ?, 1, 1000, 700, 1000, 700, 'override', 400000,
+                        'Test reason')
+                    """)
+                        .params(t.tenantId(), sale, product("LKPHONE", 700, 400_000))
+                        .update();
+            }
+            for (int i = 0; i < 5; i++) {
+                // Sold by seller three, cancelled by seller one: the one who cancelled is named.
+                saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 120);
+                UUID asked = saleId(t.headOffice(), s3, day(2 * i + 1), 100_000, 70_000, 180, s2);
+                db.sql("""
+                    INSERT INTO approval_requests (id, tenant_id, branch_id, action_type, subject_type, subject_id,
+                        payload, status, requested_by, requested_at, expires_at, decided_by, decided_at)
+                    VALUES (gen_random_uuid(), ?, ?, 'retail_sale_void', 'retail.sale', ?, '{}'::jsonb, 'approved', ?,
+                        ?, ?, ?, ?)
+                    """)
+                        .params(
+                                t.tenantId(),
+                                t.headOffice(),
+                                asked,
+                                s2,
+                                at(day(2 * i + 1), 10),
+                                at(day(2 * i + 1), 20),
+                                s1,
+                                at(day(2 * i + 1), 13))
+                        .update();
             }
             for (int i = 0; i < 4; i++) {
-                UUID sale = saleId(t.headOffice(), s1, day(2 * i + 2), 100_000, 70_000, null);
+                UUID sale = saleId(t.headOffice(), s3, day(2 * i + 2), 100_000, 70_000, null);
                 db.sql("""
                     INSERT INTO retail_sale_returns (id, tenant_id, credit_note_no, branch_seq, sale_id, branch_id,
                         returned_on, currency, refund_branch_id, total_minor, cost_minor, refund_minor,
@@ -877,11 +726,22 @@ class LeakageIT extends IntegrationTest {
         }
 
         long sale(UUID branch, UUID seller, LocalDate d, long total, long cost) {
-            saleId(branch, seller, d, total, cost, null);
+            line(saleId(branch, seller, d, total, cost, null), goods(), 1, total, cost);
             return total;
         }
 
         UUID saleId(UUID branch, UUID seller, LocalDate d, long total, long cost, Integer voidAfterMinutes) {
+            return saleId(branch, seller, d, total, cost, voidAfterMinutes, s1);
+        }
+
+        UUID saleId(
+                UUID branch,
+                UUID seller,
+                LocalDate d,
+                long total,
+                long cost,
+                Integer voidAfterMinutes,
+                UUID cancelledBy) {
             UUID id = UUID.randomUUID();
             Timestamp created = at(d, 10);
             Timestamp voided = voidAfterMinutes == null
@@ -906,7 +766,7 @@ class LeakageIT extends IntegrationTest {
                             seller,
                             created,
                             voided,
-                            voided == null ? null : seller,
+                            voided == null ? null : cancelledBy,
                             voided == null ? null : "Test reason")
                     .update();
             return id;
@@ -922,13 +782,25 @@ class LeakageIT extends IntegrationTest {
                     .update();
         }
 
+        /** What an ordinary sale sold: the sales analysis counts lines, never a sale's header. */
+        UUID goods() {
+            if (goods == null) {
+                goods = product("LKGOODS", 70_000, 100_000);
+            }
+            return goods;
+        }
+
+        UUID goods;
+
         void credit(UUID buyer, LocalDate d, LocalDate due, long total) {
+            UUID id = UUID.randomUUID();
             db.sql("""
                 INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
                     due_date, currency, total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
+                VALUES (?, ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
                 """)
                     .params(
+                            id,
                             t.tenantId(),
                             t.headOffice(),
                             "LK" + no.incrementAndGet(),
@@ -940,15 +812,16 @@ class LeakageIT extends IntegrationTest {
                             s2,
                             at(d, 11))
                     .update();
+            line(id, goods(), 1, total, total * 7 / 10);
         }
 
-        void banking(UUID branch, LocalDate d, long expected, long banked) {
+        void banking(UUID branch, LocalDate d, long amount) {
             db.sql("""
                 INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
                     expected_minor, banked_at, recorded_by)
                 VALUES (gen_random_uuid(), ?, ?, ?, ?, 'UGX', ?, ?, ?)
                 """)
-                    .params(t.tenantId(), branch, Date.valueOf(d), banked, expected, at(d, 19), s2)
+                    .params(t.tenantId(), branch, Date.valueOf(d), amount, amount, at(d, 19), s2)
                     .update();
         }
 

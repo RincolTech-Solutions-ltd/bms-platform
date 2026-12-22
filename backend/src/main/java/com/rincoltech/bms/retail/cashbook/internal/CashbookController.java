@@ -3,7 +3,6 @@ package com.rincoltech.bms.retail.cashbook.internal;
 import com.rincoltech.bms.core.approvals.ApprovalWaiting;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.kernel.RequiresPermission;
-import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Advance;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.AdvancePage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.AdvanceReport;
@@ -20,7 +19,6 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseReport;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapCause;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapExplanation;
-import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapSentence;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.GapSignal;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Repayment;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.RepaymentPage;
@@ -75,7 +73,6 @@ class CashbookController {
     private final AdvanceService advances;
     private final CashReportsService reports;
     private final CashGapService gaps;
-    private final CashGapSentence sentence;
 
     CashbookController(
             SavingsService savings,
@@ -83,15 +80,13 @@ class CashbookController {
             ExpenseService expenses,
             AdvanceService advances,
             CashReportsService reports,
-            CashGapService gaps,
-            CashGapSentence sentence) {
+            CashGapService gaps) {
         this.savings = savings;
         this.banking = banking;
         this.expenses = expenses;
         this.advances = advances;
         this.reports = reports;
         this.gaps = gaps;
-        this.sentence = sentence;
     }
 
     /**
@@ -519,13 +514,12 @@ class CashbookController {
                             + " left out only when the caller's scope holds one branch, date defaults to today and is never after"
                             + " it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest"
                             + " on figures for retail.profit.read only, so without it both lists are empty. Each cause names the"
-                            + " record to open to fix it. Answers at once: the optional sentence is"
-                            + " GET /retail/reports/cash/why/sentence. ADR-055: besides the permission of the route the caller"
+                            + " record to open to fix it. No AI is asked (ADR-214). ADR-055: besides the permission of the route the caller"
                             + " needs retail.till.close (Can close the till and do the banking), else 403 permission_denied")
     GapExplanation why(
             @RequestParam(name = "branch_id", required = false) UUID branchId,
             @RequestParam(name = "date", required = false) LocalDate date) {
-        CashGapCauses.Explanation found = gaps.forCaller(branchId, date, true);
+        CashGapCauses.Explanation found = gaps.forCaller(branchId, date);
         return new GapExplanation(
                 found.branchId(),
                 found.businessDate(),
@@ -544,31 +538,6 @@ class CashbookController {
                                 c.enteredOn(),
                                 c.words()))
                         .toList());
-    }
-
-    @GetMapping("/reports/cash/why/sentence")
-    @RequiresPermission("retail.cashbook.read")
-    @Operation(
-            summary = "One optional sentence on the top likely cause of GET /retail/reports/cash/why (issue #1146)",
-            operationId = "getRetailCashGapSentence",
-            description =
-                    "ADR-172: the same branch, day and checks as GET /retail/reports/cash/why. For a business named in"
-                            + " BMS_CASH_GAP_AI_TENANTS, the Ask BMS providers (never Claude) are sent the causes as"
-                            + " structured facts only (cause, amount, date, record kind; no names or free text) and write one"
-                            + " sentence, kept only when it is at most 280 characters, every number in it is in those facts"
-                            + " as written, and it spells out no number the facts do not use as a word themselves (below"
-                            + " zero is kept; four hundred, half or percent drop it)."
-                            + " Cached per business and facts; at most BMS_CASH_GAP_AI_DAILY new sentences a business a day."
-                            + " For any other business, or with no provider set, the day is not read again."
-                            + " The sentence is absent otherwise, with no error")
-    GapSentence whySentence(
-            @RequestParam(name = "branch_id", required = false) UUID branchId,
-            @RequestParam(name = "date", required = false) LocalDate date) {
-        UUID tenant = TenantContext.require();
-        // The same checks (403, 404, 422) always run; the day is read only when a sentence can be asked for.
-        CashGapCauses.Explanation found = gaps.forCaller(branchId, date, sentence.asks(tenant));
-        // The provider is called outside the read's transaction: it may take its whole budget (FigureNotes).
-        return new GapSentence(sentence.write(tenant, found));
     }
 
     @GetMapping("/reports/cash/banking")

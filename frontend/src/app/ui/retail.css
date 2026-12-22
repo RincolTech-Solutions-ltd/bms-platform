@@ -2357,10 +2357,6 @@ main:has(.add-fab) {
   font-variant-numeric: tabular-nums;
 }
 
-.why-sentence {
-  margin: 0 0 var(--space-4);
-}
-
 .why-causes {
   display: grid;
   gap: var(--space-2);
@@ -2376,6 +2372,11 @@ main:has(.add-fab) {
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+}
+
+/* The records of one finding (issue #1382), close under its sentence. */
+.why-cause > .why-causes {
+  margin: var(--space-2) 0 0;
 }
 
 .why-fix {

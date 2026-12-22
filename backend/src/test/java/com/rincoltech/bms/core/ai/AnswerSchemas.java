@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 public final class AnswerSchemas {
 
     private static final Set<String> KEYWORDS =
-            Set.of("type", "properties", "required", "additionalProperties", "items");
+            Set.of("type", "properties", "required", "additionalProperties", "items", "enum");
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private AnswerSchemas() {}
@@ -64,6 +64,15 @@ public final class AnswerSchemas {
         }
         if (!isA(type.asString(), value)) {
             return false;
+        }
+        if (s.has("enum")) {
+            boolean listed = false;
+            for (JsonNode one : s.get("enum")) {
+                listed |= one.equals(value);
+            }
+            if (!listed) {
+                return false;
+            }
         }
         if (value.isObject()) {
             if (!names(value).equals(names(s.get("properties")))) {

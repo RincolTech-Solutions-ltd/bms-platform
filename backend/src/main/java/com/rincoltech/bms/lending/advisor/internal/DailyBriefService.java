@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.core.ai.LlmClient;
+import com.rincoltech.bms.core.ai.RemakeWait;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.lending.advisor.internal.BriefBuilder.Brief;
@@ -70,6 +71,8 @@ class DailyBriefService {
 
     private static final Logger log = LoggerFactory.getLogger(DailyBriefService.class);
 
+    private final RemakeWait remakes = new RemakeWait();
+
     private final AiSettings settings;
     private final AiGateway gateway;
     private final PortfolioFacts portfolioFacts;
@@ -101,6 +104,9 @@ class DailyBriefService {
         if (store.exists(date)) {
             return Outcome.EXISTS;
         }
+        if (remakes.waiting(date, clock.now())) {
+            return Outcome.NOT_STORED;
+        }
         FactSet set;
         try {
             // Every branch, every officer, the month so far ending on the queued date; no principal is read.
@@ -124,7 +130,14 @@ class DailyBriefService {
         boolean called = result.answered() || CALLED.contains(result.reason());
         Instant now = clock.now();
         try {
-            store.insertOnce(date, brief, now, called ? llm.model() : null, called ? result.callId() : null);
+            boolean stored =
+                    store.insertOnce(date, brief, now, called ? llm.model() : null, called ? result.callId() : null);
+            if (!stored && !called) {
+                // Nothing was asked, so the summary an earlier edition left stays (issue #1375).
+                remakes.start(date, now);
+                log.info("daily brief not made again date={} reason={}", date, brief.reason());
+                return Outcome.NOT_STORED;
+            }
         } catch (RuntimeException e) {
             // The call is paid for: do not let the next tick pay again. Try a minimal facts-only row; if even that
             // cannot be

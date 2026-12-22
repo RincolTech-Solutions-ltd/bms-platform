@@ -23,9 +23,7 @@ final class LeakageApi {
             String currency,
             List<Finding> findings,
 
-            @Schema(
-                    description = "The top findings in plain words, as the rules wrote them; the write-up route may"
-                            + " give the AI assistant's words instead")
+            @Schema(description = "The top findings, each with what to do next")
             WriteUp writeUp) {}
 
     @Schema(
@@ -35,19 +33,21 @@ final class LeakageApi {
     record Finding(
             @Schema(
                     description = "expense_growth, expense_outlier, expense_small_repeats, seller_discounts,"
-                            + " seller_late_voids, seller_returns, seller_margin, seller_cash_short,"
+                            + " seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings,"
                             + " stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero,"
                             + " credit_overdue, credit_outpacing_collections, credit_over_limit,"
                             + " price_below_floor_sales or price_not_raised")
             String kind,
 
-            @Schema(description = "expenses, sellers, stock, credit or prices")
+            @Schema(description = "expenses, sellers, cash, stock, credit or prices")
             String area,
 
             @Schema(description = "high, medium or low, by the money against the last 4 weeks' sales")
             String severity,
 
-            @Schema(description = "The money involved, in minor units; the list is ranked by it")
+            @Schema(
+                    description =
+                            "The money involved, in minor units, 0 when it has no amount; the list is ranked by it")
             long impactMinor,
 
             @Schema(description = "A plain sentence of facts and figures")
@@ -57,42 +57,42 @@ final class LeakageApi {
             String link,
 
             @Schema(description = "The shop; absent for a finding over the whole business")
-            UUID branchId) {}
+            UUID branchId,
 
-    @Schema(name = "RetailLeakageWriteUp", description = "The top findings in plain words")
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    record WriteUp(
-            @Schema(description = "ai when the AI assistant wrote at least one line, else rules")
-            String source,
+            @Schema(description = "The records behind it to open one by one, at most 5; only for seller_late_voids")
+            List<Open> opens) {}
 
-            @Schema(
-                    description = "Why the rules' words show: off (the assistant is off), daily_cap, refused,"
-                            + " unavailable; absent when the assistant answered or was not asked")
-            String status,
+    @Schema(name = "RetailLeakageOpen", description = "One record to open: a sale")
+    record Open(String label, String link) {}
 
-            List<Line> lines) {}
+    @Schema(name = "RetailLeakageWriteUp", description = "The top findings, each with what to do next")
+    record WriteUp(List<Line> lines) {}
 
     @Schema(name = "RetailLeakageLine", description = "One line of the write-up and the screen behind it")
-    record Line(String text, String link, String kind) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Line(
+            String text,
+            String link,
+            String kind,
+
+            @Schema(description = "The records behind it to open one by one, at most 5; only for seller_late_voids")
+            List<Open> opens) {
+
+        /** With no record of its own to open. */
+        Line(String text, String link, String kind) {
+            this(text, link, kind, null);
+        }
+    }
 
     @Schema(
             name = "RetailProfitExplanation",
             description = "Explain this: a period's profit set against the period of the same length just before"
                     + " it, in 1 to 5 plain sentences with the screen behind each (ADR-195)")
-    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Explanation(
             LocalDate from,
             LocalDate to,
             LocalDate previousFrom,
             LocalDate previousTo,
-
-            @Schema(description = "ai when the AI assistant wrote at least one line, else rules (the fixed sentences)")
-            String source,
-
-            @Schema(
-                    description = "Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when"
-                            + " the assistant answered or there was nothing to ask")
-            String status,
 
             @Schema(description = "kind is profit, sales, expenses, credit or category")
             List<Line> lines) {}

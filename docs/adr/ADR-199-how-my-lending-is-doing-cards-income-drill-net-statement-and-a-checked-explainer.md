@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-18, story #1256, slice #1257). The lending counterpart of the shop's Business evaluation (#1248). Builds on ADR-030 (the insights read model and its live positions), ADR-037 (the AI assistant's gate, caps and
+Accepted (2026-12-18, story #1256, slice #1257), Explain this amended by ADR-212: our code writes the sentences and the model only chooses. The lending counterpart of the shop's Business evaluation (#1248). Builds on ADR-030 (the insights read model and its live positions), ADR-037 (the AI assistant's gate, caps and
 call log), ADR-038 (the report permissions) and ADR-159 (the drill in the address); it supersedes none of them. No migration,
 no new permission. The requirements are FR-INS-12 (the cards), FR-INS-13 (the income drill), FR-INS-14 (the statement),
 FR-INS-15 (Explain this) and FR-AIA-13 (its AI half).

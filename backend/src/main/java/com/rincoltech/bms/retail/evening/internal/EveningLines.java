@@ -196,6 +196,7 @@ final class EveningLines {
                 : "By " + m.time() + " sales at " + shop(s.name()) + " were " + told + than;
     }
 
+    /** Two figures side by side: the money banked may be an earlier day's, so it is never told as a part of today's. */
     private static void notBanked(Report r, Moment m, String cur, boolean other, List<Point> out) {
         // Many shops bank the next morning. Nothing banked is worth a line only when another shop has banked today.
         boolean banking = r.shops().stream().anyMatch(d -> d.bankedMinor() > 0);
@@ -217,10 +218,10 @@ final class EveningLines {
                         ? cap(shop(s.name())) + " had banked nothing by " + m.time() + ". " + expected
                                 + " was expected so far."
                         : other
-                                ? cap(shop(s.name())) + " had banked " + banked + " by " + m.time() + ", of the "
-                                        + expected + " expected so far."
-                                : "Of the " + expected + " expected so far at " + shop(s.name()) + ", " + banked
-                                        + " was banked by " + m.time() + ".");
+                                ? cap(shop(s.name())) + " had banked " + banked + " by " + m.time() + ". " + expected
+                                        + " was expected so far."
+                                : "By " + m.time() + " " + banked + " was banked at " + shop(s.name()) + ", and "
+                                        + expected + " was expected so far.");
     }
 
     private static List<Cancel> of(Report r, boolean cancelled) {

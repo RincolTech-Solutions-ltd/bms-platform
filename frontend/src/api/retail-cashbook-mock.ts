@@ -33,7 +33,7 @@ export interface CashbookEnv {
 type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGroups' | 'voidSavings' | 'bankingExpected' | 'createBanking' | 'listBankings' | 'voidBanking'
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
-  | 'createAdvance' | 'listAdvances' | 'listRepayments' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'cashGapSentence' | 'momoMatch' | 'bankingReport'
+  | 'createAdvance' | 'listAdvances' | 'listRepayments' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'momoMatch' | 'bankingReport'
   | 'expensesReport' | 'savingsReport' | 'advancesReport';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
@@ -492,9 +492,6 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         const found = env.profit() ? gaps(branchId, date) : { signals: [], causes: [] };
         return { branch_id: branchId, business_date: date, currency: 'UGX', ...found };
       }),
-
-    // The demo has no provider: the rules alone, as for a business not named in BMS_CASH_GAP_AI_TENANTS.
-    cashGapSentence: () => run(() => ({})),
 
     // Issue #1147: the demo keeps no mobile money line, so a pasted statement matches nothing and each line is unread.
     momoMatch: ({ branchId, text }) =>

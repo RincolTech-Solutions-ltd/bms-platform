@@ -8,16 +8,14 @@
  * guarantor where the product asks for one).
  *
  * <p>It reads the loan tables with plain SQL, read only, under row-level security, as {@code lending.insights} does
- * (ADR-030 decision 1); it never writes them. Its one table is the stored weekly note ({@code lending_watch_notes},
- * V180): once a week the cheap AI of the assistant rewrites the top three findings in plain words through
- * {@code core.ai}'s gate (purpose {@code loan_watch}), with officers, loans, products and branches sent only as codes such
- * as Officer A, and our code checks every number and code in its answer before it is kept. With the assistant off, or an
- * answer refused, the card shows the deterministic sentences only.
+ * (ADR-030 decision 1); it never writes them. Every sentence and next step is written by our code: until ADR-212 the
+ * assistant wrote a weekly note over the top three findings, whose rows stay in {@code lending_watch_notes} (V180) and are no
+ * longer read or written.
  */
 @ApplicationModule(
         id = "lending.watch",
         displayName = "Lending: Loans to watch",
-        allowedDependencies = {"kernel", "core.ai", "core.jobs", "core.tenancy"})
+        allowedDependencies = {"kernel", "core.tenancy"})
 package com.rincoltech.bms.lending.watch;
 
 import org.springframework.modulith.ApplicationModule;

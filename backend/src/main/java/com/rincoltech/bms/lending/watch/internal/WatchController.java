@@ -17,8 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * {@code GET /api/v1/lending/watch} (chapter 7 section 7.11.22a, ADR-193): Loans to watch for the caller's branches of
  * {@code lending.reports.portfolio}, the owner and the readers of the lending reports. {@code branch_id} narrows it
- * (repeatable, within the caller's scope); the week's note in plain words comes only without it, to a caller who sees
- * every branch. Never cached.
+ * (repeatable, within the caller's scope). Never cached.
  */
 @RestController
 @RequestMapping(path = "/api/v1/lending/watch", produces = MediaType.APPLICATION_JSON_VALUE)

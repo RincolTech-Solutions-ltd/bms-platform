@@ -47,11 +47,14 @@ public interface AiGateway {
      * trace: the rule is kept on the call's row and logged, and the operators are told when a use is refused again and again.
      * Never throws. {@link CheckedCall} calls it for its callers. Call it outside a transaction.
      *
+     * @param callId the call that gave the answer, or null when only the end of the request is told
      * @param used whether anything of the answer is shown
+     * @param last false when the request is asked for once more: only a request that ended refused counts towards the
+     *     operators' notice, however many calls it took (issue #1375)
      * @param refusedBy the rule that refused the answer or a part of it, a closed lower case word and never text of an
      *     answer; null when nothing was refused
      */
-    void checked(String purpose, UUID callId, boolean used, String refusedBy);
+    void checked(String purpose, UUID callId, boolean used, String refusedBy, boolean last);
 
     // JUSTIFICATION-A3: issue #1148 charges Ask BMS's chain to these caps; the two calls and their type belong here.
 

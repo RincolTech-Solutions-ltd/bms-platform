@@ -49,7 +49,7 @@ class CheckedCallTest {
         Asked<String> asked = ask(answered("good"), null);
         assertThat(asked.value()).isEqualTo("good");
         verify(gateway, times(1)).complete(any(), any(), any(), eq(2));
-        verify(gateway).checked("brief", asked.result().callId(), true, null);
+        verify(gateway).checked("brief", asked.result().callId(), true, null, true);
     }
 
     @Test
@@ -58,7 +58,8 @@ class CheckedCallTest {
         Asked<String> asked = ask(first, answered("good"));
         assertThat(asked.value()).isEqualTo("good");
         assertThat(asked.refusedBy()).isNull();
-        verify(gateway).checked("brief", first.callId(), false, "invented_number");
+        verify(gateway).checked("brief", first.callId(), false, "invented_number", false);
+        verify(gateway).checked("brief", asked.result().callId(), true, null, true);
         ArgumentCaptor<LlmClient.Request> sent = ArgumentCaptor.forClass(LlmClient.Request.class);
         verify(gateway, times(2)).complete(any(), any(), sent.capture(), eq(2));
         LlmClient.Request again = sent.getAllValues().get(1);
@@ -73,8 +74,12 @@ class CheckedCallTest {
 
     @Test
     void thereIsNeverAThird() {
+        AiResult first = answered("bad");
         AiResult second = answered("bad again");
-        Asked<String> asked = ask(answered("bad"), second);
+        Asked<String> asked = ask(first, second);
+        // Two refused calls are one refused request.
+        verify(gateway).checked("brief", first.callId(), false, "invented_number", false);
+        verify(gateway).checked("brief", second.callId(), false, "invented_number", true);
         assertThat(asked.value()).isNull();
         assertThat(asked.refusedBy()).isEqualTo("invented_number");
         assertThat(asked.result()).isEqualTo(second);
@@ -86,6 +91,7 @@ class CheckedCallTest {
         AiResult first = answered("bad");
         Asked<String> asked = ask(first, AiResult.fallback(Reason.TENANT_TOKEN_CAP, UUID.randomUUID()));
         assertThat(asked.result()).isEqualTo(first);
+        verify(gateway).checked("brief", null, false, "invented_number", true);
         assertThat(asked.value()).isNull();
         assertThat(asked.refusedBy()).isEqualTo("invented_number");
     }
@@ -95,6 +101,6 @@ class CheckedCallTest {
         Asked<String> asked = ask(AiResult.fallback(Reason.TIMEOUT, UUID.randomUUID()), null);
         assertThat(asked.result().reason()).isEqualTo(Reason.TIMEOUT);
         verify(gateway, times(1)).complete(any(), any(), any(), eq(2));
-        verify(gateway, never()).checked(any(), any(), eq(false), any());
+        verify(gateway, never()).checked(any(), any(), eq(false), any(), eq(true));
     }
 }

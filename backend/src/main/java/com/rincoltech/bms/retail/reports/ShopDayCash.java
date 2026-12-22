@@ -33,6 +33,24 @@ public interface ShopDayCash {
         return 0;
     }
 
+    /**
+     * The cash of {@code branchId} not banked by the end of {@code today}, and how it is usually banked since {@code from}, for Where
+     * money is leaking (issue #1382). Null when the cash book module is absent.
+     */
+    default NotBanked notBanked(UUID branchId, LocalDate from, LocalDate today) {
+        return null;
+    }
+
+    /**
+     * @param heldMinor the ledger's cash on hand, the closing cash of the Cash summary
+     * @param lastBanking the latest day with a banking recorded in the app that stands; null when none was, whatever was imported
+     * @param bankings the days with one since {@code from}, oldest first
+     * @param takingDays the days since {@code from} and before today that took cash, imported ones left out
+     * @param takingsMinor what they took, less the cash sales cancelled or refunded on them
+     */
+    record NotBanked(
+            long heldMinor, LocalDate lastBanking, List<LocalDate> bankings, int takingDays, long takingsMinor) {}
+
     /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
     record Spent(long expensesMinor, String currency) {}
 

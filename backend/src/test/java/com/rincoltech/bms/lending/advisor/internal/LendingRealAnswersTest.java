@@ -3,7 +3,6 @@ package com.rincoltech.bms.lending.advisor.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
-import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.internal.RealAnswers;
 import com.rincoltech.bms.core.ai.internal.RealAnswers.Judged;
 import com.rincoltech.bms.lending.advisor.MadeUpPortfolios;
@@ -61,29 +60,26 @@ class LendingRealAnswersTest {
     }
 
     static List<RealAnswers.Case> periods(int n) {
-        ExplainLendingService service = new ExplainLendingService(
-                null, null, null, null, JsonMapper.builder().build());
+        JsonMapper mapper = JsonMapper.builder().build();
         List<RealAnswers.Case> out = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             PeriodFacts f = period(i, new Random(2371L + i));
-            ExplainLendingService.Facts facts = ExplainLendingService.facts(f);
+            ExplainMenu menu = new ExplainMenu(f);
             out.add(new RealAnswers.Case(
                     String.format("%02d-officers-%d", i + 1, f.officers().size()),
-                    new LlmClient.Request(
-                            List.of(
-                                    new LlmClient.Message("system", ExplainLendingService.INSTRUCTIONS),
-                                    new LlmClient.Message("user", facts.text())),
-                            ExplainLendingService.MAX_TOKENS,
-                            true,
-                            ExplainLendingService.SCHEMA),
+                    ExplainLendingService.request(ExplainLendingService.asked(f, menu)),
                     answer -> {
-                        Verdict<List<String>> v = service.check(answer, facts);
+                        Verdict<List<ExplainMenu.Pick>> v = menu.read(mapper, answer);
                         return v.value() == null
                                 ? new Judged(false, List.of(v.refusedBy()), List.of())
-                                : new Judged(true, List.of(), v.value());
+                                : new Judged(true, List.of(), menu.sentences(v.value(), LendingRealAnswersTest::name));
                     }));
         }
         return out;
+    }
+
+    private static String name(UUID officer) {
+        return "Test Officer " + officer.getLeastSignificantBits();
     }
 
     private static Figures figures(Random r, long scale, boolean quiet) {
@@ -108,29 +104,33 @@ class LendingRealAnswersTest {
                     new UUID(0, o + 1),
                     scale * r.nextInt(200) * 1000,
                     scale * r.nextInt(200) * 1000,
-                    scale * r.nextInt(60) * 1000,
-                    r.nextInt(80)));
-        }
-        List<ExpenseKind> kinds = new ArrayList<>();
-        if (!quiet) {
-            kinds.add(new ExpenseKind("Operating expenses", "operating_expenses", scale * 9000));
-            kinds.add(new ExpenseKind("Made-up account", null, scale * 4000));
+                    (i % 4 == 3 ? 0 : 1) * scale * r.nextInt(60) * 1000,
+                    5 + r.nextInt(80)));
         }
         LocalDate from = LocalDate.of(2026, 11, 1);
         boolean clean = i % 4 == 3;
         long arrears = clean ? 0 : scale * (20 + r.nextInt(200)) * 1000;
+        Figures now = figures(r, scale, quiet);
+        // The kinds of expense add up to the expenses.
+        long largest = now.expensesMinor() * 3 / 5;
+        List<ExpenseKind> kinds = quiet
+                ? List.of()
+                : List.of(
+                        new ExpenseKind("Operating expenses", "operating_expenses", largest),
+                        new ExpenseKind("Made-up account", null, now.expensesMinor() - largest));
         return new PeriodFacts(
                 from,
                 LocalDate.of(2026, 11, 30),
                 from.minusMonths(1),
                 LocalDate.of(2026, 10, 31),
                 "UGX",
-                figures(r, scale, quiet),
+                now,
                 figures(r, scale, false),
                 kinds,
                 i % 5 == 4 ? null : Long.valueOf(arrears),
                 i % 5 == 4 ? null : Long.valueOf(clean ? 0 : scale * (20 + r.nextInt(200)) * 1000),
-                arrears,
+                // A period that ended a while ago: arrears have moved since.
+                i % 6 == 5 ? arrears * 9 / 10 : arrears,
                 clean ? 0 : 1 + r.nextInt(60),
                 officers);
     }
