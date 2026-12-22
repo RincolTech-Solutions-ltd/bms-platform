@@ -27,6 +27,8 @@
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
+  /* As the top bar's title: a long name in the select never widens the page in Safari. */
+  overflow: hidden;
   min-height: var(--tap);
   margin: 0 0 var(--space-4);
   padding: 0 var(--space-3);

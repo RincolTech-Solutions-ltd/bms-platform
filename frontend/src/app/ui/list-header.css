@@ -176,11 +176,23 @@
     min-width: 0;
   }
 
-  .lh-end ~ * .sw-title > :last-child {
+  .lh-end ~ * .sw-title > :nth-child(2) {
     flex: 0 1000 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .sw-now {
+    flex: none;
+    margin-left: auto;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    line-height: inherit;
+  }
+
+  .sw-now:empty {
+    display: none;
   }
 
   /* Over the items of a group the header's own columns and shop stay, and this title leaves with the page. */
