@@ -6,21 +6,43 @@ reached, the outbox lists `unknown_outcome` rows, or sending must be stopped. Se
 
 ## Stop all sending now
 
-**One business, at once, without touching the host**: `PUT /api/v1/platform/tenants/{tenant_id}/sms` with
-`{"enabled": false, "daily_cap": <n>}` (both fields are required; keep the cap it has). Rows already queued for it are then refused
-(`tenant_sms_off`) when they come up.
+### First, switch off each business
 
-**Everything**: set `BMS_SMS_MODE=off` in a copy of `/opt/bms/.env` and apply it, in `bash` as the user that owns `/opt/bms`. Rows stay `pending`
-(nothing is lost; they expire after an hour for receipts). Do **not** use `sink` on production (the application refuses to start).
+It works at once and needs no host, restart or lock. With `BMS_SMS_MODE=named` on staging (ADR-208) do it for each business in
+`BMS_SMS_LIVE_TENANTS`; every other one is in the sink anyway. Elsewhere, as `bms_owner`,
+`SELECT tenant_id, daily_cap FROM platform_sms_controls WHERE enabled;` lists them with their caps; if they are many, close the mode (below) first.
+
+There is no screen for it. The access token is the part after `Bearer ` in the `Authorization` header of any `/api/v1/platform/` request of the
+operator portal (the browser's developer tools, Network), valid for 15 minutes: after a 401, take a new one. In `bash` on your own machine:
+
+```bash
+read -rs TOKEN
+```
+
+Paste the token and press Enter; nothing is shown. Then, for each business (both fields are required; keep the cap it has):
+
+```bash
+printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | curl --config - -sS -X PUT \
+  "https://<BMS_PLATFORM_HOST>/api/v1/platform/tenants/<tenant_id>/sms" \
+  -H 'Content-Type: application/json' -d '{"enabled": false, "daily_cap": <n>}'
+```
+
+The answer must say `"enabled":false`. Rows already queued for the business are then refused (`tenant_sms_off`) when they come up.
+
+### Then close the mode
+
+Set `BMS_SMS_MODE=off` in a copy of `/opt/bms/.env` and apply it, in `bash` as the user that owns `/opt/bms` (on staging
+`sudo -u bms bash`). Rows stay `pending` (nothing is lost; they expire after an hour for receipts). Do **not** use `sink` on
+production (the application refuses to start).
 
 ```bash
 cd /opt/bms
 cp -p .env .env.new
 nano .env.new
-grep '^BMS_SMS_MODE=' .env.new
 ```
 
-The last command must print one line, `BMS_SMS_MODE=off`. Then:
+From the mode `named`, in the same edit empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's Talking:
+outside that mode the API does not start with them. `grep '^BMS_SMS_MODE=' .env.new` must print one line, `BMS_SMS_MODE=off`. Then:
 
 ```bash
 cd /opt/bms
@@ -39,20 +61,25 @@ cd /opt/bms
 ) 9> state/deploy.lock
 ```
 
-The last command must show the new mode. `docker compose restart` and `docker restart` keep the old `.env`, so they stop nothing
+**If it has not returned after two minutes, do not wait for it.** Read the log in a second shell (again `sudo -u bms bash` on staging):
+
+```bash
+docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+  | grep -E 'SMS (channel|mode|configuration)' | tail -n 5
+```
+
+If it says `SMS configuration refused`, the API is down for every business: press Ctrl-C in the first shell and start again at the copy.
+If it shows no refusal, let the block go on.
+
+The log must show the new mode. `docker compose restart` and `docker restart` keep the old `.env`, so they stop nothing
 ("Apply a change of `.env`" in `docs/runbooks/sms-setup.md`, which also says what to do when the API refuses the file).
 
 **If it says `NOT APPLIED`, texts are still going out.** After one minute it gives up on the lock; an import rehearsal can hold it for up to
-six hours. Do not wait for it: switch off each business with the `PUT` above. As `bms_owner`,
-`SELECT tenant_id, daily_cap FROM platform_sms_controls WHERE enabled;` lists them with their caps. Run the last block again once the lock is free.
+six hours. Do not wait for it: switch off each business as above, and run the block again once the lock is free. (If an earlier run already got past the
+`mv`, there is no copy any more: start again at `cp`.)
 
 When you turn sending back on from `off`, every SMS row queued in between is dropped (`backlog_dropped`) and
 not sent, so nobody gets an hour-old receipt as a surprise. Tell the tenant.
-
-**On staging with `BMS_SMS_MODE=named`** (real SMS for named businesses, ADR-208) **first switch off each business on the list**:
-the `PUT` above. It works at once, needs no restart and no lock, and cannot fail on a left-over value; every other business is in the
-sink anyway. Then, to close the mode itself, set `BMS_SMS_MODE=off`, or empty for the sink, in the copy and apply it as above. In the same edit empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's
-Talking: outside that mode the API does not start with them.
 
 ## A real SMS went out for a business that is not named (staging)
 
@@ -90,8 +117,10 @@ A tenant says its members get no text. Read `GET /api/v1/platform/tenants/{tenan
 
 0. **On staging, `mode`** in that answer: `sink` means the business is not on `BMS_SMS_LIVE_TENANTS` and its messages are recorded
    `sunk`; `allowlist` means only the listed numbers get them. If it says `live` or `allowlist` and rows stay `pending`: look for
-   `SMS mode named refused` in the API log, or the Telegram alert "BMS SMS is off for every business" (an unknown or the demo business on the list keeps SMS off for everyone; it is sent when the API starts, at most once a day, and not repeated while the API runs, so look back to the last start), or a deploy
-   that failed after a change of the SMS variables left an older instance holding its rows. Correct the list and recreate the API, or just recreate it.
+   `SMS mode named refused` in the API log, or the Telegram alert "BMS SMS is off for every business" (an unknown or the demo business on the list keeps SMS off for everyone; it is sent
+   when the API starts, at most once a day, and not repeated while the API runs, so look back to the last start), or a deploy
+   that failed after a change of the SMS variables left an older instance holding its rows. Correct the list and recreate the API; if the list was right and `.env` is
+   unchanged, a plain `up` recreates nothing: add `--force-recreate` ("Apply a change of `.env`" in `docs/runbooks/sms-setup.md`).
 1. **The operator's switch** (`enabled`) is off: nothing is queued at all. Switch it on.
 2. **The tenant's own switch** is off (its administrator sees "Off" in the SMS settings, and the tenant was probably switched on
    by you before the tenant switch existed): no row is queued and a queued row is refused (`tenant_sms_off`). Ask the administrator

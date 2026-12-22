@@ -313,6 +313,6 @@ timer run; stop `bms-pull.timer` first if it must stay.
 
 ```bash
 tail -n 20 /opt/bms/state/history.log
-docker compose --project-name bms -f /opt/bms/compose.yml ps
-docker compose --project-name bms -f /opt/bms/compose.yml logs --tail 100 api
+docker ps -a --filter label=com.docker.compose.project=bms
+docker logs --tail 100 "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1
 ```

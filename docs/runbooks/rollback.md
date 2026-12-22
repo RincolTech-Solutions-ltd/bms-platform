@@ -61,7 +61,12 @@ Either `/opt/bms/.env` was changed and the API refuses it (the rollback reads th
 old release is refused too), or the previous release does not start against the current schema, which
 means a migration was not backward compatible.
 
-1. Check the API logs: `docker compose --project-name bms -f /opt/bms/compose.yml logs --tail 200 api`.
+1. Check the API logs (plain `docker`, because `compose.yml` needs image names that only `deploy.sh` sets):
+
+   ```bash
+   docker logs --tail 200 "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1
+   ```
+
    `configuration refused` names the variable: correct `.env` and recreate the API ("Apply a change of `.env`" in
    `docs/runbooks/sms-setup.md`).
 2. If the cause is a schema change, write a forward-fixing migration and release it; do not edit
