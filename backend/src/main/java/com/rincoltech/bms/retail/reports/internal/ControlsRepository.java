@@ -94,7 +94,8 @@ class ControlsRepository {
                 + " JOIN retail_products p ON p.tenant_id = l.tenant_id AND p.id = l.product_id"
                 + " WHERE s.status = 'completed' AND NOT s.historical AND s.sale_date >= :from AND s.sale_date <= :to";
         return switch (metric) {
-            // "cancelled_sales" is asked for by the evening report alone: a voided sale that no other sale replaces. An edit voids
+            // "cancelled_sales" is asked for by the evening report alone: a voided sale that no other sale replaces. An
+            // edit voids
             // the sale it corrects (issue #1010), and nobody cancelled that one.
             case "voided_sales", "quick_cancels", "cancelled_sales" ->
                 "SELECT '" + metric + "'"

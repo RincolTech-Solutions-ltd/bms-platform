@@ -1640,7 +1640,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `docs/runbooks/evening-report.md`, with resend, rebuild and test send). PWA: the Evening report page
   (`/staff/retail/evening-report`, under Money, a report only: day, live figures, an "As sent at" switch for the copy sent,
   Share picture, Save PDF), the card on Retail settings, the page tour `page-evening-report`. Tests: `EveningReportIT`,
-  `EveningNotesTest`, `EveningPictureTest`, `EveningTextTest`, `evening-report.dom.test.tsx`, `evening-state.test.ts`,
+  `EveningLinesTest`, `EveningPictureTest`, `EveningTextTest`, `evening-report.dom.test.tsx`, `evening-state.test.ts`,
   `permissions.test.ts`, `corpus.test.ts`. Sample: `docs/ui/evening-report/sample.png`.
 - **Built (mobile money matching, first slice, issue #1147, ADR-175, FR-RET-124, FR-SAV-08):** no migration, no new permission, nothing
   stored. `kernel.MobileMoneyStatement` reads a pasted MTN MoMo or Airtel Money CSV export or SMS lines by fixed rules (lines not read

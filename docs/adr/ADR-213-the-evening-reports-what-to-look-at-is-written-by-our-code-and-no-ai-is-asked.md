@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-23, issue #1378). Supersedes ADR-173 and amends ADR-170 (decision 4). ADR-096 decision 3 ("no business data leaves
+Accepted (2026-12-22, issue #1378). Supersedes ADR-173 and amends ADR-170 (decision 4). ADR-096 decision 3 ("no business data leaves
 the server") holds again for the evening report.
 
 ## Context
@@ -15,8 +15,13 @@ The figures of the day, and what each buyer owes, left the server for these thre
 
 1. **Our code writes every line** (`EveningLines`), one kind of thing each, from the report's own figures. A line is offered only when
    it is true:
-   - Sales are set against the same weekday of last week, with both amounts. A change under 20 percent is an ordinary day, and a rise
-     above 500 percent is one from almost nothing.
+   - The day is still open, so sales are set against the same weekday of last week up to the same time, with both amounts. A shop with a
+     sale of that day whose hour we do not know (imported, entered on another day, or edited twice) is not compared. A change under 20
+     percent is an ordinary day, and a rise above 500 percent is one from almost nothing.
+   - What may still change says "so far" or the time.
+   - The report's profit is before expenses, so a loss says "before UGX E of expenses".
+   - A sale voided by an edit is not a cancelled sale. It is not in the report's list of cancelled sales either.
+   - A banking is short only by more than the business's own tolerance.
    - A shop with nothing banked is told only when another shop banked today, since many bank the next morning.
    - The report lists at most 20 cancelled sales and 20 returns, so a full list says "at least".
    - Two items level at the top have no "most". A name is cut when it is long, a figure never.

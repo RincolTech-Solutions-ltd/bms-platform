@@ -66,6 +66,6 @@ export const EVENING_SAMPLE: EveningReport = {
   cancels: [
     { kind: 'cancelled', sale_no: 'S000412', shop: 'Town Shop', at: '2026-12-15T11:05:00Z', by: 'Test Seller A', seller: 'Test Seller B', reason: 'Wrong item', value_minor: 25000 },
   ],
-  ai_lines: ['Market Shop sold 40% less than last Tuesday: UGX 480,000 against UGX 800,000.', 'At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.'],
+  ai_lines: ['By 21:30 sales at Market Shop were UGX 480,000, 40% less than by then last Tuesday (UGX 800,000).', 'At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.'],
   sent_at: '2026-12-15T18:30:00Z',
 };

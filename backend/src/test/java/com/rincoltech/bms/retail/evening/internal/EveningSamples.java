@@ -92,7 +92,7 @@ final class EveningSamples {
                                 "Bag was torn",
                                 35_000)),
                 List.of(
-                        "Market Shop sold 40% less than last Tuesday: UGX 480,000 against UGX 800,000.",
+                        "By 21:30 sales at Market Shop were UGX 480,000, 40% less than by then last Tuesday (UGX 800,000).",
                         "At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.",
                         "UGX 250,000 of the UGX 600,000 Test Buyer 01 owes is past due."),
                 null,

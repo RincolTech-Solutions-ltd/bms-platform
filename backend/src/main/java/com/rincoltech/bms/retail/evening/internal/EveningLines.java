@@ -162,7 +162,8 @@ final class EveningLines {
             add(
                     out,
                     "fall",
-                    cap(shop(s.name())) + " had no sales by " + m.time() + ". By then last " + weekday(r) + " they were "
+                    cap(shop(s.name())) + " had no sales by " + m.time() + ". By then last " + weekday(r)
+                            + " they were "
                             + EveningText.money(cur, m.lastWeek().get(s.branchId())) + ".");
             return;
         }
@@ -216,8 +217,8 @@ final class EveningLines {
                         ? cap(shop(s.name())) + " had banked nothing by " + m.time() + ". " + expected
                                 + " was expected so far."
                         : other
-                                ? cap(shop(s.name())) + " had banked " + banked + " by " + m.time() + ", of the " + expected
-                                        + " expected so far."
+                                ? cap(shop(s.name())) + " had banked " + banked + " by " + m.time() + ", of the "
+                                        + expected + " expected so far."
                                 : "Of the " + expected + " expected so far at " + shop(s.name()) + ", " + banked
                                         + " was banked by " + m.time() + ".");
     }
@@ -291,8 +292,7 @@ final class EveningLines {
 
     private static void runningOut(Report r, boolean other, List<Point> out) {
         RunningOut o = r.runningOut().stream()
-                .min(Comparator.comparing((RunningOut x) -> !none(x))
-                        .thenComparingInt(RunningOut::daysLeft))
+                .min(Comparator.comparing((RunningOut x) -> !none(x)).thenComparingInt(RunningOut::daysLeft))
                 .orElse(null);
         if (o == null) {
             return;
@@ -334,7 +334,8 @@ final class EveningLines {
 
     private static void credit(Report r, String cur, boolean other, List<Point> out) {
         ShopDay t = r.total();
-        // A third of the day's sales or more. Each way of paying is net of what was taken back, so one below zero hides sales of
+        // A third of the day's sales or more. Each way of paying is net of what was taken back, so one below zero hides
+        // sales of
         // another, and then no share is told.
         if (t.salesMinor() <= 0
                 || t.creditMinor() * 3 < t.salesMinor()

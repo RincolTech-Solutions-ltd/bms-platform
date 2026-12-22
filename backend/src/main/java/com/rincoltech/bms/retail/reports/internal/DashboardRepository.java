@@ -131,7 +131,7 @@ class DashboardRepository {
                         SELECT branch_id, coalesce(sum(amount) FILTER (WHERE at <= :until), 0) AS sales,
                                bool_or(imported OR (at AT TIME ZONE :tz)::date <> :day) AS unsure
                           FROM (
-                            SELECT s.branch_id, s.historical AS imported,
+                            SELECT s.branch_id, s.historical OR o.replaces_sale_id IS NOT NULL AS imported,
                                    coalesce(o.occurred_at, o.created_at, s.occurred_at, s.created_at) AS at,
                                    (SELECT coalesce(sum(l.line_total_minor), 0) FROM retail_sale_lines l
                                      WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id) AS amount

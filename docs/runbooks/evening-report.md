@@ -92,6 +92,9 @@ queued; both then show in the operator portal's failed messages.
   in `BMS_EVENING_REPORT_TENANTS`, and at least one number must be saved. The API logs `evening report queued date=... messages=N`.
 - **No "What to look at" section.** The owner left it off (the default), nothing was sold that day, or the day was sent before
   ADR-213 with lines an AI wrote, which are not shown any more. No AI or provider key is involved.
+- **No line compares a shop's sales with last week.** The change is under 20 percent, or last week holds a sale whose hour is not known
+  (imported, entered on another day, or edited twice). The line counts last week only up to the same time, so its figure is lower than
+  the whole day on the report.
 - **"Sent late" on the caption.** The API was not running at the owner's time and sent when it came back. Days with nothing
   sent at all are in the audit log as `retail.evening_report.missed`.
 - **A day was wrong.** The copy sent is kept as it was sent (`retail_evening_reports`); the page shows the live figures by
