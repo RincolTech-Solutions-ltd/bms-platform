@@ -2,8 +2,8 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
-// The week's note on Loans to watch on a phone, in Chromium (issue #1371): lines as long as the check keeps wrap inside the card,
-// start at its left edge and never run off the screen. They stood on one line, since the list keeps an amount from wrapping.
+// Loans to watch on a phone, in Chromium (issue #1371): long findings with what to do next wrap inside the card, start at its left
+// edge and never run off the screen.
 
 let browser: Browser;
 
@@ -19,13 +19,13 @@ describe.each([
   [360, 1],
   [412, 1],
   [412, 1.5],
-])('the weekly note at %ipx, font scale %s', (width, font) => {
+])('the findings at %ipx, font scale %s', (width, font) => {
   it('wraps its longest lines inside the card', async () => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: true, isMobile: true });
-    const note = page.getByRole('region', { name: /This week in plain words/ });
-    await openLayout(page, `layout/loan-watch.html?font=${font}`, note);
+    const list = page.getByRole('list', { name: /Findings, most money at risk first/ });
+    await openLayout(page, `layout/loan-watch.html?font=${font}`, list);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
-    const lines = await note.getByRole('listitem').evaluateAll((all) =>
+    const lines = await list.getByRole('listitem').evaluateAll((all) =>
       all.map((e) => {
         const words = document.createRange();
         words.selectNodeContents(e);

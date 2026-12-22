@@ -125,12 +125,28 @@ class WatchChecksTest {
         assertThat(Words.late(0)).isEqualTo("on time");
         assertThat(Words.late(1)).isEqualTo("1 day late");
         assertThat(Words.list(List.of("a", "b", "c"))).isEqualTo("a, b and c");
-        assertThat(WatchService.weekOf(LocalDate.of(2026, 12, 20))).isEqualTo(LocalDate.of(2026, 12, 14));
-        assertThat(WatchJobs.due(java.time.Instant.parse("2026-12-14T03:00:00Z")))
-                .isFalse();
-        assertThat(WatchJobs.due(java.time.Instant.parse("2026-12-14T04:00:00Z")))
-                .isTrue();
-        assertThat(WatchJobs.due(java.time.Instant.parse("2026-12-15T01:00:00Z")))
-                .isTrue();
+    }
+
+    /** Every kind has something to do next: an action, with no figure, dash or word of blame in it (ADR-212). */
+    @Test
+    void everyKindHasANextStepThatClaimsNothing() {
+        for (String kind : List.of(
+                "first_miss",
+                "paying_later",
+                "ending_with_balance",
+                "vintage_arrears",
+                "officer_facts",
+                "receipts_reversed",
+                "back_dated_receipts",
+                "repeat_reschedules",
+                "several_loans",
+                "above_limit",
+                "no_guarantor")) {
+            assertThat(Words.nextStep(kind))
+                    .as(kind)
+                    .startsWith("Next: ")
+                    .endsWith(".")
+                    .doesNotContainPattern("\\d|[\\u2012-\\u2015]|(?i)steal|theft|fraud|lazy|careless|fault");
+        }
     }
 }

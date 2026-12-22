@@ -7264,11 +7264,11 @@
             "type" : "string"
           },
           "kept" : {
-            "description" : "True when the answer was kept from an earlier ask of the same figures",
+            "description" : "True when the choice was kept from an earlier ask of the same figures",
             "type" : "boolean"
           },
           "reason" : {
-            "description" : "Why the template is shown: off (the assistant is off), daily_cap, refused or unavailable; null for an answer",
+            "description" : "Why it is our own choice: off (the assistant is off), daily_cap, refused or unavailable; null when the assistant chose",
             "type" : "string"
           },
           "sentences" : {
@@ -7278,7 +7278,7 @@
             "type" : "array"
           },
           "source" : {
-            "description" : "ai (written by the assistant from the figures) or template (the fixed wording)",
+            "description" : "ai (the assistant chose the points) or template (our own choice of them); our code writes the sentences either way",
             "type" : "string"
           },
           "to" : {
@@ -9389,9 +9389,6 @@
           "more" : {
             "format" : "int32",
             "type" : "integer"
-          },
-          "note" : {
-            "$ref" : "#/components/schemas/LoanWatchNote"
           }
         }
       },
@@ -9418,42 +9415,14 @@
           "link_kind" : {
             "type" : "string"
           },
+          "next_step" : {
+            "description" : "What to do about it, for the first few findings; null for the rest",
+            "type" : "string"
+          },
           "sentence" : {
             "type" : "string"
           },
           "severity" : {
-            "type" : "string"
-          }
-        }
-      },
-      "LoanWatchLine" : {
-        "properties" : {
-          "link_id" : {
-            "format" : "uuid",
-            "type" : "string"
-          },
-          "link_kind" : {
-            "type" : "string"
-          },
-          "text" : {
-            "type" : "string"
-          }
-        }
-      },
-      "LoanWatchNote" : {
-        "properties" : {
-          "lines" : {
-            "items" : {
-              "$ref" : "#/components/schemas/LoanWatchLine"
-            },
-            "type" : "array"
-          },
-          "week_of" : {
-            "format" : "date",
-            "type" : "string"
-          },
-          "written_at" : {
-            "format" : "date-time",
             "type" : "string"
           }
         }
@@ -19063,21 +19032,13 @@
         }
       },
       "RetailLeakageWriteUp" : {
-        "description" : "The top findings in plain words",
+        "description" : "The top findings, each with what to do next",
         "properties" : {
           "lines" : {
             "items" : {
               "$ref" : "#/components/schemas/RetailLeakageLine"
             },
             "type" : "array"
-          },
-          "source" : {
-            "description" : "ai when the AI assistant wrote at least one line, else rules",
-            "type" : "string"
-          },
-          "status" : {
-            "description" : "Why the rules' words show: off (the assistant is off), daily_cap, refused, unavailable; absent when the assistant answered or was not asked",
-            "type" : "string"
           }
         }
       },
@@ -22327,14 +22288,6 @@
           },
           "previous_to" : {
             "format" : "date",
-            "type" : "string"
-          },
-          "source" : {
-            "description" : "ai when the AI assistant wrote at least one line, else rules (the fixed sentences)",
-            "type" : "string"
-          },
-          "status" : {
-            "description" : "Why the fixed sentences show: off, daily_cap, refused or unavailable; absent when the assistant answered or there was nothing to ask",
             "type" : "string"
           },
           "to" : {
@@ -40653,7 +40606,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; the fixed wording when the AI assistant is off",
+        "summary" : "Explain this: 3 to 5 plain sentences on a period against the one before, from computed figures; our own choice of them when the AI assistant is off",
         "tags" : [ "lending-performance" ]
       }
     },
@@ -49439,7 +49392,7 @@
     },
     "/api/v1/retail/leakage/explain-profit" : {
       "get" : {
-        "description" : "ADR-195. from and to default to this month to today, at most 366 days apart (else 422). The fixed sentences show while the AI assistant is off; with it on, its checked words (purpose profit_explain, under the ADR-037 caps)",
+        "description" : "ADR-195. from and to default to this month to today, at most 366 days apart (else 422). Our code writes every sentence; no AI is asked (ADR-212)",
         "operationId" : "getRetailProfitExplanation",
         "parameters" : [ {
           "in" : "query",
@@ -49482,37 +49435,6 @@
           }
         },
         "summary" : "Explain this: a period's profit against the period before, in plain sentences (issue #1152)",
-        "tags" : [ "retail-leakage" ]
-      }
-    },
-    "/api/v1/retail/leakage/write-up" : {
-      "get" : {
-        "operationId" : "getRetailLeakageWriteUp",
-        "parameters" : [ {
-          "in" : "query",
-          "name" : "branch_id",
-          "required" : false,
-          "schema" : {
-            "items" : {
-              "format" : "uuid",
-              "type" : "string"
-            },
-            "type" : "array"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/RetailLeakageWriteUp"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "summary" : "The top findings in plain words by the AI assistant, or the rules' own words (issue #1152)",
         "tags" : [ "retail-leakage" ]
       }
     },

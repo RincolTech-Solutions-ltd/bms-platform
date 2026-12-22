@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -64,6 +65,12 @@ class PerformanceService implements LendingPerformance {
     @Override
     public List<UUID> branches(List<UUID> requested) {
         return CurrentPrincipal.require().branchFilter(PERMISSION, requested);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, String> officerNames(Collection<UUID> officerIds) {
+        return officerIds.isEmpty() ? Map.of() : queries.officerNames(officerIds);
     }
 
     private String currency() {

@@ -265,7 +265,7 @@ describe('Explain this (FR-AIA-13)', () => {
     fireEvent.click(button);
     expect(await screen.findByText('Interest rose.')).toBeTruthy();
     expect(explain).toHaveBeenCalledWith('2025-01-01', '2026-12-18', undefined);
-    expect(screen.getByText(/Written by the AI assistant from your own figures/)).toBeTruthy();
+    expect(screen.getByText(/The AI assistant chose these points; the app wrote them/)).toBeTruthy();
     expect(screen.getByText('Compared with 1 Jan 2023 to 31 Dec 2024')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'See collections and arrears' }).getAttribute('href')).toBe('/staff/insights');
   });

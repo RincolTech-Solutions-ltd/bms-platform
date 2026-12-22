@@ -61,5 +61,5 @@ the app's own words. At the default 20,000 tokens a lending business has room fo
 or about two when the brief needed its second try. A brief refused by the cap keeps the automatic summary for that day; a weekly
 note keeps the plain sentences for that week.
 
-**Watch for:** what each figure is said of was not checked here; ADR-212 closes that. The naming suggestions and the evening notes do not report
+**Watch for:** what each figure is said of was not checked here; ADR-212 ends the uses it mattered for. The naming suggestions and the evening notes do not report
 their refusals here yet.

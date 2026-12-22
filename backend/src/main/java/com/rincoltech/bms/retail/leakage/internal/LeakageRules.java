@@ -66,8 +66,8 @@ final class LeakageRules {
     static final String PRICES = "prices";
 
     /**
-     * Who a sentence names: the real names for the owner, codes ({@code Shop 1}, {@code Seller A}) for the model, or the
-     * shop's name and "one seller" for a message that leaves the app.
+     * Who a sentence names: the real names for the owner, or the shop's name and "one seller" for a message that leaves the
+     * app.
      */
     interface Names {
         String shop(UUID branchId);
@@ -78,9 +78,6 @@ final class LeakageRules {
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
      * be null) and its words for a given set of names.
-     *
-     * @param fewBuyers what fewer than {@link #FEWEST_BUYERS} buyers owe: it stays on the owner's card and is never sent to
-     *     the AI assistant, as a figure about fewer than five loans is not (ADR-037, ADR-210)
      */
     record Draft(
             String kind,
@@ -89,23 +86,7 @@ final class LeakageRules {
             UUID branchId,
             UUID sellerId,
             String link,
-            Function<Names, String> words,
-            boolean fewBuyers) {
-
-        Draft(
-                String kind,
-                String area,
-                long impactMinor,
-                UUID branchId,
-                UUID sellerId,
-                String link,
-                Function<Names, String> words) {
-            this(kind, area, impactMinor, branchId, sellerId, link, words, false);
-        }
-    }
-
-    /** What fewer buyers than this owe is a figure about a person, so it is not sent to the AI assistant. */
-    static final int FEWEST_BUYERS = 5;
+            Function<Names, String> words) {}
 
     /** Everything the rules read. */
     record Input(
@@ -539,8 +520,7 @@ final class LeakageRules {
                     "/staff/retail/credit-control",
                     n -> n.shop(o.branchId()) + ": " + m.of(o.overdue()) + " is overdue on " + o.sales()
                             + (o.sales() == 1 ? " credit sale" : " credit sales")
-                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : "."),
-                    o.buyers() < FEWEST_BUYERS));
+                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : ".")));
         }
         for (CreditFlow f : in.creditFlow()) {
             long net = f.givenRecent() - f.collectedRecent();
@@ -577,8 +557,7 @@ final class LeakageRules {
                     n -> l.buyers() == 1
                             ? "1 customer owes " + m.of(l.overMinor()) + " more than their credit limit."
                             : l.buyers() + " customers owe " + m.of(l.overMinor())
-                                    + " more than their credit limits in all.",
-                    l.buyers() < FEWEST_BUYERS));
+                                    + " more than their credit limits in all."));
         }
     }
 
@@ -701,6 +680,29 @@ final class LeakageRules {
             }
             return currency + " " + String.format(Locale.ROOT, "%,.2f", BigDecimal.valueOf(minor, 2));
         }
+    }
+
+    /** What to do next about a finding of a kind: an action, never a claim about a person or the shop. */
+    static String nextStep(String kind) {
+        return switch (kind) {
+            case "expense_growth" -> "Next: go through these expenses and see which ones you can bring down.";
+            case "expense_outlier" -> "Next: look at the receipt for this expense.";
+            case "expense_small_repeats" -> "Next: see if these can be paid together, once a week.";
+            case "seller_discounts" -> "Next: agree how much may be taken off a price without asking you.";
+            case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
+            case "seller_returns" -> "Next: look at these returns and the reason given for each.";
+            case "seller_margin" -> "Next: compare the prices on these sales with your usual prices.";
+            case "seller_cash_short" -> "Next: count the cash together at closing.";
+            case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
+            case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";
+            case "stock_count_short" -> "Next: count this item again and check its last deliveries.";
+            case "stock_below_zero" -> "Next: enter the stock that is missing, then count this item.";
+            case "credit_overdue" -> "Next: call the customers who are late, the largest amounts first.";
+            case "credit_outpacing_collections" -> "Next: collect on the oldest debts before you sell more on credit.";
+            case "credit_over_limit" -> "Next: ask for a payment before any more credit is given.";
+            case "price_below_floor_sales", "price_not_raised" -> "Next: check the selling prices of these items.";
+            default -> "";
+        };
     }
 
     /** The severity of a finding against what the business sold in the last 4 weeks. */

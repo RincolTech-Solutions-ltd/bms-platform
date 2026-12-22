@@ -60,7 +60,7 @@ class LeakageService {
         this.clock = clock;
     }
 
-    /** The findings worded for the owner, with everything a write-up needs to word them again with codes. */
+    /** The findings worded for the owner, with the drafts and names behind them for the weekly message. */
     record Computed(Report report, List<Draft> drafts, Map<UUID, String> shops, Map<UUID, String> sellers) {}
 
     /**
@@ -93,7 +93,7 @@ class LeakageService {
     /**
      * The facts of Explain this (ADR-195) for the caller's scope of {@code retail.profit.read}: the period (by default this
      * month to today; a {@code to} after today is read as today, so the period before is never set against days still to come), the
-     * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words and the AI call come after it, in {@link ProfitExplainer}.
+     * period of the same length just before it, and the category whose profit moved most. Read in this transaction; the words come after it, in {@link ProfitExplainer}.
      */
     @Transactional(readOnly = true)
     ProfitExplainer.Facts profitFacts(LocalDate from, LocalDate to, List<UUID> branchIds) {
@@ -137,8 +137,7 @@ class LeakageService {
         String currency = tenant.profile().currency();
         if (filter != null && filter.isEmpty()) {
             return new Computed(
-                    new Report(
-                            recentFrom, today, w.baseFrom(), w.baseTo(), currency, List.of(), rules(List.of(), null)),
+                    new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, List.of(), rules(List.of())),
                     List.of(),
                     Map.of(),
                     Map.of());
@@ -191,20 +190,16 @@ class LeakageService {
                         d.link(),
                         d.branchId()))
                 .toList();
-        Report report =
-                new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings, null));
+        Report report = new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings));
         return new Computed(report, drafts, shops, sellers);
     }
 
-    /** The top findings in the rules' own words: what shows with the AI assistant off. */
-    static WriteUp rules(List<Finding> findings, String status) {
-        return new WriteUp(
-                "rules",
-                status,
-                findings.stream()
-                        .limit(TOP)
-                        .map(f -> new Line(f.sentence(), f.link(), f.kind()))
-                        .toList());
+    /** The top findings in the rules' own words, each with what to do next. No AI is asked (ADR-212). */
+    static WriteUp rules(List<Finding> findings) {
+        return new WriteUp(findings.stream()
+                .limit(TOP)
+                .map(f -> new Line((f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind()))
+                .toList());
     }
 
     /** The names an owner reads: the shop's and the person's own. */

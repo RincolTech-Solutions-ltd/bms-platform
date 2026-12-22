@@ -44,11 +44,6 @@ class LeakageRulesTest {
     }
 
     static LeakageRules.Input input(List<SellerFigures> sellers) {
-        return input(sellers, List.of(), new OverLimit(0, 0));
-    }
-
-    static LeakageRules.Input input(
-            List<SellerFigures> sellers, List<LeakageRepository.Overdue> overdue, OverLimit overLimit) {
         return new LeakageRules.Input(
                 "UGX",
                 List.of(new ShopSales(SHOP, 600_000, 0)),
@@ -62,26 +57,54 @@ class LeakageRulesTest {
                 List.of(),
                 List.of(),
                 List.of(),
-                overdue,
                 List.of(),
-                overLimit,
+                List.of(),
+                new OverLimit(0, 0),
                 List.of(),
                 List.of());
     }
 
-    /** Issue #1364, ADR-210: what a few buyers owe is found and shown, and marked so that it is never sent. */
+    /** Every kind has something to do next: an action, with no figure, dash or word of blame in it (ADR-212). */
     @Test
-    void whatFewerThanFiveBuyersOweIsShownAndNeverSent() {
-        for (int buyers : new int[] {1, 4, 5}) {
-            List<LeakageRules.Draft> found = LeakageRules.findings(input(
-                    List.of(),
-                    List.of(new LeakageRepository.Overdue(SHOP, 9, 900_000, 0, buyers)),
-                    new OverLimit(buyers, 800_000)));
-            assertThat(found)
-                    .extracting(LeakageRules.Draft::kind)
-                    .containsExactlyInAnyOrder("credit_overdue", "credit_over_limit");
-            assertThat(found).allMatch(d -> d.fewBuyers() == (buyers < 5));
+    void everyKindHasANextStepThatClaimsNothing() {
+        for (String kind : List.of(
+                "expense_growth",
+                "expense_outlier",
+                "expense_small_repeats",
+                "seller_discounts",
+                "seller_late_voids",
+                "seller_returns",
+                "seller_margin",
+                "seller_cash_short",
+                "stock_used_rising",
+                "stock_damaged_rising",
+                "stock_count_short",
+                "stock_below_zero",
+                "credit_overdue",
+                "credit_outpacing_collections",
+                "credit_over_limit",
+                "price_below_floor_sales",
+                "price_not_raised")) {
+            assertThat(LeakageRules.nextStep(kind))
+                    .as(kind)
+                    .startsWith("Next: ")
+                    .endsWith(".")
+                    .doesNotContainPattern("\\d|[\\u2012-\\u2015]|(?i)steal|theft|fraud|lazy|careless|fault");
         }
+        assertThat(LeakageRules.nextStep("something_new")).isEmpty();
+    }
+
+    @Test
+    void theRulesWordsAreFactsWithNoDash() {
+        assertThat(LeakageRules.percent(0.256)).isEqualTo("26%");
+        assertThat(LeakageRules.change(-0.12)).isEqualTo("fell 12%");
+        assertThat(LeakageRules.change(0.001)).isEqualTo("stayed level");
+        assertThat(LeakageRules.times(900_000, 100_000)).isEqualTo("9 times");
+        assertThat(LeakageRules.severity(600_000, 10_000_000)).isEqualTo("high");
+        assertThat(LeakageRules.severity(150_000, 10_000_000)).isEqualTo("medium");
+        assertThat(LeakageRules.severity(30_000, 10_000_000)).isEqualTo("low");
+        assertThat(LeakageWeekly.countWords(1)).isEqualTo("1 thing");
+        assertThat(LeakageWeekly.countWords(4)).isEqualTo("4 things");
     }
 
     @Test

@@ -8,8 +8,8 @@ import { money } from './loan-state';
 // Loans to watch (issue #1154, ADR-193): the owner's weekly early warning over the loan book. The server runs the checks
 // (borrowers starting to slip, missed-payment trends, officer facts, cash discipline, risky patterns) for the caller's branches,
 // ranks them by the money at risk and writes each as one plain sentence; this card lists the first five, each linking to the
-// screen behind it, with the money at risk on the right and the priority in words (never colour alone). When the week's note
-// exists and the AI assistant wrote it, its lines come first under an advisory label; without it the sentences are the card.
+// screen behind it, with the money at risk on the right and the priority in words (never colour alone), the first few with what to
+// do next. The server writes every word; no AI is asked (ADR-212).
 // It is shown on Home (home-cards.tsx), to the owner and the lending report readers only (lending.reports.portfolio).
 
 export const loanWatchKey = (branchIds: string[] | undefined) => ['lending', 'loan-watch', branchIds ?? 'all'];
@@ -48,6 +48,7 @@ function Finding({ finding, currency }: { finding: LoanWatchFinding; currency?: 
         <Target kind={finding.link_kind} id={finding.link_id}>
           {finding.sentence}
         </Target>{' '}
+        {finding.next_step && <>{finding.next_step} </>}
         <span className="hint">{PRIORITY[finding.severity ?? ''] ?? PRIORITY.low}</span>
       </span>
       <span className="num">
@@ -64,7 +65,6 @@ export function LoanWatchCard({ branchIds }: { branchIds?: string[] }) {
   const findings = data?.findings ?? [];
   const shown = findings.slice(0, SHOWN);
   const more = findings.length - shown.length + (data?.more ?? 0);
-  const lines = data?.note?.lines ?? [];
   return (
     <article className="card home-card" aria-labelledby="home-loan-watch" data-tour="lending-loan-watch">
       <h2 id="home-loan-watch" className="card-title">
@@ -73,25 +73,6 @@ export function LoanWatchCard({ branchIds }: { branchIds?: string[] }) {
       {watch.isPending && <p className="hint">Checking the loans...</p>}
       {watch.isError && <p role="alert">Could not check the loans. Try again in a moment.</p>}
       {data && findings.length === 0 && <p>No loans to worry about this week.</p>}
-      {lines.length > 0 && (
-        <section aria-labelledby="loan-watch-note">
-          <h3 id="loan-watch-note" className="hint">
-            This week in plain words, by the AI assistant (advisory)
-            {data?.note?.week_of ? `, week of ${showDate(data.note.week_of)}` : ''}
-          </h3>
-          <ul className="home-list">
-            {lines.map((l, i) => (
-              <li key={i}>
-                <span>
-                  <Target kind={l.link_kind} id={l.link_id}>
-                    {l.text}
-                  </Target>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
       {shown.length > 0 && (
         <ol className="home-list" aria-label="Findings, most money at risk first">
           {shown.map((f, i) => (

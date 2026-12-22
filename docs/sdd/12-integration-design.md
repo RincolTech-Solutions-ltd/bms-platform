@@ -245,30 +245,13 @@ the free checks). A checked answer is kept per business by the SHA-256 of what w
 and checked again when read, so the same question costs one call. Staging runs Claude Haiku through the OpenAI-compatible
 endpoint; the adapter sends no explicit cache breakpoint, so caching is the provider's own prefix cache (ADR-186 decision 5).
 
-Loans to watch (issue #1154, ADR-193, FR-INS-11) is a third caller of `AiGateway.complete`, purpose `loan_watch`, from
-`lending.watch`: once a week per business with the assistant on (the job `lending.loan-watch-weekly-note`), at most two calls a
-day counted with the reservation. The request is the fixed system message first, then the week's top three findings as numbered
-sentences our code wrote, with officers, loans, members, products and branches as codes (Officer A, Loan L1, Member M1, Product A,
-Branch 1) and amounts in their grouped form, so no name, phone, ID or loan number and no run of six digits is sent. The model
-writes the text, one line per finding; `WatchWriter` keeps the answer only when every line names a finding it was given, once,
-holds only that finding's numbers and codes and none of the blaming words, and drops the whole answer otherwise. A refusal that
-sent nothing stores nothing; a paid failure, a cap or a refused answer stores the week with no lines.
+Lending's Explain this (issue #1256, ADR-199, ADR-212, FR-AIA-13) calls it with purpose `lending_explain`: the fixed system message,
+then the points our code found true of the period, each with its sentence, its proved reasons and the next steps that fit. The
+answer's schema holds only lists of our codes: `{"points": [{"point", "reasons", "step"}]}`. `ExplainMenu` refuses a point that was not
+offered and writes the sentences itself, so no word of the model is shown.
 
-Where money is leaking and Explain this (issue #1152, ADR-195, FR-AIA-14) are the next two callers of `AiGateway.complete`, from
-`retail.leakage`: purpose `leakage` (the top three findings, at most 12 calls a business a day) and purpose `profit_explain` (a
-period's profit sentences, at most 20), each counted with its reservation. Both send the same two messages: a fixed system
-message, first and never changed per call, so the provider's prefix cache serves it, then the numbered sentences our code wrote
-(shops and sellers as codes such as `Shop 1` and `Seller A`, totals, dates, item and category names as the business typed them; never the name
-of a person we hold, a seller or a customer, or a phone; a name typed into an item or category name is sent as typed). The model answers `{"lines": [{"finding" or "fact": n, "text": ""}]}`; a line is shown only when every
-number in it is in its own sentence (a code's digits do not count), every shop or seller code in it is exactly a code of its own
-sentence (a swapped code, or a near code such as `seller a` or `Shop1`, fails; the word "sellers" is not a code), its numbers
-keep their sentence's order, it carries the same directions as its sentence in the same order (a loss, up, down) with no
-`not`, `no` or `never` before one, and it holds no minus sign on a figure, no dash and
-no word of blame,
-else the fixed sentence shows. The codes are mapped back to the real names in one pass, so a real name is never read again. A
-checked answer is kept in the instance's memory per business by the SHA-256 of what was sent (at most 500; for the leakage
-lines, the coded lines only, mapped back on every request), so the same figures cost one call, and a request that misses while
-the same hash is being asked waits for that call; nothing is stored in the database.
+Loans to watch, Where money is leaking and the profit's Explain this called it until ADR-212 (issue #1375), with purposes
+`loan_watch`, `leakage` and `profit_explain`. They ask no AI now; old rows of `ai_calls` keep those purposes for 90 days.
 
 ## 12.5 Object storage (Cloudflare R2)
 

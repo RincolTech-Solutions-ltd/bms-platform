@@ -7,7 +7,6 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.RecordingLlmClient;
-import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
@@ -39,10 +38,8 @@ import tools.jackson.databind.JsonNode;
  * each with a planted pattern and, beside it, loans that must stay quiet: borrowers starting to slip, a bad month of
  * loans, an officer's collections against the business's, cash receipts reversed and back dated, and the risky
  * patterns. A clean book gives the empty list; another business and a branch outside the caller's scope see nothing; a
- * caller without {@code lending.reports.portfolio} is refused. The weekly note goes through the AI assistant's gate,
- * counted in {@code ai_calls} with purpose {@code loan_watch}, with codes and never a name, phone, ID or loan number;
- * an answer with an invented number is dropped; with the assistant off nothing is read or sent. The recording stub stands
- * in for the provider. Every name, number and amount is fabricated; dates are counted back from the business date.
+ * caller without {@code lending.reports.portfolio} is refused. No AI is asked,
+ * with the assistant on too, and a note it stored before is not shown (ADR-212). Every name, number and amount is fabricated; dates are counted back from the business date.
  */
 @TestPropertySource(
         properties = {
@@ -64,11 +61,6 @@ class LoanWatchIT extends IntegrationTest {
     static final TestDatabase.Fixture RISK = TestDatabase.tenant("watch-risk", true);
     static final TestDatabase.Fixture CLEAN = TestDatabase.tenant("watch-clean", true);
     static final TestDatabase.Fixture AI = TestDatabase.tenant("watch-ai", true);
-    static final TestDatabase.Fixture REFUSED = TestDatabase.tenant("watch-refused", true);
-    static final TestDatabase.Fixture REJECTED = TestDatabase.tenant("watch-rejected", true);
-    static final TestDatabase.Fixture REMADE = TestDatabase.tenant("watch-remade", true);
-    static final TestDatabase.Fixture CAPPED = TestDatabase.tenant("watch-capped", true);
-    static final TestDatabase.Fixture OFF = TestDatabase.tenant("watch-off", true);
 
     static final String READER = "lending.reports.portfolio";
     static final AtomicInteger SEQ = new AtomicInteger();
@@ -81,10 +73,7 @@ class LoanWatchIT extends IntegrationTest {
 
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
-        registry.add(
-                "bms.ai.enabled-tenants",
-                () -> AI.tenantId() + "," + REFUSED.tenantId() + "," + CAPPED.tenantId() + "," + REJECTED.tenantId()
-                        + "," + REMADE.tenantId());
+        registry.add("bms.ai.enabled-tenants", () -> AI.tenantId().toString());
     }
 
     @Autowired
@@ -95,12 +84,6 @@ class LoanWatchIT extends IntegrationTest {
 
     @Autowired
     AiSettings ai;
-
-    @Autowired
-    TenantJobs tenantJobs;
-
-    @Autowired
-    WeeklyNotes weeklyNotes;
 
     @Autowired
     BusinessClock clock;
@@ -117,7 +100,6 @@ class LoanWatchIT extends IntegrationTest {
     static UUID riskAbove;
     static UUID riskNoGuarantor;
     static UUID riskMember;
-    static UUID aiLoan;
 
     @BeforeEach
     void plantOnce() {
@@ -148,15 +130,8 @@ class LoanWatchIT extends IntegrationTest {
         plantCash();
         plantRisk();
         plantClean();
-        aiLoan = plantFirstMiss(AI, CANARY_LOAN, CANARY_OFFICER, CANARY_MEMBER);
-        plantFirstMiss(REFUSED, "LNREF0001", "Test Officer 21", "Test Borrower 21");
-        plantFirstMiss(CAPPED, "LNCAP0001", "Test Officer 22", "Test Borrower 22");
-        plantFirstMiss(REJECTED, "LNREJ0001", "Test Officer 23", "Test Borrower 23");
-        plantFirstMiss(REMADE, "LNREM0001", "Test Officer 24", "Test Borrower 24");
-        plantFirstMiss(OFF, "LNOFF0001", "Test Officer 23", "Test Borrower 23");
-        for (TestDatabase.Fixture t : List.of(AI, REFUSED, CAPPED, REJECTED, REMADE)) {
-            assistantOn(t);
-        }
+        plantFirstMiss(AI, CANARY_LOAN, CANARY_OFFICER, CANARY_MEMBER);
+        assistantOn(AI);
     }
 
     // ---- 1. Borrowers starting to slip
@@ -196,6 +171,34 @@ class LoanWatchIT extends IntegrationTest {
         item(t, d, 5, 26, 100_000, 0, null);
     }
 
+    /** With the assistant on, nothing is sent and an old weekly note the assistant wrote no longer shows (ADR-212). */
+    @Test
+    void withTheAssistantOnNothingIsSentAndAStoredNoteIsNotShown() {
+        String old = "Loan L1 has a guarantor recorded, although nobody asked.";
+        TestDatabase.owner()
+                .sql("""
+                    INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
+                    VALUES (?, ?, 'model', NULL, ?::jsonb, '{}'::jsonb, now())
+                    """)
+                .params(
+                        AI.tenantId(),
+                        today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)),
+                        "[{\"text\": \"" + old + "\", \"linkKind\": \"insights\", \"linkId\": null}]")
+                .update();
+
+        JsonNode body = watch(AI, READER, "*");
+
+        assertThat(list(body.get("findings"))).isNotEmpty();
+        assertThat(body.toString()).doesNotContain("guarantor recorded").contains(CANARY_LOAN);
+        assertThat(recording.requests()).isEmpty();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ?")
+                        .param(AI.tenantId())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+    }
+
     @Test
     void borrowersStartingToSlipAreFoundAndRankedByTheMoneyAtRisk() {
         JsonNode body = watch(SLIP, READER, "*");
@@ -222,6 +225,10 @@ class LoanWatchIT extends IntegrationTest {
                         + " 5 days late). UGX 300,000 is still owed.");
         assertThat(findings)
                 .allSatisfy(f -> assertThat(f.get("link_kind").asString()).isEqualTo("loan"));
+        // What to do next is with the first three.
+        assertThat(findings)
+                .allSatisfy(f -> assertThat(f.get("next_step").asString())
+                        .isEqualTo(Words.nextStep(f.get("kind").asString())));
         assertThat(body.toString()).doesNotContain("LNSLIPD");
         assertThat(body.get("more").asInt()).isZero();
         assertThat(body.get("currency").asString()).isEqualTo("UGX");
@@ -431,7 +438,6 @@ class LoanWatchIT extends IntegrationTest {
         JsonNode body = watch(CLEAN, READER, "*");
         assertThat(body.get("findings")).isEmpty();
         assertThat(body.get("more").asInt()).isZero();
-        assertThat(body.get("note").isNull()).isTrue();
     }
 
     @Test
@@ -441,201 +447,9 @@ class LoanWatchIT extends IntegrationTest {
         // A branch manager of the second branch only: every planted loan is at the head office.
         JsonNode branch = watch(SLIP, READER, SLIP.secondBranch().toString());
         assertThat(branch.get("findings")).isEmpty();
-        assertThat(branch.get("note").isNull()).isTrue();
         // Without the permission, refused.
         ResponseEntity<JsonNode> refused = get(SLIP, "lending.loans.read", "*");
         assertThat(refused.getStatusCode().value()).isEqualTo(403);
-    }
-
-    // ---- The weekly note through the AI assistant's gate
-    // ------------------------------------------------------------
-
-    /** The first finding about a loan in other words, as a model may tell it: the same figures, each of the same thing. */
-    private String retold(TestDatabase.Fixture t, String loanNo) {
-        String sentence = list(watch(t, READER, "*").get("findings"))
-                .get(0)
-                .get("sentence")
-                .asString();
-        assertThat(sentence).contains("Loan " + loanNo).contains(" unpaid. ");
-        return sentence.replace(" unpaid. ", " unpaid, and ");
-    }
-
-    @Test
-    void theWeeklyNoteGoesThroughTheGateWithCodesOnlyAndIsShownWithNames() {
-        long before = calls(AI);
-        String told = retold(AI, CANARY_LOAN);
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"" + told.replace(CANARY_LOAN, "L1") + "\"}]}",
-                400,
-                30,
-                "stop"));
-        assertThat(tenantJobs.callAs(AI.tenantId(), weeklyNotes::generate)).isEqualTo(WeeklyNotes.Outcome.STORED_MODEL);
-        assertThat(calls(AI)).isEqualTo(before + 1);
-        assertThat(recording.requests()).hasSize(1);
-        LlmClient.Request sent = recording.requests().get(0);
-        // The fixed instructions first, so a provider's cache serves them; the findings last.
-        assertThat(sent.messages().get(0).role()).isEqualTo("system");
-        assertThat(sent.messages().get(0).content()).isEqualTo(WatchWriter.INSTRUCTIONS);
-        String all = sent.messages().stream().map(LlmClient.Message::content).reduce("", String::concat);
-        assertThat(all).contains("Loan L1");
-        assertThat(all)
-                .doesNotContain(CANARY_LOAN)
-                .doesNotContain(CANARY_OFFICER)
-                .doesNotContain(CANARY_MEMBER)
-                .doesNotContain("+2567")
-                .doesNotContain("CMWTCH")
-                .doesNotContain(aiLoan.toString());
-        // The call is counted against the caps.
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'loan_watch'"
-                                + " AND tokens_counted > 0")
-                        .param(AI.tenantId())
-                        .query(Long.class)
-                        .single())
-                .isGreaterThanOrEqualTo(1L);
-        // The owner reads it with the real loan number, linked to the loan.
-        JsonNode note = watch(AI, READER, "*").get("note");
-        assertThat(note.get("lines")).hasSize(1);
-        assertThat(note.get("lines").get(0).get("text").asString()).isEqualTo(told);
-        assertThat(note.get("lines").get(0).get("link_id").asString()).isEqualTo(aiLoan.toString());
-        // Nothing personal is stored: codes and tokens only.
-        String stored = TestDatabase.owner()
-                .sql("SELECT lines::text || codes::text FROM lending_watch_notes WHERE tenant_id = ?")
-                .param(AI.tenantId())
-                .query(String.class)
-                .single();
-        assertThat(stored)
-                .doesNotContain(CANARY_LOAN)
-                .doesNotContain(CANARY_OFFICER)
-                .doesNotContain(CANARY_MEMBER);
-        // The week is made once: a second run makes no call.
-        assertThat(tenantJobs.callAs(AI.tenantId(), weeklyNotes::generate)).isEqualTo(WeeklyNotes.Outcome.EXISTS);
-        assertThat(calls(AI)).isEqualTo(before + 1);
-        // A branch manager never gets the all-branches note.
-        assertThat(watch(AI, READER, AI.headOffice().toString()).get("note").isNull())
-                .isTrue();
-    }
-
-    @Test
-    void anAnswerWithAnInventedNumberIsDroppedButStillCounted() {
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 owes UGX 999,999.\"}]}", 400, 30, "stop"));
-        assertThat(tenantJobs.callAs(REFUSED.tenantId(), weeklyNotes::generate))
-                .isEqualTo(WeeklyNotes.Outcome.STORED_FACTS);
-        // Asked once more (issue #1371), and the rule that refused each answer is on its call's row.
-        assertThat(calls(REFUSED)).isEqualTo(2L);
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT refused_by FROM ai_calls WHERE tenant_id = ?")
-                        .param(REFUSED.tenantId())
-                        .query(String.class)
-                        .list())
-                .containsExactlyInAnyOrder("invented_number", "schema");
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT reason FROM lending_watch_notes WHERE tenant_id = ?")
-                        .param(REFUSED.tenantId())
-                        .query(String.class)
-                        .single())
-                .isEqualTo("validation");
-        JsonNode body = watch(REFUSED, READER, "*");
-        assertThat(body.get("note").isNull()).isTrue();
-        assertThat(list(body.get("findings")))
-                .extracting(f -> f.get("kind").asString())
-                .contains("first_miss");
-    }
-
-    /** Issue #1371: a week an earlier edition of the prompt and check refused is made again, once, whatever comes of it. */
-    @Test
-    void aWeekAnEarlierEditionRefusedIsMadeAgainOnce() {
-        TestDatabase.owner()
-                .sql("""
-                    INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
-                    VALUES (?, ?, 'facts', 'validation', '[]'::jsonb, '{}'::jsonb, now())
-                    """)
-                .params(REMADE.tenantId(), WatchService.weekOf(today))
-                .update();
-        // Neither answer passes: the stub's own text twice.
-        assertThat(tenantJobs.callAs(REMADE.tenantId(), weeklyNotes::generate))
-                .isEqualTo(WeeklyNotes.Outcome.STORED_FACTS);
-        assertThat(calls(REMADE)).isEqualTo(2L);
-        for (int i = 0; i < 2; i++) {
-            assertThat(tenantJobs.callAs(REMADE.tenantId(), weeklyNotes::generate))
-                    .isEqualTo(WeeklyNotes.Outcome.EXISTS);
-        }
-        assertThat(calls(REMADE)).isEqualTo(2L);
-    }
-
-    /**
-     * Issue #1363: a week stored as failed because the provider turned the call down is made again by the job, and calls
-     * turned down never use up the two calls a day.
-     */
-    @Test
-    void aWeekTheProviderTurnedDownIsMadeAgain() {
-        for (int i = 0; i < 3; i++) {
-            recording.thenFail(new com.rincoltech.bms.core.ai.LlmException(
-                    com.rincoltech.bms.core.ai.LlmException.Kind.BAD_REQUEST, 400, 1));
-            assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
-                    .isEqualTo(WeeklyNotes.Outcome.NOT_STORED);
-        }
-        LocalDate week = WatchService.weekOf(today);
-        TestDatabase.owner().sql("""
-                        INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
-                        VALUES (?, ?, 'facts', 'bad_request', '[]'::jsonb, '{}'::jsonb, now())
-                        """).params(REJECTED.tenantId(), week).update();
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \""
-                        + retold(REJECTED, "LNREJ0001").replace("LNREJ0001", "L1") + "\"}]}",
-                400,
-                30,
-                "stop"));
-        assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
-                .isEqualTo(WeeklyNotes.Outcome.STORED_MODEL);
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT source FROM lending_watch_notes WHERE tenant_id = ?")
-                        .param(REJECTED.tenantId())
-                        .query(String.class)
-                        .list())
-                .containsExactly("model");
-        assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
-                .isEqualTo(WeeklyNotes.Outcome.EXISTS);
-    }
-
-    @Test
-    void aBusinessOverItsDailyCapMakesNoCallAndKeepsTheSentences() {
-        UUID admin = user(CAPPED, "Test Admin 22");
-        CurrentPrincipal.set(Principal.uniform(admin, "staff", Set.of("core.settings.manage"), true, Set.of()));
-        try {
-            int version =
-                    TenantContext.callAs(CAPPED.tenantId(), () -> ai.status().version());
-            TenantContext.callAs(CAPPED.tenantId(), () -> ai.setCaps(1L, null, version));
-        } finally {
-            CurrentPrincipal.clear();
-        }
-        assertThat(tenantJobs.callAs(CAPPED.tenantId(), weeklyNotes::generate))
-                .isEqualTo(WeeklyNotes.Outcome.STORED_FACTS);
-        assertThat(recording.requests()).isEmpty();
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT reason FROM ai_calls WHERE tenant_id = ? AND purpose = 'loan_watch'")
-                        .param(CAPPED.tenantId())
-                        .query(String.class)
-                        .list())
-                .containsExactly("tenant_token_cap");
-        assertThat(list(watch(CAPPED, READER, "*").get("findings"))).isNotEmpty();
-    }
-
-    @Test
-    void withTheAssistantOffNothingIsSentOrStored() {
-        assertThat(tenantJobs.callAs(OFF.tenantId(), weeklyNotes::generate)).isEqualTo(WeeklyNotes.Outcome.OFF);
-        assertThat(recording.requests()).isEmpty();
-        assertThat(calls(OFF)).isZero();
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM lending_watch_notes WHERE tenant_id = ?")
-                        .param(OFF.tenantId())
-                        .query(Long.class)
-                        .single())
-                .isZero();
-        JsonNode body = watch(OFF, READER, "*");
-        assertThat(body.get("note").isNull()).isTrue();
-        assertThat(list(body.get("findings"))).isNotEmpty();
     }
 
     // ---- Helpers
@@ -685,14 +499,6 @@ class LoanWatchIT extends IntegrationTest {
         List<JsonNode> out = new ArrayList<>();
         array.forEach(out::add);
         return out;
-    }
-
-    static long calls(TestDatabase.Fixture t) {
-        return TestDatabase.owner()
-                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ? AND purpose = 'loan_watch'")
-                .param(t.tenantId())
-                .query(Long.class)
-                .single();
     }
 
     static UUID user(TestDatabase.Fixture t, String name) {

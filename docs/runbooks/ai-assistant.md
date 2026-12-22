@@ -122,7 +122,7 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 |---|---|---|
 | `auth_error` rows, breaker opening every minute | Key wrong, expired or revoked | Put the new key in `.env`, restart; revoke the old one at the provider; confirm the next call logs `ok` |
 | `provider_error` or `timeout` rows, then `breaker_open` refusals | Provider outage or slowness | Nothing to do: pages show the automatic summary. If it lasts, stop it (section 7, step 3) so the probes stop; check the provider's status page; start it again afterwards |
-| `bad_request` rows (HTTP 400) | The provider refuses our request: a new model or endpoint takes other parameters; or its billing stops us: no credit (HTTP 402) or the account's spend limit is reached, which Anthropic also answers with 400 | Nothing is billed or held. Look at the credit and the spend limit in the provider's console first. Then compare section 6 with the provider's documentation; go back to the last model that worked, or report it to the dev lead. After the fix nothing needs doing: today's brief and this week's note are made again within 15 to 30 minutes, also those already stored with this reason |
+| `bad_request` rows (HTTP 400) | The provider refuses our request: a new model or endpoint takes other parameters; or its billing stops us: no credit (HTTP 402) or the account's spend limit is reached, which Anthropic also answers with 400 | Nothing is billed or held. Look at the credit and the spend limit in the provider's console first. Then compare section 6 with the provider's documentation; go back to the last model that worked, or report it to the dev lead. After the fix nothing needs doing: today's brief is made again within 15 to 30 minutes, also those already stored with this reason |
 | `cut_short` rows | The answer stopped at the token limit, often because the model used it to think | Raise `BMS_AI_THINKING_TOKENS` (for example to 4000), restart. The call was paid for, so that day keeps its automatic summary |
 | `rate_limited` rows | Over the provider's rate limit | Lower the per call or platform caps, or raise the limit with the provider |
 | `input_refused` rows | A caller built a prompt with digits, an email, a phone or an ID shape | A bug in the slice that builds prompts: nothing was sent; report it to the dev lead with the purpose and time (never the text, which is not stored) |
@@ -142,22 +142,18 @@ SELECT purpose, refused_by, count(*) FROM ai_calls
  WHERE outcome = 'ok' AND created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 3 DESC;
 ```
 
-An empty `refused_by` is an answer that passed. For the two leakage uses a rule can stand beside an answer that was still used: only
-the line it refused was replaced by our own sentence.
+An empty `refused_by` is an answer that passed.
 
-A few refusals are normal: `invented_number`, `direction_mismatch`, `unknown_code` and `blame` mean the check did its work. So do
-`figure_not_tied` (a figure said of the wrong thing, person or period, or in a way the check cannot follow), `figures_differ` (a
-figure left out or moved), `code_missing`, `unknown_word` and `unproved_cause` (a claim no figure backs, ADR-212): about one answer in
-ten. The same rule
-again and again means the prompt and the check no longer agree, often after a change of model. Give the use and the rule to the dev
-lead; do not switch the check off. The fix raises the edition (ADR-211), and then today's brief and this week's note are made again
-by themselves, once, within 15 to 30 minutes.
+A few refusals are normal: the check did its work. In lending's Explain this they are `unknown_point` (a point that was not offered),
+`point_twice`, `point_count`, `unknown_reason`, `unknown_step`, `schema` and `not_json`; our own choice of points shows instead (ADR-212).
+The same rule again and again means the prompt and the check no longer agree, often after a change of model. Give the use and the
+rule to the dev lead; do not switch the check off. The fix raises the edition (ADR-211), and then today's brief is made again by
+itself, once, within 15 to 30 minutes.
 
 **What a day holds.** Tokens a call on `claude-haiku-5-5`, thinking included, measured on made-up businesses on 2026-12-22: lending
-brief 6,200 (at most 6,900), shop brief 4,300, weekly note 1,300, lending's Explain this 2,800, the profit's Explain this 2,000,
-Where money is leaking 1,400. When a business reaches its cap, what people ask for loses first, since the jobs run in the morning:
-Explain this says the assistant has used its allowance for today and shows the app's own words. A brief the cap refused stays the
-automatic summary for that day, and a weekly note stays the plain sentences for that week.
+brief 6,200 (at most 6,900), shop brief 4,300, lending's Explain this 2,500. When a business reaches its cap, what people ask for loses first, since the jobs run in the morning:
+Explain this says the assistant has used its allowance for today and the app chooses the points. A brief the cap refused stays the
+automatic summary for that day.
 
 ## 6. Swapping the model or the provider
 
@@ -177,7 +173,7 @@ cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_MODEL=<model> mvn test -Dtest='*Re
 It asks for 20 answers for each of the six uses (`BMS_AI_EVAL_CASES` changes that), for made-up businesses, through the real prompts
 and checks, and fails a use under 18 of 20. `BMS_AI_EVAL_BASE_URL` picks the endpoint; `BMS_AI_EVAL_OUT` names a folder for the
 answers, so a refused one can be read. **Read the accepted ones too, against their facts**: the count says what
-the check let through, not that it is true, and an accepted answer that is untrue is a fault of the check. It costs money and never runs in CI.
+the check let through, not that it is true. It costs money and never runs in CI.
 
 ## 7. Stopping it
 
@@ -299,31 +295,19 @@ no cost; the nightly job `retail.catalogue.naming-answers-purge` (03:30 Kampala 
 make a business ask again (for example after a change of instructions that kept the same version), delete its rows as the owner
 role; nothing else reads them.
 
-## 13. Loans to watch, the weekly note (issue #1154, ADR-193)
+## 13. Loans to watch (issue #1154, ADR-193)
 
-The job `lending.loan-watch-weekly-note` runs every 30 minutes and does nothing on a Monday before 07:00 Kampala time. For each
-active lending business with the assistant on and no note for the week, it runs the Loans to watch checks over every branch and
-sends the top three findings, with officers, loans, members, products and branches as codes only, through the gateway with
-purpose `loan_watch` (at most two calls a business a day, those the provider turned down not counted). The answer is kept only when every number and code in each line is in
-the finding it rewrites; the week's row in `lending_watch_notes` is then `model`, else `facts` with the reason (`validation`,
-`nothing_found` or the gateway's reason word). A refusal that sent nothing (switch, list, provider, breaker) and a call the provider
-turned down (`bad_request`, `auth_error`) store nothing, and the next tick tries again.
-
-- How many calls this week: `SELECT count(*), sum(tokens_counted) FROM ai_calls WHERE purpose = 'loan_watch' AND created_at > now() - interval '7 days';`
-  (as the owner role, for the platform; a business sees only its own rows).
-- Why a business has no note: `SELECT week_of, source, reason FROM lending_watch_notes ORDER BY week_of DESC LIMIT 4;` bound to
-  the business. No row this week and the assistant on means every tick was refused before a call; look at `ai_calls.reason`.
-- The list on Home does not need the assistant: with it off, or the note refused, the card shows the checks' own sentences.
+It asks no AI since ADR-212. The weekly note and its job `lending.loan-watch-weekly-note` are gone. After that release the scheduler may
+log the job's stored row once as unresolved; it needs nothing. `lending_watch_notes` keeps its old rows and nothing reads them.
 
 ## 14. Explain this on How my lending is doing (issue #1256, ADR-199)
 
 The same gate, switch and caps serve Explain this on `/staff/lending/performance`: one call per tap on a period whose figures
 were not explained before, at most 60 calls of purpose `lending_explain` for a business in 24 hours (past it the reason is
-`purpose_daily_limit` and the screen shows the app's own words). Only figures in display form, dates in words, expense kinds by
-a fixed label of their system account (any account the business named itself goes as "Other expenses", never by its name) and
-officers as letters are sent. An answer whose numbers or officers were not sent is not shown (the template is, and
-the server logs `lending explanation refused by its check`, without the text). Accepted answers are kept in the API's memory per
-business and per exact figures, at most 500, and forgotten at a restart; there is nothing to purge.
+`purpose_daily_limit` and the app chooses the points). The assistant only chooses, by code, among points our code found true, and our
+code writes the sentences (ADR-212). What is sent is those points: figures in display form, dates in words and officers as letters,
+never an expense account's name. An answer that is not a choice of what was offered is not used. Accepted choices are kept in the
+API's memory per business and per exact points, at most 500, and forgotten at a restart; there is nothing to purge.
 
 ```sql
 SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, estimated_cost_micro
@@ -332,20 +316,8 @@ SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, esti
 
 ## 15. Where money is leaking and Explain this (issue #1152, ADR-195)
 
-The same gate, switch and caps serve the plain words of the leakage card's top three findings (purpose `leakage`, at most 12
-calls a business a day) and of Explain this on Business evaluation (purpose `profit_explain`, at most 20, asked only when the
-owner taps Explain this). Only the sentences our code wrote are sent, with shops and sellers as codes; never what fewer than five buyers owe (ADR-210), the name of a seller
-or a customer, or a phone. Item and category names go as the business typed them, so a person's name typed into one is sent. With the assistant off, a cap used, a refusal or an answer whose numbers do not match, the screens show
-the fixed sentences (`status` `off`, `daily_cap`, `refused` or `unavailable`); nothing fails. A leakage line that names a shop or
-seller code not in its own finding is replaced by the fixed sentence too. Answers are kept in memory by hash, as the coded lines
-only (real names are put back on every request), so a restart may pay once more for the same figures and a renamed shop or
-person shows at once.
+Neither asks an AI since ADR-212: our code writes every sentence, with the assistant on or off.
 
-```sql
-SELECT tenant_id, created_at, outcome, reason, input_tokens, output_tokens, estimated_cost_micro
-  FROM ai_calls WHERE purpose IN ('leakage', 'profit_explain') AND created_at > now() - interval '1 day' ORDER BY created_at DESC;
-```
-
-The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time) uses no AI. Its WhatsApp text goes only to a
+The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time): its WhatsApp text goes only to a
 business named in `BMS_EVENING_REPORT_TENANTS` with the evening report on; setting that list to `off` stops it with the
 evening report, and the in-app count notice still goes.

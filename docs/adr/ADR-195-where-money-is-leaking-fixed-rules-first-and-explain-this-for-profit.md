@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-18, issue #1152). Builds on ADR-037 (the AI assistant's gate, caps and call log), ADR-050 (a notice on a
+Accepted (2026-12-18, issue #1152), the AI half of decisions 3 and 5 ended by ADR-212 (issue #1375). Builds on ADR-037 (the AI assistant's gate, caps and call log), ADR-050 (a notice on a
 lock screen carries a count, never a figure or a name), ADR-055 (what a seller who sees only their own figures may see),
 ADR-170 (the evening report's WhatsApp relay and numbers) and ADR-186 (cheap AI only where fixed checks have done the work,
 checked answers kept by hash); it supersedes none of them. No migration and no permission are added. The requirements are
