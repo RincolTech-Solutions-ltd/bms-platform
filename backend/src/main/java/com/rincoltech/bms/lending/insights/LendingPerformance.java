@@ -39,6 +39,19 @@ public interface LendingPerformance {
      */
     PeriodFacts facts(LocalDate from, LocalDate to, List<UUID> branchIds);
 
+    // JUSTIFICATION-A3: "which month was my best?" (issue #1393) needs the months of the drill on the port the assistant reads.
+
+    /**
+     * The money of each of the last {@code count} calendar months, the oldest first and this month so far last, for branches as
+     * {@link #branches(List)} returned them: 1 to {@value #MOST_MONTHS}. A month with nothing recorded is there with zeros.
+     */
+    List<MonthFigures> months(int count, List<UUID> branchIds);
+
+    int MOST_MONTHS = 24;
+
+    /** @param to the last day of the month, or today for this month */
+    record MonthFigures(LocalDate from, LocalDate to, Figures figures) {}
+
     /**
      * The names of officers the facts described, for the screen of a person who may read them: never for a prompt or a log.
      * One whose name is empty is left out.

@@ -1,0 +1,184 @@
+package com.rincoltech.bms.lending.insights;
+
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The records the assistant looks up (issue #1393, ADR-216), for the signed-in person and nobody else: every method resolves the
+ * caller's own scope as the Insights page does (the branches of {@code lending.insights.read}; without {@code
+ * lending.insights.all_officers} only their own loans) and reads in a short read-only transaction of its own, inside tenant
+ * row-level security. A caller without {@code lending.insights.read} is refused.
+ *
+ * <p>Amounts are integer minor units. What is owed on a loan is its unpaid principal, interest and fees, as on the Insights page;
+ * penalties are not in it. Nothing here is a sentence and nothing here is sent anywhere: {@code lending.advisor} counts, ranks and
+ * words it, and gives every person, branch and loan a code before a model reads it.
+ */
+public interface LoanRecords {
+
+    /** The longest period of payments or lending one question may read. */
+    int MAX_DAYS = 800;
+
+    /** What the caller can see now. */
+    Reach reach();
+
+    /** The active loans; {@code branchId} null for every branch of the caller. */
+    List<Running> running(UUID branchId);
+
+    /** What is unpaid of the instalments of active loans that fall due from {@code from} to {@code to}, one row a loan and day. */
+    List<Due> due(LocalDate from, LocalDate to, UUID branchId);
+
+    /** Money borrowers paid from {@code from} to {@code to} (repayments and recoveries, a reversed one left out), one row a loan. */
+    List<Paid> paid(LocalDate from, LocalDate to, UUID branchId);
+
+    /** Loans whose money went out from {@code from} to {@code to}, a reversed one left out. */
+    List<Lent> lent(LocalDate from, LocalDate to, UUID branchId);
+
+    /** Applications sent in, appraised or approved whose money has not gone out, first sent in first. */
+    List<Asked> applications(UUID branchId);
+
+    /** Loans paid off from {@code from} to {@code to}. */
+    List<Closed> closed(LocalDate from, LocalDate to, UUID branchId);
+
+    /** Promises to pay not yet settled on active loans, the earliest day first. */
+    List<Promise> promises(UUID branchId);
+
+    /** One member's loans, or null when the caller may not see the member or there is no such member. */
+    Story story(UUID memberId);
+
+    /** Savings held and money owed to investors, or null for a caller who sees only their own loans: neither has an officer. */
+    Others others(LocalDate from, LocalDate to);
+
+    /** Everybody and everything a question may name: for matching on our side alone, never for a prompt or a log. */
+    Directory directory();
+
+    /** What the caller reads for these members, officers, branches and loans; one that cannot be read is left out. */
+    Map<UUID, String> names(Collection<UUID> ids);
+
+    /**
+     * @param branches the open branches the caller sees, by id with their names, in the business's order
+     * @param everything the caller sees every open branch and every officer's loans
+     * @param ownLoans the caller sees only the loans they are the officer for
+     * @param completeSince the first day from which BMS holds the whole book, or null when nothing was entered: before it a
+     *     comparison would show the move to BMS and not the business
+     */
+    record Reach(
+            LocalDate today,
+            String currency,
+            Map<UUID, String> branches,
+            boolean everything,
+            boolean ownLoans,
+            LocalDate completeSince) {
+
+        @Override
+        public String toString() {
+            return "Reach[branches=" + branches.size() + "]";
+        }
+    }
+
+    /**
+     * @param officerId the responsible officer; null when it is one of the platform's own staff, who are not described
+     * @param lateMinor unpaid of instalments due before today
+     * @param oldestUnpaid the first of those due dates, null when the loan is not late
+     * @param nextDue the first day from today with something unpaid, null when there is none
+     * @param nextMinor what is unpaid on that day
+     * @param lastDue the last due date with something unpaid, null when nothing is
+     * @param lastPaidOn the day of the last payment, null when there was none
+     */
+    record Running(
+            UUID loanId,
+            UUID memberId,
+            UUID branchId,
+            UUID officerId,
+            long principalMinor,
+            LocalDate lentOn,
+            long owedMinor,
+            long lateMinor,
+            LocalDate oldestUnpaid,
+            LocalDate nextDue,
+            long nextMinor,
+            LocalDate lastDue,
+            LocalDate lastPaidOn) {
+
+        public int daysLate(LocalDate today) {
+            return oldestUnpaid == null ? 0 : (int) java.time.temporal.ChronoUnit.DAYS.between(oldestUnpaid, today);
+        }
+    }
+
+    record Due(UUID loanId, UUID memberId, LocalDate on, long minor) {}
+
+    record Paid(UUID loanId, UUID memberId, UUID branchId, UUID officerId, long minor, int payments, LocalDate lastOn) {}
+
+    record Lent(UUID loanId, UUID memberId, UUID branchId, UUID officerId, LocalDate on, long minor) {}
+
+    /** @param step {@code submitted}, {@code appraised} or {@code approved} */
+    record Asked(UUID loanId, UUID memberId, UUID branchId, String step, long minor, LocalDate sentOn) {}
+
+    /** @param another the member has an active loan now */
+    record Closed(UUID loanId, UUID memberId, LocalDate on, long principalMinor, boolean another) {}
+
+    record Promise(UUID loanId, UUID memberId, LocalDate on, long minor) {}
+
+    /**
+     * @param finished loans paid off
+     * @param finishedMinor the principal of those
+     * @param writtenOff loans written off
+     * @param past instalments that fell due before today and are paid in full, over every loan
+     * @param pastOnTime those of them paid in full on or before their day
+     * @param pastUnpaid instalments that fell due before today and are not paid in full, a written off loan's included
+     * @param paidMinor everything the member ever paid on loans
+     */
+    record Story(
+            UUID memberId,
+            List<Running> running,
+            int finished,
+            long finishedMinor,
+            int writtenOff,
+            int past,
+            int pastOnTime,
+            int pastUnpaid,
+            long paidMinor,
+            LocalDate lastPaidOn,
+            long lastPaidMinor,
+            List<Promise> promises) {}
+
+    /**
+     * @param savings whether the business has savings accounts at all
+     * @param ended investments that ended and are not paid back or renewed
+     * @param next7Minor owed on investments that end from today to 7 days on; {@code next30Minor} to 30 days on
+     */
+    record Others(
+            boolean savings,
+            long savingsMinor,
+            long savedMinor,
+            long withdrawnMinor,
+            boolean investments,
+            long investedMinor,
+            int ended,
+            long endedMinor,
+            LocalDate endedFirst,
+            int next7,
+            long next7Minor,
+            int next30,
+            long next30Minor) {}
+
+    /** A person a question may name: a member with the branch, or a member of staff (branch null). */
+    record Named(UUID id, String name, UUID branchId) {
+
+        @Override
+        public String toString() {
+            return "Named[]";
+        }
+    }
+
+    /** @param loanNumbers a loan's number to its member */
+    record Directory(List<Named> members, List<Named> staff, List<Named> branches, Map<String, UUID> loanNumbers) {
+
+        @Override
+        public String toString() {
+            return "Directory[members=" + members.size() + "]";
+        }
+    }
+}

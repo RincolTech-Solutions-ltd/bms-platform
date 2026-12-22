@@ -1,10 +1,12 @@
 package com.rincoltech.bms.core.ai.internal;
 
+import com.rincoltech.bms.core.ai.AssistantModel;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.LlmClientFactory;
 import com.rincoltech.bms.core.ai.LlmException;
 import com.rincoltech.bms.core.ai.LlmException.Kind;
 import com.rincoltech.bms.core.ai.RecordingLlmClient;
+import com.rincoltech.bms.core.ai.ScriptedAssistantModel;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.net.URI;
 import java.time.Duration;
@@ -27,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * https, except a loopback address in the dev and test profiles (the adapter's own tests).
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(AiProperties.class)
+@EnableConfigurationProperties({AiProperties.class, AskProperties.class})
 class AiConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(AiConfiguration.class);
@@ -75,6 +77,47 @@ class AiConfiguration {
                     p.thinkingTokens());
         }
         return client;
+    }
+
+    /**
+     * The model of the assistant that looks things up (ADR-216): the same provider switch, endpoint, key and checks, over the
+     * native Messages API. Only {@link AiProperties#SCHEMA_ONLY_HOST} speaks it; any other endpoint leaves the assistant off.
+     */
+    @Bean
+    AssistantModel assistantModel(AiProperties p, AskProperties ask, ObjectMapper mapper) {
+        String model = ask.model() == null ? p.model() : ask.model();
+        if (p.provider().equals(AiProperties.RECORDING)) {
+            return new ScriptedAssistantModel(blank(model) ? "recording-model" : model);
+        }
+        boolean on = p.provider().equals(AiProperties.OPENAI_COMPATIBLE)
+                && p.schemaOnly()
+                && !blank(p.apiKey())
+                && !blank(model)
+                && wellFormedKey(p.apiKey())
+                && acceptableBaseUrl(p.baseUrl(), false);
+        if (!on) {
+            return new UnavailableAssistantModel();
+        }
+        log.info("AI assistant lookups on: model={} effort={}", model.strip(), ask.effort());
+        return new MessagesClient(p.baseUrl(), p.apiKey(), model, ask.effort(), mapper);
+    }
+
+    static final class UnavailableAssistantModel implements AssistantModel {
+
+        @Override
+        public boolean available() {
+            return false;
+        }
+
+        @Override
+        public String model() {
+            return "none";
+        }
+
+        @Override
+        public Reply turn(Request request, int seconds) throws LlmException {
+            throw new LlmException(Kind.UNAVAILABLE, 0, 0);
+        }
     }
 
     /** The same adapter and checks for a caller with its own providers (Ask BMS, ADR-096). */
