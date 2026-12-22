@@ -129,7 +129,7 @@ describe('why the cash looks wrong (issue #1146)', () => {
     expect(signalWords({ code: 'opening_below_zero', amount_minor: -400000 }, show)).toBe('Opening cash is below zero, minus UGX 400,000.');
     expect(signalWords({ code: 'banked_differs', amount_minor: -2500 }, show)).toBe('UGX 2,500 less was banked than expected.');
     expect(signalWords({ code: 'banked_differs', amount_minor: 3000 }, show)).toBe('UGX 3,000 more was banked than expected.');
-    expect(signalWords({ code: 'unbanked_growing', amount_minor: 90000, days: 5 }, show)).toBe('Nothing banked for 5 days. UGX 90,000 is waiting to be banked.');
+    expect(signalWords({ code: 'unbanked_growing', amount_minor: 90000, days: 5 }, show)).toBe('Nothing was banked for 5 days, and UGX 90,000 was waiting.');
     expect(signalWords({ code: 'something_new', amount_minor: 1 }, show)).toBeNull();
   });
 

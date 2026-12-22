@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
 // The cash-gap explainer (issue #1146, ADR-172) in Chromium on a phone 412 wide: the one small Why? beside a long shop name on a
-// day card is a 48px target inside the card, and the why page shows what looks wrong in a tinted note, the short sentence and
+// day card is a 48px target inside the card, and the why page shows what looks wrong in a tinted note and
 // the likely causes, each a full-width 48px row with no sideways scroll and money in tabular figures. The page is
 // layout/cash-why.html.
 
@@ -31,13 +31,12 @@ describe('the cash-gap explainer at 412px (#1146)', () => {
     await page.close();
   });
 
-  it('the why page: the note, the sentence and each cause fit, one tap each, in tabular figures', async () => {
+  it('the why page: the note and each cause fit, one tap each, in tabular figures', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/cash-why.html', page.getByText('Likely causes'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     const note = await page.locator('.alert-warning').boundingBox();
     expect(note && note.x >= 0 && note.x + note.width <= WIDTH).toBe(true);
-    expect(await page.getByTestId('why-sentence').isVisible()).toBe(true);
     const fixes = await page.locator('.why-fix').all();
     expect(fixes.length).toBe(3);
     for (const fix of fixes) {

@@ -214,7 +214,12 @@ class CashGapRulesTest {
                 List.of());
         assertThat(c).singleElement().satisfies(x -> {
             assertThat(x.recordId()).isEqualTo(id(31));
-            assertThat(x.words()).contains("(Staff)");
+            // The shop took 100,000, far more than the expense: never "but the shop took only".
+            assertThat(x.words())
+                    .isEqualTo(
+                            "An expense of UGX 40,000 (Staff) on 10 Mar 2026 is saved as paid from shop cash, and it is"
+                                    + " exactly the UGX 40,000 banked above what was expected. If savings or the bank paid it,"
+                                    + " change Paid from.");
         });
     }
 
@@ -239,19 +244,58 @@ class CashGapRulesTest {
             assertThat(x.recordId()).isNull();
             assertThat(x.businessDate()).isEqualTo(banked);
             assertThat(x.words())
-                    .isEqualTo("Nothing banked since 5 Mar 2026, 5 days ago. UGX 90,000 is waiting to be banked. If it"
-                            + " was banked, record the banking.");
+                    .isEqualTo("By 10 Mar 2026 nothing had been banked for 5 days, since 5 Mar 2026, and UGX 90,000 was"
+                            + " waiting. If it was banked, record the banking.");
         });
     }
 
     @Test
-    void aShopThatNeverBankedSaysSo() {
+    void aShopThatNeverBankedSaysSoOfItsLiveDaysOnly() {
         Book b = book(0, day(D.minusDays(4), 50_000, 0, 0, 0), day(D, 20_000, 0, 0, 0));
         List<Cause> c = causes(b, D.minusDays(4), List.of(), List.of(), List.of(), List.of());
         assertThat(c).singleElement().satisfies(x -> {
             assertThat(x.businessDate()).isNull();
-            assertThat(x.words()).startsWith("Nothing has been banked yet. UGX 70,000 is waiting");
+            assertThat(x.words())
+                    .isEqualTo(
+                            "From 6 Mar 2026 to 10 Mar 2026 nothing was banked, and UGX 70,000 was waiting. If it was"
+                                    + " banked, record the banking.");
         });
+    }
+
+    private static void told(LocalDate live, LocalDate asked, int days, String words, Day... read) {
+        CashGapRules.Book b = of(book(0, read), live, 0);
+        List<Signal> found = CashGapRules.signals(asked, b);
+        assertThat(found).singleElement().satisfies(x -> assertThat(x.days()).isEqualTo(days));
+        assertThat(CashGapRules.causes(
+                        found, new CashGapRules.Inputs(asked, b, List.of(), List.of(), List.of(), List.of()), MONEY))
+                .singleElement()
+                .satisfies(x -> assertThat(x.words()).isEqualTo(words));
+    }
+
+    /** A banking imported from the history changes no signal and is never denied (review of pull request #1381). */
+    @Test
+    void anImportedBankingIsNamedAndNeverDenied() {
+        LocalDate live = LocalDate.of(2027, 1, 1);
+        // Banked on 31 December in the imported history, live from 1 January, asked about on 3 January.
+        told(
+                live,
+                live.plusDays(2),
+                3,
+                "By 3 Jan 2027 nothing had been banked for 3 days, since 31 Dec 2026, and UGX 70,000 was waiting. If it"
+                        + " was banked, record the banking.",
+                day(live.minusDays(1), 80_000, 0, 0, 80_000, true),
+                day(live, 50_000, 0, 0, 0),
+                day(live.plusDays(2), 20_000, 0, 0, 0));
+        // Imported onto a day after the first live one.
+        told(
+                live,
+                live.plusDays(4),
+                1,
+                "By 5 Jan 2027 nothing had been banked for 1 day, since 4 Jan 2027, and UGX 70,000 was waiting. If it"
+                        + " was banked, record the banking.",
+                day(live, 50_000, 0, 0, 0),
+                day(live.plusDays(3), 10_000, 0, 0, 10_000, true),
+                day(live.plusDays(4), 20_000, 0, 0, 0));
     }
 
     @Test

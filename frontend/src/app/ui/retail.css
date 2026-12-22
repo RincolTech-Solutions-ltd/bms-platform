@@ -2357,10 +2357,6 @@ main:has(.add-fab) {
   font-variant-numeric: tabular-nums;
 }
 
-.why-sentence {
-  margin: 0 0 var(--space-4);
-}
-
 .why-causes {
   display: grid;
   gap: var(--space-2);

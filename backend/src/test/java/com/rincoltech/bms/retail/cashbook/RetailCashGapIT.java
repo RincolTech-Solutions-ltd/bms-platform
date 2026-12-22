@@ -109,12 +109,6 @@ class RetailCashGapIT extends IntegrationTest {
                         + " the shop took no cash that day. If savings or the bank paid it, change Paid from.");
         // Entered on a later day than the one it is dated: listed too, after the rule that matched it better.
         assertThat(codes(body.get("causes"))).contains("entered_late");
-        // The rules answer alone; the optional sentence is its own call, and no provider is named for this business
-        // here.
-        assertThat(body.has("sentence")).isFalse();
-        JsonNode sentence = cb.get("/reports/cash/why/sentence?branch_id=" + hq + "&date=" + YESTERDAY, ALL)
-                .getBody();
-        assertThat(sentence.has("sentence")).isFalse();
 
         // The daily summary marks the same day, and not the day the expense was entered for, whose opening was zero.
         JsonNode daily = cb.get("/reports/cash/daily?branch_id=" + hq + "&from=" + RENT_DAY + "&to=" + YESTERDAY, ALL)
@@ -128,6 +122,34 @@ class RetailCashGapIT extends IntegrationTest {
                 assertThat(checks).doesNotContain("opening_below_zero");
             }
         }
+    }
+
+    /** Through the real read: a banking of the imported history is named, on the page as in the rules. */
+    @Test
+    void aBankingOfTheImportedHistoryIsNamedAndNotDenied() {
+        LocalDate imported = LocalDate.of(2026, 12, 9);
+        assertThat(cb.sale(hq, "cash", product, "2", RENT_DAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(cb.sale(hq, "cash", product, "1", YESTERDAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                            expected_minor, banked_at, recorded_by, historical)
+                        VALUES (?, ?, ?, ?, 5000, 'UGX', 5000, now(), ?, true)
+                        """)
+                .params(UUID.randomUUID(), t.tenantId(), hq, java.sql.Date.valueOf(imported), cb.api.userId())
+                .update();
+
+        JsonNode body = why(YESTERDAY, ALL);
+
+        JsonNode cause = null;
+        for (JsonNode c : body.get("causes")) {
+            if (c.get("code").asString().equals("banking_not_recorded")) {
+                cause = c;
+            }
+        }
+        assertThat(cause).as("%s", body).isNotNull();
+        assertThat(cause.get("words").asString())
+                .startsWith("By 14 Dec 2026 nothing had been banked for 5 days, since 9 Dec 2026, and UGX ");
     }
 
     @Test
@@ -180,37 +202,22 @@ class RetailCashGapIT extends IntegrationTest {
         assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=" + TODAY.plusDays(1), RetailTestSupport.SALES)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        for (String route : List.of("/reports/cash/why", "/reports/cash/why/sentence")) {
-            assertThat(cb.get(route + "?branch_id=" + hq + "&date=not-a-day", RetailTestSupport.SALES)
-                            .getStatusCode())
-                    .as(route)
-                    .isEqualTo(HttpStatus.FORBIDDEN);
-        }
-        // With the cash book, the sentence route checks the day even for a business with no sentence (it answers
-        // early without reading the day, but only after the same checks as /why).
-        assertThat(cb.get("/reports/cash/why/sentence?branch_id=" + hq + "&date=" + TODAY.plusDays(1), ALL)
+        assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=not-a-day", RetailTestSupport.SALES)
                         .getStatusCode())
-                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                .isEqualTo(HttpStatus.FORBIDDEN);
         // Another business's shop is refused, as on every cash book route, and says nothing of it: to a caller over
         // every branch it is an unknown id, the 422 field problem unknown_branch (issue #257); to a scoped caller, 404.
         TestDatabase.Fixture other = TestDatabase.tenant("cb-why-other", false, true);
-        for (String route : List.of("/reports/cash/why", "/reports/cash/why/sentence")) {
-            String path = route + "?branch_id=" + other.headOffice() + "&date=" + YESTERDAY;
-            ResponseEntity<JsonNode> foreign = cb.get(path, ALL);
-            assertThat(foreign.getStatusCode())
-                    .as("%s %s", route, foreign.getBody())
-                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-            assertThat(foreign.getBody().get("errors").get(0).get("code").asString())
-                    .isEqualTo("unknown_branch");
-            assertThat(foreign.getBody().has("causes")).isFalse();
-            assertThat(foreign.getBody().has("signals")).isFalse();
-            assertThat(foreign.getBody().has("sentence")).isFalse();
-            ResponseEntity<JsonNode> scoped = cb.get(path, ALL, hq.toString());
-            assertThat(scoped.getStatusCode())
-                    .as("%s %s", route, scoped.getBody())
-                    .isEqualTo(HttpStatus.NOT_FOUND);
-            assertThat(scoped.getBody().get("code").asString()).isEqualTo("unknown_branch");
-        }
+        String path = "/reports/cash/why?branch_id=" + other.headOffice() + "&date=" + YESTERDAY;
+        ResponseEntity<JsonNode> foreign = cb.get(path, ALL);
+        assertThat(foreign.getStatusCode()).as("%s", foreign.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(foreign.getBody().get("errors").get(0).get("code").asString())
+                .isEqualTo("unknown_branch");
+        assertThat(foreign.getBody().has("causes")).isFalse();
+        assertThat(foreign.getBody().has("signals")).isFalse();
+        ResponseEntity<JsonNode> scoped = cb.get(path, ALL, hq.toString());
+        assertThat(scoped.getStatusCode()).as("%s", scoped.getBody()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(scoped.getBody().get("code").asString()).isEqualTo("unknown_branch");
         // Never a day after today.
         assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=" + TODAY.plusDays(1), ALL)
                         .getStatusCode())
