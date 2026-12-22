@@ -6,23 +6,15 @@
  * zero, credit overdue, over its limit or growing faster than collections, and items sold below cost or still priced below
  * their minimum profit after a cost rise. Each finding carries its kind, a plain sentence with its UGX and numbers, a
  * severity and the screen that shows the records; the list is ranked by the money involved. The card on Business
- * evaluation reads it, and a private weekly note tells the Owner how many there are. Optionally the AI assistant writes
- * the top three in plain words through {@code core.ai}'s gate, from the computed facts only, with sellers and shops sent
- * as codes. The profit explainer sets a period's sales, profit, expenses and credit against the period before, in fixed
- * sentences, and optionally in the AI assistant's words through the same gate (purpose {@code profit_explain}). Owner and
+ * evaluation reads it, and a private weekly note tells the Owner how many there are. The profit
+ * explainer sets a period's sales, profit, expenses and credit against the period before. Every sentence is written by our
+ * code and no AI is asked (ADR-212). Owner and
  * {@code retail.profit.read} only.
  */
 @ApplicationModule(
         id = "retail.leakage",
         displayName = "Retail: Where money is leaking",
-        allowedDependencies = {
-            "kernel",
-            "core.ai",
-            "core.jobs",
-            "core.notifications",
-            "core.tenancy",
-            "retail.catalogue"
-        })
+        allowedDependencies = {"kernel", "core.jobs", "core.notifications", "core.tenancy", "retail.catalogue"})
 package com.rincoltech.bms.retail.leakage;
 
 import org.springframework.modulith.ApplicationModule;

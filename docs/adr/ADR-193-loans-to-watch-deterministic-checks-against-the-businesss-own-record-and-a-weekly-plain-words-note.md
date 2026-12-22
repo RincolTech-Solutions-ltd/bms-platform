@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1154; FR-INS-10, FR-INS-11; migration V180). The lending counterpart of the shop leakage watch (#1152),
+Accepted, decision 4 (the weekly note) ended by ADR-212 (issue #1375). (Issue #1154; FR-INS-10, FR-INS-11; migration V180). The lending counterpart of the shop leakage watch (#1152),
 built at the same time. Uses the ADR-037 gate as amended for a second writer of text by ADR-186; reads the loan tables as
 ADR-030 decision 1 allows.
 

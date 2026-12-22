@@ -55,8 +55,8 @@ import tools.jackson.databind.JsonNode;
  * allocation rows of the repayments, PAR30 the principal of the loans more than 30 days late, and write-offs and expenses
  * are taken off the net. One business never sees another's; without {@code lending.reports.portfolio} every route is
  * refused; a person of one branch sees that branch as "yours". The explainer goes through the AI gate with figures only,
- * no member's name, phone or ID number and no loan number, is kept for the same figures, and falls back to the template
- * when an answer holds a number that was not sent. The recording stub stands in for the provider.
+ * no member's name, phone or ID number and no loan number, is kept for the same figures, and falls back to our own choice
+ * when an answer is not a choice of what was offered. The recording stub stands in for the provider.
  */
 @Import(LendingPerformanceIT.FixedClock.class)
 @TestPropertySource(
@@ -499,6 +499,12 @@ class LendingPerformanceIT extends IntegrationTest {
                 .single();
     }
 
+    /** A choice of three points every period has. */
+    static final String CHOICE = "{\"points\": ["
+            + "{\"point\": \"cash_collected\", \"reasons\": [], \"step\": \"check_instalments_due\"},"
+            + " {\"point\": \"net_income\", \"reasons\": [], \"step\": \"none\"},"
+            + " {\"point\": \"arrears\", \"reasons\": [], \"step\": \"none\"}]}";
+
     String sent() {
         StringBuilder out = new StringBuilder();
         for (LlmClient.Request r : ((RecordingLlmClient) llm).requests()) {
@@ -513,19 +519,20 @@ class LendingPerformanceIT extends IntegrationTest {
     void frAia13_theExplainerSendsFiguresOnlyThroughTheGateAndKeepsTheAnswerForTheSameFigures() {
         assistantOn();
         RecordingLlmClient recording = (RecordingLlmClient) llm;
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"sentences\": [\"Interest and fees collected rose on the month before.\","
-                        + " \"Write-offs and expenses took part of it.\", \"Cash collected is not income.\"]}",
-                400,
-                60,
-                "stop"));
+        recording.thenAnswer(new LlmClient.Result(CHOICE, 400, 60, "stop"));
         long before = calls(A);
 
         ResponseEntity<JsonNode> first = explain(LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 30));
 
         assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(first.getBody().get("source").asString()).isEqualTo("ai");
+        // Our own sentences: net income first, then the order chosen.
         assertThat(first.getBody().get("sentences")).hasSize(3);
+        assertThat(first.getBody().get("sentences").get(0).asString())
+                .matches("(Net income|The net loss|The period made a net loss).*");
+        assertThat(first.getBody().get("sentences").get(1).asString())
+                .startsWith("Cash collected ")
+                .endsWith("Next, look at the instalments due in the coming weeks.");
         assertThat(first.getBody().get("compared_from").asString()).isEqualTo("2026-08-01");
         assertThat(first.getBody().get("compared_to").asString()).isEqualTo("2026-08-31");
         assertThat(calls(A)).isEqualTo(before + 1);
@@ -591,27 +598,36 @@ class LendingPerformanceIT extends IntegrationTest {
         post(A, "core", account, 50_000_000, LocalDate.of(2026, 7, 10));
         assistantOn();
         RecordingLlmClient recording = (RecordingLlmClient) llm;
-        recording.thenAnswer(new LlmClient.Result(
-                "{\"sentences\": [\"Interest and fees collected changed on the month before.\","
-                        + " \"Expenses took part of it.\", \"Cash collected is not income.\"]}",
-                400,
-                60,
-                "stop"));
+        recording.thenAnswer(new LlmClient.Result(CHOICE, 400, 60, "stop"));
 
         ResponseEntity<JsonNode> r = explain(LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31));
 
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(recording.requests()).hasSize(1);
         String sent = sent();
-        assertThat(sent).contains("Expenses by kind: Other expenses UGX 50,000,000");
         assertThat(sent).doesNotContain(name).doesNotContain("Grace").doesNotContain("Nakato");
-        // The screen still names the account by its own name.
+        // The screen still names the account by its own name, with its 50,000,000 among the July expenses.
         JsonNode statement = get("/statement?from=2026-07-01&to=2026-07-31");
-        assertThat(statement.get("expense_kinds").toString()).contains(name);
+        long total = 0;
+        long named = 0;
+        for (JsonNode kind : statement.get("expense_kinds")) {
+            total += kind.get("amount_minor").asLong();
+            if (kind.get("name").asString().equals(name)) {
+                named += kind.get("amount_minor").asLong();
+            }
+        }
+        assertThat(named).isEqualTo(50_000_000);
+        long july = statement.get("figures").get("expenses_minor").asLong();
+        assertThat(total).isEqualTo(july);
+        // And what was sent holds that same total, this account's money in it.
+        assertThat(sent.lines().filter(l -> l.startsWith("expenses: ")))
+                .singleElement()
+                .asString()
+                .contains(Money.display(july, "UGX"));
     }
 
     @Test
-    void frAia13_anAnswerWithANumberThatWasNotSentShowsTheTemplate() {
+    void frAia17_anAnswerInTheModelsOwnWordsIsNeverShown() {
         assistantOn();
         ((RecordingLlmClient) llm)
                 .thenAnswer(new LlmClient.Result(
@@ -628,7 +644,8 @@ class LendingPerformanceIT extends IntegrationTest {
         assertThat(r.get("reason").asString()).isEqualTo("unavailable");
         assertThat(r.get("sentences").size()).isBetween(3, 5);
         assertThat(r.get("sentences").get(0).asString())
-                .startsWith("Interest, fees and penalties collected came to UGX");
+                .matches("(Net income|The net loss|The period made a net loss).*");
+        assertThat(r.toString()).doesNotContain("987,654,321").doesNotContain("Lending grew");
     }
 
     @Test

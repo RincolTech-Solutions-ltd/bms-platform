@@ -10,8 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * One thing worth a look (ADR-193). The sentence is written once, as a template in which every officer, loan, member,
- * product and branch is a token such as <code>{o:&lt;uuid&gt;}</code>: rendered with names for the owner's card, and with
- * codes such as {@code Officer A} for the model, so the same facts are told twice and no name can slip into a prompt.
+ * product and branch is a token such as <code>{o:&lt;uuid&gt;}</code>, rendered with names for the owner's card.
  *
  * @param kind what was found: {@code first_miss}, {@code paying_later}, {@code ending_with_balance},
  *     {@code vintage_arrears}, {@code officer_facts}, {@code receipts_reversed}, {@code back_dated_receipts},

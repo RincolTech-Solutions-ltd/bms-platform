@@ -9,23 +9,22 @@ import { useStaff } from '../context';
 import { shortRange } from './performance-state';
 
 // Explain this (issue #1256, ADR-199, FR-AIA-13): the lending counterpart of the shop's ExplainProfit (#1152). A tap asks the
-// server for three to five plain sentences about the period against the one before it. The server works out every figure, the
-// AI assistant only puts them in words (through the ADR-037 gate, figures only, never a borrower), and our code checks every
-// number; when the assistant is off, has used its day, or wrote something that did not pass, the fixed wording of the same
-// figures comes back instead, and the screen says which it is. The links under the words are ours, never the model's. Nothing
+// server for three to five plain sentences about the period against the one before it. The server works out every figure and
+// writes every sentence; the AI assistant only chooses which points to tell (through the ADR-037 gate, figures only, never a
+// borrower, ADR-212). When it is off, has used its day or gave no usable choice, the server chooses, and the screen says which. Nothing
 // is asked until the person taps: an answer may cost a call.
 
 const REASON: Record<string, string> = {
-  off: 'The AI assistant is off for your business, so these are the app\'s own words.',
-  daily_cap: 'The AI assistant has used its allowance for today, so these are the app\'s own words.',
-  refused: 'These are the app\'s own words.',
-  unavailable: 'The AI assistant could not answer now, so these are the app\'s own words.',
+  off: 'The AI assistant is off for your business, so the app chose these points.',
+  daily_cap: 'The AI assistant has used its allowance for today, so the app chose these points.',
+  refused: 'The app chose these points.',
+  unavailable: 'The AI assistant could not answer now, so the app chose these points.',
 };
 
 /** Where an explanation came from, in one plain line. */
 export function sourceWords(e: Pick<LendingExplanation, 'source' | 'reason'>): string {
-  if (e.source === 'ai') return 'Written by the AI assistant from your own figures. Check anything important in the statement above.';
-  return REASON[e.reason ?? ''] ?? 'These are the app\'s own words.';
+  if (e.source === 'ai') return 'The AI assistant chose these points; the app wrote them from your own figures. The full statement is above.';
+  return REASON[e.reason ?? ''] ?? 'The app chose these points.';
 }
 
 export function ExplainLending({ from, to, branchIds }: { from: string; to: string; branchIds?: string[] }) {

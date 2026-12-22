@@ -66,8 +66,8 @@ final class LeakageRules {
     static final String PRICES = "prices";
 
     /**
-     * Who a sentence names: the real names for the owner, codes ({@code Shop 1}, {@code Seller A}) for the model, or the
-     * shop's name and "one seller" for a message that leaves the app.
+     * Who a sentence names: the real names for the owner, or the shop's name and "one seller" for a message that leaves the
+     * app.
      */
     interface Names {
         String shop(UUID branchId);
@@ -78,9 +78,6 @@ final class LeakageRules {
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
      * be null) and its words for a given set of names.
-     *
-     * @param fewBuyers what fewer than {@link #FEWEST_BUYERS} buyers owe: it stays on the owner's card and is never sent to
-     *     the AI assistant, as a figure about fewer than five loans is not (ADR-037, ADR-210)
      */
     record Draft(
             String kind,
@@ -89,23 +86,7 @@ final class LeakageRules {
             UUID branchId,
             UUID sellerId,
             String link,
-            Function<Names, String> words,
-            boolean fewBuyers) {
-
-        Draft(
-                String kind,
-                String area,
-                long impactMinor,
-                UUID branchId,
-                UUID sellerId,
-                String link,
-                Function<Names, String> words) {
-            this(kind, area, impactMinor, branchId, sellerId, link, words, false);
-        }
-    }
-
-    /** What fewer buyers than this owe is a figure about a person, so it is not sent to the AI assistant. */
-    static final int FEWEST_BUYERS = 5;
+            Function<Names, String> words) {}
 
     /** Everything the rules read. */
     record Input(
@@ -189,7 +170,7 @@ final class LeakageRules {
 
     /** ", while sales rose 5%", or nothing when the shop has no sales in the 8 weeks before to set them against. */
     private static String salesWords(ShopSales s) {
-        if (s == null || s.base() <= 0) {
+        if (s == null || s.base() <= 0 || s.recent() < 0) {
             return "";
         }
         return ", while sales " + change(salesRatio(s) - 1);
@@ -539,8 +520,7 @@ final class LeakageRules {
                     "/staff/retail/credit-control",
                     n -> n.shop(o.branchId()) + ": " + m.of(o.overdue()) + " is overdue on " + o.sales()
                             + (o.sales() == 1 ? " credit sale" : " credit sales")
-                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : "."),
-                    o.buyers() < FEWEST_BUYERS));
+                            + (o.over30() > 0 ? ", " + m.of(o.over30()) + " of it more than 30 days." : ".")));
         }
         for (CreditFlow f : in.creditFlow()) {
             long net = f.givenRecent() - f.collectedRecent();
@@ -560,8 +540,9 @@ final class LeakageRules {
                         n -> n.shop(f.branchId()) + ": " + m.of(f.givenRecent())
                                 + " was sold on credit in the last 4"
                                 + " weeks and " + m.of(f.collectedRecent())
-                                + " collected, so what buyers owe grew by "
-                                + m.of(net) + "; the usual growth is " + m.of(usualNet) + " for 4 weeks."));
+                                + " collected, so " + m.of(net)
+                                + " more went out on credit than came back; the usual is " + m.of(usualNet)
+                                + " for 4 weeks."));
             }
         }
         OverLimit l = in.overLimit();
@@ -577,8 +558,7 @@ final class LeakageRules {
                     n -> l.buyers() == 1
                             ? "1 customer owes " + m.of(l.overMinor()) + " more than their credit limit."
                             : l.buyers() + " customers owe " + m.of(l.overMinor())
-                                    + " more than their credit limits in all.",
-                    l.buyers() < FEWEST_BUYERS));
+                                    + " more than their credit limits in all."));
         }
     }
 
@@ -598,6 +578,8 @@ final class LeakageRules {
             }
             items.sort(Comparator.comparingLong(BelowFloor::belowFloorMinor).reversed());
             BelowFloor top = items.getFirst();
+            // Two items level at the top: neither is the most.
+            boolean oneTop = items.size() == 1 || items.get(1).belowFloorMinor() < top.belowFloorMinor();
             UUID branchId = e.getKey();
             out.add(new Draft(
                     "price_below_floor_sales",
@@ -610,13 +592,15 @@ final class LeakageRules {
                             + (items.size() == 1 ? " item was" : " items were")
                             + " sold below cost or the minimum profit in the last 4 weeks, " + m.of(floor)
                             + " under the lowest allowed prices"
-                            + (cost > 0 ? ", " + m.of(cost) + " of it below cost" : "") + "; the most was "
-                            + top.item() + ", " + m.of(top.belowFloorMinor()) + "."));
+                            + (cost > 0 ? ", " + m.of(cost) + " of it below cost" : "")
+                            + (oneTop ? "; the most was " + top.item() + ", " + m.of(top.belowFloorMinor()) : "")
+                            + "."));
         }
         long gap = 0;
         int count = 0;
         PriceGap top = null;
         long topGap = 0;
+        boolean level = false;
         for (PriceGap p : in.priceGaps()) {
             long g = BigDecimal.valueOf(p.floorMinor() - p.sellMinor())
                     .multiply(p.recentQty())
@@ -627,6 +611,7 @@ final class LeakageRules {
             }
             gap += g;
             count++;
+            level = g == topGap || (level && g < topGap);
             if (g > topGap) {
                 topGap = g;
                 top = p;
@@ -636,6 +621,7 @@ final class LeakageRules {
             final long fGap = gap;
             final int fCount = count;
             final PriceGap fTop = top;
+            final boolean fLevel = level;
             out.add(new Draft(
                     "price_not_raised",
                     PRICES,
@@ -644,10 +630,11 @@ final class LeakageRules {
                     null,
                     "/staff/retail/prices-to-check",
                     n -> fCount + (fCount == 1 ? " item still sells" : " items still sell")
-                            + " below cost or the minimum profit after its cost went up; at the last 4 weeks'"
+                            + " below cost or the minimum profit after the cost went up; at the last 4 weeks'"
                             + " sales that"
-                            + " is " + m.of(fGap) + " less than the lowest allowed prices. The most is "
-                            + fTop.item() + ", sold at " + m.of(fTop.sellMinor())
+                            + " is " + m.of(fGap) + " less than the lowest allowed prices. "
+                            + (fLevel ? "One of the largest is " : "The most is ") + fTop.item() + ", sold at "
+                            + m.of(fTop.sellMinor())
                             + " where the lowest allowed is "
                             + m.of(fTop.floorMinor()) + "."));
         }
@@ -656,12 +643,14 @@ final class LeakageRules {
     // ------------------------------------------------------------------------------------------------------ words
 
     /**
-     * A margin in words: "35%", or "17% below cost" when cost was above sales, so a negative margin never reads as a
-     * positive one (the words of {@link ProfitExplainer}).
+     * A margin in words: "35%" of sales, or "17% below cost" when cost was above sales, the share then being of the cost:
+     * what cost 120,000 and sold for 100,000 is 17% below cost. So a negative margin never reads as a positive one (the words of {@link ProfitExplainer}).
      */
     static String margin(double rate) {
-        // The sign comes from the same rounded figure that is printed, so -0.5% reads "1% below cost", never "1%".
-        long p = Math.round(Math.abs(rate) * 100);
+        // rate is (sales - cost) / sales, so (cost - sales) / cost is -rate / (1 - rate). The sign comes from the same
+        // rounded
+        // figure that is printed, so a loss too small to show reads "0%", never "0% below cost".
+        long p = Math.round((rate < 0 ? -rate / (1 - rate) : rate) * 100);
         return p + "%" + (rate < 0 && p > 0 ? " below cost" : "");
     }
 
@@ -701,6 +690,29 @@ final class LeakageRules {
             }
             return currency + " " + String.format(Locale.ROOT, "%,.2f", BigDecimal.valueOf(minor, 2));
         }
+    }
+
+    /** What to do next about a finding of a kind: an action, never a claim about a person or the shop. */
+    static String nextStep(String kind) {
+        return switch (kind) {
+            case "expense_growth" -> "Next: go through these expenses and see which ones you can bring down.";
+            case "expense_outlier" -> "Next: look at the receipt for this expense.";
+            case "expense_small_repeats" -> "Next: see if these can be paid together, once a week.";
+            case "seller_discounts" -> "Next: agree how much may be taken off a price without asking you.";
+            case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
+            case "seller_returns" -> "Next: look at these returns and the reason given for each.";
+            case "seller_margin" -> "Next: compare the prices on these sales with your usual prices.";
+            case "seller_cash_short" -> "Next: count the cash together at closing.";
+            case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
+            case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";
+            case "stock_count_short" -> "Next: count this item again and check its last deliveries.";
+            case "stock_below_zero" -> "Next: enter the stock that is missing, then count this item.";
+            case "credit_overdue" -> "Next: call the customers who are late, the largest amounts first.";
+            case "credit_outpacing_collections" -> "Next: collect on the oldest debts before you sell more on credit.";
+            case "credit_over_limit" -> "Next: ask for a payment before any more credit is given.";
+            case "price_below_floor_sales", "price_not_raised" -> "Next: check the selling prices of these items.";
+            default -> "";
+        };
     }
 
     /** The severity of a finding against what the business sold in the last 4 weeks. */

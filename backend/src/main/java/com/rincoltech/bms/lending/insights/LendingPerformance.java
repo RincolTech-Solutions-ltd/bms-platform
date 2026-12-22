@@ -1,7 +1,9 @@
 package com.rincoltech.bms.lending.insights;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -10,8 +12,8 @@ import java.util.UUID;
  * ({@code /api/v1/lending/performance}), under the same rule: the caller resolves the branches through
  * {@link #branches(List)} first (the branches of {@link #PERMISSION}), so a request can never widen what its person may see.
  *
- * <p>What it never returns: a member, a borrower, a phone, an ID number, a loan number or a staff name. An officer is an
- * opaque id the explainer turns into "Officer A"; an officer with fewer than {@link #MIN_LOANS} active loans is left out, so
+ * <p>What the facts never hold: a member, a borrower, a phone, an ID number, a loan number or a staff name. An officer is an
+ * opaque id the explainer sends as "Officer A" and names on the screen alone ({@link #officerNames}); an officer with fewer than {@link #MIN_LOANS} active loans is left out, so
  * a figure can never describe one borrower.
  */
 public interface LendingPerformance {
@@ -36,6 +38,12 @@ public interface LendingPerformance {
      * @param branchIds as {@link #branches(List)} returned them
      */
     PeriodFacts facts(LocalDate from, LocalDate to, List<UUID> branchIds);
+
+    /**
+     * The names of officers the facts described, for the screen of a person who may read them: never for a prompt or a log.
+     * One whose name is empty is left out.
+     */
+    Map<UUID, String> officerNames(Collection<UUID> officerIds);
 
     /**
      * What a period earned, in integer minor units. {@code collected} is every repayment and recovery (principal included),
