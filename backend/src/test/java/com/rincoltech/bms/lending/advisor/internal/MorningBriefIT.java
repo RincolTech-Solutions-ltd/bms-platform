@@ -342,8 +342,16 @@ class MorningBriefIT extends LoanFixtures {
         // Each row list a point opens holds the money the point tells of.
         for (JsonNode p : r.getBody().get("points")) {
             JsonNode link = p.get("link");
-            if (link.get("screen").asString().equals("rows")) {
-                assertThat(rowsTotal(link)).as("%s", p).isEqualTo(firstAmount(p, link));
+            if (!link.get("screen").asString().equals("rows")) {
+                continue;
+            }
+            JsonNode rows = rows(link);
+            if (link.get("params").has("max_dpd")) {
+                // A narrower list, told by its number of loans: "2 of them fell behind yesterday."
+                assertThat(rows.get("rows"))
+                        .hasSize(Integer.parseInt(p.get("why").asString().split(" ")[0]));
+            } else {
+                assertThat(total(link, rows)).as("%s", p).isEqualTo(firstAmount(p, link));
             }
         }
     }
@@ -359,7 +367,7 @@ class MorningBriefIT extends LoanFixtures {
         return Long.parseLong(m.group(1).replace(",", ""));
     }
 
-    long rowsTotal(JsonNode link) {
+    JsonNode rows(JsonNode link) {
         StringBuilder path = new StringBuilder(
                 "/api/v1/lending/insights/tables/" + link.get("table").asString() + "?from="
                         + link.get("from").asString() + "&to=" + link.get("to").asString());
@@ -369,7 +377,10 @@ class MorningBriefIT extends LoanFixtures {
                         .append(e.getKey())
                         .append("=")
                         .append(e.getValue().asString()));
-        JsonNode table = ok(send(HttpMethod.GET, path.toString(), as(owner, OWNER, "*", null), null));
+        return ok(send(HttpMethod.GET, path.toString(), as(owner, OWNER, "*", null), null));
+    }
+
+    static long total(JsonNode link, JsonNode table) {
         String column = switch (link.get("table").asString()) {
             case "arrears" -> "arrears_minor";
             case "loans_by_status" -> "principal_minor";
