@@ -59,7 +59,7 @@ export function LocationTable({ report }: { report: StockByLocation }) {
             {groups.map((g) => <th key={g.role} colSpan={columnsOf(g)} className="num">{roleName(g.role)}</th>)}
             <th rowSpan={2} className="num">On the way</th>
             <th rowSpan={2} className="num">Combined</th>
-            {cost && <th rowSpan={2} className="num">Value at cost</th>}
+            {cost && <th rowSpan={2} className="num">At buying price</th>}
           </tr>
           <tr>
             {groups.flatMap((g) => [
@@ -116,7 +116,7 @@ export function LocationList({ report }: { report: StockByLocation }) {
             {Number(r.in_transit_qty ?? '0') > 0 && (
               <div className="rt-row"><span>On the way</span><span className="num">{qtyWords(r.in_transit_qty ?? '0', r.unit)}</span></div>
             )}
-            {r.combined_value_minor !== undefined && <p className="hint">Value at cost {money(r.combined_value_minor)}</p>}
+            {r.combined_value_minor !== undefined && <p className="hint">At buying price {money(r.combined_value_minor)}</p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
               {expanded ? 'Hide branches' : 'Show branches'}
             </button>
@@ -142,7 +142,7 @@ export function LocationTotals({ report }: { report: StockByLocation }) {
   if (!t || t.combined_value_minor === undefined) return null;
   return (
     <section aria-label="Totals">
-      <h2>Value at cost</h2>
+      <h2>At buying price</h2>
       {(t.by_role ?? []).map((r) => (
         <div key={r.role} className="rt-row"><span>{roleName(r.role)}</span><span className="num">{money(r.value_minor ?? 0)}</span></div>
       ))}

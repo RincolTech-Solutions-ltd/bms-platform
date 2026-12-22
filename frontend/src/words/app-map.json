@@ -1702,7 +1702,7 @@
     {
       "path": "/staff/retail/valuation",
       "label": "Stock value",
-      "hint": "Stock at cost and at price",
+      "hint": "Stock at buying price and at selling price",
       "words": [
         "value",
         "worth",
