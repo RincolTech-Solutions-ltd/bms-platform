@@ -2,6 +2,7 @@ package com.rincoltech.bms.lending.insights.internal;
 
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
@@ -132,6 +133,14 @@ class MorningFiguresService implements MorningFigures {
                 submitted,
                 MorningBook.ending(loans, today, reader),
                 sameDays(s, loans, complete));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FiguresCover covers(List<UUID> branchIds) {
+        PortfolioScope asked = figures.scope(null, null, branchIds, null, null);
+        return branches.cover(asked.branchIds())
+                .people(asked.officerId() == null ? FiguresCover.EVERYONE : FiguresCover.OWN);
     }
 
     private static String name(Principal principal, UUID branchId, String[] member) {
