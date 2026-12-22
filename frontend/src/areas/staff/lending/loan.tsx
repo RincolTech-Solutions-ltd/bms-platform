@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { lending, type Loan, type LoanSchedule, type LoanScheduleRow, type LoanTransaction, type RepaymentResult } from '../../../api/lending';
+import { businessToday } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useStaff } from '../context';
@@ -12,6 +13,7 @@ import { DisburseForm, PayoffQuotePanel, RepaymentForm, RepaymentReceipt, Revers
 import { LendingGate } from './loans';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { loanStatusWords, methodWords, money, statusBadge, txnWords, words } from './loan-state';
+import { MemberLink } from './member-ui';
 import { RenewPanel } from './renew';
 import { actionsFor, canReverse, mayDo, mayWaiveItem, type LoanAction } from './permissions';
 import { HeldFeePanel, handBackDue, heldFee } from './held-fee';
@@ -43,7 +45,7 @@ export function LoanHeader({ loan, memberName, phone, schedule }: { loan: Loan; 
   return (
     <section aria-label="Loan" className="rt-card ln-head">
       <p className="ln-item-head">
-        <span>Loan {loan.loan_no}, member {loan.member_no}</span>
+        <span>Loan {loan.loan_no}, member <MemberLink memberId={loan.member_id ?? ''}>{loan.member_no}</MemberLink></span>
         <span className={statusBadge(loan.status)}>{loanStatusWords(loan.status)}</span>
       </p>
       <StillOwed loan={loan} schedule={schedule} />
@@ -174,7 +176,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
               <td className="num">{money(r.total_due_minor, c)}</td>
               <td className="num">{money(r.total_paid_minor, c)}</td>
               <td className="num">{money(r.outstanding_minor, c)}</td>
-              <td>{r.status === 'overdue' ? <span className="rt-flag">Overdue</span> : itemWords(r)}</td>
+              <td>{isLate(r) ? <span className="rt-flag">Overdue</span> : itemWords(r)}</td>
             </tr>
           ))}
         </tbody>
@@ -198,9 +200,10 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
     <PhoneRows label="Payments" rows={rows.map((r) => ({
       key: r.no ?? 0,
       title: showDate(r.due_date),
-      note: (r.total_paid_minor ?? 0) > 0 && (r.outstanding_minor ?? 0) > 0 ? <>{money(r.outstanding_minor, c)} left</> : undefined,
+      // Whenever that is not the whole payment: some was paid, waived, or moved to a renewal.
+      note: (r.outstanding_minor ?? 0) > 0 && (r.outstanding_minor ?? 0) < (r.total_due_minor ?? 0) ? <>{money(r.outstanding_minor, c)} left</> : undefined,
       amount: money(r.total_due_minor, c),
-      state: r.status === 'overdue' ? <span className="rt-flag">Late</span> : itemWords(r),
+      state: isLate(r) ? <span className="rt-flag">Late</span> : itemWords(r),
       parts: [
         ['Payment', `Number ${r.no ?? ''}`],
         ['Principal', money(r.principal_due_minor, c)],
@@ -219,8 +222,13 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
   );
 }
 
+/** Due and not touched yet: the server moves these two on at night, so today's date says which it is, not the stored word. */
+const waits = (r: LoanScheduleRow): boolean => r.status === 'pending' || r.status === 'due';
+const isLate = (r: LoanScheduleRow): boolean => r.status === 'overdue' || (waits(r) && (r.due_date ?? '') < businessToday());
+
 /** A payment's state in words. */
-const itemWords = (r: LoanScheduleRow): string => (r.status === 'restructured' ? 'Moved to the renewal' : r.status === 'pending' ? 'Not due yet' : r.status === 'due' ? 'Due today' : words(r.status));
+const itemWords = (r: LoanScheduleRow): string =>
+  r.status === 'restructured' ? 'Moved to the renewal' : waits(r) ? (r.due_date === businessToday() ? 'Due today' : 'Not due yet') : words(r.status);
 
 export function TransactionList({ loan, items }: { loan: Loan; items: LoanTransaction[] }) {
   const { me } = useStaff();

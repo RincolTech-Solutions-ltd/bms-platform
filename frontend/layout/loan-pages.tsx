@@ -31,6 +31,8 @@ import '../src/app/ui/index.css';
 // loans, and the statements whose tables gave way to rows on a phone. Long names and eight figure amounts; everything is invented.
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'decide';
+// ?longest=1: every sentence a decision can carry over the choices, at its longest.
+const longest = new URLSearchParams(window.location.search).get('longest') === '1';
 const today = businessToday();
 const day = (n: number) => daysBefore(today, -n);
 const NAME = new URLSearchParams(window.location.search).get('name') ?? 'Test Borrower With A Rather Long Name 01';
@@ -41,12 +43,14 @@ const me = {
   permissions: ['lending.loans.read', 'lending.members.read', 'lending.loans.approve', 'lending.loans.appraise', 'lending.loans.create', 'lending.repayments.create', 'lending.charges.waive_request', 'lending.insights.read'],
 } as unknown as Me;
 
+if (longest) me.permission_scopes = Object.fromEntries((me.permissions ?? []).map((p) => [p, { all_branches: false, branch_ids: ['b1'] }])) as Me['permission_scopes'];
+
 const parts = Array.from({ length: 6 }, (_, i) => ({ no: i + 1, due_date: day(30 * (i + 1)), principal_minor: BIG / 6, interest_minor: 1_164_168, fee_minor: 0, total_minor: BIG / 6 + 1_164_168 }));
 const loan = (status: string): Loan => ({
   id: 'l1', loan_no: 'LN000207', branch_id: 'b1', member_id: 'm1', member_no: 'M000201', member_name: NAME, product_code: 'TEST-MONTHLY', product_id: 'p1', status, currency: 'UGX',
   requested_principal_minor: BIG, requested_term_count: 6, approved_principal_minor: status === 'active' ? BIG : undefined, term_unit: 'month', interest_rate_bp: 300, rate_unit: 'per_month', interest_method: 'flat',
   purpose_category: 'business', purpose_text: 'Two dryers, a chair and stock for the salon before the end of the year holidays', provisional_schedule: parts, guarantors: [], collateral: [],
-  created_by: 'u1', submitted_by: 'u1', submitted_at: `${day(-4)}T08:00:00Z`, appraised_by: 'u2', version: 3,
+  created_by: 'u1', submitted_by: 'u1', submitted_at: `${day(-4)}T08:00:00Z`, appraised_by: longest ? 'u9' : 'u2', version: 3,
   balances: { total_outstanding_minor: BIG, principal_outstanding_minor: BIG, interest_outstanding_minor: 0, arrears_minor: 11_174_400, days_past_due: 132, next_due_date: day(-132), total_paid_minor: 0, disbursed_on: day(-160), maturity_date: day(40) },
 });
 const schedule: LoanSchedule = {
@@ -61,7 +65,10 @@ const appraisal: LoanAppraisal = {
 const applications = {
   get: async () => loan(page === 'appraise' ? 'submitted' : page === 'edit' ? 'draft' : 'appraised'),
   appraisals: async () => [appraisal],
-  owing: async () => [{ id: 'x', status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_past_due: 132 }, { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG }],
+  owing: async () => longest ? [
+    ...['v', 'x'].map((id) => ({ id, status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_late_now: 132 })), { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG },
+    ...['w', 'z'].map((id) => ({ id, status: 'written_off', currency: 'UGX' })),
+  ] : [{ id: 'x', status: 'active', currency: 'UGX', total_outstanding_minor: BIG, days_past_due: 132 }, { id: 'y', status: 'approved', currency: 'UGX', approved_principal_minor: BIG }],
   products: async () => [], product: async () => ({ id: 'p1', versions: [] }), drafts: async () => [], history: async () => [],
 };
 const members = { get: async () => ({ id: 'm1', full_name: NAME, phone_e164: '+256700000021' }) };

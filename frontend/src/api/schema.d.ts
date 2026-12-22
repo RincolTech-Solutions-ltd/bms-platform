@@ -14213,6 +14213,11 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
             currency?: string;
+            /**
+             * Format: int32
+             * @description Issue #1405: the days late worked out from the schedule as it is read, only in a list of one member's loans (member_id); absent otherwise. days_past_due is the stored figure
+             */
+            days_late_now?: number;
             /** Format: int32 */
             days_past_due?: number;
             /** Format: date */

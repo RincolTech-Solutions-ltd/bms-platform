@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -517,7 +517,7 @@ describe('deciding', () => {
     mount(<DecideBody loanId="l1" />, {
       me: MANAGER,
       loan: loan('appraised', { member_name: 'Test Borrower 01', purpose_text: 'More stock' }),
-      others: [other({ id: 'a', total_outstanding_minor: 300_000 }), other({ id: 'b', total_outstanding_minor: 150_000, days_past_due: 12 }), other({ id: 'c', status: 'approved', approved_principal_minor: 200_000 }), other({ id: 'd', status: 'written_off' }), other({ id: 'l1', status: 'approved', approved_principal_minor: 1_000_000 })],
+      others: [other({ id: 'a', total_outstanding_minor: 300_000 }), other({ id: 'b', total_outstanding_minor: 150_000, days_past_due: 3, days_late_now: 12 }), other({ id: 'c', status: 'approved', approved_principal_minor: 200_000 }), other({ id: 'd', status: 'written_off' }), other({ id: 'l1', status: 'approved', approved_principal_minor: 1_000_000 })],
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Test Borrower 01' })).toBeTruthy();
     const top = screen.getByRole('region', { name: 'The application' });
@@ -546,6 +546,48 @@ describe('deciding', () => {
     down = false;
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running.');
+  });
+
+  it('holds Approve until it is known what they owe, offline too, and never holds Decline (review of #1417)', async () => {
+    let answer: (loans: LoanListItem[]) => void = () => undefined;
+    const waiting = mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), others: () => new Promise((done) => { answer = done; }) });
+    fireEvent.click(await screen.findByRole('radio', { name: 'Approve' }));
+    const approve = () => screen.getByRole('button', { name: 'Approve the loan' }) as HTMLButtonElement;
+    expect(approve().disabled).toBe(true);
+    expect(screen.getByText('Checking what they already owe. You can approve once it is known.')).toBeTruthy();
+    fireEvent.submit(screen.getByRole('form', { name: 'Decide on the application' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Decline' }));
+    expect((screen.getByRole('button', { name: 'Decline the application' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
+    answer([]);
+    await waitFor(() => expect(approve().disabled).toBe(false));
+    expect(waiting.calls).toEqual([]);
+    cleanup();
+    onlineManager.setOnline(false);
+    try {
+      mount(<DecisionForm loan={loan('appraised')} appraisal={appraisal} />, { me: MANAGER, loan: loan('appraised') });
+      expect(screen.getByRole('alert').textContent).toContain('There is no connection, so what they already owe cannot be known now.');
+      fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
+      expect(approve().disabled).toBe(true);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('writes the appraisal\'s warnings out where Approve is chosen, and brings them on the screen', async () => {
+    const brought = vi.fn();
+    Element.prototype.scrollIntoView = brought;
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), appraisals: [{ ...appraisal, flags: ['LINKED_PARTY_IN_ARREARS', 'COLLATERAL_BELOW_PRODUCT_MINIMUM'] }] });
+    const top = await screen.findByRole('region', { name: 'The application' });
+    expect(top.textContent).toContain('The score suggests: Approve. 2 warnings.');
+    expect(screen.queryByRole('note', { name: 'Before you approve' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
+    const warnings = screen.getByRole('note', { name: 'Before you approve' });
+    expect(warnings.textContent).toContain('A guarantor or a linked member has a loan more than 30 days behind.');
+    expect(warnings.textContent).toContain('The collateral covers less of the loan than the product needs.');
+    expect(brought).toHaveBeenCalledTimes(1);
+    expect(brought.mock.instances[0]).toBe(warnings);
+    expect(warnings.compareDocumentPosition(screen.getByLabelText(/^Amount to lend/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says plainly when an application marked appraised has no appraisal to read, on the decision and on the loan', async () => {
@@ -592,6 +634,7 @@ describe('deciding', () => {
   it('approves at or below what was asked, sending only what the approver changed', async () => {
     const api = mount(<DecisionForm loan={loan('appraised')} appraisal={appraisal} />, { me: MANAGER, loan: loan('appraised') });
     fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
+    await screen.findByTestId('already-owes');
     expect((screen.getByLabelText(/^Amount to lend/) as HTMLInputElement).value).toBe('1,000,000');
     type(/^Amount to lend/, '1,500,000');
     fireEvent.blur(screen.getByLabelText(/^Amount to lend/));
@@ -606,6 +649,7 @@ describe('deciding', () => {
     const api = mount(<DecisionForm loan={loan('appraised')} appraisal={appraisal} />, { me: MANAGER, loan: loan('appraised') });
     api.failNext('decide', new FormError('The collateral covers less of the loan than this product needs. Approve a smaller amount, or send it back for more collateral.', 422, 'collateral_below_product_minimum'));
     fireEvent.click(screen.getByRole('radio', { name: 'Approve' }));
+    await screen.findByTestId('already-owes');
     fireEvent.click(screen.getByRole('button', { name: 'Approve the loan' }));
     expect(await screen.findByText(/covers less of the loan than this product needs/)).toBeTruthy();
   });

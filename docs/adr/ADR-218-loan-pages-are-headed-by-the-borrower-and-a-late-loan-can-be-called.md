@@ -20,8 +20,11 @@ call. An application marked appraised with no appraisal stored read "No appraisa
    heading, with the member number where there is no name.
 2. **Before a decision.** The amount, the time, the purpose, what the person already owes and what is late now come before Approve
    and Decline. What they owe is read live from the loan list (running, approved and written off loans), in the branches the
-   person may read, and says "in your branches" when that is not every branch. A failed read says it could not check. The rules of
-   a decision do not change: maker-checker (FR-APR-03), the limits (FR-ORG-06) and the checks (FR-ORG-07).
+   person may read, and says "in your branches" when that is not every branch. The days late are worked out from the schedule as
+   it is read (`days_late_now`), not the nightly run's stored figure. Approve is held until that is known; a failed read, or no
+   connection, says so and holds it too, and Decline stays open. The appraisal's warnings are written out where the approved terms
+   are typed, brought on the screen when Approve is chosen. The rules of a decision do not change: maker-checker (FR-APR-03), the
+   limits (FR-ORG-06) and the checks (FR-ORG-07).
 3. **The number.** The `arrears` drill-down table carries the borrower's phone number as a last column of kind `phone`, whole,
    only for rows in a branch where the caller holds `lending.members.contact`, and empty elsewhere: the rule of the collection
    lists (ADR-064). Without the permission the column is not there, so nothing is masked and nothing hints at a number. It is added

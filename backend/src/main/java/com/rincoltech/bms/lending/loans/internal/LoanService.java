@@ -244,7 +244,15 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(items.stream().map(Search.Ranked::row).toList(), next);
+        List<LoanListItem> listed = items.stream().map(Search.Ranked::row).toList();
+        if (memberId != null) {
+            Map<UUID, Integer> late =
+                    repo.daysLate(listed.stream().map(LoanListItem::id).toList(), today());
+            listed = listed.stream()
+                    .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                    .toList();
+        }
+        return new LoanPage(listed, next);
     }
 
     /** Draft only; omitted fields are unchanged; the new terms are checked against the loan's product version. */

@@ -53,7 +53,7 @@ export default {
         const total = d.page.getByRole('list', { name: 'Statement lines' }).getByText('Closing balance');
         await d.scrollTo(total);
         await d.see(total, 'the totals and closing balance show');
-        await d.show(total.locator('xpath=ancestor::tr[1]'));
+        await d.show(total.locator('xpath=ancestor::li[1]'));
       },
     },
   ],

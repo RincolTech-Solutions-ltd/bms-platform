@@ -8313,6 +8313,11 @@
           "currency" : {
             "type" : "string"
           },
+          "days_late_now" : {
+            "description" : "Issue #1405: the days late worked out from the schedule as it is read, only in a list of one member's loans (member_id); absent otherwise. days_past_due is the stored figure",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "days_past_due" : {
             "format" : "int32",
             "type" : "integer"
