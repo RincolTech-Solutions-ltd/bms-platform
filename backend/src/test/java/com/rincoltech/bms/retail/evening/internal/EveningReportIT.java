@@ -407,6 +407,18 @@ class EveningReportIT extends IntegrationTest {
         TestDatabase.Fixture t = TestDatabase.tenant("retail-eve-lines", false, true);
         RetailTestSupport api = new RetailTestSupport(http, t);
         user(t, api);
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
+        assertThat(api.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("returns", true),
+                                "core.settings.manage",
+                                "*",
+                                etag == null ? Map.of() : Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
         UUID gone = api.product("EVE-ZERO", 1_000, 1_500);
         UUID other = api.product("EVE-MORE", 1_000, 1_500);
         api.stockUp(t.headOffice(), gone, "2");
