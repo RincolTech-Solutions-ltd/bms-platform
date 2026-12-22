@@ -605,11 +605,25 @@ class LendingPerformanceIT extends IntegrationTest {
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(recording.requests()).hasSize(1);
         String sent = sent();
-        assertThat(sent).contains("expenses: ").contains("UGX 50,000,000");
         assertThat(sent).doesNotContain(name).doesNotContain("Grace").doesNotContain("Nakato");
-        // The screen still names the account by its own name.
+        // The screen still names the account by its own name, with its 50,000,000 among the July expenses.
         JsonNode statement = get("/statement?from=2026-07-01&to=2026-07-31");
-        assertThat(statement.get("expense_kinds").toString()).contains(name);
+        long total = 0;
+        long named = 0;
+        for (JsonNode kind : statement.get("expense_kinds")) {
+            total += kind.get("amount_minor").asLong();
+            if (kind.get("name").asString().equals(name)) {
+                named += kind.get("amount_minor").asLong();
+            }
+        }
+        assertThat(named).isEqualTo(50_000_000);
+        long july = statement.get("figures").get("expenses_minor").asLong();
+        assertThat(total).isEqualTo(july);
+        // And what was sent holds that same total, this account's money in it.
+        assertThat(sent.lines().filter(l -> l.startsWith("expenses: ")))
+                .singleElement()
+                .asString()
+                .contains(Money.display(july, "UGX"));
     }
 
     @Test

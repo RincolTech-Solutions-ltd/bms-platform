@@ -27,6 +27,8 @@ describe.each([
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     const lines = await list.getByRole('listitem').evaluateAll((all) =>
       all.map((e) => {
+        // " at risk" after the amount is for screen readers only: clipped on the screen, but its text would be measured.
+        e.querySelectorAll('.visually-hidden').forEach((hidden) => hidden.remove());
         const words = document.createRange();
         words.selectNodeContents(e);
         const text = words.getBoundingClientRect();
