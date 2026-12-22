@@ -41,13 +41,15 @@ export interface Measured {
   /** The page between the header's bottom and the first line, when that is on screen: above 0 is an empty gap. */
   gap: number;
   tabs: number;
+  /** How far the page is wider than the phone, and what stands past its right edge. */
   sideways: number;
+  past: string;
   where: { text: string; shown: boolean; cut: boolean };
   headings: string[];
 }
 
 export const measure = (page: Page): Promise<Measured> =>
-  page.evaluate(() => {
+  page.evaluate((width) => {
     const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
     const fixed = Math.max(...['.staff-bar', '.lh-search', '.lh-chips', '.lh-heads'].map((s) => box(s).bottom));
     const tabs = box('.tab-bar').top;
@@ -62,16 +64,17 @@ export const measure = (page: Page): Promise<Measured> =>
       search: { top: box('.lh-search').top, bottom: box('.lh-search').bottom },
       gap: box('.ps-list').top - box('.lh-heads').bottom,
       tabs,
-      sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      sideways: document.documentElement.scrollWidth - width,
+      past: `page ${document.documentElement.scrollWidth}, root ${document.documentElement.clientWidth}, window ${window.innerWidth}: ${[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > width + 0.5 && !e.closest('.lh-chip-row')).slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).join(' ')}`,
       where: { text: where?.textContent ?? '', shown: where !== null && getComputedStyle(where).opacity === '1', cut: where !== null && where.scrollWidth > where.clientWidth },
       headings: [...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent ?? ''),
     };
-  });
+  }, page.viewportSize()?.width ?? 0);
 
 /** Down a long way and up a little: the small header, then the whole one, with nothing laid out again on the way. */
 export async function checkScroll(page: Page, name: string, least: { open: number; scrolled: number }): Promise<void> {
   const first = await measure(page);
-  expect(first.sideways, 'sideways scroll').toBeLessThanOrEqual(0);
+  expect(first.sideways, `sideways scroll: ${first.past}`).toBeLessThanOrEqual(0);
   expect(first.where.shown, 'the shop is said twice').toBe(false);
   expect(first.items, `whole items on the first screen: ${first.heights.join(' ')}`).toBeGreaterThanOrEqual(least.open);
   // Where the lines of the first screen stand in the page, which a scroll must never change. A line not drawn yet has a height only
