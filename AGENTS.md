@@ -661,8 +661,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `sms_channel_mode_started`, `sms_named_live_since`); no permission or screen change. `BMS_SMS_MODE=named` (staging only) with
   `BMS_SMS_LIVE_TENANTS` (full ids): the chosen provider's live host is accepted in this mode alone. The provider is reached only
   through `SmsProviderRef.forTenant(id)`, which gives an unlisted business the sink; never hold an `SmsProvider` anywhere else.
-  `BMS_SMS_ALLOWLIST` narrows the mode while set. Any change of what the mode covers drops the queued rows, and the database is
-  asked before each real message. The demo or an unknown business on the list keeps SMS off for everyone; a rehearsal or test
+  `BMS_SMS_NAMED_AUDIENCE` (`allowlist` or `customers`) has no default and must fit `BMS_SMS_ALLOWLIST`, so a lost line stops the
+  start and never texts customers. Any change of what the mode covers drops the queued rows, and the database is
+  asked before each real message. The demo or an unknown business on the list keeps SMS off for everyone and alerts the operator; a rehearsal or test
   business cannot be recognised. Screens and API show each business its own mode (`SmsSettings.modeFor`).
 - **Built (EgoSMS as a second SMS provider, issue #1357, ADR-207):** migration `V189` (`sms_deliveries.provider` accepts
   `egosms`); no permission, screen or OpenAPI change. `EgoSmsProvider` beside `AfricasTalkingSmsProvider`, both over the shared
@@ -2819,7 +2820,7 @@ Accepted (this list is the ADR index):
 - ADR-207 EgoSMS is a second SMS provider, chosen by configuration (Accepted, #1357; extends ADR-036): `BMS_SMS_PROVIDER`
   switches between two sets of credentials; a refusal is a clean failure with our own code; a report address per provider
 - ADR-208 Staging sends real SMS for named businesses only (Accepted, #1359; amends ADR-036 and ADR-207): `BMS_SMS_MODE=named` with
-  business ids; every other business stays in the sink; an allow-list narrows it for the first test
+  business ids; every other business stays in the sink; the audience (own numbers or customers) is a variable without a default
 
 Pending (cite only as "pending ADR-NNN"):
 

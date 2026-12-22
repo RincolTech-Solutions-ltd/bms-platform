@@ -6,8 +6,8 @@ import java.util.Set;
  * Mode {@code allowlist} (ADR-036 decision 4): a real send only to the numbers in
  * {@code BMS_SMS_ALLOWLIST}, every other number goes to the sink. The list is an environment value;
  * the guard has already checked its entries and, outside production, that the real provider points
- * at the sandbox. While the list is set it narrows the mode {@code named} the same way, for the listed
- * businesses, on the live host (ADR-208).
+ * at the sandbox. With the audience {@code allowlist} it narrows the mode {@code named} the same way, for the
+ * listed businesses, on the live host (ADR-208).
  */
 final class AllowlistSmsProvider implements SmsProvider {
 

@@ -41,7 +41,7 @@ class SmsConfiguration {
                     "SMS mode named: real messages for {} named business(es), to {}; every other business is in the"
                             + " sink",
                     settings.liveTenants().size(),
-                    settings.allowlist().isEmpty()
+                    settings.audience() == SmsSettings.Audience.CUSTOMERS
                             ? "their customers"
                             : settings.allowlist().size() + " allow-listed number(s) only");
         }
@@ -115,7 +115,7 @@ class SmsConfiguration {
 
     /**
      * The provider for a resolved configuration, or null when the channel cannot send. For the mode {@code named} it is the
-     * one of the listed businesses (behind the allow-list while one is set), so only {@link SmsProviderRef} may hold it.
+     * one of the listed businesses (behind the allow-list unless the audience is their customers), so only {@link SmsProviderRef} may hold it.
      */
     static SmsProvider providerFor(SmsSettings settings, ObjectMapper mapper) {
         return switch (settings.mode()) {
@@ -125,7 +125,7 @@ class SmsConfiguration {
                 SmsProvider real = real(settings, mapper);
                 boolean everyNumber = settings.mode() == SmsSettings.Mode.LIVE
                         || (settings.mode() == SmsSettings.Mode.NAMED
-                                && settings.allowlist().isEmpty());
+                                && settings.audience() == SmsSettings.Audience.CUSTOMERS);
                 yield real == null || everyNumber
                         ? real
                         : new AllowlistSmsProvider(real, new SinkSmsProvider(), settings.allowlist());

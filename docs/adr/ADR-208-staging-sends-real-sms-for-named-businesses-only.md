@@ -27,7 +27,8 @@ What reading the send path showed:
 ## Decision
 
 1. **A mode of its own: `BMS_SMS_MODE=named` with `BMS_SMS_LIVE_TENANTS`**, the full ids of the businesses, comma separated. It
-   exists only where `BMS_ENVIRONMENT` is exactly `staging`. `sink` stays the staging default.
+   exists only where `BMS_ENVIRONMENT` is exactly `staging` and with a real provider chosen: the fake would record a customer's
+   message as `sent` and send nothing. `sink` stays the staging default.
 2. **The list never means everybody.** An empty list, a slug, a shortened id, `*` or one bad entry among good ones stops the
    start; a malformed entry does so in every mode. Ids and not slugs, because a slug can be reused or mistyped into another
    business's. Production refuses any list: there it would read as a limit that is not there. The settings object itself cannot
@@ -40,11 +41,16 @@ What reading the send path showed:
    or key. We chose this over a tenant argument on the port because the adapters have no use for it and a check inside an
    adapter would be written twice; here a caller that says nothing about the tenant does not compile. The channel asks on every
    attempt with the tenant stored on the row, the test message with the bound tenant.
-5. **An allow-list narrows the mode.** While `BMS_SMS_ALLOWLIST` is set, a listed business reaches only those numbers and the rest
-   is sunk. That is the first test: our own number, on the live provider, before any customer. An allow-list that is set but holds
-   no number stops the start. Empty means the business's customers, so the start logs which of the two it is.
+5. **Who may be texted is said in so many words: `BMS_SMS_NAMED_AUDIENCE`**, `allowlist` or `customers`, with no default. `allowlist`
+   reaches only the numbers in `BMS_SMS_ALLOWLIST` and sinks the rest: the first test, our own number on the live provider before any
+   customer. `customers` opens the mode to the listed businesses' customers. The start is refused when the variable is unset or
+   unknown, when `allowlist` has no number, and when `customers` stands beside a list. So one lost, empty or mistyped line in
+   `.env`, which the next automatic deploy would apply with nobody watching, stops the start (the old release keeps serving,
+   or the API stays down until it is corrected) and never turns a test into texts to customers. An empty allow-list meaning
+   "everybody", our first version, was rejected in review for that reason. The start also logs which of the two it is, and
+   production refuses the variable as it does the list.
 6. **Every change is a new start.** The database keeps one keyed hash of what the mode covers (provider and host, whether it has
-   keys, the businesses, the numbers). Moving into `named`, from it to another sending mode, or any change of that hash drops
+   keys, the businesses, the audience, the numbers). Moving into `named`, from it to another sending mode, or any change of that hash drops
    every queued SMS row (`backlog_dropped`), of every business: simple, and wrong only by a message not sent. A plain restart
    drops nothing. Moving to `sink` sinks what is queued; moving to `off` keeps it until it expires or sending starts again.
 7. **A second check in the database before each real message.** In the business's own transaction the channel and the test message
@@ -52,7 +58,7 @@ What reading the send path showed:
    the demo) means hold the row, and the test message says `channel_off`. An answer is the moment sending began: a row queued
    before it is refused, which covers a row that was being sent during the drop and "send again" on an old one.
 8. **The demo business and unknown ids are refused by the database**, when the mode is recorded. Then nothing is sent for anyone and
-   an error is logged; the API still starts, because a business flagged or removed later must not keep the host that everybody
+   an error is logged and the operator gets a Telegram alert, once a day for a list; the API still starts, because a business flagged or removed later must not keep the host that everybody
    works on from starting. **A rehearsal or a test business cannot be recognised**, so listing one works: the runbook has the
    operator read the names behind the ids before the switch.
 9. **The limits stay on top.** Listing switches nothing on. A message still needs the operator's switch for the business, whose row
@@ -74,6 +80,7 @@ refused but absent; the first real message goes to our own phone.
 including those listed before. A release before this one does not start with `named` (nor with a live host on staging), so
 the mode is changed before going back to one. With Africa's Talking, switching off needs the live account name taken out too.
 
-**Watch for:** an empty `BMS_SMS_ALLOWLIST` by mistake: read the start's log line before switching a business on. A failed deploy that
-changed the configuration: the old instance holds its messages until it is restarted (decision 7). The mode is a bridge: when
+**Watch for:** an edited `.env` is applied by the next automatic deploy, not only by the operator's own command, so a half-finished
+edit can stop that deploy. Dropping only the rows of the businesses whose coverage changed would be kinder than dropping all, and can
+come later. A failed deploy that changed the configuration: the old instance holds its messages until it is restarted (decision 7). The mode is a bridge: when
 the businesses move to production, take the mode and the live key off staging.

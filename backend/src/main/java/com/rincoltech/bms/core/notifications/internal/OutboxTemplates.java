@@ -915,6 +915,11 @@ class OutboxTemplates {
                     null,
                     "BMS SMS provider problem on {day}: {reason}. Check the SMS provider's key, credit and address."
                             + " Messages are retried, then fail; receipts expire after an hour."),
+            "sms.named_refused",
+            new Template(
+                    null,
+                    "BMS SMS is off for every business since {day}: {count} on the list BMS_SMS_LIVE_TENANTS are unknown or"
+                            + " the demo business. Correct the list and recreate the API (runbook sms-setup)."),
             "sms.cap_alert",
             new Template(
                     null,

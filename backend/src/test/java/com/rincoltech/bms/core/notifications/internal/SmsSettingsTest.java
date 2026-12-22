@@ -34,6 +34,7 @@ class SmsSettingsTest {
                 null,
                 new SmsProperties.AfricasTalking(baseUrl, username, "test-api-key"),
                 null,
+                null,
                 null);
     }
 
@@ -164,8 +165,8 @@ class SmsSettingsTest {
                         "staging", props(null, "allowlist", null, null, "+256700000001, 0712345678901")))
                 .hasMessageContaining("entry 2")
                 .hasMessageNotContaining("0712345678901");
-        assertThatThrownBy(
-                        () -> SmsSettings.resolve("staging", new SmsProperties(null, null, null, -1, null, null, null)))
+        assertThatThrownBy(() ->
+                        SmsSettings.resolve("staging", new SmsProperties(null, null, null, -1, null, null, null, null)))
                 .hasMessageContaining("BMS_SMS_PLATFORM_DAILY_CAP");
     }
 
@@ -191,6 +192,7 @@ class SmsSettingsTest {
                 null,
                 new SmsProperties.AfricasTalking(null, atUser, "test-api-key"),
                 new SmsProperties.EgoSms(egoSmsBase, "acme-ego", "test-ego-key"),
+                null,
                 null);
     }
 
@@ -293,8 +295,30 @@ class SmsSettingsTest {
         return with("named", provider, atUser, atBase, egoBase, list, null);
     }
 
+    /** With the audience that fits the allow-list, so each test fails for its own reason. */
     static SmsProperties with(
             String mode, String provider, String atUser, String atBase, String egoBase, String list, String allowlist) {
+        boolean named = mode.equals("named");
+        return with(
+                mode,
+                provider,
+                atUser,
+                atBase,
+                egoBase,
+                list,
+                allowlist,
+                !named ? null : allowlist == null ? "customers" : "allowlist");
+    }
+
+    static SmsProperties with(
+            String mode,
+            String provider,
+            String atUser,
+            String atBase,
+            String egoBase,
+            String list,
+            String allowlist,
+            String audience) {
         return new SmsProperties(
                 provider,
                 mode,
@@ -302,7 +326,78 @@ class SmsSettingsTest {
                 null,
                 new SmsProperties.AfricasTalking(atBase, atUser, "test-api-key"),
                 new SmsProperties.EgoSms(egoBase, "acme-ego", "test-ego-key"),
-                list);
+                list,
+                audience);
+    }
+
+    static SmsProperties audience(String audience, String allowlist) {
+        return with("named", "egosms", null, null, null, BUSINESS, allowlist, audience);
+    }
+
+    /** The must-fix of the review of #1362: a lost, empty or mistyped line must never read as "every customer". */
+    @Test
+    void namedNeedsItsAudienceSaidInSoManyWords() {
+        for (String allowlist : new String[] {null, "", "+256700000001"}) {
+            for (String unset : new String[] {null, "", "  "}) {
+                assertThatThrownBy(() -> SmsSettings.resolve("staging", audience(unset, allowlist)))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("BMS_SMS_NAMED_AUDIENCE");
+            }
+            for (String unknown : new String[] {"all", "*", "everyone", "customer", "live", "allowlist,customers"}) {
+                assertThatThrownBy(() -> SmsSettings.resolve("staging", audience(unknown, allowlist)))
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("BMS_SMS_NAMED_AUDIENCE is not one of");
+            }
+        }
+        assertThat(SmsSettings.resolve("staging", audience(" Customers ", null)).audience())
+                .isEqualTo(SmsSettings.Audience.CUSTOMERS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", ",", " , ; "})
+    void theAudienceAllowlistNeedsANumber(String allowlist) {
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", audience("allowlist", allowlist)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BMS_SMS_ALLOWLIST");
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", audience("allowlist", null)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BMS_SMS_ALLOWLIST");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+256700000001", "+256700000001,0700000002", ","})
+    void theAudienceCustomersNeedsTheAllowListEmpty(String allowlist) {
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", audience("customers", allowlist)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BMS_SMS_ALLOWLIST")
+                .hasMessageNotContaining("700000001");
+    }
+
+    @Test
+    void anUnknownAudienceIsRefusedInEveryModeAndAnyInProduction() {
+        for (String mode : new String[] {"off", "sink", "allowlist", ""}) {
+            assertThatThrownBy(() -> SmsSettings.resolve(
+                            "staging", with(mode, "egosms", null, null, null, null, null, "everyone")))
+                    .as(mode)
+                    .hasMessageContaining("BMS_SMS_NAMED_AUDIENCE");
+            // Left behind when the mode is switched off, it opens nothing.
+            SmsSettings off =
+                    SmsSettings.resolve("staging", with(mode, "egosms", null, null, null, BUSINESS, null, "customers"));
+            assertThat(off.modeFor(BUSINESS_ID)).isNotEqualTo(Mode.LIVE);
+        }
+        assertThatThrownBy(() -> SmsSettings.resolve(
+                        "production", with("live", "egosms", null, null, null, null, null, "allowlist")))
+                .hasMessageContaining("BMS_SMS_NAMED_AUDIENCE");
+    }
+
+    /** The fake would record a customer's message as sent and send nothing. */
+    @Test
+    void namedNeedsARealProvider() {
+        for (String provider : new String[] {null, "", "fake"}) {
+            assertThatThrownBy(() -> SmsSettings.resolve("staging", named(provider, null, null, null, BUSINESS)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("BMS_SMS_PROVIDER");
+        }
     }
 
     @Test
@@ -423,10 +518,6 @@ class SmsSettingsTest {
         assertThatThrownBy(
                         () -> SmsSettings.resolve("staging", named("africastalking", "sandbox", null, null, BUSINESS)))
                 .hasMessageContaining("BMS_SMS_AT_USERNAME");
-        for (String none : new String[] {null, "fake"}) {
-            assertThatThrownBy(() -> SmsSettings.resolve("staging", named(none, null, null, EGOSMS_LIVE, BUSINESS)))
-                    .hasMessageContaining("BMS_SMS_EGOSMS_BASE_URL");
-        }
     }
 
     /** A list on a mode that is not named does not open the live host. */
@@ -449,10 +540,6 @@ class SmsSettingsTest {
         assertThat(narrowed.modeFor(BUSINESS_ID)).isEqualTo(Mode.ALLOWLIST);
         assertThat(narrowed.modeFor(UUID.randomUUID())).isEqualTo(Mode.SINK);
         assertThat(narrowed.namedScope()).isNotEqualTo(open.namedScope());
-        // Set and without a number: not the same as unset, which would open the mode to every customer.
-        assertThatThrownBy(() ->
-                        SmsSettings.resolve("staging", with("named", "egosms", null, null, null, BUSINESS, " , ")))
-                .hasMessageContaining("BMS_SMS_ALLOWLIST");
         // Every other mode treats all businesses alike.
         assertThat(SmsSettings.resolve("production", both("egosms", "live", null, null))
                         .modeFor(UUID.randomUUID()))
@@ -478,9 +565,16 @@ class SmsSettingsTest {
         staging.run(context -> assertThat(context).hasFailed());
         staging.withPropertyValues("bms.sms.live-tenants=acme-shop")
                 .run(context -> assertThat(context).hasFailed());
-        staging.withPropertyValues("bms.sms.live-tenants=" + BUSINESS).run(context -> {
+        ApplicationContextRunner listed = staging.withPropertyValues("bms.sms.live-tenants=" + BUSINESS);
+        // What compose passes when both lines are lost from .env: empty values.
+        listed.withPropertyValues("bms.sms.named-audience=", "bms.sms.allowlist=")
+                .run(context -> assertThat(context).hasFailed());
+        listed.withPropertyValues("bms.sms.named-audience=allowlist", "bms.sms.allowlist=")
+                .run(context -> assertThat(context).hasFailed());
+        listed.withPropertyValues("bms.sms.named-audience=customers").run(context -> {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(SmsSettings.class).liveTenants()).containsExactly(BUSINESS_ID);
+            assertThat(context.getBean(SmsSettings.class).modeFor(BUSINESS_ID)).isEqualTo(Mode.LIVE);
         });
     }
 

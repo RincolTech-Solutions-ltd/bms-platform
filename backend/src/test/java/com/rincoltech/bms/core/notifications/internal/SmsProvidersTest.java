@@ -69,7 +69,7 @@ class SmsProvidersTest {
         assertThat(SmsConfiguration.providerFor(
                         SmsSettings.resolve(
                                 "staging",
-                                new SmsProperties("fake", "allowlist", "+256700000001", null, null, null, null)),
+                                new SmsProperties("fake", "allowlist", "+256700000001", null, null, null, null, null)),
                         mapper))
                 .isInstanceOf(AllowlistSmsProvider.class);
         assertThat(SmsConfiguration.providerFor(
@@ -81,6 +81,7 @@ class SmsProvidersTest {
                                         null,
                                         null,
                                         new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
+                                        null,
                                         null,
                                         null)),
                         mapper))
@@ -114,7 +115,7 @@ class SmsProvidersTest {
             assertThat(open.forTenant(NAMED)).isInstanceOf(adapter);
             assertThat(open.forTenant(UNNAMED)).isInstanceOf(SinkSmsProvider.class);
             assertThat(open.forTenant(null)).isInstanceOf(SinkSmsProvider.class);
-            // With an allow-list set, a listed business is held to its numbers too.
+            // With the audience allowlist, a listed business is held to those numbers too.
             SmsConfiguration.SmsProviderRef narrowed = named(kind, LISTED);
             assertThat(narrowed.forTenant(NAMED)).isInstanceOf(AllowlistSmsProvider.class);
             assertThat(narrowed.forTenant(UNNAMED)).isInstanceOf(SinkSmsProvider.class);
@@ -132,7 +133,8 @@ class SmsProvidersTest {
                         null,
                         new SmsProperties.AfricasTalking(null, ego ? null : "acme", "test-api-key"),
                         new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"),
-                        NAMED.toString()));
+                        NAMED.toString(),
+                        allowlist == null ? "customers" : "allowlist"));
         return new SmsConfiguration().smsProviderRef(settings, new ObjectMapper());
     }
 
@@ -147,13 +149,14 @@ class SmsProvidersTest {
                                 null,
                                 new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
                                 new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"),
+                                null,
                                 null)),
                 new ObjectMapper());
     }
 
     private static SmsProvider provider(String env, String mode, String kind, String allow) {
         return SmsConfiguration.providerFor(
-                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null, null, null)),
+                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null, null, null, null)),
                 new ObjectMapper());
     }
 }

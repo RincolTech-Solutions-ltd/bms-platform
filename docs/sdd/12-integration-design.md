@@ -52,7 +52,7 @@ credential; the only provider allowed outside production), `AllowlistSmsProvider
 sink for the rest) and `RecordingSmsProvider` (the fake). The configuration picks the provider from `BMS_SMS_MODE`
 (`SmsConfiguration`) and the startup guard (`SmsSettings.resolve`) refuses every combination that could text a real phone from
 outside production. The one exception is the mode `named` on staging (issue #1359, ADR-208): `SmsProviderRef.forTenant` is the only way
-to the provider, and it gives the real one (behind the allow-list while one is set) for the businesses in `BMS_SMS_LIVE_TENANTS`
+to the provider, and it gives the real one (behind the allow-list unless `BMS_SMS_NAMED_AUDIENCE` is `customers`) for the businesses in `BMS_SMS_LIVE_TENANTS`
 and the sink for every other one, on every path; before each real message the database confirms that this configuration is the
 one recorded and that the row was queued after it began.
 

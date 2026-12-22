@@ -125,6 +125,7 @@ class RehearsalSettingsIT {
         host.put("BMS_SMS_PROVIDER", "egosms");
         host.put("BMS_SMS_MODE", "named");
         host.put("BMS_SMS_LIVE_TENANTS", "0b5e7a2c-0000-4000-8000-000000001359");
+        host.put("BMS_SMS_NAMED_AUDIENCE", "customers");
         host.put("BMS_SMS_EGOSMS_BASE_URL", "https://comms.egosms.co");
         return host;
     }

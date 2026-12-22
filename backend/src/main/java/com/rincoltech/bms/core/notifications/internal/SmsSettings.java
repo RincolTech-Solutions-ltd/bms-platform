@@ -23,11 +23,13 @@ import java.util.regex.Pattern;
  *       its own, so there is no one account name to hold it to), whichever provider is chosen. The mode {@code named},
  *       below, is the one exception;
  *   <li>mode {@code live} anywhere but production;
- *   <li>mode {@code named} (ADR-208) anywhere but staging, without a business in {@code BMS_SMS_LIVE_TENANTS}, or with an
- *       allow-list that is set but holds no number. In this mode alone, and for the chosen provider alone, the live host
+ *   <li>mode {@code named} (ADR-208) anywhere but staging, without a business in {@code BMS_SMS_LIVE_TENANTS}, without a
+ *       real provider chosen, or without {@code BMS_SMS_NAMED_AUDIENCE} saying who may be texted: {@code allowlist} needs a
+ *       number in {@code BMS_SMS_ALLOWLIST}, {@code customers} needs that list empty, so that no single lost or mistyped
+ *       line turns a test on our own number into texts to customers. In this mode alone, and for the chosen provider alone, the live host
  *       and a live account are accepted, and then nothing but the live host is;
- *   <li>an entry of {@code BMS_SMS_LIVE_TENANTS} that is not a full id (a slug, {@code *}), in every mode, and the list at
- *       all in production, where it would read as a limit that is not there;
+ *   <li>an entry of {@code BMS_SMS_LIVE_TENANTS} that is not a full id (a slug, {@code *}) or an unknown audience, in every
+ *       mode, and either of the two at all in production, where it would read as a limit that is not there;
  *   <li>production: mode {@code sink}, the recording fake provider, and (when it can send) the
  *       sandbox URL or account of the chosen provider;
  *   <li>a provider name or a mode that is not one of the known ones, and an allow-list entry that is
@@ -47,13 +49,23 @@ record SmsSettings(
         URI baseUrl,
         String username,
         String apiKey,
-        Set<UUID> liveTenants) {
+        Set<UUID> liveTenants,
+        Audience audience) {
 
-    /** Fails closed however it is built: the mode {@code named} without a business does not exist. */
+    /** Fails closed however it is built: the mode {@code named} without a business or a stated audience does not exist. */
     SmsSettings {
         liveTenants = Set.copyOf(liveTenants);
         if (mode == Mode.NAMED && liveTenants.isEmpty()) {
             throw refuse("BMS_SMS_MODE=named needs at least one business id in BMS_SMS_LIVE_TENANTS");
+        }
+        if (mode == Mode.NAMED && audience == null) {
+            throw refuse("BMS_SMS_MODE=named needs BMS_SMS_NAMED_AUDIENCE, allowlist or customers");
+        }
+        if (mode == Mode.NAMED && audience == Audience.ALLOWLIST && allowlist.isEmpty()) {
+            throw refuse("BMS_SMS_NAMED_AUDIENCE=allowlist needs at least one number in BMS_SMS_ALLOWLIST");
+        }
+        if (mode == Mode.NAMED && audience == Audience.CUSTOMERS && !allowlist.isEmpty()) {
+            throw refuse("BMS_SMS_NAMED_AUDIENCE=customers needs BMS_SMS_ALLOWLIST empty");
         }
     }
 
@@ -67,7 +79,7 @@ record SmsSettings(
             URI baseUrl,
             String username,
             String apiKey) {
-        this(environment, mode, provider, allowlist, platformDailyCap, baseUrl, username, apiKey, Set.of());
+        this(environment, mode, provider, allowlist, platformDailyCap, baseUrl, username, apiKey, Set.of(), null);
     }
 
     private static final Pattern UUID_FORM =
@@ -98,6 +110,14 @@ record SmsSettings(
         }
     }
 
+    /** Whom a listed business may text in the mode {@code named}. There is no default (ADR-208). */
+    enum Audience {
+        /** Only the numbers in {@code BMS_SMS_ALLOWLIST}: the test on our own number. */
+        ALLOWLIST,
+        /** The business's own customers. */
+        CUSTOMERS
+    }
+
     enum Kind {
         NONE,
         AFRICASTALKING,
@@ -116,8 +136,8 @@ record SmsSettings(
 
     /**
      * What this configuration does with one business's messages. Every mode treats all businesses alike except
-     * {@code named}: a business that is not listed (or not known, null) is in the sink; a listed one is live, or, while
-     * {@code BMS_SMS_ALLOWLIST} is set, limited to those numbers. Never {@code named} itself.
+     * {@code named}: a business that is not listed (or not known, null) is in the sink; a listed one is limited to
+     * {@code BMS_SMS_ALLOWLIST}, and live only when the audience says {@code customers}. Never {@code named} itself.
      */
     Mode modeFor(UUID tenantId) {
         if (mode != Mode.NAMED) {
@@ -126,11 +146,12 @@ record SmsSettings(
         if (tenantId == null || !liveTenants.contains(tenantId)) {
             return Mode.SINK;
         }
-        return allowlist.isEmpty() ? Mode.LIVE : Mode.ALLOWLIST;
+        return audience == Audience.CUSTOMERS ? Mode.LIVE : Mode.ALLOWLIST;
     }
 
     /**
-     * What the mode {@code named} covers: the provider and its host, whether it can send, the businesses and the numbers.
+     * What the mode {@code named} covers: the provider and its host, whether it can send, the businesses, the audience and the
+     * numbers.
      * A change of any of them is a new start, which drops the queued rows. It holds numbers, so only its keyed hash leaves
      * the application.
      */
@@ -141,6 +162,7 @@ record SmsSettings(
                 baseUrl == null ? "" : baseUrl.toString(),
                 providerConfigured() ? "set" : "unset",
                 new TreeSet<>(liveTenants).toString(),
+                String.valueOf(audience),
                 new TreeSet<>(allowlist).toString());
     }
 
@@ -161,16 +183,22 @@ record SmsSettings(
 
         Set<UUID> liveTenants = liveTenants(p.liveTenants());
         Set<String> numbers = allowlist(p.allowlist());
+        Audience audience = audience(p.namedAudience());
         boolean named = mode == Mode.NAMED;
         if (named && !staging) {
             throw refuse("BMS_SMS_MODE=named is allowed only when BMS_ENVIRONMENT=staging");
         }
+        if (named && (kind == Kind.NONE || kind == Kind.FAKE)) {
+            // The fake would record a customer's message as sent and send nothing.
+            throw refuse("BMS_SMS_MODE=named needs BMS_SMS_PROVIDER, africastalking or egosms");
+        }
         if (named && numbers.isEmpty() && trimmed(p.allowlist()) != null) {
-            // An allow-list narrows this mode, so one that is set and holds nothing must not read as no allow-list.
+            // Separators only: somebody meant to name a number, so it must not read as an empty list.
             throw refuse("BMS_SMS_ALLOWLIST is set but holds no number");
         }
-        if (production && !liveTenants.isEmpty()) {
-            throw refuse("BMS_SMS_LIVE_TENANTS is for BMS_SMS_MODE=named on staging; it limits nothing in production");
+        if (production && (!liveTenants.isEmpty() || audience != null)) {
+            throw refuse("BMS_SMS_LIVE_TENANTS and BMS_SMS_NAMED_AUDIENCE are for BMS_SMS_MODE=named on staging; they"
+                    + " limit nothing in production");
         }
         // The only opening outside production (ADR-208): the chosen provider, in the mode named, on its live host.
         boolean atLive = named && kind == Kind.AFRICASTALKING;
@@ -238,7 +266,8 @@ record SmsSettings(
         if (cap < 0) {
             throw refuse("BMS_SMS_PLATFORM_DAILY_CAP must be 0 or more");
         }
-        return new SmsSettings(env, mode, kind, numbers, cap, base, trimmed(username), trimmed(apiKey), liveTenants);
+        return new SmsSettings(
+                env, mode, kind, numbers, cap, base, trimmed(username), trimmed(apiKey), liveTenants, audience);
     }
 
     /** The chosen provider's base URL without a trailing slash, or the default host's; https and no user info. */
@@ -268,6 +297,18 @@ record SmsSettings(
             case "named" -> Mode.NAMED;
             case "live" -> Mode.LIVE;
             default -> throw refuse("BMS_SMS_MODE is not one of off, sink, allowlist, named, live");
+        };
+    }
+
+    private static Audience audience(String raw) {
+        String a = trimmed(raw);
+        if (a == null) {
+            return null;
+        }
+        return switch (a.toLowerCase(Locale.ROOT)) {
+            case "allowlist" -> Audience.ALLOWLIST;
+            case "customers" -> Audience.CUSTOMERS;
+            default -> throw refuse("BMS_SMS_NAMED_AUDIENCE is not one of allowlist, customers");
         };
     }
 

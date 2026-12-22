@@ -102,7 +102,7 @@ class SmsNamedModeIT extends IntegrationTest {
                 case ALLOWLIST -> new AllowlistSmsProvider(real, new SinkSmsProvider(), settings.allowlist());
                 case LIVE -> real;
                 case NAMED ->
-                    settings.allowlist().isEmpty()
+                    settings.audience() == SmsSettings.Audience.CUSTOMERS
                             ? real
                             : new AllowlistSmsProvider(real, new SinkSmsProvider(), settings.allowlist());
             };
@@ -147,7 +147,18 @@ class SmsNamedModeIT extends IntegrationTest {
 
     static SmsSettings settings(SmsSettings.Mode mode, Set<String> allowlist, UUID... listed) {
         return new SmsSettings(
-                "staging", mode, SmsSettings.Kind.FAKE, allowlist, 100_000, null, null, null, Set.of(listed));
+                "staging",
+                mode,
+                SmsSettings.Kind.FAKE,
+                allowlist,
+                100_000,
+                null,
+                null,
+                null,
+                Set.of(listed),
+                mode != SmsSettings.Mode.NAMED
+                        ? null
+                        : allowlist.isEmpty() ? SmsSettings.Audience.CUSTOMERS : SmsSettings.Audience.ALLOWLIST);
     }
 
     Run named(Instant start, UUID... listed) {
@@ -208,7 +219,7 @@ class SmsNamedModeIT extends IntegrationTest {
 
     Map<String, Object> outboxRow(String key) {
         return TestDatabase.owner()
-                .sql("SELECT id, status, last_error FROM notification_outbox WHERE idempotency_key = ?")
+                .sql("SELECT id, status, last_error, attempts FROM notification_outbox WHERE idempotency_key = ?")
                 .param(key)
                 .query()
                 .singleRow();
@@ -242,6 +253,15 @@ class SmsNamedModeIT extends IntegrationTest {
                 .update();
     }
 
+    /** The operator alerts of a refused list, over all days. */
+    long refusalAlerts() {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM notification_outbox WHERE channel = 'telegram'"
+                        + " AND template_key = 'sms.named_refused' AND tenant_id IS NULL")
+                .query(Long.class)
+                .single();
+    }
+
     String recordedMode() {
         return TestDatabase.owner()
                 .sql("SELECT mode FROM sms_channel_state")
@@ -272,9 +292,47 @@ class SmsNamedModeIT extends IntegrationTest {
         }
     }
 
-    /** A business taken off the list: neither the retry of its failed row nor the operator's "send again" gets out. */
+    /** A first attempt that failed before any provider was called; the second one is a real dispatch of the same row. */
     @Test
-    void aRetryAndASendAgainOfAnUnlistedBusinessNeverReachTheRealProvider() {
+    void aRetryOfAnUnlistedBusinessIsDispatchedToTheSink() {
+        TestDatabase.Fixture listed = tenant();
+        TestDatabase.Fixture other = tenant();
+        Run run = named(day(12), listed.tenantId());
+        String key = receipt(run, other, CUSTOMER);
+        OutboxChannel broken = new OutboxChannel() {
+            @Override
+            public String channel() {
+                return SmsOutboxChannel.CHANNEL;
+            }
+
+            @Override
+            public boolean enabled() {
+                return true;
+            }
+
+            @Override
+            public boolean rendersItself() {
+                return true;
+            }
+
+            @Override
+            public Result send(Delivery delivery) throws Exception {
+                throw new SendFailure("first_attempt_failed");
+            }
+        };
+        assertThat(run.dispatcher.dispatch(List.of(broken), 1)).isEqualTo(1);
+        assertThat(outboxRow(key)).containsEntry("status", "pending").containsEntry("attempts", 1);
+
+        run.advance(Duration.ofMinutes(2));
+        assertThat(run.dispatch()).isEqualTo(1);
+        assertThat(outboxRow(key)).containsEntry("status", "sent").containsEntry("attempts", 2);
+        assertThat(delivery(key)).containsEntry("status", "sunk").containsEntry("provider", "sink");
+        assertThat(run.reached()).isEmpty();
+    }
+
+    /** A business taken off the list: its waiting row is dropped, and "send again" on a failed one ends in the sink. */
+    @Test
+    void aBusinessTakenOffTheListIsDroppedAndItsSendAgainIsSunk() {
         TestDatabase.Fixture removed = tenant();
         TestDatabase.Fixture listed = tenant();
         Run before = named(day(1), removed.tenantId());
@@ -442,9 +500,14 @@ class SmsNamedModeIT extends IntegrationTest {
         try {
             for (UUID bad : List.of(demo.tenantId(), UUID.randomUUID())) {
                 clean();
+                long alerts = refusalAlerts();
                 Run run = new Run(settings(SmsSettings.Mode.NAMED, Set.of(OWN_NUMBER), t.tenantId(), bad), day(9));
                 assertThat(run.enabled).isFalse();
                 assertThat(recordedMode()).isEqualTo("off");
+                assertThat(refusalAlerts()).isEqualTo(alerts + 1);
+                // Once a day for a list, however often the API starts.
+                new Run(settings(SmsSettings.Mode.NAMED, Set.of(OWN_NUMBER), t.tenantId(), bad), day(9));
+                assertThat(refusalAlerts()).isEqualTo(alerts + 1);
                 String key = receipt(run, t, OWN_NUMBER);
                 assertThat(run.dispatch()).isZero();
                 assertThat(run.test(t, OWN_NUMBER).reason()).isEqualTo("channel_off");
@@ -476,6 +539,28 @@ class SmsNamedModeIT extends IntegrationTest {
     }
 
     // ---- The limits on top -----------------------------------------------------------------------------
+
+    @Test
+    void aNumberOnTheOptOutListOfAListedBusinessIsNotTexted() {
+        TestDatabase.Fixture t = tenant();
+        TestDatabase.owner()
+                .sql("INSERT INTO sms_opt_outs (id, tenant_id, recipient_hash, scope, source)"
+                        + " VALUES (?, ?, ?, 'all', 'number')")
+                .params(UUID.randomUUID(), t.tenantId(), hasher.of(OWN_NUMBER))
+                .update();
+        Run open = named(day(13), t.tenantId());
+        String blocked = receipt(open, t, OWN_NUMBER);
+        String sent = receipt(open, t, CUSTOMER);
+        open.dispatch();
+        assertThat(delivery(blocked)).containsEntry("status", "blocked_optout");
+        assertThat(delivery(sent)).containsEntry("status", "sent");
+        assertThat(open.reached()).containsExactly(CUSTOMER);
+        Run narrowed = new Run(
+                settings(SmsSettings.Mode.NAMED, Set.of(OWN_NUMBER), t.tenantId()),
+                day(13).plus(Duration.ofMinutes(5)));
+        assertThat(narrowed.test(t, OWN_NUMBER).reason()).isEqualTo("blocked_optout");
+        assertThat(narrowed.reached()).isEmpty();
+    }
 
     /** Listing a business switches nothing on: without the operator's switch, which carries the daily cap, it is off. */
     @Test

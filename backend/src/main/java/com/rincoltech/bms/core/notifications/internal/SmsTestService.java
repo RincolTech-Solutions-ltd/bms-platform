@@ -41,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>mode {@code live}: never sent. The preview is the test; a live provider is not asked to text a number a
  *       person typed into a form;
  *   <li>mode {@code named} (ADR-208), by business: one that is not listed is in {@code sink}; a listed one is in
- *       {@code allowlist} while {@code BMS_SMS_ALLOWLIST} is set, and in {@code live} (never sent) once it is not. The
+ *       {@code allowlist} with that audience, and in {@code live} (never sent) with the audience {@code customers}. The
  *       answer names that mode.
  * </ul>
  *

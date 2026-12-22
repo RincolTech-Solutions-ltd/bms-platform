@@ -6,17 +6,38 @@ reached, the outbox lists `unknown_outcome` rows, or sending must be stopped. Se
 
 ## Stop all sending now
 
-Fastest: set `BMS_SMS_MODE=off` in `/opt/bms/.env` and restart the API. Rows stay `pending` (nothing is
+Fastest: set `BMS_SMS_MODE=off` in `/opt/bms/.env` and recreate the API with the block below. Rows stay `pending` (nothing is
 lost; they expire after an hour for receipts). Do **not** use `sink` on production (the application refuses to
-start). To stop one tenant only: `PUT /api/v1/platform/tenants/{tenant_id}/sms` with `"enabled": false`; rows
+start).
+
+```bash
+cd /opt/bms
+(
+  flock 9
+  for s in api web proxy; do
+    export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
+      "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
+  done
+  docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
+) 9> state/deploy.lock
+docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+  | grep -E 'SMS (channel|mode|configuration)'
+```
+
+The last command must show the new mode. `docker compose restart` and `docker restart` keep the old `.env`, so they stop nothing
+("Apply a change of `.env`" in `docs/runbooks/sms-setup.md`).
+
+To stop one tenant only, without touching the host: `PUT /api/v1/platform/tenants/{tenant_id}/sms` with `"enabled": false`; rows
 already queued for it are then refused (`tenant_sms_off`) when they come up.
 
 When you turn sending back on from `off`, every SMS row queued in between is dropped (`backlog_dropped`) and
 not sent, so nobody gets an hour-old receipt as a surprise. Tell the tenant.
 
-**On staging with `BMS_SMS_MODE=named`** (real SMS for named businesses, ADR-208): `BMS_SMS_MODE=off` or empty (the sink) both stop it.
-In the same step empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's Talking: outside
-that mode the API does not start with them. To stop one business without a restart, use its `PUT` above.
+**On staging with `BMS_SMS_MODE=named`** (real SMS for named businesses, ADR-208) **first switch off each business on the list**:
+`PUT /api/v1/platform/tenants/{tenant_id}/sms` with `"enabled": false`. It works at once, needs no restart and cannot fail on a left-over
+value; every other business is in the sink anyway. Then, to close the mode itself, set `BMS_SMS_MODE=off`, or empty for the sink, and run
+the block above. In the same step empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's
+Talking: outside that mode the API does not start with them.
 
 ## A real SMS went out for a business that is not named (staging)
 
@@ -43,7 +64,7 @@ listed?), and the failed rows with tenant, category, masked recipient and `last_
 | `tenant_inactive` | The tenant was suspended or closed after the row was queued | Nothing; resume the tenant if it was a mistake |
 | `blocked_optout` | The member opted out | Nothing; it is logged on purpose |
 | `tenant_sms_off` | The operator, or the tenant's own administrator, switched the tenant off after the row was queued | Nothing, or switch it on (a tenant's own switch is in its SMS settings; switching on drops the queued rows) |
-| `backlog_dropped` | Sending was switched on and this row was older than that moment. In the mode `named` also after any change of the list, the allow-list or the provider, and for "send again" on such a row | Nothing |
+| `backlog_dropped` | Sending was switched on and this row was older than that moment. In the mode `named` also after any change of the list, the audience, the allow-list or the provider, for every business, and for "send again" on such a row | Nothing |
 | `expired` | A receipt older than an hour, a reminder past its window day, or a loan reminder or arrears notice past its own day (one held back by the daily cap is not sent the next day: "due today" would be wrong) | Nothing; stale messages are not sent |
 | `cancelled_reversed` | The entry the text was about was reversed before it went | Nothing; a correction is the cashier's word |
 | `cancelled_settled` | A loan reminder or arrears notice withdrawn before it went because the member paid the instalment up, or the loan was closed or written off | Nothing; the member no longer needs it |
@@ -54,8 +75,8 @@ A tenant says its members get no text. Read `GET /api/v1/platform/tenants/{tenan
 
 0. **On staging, `mode`** in that answer: `sink` means the business is not on `BMS_SMS_LIVE_TENANTS` and its messages are recorded
    `sunk`; `allowlist` means only the listed numbers get them. If it says `live` or `allowlist` and rows stay `pending`: look for
-   `SMS mode named refused` in the API log (an unknown or the demo business on the list keeps SMS off for everyone), or a deploy
-   that failed after a change of the SMS variables left an older instance holding its rows. Correct the list, or restart the API.
+   `SMS mode named refused` in the API log, or the Telegram alert "BMS SMS is off for every business" (an unknown or the demo business on the list keeps SMS off for everyone), or a deploy
+   that failed after a change of the SMS variables left an older instance holding its rows. Correct the list and recreate the API, or just recreate it.
 1. **The operator's switch** (`enabled`) is off: nothing is queued at all. Switch it on.
 2. **The tenant's own switch** is off (its administrator sees "Off" in the SMS settings, and the tenant was probably switched on
    by you before the tenant switch existed): no row is queued and a queued row is refused (`tenant_sms_off`). Ask the administrator

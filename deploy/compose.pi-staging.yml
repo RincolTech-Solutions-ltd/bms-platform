@@ -201,6 +201,7 @@ services:
       BMS_SMS_ALLOWLIST: ${BMS_SMS_ALLOWLIST:-}
       # The businesses that BMS_SMS_MODE=named sends real messages for (ADR-208); every other one stays in the sink.
       BMS_SMS_LIVE_TENANTS: ${BMS_SMS_LIVE_TENANTS:-}
+      BMS_SMS_NAMED_AUDIENCE: ${BMS_SMS_NAMED_AUDIENCE:-}
       BMS_SMS_PLATFORM_DAILY_CAP: ${BMS_SMS_PLATFORM_DAILY_CAP:-2000}
       BMS_SMS_AT_BASE_URL: ${BMS_SMS_AT_BASE_URL:-}
       BMS_SMS_AT_USERNAME: ${BMS_SMS_AT_USERNAME:-}

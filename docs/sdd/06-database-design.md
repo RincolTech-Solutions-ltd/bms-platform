@@ -419,7 +419,7 @@ last minute), then by due time, and locks the best twenty candidates in that ord
 - `app_tenant_is_active(tenant)`: whether a tenant is `active`; read by `TenantJobs.callForTenant`, which refuses to bind a
   suspended or closed tenant for the SMS steps.
 - `sms_channel_state` (platform; one row): `mode`, `sending`, `changed_at`, `scope` (`V190`, ADR-208: a keyed hash of what the
-  mode `named` covers, null otherwise); written by `sms_channel_mode_started(mode, scope, tenants, now)`, which marks every
+  mode `named` covers, its audience included, null otherwise); written by `sms_channel_mode_started(mode, scope, tenants, now)`, which marks every
   pending SMS row `failed`, `backlog_dropped`, when the mode moves from a non-sending one to a sending one, into or out of
   `named` between sending modes, and when the scope changes; it refuses a list with an unknown or the demo business and records
   `off`. `sms_named_live_since(scope)` gives the bound business the moment real sending began with that scope, or null.

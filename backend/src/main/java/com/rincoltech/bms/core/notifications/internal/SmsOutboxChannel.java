@@ -125,7 +125,8 @@ final class SmsOutboxChannel implements OutboxChannel {
      * backlog drop of ADR-036 decision 14 runs first, at the first call after a start, in every mode
      * (an {@code off} start must be recorded too, or a later move to a sending mode would not see
      * that it came from one). Until it has run, the channel does not send. In the mode {@code named} the database
-     * also checks the list, and an unknown business or the demo business on it keeps the whole channel off (ADR-208).
+     * also checks the list, and an unknown business or the demo business on it keeps the whole channel off and alerts the
+     * operator (ADR-208).
      */
     @Override
     public boolean enabled() {
@@ -139,16 +140,33 @@ final class SmsOutboxChannel implements OutboxChannel {
         try {
             Instant now = clock.now();
             boolean named = settings.mode() == SmsSettings.Mode.NAMED;
-            int[] started = modeTransaction.execute(tx -> jdbc.sql(
-                            "SELECT dropped, refused FROM sms_channel_mode_started(?, CAST(? AS text), CAST(? AS"
-                                    + " uuid[]), ?)")
-                    .params(
-                            settings.mode().key(),
-                            named ? hasher.of(settings.namedScope()) : null,
-                            settings.liveTenants().stream().map(UUID::toString).toArray(String[]::new),
-                            Timestamp.from(now))
-                    .query((rs, n) -> new int[] {rs.getInt("dropped"), rs.getInt("refused")})
-                    .single());
+            String scope = named ? hasher.of(settings.namedScope()) : null;
+            int[] started = modeTransaction.execute(tx -> {
+                int[] answer = jdbc.sql(
+                                "SELECT dropped, refused FROM sms_channel_mode_started(?, CAST(? AS text), CAST(? AS"
+                                        + " uuid[]), ?)")
+                        .params(
+                                settings.mode().key(),
+                                scope,
+                                settings.liveTenants().stream()
+                                        .map(UUID::toString)
+                                        .toArray(String[]::new),
+                                Timestamp.from(now))
+                        .query((rs, n) -> new int[] {rs.getInt("dropped"), rs.getInt("refused")})
+                        .single();
+                if (answer[1] > 0) {
+                    // Paying businesses are silent too, so the operator hears, once a day for a list, in the same
+                    // transaction: a refusal is never recorded without its alert. No id goes in it.
+                    String day = now.atZone(ZONE).toLocalDate().toString();
+                    outbox.enqueue(new Outbox.Message(
+                            Outbox.TELEGRAM,
+                            Outbox.OPERATOR_CHAT,
+                            "sms.named_refused",
+                            Map.of("day", day, "count", String.valueOf(answer[1])),
+                            "sms.named_refused:" + scope.substring(0, 16) + ":" + day));
+                }
+                return answer;
+            });
             int dropped = started[0];
             namedRefused = started[1] > 0;
             modeRecorded.set(true);
