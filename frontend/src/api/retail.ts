@@ -305,7 +305,6 @@ export type CashDailyRow = S['RetailCashDailyRow'];
 export type CashGapExplanation = S['RetailCashGapExplanation'];
 export type CashGapCause = S['RetailCashGapCause'];
 export type CashGapSignal = S['RetailCashGapSignal'];
-export type CashGapSentence = S['RetailCashGapSentence'];
 /** Issue #1147 (ADR-175): a mobile money statement matched to a shop's money. */
 export type MomoMatch = S['RetailMomoMatch'];
 export type MomoLine = S['RetailMomoLine'];
@@ -860,8 +859,6 @@ export interface RetailApi {
   cashDaily(q: CashQuery): Promise<CashDailyReport>;
   /** Issue #1146 (ADR-172): the signals and likely causes of one shop and day, worked out by the server's rules. */
   cashGaps(q: { branchId: string; date: string }): Promise<CashGapExplanation>;
-  /** Issue #1146: the optional sentence on the top cause, asked after the causes show; empty when there is none. */
-  cashGapSentence(q: { branchId: string; date: string }): Promise<CashGapSentence>;
   /** Issue #1147 (ADR-175): a pasted mobile money statement matched to one shop's sales and payments; nothing is stored. */
   momoMatch(q: { branchId: string; text: string }): Promise<MomoMatch>;
   bankingReport(q: CashQuery & { flag?: string }): Promise<BankingReport>;
@@ -2053,10 +2050,6 @@ const realRetail: RetailApi = {
 
   async cashGaps({ branchId, date }) {
     return unwrap(await api.GET('/api/v1/retail/reports/cash/why', { params: { query: { branch_id: branchId, date } } }));
-  },
-
-  async cashGapSentence({ branchId, date }) {
-    return unwrap(await api.GET('/api/v1/retail/reports/cash/why/sentence', { params: { query: { branch_id: branchId, date } } }));
   },
 
   async momoMatch({ branchId, text }) {

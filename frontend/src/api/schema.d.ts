@@ -8312,29 +8312,9 @@ export interface paths {
         };
         /**
          * Why a shop's cash looks wrong on a day: the signals and the likely causes (issue #1146)
-         * @description ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. Answers at once: the optional sentence is GET /retail/reports/cash/why/sentence. ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description ADR-172: worked out by fixed rules from the records, tenant and branch scoped; branch_id may be left out only when the caller's scope holds one branch, date defaults to today and is never after it. The signals (opening below zero, banked off expected, unbanked growing for 3 days or more) rest on figures for retail.profit.read only, so without it both lists are empty. Each cause names the record to open to fix it. No AI is asked (ADR-214). ADR-055: besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashGapExplanation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/retail/reports/cash/why/sentence": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * One optional sentence on the top likely cause of GET /retail/reports/cash/why (issue #1146)
-         * @description ADR-172: the same branch, day and checks as GET /retail/reports/cash/why. For a business named in BMS_CASH_GAP_AI_TENANTS, the Ask BMS providers (never Claude) are sent the causes as structured facts only (cause, amount, date, record kind; no names or free text) and write one sentence, kept only when it is at most 280 characters, every number in it is in those facts as written, and it spells out no number the facts do not use as a word themselves (below zero is kept; four hundred, half or percent drop it). Cached per business and facts; at most BMS_CASH_GAP_AI_DAILY new sentences a business a day. For any other business, or with no provider set, the day is not read again. The sentence is absent otherwise, with no error
-         */
-        get: operations["getRetailCashGapSentence"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17061,10 +17041,6 @@ export interface components {
             causes?: components["schemas"]["RetailCashGapCause"][];
             currency?: string;
             signals?: components["schemas"]["RetailCashGapSignal"][];
-        };
-        RetailCashGapSentence: {
-            /** @description One sentence on the top likely cause by the free tier models of Ask BMS, only for a business named in BMS_CASH_GAP_AI_TENANTS; every number in it appears in the causes' facts, else it is absent, as it is when no provider answers or the business's daily limit is spent */
-            sentence?: string;
         };
         /** @description Something that looks wrong on the day (issue #1146, ADR-172) */
         RetailCashGapSignal: {
@@ -41109,29 +41085,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailCashGapExplanation"];
-                };
-            };
-        };
-    };
-    getRetailCashGapSentence: {
-        parameters: {
-            query?: {
-                branch_id?: string;
-                date?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RetailCashGapSentence"];
                 };
             };
         };

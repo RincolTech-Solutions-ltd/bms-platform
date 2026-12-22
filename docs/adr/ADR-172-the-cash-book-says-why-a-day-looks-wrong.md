@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1146, the lead's ask after the owner's cash book problems of December 2026: opening cash below zero because
+Accepted, decision 4 (the optional sentence) ended by ADR-214 (issue #1380). (Issue #1146, the lead's ask after the owner's cash book problems of December 2026: opening cash below zero because
 rent and salaries paid from savings were saved as shop cash, a false "expected to bank" (fixed by #1132 and #1133), restocks paid
 from the bank but saved as cash, and weeks with no banking recorded). Builds on ADR-022 (the cash book is derived from the
 records), ADR-166 (a void corrects the record's own day), ADR-167 (an expense says where its money came from) and ADR-169 (a
