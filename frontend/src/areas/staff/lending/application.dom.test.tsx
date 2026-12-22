@@ -526,7 +526,7 @@ describe('deciding', () => {
     expect(top.textContent).toContain('More stock');
     expect(owes.textContent).toContain('Already owes UGX 450,000 on 2 loans.');
     expect(owes.textContent).toContain('Late now on 1 loan by 12 days.');
-    expect(owes.textContent).toContain('Another UGX 200,000 is approved and not paid out yet.');
+    expect(owes.textContent).toContain('UGX 200,000 more is approved, not paid out.');
     expect(owes.textContent).toContain('An earlier loan was written off.');
     const approve = screen.getByRole('radio', { name: 'Approve' });
     expect(top.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -33,7 +33,7 @@ import '../src/app/ui/index.css';
 const page = new URLSearchParams(window.location.search).get('page') ?? 'decide';
 const today = businessToday();
 const day = (n: number) => daysBefore(today, -n);
-const NAME = 'Test Borrower With A Rather Long Name 01';
+const NAME = new URLSearchParams(window.location.search).get('name') ?? 'Test Borrower With A Rather Long Name 01';
 const BIG = 38_805_600;
 
 const me = {
@@ -46,7 +46,7 @@ const loan = (status: string): Loan => ({
   id: 'l1', loan_no: 'LN000207', branch_id: 'b1', member_id: 'm1', member_no: 'M000201', member_name: NAME, product_code: 'TEST-MONTHLY', product_id: 'p1', status, currency: 'UGX',
   requested_principal_minor: BIG, requested_term_count: 6, approved_principal_minor: status === 'active' ? BIG : undefined, term_unit: 'month', interest_rate_bp: 300, rate_unit: 'per_month', interest_method: 'flat',
   purpose_category: 'business', purpose_text: 'Two dryers, a chair and stock for the salon before the end of the year holidays', provisional_schedule: parts, guarantors: [], collateral: [],
-  created_by: 'u1', submitted_by: 'u1', appraised_by: 'u2', version: 3,
+  created_by: 'u1', submitted_by: 'u1', submitted_at: `${day(-4)}T08:00:00Z`, appraised_by: 'u2', version: 3,
   balances: { total_outstanding_minor: BIG, principal_outstanding_minor: BIG, interest_outstanding_minor: 0, arrears_minor: 11_174_400, days_past_due: 132, next_due_date: day(-132), total_paid_minor: 0, disbursed_on: day(-160), maturity_date: day(40) },
 });
 const schedule: LoanSchedule = {
@@ -81,7 +81,7 @@ const investmentSchedule: InvestmentSchedule = { currency: 'UGX', total_return_m
 const certificate: InvestmentStatement = { investment: { currency: 'UGX' } as Investment, lines: [1, 2].map((n) => ({ transaction: { id: `t${n}`, value_date: day(-30 * n), txn_type: 'return_accrual', receipt_no: 'RC-BR1-000123', amount_minor: BIG }, principal_balance_minor: BIG, return_payable_minor: BIG })) };
 const note: SaleReturn = {
   id: 'r1', credit_note_no: 'CN-BR1-000012', returned_on: today, branch_id: 'b1', sale_id: 's1', sale_no: 'SA-BR1-000321', status: 'completed', total_minor: BIG, account_credit_minor: BIG,
-  lines: [{ id: 'rl1', product_id: 'i1', product_name: 'Test inverter battery 200Ah deep cycle', qty: 2, reason: 'damaged', disposition: 'restock', restock_branch_id: 'b1', line_total_minor: BIG }],
+  lines: [{ id: 'rl1', product_id: 'i1', description: 'Test inverter battery 200Ah deep cycle', qty: '2', reason: 'damaged', disposition: 'restock', restock_branch_id: 'b1', line_total_minor: BIG }],
 } as unknown as SaleReturn;
 const supplier: SupplierStatement = { from: day(-30), to: today, opening_minor: BIG, closing_minor: BIG, lines: [{ date: day(-10), kind: 'restock', increase_minor: BIG, balance_minor: 2 * BIG }] } as unknown as SupplierStatement;
 
@@ -108,7 +108,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/lending') as never}>
     <QueryClientProvider client={client}>
       <LendingApiContext.Provider value={{ members, collateral, applications } as never}>
-        <StaffContext.Provider value={{ me, branch: null }}>{PAGES[page]?.() ?? <p>No such page</p>}</StaffContext.Provider>
+        <StaffContext.Provider value={{ me, branch: null }}><div className="app-content">{PAGES[page]?.() ?? <p>No such page</p>}</div></StaffContext.Provider>
       </LendingApiContext.Provider>
     </QueryClientProvider>
   </RouterContextProvider>,

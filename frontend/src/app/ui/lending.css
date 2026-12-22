@@ -600,7 +600,18 @@
 /* The top of the loan pages (issue #1405): the amount and the time under the borrower's name, what they owe, then the decision,
    on the first screen of a phone. */
 .ln-asked {
+  margin-top: 0;
+}
+
+/* The warnings' link: its line is its target with the lines around it, and it never adds height over the decision. */
+.ln-warnings {
+  display: inline-block;
+  margin-block: calc(-1 * var(--space-3));
   padding-block: var(--space-3);
+}
+
+.mf > .ln-asked + .mf-group {
+  margin-top: 0;
 }
 
 .ln-asked p {
@@ -625,6 +636,7 @@
 }
 
 .dc-choices {
+  margin-top: var(--space-2);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--tap-gap);
@@ -643,4 +655,9 @@
 
 .ln-still .key-figure-value {
   font-size: var(--text-3xl);
+  text-align: left;
+}
+
+.ln-head .num {
+  white-space: nowrap;
 }

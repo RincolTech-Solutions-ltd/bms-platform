@@ -92,7 +92,7 @@ describe('loan page', () => {
     // Issue #1405: what is still to pay and what is late come first.
     expect(html).toContain('Still to pay');
     expect(html).toContain('UGX 120,000, 12 days late');
-    expect(html).toContain('Product TEST-MONTHLY, principal UGX 1,000,000');
+    expect(html).toContain('Product TEST-MONTHLY, principal <span class="num">UGX 1,000,000</span>');
     expect(html).toContain('>Active<');
     expect(html).toContain('UGX 560,000');
     expect(html).toContain('Days past due');
