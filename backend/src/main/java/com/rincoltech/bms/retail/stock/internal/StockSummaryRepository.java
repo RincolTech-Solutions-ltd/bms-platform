@@ -51,9 +51,8 @@ class StockSummaryRepository {
         Map<String, Object> params = new LinkedHashMap<>();
         boolean byBranch = spec.level().equals("branch");
         String inner = grouped(spec, byBranch ? "br.id" : "p.category_id", params);
-        String names = byBranch
-                ? " LEFT JOIN branches x ON x.id = g.grp"
-                : " LEFT JOIN retail_categories x ON x.id = g.grp";
+        String names =
+                byBranch ? " LEFT JOIN branches x ON x.id = g.grp" : " LEFT JOIN retail_categories x ON x.id = g.grp";
         String outer = "WITH g AS (" + inner + ") SELECT g.*, x.name AS label FROM g" + names
                 + " ORDER BY lower(x.name), g.grp OFFSET :offset LIMIT :limit";
         params.put("offset", spec.offset());

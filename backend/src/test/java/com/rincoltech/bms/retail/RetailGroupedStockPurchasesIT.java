@@ -345,8 +345,8 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
 
         // The closed shop is named only over the stock it holds.
         for (Map.Entry<UUID, Integer> c : Map.of(held, 1, other, 0).entrySet()) {
-            JsonNode in = body(api.get(
-                    "/stock/summary?group_by=category,branch&level=branch&category_id=" + c.getKey(), ADMIN));
+            JsonNode in = body(
+                    api.get("/stock/summary?group_by=category,branch&level=branch&category_id=" + c.getKey(), ADMIN));
             assertThat(in.get("closed_branches").asInt()).isEqualTo(c.getValue());
         }
 

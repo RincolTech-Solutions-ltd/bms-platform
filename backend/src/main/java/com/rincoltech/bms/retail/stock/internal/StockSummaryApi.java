@@ -46,7 +46,9 @@ final class StockSummaryApi {
             Long noBuyingPriceCount,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = COST_ONLY + ": items in stock with no selling price, missing from value_minor (#1397)")
+            @Schema(
+                    description =
+                            COST_ONLY + ": items in stock with no selling price, missing from value_minor (#1397)")
             Long noSellingPriceCount) {}
 
     @Schema(name = "RetailStockSummary")
