@@ -409,7 +409,7 @@
     gap: var(--space-1);
   }
 
-  .find-entries > * {
+  .find-entries > .link-row {
     flex-basis: auto;
     gap: var(--space-1);
     padding-inline: var(--space-2);
