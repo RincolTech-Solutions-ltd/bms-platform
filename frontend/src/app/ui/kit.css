@@ -1104,6 +1104,11 @@ h2 > .figure-link,
   font-weight: var(--weight-regular);
 }
 
+/* A dashboard's figures stand right under it: a label of two lines still leaves the first figure within 48px. */
+.covers + .an-stats {
+  margin-top: var(--space-1);
+}
+
 /* In a total's one-row box it takes a line of its own above the words and the amount. */
 .rt-total:has(> .covers) {
   flex-wrap: wrap;

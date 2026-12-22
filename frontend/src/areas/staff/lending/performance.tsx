@@ -107,9 +107,9 @@ export function PortfolioCardView({ card, title, currency, chosen, onChoose }: {
       <h3 className="lp-card-title">
         <button type="button" className="btn-link" aria-pressed={chosen} onClick={onChoose}>{title}</button>
       </h3>
-      <Covers place="" days="as of today" />
       <div className="key-figure">
         <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
+        <Covers place={title} days="as of today" />
         <strong className="key-figure-value num">{money(card.principal_outstanding_minor)}</strong>
         <dl className="key-figure-rows">
           <Figure label="Still to collect" tip="lendingToCollect">{money(card.to_collect_minor)}</Figure>
