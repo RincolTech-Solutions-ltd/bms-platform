@@ -17,7 +17,12 @@ import { STAFF_SECTIONS } from './menu';
 // each figure only for the permissions its endpoint requires; the shop's summary cards after the Shop card (issue #485), all read
 // from the one Home summary. Every figure and name is fabricated.
 
-const calls = { home: vi.fn(), board: vi.fn(), summary: vi.fn(), approvals: vi.fn() };
+const calls = { home: vi.fn(), board: vi.fn(), summary: vi.fn(), approvals: vi.fn(), brief: vi.fn() };
+
+vi.mock('../../api/advisor', async (original) => {
+  const real = await original<typeof import('../../api/advisor')>();
+  return { ...real, advisor: { ...real.advisor, brief: (...a: unknown[]) => calls.brief(...a) } };
+});
 
 vi.mock('../../api/retail-analytics', async (original) => {
   const real = await original<typeof import('../../api/retail-analytics')>();
@@ -152,6 +157,19 @@ describe('the Home cards (issue #471)', () => {
     // One branch is chosen in the header, so there is no line per shop.
     expect(order).toEqual(['home-shop', 'home-takings', 'home-credit', 'home-top', 'home-lending']);
     expect(calls.home).toHaveBeenCalledWith(both.branches?.[0]?.id, expect.anything());
+  });
+
+  it('opens with the morning brief for a lender whose role has it, and asks for none otherwise (issue #1377)', async () => {
+    calls.brief.mockResolvedValue({ label: 'Your morning brief', as_of: '2026-12-22T05:05:00Z', summary: 'No loan is running and no application is waiting.', points: [], note: 'Test note.' });
+    show({ ...lender, permissions: [...LENDING, 'lending.advisor.use', 'lending.insights.read'] } as unknown as Me);
+    await screen.findByText('No loan is running and no application is waiting.');
+    const brief = screen.getByRole('region', { name: 'Your morning brief' });
+    expect(document.querySelector('.home-cards')?.firstElementChild?.contains(brief)).toBe(true);
+    cleanup();
+    calls.brief.mockClear();
+    show(lender);
+    await screen.findByRole('article', { name: 'Lending' });
+    expect(calls.brief).not.toHaveBeenCalled();
   });
 
   it('shows only the Lending card to a lending business, and asks nothing of retail', async () => {

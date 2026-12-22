@@ -122,9 +122,50 @@ dialog h2 {
   margin-bottom: var(--space-6);
 }
 
-/* The shop's AI assistant card (issue #422) takes the whole row: its points are sentences, not figures. */
+/* The shop's AI assistant card (issue #422) and a lender's morning brief (#1377) take the whole row: sentences, not figures. */
 .home-advisor {
   grid-column: 1 / -1;
+}
+
+.home-advisor:empty {
+  display: none;
+}
+
+/* A lender's morning brief (issue #1377): each point is what is happening, why, and the thing to do as a full-width target. */
+.brief > .hint {
+  margin: 0;
+}
+
+.brief > .brief-day {
+  margin-bottom: var(--space-3);
+}
+
+.brief-points {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.brief-points p {
+  max-width: 65ch;
+  margin: 0 0 var(--space-1);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.brief-points .brief-what,
+.brief-points .brief-do {
+  font-weight: var(--weight-semibold);
+}
+
+.brief-points .link-row {
+  width: 100%;
+  margin-top: var(--space-2);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-align: start;
 }
 
 .home-card .card-title {

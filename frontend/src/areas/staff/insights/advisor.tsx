@@ -1,12 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
-import { advisor, type AdvisorBrief } from '../../../api/advisor';
+import type { AdvisorBrief } from '../../../api/advisor';
 import { businessZone } from '../../../api/retail';
 
-// The AI assistant card of the Insights page (extras slice C3, issue #226; ADR-037; spec 5.2): the brief, the time it was made,
-// chips for the figures it rests on (each opens the rows behind that metric), and the advisory line. Every text on it carries
-// the server's label: "AI assistant (advisory)" for a brief written by our code from a model's structured answer, "Automatic
-// summary" for the facts-only brief that stands in whenever the model was not used, for any reason. The text is never the
-// model's own words; the card only shows what the server sends, as text.
+// The shop's AI assistant card (issue #422; ADR-037), drawn by retail/advisor-card.tsx: the brief, the time it was made, chips for
+// the figures it rests on, and the advisory line. A lender's morning brief is morning-brief.tsx (ADR-215). Every text on it
+// carries the server's label: "AI assistant (advisory)" for a brief written by our code from a model's structured answer,
+// "Automatic summary" for the facts-only brief that stands in whenever the model was not used, for any reason. The text is never
+// the model's own words; the card only shows what the server sends, as text.
 
 const WHY: Record<string, string | undefined> = {
   off: 'The AI assistant is switched off for your business.',
@@ -64,15 +63,10 @@ export function AdvisorBriefView({ brief, onChip }: { brief: AdvisorBrief; onChi
 }
 
 /**
- * The card: loads the brief. While it loads it shows a plain placeholder with no label (nothing is claimed yet); when the
- * assistant is off for the business (the server answers 204) nothing is drawn; a failed load shows one quiet line, never the
- * "Automatic summary" label (the summary was not produced), and never breaks the page.
+ * The card's states. While it loads it shows a plain placeholder with no label (nothing is claimed yet); with no brief (the
+ * assistant is off for the business) nothing is drawn; a failed load shows one quiet line, never the "Automatic summary" label,
+ * and never breaks the page.
  */
-export function AdvisorCard({ onChip }: { onChip?: (metric: string, factsAsOf: string | null) => void }) {
-  const query = useQuery({ queryKey: ['advisor', 'brief'], queryFn: advisor.brief, staleTime: 60_000 });
-  return <AdvisorCardState pending={query.isPending} failed={query.isError} brief={query.data} onChip={onChip} />;
-}
-
 export function AdvisorCardState({ pending, failed, brief, onChip }: {
   pending: boolean;
   failed: boolean;

@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -59,16 +60,21 @@ class WatchChecksTest {
         Map<UUID, WatchQueries.Officer> by = new LinkedHashMap<>();
         by.put(low, officer(400_000, 100_000, 0));
         by.put(good, officer(500_000, 500_000, 0));
-        assertThat(WatchQueries.officerFindings(by, "UGX")).hasSize(1);
+        assertThat(WatchQueries.officerFindings(by, Set.of(), "UGX")).hasSize(1);
         // Close to the business: quiet.
         by.put(low, officer(400_000, 330_000, 0));
-        assertThat(WatchQueries.officerFindings(by, "UGX")).isEmpty();
+        assertThat(WatchQueries.officerFindings(by, Set.of(), "UGX")).isEmpty();
         // Two loans given out lately already a month late: noted, whatever the collections.
         by.put(low, officer(400_000, 400_000, 2));
-        List<Finding> early = WatchQueries.officerFindings(by, "UGX");
+        List<Finding> early = WatchQueries.officerFindings(by, Set.of(), "UGX");
         assertThat(early).hasSize(1);
         assertThat(early.get(0).template())
                 .contains("2 loans they gave out in the last 6 months are already over 30 days");
+        // One of ours, there to set the business up: no fact is told of them, though their loans count for the
+        // business.
+        assertThat(WatchQueries.officerFindings(by, Set.of(low), "UGX")).isEmpty();
+        by.put(low, officer(400_000, 100_000, 0));
+        assertThat(WatchQueries.officerFindings(by, Set.of(low), "UGX")).isEmpty();
     }
 
     static WatchQueries.Officer officer(long due, long paid, long early) {

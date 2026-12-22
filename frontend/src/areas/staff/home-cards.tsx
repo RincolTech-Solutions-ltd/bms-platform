@@ -19,6 +19,8 @@ import { money as retailMoney } from './retail/ui';
 import { RowChevron } from '../../app/ui/ListRow';
 import { KeyFigure, KeyFigureRow } from '../../app/ui/KeyFigure';
 import { HelpTip } from '../../app/ui/HelpTip';
+import { MorningBriefCard } from './insights/morning-brief';
+import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
 
 // Home's card per module the business uses (issue #471, ADR-072): Shop with today's sales, the items low on stock and the open
@@ -341,9 +343,12 @@ export function HomeCards() {
   const brief = canUseRetailAdvisor(me);
   // Loans to watch (issue #1154): the owner's and the lending report readers', here until the lending performance page holds it.
   const watch = parts.loans && (me.permissions ?? []).includes('lending.reports.portfolio') && branch !== null;
-  if (!shop && !lendingCard && !brief && !watch) return null;
+  // A lender's morning brief comes first (issue #1377): the few things to do today, before the figures. It reads the Insights figures.
+  const morning = canUseAdvisor(me) && showInsights(me);
+  if (!shop && !lendingCard && !brief && !watch && !morning) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
+      {morning && <div className="home-advisor"><MorningBriefCard /></div>}
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}
       {lendingCard && <LendingCard parts={parts} />}

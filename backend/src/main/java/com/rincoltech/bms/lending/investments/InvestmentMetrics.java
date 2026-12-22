@@ -28,6 +28,14 @@ public interface InvestmentMetrics {
     /** What falls due (principal and return) in the next 7, 30 and 90 days from {@code asOf}, and what is overdue. */
     List<LadderBucket> maturityLadder(LocalDate asOf, List<UUID> branchIds);
 
+    /**
+     * The investments that have ended and are not paid back or renewed on {@code asOf}: the bucket {@code overdue} of {@link
+     * #maturityLadder}, with the day the first of them ended, null when there are none.
+     */
+    Ended ended(LocalDate asOf, List<UUID> branchIds);
+
+    record Ended(int count, long totalMinor, LocalDate firstOn) {}
+
     /** The largest investors and the products by principal held now, with their share in basis points. */
     Concentration concentration(List<UUID> branchIds, int top);
 

@@ -369,33 +369,33 @@
         }
       },
       "AdvisorBrief" : {
+        "description" : "The morning brief: at most three points, the most important first. facts is always empty, for a page opened before ADR-215",
         "properties" : {
           "advisory" : {
             "description" : "Always true: every text here is advisory",
             "type" : "boolean"
           },
           "as_of" : {
-            "description" : "When the brief was made (a stored brief) or computed (the caller's own summary)",
+            "description" : "When the figures were read",
             "format" : "date-time",
             "type" : "string"
           },
           "facts" : {
             "items" : {
-              "$ref" : "#/components/schemas/AdvisorFact"
+              "type" : "string"
             },
             "type" : "array"
           },
           "facts_as_of" : {
-            "description" : "The business date the figures stand at",
+            "description" : "The business date of the figures",
             "format" : "date",
             "type" : "string"
           },
           "label" : {
-            "description" : "The label the card carries: AI assistant (advisory) or Automatic summary",
             "type" : "string"
           },
           "note" : {
-            "description" : "The line shown under the text",
+            "description" : "The small line under the text",
             "type" : "string"
           },
           "points" : {
@@ -404,46 +404,70 @@
             },
             "type" : "array"
           },
-          "reason" : {
-            "description" : "Why the automatic summary is shown: off, scope, validation, provider_down, cap, not_ready or unavailable; null for a model brief",
-            "type" : "string"
-          },
-          "source" : {
-            "description" : "model: rendered from an accepted structured model answer. fallback: the automatic summary",
-            "type" : "string"
-          },
           "summary" : {
+            "description" : "The one line of a day that needs nothing, a line to say under the points, or that the figures cannot be read; else empty",
             "type" : "string"
           }
         }
       },
-      "AdvisorFact" : {
-        "description" : "A figure the brief rests on; metric is the insights metric that opens its drill-down, or null",
+      "AdvisorLink" : {
+        "description" : "The screen where the thing to do is done",
         "properties" : {
-          "display" : {
+          "from" : {
+            "format" : "date",
             "type" : "string"
           },
-          "key" : {
+          "loan_id" : {
+            "format" : "uuid",
             "type" : "string"
           },
-          "label" : {
+          "params" : {
+            "additionalProperties" : {
+              "type" : "string"
+            },
+            "type" : "object"
+          },
+          "screen" : {
+            "description" : "loan: the loan of loan_id. investments: the investments that end soon. rows: the rows behind the point on the Insights page",
             "type" : "string"
           },
-          "metric" : {
+          "table" : {
+            "description" : "rows: the drill-down table, with its parameters, heading and days",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "to" : {
+            "format" : "date",
             "type" : "string"
           }
         }
       },
       "AdvisorPoint" : {
-        "description" : "One point of the brief, written by our code from the reviewed catalogue",
+        "description" : "One point of the brief, every word written by our code; link is null when the person may not open the screen",
         "properties" : {
-          "facts" : {
-            "items" : {
-              "type" : "string"
-            },
-            "type" : "array"
+          "action" : {
+            "description" : "One thing to do",
+            "type" : "string"
+          },
+          "code" : {
+            "description" : "What it is about: due_today, late, investors_owed, money_out, decide, ending or coming",
+            "type" : "string"
+          },
+          "happening" : {
+            "description" : "What is happening",
+            "type" : "string"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/AdvisorLink"
           },
           "text" : {
+            "description" : "The three as one text",
+            "type" : "string"
+          },
+          "why" : {
+            "description" : "Why it matters today",
             "type" : "string"
           }
         }
@@ -487,7 +511,7 @@
             "type" : "boolean"
           },
           "provider_configured" : {
-            "description" : "A provider is configured on the platform; false means every brief is the automatic summary",
+            "description" : "A provider is configured on the platform; false means our own code answers wherever the assistant would",
             "type" : "boolean"
           },
           "tokens_used_today" : {
@@ -35966,7 +35990,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Today's brief: the stored AI brief for a caller who may see every branch, else the automatic summary",
+        "summary" : "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked",
         "tags" : [ "lending-advisor" ]
       }
     },

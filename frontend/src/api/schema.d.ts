@@ -1249,7 +1249,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Today's brief: the stored AI brief for a caller who may see every branch, else the automatic summary */
+        /** The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked */
         get: operations["getAdvisorBrief"];
         put?: never;
         post?: never;
@@ -10588,42 +10588,58 @@ export interface components {
             text?: string;
             text_version?: string;
         };
+        /** @description The morning brief: at most three points, the most important first. facts is always empty, for a page opened before ADR-215 */
         AdvisorBrief: {
             /** @description Always true: every text here is advisory */
             advisory?: boolean;
             /**
              * Format: date-time
-             * @description When the brief was made (a stored brief) or computed (the caller's own summary)
+             * @description When the figures were read
              */
             as_of?: string;
-            facts?: components["schemas"]["AdvisorFact"][];
+            facts?: string[];
             /**
              * Format: date
-             * @description The business date the figures stand at
+             * @description The business date of the figures
              */
             facts_as_of?: string;
-            /** @description The label the card carries: AI assistant (advisory) or Automatic summary */
             label?: string;
-            /** @description The line shown under the text */
+            /** @description The small line under the text */
             note?: string;
             points?: components["schemas"]["AdvisorPoint"][];
-            /** @description Why the automatic summary is shown: off, scope, validation, provider_down, cap, not_ready or unavailable; null for a model brief */
-            reason?: string;
-            /** @description model: rendered from an accepted structured model answer. fallback: the automatic summary */
-            source?: string;
+            /** @description The one line of a day that needs nothing, a line to say under the points, or that the figures cannot be read; else empty */
             summary?: string;
         };
-        /** @description A figure the brief rests on; metric is the insights metric that opens its drill-down, or null */
-        AdvisorFact: {
-            display?: string;
-            key?: string;
-            label?: string;
-            metric?: string;
+        /** @description The screen where the thing to do is done */
+        AdvisorLink: {
+            /** Format: date */
+            from?: string;
+            /** Format: uuid */
+            loan_id?: string;
+            params?: {
+                [key: string]: string;
+            };
+            /** @description loan: the loan of loan_id. investments: the investments that end soon. rows: the rows behind the point on the Insights page */
+            screen?: string;
+            /** @description rows: the drill-down table, with its parameters, heading and days */
+            table?: string;
+            title?: string;
+            /** Format: date */
+            to?: string;
         };
-        /** @description One point of the brief, written by our code from the reviewed catalogue */
+        /** @description One point of the brief, every word written by our code; link is null when the person may not open the screen */
         AdvisorPoint: {
-            facts?: string[];
+            /** @description One thing to do */
+            action?: string;
+            /** @description What it is about: due_today, late, investors_owed, money_out, decide, ending or coming */
+            code?: string;
+            /** @description What is happening */
+            happening?: string;
+            link?: components["schemas"]["AdvisorLink"];
+            /** @description The three as one text */
             text?: string;
+            /** @description Why it matters today */
+            why?: string;
         };
         AdvisorSettings: {
             /** Format: date-time */
@@ -10642,7 +10658,7 @@ export interface components {
             /** Format: int64 */
             daily_token_cap?: number;
             enabled?: boolean;
-            /** @description A provider is configured on the platform; false means every brief is the automatic summary */
+            /** @description A provider is configured on the platform; false means our own code answers wherever the assistant would */
             provider_configured?: boolean;
             /** Format: int64 */
             tokens_used_today?: number;

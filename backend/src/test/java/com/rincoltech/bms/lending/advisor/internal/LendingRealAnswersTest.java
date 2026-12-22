@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.internal.RealAnswers;
 import com.rincoltech.bms.core.ai.internal.RealAnswers.Judged;
-import com.rincoltech.bms.lending.advisor.MadeUpPortfolios;
 import com.rincoltech.bms.lending.insights.LendingPerformance.ExpenseKind;
 import com.rincoltech.bms.lending.insights.LendingPerformance.Figures;
 import com.rincoltech.bms.lending.insights.LendingPerformance.Officer;
@@ -24,39 +23,10 @@ import tools.jackson.databind.json.JsonMapper;
 class LendingRealAnswersTest {
 
     @Test
-    void theMorningBrief() throws Exception {
-        assertThat(RealAnswers.run("brief", briefs(RealAnswers.cases())).goodEnough())
-                .isTrue();
-    }
-
-    @Test
     void explainThis() throws Exception {
         assertThat(RealAnswers.run("lending_explain", periods(RealAnswers.cases()))
                         .goodEnough())
                 .isTrue();
-    }
-
-    static List<RealAnswers.Case> briefs(int n) {
-        return MadeUpPortfolios.of(n).stream()
-                .map(p -> {
-                    AliasedFacts facts = AliasedFacts.of(p.facts());
-                    return new RealAnswers.Case(p.name(), PromptBuilder.brief(facts), answer -> {
-                        NumericValidator.Result r =
-                                StructuredValidator.validate(answer, NumericValidator.Context.of(facts));
-                        return new Judged(
-                                r.valid(),
-                                r.violations().stream()
-                                        .map(NumericValidator.Violation::code)
-                                        .distinct()
-                                        .toList(),
-                                r.valid()
-                                        ? r.answer().points().stream()
-                                                .map(AdvisorAnswer.Point::text)
-                                                .toList()
-                                        : List.of());
-                    });
-                })
-                .toList();
     }
 
     static List<RealAnswers.Case> periods(int n) {

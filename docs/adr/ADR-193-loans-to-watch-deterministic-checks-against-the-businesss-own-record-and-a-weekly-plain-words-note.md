@@ -6,6 +6,8 @@ Accepted, decision 4 (the weekly note) ended by ADR-212 (issue #1375). (Issue #1
 built at the same time. Uses the ADR-037 gate as amended for a second writer of text by ADR-186; reads the loan tables as
 ADR-030 decision 1 allows.
 
+Amended by ADR-215 (issue #1377): no officer fact is told of the platform's own staff.
+
 ## Context
 
 Hillary (16 December 2026): the owner of a lending business should hear about a loan going bad before it is in arrears, and

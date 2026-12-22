@@ -71,7 +71,7 @@ class AdvisorController {
     @RequiresPermission("lending.advisor.use")
     @Operation(
             summary =
-                    "Today's brief: the stored AI brief for a caller who may see every branch, else the automatic summary",
+                    "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked",
             operationId = "getAdvisorBrief")
     ResponseEntity<BriefView> brief() {
         // 204 when the assistant is not active for the tenant: nothing is read and the card is not drawn.

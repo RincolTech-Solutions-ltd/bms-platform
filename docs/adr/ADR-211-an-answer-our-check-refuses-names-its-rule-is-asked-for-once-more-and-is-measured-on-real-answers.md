@@ -6,6 +6,8 @@ Accepted (2026-12-22, issue #1371). Amends ADR-037 (the brief's prompt), ADR-193
 order of a line's figures) and ADR-209 (what the operators are told, which stored summaries are made again). All stay in force
 otherwise.
 
+Amended by ADR-215 (issue #1377): lending's morning brief makes no call, so only the shop's is made again.
+
 ## Context
 
 With ADR-209 the provider answered, and our own check refused the first four real answers: two morning briefs and two weekly

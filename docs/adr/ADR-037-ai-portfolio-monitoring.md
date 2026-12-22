@@ -10,6 +10,8 @@ the facts, aliases, validator and evaluation harness by issue #223, and the dail
 
 Amended by ADR-210 (issue #1364): one notice for every module and use, and how a newer one is accepted.
 
+Amended by ADR-215 (issue #1377): lending's daily brief asks no AI and is not stored; the facts port, the catalogue and the validators for it are gone.
+
 ## Context
 
 The insights page (ADR-030) already computes the owner's morning brief, PAR, collections, revenue and
