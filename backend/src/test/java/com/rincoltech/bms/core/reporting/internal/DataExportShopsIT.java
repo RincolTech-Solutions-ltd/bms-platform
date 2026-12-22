@@ -215,7 +215,7 @@ class DataExportShopsIT extends ReportsItSupport {
                     stock = b.get("stock");
                 }
             }
-            assertThat(row.get("Stock today at cost (UGX)"))
+            assertThat(row.get("Stock today at buying price (UGX)"))
                     .isEqualTo(stock.get("at_cost_minor").asString());
             assertThat(row.get("Stock today at selling price (UGX)"))
                     .isEqualTo(stock.get("at_price_minor").asString());
@@ -816,7 +816,7 @@ class DataExportShopsIT extends ReportsItSupport {
                         "Cash in hand at the end (UGX)",
                         "Net profit (UGX)",
                         "Gross profit (UGX)",
-                        "Stock today at cost (UGX)");
+                        "Stock today at buying price (UGX)");
         assertThat(DataExportIT.header(x.sheet("Overview")))
                 .noneMatch(h -> h.startsWith("Profit after damage") || h.startsWith("Used or damaged at cost"));
     }

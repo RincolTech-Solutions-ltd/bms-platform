@@ -23839,12 +23839,22 @@ export interface components {
         RetailStockSummary: {
             /** @description Every level group_by accepts: branch and category */
             available_levels?: string[];
+            /**
+             * Format: int64
+             * @description How many closed branches in the caller's scope still hold stock, have something these filters would list and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)
+             */
+            closed_branches?: number;
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
             group_by?: string;
             /** @description True when more groups remain: ask again with offset = next_offset */
             has_more?: boolean;
+            /**
+             * Format: int64
+             * @description How many inactive items the filters match are in stock and left out of these figures; 0 with include_inactive; on the first page only (issue #1397)
+             */
+            inactive_items?: number;
             items?: components["schemas"]["RetailStockSummaryGroup"][];
             /** @description The chain the request asked for, in order */
             levels?: string[];
@@ -23852,11 +23862,13 @@ export interface components {
             next_level?: string;
             /** Format: int32 */
             next_offset?: number;
+            total?: components["schemas"]["RetailStockSummaryGroup"];
         };
+        /** @description A shop or a category of the stock summary; as total (issue #1397), every group of the level together, each item counted once, with key all */
         RetailStockSummaryGroup: {
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost
+             * @description Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing
              */
             cost_minor?: number;
             /**
@@ -23875,7 +23887,17 @@ export interface components {
             negative_count?: number;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price
+             * @description Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)
+             */
+            no_buying_price_count?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the figures cover: items in stock with no selling price, missing from value_minor (#1397)
+             */
+            no_selling_price_count?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price, a balance below zero counting nothing
              */
             value_minor?: number;
         };

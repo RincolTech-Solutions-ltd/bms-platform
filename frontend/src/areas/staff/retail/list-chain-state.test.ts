@@ -16,7 +16,7 @@ describe('the chain', () => {
     expect(dropFrom(['branch'], 'branch')).toEqual(['branch']);
     expect(dropFrom(['branch', 'year'], 'branch')).toEqual(['year']);
     expect(addTo(['branch', 'month'], 'year', PURCHASE_ORDER)).toEqual(['branch', 'year', 'month']);
-    expect(addTo(['branch'], 'category', STOCK_ORDER)).toEqual(['branch', 'category']);
+    expect(addTo(['branch'], 'category', STOCK_ORDER)).toEqual(['category', 'branch']);
   });
 
   it('reads only a whole, known, non-repeating chain', () => {
@@ -38,7 +38,7 @@ describe('the chain', () => {
 describe('what is remembered', () => {
   it('is the flat list and the usual order until the person chooses, per user and list', () => {
     expect(readView('u1', 'stock')).toBe('flat');
-    expect(readChainOf('u1', 'stock', STOCK_ORDER)).toEqual(['branch', 'category']);
+    expect(readChainOf('u1', 'stock', STOCK_ORDER)).toEqual(['category', 'branch']); // issue #1397: the categories first
     writeView('u1', 'stock', 'grouped');
     writeChainOf('u1', 'stock', ['category', 'branch']);
     expect(readView('u1', 'stock')).toBe('grouped');

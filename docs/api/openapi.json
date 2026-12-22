@@ -26780,6 +26780,11 @@
             },
             "type" : "array"
           },
+          "closed_branches" : {
+            "description" : "How many closed branches in the caller's scope still hold stock, have something these filters would list and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "currency" : {
             "description" : "The tenant's currency; a retail tenant keeps its books in one currency",
             "type" : "string"
@@ -26791,6 +26796,11 @@
           "has_more" : {
             "description" : "True when more groups remain: ask again with offset = next_offset",
             "type" : "boolean"
+          },
+          "inactive_items" : {
+            "description" : "How many inactive items the filters match are in stock and left out of these figures; 0 with include_inactive; on the first page only (issue #1397)",
+            "format" : "int64",
+            "type" : "integer"
           },
           "items" : {
             "items" : {
@@ -26813,13 +26823,17 @@
           "next_offset" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailStockSummaryGroup"
           }
         }
       },
       "RetailStockSummaryGroup" : {
+        "description" : "A shop or a category of the stock summary; as total (issue #1397), every group of the level together, each item counted once, with key all",
         "properties" : {
           "cost_minor" : {
-            "description" : "Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost",
+            "description" : "Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing",
             "format" : "int64",
             "type" : "integer"
           },
@@ -26841,8 +26855,18 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "no_buying_price_count" : {
+            "description" : "Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "no_selling_price_count" : {
+            "description" : "Present only with retail.profit.read in every branch the figures cover: items in stock with no selling price, missing from value_minor (#1397)",
+            "format" : "int64",
+            "type" : "integer"
+          },
           "value_minor" : {
-            "description" : "Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price",
+            "description" : "Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price, a balance below zero counting nothing",
             "format" : "int64",
             "type" : "integer"
           }

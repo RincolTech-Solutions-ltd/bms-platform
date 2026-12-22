@@ -9,6 +9,7 @@ import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from '
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
+import { WORDS } from '../../../app/glossary';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
 import { ProfitDrill, isBasis, type Basis } from './profit-drill';
@@ -18,7 +19,7 @@ import { ItemByShopReport } from './item-by-shop';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
-// sell today's stock (at cost, at price, and the profit expected with its % over cost), like the owner's old one-screen Stock
+// sell today's stock (You paid, You can sell it for, and the profit expected with its % over cost), like the owner's old one-screen Stock
 // valuation. The cards come from one light read (detail=false). The categories and items sit below them, closed: a shop's detail is
 // read only when it is opened, and each category opens on its own, so the first screen is short and fast on a phone. Someone who
 // reads profit in every shop always sees every shop and All shops together, whatever branch the header shows; a person whose
@@ -64,8 +65,8 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
         <dl className="ev-figures">
-          <div className="ev-figure"><dt>Stock at cost</dt><dd className="num">{money(stock.at_cost_minor ?? 0)}</dd></div>
-          <div className="ev-figure"><dt>Stock at price</dt><dd className="num">{money(stock.at_price_minor ?? 0)}</dd></div>
+          <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num">{money(stock.at_cost_minor ?? 0)}</dd></div>
+          <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num">{money(stock.at_price_minor ?? 0)}</dd></div>
           <div className="ev-figure">
             <dt>Expected profit</dt>
             <dd className="num">{profitWords(stock.expected_profit_minor ?? 0)}</dd>
@@ -124,7 +125,7 @@ export function CategoryDetail({ c }: { c: Category }) {
       {open && (
         <div id={id}>
           <p className="hint">
-            <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period {money(c.period?.profit_minor ?? 0)}; stock at cost {money(c.stock?.at_cost_minor ?? 0)}, at price {money(c.stock?.at_price_minor ?? 0)}; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
+            <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period {money(c.period?.profit_minor ?? 0)}; you paid {money(c.stock?.at_cost_minor ?? 0)} for the stock and can sell it for {money(c.stock?.at_price_minor ?? 0)}; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
           </p>
           <div className="table-wrap" tabIndex={0}><table>
             <thead>
@@ -191,7 +192,7 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
     <div className="ev-detail">
       <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
         <span className="cat-name">{name}</span>
-        <span className="cat-meta num">{money(atPrice)} at price</span>
+        <span className="cat-meta num">you can sell it for {money(atPrice)}</span>
       </Opener>
       {open && <div id={id}><ShopDetailBody branchId={branchId} from={from} to={to} top={top} /></div>}
     </div>

@@ -44,6 +44,14 @@ export const WORDS = {
   whatIOweSuppliers: 'What I owe suppliers',
   payASupplier: 'Pay a supplier',
   supplierStatement: 'Supplier statement',
+  /**
+   * Issue #1397: the two totals of the stock on the shelf, in the owner's own words. "You paid" is the quantity in stock at its
+   * average buying price; "You can sell it for" is the same quantity at the selling price. They were "at cost" and "at price".
+   * Only on Stock and Business evaluation, which count nothing below zero, so the two always agree; the other reports say "At
+   * buying price" and "At selling price".
+   */
+  youPaid: 'You paid',
+  youCanSellItFor: 'You can sell it for',
 } as const;
 
 /** "piece" to "pieces", "box" to "boxes": the plural of a unit's name, for the questions below. */
@@ -76,6 +84,9 @@ export const RETIRED_WORDS: Record<string, string> = {
   'average cost': `Average ${WORDS.buyingPrice.toLowerCase()}`,
   'cost price': WORDS.buyingPrice,
   'unit cost': WORDS.buyingPrice,
+  // Issue #1397: what the whole stock is worth is said as what was paid and what it sells for.
+  'stock at cost': WORDS.youPaid,
+  'stock at price': WORDS.youCanSellItFor,
   // Issue #709 (D93, ADR-110): the item's own unit is the single unit, and a unit's usual pack is said in plain words.
   'smallest unit': WORDS.singleUnit,
   'smallest you sell': WORDS.singleUnit,
