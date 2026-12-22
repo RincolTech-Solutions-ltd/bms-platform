@@ -50,7 +50,7 @@ export function SkippedLines({ skipped }: { skipped: readonly { line?: number; r
   return (
     <>
       <h2>Lines not read</h2>
-      <ul className="stack" data-testid="momo-skipped">
+      <ul className="stack momo-skipped" data-testid="momo-skipped">
         {[...byReason].map(([reason, lines]) => (
           <li key={reason}>
             <details>
@@ -80,7 +80,8 @@ function LineRow({ line }: { line: MomoLine }) {
     <li className={`momo-line momo-${line.status ?? 'unmatched'}`} data-testid="momo-line">
       <span className="stack">
         <strong>{money(line.amount_minor ?? 0)} {who && `from ${who}`}</strong>
-        <span className="hint">{line.paid_at ? showDate(line.paid_at.slice(0, 10)) : ''} {line.paid_at ? line.paid_at.slice(11, 16) : ''}</span>
+        {/* A line the statement gave a date only shows the day alone, never a made-up 00:00 (issue #1360). */}
+        <span className="hint">{line.paid_at ? showDate(line.paid_at.slice(0, 10)) : ''} {line.paid_at && line.has_time !== false ? line.paid_at.slice(11, 16) : ''}</span>
         <span>{STATUS_WORDS[line.status ?? 'unmatched']}{rec ? `: ${KIND_WORDS[rec.kind ?? 'sale'] ?? ''} ${rec.ref ?? ''}` : ''}</span>
         {line.possible_duplicate && <span className="hint">Maybe the same payment as a line above: the statement gives no time or transaction id. Check it.</span>}
         {maybe && agreed && <span className="hint">Same {agreed}. Check with the seller before you change it.</span>}

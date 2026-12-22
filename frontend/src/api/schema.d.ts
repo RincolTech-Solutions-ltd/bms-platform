@@ -13761,6 +13761,8 @@ export interface components {
         LendingMomoLine: {
             /** Format: int64 */
             amount_minor?: number;
+            /** @description False when the statement gives this line a date only: paid_at is then the start of that day, not a time to show */
+            has_time?: boolean;
             /**
              * Format: int32
              * @description The line or message of the text it was read from, from 1
@@ -13819,6 +13821,11 @@ export interface components {
         LendingMomoRecord: {
             /** Format: int64 */
             amount_minor?: number;
+            /**
+             * Format: uuid
+             * @description The branch of that loan or savings account, whose permissions decide its reversal
+             */
+            branch_id?: string;
             /**
              * Format: uuid
              * @description The transaction's id
@@ -20019,6 +20026,8 @@ export interface components {
         RetailMomoLine: {
             /** Format: int64 */
             amount_minor?: number;
+            /** @description False when the statement gives this line a date only: paid_at is then the start of that day, not a time to show */
+            has_time?: boolean;
             /**
              * Format: int32
              * @description The line or message of the text it was read from, from 1
@@ -26504,7 +26513,7 @@ export interface components {
             daily_cap?: number;
             /** @description Off by default; only the platform operator switches it on */
             enabled?: boolean;
-            /** @description BMS_SMS_MODE of this environment: off, sink, allowlist or live */
+            /** @description What this environment does with the business's messages: off, sink, allowlist or live */
             mode?: string;
             /**
              * Format: int32

@@ -109,7 +109,7 @@ describe('Check mobile money (issue #1147)', () => {
 
   // JUSTIFICATION-A3: the eighth PR 1175 review: a date-only line like one above is kept and flagged, never dropped.
   it('keeps a date-only line like one above and says it may be the same payment', async () => {
-    const twice: NonNullable<MomoMatch['lines']>[number] = { line: 4, amount_minor: 1500, paid_at: '2026-12-15T00:00:00', sender_name: 'TEST BUYER THREE', status: 'unmatched' };
+    const twice: NonNullable<MomoMatch['lines']>[number] = { line: 4, amount_minor: 1500, paid_at: '2026-12-15T00:00:00', has_time: false, sender_name: 'TEST BUYER THREE', status: 'unmatched' };
     vi.spyOn(retail, 'momoMatch').mockResolvedValue({
       ...answer,
       lines: [twice, { ...twice, line: 5, possible_duplicate: true }],
@@ -122,6 +122,8 @@ describe('Check mobile money (issue #1147)', () => {
 
     expect(await screen.findAllByTestId('momo-line')).toHaveLength(2);
     expect(screen.getAllByText(/Maybe the same payment as a line above/)).toHaveLength(1);
+    // Issue #1360: the statement gave a date only, so no made-up midnight is shown.
+    expect(screen.queryByText(/00:00/)).toBeNull();
   });
 
   it('tells a till without the sale history to ask the owner instead of offering the sale', async () => {

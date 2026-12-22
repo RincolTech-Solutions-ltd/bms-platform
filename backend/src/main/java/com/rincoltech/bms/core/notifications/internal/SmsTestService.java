@@ -39,13 +39,16 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       {@code operator_sms_off}, {@code tenant_sms_off}, {@code blocked_optout}, {@code cap_reached}); and it is written
  *       to the delivery and cost log, so it counts toward the caps and the usage;
  *   <li>mode {@code live}: never sent. The preview is the test; a live provider is not asked to text a number a
- *       person typed into a form.
+ *       person typed into a form;
+ *   <li>mode {@code named} (ADR-208), by business: one that is not listed is in {@code sink}; a listed one is in
+ *       {@code allowlist} with that audience, and in {@code live} (never sent) with the audience {@code customers}. The
+ *       answer names that mode.
  * </ul>
  *
  * The text starts with "TEST: " so nobody takes it for a receipt. The message does not go through the outbox; a sink
  * test costs nothing and is not logged as a delivery, a real one is. Both are audited with the masked number and the
  * outcome, and limited to {@value #PER_HOUR} an hour per business. The startup guard (staging reaches only the
- * provider's sandbox) is untouched and still holds underneath.
+ * provider's sandbox, except for the businesses of the mode {@code named}) still holds underneath.
  */
 @Service
 class SmsTestService {
@@ -121,8 +124,11 @@ class SmsTestService {
         });
         Measure measure = tx.execute(s -> templates.measure(event, body, templates.costRate()));
 
-        SmsSettings.Mode mode = settings.mode();
-        SmsProvider provider = providerRef.provider();
+        UUID tenantId = tx.execute(s -> jdbc.sql("SELECT current_setting('app.tenant_id')::uuid")
+                .query(UUID.class)
+                .single());
+        SmsSettings.Mode mode = settings.modeFor(tenantId);
+        SmsProvider provider = providerRef.forTenant(tenantId);
         if (mode == SmsSettings.Mode.OFF || provider == null) {
             return done(eventKey, mode, masked, body, measure, false, "not_sent", "channel_off");
         }
@@ -255,6 +261,11 @@ class SmsTestService {
      * is.
      */
     private Optional<String> gate(String to) {
+        // The mode named: the same question the channel asks before a real message.
+        if (settings.mode() == SmsSettings.Mode.NAMED
+                && SmsOutboxChannel.namedLiveSince(jdbc, settings, hasher).isEmpty()) {
+            return Optional.of("channel_off");
+        }
         Optional<Integer> operatorCap = jdbc.sql("SELECT daily_cap FROM sms_tenant_control_current() WHERE enabled")
                 .query(Integer.class)
                 .optional();

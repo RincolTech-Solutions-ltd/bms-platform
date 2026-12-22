@@ -7,7 +7,9 @@ import com.rincoltech.bms.core.notifications.internal.SmsProvider.Ambiguous;
 import com.rincoltech.bms.core.notifications.internal.SmsProvider.Outcome;
 import com.rincoltech.bms.core.notifications.internal.SmsProvider.Status;
 import com.rincoltech.bms.core.notifications.internal.SmsProvider.Transient;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,7 +68,8 @@ class SmsProvidersTest {
         assertThat(provider("production", "live", "africastalking", null)).isNull();
         assertThat(SmsConfiguration.providerFor(
                         SmsSettings.resolve(
-                                "staging", new SmsProperties("fake", "allowlist", "+256700000001", null, null, null)),
+                                "staging",
+                                new SmsProperties("fake", "allowlist", "+256700000001", null, null, null, null, null)),
                         mapper))
                 .isInstanceOf(AllowlistSmsProvider.class);
         assertThat(SmsConfiguration.providerFor(
@@ -78,6 +81,8 @@ class SmsProvidersTest {
                                         null,
                                         null,
                                         new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
+                                        null,
+                                        null,
                                         null)),
                         mapper))
                 .isInstanceOf(AfricasTalkingSmsProvider.class);
@@ -95,6 +100,44 @@ class SmsProvidersTest {
         assertThat(provider("production", "live", "egosms", null)).isNull();
     }
 
+    // ---- The mode named (issue #1359, ADR-208) ---------------------------------------------------------
+
+    static final UUID NAMED = UUID.fromString("0b5e7a2c-0000-4000-8000-000000001359");
+    static final UUID UNNAMED = UUID.fromString("0b5e7a2c-0000-4000-8000-000000001360");
+
+    /** Both real adapters: a listed business gets it, any other a sink, which holds no client and no address. */
+    @Test
+    void inTheModeNamedOnlyAListedBusinessIsGivenTheRealProvider() {
+        for (String kind : List.of("africastalking", "egosms")) {
+            Class<?> adapter = kind.equals("egosms") ? EgoSmsProvider.class : AfricasTalkingSmsProvider.class;
+            SmsConfiguration.SmsProviderRef open = named(kind, null);
+            assertThat(open.configured()).isTrue();
+            assertThat(open.forTenant(NAMED)).isInstanceOf(adapter);
+            assertThat(open.forTenant(UNNAMED)).isInstanceOf(SinkSmsProvider.class);
+            assertThat(open.forTenant(null)).isInstanceOf(SinkSmsProvider.class);
+            // With the audience allowlist, a listed business is held to those numbers too.
+            SmsConfiguration.SmsProviderRef narrowed = named(kind, LISTED);
+            assertThat(narrowed.forTenant(NAMED)).isInstanceOf(AllowlistSmsProvider.class);
+            assertThat(narrowed.forTenant(UNNAMED)).isInstanceOf(SinkSmsProvider.class);
+        }
+    }
+
+    private static SmsConfiguration.SmsProviderRef named(String kind, String allowlist) {
+        boolean ego = kind.equals("egosms");
+        SmsSettings settings = SmsSettings.resolve(
+                "staging",
+                new SmsProperties(
+                        kind,
+                        "named",
+                        allowlist,
+                        null,
+                        new SmsProperties.AfricasTalking(null, ego ? null : "acme", "test-api-key"),
+                        new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"),
+                        NAMED.toString(),
+                        allowlist == null ? "customers" : "allowlist"));
+        return new SmsConfiguration().smsProviderRef(settings, new ObjectMapper());
+    }
+
     private static SmsProvider live(String kind) {
         return SmsConfiguration.providerFor(
                 SmsSettings.resolve(
@@ -105,12 +148,15 @@ class SmsProvidersTest {
                                 null,
                                 null,
                                 new SmsProperties.AfricasTalking(null, "acme", "test-api-key"),
-                                new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"))),
+                                new SmsProperties.EgoSms(null, "acme-ego", "test-ego-key"),
+                                null,
+                                null)),
                 new ObjectMapper());
     }
 
     private static SmsProvider provider(String env, String mode, String kind, String allow) {
         return SmsConfiguration.providerFor(
-                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null, null)), new ObjectMapper());
+                SmsSettings.resolve(env, new SmsProperties(kind, mode, allow, null, null, null, null, null)),
+                new ObjectMapper());
     }
 }

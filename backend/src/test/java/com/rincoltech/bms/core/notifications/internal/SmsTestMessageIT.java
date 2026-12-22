@@ -80,6 +80,7 @@ class SmsTestMessageIT extends IntegrationTest {
             case SINK -> new SinkSmsProvider();
             case ALLOWLIST -> new AllowlistSmsProvider(real, new SinkSmsProvider(), allowlist);
             case LIVE -> real;
+            case NAMED -> throw new IllegalArgumentException("SmsNamedModeIT covers it");
         };
     }
 
@@ -101,7 +102,7 @@ class SmsTestMessageIT extends IntegrationTest {
             String text) {
         SmsTestService service = new SmsTestService(
                 settings(mode, allowlist),
-                new SmsProviderRef(arrangement(mode, allowlist, real)),
+                new SmsProviderRef(settings(mode, allowlist), arrangement(mode, allowlist, real)),
                 templates,
                 jdbc,
                 audit,
@@ -180,7 +181,7 @@ class SmsTestMessageIT extends IntegrationTest {
         RecordingSmsProvider real = new RecordingSmsProvider();
         SmsTestService service = new SmsTestService(
                 settings(SmsSettings.Mode.ALLOWLIST, Set.of(ALLOWED)),
-                new SmsProviderRef(real),
+                new SmsProviderRef(settings(SmsSettings.Mode.ALLOWLIST, Set.of(ALLOWED)), real),
                 templates,
                 jdbc,
                 audit,

@@ -582,3 +582,17 @@
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+
+/* The lines not read, one closed 48px row per reason (rule 12, issue #1360), shared with the shop's Check mobile money. The summary
+   stays a list item so it keeps the browser's open and close triangle (issue #935). */
+.momo-skipped {
+  gap: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.momo-skipped summary {
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  cursor: pointer;
+}

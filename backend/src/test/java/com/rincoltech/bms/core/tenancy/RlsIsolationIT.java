@@ -2076,6 +2076,8 @@ public class RlsIsolationIT {
                         "sms_tenant_control_get",
                         "sms_tenant_control_set",
                         "sms_channel_mode_changed",
+                        "sms_channel_mode_started",
+                        "sms_named_live_since",
                         "sms_platform_count_since",
                         "sms_tenant_count_since",
                         "sms_deliveries_purge",

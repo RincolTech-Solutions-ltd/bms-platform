@@ -601,12 +601,14 @@ A second adapter, EgoSMS, sits behind the same port and is chosen with `BMS_SMS_
 | `off` (default) | Rows stay `pending`, nothing is attempted | Anywhere |
 | `sink` | The delivery row is written with status `sunk`; no network call | Local, test, staging; refused in production |
 | `allowlist` | Real send only to numbers in `BMS_SMS_ALLOWLIST` (an environment value), others sunk | Staging only against the provider's sandbox host and account; in production for a pilot check |
+| `named` | Real send for the businesses in `BMS_SMS_LIVE_TENANTS`, to whom `BMS_SMS_NAMED_AUDIENCE` says, `allowlist` or `customers`; every other business sunk (ADR-208, issue #1359) | Staging only, on the chosen provider's live host |
 | `live` | Real send | Production only; refused at startup on staging |
 
 **Staging guard, in every mode.** When `BMS_ENVIRONMENT` is `staging`, startup refuses any
 `BMS_SMS_AT_BASE_URL` other than the provider's sandbox host and any `BMS_SMS_AT_USERNAME` other than the
 sandbox account, whatever the mode, because an allow-list on the live provider URL is still a real send.
-The same holds for `BMS_SMS_EGOSMS_BASE_URL` and the EgoSMS sandbox host (ADR-207).
+The same holds for `BMS_SMS_EGOSMS_BASE_URL` and the EgoSMS sandbox host (ADR-207). The one exception, since
+issue #1359, is the mode `named` (ADR-208).
 The recording fake provider and `sink` are refused in production (chapter 12 section 12.7). Staging
 defaults to `sink`. A startup test covers each refusal.
 
@@ -1535,7 +1537,7 @@ thread or inside a money transaction (chapter 12 section 12.1).
 | Area | Variables |
 |---|---|
 | Pesapal | `BMS_PESAPAL_BASE_URL`, `BMS_PESAPAL_CONSUMER_KEY`, `BMS_PESAPAL_CONSUMER_SECRET`, `BMS_PESAPAL_IPN_ID`, `BMS_PESAPAL_IPN_TOKEN`, `BMS_PESAPAL_TENANT_ID`, `BMS_PESAPAL_PLATFORM_CONSUMER_KEY`, `BMS_PESAPAL_PLATFORM_CONSUMER_SECRET`, `BMS_PESAPAL_PLATFORM_IPN_ID`, `BMS_PESAPAL_PLATFORM_IPN_TOKEN` |
-| SMS | `BMS_SMS_PROVIDER`, `BMS_SMS_MODE`, `BMS_SMS_ALLOWLIST`, `BMS_SMS_AT_BASE_URL`, `BMS_SMS_AT_USERNAME`, `BMS_SMS_AT_API_KEY`, `BMS_SMS_EGOSMS_BASE_URL`, `BMS_SMS_EGOSMS_USERNAME`, `BMS_SMS_EGOSMS_API_KEY`, `BMS_SMS_CALLBACK_TOKEN`, `BMS_SMS_PLATFORM_DAILY_CAP` |
+| SMS | `BMS_SMS_PROVIDER`, `BMS_SMS_MODE`, `BMS_SMS_ALLOWLIST`, `BMS_SMS_LIVE_TENANTS`, `BMS_SMS_NAMED_AUDIENCE`, `BMS_SMS_AT_BASE_URL`, `BMS_SMS_AT_USERNAME`, `BMS_SMS_AT_API_KEY`, `BMS_SMS_EGOSMS_BASE_URL`, `BMS_SMS_EGOSMS_USERNAME`, `BMS_SMS_EGOSMS_API_KEY`, `BMS_SMS_CALLBACK_TOKEN`, `BMS_SMS_PLATFORM_DAILY_CAP` |
 | AI | `BMS_AI_PROVIDER` (`off`, `openai_compatible`, or `recording` in dev and test only), `BMS_AI_BASE_URL`, `BMS_AI_API_KEY`, `BMS_AI_MODEL`, `BMS_AI_ENABLED_TENANTS`, `BMS_AI_PLATFORM_DAILY_TOKENS`, `BMS_AI_PLATFORM_DAILY_COST_MICRO`, `BMS_AI_PRICE_INPUT_MICRO_PER_MILLION`, `BMS_AI_PRICE_OUTPUT_MICRO_PER_MILLION`, `BMS_AI_PRICE_CURRENCY`; optional tuning (not secrets, defaults in `application.yml`): `BMS_AI_BUDGET_SECONDS` (30, never more), `BMS_AI_MAX_TOKENS_PER_CALL`, `BMS_AI_MAX_INPUT_TOKENS_PER_CALL`, `BMS_AI_THINKING_TOKENS` (ADR-209), `BMS_AI_TENANT_DAILY_TOKENS`, `BMS_AI_TENANT_DAILY_COST_MICRO`; a daily cap of 0 means stop, a negative one or a per call limit of 0 fails startup; `BMS_AI_ENABLED_TENANTS` holds tenant ids only |
 | Reports | `BMS_REPORTS_MAX_CONCURRENT_RUNS`, `BMS_REPORTS_PDF_ROW_CAP`, `BMS_REPORTS_XLSX_ROW_CAP` (not secrets; staging values 1, 500, 20,000); slice D1 adds `BMS_REPORTS_MAX_FILE_BYTES` (64 MiB; 8 MiB on staging) and `BMS_REPORTS_SPOOL_DIR`, and `BMS_REPORTS_XLSX_ROW_CAP` caps the rows of every tabular output (sheet, CSV and JSON) |
 
@@ -1685,7 +1687,7 @@ addressed in the spec, ADR-035 to ADR-038, the SDD, the model and the issues; wh
 | 1 | A completed payment the handler refuses is retried for 48 hours with no final state | Savepoint; `before_last_repayment` retried dated today; any other business refusal posts an unallocated receipt and alerts; technical failures end in `needs_attention` after five tries | 3.4, ADR-035 d.14 |
 | 2 | The servicing ports take no key or reference, queue no receipt SMS, and say they serve only seed and import | Port overloads with external reference, origin and a receipt-notice flag; unique index; javadocs and an Amendment to ADR-026 and ADR-032 in slices #216 and #219 | 3.4.1, ADR-035 d.6 and d.15 |
 | 3 | Any tenant admin switching on first gets the environment's merchant | Superseded (18 October 2026, #233): per-tenant accounts, 409 `merchant_account_not_verified` until the tenant's own account is verified | 3.11, ADR-035 d.11 |
-| 4 | Staging could text real phones in allowlist mode on the live URL | Staging refuses any non-sandbox URL or username in every mode; startup test | 4.4, ADR-036 d.4 |
+| 4 | Staging could text real phones in allowlist mode on the live URL | Staging refuses any non-sandbox URL or username in every mode; startup test (since #1359 except for named businesses, ADR-208) | 4.4, ADR-036 d.4 |
 | 5 | The daily AI brief ignores branch scope | One all-branch brief for all-branch users only; questions and other users use the caller's scope | 5.2, ADR-037 d.7 |
 | 6 | The SMS retry model does not match the outbox code | Result type and a new record function; attempts 0, 1 and 5 minutes; the 30 minute step dropped; SMS client time under a quarter of the lease | 4.6, ADR-036 d.6 |
 | 7 | Receipts queue behind 08:00 reminders | Claim orders transactional rows first, round-robin across tenants | 4.6, ADR-036 d.5 |
