@@ -37,12 +37,12 @@ import tools.jackson.databind.ObjectMapper;
 @RestController
 @RequestMapping("/api/v1/lending/advisor/ask")
 @Tag(name = "lending-advisor")
-class AskController {
+class AskBusinessController {
 
     private final AskBusinessService service;
     private final ObjectMapper mapper;
 
-    AskController(AskBusinessService service, ObjectMapper mapper) {
+    AskBusinessController(AskBusinessService service, ObjectMapper mapper) {
         this.service = service;
         this.mapper = mapper;
     }
