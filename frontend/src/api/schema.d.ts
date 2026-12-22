@@ -26515,7 +26515,7 @@ export interface components {
             daily_cap?: number;
             /** @description Off by default; only the platform operator switches it on */
             enabled?: boolean;
-            /** @description BMS_SMS_MODE of this environment: off, sink, allowlist or live */
+            /** @description What this environment does with the business's messages: off, sink, allowlist or live */
             mode?: string;
             /**
              * Format: int32

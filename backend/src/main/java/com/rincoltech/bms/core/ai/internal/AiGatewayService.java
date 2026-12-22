@@ -39,6 +39,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 class AiGatewayService implements AiGateway {
 
     private static final Logger log = LoggerFactory.getLogger(AiGatewayService.class);
+    /** The {@code finish_reason} of an answer that stopped at the token limit. */
+    private static final String CUT_SHORT = "length";
+
     private static final Pattern PURPOSE = Pattern.compile("^[a-z][a-z_]{1,39}$");
 
     private final LlmClient client;
@@ -49,6 +52,7 @@ class AiGatewayService implements AiGateway {
     private final CircuitBreaker breaker;
     private final BusinessClock clock;
     private final CurrentTenant tenant;
+    private final AiFailureAlert failures;
 
     AiGatewayService(
             LlmClient client,
@@ -58,7 +62,8 @@ class AiGatewayService implements AiGateway {
             AiCallLog callLog,
             CircuitBreaker breaker,
             BusinessClock clock,
-            CurrentTenant tenant) {
+            CurrentTenant tenant,
+            AiFailureAlert failures) {
         this.client = client;
         this.properties = properties;
         this.settings = settings;
@@ -67,6 +72,7 @@ class AiGatewayService implements AiGateway {
         this.breaker = breaker;
         this.clock = clock;
         this.tenant = tenant;
+        this.failures = failures;
     }
 
     @Override
@@ -107,9 +113,10 @@ class AiGatewayService implements AiGateway {
         }
 
         Instant start = clock.now();
-        // A max_tokens on every request, never above the platform's per call cap (spec 5.7).
-        int maxTokens = Math.min(request.maxTokens(), properties.maxTokensPerCall());
-        LlmClient.Request sent = new LlmClient.Request(request.messages(), maxTokens, request.json());
+        // A max_tokens on every request, never above the platform's per call cap (spec 5.7), plus the room a thinking
+        // model needs before its answer (ADR-209); both are reserved.
+        int maxTokens = Math.min(request.maxTokens(), properties.maxTokensPerCall()) + properties.thinkingTokens();
+        LlmClient.Request sent = new LlmClient.Request(request.messages(), maxTokens, request.json(), request.schema());
         UUID id = UUID.randomUUID();
         AiCallLog.Request logged = logged(id, purpose, askedBy, client.model(), sent, start, profile, config)
                 .withCallsPerDay(callsPerDay);
@@ -296,6 +303,7 @@ class AiGatewayService implements AiGateway {
                         purpose,
                         reason.code(),
                         e.httpStatus());
+                failures.failed(purpose, reason);
                 return AiResult.fallback(reason, id);
             } catch (RuntimeException e) {
                 // A bug of ours in the adapter says nothing about the provider's health, so like every failure of ours
@@ -331,6 +339,33 @@ class AiGatewayService implements AiGateway {
             Instant end = clock.now();
             int in = Math.max(0, result.inputTokens());
             int out = Math.max(0, result.outputTokens());
+            // Stopped at the token limit, or without a word (issue #1363): neither is an answer, and both were billed.
+            Reason unusable = CUT_SHORT.equals(result.finishReason())
+                    ? Reason.CUT_SHORT
+                    : result.text() == null || result.text().isBlank() ? Reason.BAD_RESPONSE : null;
+            if (unusable != null) {
+                quietly(
+                        "fail",
+                        () -> callLog.fail(
+                                id,
+                                end,
+                                unusable,
+                                200,
+                                result.attempts(),
+                                millis(start, end),
+                                in,
+                                out,
+                                properties::costMicro));
+                log.warn(
+                        "ai call unusable tenant={} purpose={} reason={} outputTokens={}",
+                        tenantId,
+                        purpose,
+                        unusable.code(),
+                        out);
+                failures.failed(purpose, unusable);
+                return AiResult.fallback(unusable, id);
+            }
+            failures.answered(purpose);
             quietly(
                     "succeed",
                     () -> callLog.succeed(

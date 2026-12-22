@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.notifications.internal;
 
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.Outbox;
+import com.rincoltech.bms.core.notifications.internal.SmsConfiguration.SmsProviderRef;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.kernel.PhoneNumbers;
@@ -70,7 +71,7 @@ final class SmsOutboxChannel implements OutboxChannel {
     private final TransactionTemplate transactions;
     private final TransactionTemplate modeTransaction;
     private final SmsSettings settings;
-    private final SmsProvider provider;
+    private final SmsProviderRef providers;
     private final OutboxTemplates templates;
     private final BusinessClock clock;
     private final SmsTenantConfig tenantConfig;
@@ -78,13 +79,15 @@ final class SmsOutboxChannel implements OutboxChannel {
     private final SmsRecipientHash hasher;
     private final Outbox outbox;
     private final AtomicBoolean modeRecorded = new AtomicBoolean();
+    /** The mode named with a list the database refuses (an unknown business, or the demo): nothing is sent. */
+    private volatile boolean namedRefused;
 
-    /** @param provider the provider for the configured mode, or null when the channel cannot send (mode off, unset keys) */
+    /** @param providers the way to the provider of the configured mode, by business */
     SmsOutboxChannel(
             JdbcClient jdbc,
             PlatformTransactionManager transactionManager,
             SmsSettings settings,
-            SmsProvider provider,
+            SmsProviderRef providers,
             OutboxTemplates templates,
             BusinessClock clock,
             SmsTenantConfig tenantConfig,
@@ -98,7 +101,7 @@ final class SmsOutboxChannel implements OutboxChannel {
         this.modeTransaction = new TransactionTemplate(transactionManager);
         this.modeTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.settings = settings;
-        this.provider = provider;
+        this.providers = providers;
         this.templates = templates;
         this.clock = clock;
         this.tenantConfig = tenantConfig;
@@ -121,11 +124,13 @@ final class SmsOutboxChannel implements OutboxChannel {
      * True when the mode and the provider allow a send <em>and</em> the database knows the mode: the
      * backlog drop of ADR-036 decision 14 runs first, at the first call after a start, in every mode
      * (an {@code off} start must be recorded too, or a later move to a sending mode would not see
-     * that it came from one). Until it has run, the channel does not send.
+     * that it came from one). Until it has run, the channel does not send. In the mode {@code named} the database
+     * also checks the list, and an unknown business or the demo business on it keeps the whole channel off and alerts the
+     * operator (ADR-208).
      */
     @Override
     public boolean enabled() {
-        return recordMode() && provider != null;
+        return recordMode() && !namedRefused && providers.configured();
     }
 
     private boolean recordMode() {
@@ -134,12 +139,45 @@ final class SmsOutboxChannel implements OutboxChannel {
         }
         try {
             Instant now = clock.now();
-            Integer dropped = modeTransaction.execute(tx -> jdbc.sql("SELECT sms_channel_mode_changed(?, ?)")
-                    .params(settings.mode().key(), Timestamp.from(now))
-                    .query(Integer.class)
-                    .single());
+            boolean named = settings.mode() == SmsSettings.Mode.NAMED;
+            String scope = named ? hasher.of(settings.namedScope()) : null;
+            int[] started = modeTransaction.execute(tx -> {
+                int[] answer = jdbc.sql(
+                                "SELECT dropped, refused FROM sms_channel_mode_started(?, CAST(? AS text), CAST(? AS"
+                                        + " uuid[]), ?)")
+                        .params(
+                                settings.mode().key(),
+                                scope,
+                                settings.liveTenants().stream()
+                                        .map(UUID::toString)
+                                        .toArray(String[]::new),
+                                Timestamp.from(now))
+                        .query((rs, n) -> new int[] {rs.getInt("dropped"), rs.getInt("refused")})
+                        .single();
+                if (answer[1] > 0) {
+                    // Paying businesses are silent too, so the operator hears, once a day for a list, in the same
+                    // transaction: a refusal is never recorded without its alert. No id goes in it.
+                    String day = now.atZone(ZONE).toLocalDate().toString();
+                    outbox.enqueue(new Outbox.Message(
+                            Outbox.TELEGRAM,
+                            Outbox.OPERATOR_CHAT,
+                            "sms.named_refused",
+                            Map.of("day", day, "count", String.valueOf(answer[1])),
+                            "sms.named_refused:" + scope.substring(0, 16) + ":" + day));
+                }
+                return answer;
+            });
+            int dropped = started[0];
+            namedRefused = started[1] > 0;
             modeRecorded.set(true);
-            if (dropped != null && dropped > 0) {
+            if (namedRefused) {
+                log.error(
+                        "SMS mode named refused: {} of the {} listed business(es) are unknown or the demo business. No"
+                                + " SMS is sent for anyone until BMS_SMS_LIVE_TENANTS is corrected and the API restarted",
+                        started[1],
+                        settings.liveTenants().size());
+            }
+            if (dropped > 0) {
                 log.warn(
                         "SMS mode is now {}: {} queued message(s) from before were dropped, not sent",
                         settings.mode().key(),
@@ -152,6 +190,30 @@ final class SmsOutboxChannel implements OutboxChannel {
         }
     }
 
+    /**
+     * In the mode {@code named}, for the bound business: the moment real sending began with exactly this configuration, or
+     * empty while it has not, the database refused the list, another instance has started with another configuration since,
+     * or the business is the demo. Asked in the business's own transaction before every real message (ADR-208).
+     */
+    static Optional<Instant> namedLiveSince(JdbcClient jdbc, SmsSettings settings, SmsRecipientHash hasher) {
+        return jdbc.sql("SELECT sms_named_live_since(?)")
+                .param(hasher.of(settings.namedScope()))
+                .query(Timestamp.class)
+                .optional()
+                .map(Timestamp::toInstant);
+    }
+
+    /** What the configuration does with the bound business's messages ({@link SmsSettings#modeFor}). */
+    static SmsSettings.Mode boundMode(JdbcClient jdbc, SmsSettings settings) {
+        if (settings.mode() != SmsSettings.Mode.NAMED) {
+            return settings.mode();
+        }
+        return settings.modeFor(jdbc.sql("SELECT nullif(current_setting('app.tenant_id', true), '')::uuid")
+                .query(UUID.class)
+                .optional()
+                .orElse(null));
+    }
+
     // ---- one message ----------------------------------------------------------------------------
 
     @Override
@@ -159,6 +221,11 @@ final class SmsOutboxChannel implements OutboxChannel {
         RowContext row = delivery.context();
         if (row.tenantId() == null || row.outboxId() == null) {
             return Result.refused("no_tenant");
+        }
+        // Chosen by the business stored on the row, on every attempt: a retry or a "send again" passes here too.
+        SmsProvider provider = providers.forTenant(row.tenantId());
+        if (provider == null) {
+            throw new SendFailure("channel_off");
         }
         Instant now = clock.now();
         Prepared prepared;
@@ -258,6 +325,18 @@ final class SmsOutboxChannel implements OutboxChannel {
                 && row.queuedAt() != null
                 && row.queuedAt().isBefore(config.enabledSince())) {
             return Prepared.done(Result.refused("backlog_dropped"), alerts);
+        }
+        // The mode named, a listed business: a real phone is next (ADR-208). Not before the database has recorded this
+        // very configuration, and never for a row queued before that moment: the drop at the start misses one that was
+        // being sent, and one that had failed and the operator has sent again.
+        if (settings.mode() == SmsSettings.Mode.NAMED && settings.modeFor(row.tenantId()) != SmsSettings.Mode.SINK) {
+            Optional<Instant> since = namedLiveSince(jdbc, settings, hasher);
+            if (since.isEmpty()) {
+                return Prepared.done(Result.deferred(now.plusSeconds(60)), alerts);
+            }
+            if (row.queuedAt() == null || !row.queuedAt().isAfter(since.get())) {
+                return Prepared.done(Result.refused("backlog_dropped"), alerts);
+            }
         }
 
         Optional<Existing> existing = jdbc.sql(
@@ -464,7 +543,7 @@ final class SmsOutboxChannel implements OutboxChannel {
             String status,
             String reason,
             Instant now) {
-        String providerName = provider == null ? SinkSmsProvider.NAME : provider.name();
+        String providerName = providers.forTenant(row.tenantId()).name();
         if (existing.isPresent()) {
             jdbc.sql("UPDATE sms_deliveries SET status = ?, failure_reason = ?, segments = ?, attempts = ?,"
                             + " recipient_masked = ?, recipient_hash = ?, provider = ?, updated_at = ? WHERE id = ?")

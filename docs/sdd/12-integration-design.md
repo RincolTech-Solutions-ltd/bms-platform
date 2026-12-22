@@ -51,7 +51,10 @@ a 409 Do Not Disturb is a final rejection), `SinkSmsProvider` (no client, no URL
 credential; the only provider allowed outside production), `AllowlistSmsProvider` (the real provider for listed numbers, the
 sink for the rest) and `RecordingSmsProvider` (the fake). The configuration picks the provider from `BMS_SMS_MODE`
 (`SmsConfiguration`) and the startup guard (`SmsSettings.resolve`) refuses every combination that could text a real phone from
-outside production.
+outside production. The one exception is the mode `named` on staging (issue #1359, ADR-208): `SmsProviderRef.forTenant` is the only way
+to the provider, and it gives the real one (behind the allow-list unless `BMS_SMS_NAMED_AUDIENCE` is `customers`) for the businesses in `BMS_SMS_LIVE_TENANTS`
+and the sink for every other one, on every path; before each real message the database confirms that this configuration is the
+one recorded and that the row was queued after it began.
 
 `EgoSmsProvider` (issue #1357, ADR-207) is the second provider: one JSON POST with the account, the key and the message in the
 body, the number without its plus. It shares the time cap and the clean or ambiguous split with the first through `SmsHttp`. The
@@ -200,7 +203,11 @@ LlmClient
 One OpenAI-compatible chat adapter reads `BMS_AI_BASE_URL`, `BMS_AI_MODEL` and `BMS_AI_API_KEY`, so another compatible
 provider is configuration (the first is DeepSeek, `https://api.deepseek.com`, its cheapest chat model). Built in #220 as
 `core.ai`: the adapter posts `<base>/chat/completions` with a bearer key, `temperature` 0, a `max_tokens` on every request and
-`response_format` `json_object` on request; the total budget is 30 seconds at most, a 429 or a 5xx is retried up to three
+`response_format` `json_object` on request. With a base URL on Anthropic's host (`api.anthropic.com`) it sends no `temperature`
+and only a strict `json_schema`, which each caller's request carries, and 2,000 output tokens are added to each limit for the
+model's thinking (`BMS_AI_THINKING_TOKENS`; the host decides, never the model name; ADR-209). An answer that stopped at the token
+limit is a failure, `cut_short`; `bad_request` and `auth_error` hold nothing against the caps, and three of these in a row
+for one purpose queue one Telegram notice a day to the operators (`ai.provider_alert`). The total budget is 30 seconds at most, a 429 or a 5xx is retried up to three
 attempts (pauses 0.5 s and 1 s, or a `Retry-After` of up to 10 s), a read timeout, another 4xx and a redirect are not;
 five failures in a row open the process-wide breaker for 60 seconds and one probe closes it; a provider error body is
 never read into an exception, a log line or the call log. Callers use `AiGateway`, never the port: it checks the tenant
@@ -367,7 +374,7 @@ Each adapter reads its settings from environment variables documented in `.env.e
 the recording fake adapter, which is the default in local and test environments and is
 refused in production. The staff `Notifier` port has no provider key yet: its recording adapter is a bean of the dev and test
 profiles only, and every other profile gets `LogOnlyNotifier`, which keeps no message, so no one-time link is held in server
-memory (issue #324, ADR-085). The SMS adapter adds `BMS_SMS_MODE` (`off`, `sink`, `allowlist`, `live`; section 4.4 of the
+memory (issue #324, ADR-085). The SMS adapter adds `BMS_SMS_MODE` (`off`, `sink`, `allowlist`, `named`, `live`; section 4.4 of the
 client extras spec) and the AI adapter `BMS_AI_*`; the complete list is in chapter 9 section 9.8.
 
 Object storage (#12): `OBJECT_STORAGE` is `r2` (default) or `fake`, and `fake` refuses to start

@@ -113,4 +113,18 @@ class NamingServiceTest {
         assertThat(NamingAi.status(com.rincoltech.bms.core.ai.AiGateway.Reason.TIMEOUT))
                 .isEqualTo("unavailable");
     }
+
+    /** ADR-209: each kind of question has a strict schema, and it is the shape its own prompt ends with. */
+    @Test
+    void everyKindHasAStrictSchemaOfTheShapeOfItsPrompt() {
+        java.util.Map<String, String> prompts = java.util.Map.of(
+                "category", NamingAi.CATEGORY,
+                "item", NamingAi.ITEM,
+                "tidy_categories", NamingAi.TIDY_CATEGORIES,
+                "tidy_items", NamingAi.TIDY_ITEMS);
+        assertThat(NamingAi.SCHEMAS.keySet()).isEqualTo(prompts.keySet());
+        prompts.forEach((kind, prompt) -> com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                NamingAi.SCHEMAS.get(kind),
+                prompt.substring(prompt.indexOf("Reply exactly: ") + "Reply exactly: ".length())));
+    }
 }

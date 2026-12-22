@@ -641,6 +641,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   has switched the assistant on (settings group `ai`, with the acknowledgement) and is named in `BMS_AI_ENABLED_TENANTS`; per
   call, daily tenant and platform token and cost caps are checked before any network call, an input screen refuses personal-data shapes, and a failed call keeps its reservation; no route, no permission, no screen
   (those are C2 to C5). Runbook: `docs/runbooks/ai-assistant.md`.
+- **Built (the AI request follows the endpoint, failing calls are announced, a rejected brief is made again, issue #1363,
+  ADR-209):** migration `V191` (UPDATE on the content columns of `lending_ai_briefs`, `retail_ai_briefs` and
+  `lending_watch_notes`, held by a trigger to rows whose reason is `bad_request` or `auth_error`); it sits above `V190` (#1359).
+  No route, permission or screen change. A base URL on Anthropic's host gets no `temperature` and only a strict `json_schema`;
+  every other provider's body is unchanged and pinned by a test. **A new caller of `AiGateway` passes the schema of its answer**
+  (`LlmClient.Request`, checked by `AnswerSchemas` in a test). `BMS_AI_THINKING_TOKENS` is added to each call's limit;
+  `cut_short` is a failure; `Reason.rejected()` calls hold nothing and settle nothing; `AiFailureAlert` tells the operators.
 - **Built (client extras C2, issue #223, ADR-037):** no migration, no route, no permission, no screen, no model call. The
   public port `PortfolioFacts` of `lending.insights` (with `FactDisplay`): about forty figures of the metrics dictionary with
   display forms, polarity and week-on-week and month-on-month changes, under the caller's scope (the same rules as the insights
@@ -664,6 +671,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (real SMS from staging for named businesses only, issue #1359, ADR-208):** migration `V190` (`sms_channel_state.scope`,
+  `sms_channel_mode_started`, `sms_named_live_since`); no permission or screen change. `BMS_SMS_MODE=named` (staging only) with
+  `BMS_SMS_LIVE_TENANTS` (full ids): the chosen provider's live host is accepted in this mode alone. The provider is reached only
+  through `SmsProviderRef.forTenant(id)`, which gives an unlisted business the sink; never hold an `SmsProvider` anywhere else.
+  `BMS_SMS_NAMED_AUDIENCE` (`allowlist` or `customers`) has no default and must fit `BMS_SMS_ALLOWLIST`, so a lost line stops the
+  start and never texts customers. Any change of what the mode covers drops the queued rows, and the database is
+  asked before each real message. The demo or an unknown business on the list keeps SMS off for everyone and alerts the operator; a rehearsal or test
+  business cannot be recognised. Screens and API show each business its own mode (`SmsSettings.modeFor`).
 - **Built (EgoSMS as a second SMS provider, issue #1357, ADR-207):** migration `V189` (`sms_deliveries.provider` accepts
   `egosms`); no permission, screen or OpenAPI change. `EgoSmsProvider` beside `AfricasTalkingSmsProvider`, both over the shared
   `SmsHttp` (time cap, the split between certainly not sent and maybe sent); `BMS_SMS_PROVIDER=egosms` with
@@ -2818,6 +2833,11 @@ Accepted (this list is the ADR index):
   backfilled from `updated_by` and the audit log so imported levels get suggestions)
 - ADR-207 EgoSMS is a second SMS provider, chosen by configuration (Accepted, #1357; extends ADR-036): `BMS_SMS_PROVIDER`
   switches between two sets of credentials; a refusal is a clean failure with our own code; a report address per provider
+- ADR-208 Staging sends real SMS for named businesses only (Accepted, #1359; amends ADR-036 and ADR-207): `BMS_SMS_MODE=named` with
+  business ids; every other business stays in the sink; the audience (own numbers or customers) is a variable without a default
+- ADR-209 The AI request follows the endpoint, failures are announced, and a rejected summary is made again (Accepted, #1363;
+  amends ADR-037 and ADR-193): the base URL's host picks the request shape, a schema per kind of answer, room to think,
+  `cut_short`, one operator notice a day per reason; a native Messages adapter is the larger option noted there
 - ADR-210 One notice of what the AI assistant sends (Accepted, #1364; amends ADR-037 and ADR-176): one text per set of modules,
   a new edition accepted while the assistant stays on, everyday words in questions, answers that name their branches
 

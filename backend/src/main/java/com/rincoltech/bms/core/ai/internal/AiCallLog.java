@@ -20,7 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * no row lock covers; it holds it for two short queries and an insert. A call that fails after its
  * request was sent keeps its reservation (or the usage the provider reported): a read timeout or an
  * unusable 200 is still billed, and a breaker probing every minute must not walk round the daily cap.
- * Only a call that never left (a refusal) holds nothing. Rows hold counts, a model name, a closed
+ * A call that never left (a refusal) holds nothing, and neither does one the provider turned down before answering
+ * ({@link Reason#rejected()}, issue #1363): it was not billed. Rows hold counts, a model name, a closed
  * reason and a request hash, never text.
  *
  * <p>The write methods use {@code REQUIRES_NEW} on purpose, so the log commits whatever the caller's own
@@ -191,12 +192,14 @@ class AiCallLog {
 
     /**
      * The tenant's calls of one purpose in the 24 hours before {@code now} that were reserved: pending, answered or
-     * failed (issue #1207). A refusal sent nothing and holds nothing, so it does not count.
+     * failed (issue #1207). A refusal sent nothing and holds nothing, so it does not count; nor does a call the provider
+     * turned down (issue #1363), so a fault of ours never uses up the day's calls.
      */
     private long purposeCalls(String purpose, Instant now) {
         return jdbc.sql("""
                         SELECT count(*) FROM ai_calls
                          WHERE purpose = ? AND outcome IN ('pending', 'ok', 'failed')
+                           AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
                            AND created_at > CAST(? AS timestamptz) - interval '24 hours'
                         """)
                 .params(purpose, Timestamp.from(now))
@@ -235,7 +238,8 @@ class AiCallLog {
 
     /**
      * Finishes a call that failed after its request was sent. With a usage block the provider reported,
-     * those tokens (and their cost) are counted; without one the reservation stays counted.
+     * those tokens (and their cost) are counted; without one the reservation stays counted, unless the provider turned
+     * the request down, which costs nothing.
      *
      * @param reportedInput the input tokens the provider reported, or -1
      * @param reportedOutput the output tokens the provider reported, or -1
@@ -251,6 +255,12 @@ class AiCallLog {
             int reportedOutput,
             Pricing pricing) {
         boolean reported = reportedInput >= 0 && reportedOutput >= 0;
+        boolean free = !reported && reason.rejected();
+        // Not one conditional expression: a long beside a null Long would be unboxed.
+        Long estimate = free ? Long.valueOf(0L) : null;
+        if (reported) {
+            estimate = pricing.costMicro(reportedInput, reportedOutput);
+        }
         finish(
                 id,
                 now,
@@ -261,10 +271,10 @@ class AiCallLog {
                         attempts,
                         reported ? reportedInput : null,
                         reported ? reportedOutput : null,
-                        !reported,
+                        !reported && !free,
                         reported ? (long) reportedInput + reportedOutput : 0L,
                         reported ? pricing.costMicro(reportedInput, reportedOutput) : 0L,
-                        reported ? pricing.costMicro(reportedInput, reportedOutput) : null,
+                        estimate,
                         latencyMs));
     }
 
@@ -334,12 +344,17 @@ class AiCallLog {
                 .update();
     }
 
-    /** Today's usage of the bound tenant, a call in flight included. */
+    /**
+     * Today's usage of the bound tenant, a call in flight included. A call the provider turned down is left out by its
+     * reason too, since the ones logged before issue #1363 still carry their reservation.
+     */
     Usage tenantUsage(Instant from, Instant to) {
         return jdbc.sql("""
                         SELECT coalesce(sum(tokens_counted), 0)::bigint AS tokens,
                                coalesce(sum(cost_counted_micro), 0)::bigint AS cost
-                          FROM ai_calls WHERE created_at >= ? AND created_at < ?
+                          FROM ai_calls
+                         WHERE created_at >= ? AND created_at < ?
+                           AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
                         """)
                 .params(Timestamp.from(from), Timestamp.from(to))
                 .query((rs, n) -> new Usage(rs.getLong("tokens"), rs.getLong("cost")))

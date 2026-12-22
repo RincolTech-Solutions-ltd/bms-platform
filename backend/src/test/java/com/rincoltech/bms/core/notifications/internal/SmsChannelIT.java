@@ -140,7 +140,7 @@ class SmsChannelIT extends IntegrationTest {
                     jdbc,
                     transactionManager,
                     settings,
-                    chosen == null ? provider : chosen,
+                    new SmsConfiguration.SmsProviderRef(settings, chosen == null ? provider : chosen),
                     templates,
                     business,
                     tenantConfig,
@@ -333,19 +333,20 @@ class SmsChannelIT extends IntegrationTest {
         TestDatabase.Fixture t = tenant(100);
         for (String mode : List.of("live", "allowlist", "off", "sink")) {
             Rig rig = new Rig(mode, null, day(2), 100_000);
+            SmsSettings unset = new SmsSettings(
+                    "test",
+                    SmsSettings.Mode.valueOf(mode.toUpperCase()),
+                    SmsSettings.Kind.NONE,
+                    Set.of(),
+                    100,
+                    null,
+                    null,
+                    null);
             SmsOutboxChannel noProvider = new SmsOutboxChannel(
                     jdbc,
                     transactionManager,
-                    new SmsSettings(
-                            "test",
-                            SmsSettings.Mode.valueOf(mode.toUpperCase()),
-                            SmsSettings.Kind.NONE,
-                            Set.of(),
-                            100,
-                            null,
-                            null,
-                            null),
-                    null,
+                    unset,
+                    new SmsConfiguration.SmsProviderRef(unset, null),
                     templates,
                     rig.business,
                     tenantConfig,
@@ -1335,11 +1336,13 @@ class SmsChannelIT extends IntegrationTest {
         Rig live = new Rig("live", null, start, 100_000);
         assertThat(live.channel.enabled()).isTrue();
         // Restarted with the mode off: recorded, though the channel does not send.
+        SmsSettings offSettings =
+                new SmsSettings("test", SmsSettings.Mode.OFF, SmsSettings.Kind.NONE, Set.of(), 100, null, null, null);
         SmsOutboxChannel off = new SmsOutboxChannel(
                 jdbc,
                 transactionManager,
-                new SmsSettings("test", SmsSettings.Mode.OFF, SmsSettings.Kind.NONE, Set.of(), 100, null, null, null),
-                null,
+                offSettings,
+                new SmsConfiguration.SmsProviderRef(offSettings, null),
                 templates,
                 live.business,
                 tenantConfig,

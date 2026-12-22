@@ -29,7 +29,7 @@ packages.
 | First run signs the invitee in; guided tours are data with per-user progress on the server | ADR-025 (proposed) |
 | Mobile money and card collections through Pesapal v3: hosted orders, notification as a hint, status query as the truth | ADR-035 (proposed) |
 | Credit scoring model beyond the rules-based default | pending ADR-012 |
-| SMS as a channel of the notification outbox, Africa's Talking first, tenant delivery log, sink outside production | ADR-036 (channel core built, #212; tenant settings, sender id allow-list, opt-out screens and wording built, #218); EgoSMS as a second provider by configuration, ADR-207 |
+| SMS as a channel of the notification outbox, Africa's Talking first, tenant delivery log, sink outside production | ADR-036 (channel core built, #212; tenant settings, sender id allow-list, opt-out screens and wording built, #218); EgoSMS as a second provider by configuration, ADR-207; real SMS from staging for named businesses only, ADR-208 |
 | USSD aggregator | pending ADR-013 |
 | AI portfolio monitoring: advisory, aggregates and aliases only, numbers validated in code, off by default | ADR-037 (proposed) |
 | The reports pack: async runs over one snapshot, PDF through the shared templates, streamed Excel | ADR-038 (proposed) |
@@ -122,7 +122,7 @@ core.reporting        -> core.tenancy, core.audit, core.documents, core.jobs, co
                          (queued runs, the snapshot transaction, the spool, the JSON, CSV, PDF and Excel renderers, the file
                          expiry; the PDF is laid out by core.documents' shared report template under the letterhead of
                          core.tenancy, the Excel by a streaming writer of its own; verticals register reports, it names none; ADR-038)
-core.ai               -> core.tenancy (the settings group ai), the kernel (no vertical; ADR-037, built in #220); its retention job is a database function
+core.ai               -> core.tenancy (the settings group ai), core.notifications (Outbox: the operators' notice of failing calls, ADR-209), the kernel (no vertical; ADR-037, built in #220); its retention job is a database function
 lending               -> any core module
 lending.loans         -> lending.members, lending.products, lending.collateral, lending.savings (transfer), core.payments (the PurposeHandler interface it implements for lending.loan_repayment, #216; the payments module imports nothing of lending)
 lending.seed          -> lending.loans (LoanServicing), lending.savings (SavingsServicing),

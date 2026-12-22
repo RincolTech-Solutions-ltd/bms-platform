@@ -101,7 +101,9 @@ import tools.jackson.databind.node.ObjectNode;
             "bms.ai.platform-daily-tokens=1000000",
             "bms.ai.platform-daily-cost-micro=100000000",
             "bms.ai.tenant-daily-tokens=500000",
-            "bms.ai.tenant-daily-cost-micro=50000000"
+            "bms.ai.tenant-daily-cost-micro=50000000",
+            // As on an endpoint whose model thinks first (ADR-209).
+            "bms.ai.thinking-tokens=2000"
         })
 @TestMethodOrder(MethodOrderer.MethodName.class)
 class DailyBriefIT extends IntegrationTest {
@@ -155,6 +157,9 @@ class DailyBriefIT extends IntegrationTest {
 
     @Autowired
     RecurringTask<Void> advisorDailyBrief;
+
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
 
     @Autowired
     org.springframework.jdbc.core.simple.JdbcClient appJdbc;
@@ -634,6 +639,75 @@ class DailyBriefIT extends IntegrationTest {
     }
 
     // ---- Fallback on every failure path, and the page still loads ------------------------------------------
+
+    /**
+     * Issue #1363: a brief the provider turned down is not stored, so the next run asks again; one stored as failed for that
+     * reason by the release before is made again by the job itself, once, and any other stored brief stays as it is.
+     */
+    @Test
+    void gABriefTheProviderTurnedDownIsMadeAgainWithoutTouchingTheDatabase() {
+        LocalDate date = nextDay();
+        for (LlmException.Kind kind : List.of(LlmException.Kind.BAD_REQUEST, LlmException.Kind.AUTH)) {
+            recording.thenFail(new LlmException(kind, 400, 1));
+            assertThat(generate(date)).as(kind.name()).isEqualTo(Outcome.NOT_STORED);
+            assertThat(briefRows(ON, date)).isZero();
+        }
+        for (String reason : List.of("bad_request", "auth_error")) {
+            TestDatabase.owner()
+                    .sql("""
+                            INSERT INTO lending_ai_briefs (tenant_id, brief_date, source, reason, summary, points, chips,
+                                                           facts_as_of, generated_at, model, call_id)
+                            VALUES (?, ?, 'fallback', ?, 'An old summary.', '[]'::jsonb, '[]'::jsonb, ?,
+                                    now(), 'old-model', gen_random_uuid())
+                            """)
+                    .params(ON.tenantId(), date, reason, date)
+                    .update();
+            recording.reset();
+            // Still turned down: the summary people see stays until there is something better.
+            recording.thenFail(new LlmException(LlmException.Kind.BAD_REQUEST, 400, 1));
+            assertThat(generate(date)).isEqualTo(Outcome.NOT_STORED);
+            assertThat(storedRow(date).get("summary")).isEqualTo("An old summary.");
+
+            recording.thenAnswer(valid(date));
+            assertThat(generate(date)).as(reason).isEqualTo(Outcome.STORED_MODEL);
+            Map<String, Object> row = storedRow(date);
+            assertThat(row.get("source")).isEqualTo("model");
+            assertThat(row.get("reason")).isNull();
+            assertThat(row.get("model")).isEqualTo("c3-daily-brief-test-model");
+            assertThat(row.get("summary")).isNotEqualTo("An old summary.");
+            assertThat(generate(date)).isEqualTo(Outcome.EXISTS);
+            LlmClient.Request sent = recording.requests().get(1);
+            assertThat(sent.maxTokens()).as("the answer's 700 and the thinking").isEqualTo(2_700);
+            assertThat(sent.schema()).isEqualTo(PromptBuilder.SCHEMA);
+            // The database holds the rule too: the application cannot rewrite a brief that was made.
+            assertThatThrownBy(() -> TenantContext.callAs(
+                            ON.tenantId(),
+                            () -> new org.springframework.transaction.support.TransactionTemplate(transactions)
+                                    .execute(s -> appJdbc.sql(
+                                                    "UPDATE lending_ai_briefs SET summary = 'x' WHERE brief_date = ?")
+                                            .param(date)
+                                            .update())))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(storedRow(date).get("summary")).isEqualTo(row.get("summary"));
+            forget(date);
+        }
+        // Cut short at the token limit: paid for, so the day is settled with the automatic summary.
+        recording.reset();
+        recording.thenAnswer(new LlmClient.Result("{\"findings\": [", 400, 2_700, "length"));
+        assertThat(generate(date)).isEqualTo(Outcome.STORED_FALLBACK);
+        assertThat(storedRow(date).get("reason")).isEqualTo("cut_short");
+        assertThat(storedRow(date).get("call_id")).isNotNull();
+        forget(date);
+        dayOffset--;
+        recording.reset();
+    }
+
+    static void forget(LocalDate date) {
+        TestDatabase.owner()
+                .sql("DELETE FROM lending_ai_briefs WHERE tenant_id = ? AND brief_date = ?")
+                .params(ON.tenantId(), date)
+                .update();
+    }
 
     @Test
     void gEveryPaidFailureStoresTheFactsOnlyBriefAndThePageStillLoadsLabelledAutomaticSummary() {

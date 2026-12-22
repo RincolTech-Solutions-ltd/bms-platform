@@ -9,6 +9,7 @@ Delivery reports (decision 7) and the `core.sms_usage` report are built by issue
 migration `V130`), reminders with #227. The loan, savings and investment events (spec 4.11) are queued
 by issue #221 (see the third Amendment below; migration `V53`). The payment link text's status is read as in the fourth
 Amendment (issue #772, no migration). A second provider, EgoSMS, is ADR-207 (issue #1357).
+Decision 4's staging guard has one exception, real SMS for named businesses, in ADR-208 (issue #1359).
 Settles the SMS half of what chapter 12 section 12.3.3 carried as pending ADR-013; USSD remains pending ADR-013.
 Builds on ADR-008 (jobs), ADR-016 (definer functions), ADR-024 (the outbox), ADR-032 (savings
 receipts queued as SMS that expire unsent). Implements FR-NTF-02 to FR-NTF-07 and the SMS events of

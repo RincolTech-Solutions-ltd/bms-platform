@@ -146,6 +146,9 @@ services:
       BMS_SMS_PROVIDER: ${BMS_SMS_PROVIDER:-}
       BMS_SMS_MODE: ${BMS_SMS_MODE:-}
       BMS_SMS_ALLOWLIST: ${BMS_SMS_ALLOWLIST:-}
+      # Staging only (ADR-208): passed so that a list left here by mistake stops the start instead of being ignored.
+      BMS_SMS_LIVE_TENANTS: ${BMS_SMS_LIVE_TENANTS:-}
+      BMS_SMS_NAMED_AUDIENCE: ${BMS_SMS_NAMED_AUDIENCE:-}
       BMS_SMS_PLATFORM_DAILY_CAP: ${BMS_SMS_PLATFORM_DAILY_CAP:-2000}
       BMS_SMS_AT_BASE_URL: ${BMS_SMS_AT_BASE_URL:-}
       BMS_SMS_AT_USERNAME: ${BMS_SMS_AT_USERNAME:-}
@@ -185,6 +188,7 @@ services:
       BMS_AI_BUDGET_SECONDS: ${BMS_AI_BUDGET_SECONDS:-}
       BMS_AI_MAX_TOKENS_PER_CALL: ${BMS_AI_MAX_TOKENS_PER_CALL:-}
       BMS_AI_MAX_INPUT_TOKENS_PER_CALL: ${BMS_AI_MAX_INPUT_TOKENS_PER_CALL:-}
+      BMS_AI_THINKING_TOKENS: ${BMS_AI_THINKING_TOKENS:-}
       # Ask BMS (issue #20, ADR-096, docs/runbooks/ask-bms.md). Off for every business until BMS_HELP_ASK_TENANTS names it;
       # a provider without a key is skipped, and with none the matching help articles are shown. Never Claude.
       BMS_HELP_ASK_TENANTS: ${BMS_HELP_ASK_TENANTS:-}

@@ -48,16 +48,18 @@ class RetailDailyBriefService {
             AiGateway.Reason.NOT_ALLOWED,
             AiGateway.Reason.PROVIDER_OFF,
             AiGateway.Reason.BREAKER_OPEN,
-            AiGateway.Reason.INTERNAL_ERROR);
+            AiGateway.Reason.INTERNAL_ERROR,
+            // The provider turned the request or the key down (issue #1363): nothing was answered or paid for.
+            AiGateway.Reason.BAD_REQUEST,
+            AiGateway.Reason.AUTH_ERROR);
 
     private static final Set<AiGateway.Reason> CALLED = Set.of(
             AiGateway.Reason.TIMEOUT,
             AiGateway.Reason.NETWORK,
             AiGateway.Reason.RATE_LIMITED,
             AiGateway.Reason.PROVIDER_ERROR,
-            AiGateway.Reason.AUTH_ERROR,
             AiGateway.Reason.BAD_RESPONSE,
-            AiGateway.Reason.BAD_REQUEST);
+            AiGateway.Reason.CUT_SHORT);
 
     private static final Logger log = LoggerFactory.getLogger(RetailDailyBriefService.class);
 

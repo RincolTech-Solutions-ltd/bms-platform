@@ -16,6 +16,19 @@ final class PromptBuilder {
     static final int MAX_TOKENS = 700;
 
     /**
+     * The shape of the answer for a provider that takes only a schema (ADR-209): the words are held to the catalogue and the
+     * facts by our own check, as for every provider.
+     */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["findings", "watch"], "properties": {
+          "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+            "required": ["fact_keys", "topic", "action", "priority"], "properties": {
+              "fact_keys": {"type": "array", "items": {"type": "string"}},
+              "topic": {"type": "string"}, "action": {"type": "string"}, "priority": {"type": "string"}}}},
+          "watch": {"type": "array", "items": {"type": "string"}}}}
+        """;
+
+    /**
      * A phrase that appears only in the system prompt. An answer that holds it has repeated the prompt, which the
      * validator refuses.
      */
@@ -77,7 +90,8 @@ final class PromptBuilder {
         return new LlmClient.Request(
                 List.of(new LlmClient.Message("system", SYSTEM), new LlmClient.Message("user", content(facts))),
                 MAX_TOKENS,
-                true);
+                true,
+                SCHEMA);
     }
 
     static String content(AliasedFacts facts) {

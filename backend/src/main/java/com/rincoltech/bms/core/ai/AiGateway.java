@@ -100,6 +100,8 @@ public interface AiGateway {
         PROVIDER_ERROR("provider_error"),
         AUTH_ERROR("auth_error"),
         BAD_RESPONSE("bad_response"),
+        /** The answer stopped at the token limit (issue #1363): paid for, never handed over as an answer. */
+        CUT_SHORT("cut_short"),
         BAD_REQUEST("bad_request");
 
         private final String code;
@@ -110,6 +112,15 @@ public interface AiGateway {
 
         public String code() {
             return code;
+        }
+
+        /**
+         * True when the provider turned the request itself down (its shape or the key, issue #1363): no answer was made
+         * and nothing was billed, so the call holds nothing against the caps, is no verdict on the day or week it was
+         * for, and is asked again on a later run.
+         */
+        public boolean rejected() {
+            return this == BAD_REQUEST || this == AUTH_ERROR;
         }
     }
 

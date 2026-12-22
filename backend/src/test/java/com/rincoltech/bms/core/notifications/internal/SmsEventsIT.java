@@ -111,7 +111,7 @@ class SmsEventsIT extends IntegrationTest {
                     jdbc,
                     transactionManager,
                     settings,
-                    provider,
+                    new SmsConfiguration.SmsProviderRef(settings, provider),
                     templates,
                     business,
                     tenantConfig,

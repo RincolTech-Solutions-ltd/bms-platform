@@ -23,7 +23,7 @@ class AiConfigurationTest {
 
     static AiProperties props(String provider, String baseUrl, String key, String model) {
         return new AiProperties(
-                provider, baseUrl, key, model, null, null, null, null, null, null, null, null, null, null, null);
+                provider, baseUrl, key, model, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     LlmClient choose(AiProperties p, String... profiles) {
@@ -137,7 +137,22 @@ class AiConfigurationTest {
     @Test
     void costIsRoundedUpInMicroUnitsFromTheOperationsPrices() {
         AiProperties p = new AiProperties(
-                null, null, null, null, null, null, null, null, null, null, null, 270_000L, 1_100_000L, "UGX", null);
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                270_000L,
+                1_100_000L,
+                "UGX",
+                null,
+                null);
         // 1000 input tokens at 270000 per million = 270; 500 output tokens at 1100000 per million = 550.
         assertThat(p.costMicro(1000, 500)).isEqualTo(820);
         // Rounded up, never down: one token still costs one micro-unit.
@@ -171,7 +186,8 @@ class AiConfigurationTest {
                 null,
                 null,
                 null,
-                " " + id.toUpperCase() + " , alpha-co,,  not-a-uuid, 11111111-2222-4333-8444-55555555555");
+                " " + id.toUpperCase() + " , alpha-co,,  not-a-uuid, 11111111-2222-4333-8444-55555555555",
+                null);
         // A slug, a malformed id and a short id name nobody; a typo can only make the list shorter.
         assertThat(p.allowedTenants()).containsExactly(java.util.UUID.fromString(id));
         assertThat(props(null, null, null, null).allowedTenants()).isEmpty();
@@ -181,12 +197,12 @@ class AiConfigurationTest {
     @Test
     void theEnvironmentListIsAKillSwitchOrAllowAllBesideTheAddon() {
         AiProperties off = new AiProperties(
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, " OFF ");
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, " OFF ", null);
         assertThat(off.killSwitch()).isTrue();
         assertThat(off.allowAll()).isFalse();
         assertThat(off.allowedTenants()).isEmpty();
         AiProperties all = new AiProperties(
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "*");
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "*", null);
         assertThat(all.allowAll()).isTrue();
         assertThat(all.killSwitch()).isFalse();
         AiProperties none = props(null, null, null, null);
@@ -198,7 +214,7 @@ class AiConfigurationTest {
     @Test
     void allowAllIsRefusedOnAServerHost() {
         AiProperties all = new AiProperties(
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "*");
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, "*", null);
         MockEnvironment server = new MockEnvironment();
         server.setActiveProfiles("server");
         assertThatThrownBy(() -> new AiAllowList(all, null, server))
@@ -212,8 +228,8 @@ class AiConfigurationTest {
 
     @Test
     void aCapOfZeroMeansStopAndANegativeOneFailsStartup() {
-        AiProperties stop =
-                new AiProperties(null, null, null, null, null, null, null, 0L, 0L, 0L, 0L, null, null, null, null);
+        AiProperties stop = new AiProperties(
+                null, null, null, null, null, null, null, 0L, 0L, 0L, 0L, null, null, null, null, null);
         assertThat(stop.platformDailyTokens()).isZero();
         assertThat(stop.platformDailyCostMicro()).isZero();
         assertThat(stop.tenantDailyTokens()).isZero();
@@ -277,7 +293,8 @@ class AiConfigurationTest {
                 (Long) a[11],
                 (Long) a[12],
                 (String) a[13],
-                (String) a[14]);
+                (String) a[14],
+                null);
     }
 
     @Test
@@ -316,5 +333,55 @@ class AiConfigurationTest {
         assertThat(p.maxTokensPerCall()).isEqualTo(800);
         assertThat(p.tenantDailyTokens()).isLessThan(p.platformDailyTokens());
         assertThat(p.tenantDailyCostMicro()).isLessThan(p.platformDailyCostMicro());
+    }
+
+    // ---- the request shape (issue #1363, ADR-209) -------------------------------------------------------
+
+    /** The endpoint's host decides, never the model's name, so the next model needs no change here. */
+    @Test
+    void theRequestShapeFollowsTheHostOfTheBaseUrlAndNotTheModel() {
+        for (String url : new String[] {
+            "https://api.anthropic.com/v1", "https://api.anthropic.com/v1/", " https://API.ANTHROPIC.COM/v1 "
+        }) {
+            AiProperties p = props("openai_compatible", url, KEY, "any-model-at-all");
+            assertThat(p.schemaOnly()).as(url).isTrue();
+            assertThat(p.thinkingTokens()).as(url).isEqualTo(2_000);
+        }
+        for (String url : new String[] {
+            "https://api.deepseek.com", "https://api.anthropic.com.example.test/v1", "not a url", "", null
+        }) {
+            AiProperties p = props("openai_compatible", url, KEY, "claude-haiku-5-5");
+            assertThat(p.schemaOnly()).as(url).isFalse();
+            assertThat(p.thinkingTokens()).as(url).isZero();
+        }
+    }
+
+    @Test
+    void theThinkingTokensCanBeSetAndAreNeverNegative() {
+        assertThat(thinking(0).thinkingTokens()).isZero();
+        assertThat(thinking(4_000).thinkingTokens()).isEqualTo(4_000);
+        assertThatThrownBy(() -> thinking(-1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("BMS_AI_THINKING_TOKENS");
+    }
+
+    static AiProperties thinking(Integer tokens) {
+        return new AiProperties(
+                "openai_compatible",
+                "https://api.anthropic.com/v1",
+                KEY,
+                "m",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                tokens);
     }
 }
