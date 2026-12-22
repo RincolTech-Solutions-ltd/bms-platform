@@ -163,7 +163,7 @@ describe('the morning brief', () => {
   });
 
   it('says old debts under the points', async () => {
-    const old = 'Nothing changed on the 2 loans more than 90 days late, UGX 4,000,000 in all.';
+    const old = 'Another UGX 4,000,000 is on 2 loans more than 90 days late.';
     load.mockResolvedValue({ ...brief, summary: old });
     shell(<MorningBriefCard />);
     const line = await screen.findByText(old);

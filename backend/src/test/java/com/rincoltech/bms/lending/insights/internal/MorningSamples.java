@@ -96,7 +96,7 @@ public final class MorningSamples {
         return oldDebts("Old debts, on a Tuesday", TODAY);
     }
 
-    /** The same business the day before: old debts on which nothing changed are told on Mondays. */
+    /** The same business the day before: old debts are told in full on Mondays. */
     static MadeUpBook oldDebtsOnMonday() {
         return oldDebts("Old debts, on a Monday", TODAY.minusDays(1));
     }

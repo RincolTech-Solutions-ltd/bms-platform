@@ -104,9 +104,9 @@ class MorningBriefTest {
         Reader(MadeUpBook b, boolean names, String text) {
             this.b = b;
             this.rows = rows(b, names);
-            // Old debts on which nothing changed are left out but on a Monday.
+            // Old debts are left out but on a Monday and the day after a loan passes 90 days.
             this.old = where(rows, r -> r.days() > 90);
-            this.kept = !old.isEmpty() && !b.oldDebtsChanged() && b.today.getDayOfWeek() != java.time.DayOfWeek.MONDAY;
+            this.kept = !old.isEmpty() && !b.newlyVeryLate() && b.today.getDayOfWeek() != java.time.DayOfWeek.MONDAY;
             this.late = where(rows, r -> r.late() > 0 && !(kept && r.days() > 90));
             this.due = where(rows, r -> r.today() > 0);
             this.text = text;
@@ -302,9 +302,6 @@ class MorningBriefTest {
                         && r.late.equals(r.due)
                         && r.due.getFirst().today() == r.n(m, 1));
         r.is(
-                "Nothing changed on the (?:loan|(\\d+) loans) more than 90 days late\\.",
-                m -> r.kept && r.old.size() == (m.group(1) == null ? 1 : r.n(m, 1)));
-        r.is(
                 "The payment was due yesterday\\.",
                 m -> r.late.size() == 1 && r.late.getFirst().days() == 1);
         r.is(
@@ -447,14 +444,11 @@ class MorningBriefTest {
         }
         assertThat(b.ended).as(line).isEmpty();
         long old = where(rows, x -> x.days() > 90).size();
-        String start = old == 0
-                ? "Nothing needs you today: no payment is late or due. "
-                : "Nothing new needs you today: no payment is due, and nothing changed on the "
-                        + (old == 1 ? "loan" : old + " loans") + " more than 90 days late. ";
+        String start = old == 0 ? "Nothing needs you today: no payment is late or due. " : "No payment is due today. ";
         assertThat(line).startsWith(start);
         assertThat(total(rows, Row::today)).as(line).isZero();
         assertThat(where(rows, x -> x.late() > 0)).as(line).hasSize((int) old);
-        assertThat(old > 0 && b.oldDebtsChanged()).as(line).isFalse();
+        assertThat(old > 0 && b.newlyVeryLate()).as(line).isFalse();
         Reader r = new Reader(b, true, line.substring(start.length()));
         r.is("Nothing is due in the next 7 days either\\.", m -> r.comingDays().isEmpty());
         r.is(
@@ -496,7 +490,7 @@ class MorningBriefTest {
             saidUnder += brief.besides() == null ? 0 : 1;
             if (brief.quiet() != null) {
                 quiet(b, brief.quiet());
-                quietOnOldDebts += brief.quiet().contains("more than 90 days") ? 1 : 0;
+                quietOnOldDebts += brief.quiet().startsWith("No payment is due today") ? 1 : 0;
                 quiet++;
             }
         }
@@ -553,6 +547,9 @@ class MorningBriefTest {
                     .append(" [")
                     .append(p.action())
                     .append("]");
+        }
+        if (brief.besides() != null) {
+            out.append(brief.points().isEmpty() ? " " : "\n").append(brief.besides());
         }
         return out.toString();
     }
@@ -627,44 +624,16 @@ class MorningBriefTest {
         List<Row> old = where(rows, x -> x.days() > 90);
         long minor = total(old, Row::late);
         boolean leftOut = !old.isEmpty() && new Reader(b, true, "").kept;
-        boolean late = brief.points().stream().anyMatch(p -> p.code().equals("late"));
-        if (!leftOut || late || brief.points().isEmpty() || minor * 10 < total(rows, Row::owed)) {
+        boolean mentioned = brief.points().stream()
+                .filter(p -> p.code().equals("late"))
+                .anyMatch(p -> p.happening().contains("more than 90 days late"));
+        if (!leftOut || mentioned || minor * 10 < total(rows, Row::owed)) {
             assertThat(brief.besides()).as(b.name).isNull();
             return;
         }
         assertThat(brief.besides())
                 .as(b.name)
-                .isEqualTo("Nothing changed on the " + (old.size() == 1 ? "loan" : old.size() + " loans")
-                        + " more than 90 days late, " + Money.display(minor, "UGX")
-                        + (old.size() == 1 ? "." : " in all."));
-    }
-
-    /** The review's case: 50,000 paid on the day another 50,000 fell late leaves the same amount late, and is a change. */
-    @Test
-    void aPaymentOnAnOldDebtIsAChangeThoughTheAmountLateIsTheSame() {
-        LocalDate today = MorningSamples.TODAY;
-        // 26 weekly instalments of 50,000, due on Mondays; today is Tuesday.
-        Lent loan = MadeUpBook.loan(
-                1,
-                1_300_000,
-                0,
-                com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
-                26,
-                today.minusDays(127));
-        MadeUpBook unpaid = new MadeUpBook("Nothing paid", today).lent(loan);
-        MadeUpBook paid = new MadeUpBook("Paid yesterday", today).lent(loan.and(today.minusDays(1), 50_000));
-        assertThat(paid.late(paid.loans.getFirst(), today)[0])
-                .isEqualTo(paid.late(paid.loans.getFirst(), today.minusDays(2))[0]);
-
-        assertThat(paid.morning(true).oldLateChanged()).isTrue();
-        assertThat(MorningBrief.of(paid.morning(true), ALL).points().getFirst().code())
-                .isEqualTo("late");
-        assertThat(unpaid.morning(true).oldLateChanged())
-                .as("an instalment missed yesterday")
-                .isTrue();
-        // On a day with neither, nothing changed.
-        MadeUpBook thursday = new MadeUpBook("Nothing new", today.plusDays(2)).lent(loan);
-        assertThat(MorningBrief.of(thursday.morning(true), ALL).quiet())
-                .contains("nothing changed on the loan more than 90 days late");
+                .isEqualTo("Another " + Money.display(minor, "UGX") + " is on " + old.size()
+                        + (old.size() == 1 ? " loan" : " loans") + " more than 90 days late.");
     }
 }

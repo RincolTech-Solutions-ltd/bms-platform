@@ -43,8 +43,9 @@ final class MorningSampleTexts {
             it appraised]\
             """, """
             Old debts, on a Tuesday
-            Test Borrower 05 is 12 days late with UGX 216,666. The oldest unpaid payment was due on 10 December. \
-            Nothing changed on the 4 loans more than 90 days late. [Call them and agree a day to pay]\
+            Test Borrower 05 is 12 days late with UGX 216,666. The oldest unpaid payment was due on 10 December. [Call \
+            them and agree a day to pay]
+            Another UGX 3,960,000 is on 4 loans more than 90 days late.\
             """, """
             Weekly loans to market sellers
             UGX 290,000 is due today on 9 loans and is not paid yet. 2 of them are already late with an earlier \

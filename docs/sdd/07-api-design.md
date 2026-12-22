@@ -1894,7 +1894,7 @@ Built in #220 (the gateway, the call log and the settings group), #226 (the two 
 brief as it is now, ADR-215). The call list is a later slice.
 
 Responses carry `Cache-Control: no-store`. A brief body has `advisory: true`, `label`, `as_of` (when the figures were read),
-`facts_as_of` (their business date), `summary` (the one line of a day that needs nothing, or old debts left out of the points and said under them, else empty), `points` (at most three, the
+`facts_as_of` (their business date), `summary` (the one line of a day that needs nothing, with or without a line on old debts that no point mentions, else empty), `points` (at most three, the
 most important first) and `note` (the small line under them). A point has `code` (`due_today`, `late`, `investors_owed`, `money_out`, `decide`,
 `ending` or `coming`), `happening`, `why`, `action`, `text` (the three as one) and `link`, null when the person may not open the
 screen: `screen` is `loan` with `loan_id`, `investments`, or `rows` with the drill-down `table`, `params`, `title`, `from` and `to`
