@@ -211,7 +211,8 @@ Caddyfiles. Lines to know:
 
 - `the new api container is not healthy; removing it, the old one keeps serving`: the release did
   not start. Its last 40 log lines follow; the previous release is still live and the rollback
-  finds nothing to change.
+  finds nothing to change, unless `.env` changed since it started: then the rollback recreates it with the new
+  `.env` (`docs/runbooks/rollback.md`, "When the rollback itself is unhealthy").
 - `<n> MB free, a second api needs <m> MB; restarting api in place (a short gap)`: the host, or
   `bms.slice` below its `MemoryHigh`, had less than the api's own memory limit plus 64 MB free, so
   the api restarted as before. Caddy holds requests for up to 30 seconds and the app says it is

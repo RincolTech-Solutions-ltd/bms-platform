@@ -505,7 +505,7 @@ class SmsNamedModeIT extends IntegrationTest {
                 assertThat(run.enabled).isFalse();
                 assertThat(recordedMode()).isEqualTo("off");
                 assertThat(refusalAlerts()).isEqualTo(alerts + 1);
-                // Once a day for a list, however often the API starts.
+                // At most once a day for the same configuration, however often the API starts.
                 new Run(settings(SmsSettings.Mode.NAMED, Set.of(OWN_NUMBER), t.tenantId(), bad), day(9));
                 assertThat(refusalAlerts()).isEqualTo(alerts + 1);
                 String key = receipt(run, t, OWN_NUMBER);

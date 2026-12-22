@@ -6,37 +6,52 @@ reached, the outbox lists `unknown_outcome` rows, or sending must be stopped. Se
 
 ## Stop all sending now
 
-Fastest: set `BMS_SMS_MODE=off` in `/opt/bms/.env` and recreate the API with the block below. Rows stay `pending` (nothing is
-lost; they expire after an hour for receipts). Do **not** use `sink` on production (the application refuses to
-start).
+**One business, at once, without touching the host**: `PUT /api/v1/platform/tenants/{tenant_id}/sms` with
+`{"enabled": false, "daily_cap": <n>}` (both fields are required; keep the cap it has). Rows already queued for it are then refused
+(`tenant_sms_off`) when they come up.
+
+**Everything**: set `BMS_SMS_MODE=off` in a copy of `/opt/bms/.env` and apply it, in `bash` as the user that owns `/opt/bms`. Rows stay `pending`
+(nothing is lost; they expire after an hour for receipts). Do **not** use `sink` on production (the application refuses to start).
+
+```bash
+cd /opt/bms
+cp -p .env .env.new
+nano .env.new
+grep '^BMS_SMS_MODE=' .env.new
+```
+
+The last command must print one line, `BMS_SMS_MODE=off`. Then:
 
 ```bash
 cd /opt/bms
 (
-  flock 9
+  flock -w 60 9 || { echo "NOT APPLIED, .env is unchanged: a deploy, demo reset, rehearsal or drill holds state/deploy.lock"; exit 1; }
   for s in api web proxy; do
     export "${s^^}_IMAGE=$(docker inspect --format '{{.Config.Image}}' \
       "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=$s | head -n 1)")"
   done
-  docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 240 api
+  docker compose --project-name bms --file compose.yml --env-file .env.new config --quiet > /dev/null 2>&1 \
+    || { echo "NOT APPLIED, .env is unchanged: Compose cannot use .env.new (missing, a broken line or a lost value)"; exit 1; }
+  mv .env.new .env || exit 1
+  docker compose --project-name bms --file compose.yml --env-file .env up --detach --no-deps --wait --wait-timeout 360 api
+  docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
+    | grep -E 'SMS (channel|mode|configuration)'
 ) 9> state/deploy.lock
-docker logs "$(docker ps -aq --filter label=com.docker.compose.project=bms --filter label=com.docker.compose.service=api | head -n 1)" 2>&1 \
-  | grep -E 'SMS (channel|mode|configuration)'
 ```
 
 The last command must show the new mode. `docker compose restart` and `docker restart` keep the old `.env`, so they stop nothing
-("Apply a change of `.env`" in `docs/runbooks/sms-setup.md`).
+("Apply a change of `.env`" in `docs/runbooks/sms-setup.md`, which also says what to do when the API refuses the file).
 
-To stop one tenant only, without touching the host: `PUT /api/v1/platform/tenants/{tenant_id}/sms` with `"enabled": false`; rows
-already queued for it are then refused (`tenant_sms_off`) when they come up.
+**If it says `NOT APPLIED`, texts are still going out.** After one minute it gives up on the lock; an import rehearsal can hold it for up to
+six hours. Do not wait for it: switch off each business with the `PUT` above. As `bms_owner`,
+`SELECT tenant_id, daily_cap FROM platform_sms_controls WHERE enabled;` lists them with their caps. Run the last block again once the lock is free.
 
 When you turn sending back on from `off`, every SMS row queued in between is dropped (`backlog_dropped`) and
 not sent, so nobody gets an hour-old receipt as a surprise. Tell the tenant.
 
 **On staging with `BMS_SMS_MODE=named`** (real SMS for named businesses, ADR-208) **first switch off each business on the list**:
-`PUT /api/v1/platform/tenants/{tenant_id}/sms` with `"enabled": false`. It works at once, needs no restart and cannot fail on a left-over
-value; every other business is in the sink anyway. Then, to close the mode itself, set `BMS_SMS_MODE=off`, or empty for the sink, and run
-the block above. In the same step empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's
+the `PUT` above. It works at once, needs no restart and no lock, and cannot fail on a left-over value; every other business is in the
+sink anyway. Then, to close the mode itself, set `BMS_SMS_MODE=off`, or empty for the sink, in the copy and apply it as above. In the same edit empty `BMS_SMS_EGOSMS_BASE_URL` if it holds the live host, and `BMS_SMS_AT_USERNAME` with Africa's
 Talking: outside that mode the API does not start with them.
 
 ## A real SMS went out for a business that is not named (staging)
@@ -75,7 +90,7 @@ A tenant says its members get no text. Read `GET /api/v1/platform/tenants/{tenan
 
 0. **On staging, `mode`** in that answer: `sink` means the business is not on `BMS_SMS_LIVE_TENANTS` and its messages are recorded
    `sunk`; `allowlist` means only the listed numbers get them. If it says `live` or `allowlist` and rows stay `pending`: look for
-   `SMS mode named refused` in the API log, or the Telegram alert "BMS SMS is off for every business" (an unknown or the demo business on the list keeps SMS off for everyone), or a deploy
+   `SMS mode named refused` in the API log, or the Telegram alert "BMS SMS is off for every business" (an unknown or the demo business on the list keeps SMS off for everyone; it is sent when the API starts, at most once a day, and not repeated while the API runs, so look back to the last start), or a deploy
    that failed after a change of the SMS variables left an older instance holding its rows. Correct the list and recreate the API, or just recreate it.
 1. **The operator's switch** (`enabled`) is off: nothing is queued at all. Switch it on.
 2. **The tenant's own switch** is off (its administrator sees "Off" in the SMS settings, and the tenant was probably switched on
