@@ -23,6 +23,7 @@ import { HelpTip } from '../../app/ui/HelpTip';
 import { MorningBriefCard } from './insights/morning-brief';
 import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
+import { Amounts } from '../../components/Amounts';
 
 // Home's card per module the business uses (issue #471, ADR-072): Shop with today's sales, the items low on stock and the open
 // customer orders; Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
@@ -141,7 +142,7 @@ function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
       <dl className="home-figures">
         {parts.sales && answered(home, 'sales_today') && (
           <Figure label="Sales today" query={home}>
-            {() => <>{retailMoney(today?.sales_minor ?? 0)} <span className="hint">{plural(today?.sale_count ?? 0, 'sale', 'sales')}</span></>}
+            {() => <><Amounts>{retailMoney(today?.sales_minor ?? 0)}</Amounts> <span className="hint">{plural(today?.sale_count ?? 0, 'sale', 'sales')}</span></>}
           </Figure>
         )}
         {parts.lowStock && answered(home, 'low_stock') && <Figure label="Low on stock" query={home}>{() => plural(home.data?.low_stock ?? 0, 'item', 'items')}</Figure>}
@@ -205,7 +206,7 @@ function CreditCard({ home }: { home: Summary }) {
           <dl className="home-figures">
             <div className="home-figure">
               <dt>Owed by customers</dt>
-              <dd>{retailMoney(owed.owed_minor)} <span className="hint">{plural(owed.customers ?? 0, 'customer', 'customers')}</span></dd>
+              <dd><Amounts>{retailMoney(owed.owed_minor)}</Amounts> <span className="hint">{plural(owed.customers ?? 0, 'customer', 'customers')}</span></dd>
             </div>
             {owed.oldest_due_date && (
               <div className="home-figure">
@@ -238,7 +239,7 @@ function TopItemsCard({ home }: { home: Summary }) {
               {items.map((i) => (
                 <li key={i.item_id}>
                   <span>{i.label} <span className="hint">{qty(i.qty)} {i.unit}</span></span>
-                  <span>{retailMoney(i.sales_minor ?? 0)}</span>
+                  <span><Amounts>{retailMoney(i.sales_minor ?? 0)}</Amounts></span>
                 </li>
               ))}
             </ol>
@@ -258,7 +259,7 @@ function BranchesCard({ home }: { home: Summary }) {
           {lines.map((b) => (
             <li key={b.branch_id}>
               <span>{b.name}</span>
-              <span>{b.sale_count ? <>{retailMoney(b.sales_minor ?? 0)} <span className="hint">{plural(b.sale_count, 'sale', 'sales')}</span></> : <span className="hint">No sales yet</span>}</span>
+              <span>{b.sale_count ? <><Amounts>{retailMoney(b.sales_minor ?? 0)}</Amounts> <span className="hint">{plural(b.sale_count, 'sale', 'sales')}</span></> : <span className="hint">No sales yet</span>}</span>
             </li>
           ))}
         </ul>
@@ -316,12 +317,12 @@ function LendingCard({ parts }: { parts: Parts }) {
       <dl className="home-figures">
         {parts.loans && (
           <Figure label="Due today" query={summary}>
-            {() => <>{lendingMoney(s?.due_today_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.due_today_count ?? 0, 'loan', 'loans')}</span></>}
+            {() => <><Amounts>{lendingMoney(s?.due_today_minor ?? 0, s?.currency)}</Amounts> <span className="hint">{plural(s?.due_today_count ?? 0, 'loan', 'loans')}</span></>}
           </Figure>
         )}
         {parts.loans && (
           <Figure label="In arrears" tip="inArrears" query={summary}>
-            {() => <>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}, penalties counted</span></>}
+            {() => <><Amounts>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)}</Amounts> <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}, penalties counted</span></>}
           </Figure>
         )}
         {parts.approvals && (

@@ -22,6 +22,7 @@ import { PeriodPicker, periodOf, showRange } from '../../../app/ui/PeriodPicker'
 import { Hint } from '../../../app/ui/Hint';
 import { useAddressRecord } from '../../../app/back';
 import { useDrillOpen } from './drill-ui';
+import { Amounts } from '../../../components/Amounts';
 
 // The Controls page (issue #357, group 1; ADR-047): what deserves a second look, metrics first. Cards for the chosen
 // days with the trend against the days before, then the same numbers by shop, person, day and reason (the "Group by"
@@ -65,7 +66,7 @@ function Card({ card, selected, onPick, before, within }: { card: ControlsCard; 
           <span className="hint">Not switched on for this business, so nothing is recorded.</span>
         ) : (
           <>
-            <span className="hint">{count === 0 ? 'Nothing in these days' : lines ? `${count} ${count === 1 ? 'line' : 'lines'} in ${sales} ${sales === 1 ? 'sale' : 'sales'}, lines worth ${money(card.value_minor ?? 0)}` : `Worth ${money(card.value_minor ?? 0)}`}</span>
+            <span className="hint"><Amounts>{count === 0 ? 'Nothing in these days' : lines ? `${count} ${count === 1 ? 'line' : 'lines'} in ${sales} ${sales === 1 ? 'sale' : 'sales'}, lines worth ${money(card.value_minor ?? 0)}` : `Worth ${money(card.value_minor ?? 0)}`}</Amounts></span>
             {!isStockMetric(card.metric ?? '') && <span className="hint">{rateWords(card.rate_per_100)}</span>}
             <span className="hint">{trendWords(count, card.previous_count ?? 0, before)}</span>
             {!isStockMetric(card.metric ?? '') && shareWords(card.share_of_sales_bp) && count > 0 && <span className="hint">{shareWords(card.share_of_sales_bp)}</span>}
@@ -84,7 +85,7 @@ export function ControlsCards({ data, metric, onPick, within }: { data: Controls
   return (
     <>
       <p className="hint">
-        {daysIn(range) === 1 ? dayWords(range.from) : `${dayWords(range.from)} to ${dayWords(range.to)}`}: {data.period?.sales_count ?? 0} sales entered, {money(data.period?.sales_minor ?? 0)} sold.
+        {daysIn(range) === 1 ? dayWords(range.from) : `${dayWords(range.from)} to ${dayWords(range.to)}`}: {data.period?.sales_count ?? 0} sales entered, <Amounts>{money(data.period?.sales_minor ?? 0)}</Amounts> sold.
         Each count is set against {before}.
       </p>
       <Covers days={showRange(range.from, range.to)} />
@@ -141,7 +142,7 @@ function RecordRow({ record: r, metric, onOpenSale }: { record: ControlsRecord; 
     <li className="rt-group ctl-record">
       <div className="ctl-record-line">
         <span className="rt-group-title">{r.sale_no ?? (metric === 'quantity_corrections' ? 'Stock correction' : metric === 'usage_undos' ? 'Usage or damage entry' : '')}{r.reference ? `, credit note ${r.reference}` : ''}</span>
-        <span className="rt-group-total">{money(r.value_minor ?? 0)}</span>
+        <span className="rt-group-total"><Amounts>{money(r.value_minor ?? 0)}</Amounts></span>
       </div>
       <span className="rt-group-meta">{whenWords(r.at)}. {metric === 'restock_voids' ? 'Purchase entered by' : metric === 'usage_undos' ? 'Entered by' : metric === 'quantity_corrections' ? 'Corrected by' : 'Sale by'} {whoWords(r)}{r.branch_name ? ` at ${r.branch_name}` : ''}.{approverWords(r, metric) ? ` ${approverWords(r, metric)}.` : ''}</span>
       <span className="rt-group-meta">{r.reason ? `Reason: ${r.reason}` : 'No reason recorded'}{r.item ? `. Item: ${r.item}` : ''}</span>

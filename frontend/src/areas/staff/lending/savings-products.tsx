@@ -9,6 +9,7 @@ import { SavingsGate } from './savings';
 import { mayManageProducts } from './savings-permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // Savings product set-up (FR-SAV-01): each product's interest rule, posting frequency, minimum
 // and opening balances, withdrawal fee and limits, and dormancy days. Once an account uses a
@@ -216,8 +217,8 @@ export function ProductRow({ p }: { p: SavingsProduct }) {
       <p>{p.name}</p>
       <p className="ln-item-facts">
         <span>{p.interest_calc === 'none' ? 'No interest' : `${(p.interest_rate_bp ?? 0) / 100}% a year, ${p.interest_posting}`}</span>
-        {(p.min_balance_minor ?? 0) > 0 && <span>Keeps {money(p.min_balance_minor, c)}</span>}
-        {(p.withdrawal_fee_minor ?? 0) > 0 && <span>Fee {money(p.withdrawal_fee_minor, c)}</span>}
+        {(p.min_balance_minor ?? 0) > 0 && <span>Keeps <Amounts>{money(p.min_balance_minor, c)}</Amounts></span>}
+        {(p.withdrawal_fee_minor ?? 0) > 0 && <span>Fee <Amounts>{money(p.withdrawal_fee_minor, c)}</Amounts></span>}
         {p.dormancy_days && <span>Dormant after {p.dormancy_days} days</span>}
         <Link to="/staff/lending/savings">{p.accounts ?? 0} accounts</Link>
       </p>

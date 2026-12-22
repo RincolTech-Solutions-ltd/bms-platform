@@ -11,6 +11,7 @@ import { perPieceMinor, shown, type Rung } from './ladder-state';
 import { money } from './ui';
 import { BIGGER_QUESTION, LadderRungs, LadderSum, LookInside } from './package-ladder';
 import { unitWord, unitWords } from './units-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Issue #689 (ADR-106): Add an item asks for the smallest unit, then whether the item is bought or sold in packages, and
 // takes the packages in the same form, so one save makes the item and its packs together. A package is a pack of
@@ -247,7 +248,7 @@ export function UsualLevel({ id, use, on, rows, units, smallest, answer, onAnswe
           onChange={(priceMinor) => onAnswer({ ...answer, priceMinor })}
           error={answer.priceMinor === null && !optional ? `Type the price of one ${level}.` : null}
           showError={showErrors}
-          hint={piece !== null ? <span data-testid={`usual-${use}-piece`}>That is {money(piece)} a {one}.</span> : `1 ${level} is ${String(chosen.pieces)} ${manyOf(smallest, 'items')}. The app works out the price of one.`}
+          hint={piece !== null ? <span data-testid={`usual-${use}-piece`}>That is <Amounts>{money(piece)}</Amounts> a {one}.</span> : `1 ${level} is ${String(chosen.pieces)} ${manyOf(smallest, 'items')}. The app works out the price of one.`}
         />
       )}
     </div>

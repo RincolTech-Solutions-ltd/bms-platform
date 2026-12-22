@@ -14,6 +14,7 @@ import { useCollateralApi, useMembersApi } from '../../api/lending-context';
 import { custodyWords, typeWords } from './lending/collateral-state';
 import { money as lendingMoney } from './lending/loan-state';
 import { Hint } from '../../app/ui/Hint';
+import { Amounts } from '../../components/Amounts';
 
 // The approvals inbox (FR-APR-05, FR-APR-06): pending requests the user may decide or made, in
 // the active branch. Approve executes the action at once; reject needs a note. The maker sees
@@ -66,7 +67,7 @@ export function What({ item }: { item: Approval }) {
       <strong>Give collateral back</strong>
       {c ? (
         <span className="hint">
-          {' '}{typeWords(c.collateral_type)}: {c.description}. Worth about {lendingMoney(c.collateral_value_minor ?? c.estimated_value_minor, c.currency ?? tenantCurrency)}. Now: {custodyWords(c.custody_status)}.
+          {' '}{typeWords(c.collateral_type)}: {c.description}. Worth about <Amounts>{lendingMoney(c.collateral_value_minor ?? c.estimated_value_minor, c.currency ?? tenantCurrency)}</Amounts>. Now: {custodyWords(c.custody_status)}.
         </span>
       ) : detail.isError ? <span className="hint"> The item could not be loaded here. Open the collateral register to see it before you decide.</span> : null}
       {member.data?.full_name && <span className="hint"> Member: {member.data.full_name}.</span>}

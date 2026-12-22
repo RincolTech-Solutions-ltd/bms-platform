@@ -26,6 +26,8 @@ import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressText } from '../../../app/back';
+import { Figures } from '../../../app/ui/Figures';
+import { Amounts } from '../../../components/Amounts';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -63,7 +65,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
   return (
     <fieldset data-testid="deliver-panel">
       <legend>Delivered: how did the customer pay?</legend>
-      <p className="hint">Items {money(order.items_total_minor ?? 0)} and delivery {money(order.delivery_fee_minor ?? 0)}: <strong>{money(order.total_minor ?? 0)}</strong></p>
+      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts> and delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>: <strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
       {payChoicesFor(order).map((c) => (
         <label key={c.value} className="check">
           <input type="radio" name={`pay-${order.id}`} checked={form.choice === c.value} onChange={() => setForm({ ...form, choice: c.value })} /> {c.label}
@@ -92,7 +94,11 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
           <p className="hint">The rest goes on credit, like a credit sale: it shows in Credit sales until it is paid.</p>
         </>
       )}
-      {fig && <p className="rt-total" aria-live="polite">Paid now {money(fig.now)}{fig.later > 0 ? `, on credit ${money(fig.later)}` : ''}</p>}
+      {fig && (
+        <div className="rt-total rt-total-figures" aria-live="polite">
+          <Figures rows={[{ label: 'Paid now', value: money(fig.now), strong: true }, fig.later > 0 && { label: 'On credit', value: money(fig.later) }]} />
+        </div>
+      )}
       <label htmlFor={`deliver-note-${order.id}`}>Note (optional)</label>
       <input id={`deliver-note-${order.id}`} value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
@@ -108,7 +114,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
 export function DeliveredNote({ done }: { done: Delivered }) {
   return (
     <div role="status" className="alert alert-success" data-testid="delivered">
-      <p>Delivered. Sale <SaleLink saleId={done.sale_id}>{done.sale_no}</SaleLink> made: paid now {money(done.paid_now_minor ?? 0)}{(done.owed_minor ?? 0) > 0 ? `, on credit ${money(done.owed_minor ?? 0)}` : ''}.</p>
+      <p>Delivered. Sale <SaleLink saleId={done.sale_id}>{done.sale_no}</SaleLink> made: paid now <Amounts>{money(done.paid_now_minor ?? 0)}</Amounts><Amounts>{(done.owed_minor ?? 0) > 0 ? `, on credit ${money(done.owed_minor ?? 0)}` : ''}</Amounts>.</p>
     </div>
   );
 }
@@ -205,10 +211,10 @@ export function OrderSummary({ order, branchName }: { order: Order; branchName?:
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(order.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{l.qty} {l.unit} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
+          <li key={l.line_no} className="hint">{l.qty} {l.unit} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
         ))}
       </ul>
-      <p className="hint">Items {money(order.items_total_minor ?? 0)}, delivery {money(order.delivery_fee_minor ?? 0)}, <strong>total {money(order.total_minor ?? 0)}</strong></p>
+      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts>, delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>, <strong>total <Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
       {order.notes && <p className="hint">{order.notes}</p>}
       {order.status === 'delivered' && <p className="hint">Delivered {showDate(order.delivered_on)}, sale <SaleLink saleId={order.sale_id}>{order.sale_no}</SaleLink></p>}
       {order.sale_voided && <p className="hint">The sale was voided, and its delivery fee with it.</p>}
@@ -324,7 +330,9 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>
         <input id="order-notes" value={draft.notes} maxLength={500} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>
-      <p className="rt-total" aria-live="polite">Items {money(items)}, delivery {money(fee)}, total {money(items + fee)}</p>
+      <div className="rt-total rt-total-figures" aria-live="polite">
+        <Figures rows={[{ label: 'Items', value: money(items) }, { label: 'Delivery', value: money(fee) }, { label: 'Total', value: money(items + fee), strong: true }]} />
+      </div>
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />

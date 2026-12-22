@@ -5,6 +5,7 @@ import { advisor, type BriefLink, type BriefPoint, type MorningBrief } from '../
 import type { InsightsFilter } from '../../../api/insights';
 import { businessToday, businessZone, daysBefore } from '../../../api/retail';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { Amounts } from '../../../components/Amounts';
 import { Covers } from '../covers';
 import type { DrillTarget } from './ui';
 
@@ -93,15 +94,15 @@ export function MorningBriefView({ brief, today, branchIds, failed = false, onRo
         <ol className="brief-points">
           {brief.points.map((p) => (
             <li key={p.code}>
-              <p className="brief-what">{p.happening}</p>
-              <p>{p.why}</p>
+              <p className="brief-what"><Amounts>{p.happening}</Amounts></p>
+              <p><Amounts>{p.why}</Amounts></p>
               <Action point={p} branchIds={branchIds} onRows={onRows} />
             </li>
           ))}
         </ol>
       )}
       {/* A quiet day's one line, or old debts said beside the points. */}
-      {brief.summary && <p className="brief-quiet">{brief.summary}</p>}
+      {brief.summary && <p className="brief-quiet"><Amounts>{brief.summary}</Amounts></p>}
       {brief.note && <p className="hint">{brief.note}</p>}
     </section>
   );

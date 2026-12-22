@@ -14,6 +14,7 @@ import { canOpenAccount } from './permissions';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { Amounts } from '../../../components/Amounts';
 
 // Customer ageing (customer_accounts capability, ADR-033, issue #196): what each credit buyer with a record owes, by days past
 // the due date, with their limit and terms. It reads the same sales and buckets as Credit control. A buyer is marked over the
@@ -46,7 +47,7 @@ export function CustomerAgeingView({ data, rows, accounts = false }: { data: Cus
   const shown = rows ?? data.customers ?? [];
   return (
     <>
-      <p className="rt-total"><Covers days="as of today" />Owed by customers with a record {money(totals.owed_minor ?? 0)}</p>
+      <p className="rt-total"><Covers days="as of today" />Owed by customers with a record <Amounts>{money(totals.owed_minor ?? 0)}</Amounts></p>
       <p className="hint">{data.customer_count ?? 0} {data.customer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       <Section title="Ageing">
         <Bars label="Owed by age" rows={BUCKETS.map((b) => ({ key: b.key, name: b.label, value: totals[b.key] ?? 0, text: money(totals[b.key] ?? 0) }))} />

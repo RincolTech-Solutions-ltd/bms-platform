@@ -11,6 +11,7 @@ import { Problem } from '../retail/ui';
 import { flagWords, isCancellable, isSettled, linkTextWords, pollDelay, statusWords, suggestedAmount, type CollectKind } from './collect-state';
 import { money, parseAmount } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Amounts } from '../../../components/Amounts';
 
 // "Collect by mobile money or card" on a loan (extras slice A3, issue #216; spec 3.2 and 3.10): staff enter the amount and the
 // payer's mobile number, the screen shows the payment link with a QR code and a copy button, and then follows the payment live. The
@@ -226,7 +227,7 @@ export function CollectStatus({ target, initial, onNew }: { target: CollectTarge
   return (
     <section aria-label="Payment status" className="rt-card" aria-live="polite">
       <p>
-        <strong>{money(intent.amount_minor, intent.currency ?? target.currency)}</strong> from {intent.payer_phone}
+        <strong><Amounts>{money(intent.amount_minor, intent.currency ?? target.currency)}</Amounts></strong> from {intent.payer_phone}
       </p>
       <p role="status">{statusWords(intent, target.kind)}</p>
       {open && waitedLong && <p className="ln-muted">Still waiting. We will update this screen when the payment arrives.</p>}
@@ -268,7 +269,7 @@ export function CollectStatus({ target, initial, onNew }: { target: CollectTarge
         <p>
           {receipt?.receipt_no ? (
             <>
-              Receipt <strong>{receipt.receipt_no}</strong>, {money(receipt.amount_minor, receipt.currency ?? target.currency)}.{' '}
+              Receipt <strong>{receipt.receipt_no}</strong>, <Amounts>{money(receipt.amount_minor, receipt.currency ?? target.currency)}</Amounts>.{' '}
               {target.kind === 'loan'
                 ? 'The receipt text goes to the borrower if the business sends texts.'
                 : 'The receipt text goes to the member if the business sends texts.'}

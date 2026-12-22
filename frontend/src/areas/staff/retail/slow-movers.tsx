@@ -11,6 +11,7 @@ import { TRANSFER, canUse, holdsAt } from './permissions';
 import { Problem, changeFailureText, money, reloadIfStale, useIsPhone } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from './maths';
+import { Amounts } from '../../../components/Amounts';
 
 // Slow movers on Stock health (issue #414): items that do sell, but so slowly that the stock lasts more than the
 // business's number of months (or sold fewer than its minimum in 90 days). Separate from dead stock, which did not sell
@@ -76,7 +77,7 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
                     <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock><br />
                     <span className="hint">{r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span>
                     {phone && <><br /><span className="hint">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, last sold {showDate(r.last_sold_on)}</span></>}
-                    {phone && r.value_at_cost_minor !== undefined && <><br /><span className="hint">Money tied up {money(r.value_at_cost_minor)}</span></>}
+                    {phone && r.value_at_cost_minor !== undefined && <><br /><span className="hint">Money tied up <Amounts>{money(r.value_at_cost_minor)}</Amounts></span></>}
                     {r.better_at && <><br /><Better row={r} nameOf={nameOf} /></>}
                   </td>
                   {!phone && <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>}
@@ -93,7 +94,7 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
         )}
         {(data?.total ?? 0) > items.length && <p className="hint">Showing {items.length} of {data?.total}. Raise the Top number to see more.</p>}
         {data?.value_at_cost_minor !== undefined && (
-          <p><strong>Money tied up in slow stock: {money(data.value_at_cost_minor)}</strong> <span className="hint">at buying price, all {data.total} slow items in the branches shown.</span></p>
+          <p><strong>Money tied up in slow stock: <Amounts>{money(data.value_at_cost_minor)}</Amounts></strong> <span className="hint">at buying price, all {data.total} slow items in the branches shown.</span></p>
         )}
       </div>
     </Section>

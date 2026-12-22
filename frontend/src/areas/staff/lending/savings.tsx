@@ -11,6 +11,7 @@ import { Problem } from '../retail/ui';
 import { money, words } from './loan-state';
 import { mayManageProducts, showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { Amounts } from '../../../components/Amounts';
 
 // Savings accounts (FR-SAV-02): find an account by its number, the member's number, name or phone, filter
 // by status, and open it. The list follows the branch chosen at the top of the page and pages with
@@ -68,7 +69,7 @@ export function AccountRows({ items, term = '' }: { items: SavingsAccount[]; ter
               <Highlight text={a.member_name ?? ''} term={term} /> (<Highlight text={a.member_no ?? ''} term={term} />)
             </span>
             <span className="ln-item-facts">
-              <span>Balance {money(a.balance_minor ?? 0, a.currency)}</span>
+              <span>Balance <Amounts>{money(a.balance_minor ?? 0, a.currency)}</Amounts></span>
               <span>{a.product_name}</span>
             </span>
           </Link>

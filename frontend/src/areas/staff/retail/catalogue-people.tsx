@@ -14,6 +14,7 @@ import { ScreenLink } from './screen-link';
 import { Gate, Problem, changeFailureText, money, requireVersion, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // Suppliers and Credit buyers (#146): a name and a contact, added and edited by the shop. A supplier
 // can be switched off (it stays on its past restocks); a credit buyer is never removed. The contact
@@ -44,7 +45,7 @@ export function PersonRow({ row, busy, extra, onSave, onToggle }: {
       <p className="hint">{row.contact ? row.contact : 'No contact saved.'}</p>
       {!editing && <ContactLinks contact={row.contact} name={row.name} />}
       {owed !== undefined && (
-        <p>{owed > 0 ? <>Owes <strong>{money(owed)}</strong> on credit sales, all your branches.</> : 'Owes nothing, all your branches.'}</p>
+        <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong> on credit sales, all your branches.</> : 'Owes nothing, all your branches.'}</p>
       )}
       {extra}
       {editing ? (

@@ -23,6 +23,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './screen-link';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
@@ -152,12 +153,12 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
       <p className={opens(q.customer_id) ? 'target-line' : undefined}><BuyerLink customerId={q.customer_id}>{q.buyer_name}</BuyerLink>{q.buyer_contact ? `, ${q.buyer_contact}` : ''}</p>
       <ContactLinks contact={q.buyer_contact} name={q.buyer_name} />
       <p className="hint">
-        {showDate(q.quote_date)}, valid until <strong>{showDate(q.valid_until)}</strong>, <strong>{money(q.total_minor ?? 0)}</strong>{branchName ? <>, <BranchLink branchId={q.branch_id}>{branchName}</BranchLink></> : ''}
+        {showDate(q.quote_date)}, valid until <strong>{showDate(q.valid_until)}</strong>, <strong><Amounts>{money(q.total_minor ?? 0)}</Amounts></strong>{branchName ? <>, <BranchLink branchId={q.branch_id}>{branchName}</BranchLink></> : ''}
         {q.price_list ? `, price list ${q.price_list}` : ''}
       </p>
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(q.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at {money(l.unit_price_minor ?? 0)} = {money(l.line_total_minor ?? 0)}</li>
+          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
         ))}
       </ul>
       {q.notes && <p className="hint">{q.notes}</p>}
@@ -294,7 +295,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       ))}
       {/* Issue #1048: the next item is added right here. */}
       <AddItemBelow picker="quote-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
-      <p className="rt-total" aria-live="polite" data-testid="quote-total">{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</p>
+      <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : `Total ${money(total)}`}</Amounts></p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
       <Problem error={save.error} />

@@ -7,6 +7,7 @@ import { Sheet } from '../../../app/ui/Sheet';
 import { useOffline } from '../../../offline/offline-context';
 import { shownPhoto, usePhotoUrl } from './item-photo';
 import { ALL_ITEMS_KEY, ITEMS_FRESH_MS, StockWarning, money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Sell by picture (issue #1196, ADR-184 decision 7, FR-RET-129): next to the search, a Pictures view shows the shop's items as
 // photo cards with their name and price. An item with sizes and colours is one card; tapping it asks for the size and the
@@ -174,7 +175,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
             <button type="button" className="pic-card" onClick={() => tap(card)} aria-label={`${card.name}, ${card.priceMinor !== undefined ? `${card.from ? 'from ' : ''}${money(card.priceMinor)}` : 'no price'}${card.key.startsWith('family:') ? ', choose size and colour' : ''}`}>
               <CardPhoto photoId={card.photoId} label={card.name} />
               <span className="pic-card-name">{card.name}</span>
-              {card.priceMinor !== undefined && <span className="pic-card-price">{card.from ? 'from ' : ''}{money(card.priceMinor)}</span>}
+              {card.priceMinor !== undefined && <span className="pic-card-price">{card.from ? 'from ' : ''}<Amounts>{money(card.priceMinor)}</Amounts></span>}
               {card.items.length === 1 && card.items[0] && <StockWarning product={card.items[0]} />}
             </button>
           </li>
@@ -233,7 +234,7 @@ export function VariantChooser({ card, onClose, onPick }: { card: PictureCard | 
     >
       <div className="pic-choose" data-testid="variant-chooser">
         <span className="pic-choose-photo">{hero ? <img src={hero} alt={`Photo of ${card?.name ?? ''}${colour ? `, ${colour}` : ''}`} data-photo={heroId} /> : <span className="pic-card-none" aria-hidden="true" />}</span>
-        {picked?.sell_minor !== undefined && <p className="pic-card-price">{money(picked.sell_minor)}</p>}
+        {picked?.sell_minor !== undefined && <p className="pic-card-price"><Amounts>{money(picked.sell_minor)}</Amounts></p>}
         {asked && !picked && <p role="alert" className="rt-flag">{`Choose ${[sizes.length > 0 && size === null ? 'a size' : null, colours.length > 0 && colour === null ? 'a colour' : null].filter(Boolean).join(' and ') || 'a size and colour the item has'} first.`}</p>}
         {colours.length > 0 && (
           <div className="chip-row" role="group" aria-label="Colour">

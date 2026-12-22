@@ -16,6 +16,7 @@ import { DEFAULT_RANGE, daysBetween, previousWords, rangeQuery, rangeTitle, read
 import { BranchLink, ScreenLink } from './screen-link';
 import { Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
+import { Amounts } from '../../../components/Amounts';
 
 // The owner dashboard on the retail home (issue #149, the range of issue #428). It shows only what the server sent: profit
 // figures need retail.profit.read, stock figures retail.stock.read, and what neither permission allows is simply not drawn.
@@ -160,7 +161,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
       {withBefore && <CompareLine words={before} />}
       <Covers days={title} />
       <div className="rc-headline">
-        <strong className="rc-total num">{money(cur.sales_minor ?? 0)}</strong>
+        <strong className="rc-total num"><Amounts>{money(cur.sales_minor ?? 0)}</Amounts></strong>
         <ChangeLine now={cur.sales_minor ?? 0} before={prev?.sales_minor} words={before} />
       </div>
       {onPayment && <p className="hint">Everything sold, credit included.</p>}
@@ -191,7 +192,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
           <Stat
             label="Busiest day"
             value={shortDate(range.busiest_day.date ?? '')}
-            hint={<>{money(range.busiest_day.sales_minor ?? 0)}{range.busiest_day.previous_date && <> (before: {shortDate(range.busiest_day.previous_date)}, {money(range.busiest_day.previous_sales_minor ?? 0)})</>}</>}
+            hint={<><Amounts>{money(range.busiest_day.sales_minor ?? 0)}</Amounts>{range.busiest_day.previous_date && <> (before: {shortDate(range.busiest_day.previous_date)}, <Amounts>{money(range.busiest_day.previous_sales_minor ?? 0)}</Amounts>)</>}</>}
           />
         )}
         {range.best_shop && (
@@ -240,7 +241,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
                 <td>
                   <BranchLink branchId={s.branch_id}>{nameOf(s.branch_id)}</BranchLink>
                   {phone && s.range_sales_minor !== undefined && s.previous_sales_minor !== undefined && <><br /><ChangeLine now={s.range_sales_minor} before={s.previous_sales_minor} words={before} /></>}
-                  {phone && s.range_gross_profit_minor !== undefined && <><br /><span className="hint">Profit {money(s.range_gross_profit_minor)}</span></>}
+                  {phone && s.range_gross_profit_minor !== undefined && <><br /><span className="hint">Profit <Amounts>{money(s.range_gross_profit_minor)}</Amounts></span></>}
                   {phone && s.out_of_stock !== undefined && <><br /><span className="hint">{s.out_of_stock} out, {s.low_stock ?? 0} low now</span></>}
                 </td>
                 <td className="num">{s.range_sales_minor !== undefined ? money(s.range_sales_minor) : 'n/a'}</td>

@@ -17,6 +17,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
 import { businessToday } from '../../../api/retail';
+import { Amounts } from '../../../components/Amounts';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -109,7 +110,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
             );
           })}
           <p className="num" data-testid="pay-remaining" aria-live="polite">
-            Given out <Money minor={allocatedMinor(form.amounts)} /> of <Money minor={paymentAmount(form) ?? 0} />. {left === 0 ? 'Nothing is left to give out.' : left > 0 ? `${money(left)} is left to give out.` : `${money(-left)} too much is given out.`}
+            Given out <Money minor={allocatedMinor(form.amounts)} /> of <Money minor={paymentAmount(form) ?? 0} />. <Amounts>{left === 0 ? 'Nothing is left to give out.' : left > 0 ? `${money(left)} is left to give out.` : `${money(-left)} too much is given out.`}</Amounts>
           </p>
         </section>
       )}

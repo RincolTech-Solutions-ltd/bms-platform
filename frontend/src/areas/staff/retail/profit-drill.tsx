@@ -14,6 +14,7 @@ import { stepWords } from './range-state';
 import { periodTitle } from './sales-grouped-state';
 import { Empty } from './analytics-ui';
 import { Problem, money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // The profit drill of Business evaluation (issue #1255, ADR-194, FR-RET-133), under the cards: the profit made so far by year,
 // then month, week and day, the drill pattern of the other reports (drill-ui.tsx, ADR-159: one level at a time, the trail with
@@ -140,8 +141,8 @@ export function Statement({ data, title }: { data: Drill; title: string }) {
           {(categories.length > 0 || (s?.other_expenses_minor ?? 0) > 0) && (
             <dd className="pd-categories">
               <ul>
-                {categories.map((c) => <li key={c.category}><span>{c.category}</span> <span className="num">{money(c.amount_minor ?? 0)}</span></li>)}
-                {(s?.other_expenses_minor ?? 0) > 0 && <li><span>Other expenses</span> <span className="num">{money(s?.other_expenses_minor ?? 0)}</span></li>}
+                {categories.map((c) => <li key={c.category}><span>{c.category}</span> <span className="num"><Amounts>{money(c.amount_minor ?? 0)}</Amounts></span></li>)}
+                {(s?.other_expenses_minor ?? 0) > 0 && <li><span>Other expenses</span> <span className="num"><Amounts>{money(s?.other_expenses_minor ?? 0)}</Amounts></span></li>}
               </ul>
             </dd>
           )}
@@ -151,7 +152,7 @@ export function Statement({ data, title }: { data: Drill; title: string }) {
       <dl className="pd-lines pd-owed">
         <div className="pd-line" data-testid="pd-stillOwed">
           <dt>{HELP_TIPS.stillOwed.label} <HelpTip tip="stillOwed" /></dt>
-          <dd className="num">{money(s?.still_owed_minor ?? 0)}</dd>
+          <dd className="num"><Amounts>{money(s?.still_owed_minor ?? 0)}</Amounts></dd>
           <dd className="hint">On credit, not yet paid</dd>
         </div>
       </dl>
@@ -248,7 +249,7 @@ export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string;
                     <ListRow
                       key={r.start}
                       title={r.title}
-                      meta={<span className="pd-meta"><span>Sales {money(r.figures?.sales_minor ?? 0)}</span> <span>Cost of goods {money(r.figures?.cost_minor ?? 0)}</span> <span>Gross profit {profitWords(r.figures?.gross_minor ?? 0)}</span> <span>{marginWords(r.margin)}</span></span>}
+                      meta={<span className="pd-meta"><span>Sales <Amounts>{money(r.figures?.sales_minor ?? 0)}</Amounts></span> <span>Cost of goods <Amounts>{money(r.figures?.cost_minor ?? 0)}</Amounts></span> <span>Gross profit <Amounts>{profitWords(r.figures?.gross_minor ?? 0)}</Amounts></span> <span>{marginWords(r.margin)}</span></span>}
                       amount={profitWords(r.amount)}
                       onClick={() => openRow(r.start, r.title)}
                     />

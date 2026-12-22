@@ -18,6 +18,8 @@ import { OpenSale } from './sales';
 import { Gate, Note, Problem, ProductPicker, money, useBranchName } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { Figures } from '../../../app/ui/Figures';
+import { Amounts } from '../../../components/Amounts';
 
 // One customer order (issue #385, ADR-052): what was ordered, where it stands, who did what and when, the delivery details that
 // can still change, and, once delivered, the sale it became (with its receipt, payments, returns and void like any sale). Its items
@@ -149,7 +151,13 @@ function ChangeItems({ order }: { order: Order }) {
           ))}
           {/* Issue #1048: the next item is added right here. */}
           <AddItemBelow picker="order-items-search" lines={shown.map((l) => l.product.id ?? '')} focus={(i) => `qty-${i}`} />
-          <p className="rt-total" aria-live="polite">Items {money(itemsTotal(shown))}, delivery {money(order.delivery_fee_minor ?? 0)}, total {money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0))}</p>
+          <div className="rt-total rt-total-figures" aria-live="polite">
+            <Figures rows={[
+              { label: 'Items', value: money(itemsTotal(shown)) },
+              { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
+              { label: 'Total', value: money(itemsTotal(shown) + (order.delivery_fee_minor ?? 0)), strong: true },
+            ]} />
+          </div>
           <ReasonField id="items-reason" label="Why a price changed (needed only if you changed a price)" value={reason} onChange={setReason} asked={reasonsAsked} />
           <label htmlFor="items-note">Why the items changed (optional, it stays in the history)</label>
           <input id="items-note" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
@@ -180,7 +188,7 @@ function PayFee({ order }: { order: Order }) {
   });
   return (
     <fieldset>
-      <legend>The delivery fee of {money(order.delivery_fee_minor ?? 0)} is on the account</legend>
+      <legend>The delivery fee of <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts> is on the account</legend>
       <label htmlFor="fee-method">Paid by</label>
       <select id="fee-method" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>
         <option value="cash">Cash</option>

@@ -7,6 +7,7 @@ import { limitWords, termsWords } from './account-state';
 import { ContactLinks } from './contact-links';
 import { Gate, Problem, money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Customer accounts (customer_accounts capability, ADR-033, issue #196): the credit buyers with what each owes, the limit and
 // the terms. It is the administrator's page (retail.credit.manage); a seller opens one buyer's account from Credit buyers.
@@ -18,7 +19,7 @@ export function AccountRow({ row }: { row: Customer }) {
   return (
     <li className="rt-card" data-testid={`account-${row.id}`}>
       <p><strong>{row.name}</strong></p>
-      <p>{owed > 0 ? <>Owes <strong>{money(owed)}</strong>.</> : 'Owes nothing.'}</p>
+      <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong>.</> : 'Owes nothing.'}</p>
       <p className="hint">{limitWords({ credit_limit_minor: row.credit_limit_minor }, money)} {termsWords(row.terms_days)}</p>
       {row.contact && <p className="hint">{row.contact}</p>}
       <ContactLinks contact={row.contact} name={row.name} />

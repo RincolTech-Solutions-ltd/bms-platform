@@ -19,6 +19,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { reorder } from '../../../api/reorder';
 import { orderCaption } from './reorder-state';
 import { shareOrDownload } from './receipt-share';
+import { Amounts } from '../../../components/Amounts';
 
 // One purchase order (the purchasing capability, ADR-033, issue #198): its lines with ordered, received and (for whoever manages
 // supplier invoices) billed, its status and its receipts, and what may be done next: change a draft, send it, cancel it, or
@@ -66,7 +67,7 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={showBilled ? 5 : 4}><strong>Order total</strong></td><td className="num"><strong>{money(order.total_minor ?? 0)}</strong></td></tr>
+            <tr><td colSpan={showBilled ? 5 : 4}><strong>Order total</strong></td><td className="num"><strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></td></tr>
           </tfoot>
         </table>
       </div>
@@ -77,7 +78,7 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
         <ul style={{ listStyle: 'none', padding: 0 }} data-testid="order-receipts">
           {(order.receipts ?? []).map((r) => (
             <li key={r.id} className="rt-card">
-              <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: r.id ?? '' }}>{r.receipt_no}</Link>, {showDate(r.received_on)}, {money(r.total_minor ?? 0)}
+              <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: r.id ?? '' }}>{r.receipt_no}</Link>, {showDate(r.received_on)}, <Amounts>{money(r.total_minor ?? 0)}</Amounts>
               {r.status === 'voided' && <> <StatusBadge words="Voided" warn /></>}
             </li>
           ))}

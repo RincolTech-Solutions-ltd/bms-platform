@@ -7,6 +7,7 @@ import { money } from '../areas/staff/retail/ui';
 import { EntryState, makerName } from './entry-state';
 import { discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
+import { Amounts } from '../components/Amounts';
 
 // The status in the staff bar (issue #458, ADR-067 decision 10): a dot, green online, grey offline, amber while sending,
 // with the state in words (Online, Offline, Syncing) and "3 waiting to sync" beside it ("3 waiting" on a narrow screen). Below
@@ -152,7 +153,7 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
           {gone.map((item) => (
             <li key={item.id} className="sync-row sync-row-failed">
               <div>
-                <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} {money(item.totalMinor)}
+                <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
               </div>
               <p className="sync-reason">Discarded by a manager. It is not recorded and is not sent again.</p>
             </li>
@@ -189,7 +190,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
     return (
       <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
         <div>
-          <strong>{item.entry.words}</strong> {when(item.occurredAt)}, {item.branchName}{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}
+          <strong>{item.entry.words}</strong> {when(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
         </div>
         <EntryState item={item} />
       </li>
@@ -198,7 +199,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
   return (
     <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
       <div>
-        <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} {money(item.totalMinor)}
+        <strong>{item.provisionalNo}</strong> {when(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
       </div>
       {failed ? (
         <>
@@ -322,7 +323,7 @@ function ManagerQueue() {
             return (
             <li key={f.id} className="sync-row sync-row-failed">
               <div>
-                {f.made_by_name ?? 'A seller'}, {f.occurred_at ? when(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} {money(f.total_minor ?? 0)}
+                {f.made_by_name ?? 'A seller'}, {f.occurred_at ? when(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} <Amounts>{money(f.total_minor ?? 0)}</Amounts>
               </div>
               <p className="sync-reason">Not recorded: {f.message}</p>
               {who === 'others' ? (
@@ -374,7 +375,7 @@ function ManagerQueue() {
           {parked.map((w) => (
             <li key={w.client_sale_id} className="sync-row">
               <div>
-                {w.made_by_name ?? 'A seller'}, {w.occurred_at ? when(w.occurred_at) : ''}, {money(w.total_minor ?? 0)}
+                {w.made_by_name ?? 'A seller'}, {w.occurred_at ? when(w.occurred_at) : ''}, <Amounts>{money(w.total_minor ?? 0)}</Amounts>
               </div>
               <p className="muted">
                 Waiting on a phone{w.reported_by_name ? ` (seen on ${w.reported_by_name}'s sign-in)` : ''}: sent when {w.made_by_name ?? 'the seller'} signs in on it again.

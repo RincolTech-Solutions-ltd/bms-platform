@@ -11,6 +11,7 @@ import { DOCUMENT_ISSUE, canIssueDocuments, holdsAt } from './permissions';
 import { Problem, money } from './ui';
 import { BranchLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // The parts of the optional documents screens that more than one page shows (documents capability, ADR-033, issue #197):
 // opening a document's PDF, the card of a document, the numbered series, and the documents of one sale. A document is an
@@ -122,7 +123,7 @@ export function DocumentCard({ doc, branchName, term = '' }: { doc: RetailDocume
       </p>
       <p className="hint">
         {showDate(doc.issue_date)}
-        {doc.total_minor !== undefined ? `, ${money(doc.total_minor)}` : ''}
+        <Amounts>{doc.total_minor !== undefined ? `, ${money(doc.total_minor)}` : ''}</Amounts>
         {doc.type === 'quotation' && doc.valid_until ? `, valid until ${showDate(doc.valid_until)}` : ''}
         {branchName ? <>, <BranchLink branchId={doc.branch_id}>{branchName}</BranchLink></> : ''}
       </p>

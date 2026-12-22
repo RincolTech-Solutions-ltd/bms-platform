@@ -8,6 +8,7 @@ import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
+import { Amounts } from '../components/Amounts';
 
 // The daily forms with no network (issue #812, ADR-067 decision 13): a form saves through `useEntrySave`, which sends it as
 // always while online and keeps it on the phone when the phone is offline or the network drops with no answer. The form
@@ -178,7 +179,7 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone }
       <h2>{now.state === 'sent' ? 'Sent' : 'Saved on this phone'}</h2>
       <p>
         {now.entry?.words}
-        {now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}
+        <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
       <EntryState item={now} />
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}

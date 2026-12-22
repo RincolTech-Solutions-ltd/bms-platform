@@ -21,6 +21,7 @@ import {
   showUnallocated,
   subjectProblem,
 } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // "Unallocated payments" (extras slice A5, issue #224; FR-PAY-04): money the payment provider confirmed that the loan or account would
 // not take. A cashier asks to put it on a loan or savings account, or records that it was sent back; nothing moves until a second
@@ -144,7 +145,7 @@ function Row({ receipt, canAsk, action, setAction, onAsked }: { receipt: Unalloc
   return (
     <li className="rt-card stack" data-testid="receipt">
       <h3>
-        {money(receipt.amount_minor, receipt.currency)} <span className="hint">paid {when(receipt.paid_at)}</span>
+        <Amounts>{money(receipt.amount_minor, receipt.currency)}</Amounts> <span className="hint">paid {when(receipt.paid_at)}</span>
       </h3>
       <p>{refusalWords(receipt.refusal_code)}.</p>
       <dl className="facts">

@@ -20,6 +20,7 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { Amounts } from '../../../components/Amounts';
 
 // Daily savings (FR-RET-18 to FR-RET-20): per shop per day. The server suggests half the day's profit; a
 // caller without retail.profit.read never sees the profit, the suggestion or any amount, and sends none:
@@ -148,7 +149,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {s && (
         <>
           <p>
-            Sold on {showDate(s.business_date ?? entry.day)}: <strong>{money(s.total_sold_minor ?? 0)}</strong>
+            Sold on {showDate(s.business_date ?? entry.day)}: <strong><Amounts>{money(s.total_sold_minor ?? 0)}</Amounts></strong>
           </p>
           {/* Issue #799 (the owner's request): a saved day shows only what was saved, never its suggestion. */}
           {s.existing_id != null ? (
@@ -164,12 +165,12 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
             <>
               {s.daily_profit_minor === undefined ? null : s.available_minor !== undefined ? (
                 <dl className="rt-figures" aria-label="The day's figures">
-                  <div><dt>Profit for the day</dt><dd>{money(s.daily_profit_minor ?? 0)}</dd></div>
-                  <div><dt>Expenses for the day</dt><dd>{money(s.day_expenses_minor ?? 0)}</dd></div>
-                  <div><dt>Available to save</dt><dd><strong>{money(s.available_minor)}</strong></dd></div>
+                  <div><dt>Profit for the day</dt><dd><Amounts>{money(s.daily_profit_minor ?? 0)}</Amounts></dd></div>
+                  <div><dt>Expenses for the day</dt><dd><Amounts>{money(s.day_expenses_minor ?? 0)}</Amounts></dd></div>
+                  <div><dt>Available to save</dt><dd><strong><Amounts>{money(s.available_minor)}</Amounts></strong></dd></div>
                 </dl>
               ) : (
-                <p>Profit for the day: <strong>{money(s.daily_profit_minor)}</strong></p>
+                <p>Profit for the day: <strong><Amounts>{money(s.daily_profit_minor)}</Amounts></strong></p>
               )}
               <div aria-live="polite"><KeyFigure label="Suggested savings" covers={<Covers days={showDate(entry.day)} />} value={money(s.suggested_minor ?? 0)} /></div>
               {explained && (
@@ -243,14 +244,14 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
       <ul className="rt-group-list">
         {r.spending?.map((e) => (
           <li key={e.expense_id} className="rt-card">
-            <p className="rt-row"><strong>{showDate(e.business_date)}</strong><strong>{money(e.amount_minor ?? 0)}</strong></p>
+            <p className="rt-row"><strong>{showDate(e.business_date)}</strong><strong><Amounts>{money(e.amount_minor ?? 0)}</Amounts></strong></p>
             <p className="hint">{e.category_name} / {e.item_name}, {shopName(e.branch_id)}</p>
           </li>
         ))}
       </ul>
-      {r.spent_minor !== undefined && <p className="rt-total"><Covers days={showRange(from, to)} />Spent {money(r.spent_minor)}</p>}
+      {r.spent_minor !== undefined && <p className="rt-total"><Covers days={showRange(from, to)} />Spent <Amounts>{money(r.spent_minor)}</Amounts></p>}
       {/* The savings reserve at the end of the period the records show (the report's to date). */}
-      {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong>{money(r.balance_minor)}</strong></p>}
+      {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong><Amounts>{money(r.balance_minor)}</Amounts></strong></p>}
     </section>
   );
 }
@@ -284,9 +285,9 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
           renderRow={(row) => (
             <>
               <strong>{showDate(row.business_date)}</strong>
-              <span className="muted"> Sold {money(row.total_sold_minor ?? 0)}</span>
+              <span className="muted"> Sold <Amounts>{money(row.total_sold_minor ?? 0)}</Amounts></span>
               <br />
-              {row.amount_minor !== undefined ? <>Saved {money(row.amount_minor)}</> : <>Savings recorded</>}
+              {row.amount_minor !== undefined ? <>Saved <Amounts>{money(row.amount_minor)}</Amounts></> : <>Savings recorded</>}
               {row.overwritten === true && <> (amount changed from the suggestion)</>}
             </>
           )}
@@ -300,7 +301,7 @@ export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => v
 // JUSTIFICATION-A3: issue #827 asks for the old app's grouped view with a total at four levels; no screen shows it yet.
 /** One line of the grouped view: what it is and the amount saved, the amount at the end of the line. */
 function Total({ label, minor }: { label: ReactNode; minor: number | undefined }) {
-  return <span className="rt-savings-total"><span>{label}</span> <strong>{money(minor ?? 0)}</strong></span>;
+  return <span className="rt-savings-total"><span>{label}</span> <strong><Amounts>{money(minor ?? 0)}</Amounts></strong></span>;
 }
 
 /**
@@ -388,10 +389,10 @@ export function AddSavingsScreen() {
       ) : saved ? (
         <Saved title="Savings recorded" again="Record another day" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
           <p>
-            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: {money(saved.total_sold_minor ?? 0)}.
+            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}. Sold that day: <Amounts>{money(saved.total_sold_minor ?? 0)}</Amounts>.
           </p>
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
-          {saved.amount_minor !== undefined ? <p>Amount saved: <strong>{money(saved.amount_minor)}</strong></p> : <p>The savings were recorded using the standard amount.</p>}
+          {saved.amount_minor !== undefined ? <p>Amount saved: <strong><Amounts>{money(saved.amount_minor)}</Amounts></strong></p> : <p>The savings were recorded using the standard amount.</p>}
         </Saved>
       ) : (
         <>

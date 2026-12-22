@@ -47,6 +47,7 @@ import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
+import { Amounts } from '../../../components/Amounts';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -113,8 +114,8 @@ export function ProductCard({ product, showCost, canPrice, onEdit, onPrice, extr
       <p className="hint">{product.code}, {product.category}, per {product.unit}</p>
       <VariantNote product={product} />
       <p>
-        Sells at <strong>{money(product.sell_minor ?? 0)}</strong>
-        {showCost && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}
+        Sells at <strong><Amounts>{money(product.sell_minor ?? 0)}</Amounts></strong>
+        {showCost && product.cost_minor !== undefined && <>, last paid <Amounts>{money(product.cost_minor)}</Amounts></>}
       </p>
       <p className="cluster">
         <button type="button" className="btn-sm" onClick={onEdit} aria-label={`Edit ${product.description}`}>Edit</button>
@@ -670,7 +671,7 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         {entries.offlineMode && <OfflineFormNote what="price change" />}
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <h2>Change the price of {product.description}</h2>
-        <p>Now sells at <strong>{money(product.sell_minor ?? 0)}</strong>{profit && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}.</p>
+        <p>Now sells at <strong><Amounts>{money(product.sell_minor ?? 0)}</Amounts></strong>{profit && product.cost_minor !== undefined && <>, last paid <Amounts>{money(product.cost_minor)}</Amounts></>}.</p>
         {profit && (
           <>
             <label htmlFor="price-cost">Last paid ({RETAIL_CURRENCY})</label>

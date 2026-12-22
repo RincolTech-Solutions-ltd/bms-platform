@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { renderToString as render } from 'react-dom/server';
+import { renderToString as render } from '../../../components/amounts-test-kit';
 import { describe, expect, it } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { SavingsAccount, SavingsStatement, SavingsTransaction } from '../../../api/savings';

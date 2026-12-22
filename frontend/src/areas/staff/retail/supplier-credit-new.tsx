@@ -19,6 +19,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -40,7 +41,7 @@ export function InvoicePicker({ onPick }: { onPick: (bill: SupplierBill) => void
           {rows.map((b) => (
             <li key={b.id} className="rt-card" data-testid={`pick-${b.bill_no}`}>
               <p>
-                <strong>{b.bill_no}</strong> (invoice {b.supplier_ref}) from {b.supplier_name}, {showDate(b.bill_date)}, still owed <strong>{money(b.open_minor ?? 0)}</strong>
+                <strong>{b.bill_no}</strong> (invoice {b.supplier_ref}) from {b.supplier_name}, {showDate(b.bill_date)}, still owed <strong><Amounts>{money(b.open_minor ?? 0)}</Amounts></strong>
               </p>
               <button type="button" className="btn-sm" onClick={() => onPick(b)} aria-label={`Credit invoice ${b.bill_no}`}>Credit this invoice</button>
             </li>
@@ -60,9 +61,9 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
       <p>
         <strong>{line.description}</strong> from {line.receiptNo}
         <span className="hint">
-          {' '}The invoice billed {qtyWords(line.billedQty, line.unit)} at {money(line.unitPriceMinor)} each, {money(line.lineTotalMinor)} in all.
-          {line.creditedMilli > 0 || line.creditedMinor > 0 ? ` Earlier credit notes took ${qtyWords(qtyString(line.creditedMilli), line.unit)} and ${money(line.creditedMinor)}.` : ''}
-          {kind === 'goods' ? ` Up to ${qtyWords(qtyString(leftQtyMilli(line)), line.unit)} can still be sent back.` : ` Up to ${money(leftMinor(line))} can still be taken off.`}
+          {' '}The invoice billed {qtyWords(line.billedQty, line.unit)} at <Amounts>{money(line.unitPriceMinor)}</Amounts> each, <Amounts>{money(line.lineTotalMinor)}</Amounts> in all.
+          <Amounts>{line.creditedMilli > 0 || line.creditedMinor > 0 ? ` Earlier credit notes took ${qtyWords(qtyString(line.creditedMilli), line.unit)} and ${money(line.creditedMinor)}.` : ''}</Amounts>
+          <Amounts>{kind === 'goods' ? ` Up to ${qtyWords(qtyString(leftQtyMilli(line)), line.unit)} can still be sent back.` : ` Up to ${money(leftMinor(line))} can still be taken off.`}</Amounts>
         </span>
       </p>
       {kind === 'goods' ? (
@@ -83,7 +84,7 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
         </>
       )}
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
-      {used && problem === null && <p data-testid={`credit-line-total-${index}`}>Credit <strong>{money(lineCredit(line, kind))}</strong></p>}
+      {used && problem === null && <p data-testid={`credit-line-total-${index}`}>Credit <strong><Amounts>{money(lineCredit(line, kind))}</Amounts></strong></p>}
     </li>
   );
 }
@@ -108,7 +109,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       {bill && (
         <section className="rt-card" aria-label="The invoice" data-testid="credit-invoice">
           <p>
-            Credit note against <strong>{bill.bill_no}</strong> (invoice {bill.supplier_ref}) from {bill.supplier_name}. The invoice is for {money(bill.total_minor ?? 0)} and still has <strong>{money(bill.open_minor ?? 0)}</strong> to pay.
+            Credit note against <strong>{bill.bill_no}</strong> (invoice {bill.supplier_ref}) from {bill.supplier_name}. The invoice is for <Amounts>{money(bill.total_minor ?? 0)}</Amounts> and still has <strong><Amounts>{money(bill.open_minor ?? 0)}</Amounts></strong> to pay.
           </p>
           <button type="button" className="btn-ghost" onClick={onOtherInvoice}>Choose another invoice</button>
         </section>
@@ -130,7 +131,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="credit-lines">
         {form.lines.map((l, i) => <CreditLineCard key={l.billLineId} line={l} kind={form.kind} index={i} onChange={(x) => setLine(i, x)} />)}
       </ul>
-      {used.length > 0 && <p className="hint" data-testid="credit-lines-total">The lines come to {money(creditTotal(form))}.</p>}
+      {used.length > 0 && <p className="hint" data-testid="credit-lines-total">The lines come to <Amounts>{money(creditTotal(form))}</Amounts>.</p>}
       <label htmlFor="credit-ref">Supplier&apos;s credit note number</label>
       <input id="credit-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
       <label htmlFor="credit-date">Date of the credit note</label>

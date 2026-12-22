@@ -20,6 +20,7 @@ import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-u
 import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // The landed cost form (the purchasing capability, issue #199). Choose who is owed (the forwarder or agent, one of your supplier
 // rows) and their invoice, type the charges and the total printed on the invoice, choose how to share them over the goods, find the
@@ -43,7 +44,7 @@ export function GoodsPicker({ onAdd, chosen }: { onAdd: (receipt: GoodsReceipt) 
           {rows.map((r) => (
             <li key={r.id} className="rt-card" data-testid={`pick-${r.receipt_no}`}>
               <p>
-                <strong>{r.receipt_no}</strong> from {r.supplier_name}, {showDate(r.received_on)}, {money(r.total_minor ?? 0)}
+                <strong>{r.receipt_no}</strong> from {r.supplier_name}, {showDate(r.received_on)}, <Amounts>{money(r.total_minor ?? 0)}</Amounts>
                 {r.held_for_costing ? <span className="hint"> Held until the landed cost is in.</span> : null}
               </p>
               <BusyButton busy={add.isPending && add.variables === (r.id ?? '')} type="button" className="btn-sm" disabled={add.isPending} onClick={() => add.mutate(r.id ?? '')} aria-label={`Add ${r.receipt_no}`}>Add this delivery</BusyButton>
@@ -89,7 +90,7 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
           <strong>Share over {line.description}</strong>
-          <span className="hint"> {line.received ?? qtyWords(line.qty, line.unit)} received, worth {money(line.valueMinor)}</span>
+          <span className="hint"> {line.received ?? qtyWords(line.qty, line.unit)} received, worth <Amounts>{money(line.valueMinor)}</Amounts></span>
         </span>
       </label>
       {line.ticked && method === 'weight' && (
@@ -141,7 +142,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
         ))}
       </ul>
       <p><button type="button" className="btn-sm" onClick={() => onChange({ ...form, charges: [...form.charges, blankCharge(newIdempotencyKey())] })}>Add a charge</button></p>
-      <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to {money(charges)}.</p>
+      <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to <Amounts>{money(charges)}</Amounts>.</p>
       <label htmlFor="landed-total">Invoice total, as printed</label>
       <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       {typed !== null && typed !== charges && (
@@ -174,7 +175,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       ))}
       {form.method === 'manual' && tickedLines(form).length > 0 && (
         <p data-testid="landed-shares-left" className={sharesLeft(form) === 0 ? 'hint' : 'rt-flag'}>
-          {sharesLeft(form) === 0 ? 'The shares add up to the total.' : sharesLeft(form) > 0 ? `${money(sharesLeft(form))} of the total is not given to a line yet.` : `${money(-sharesLeft(form))} more is given to lines than the total.`}
+          <Amounts>{sharesLeft(form) === 0 ? 'The shares add up to the total.' : sharesLeft(form) > 0 ? `${money(sharesLeft(form))} of the total is not given to a line yet.` : `${money(-sharesLeft(form))} more is given to lines than the total.`}</Amounts>
         </p>
       )}
 
@@ -202,7 +203,7 @@ export function ReviewPanel({ form, payee, preview, busy, error, onBack, onSave 
     <section className="stack" aria-label="Review the landed cost" data-testid="landed-review">
       <h2>Review</h2>
       <p>
-        {money(chargesTotal(form))} owed to {payee}, shared <strong>{methodWords(form.method).toLowerCase()}</strong> over {tickedLines(form).length} {tickedLines(form).length === 1 ? 'line' : 'lines'}.
+        <Amounts>{money(chargesTotal(form))}</Amounts> owed to {payee}, shared <strong>{methodWords(form.method).toLowerCase()}</strong> over {tickedLines(form).length} {tickedLines(form).length === 1 ? 'line' : 'lines'}.
       </p>
       {!preview && !error && <SkeletonList label="Working out the shares" />}
       {preview?.total_mismatch && <p role="alert" className="alert alert-danger">The total you typed is not the sum of the charges. Go back and check both against the invoice.</p>}

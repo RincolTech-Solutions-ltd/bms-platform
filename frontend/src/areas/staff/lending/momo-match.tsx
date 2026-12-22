@@ -15,6 +15,7 @@ import { money } from './loan-state';
 import { holds } from './member-permissions';
 import { LOANS_READ, mayDo, showLending } from './permissions';
 import { SAVINGS_READ, maySave } from './savings-permissions';
+import { Amounts } from '../../../components/Amounts';
 
 // Issue #1355 (part of #1147, ADR-175, FR-SAV-09): Check mobile money for a lender. The person pastes the business's MTN MoMo
 // or Airtel Money statement (the CSV export as text, or the SMS lines) and the server says, for each payment into the line,
@@ -78,7 +79,7 @@ function LineRow({ line, currency }: { line: LendingMomoLine; currency: string |
   const mayReverse = deposit ? maySave(me, 'withdraw', rec.branch_id) : mayDo(me, 'reverse', rec?.branch_id);
   return (
     <li data-testid="lending-momo-line">
-      <strong className="num">{money(line.amount_minor ?? 0, currency)}{who && ` from ${who}`}</strong>
+      <strong className="num"><Amounts>{money(line.amount_minor ?? 0, currency)}</Amounts>{who && ` from ${who}`}</strong>
       <span className="hint">{[when, by].filter(Boolean).join(', ')}</span>
       {line.status === 'matched' && rec && <span>{recordWords(rec)}</span>}
       {line.status === 'wrong_method' && rec && (
@@ -133,7 +134,7 @@ function Result({ data }: { data: LendingMomoMatch }) {
           <ul className="ln-momo">
             {notOn.map((r) => (
               <li key={r.id}>
-                <strong className="num">{money(r.amount_minor ?? 0, data.currency)}</strong>
+                <strong className="num"><Amounts>{money(r.amount_minor ?? 0, data.currency)}</Amounts></strong>
                 <span>{recordWords(r)}</span>
                 <span className="hint">{r.value_date ? showDate(r.value_date) : ''}</span>
                 <span className="cluster"><OpenRecord r={r} /></span>

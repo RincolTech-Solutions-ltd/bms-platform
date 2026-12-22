@@ -20,6 +20,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // Take goods back against a sale (returns capability, ADR-033, issue #201). Each line of the sale shows what was sold, what has
 // come back already and what can still come back; the person enters a quantity, the reason and where the goods go, then how the
@@ -59,7 +60,7 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
     <li className="rt-card" data-testid={`return-row-${id}`}>
       <p><strong>{line.description}</strong></p>
       <p className="hint">
-        Sold {qtyWords(soldMilli(line))}{unit ? ` (${showQty(line.sale_qty ?? '')} ${unit})` : ''}, at {money(line.line_total_minor ?? 0)} in all.
+        Sold {qtyWords(soldMilli(line))}{unit ? ` (${showQty(line.sale_qty ?? '')} ${unit})` : ''}, at <Amounts>{money(line.line_total_minor ?? 0)}</Amounts> in all.
         {' '}{left <= 0 ? 'All of it has come back.' : `${qtyWords(left)} can still come back.`}
       </p>
       {left > 0 && (
@@ -104,7 +105,7 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
             </>
           )}
           {problem && <p role="alert" className="rt-flag">{problem}</p>}
-          {planned && <p data-testid={`credit-${id}`}>Credit for this line: <strong>{money(planned.creditMinor)}</strong></p>}
+          {planned && <p data-testid={`credit-${id}`}>Credit for this line: <strong><Amounts>{money(planned.creditMinor)}</Amounts></strong></p>}
         </div>
       )}
     </li>
@@ -171,9 +172,9 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
         )}
         {total > 0 && (
           <p data-testid="return-plan">
-            Credit note total <strong>{money(total)}</strong>
-            {plan.accountMinor > 0 ? `, ${money(plan.accountMinor)} taken off what they owe` : ''}
-            {plan.moneyMinor > 0 ? `, ${money(plan.moneyMinor)} paid back` : ''}.
+            Credit note total <strong><Amounts>{money(total)}</Amounts></strong>
+            <Amounts>{plan.accountMinor > 0 ? `, ${money(plan.accountMinor)} taken off what they owe` : ''}</Amounts>
+            <Amounts>{plan.moneyMinor > 0 ? `, ${money(plan.moneyMinor)} paid back` : ''}</Amounts>.
           </p>
         )}
         <label htmlFor="return-note">Note (optional)</label>
@@ -233,7 +234,7 @@ export function ReturnNewPage() {
       <Problem error={sale.error ?? earlier.error} />
       {outcome?.executed && outcome.sale_return && (
         <Success>
-          Recorded credit note {outcome.sale_return.credit_note_no} for {money(outcome.sale_return.total_minor ?? 0)}.{' '}
+          Recorded credit note {outcome.sale_return.credit_note_no} for <Amounts>{money(outcome.sale_return.total_minor ?? 0)}</Amounts>.{' '}
           <Link to="/staff/retail/returns/$returnId" params={{ returnId: outcome.sale_return.id ?? '' }}>Open the credit note</Link>
         </Success>
       )}
@@ -244,7 +245,7 @@ export function ReturnNewPage() {
       {s && s.status !== 'voided' && !holdsAt(me, SALE_RETURN, s.branch_id) && <p className="empty-state">You cannot take goods back for the branch of this sale.</p>}
       {s && s.status !== 'voided' && holdsAt(me, SALE_RETURN, s.branch_id) && (
         <>
-          <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, {money(s.total_minor ?? 0)}. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>
+          <p className="hint">Sale {s.sale_no}, {showDate(s.sale_date)}{s.buyer_name ? <>, {canOpenAccount(me) && s.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: s.customer_id }} aria-label={`Open the account of ${s.buyer_name}`}>{s.buyer_name}</Link> : s.buyer_name}</> : ''}, <Amounts>{money(s.total_minor ?? 0)}</Amounts>. Branch {branchLabel((me.branches ?? []).find((b) => b.id === s.branch_id)) || (branch ?? '')}.</p>
           <ReturnFormView
             sale={s}
             back={back}

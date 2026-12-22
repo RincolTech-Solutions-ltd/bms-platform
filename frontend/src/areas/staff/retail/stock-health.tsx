@@ -12,6 +12,7 @@ import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { Amounts } from '../../../components/Amounts';
 
 // Stock health (issue #149, step 3): how long the stock lasts at the pace of the last 30 days, what to
 // buy, what sells too slowly (issue #414), what has not sold in 90 days, and what was used, damaged or found
@@ -109,8 +110,8 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                     <td><ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock></td>
                     <td className="num">{b.item_count}</td>
                     <td className="num">
-                      {b.value_at_price_minor !== undefined ? money(b.value_at_price_minor) : ''}
-                      {withCost && phone && b.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(b.value_at_cost_minor)}</span></>}
+                      <Amounts>{b.value_at_price_minor !== undefined ? money(b.value_at_price_minor) : ''}</Amounts>
+                      {withCost && phone && b.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(b.value_at_cost_minor)}</Amounts></span></>}
                     </td>
                     {withCost && !phone && <td className="num">{moneyOrNone(b.value_at_cost_minor)}</td>}
                   </tr>
@@ -119,8 +120,8 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                   <td><strong>All</strong></td>
                   <td className="num">{dead?.items_total}</td>
                   <td className="num">
-                    {dead?.value_at_price_minor !== undefined ? money(dead.value_at_price_minor) : ''}
-                    {withCost && phone && dead?.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(dead.value_at_cost_minor)}</span></>}
+                    <Amounts>{dead?.value_at_price_minor !== undefined ? money(dead.value_at_price_minor) : ''}</Amounts>
+                    {withCost && phone && dead?.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(dead.value_at_cost_minor)}</Amounts></span></>}
                   </td>
                   {withCost && !phone && <td className="num">{moneyOrNone(dead?.value_at_cost_minor)}</td>}
                 </tr>
@@ -138,8 +139,8 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                     </td>
                     {!phone && <td className="num">{qtyWords(i.qty_on_hand ?? '0', i.unit)}</td>}
                     <td className="num">
-                      {i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : ''}
-                      {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(i.value_at_cost_minor)}</span></>}
+                      <Amounts>{i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : ''}</Amounts>
+                      {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(i.value_at_cost_minor)}</Amounts></span></>}
                     </td>
                     {withCost && !phone && <td className="num">{moneyOrNone(i.value_at_cost_minor)}</td>}
                   </tr>
@@ -158,7 +159,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                 <div className="rt-row"><span>Used</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="used">{plural(x.used_reports, 'report')}</ToUsage></span></div>
                 <div className="rt-row"><span>Damaged</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="damaged">{plural(x.damaged_reports, 'report')}</ToUsage></span></div>
                 <div className="rt-row"><span>Found missing</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="missing">{plural(x.short_lines, 'line')}</ToUsage></span></div>
-                {x.net_cost_minor !== undefined && <div className="rt-row"><span>At buying price</span><span className="num">{money(x.net_cost_minor)}</span></div>}
+                {x.net_cost_minor !== undefined && <div className="rt-row"><span>At buying price</span><span className="num"><Amounts>{money(x.net_cost_minor)}</Amounts></span></div>}
               </li>
             ))}
           </ul>

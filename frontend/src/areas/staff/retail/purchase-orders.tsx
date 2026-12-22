@@ -10,6 +10,7 @@ import { showDate } from './transfers';
 import { Gate, Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { Amounts } from '../../../components/Amounts';
 
 // Purchase orders (the purchasing capability, ADR-033, issue #198): the orders to suppliers, newest first, found by their number
 // or the supplier's name. Restock is still there for buying without an order. The search is the shared live search: the term is
@@ -31,7 +32,7 @@ export function OrderRow({ row }: { row: PurchaseOrder }) {
       <p>
         <strong>{row.order_no}</strong> <StatusBadge words={orderStatusWords(row.status)} warn={row.status === 'cancelled'} />
         <br />
-        {row.supplier_name}, {showDate(row.ordered_on)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, {showDate(row.ordered_on)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
       <p className="hint">
         {row.line_count ?? 0} {row.line_count === 1 ? 'item' : 'items'}{row.expected_on ? `, expected ${showDate(row.expected_on)}` : ''}.

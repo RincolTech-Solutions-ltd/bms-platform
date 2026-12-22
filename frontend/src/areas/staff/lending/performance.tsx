@@ -36,6 +36,7 @@ import {
   type Basis,
   type Level,
 } from './performance-state';
+import { Amounts } from '../../../components/Amounts';
 
 // How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15): the lending counterpart of the shop's Business
 // evaluation (#1248). At the top one card per branch and the branches together (Your branch for a person of one branch), each
@@ -110,13 +111,13 @@ export function PortfolioCardView({ card, title, currency, chosen, onChoose }: {
       <Covers place="" days="as of today" />
       <div className="key-figure">
         <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
-        <strong className="key-figure-value num">{money(card.principal_outstanding_minor)}</strong>
+        <strong className="key-figure-value num"><Amounts>{money(card.principal_outstanding_minor)}</Amounts></strong>
         <dl className="key-figure-rows">
-          <Figure label="Still to collect" tip="lendingToCollect">{money(card.to_collect_minor)}</Figure>
-          <Figure label="Interest expected" tip="lendingInterestExpected">{money(card.interest_expected_minor)}</Figure>
-          <Figure label="PAR30" tip="lendingPar30">{money(card.par30_minor)} <span className="hint">({percent(card.par30_bp)})</span></Figure>
+          <Figure label="Still to collect" tip="lendingToCollect"><Amounts>{money(card.to_collect_minor)}</Amounts></Figure>
+          <Figure label="Interest expected" tip="lendingInterestExpected"><Amounts>{money(card.interest_expected_minor)}</Amounts></Figure>
+          <Figure label="PAR30" tip="lendingPar30"><Amounts>{money(card.par30_minor)}</Amounts> <span className="hint">({percent(card.par30_bp)})</span></Figure>
           <Figure label="Active borrowers">{borrowers(card.active_borrowers)} <span className="hint">{loans(card.active_loans)}</span></Figure>
-          <Figure label="Collected this month">{money(card.collected_this_month_minor)}</Figure>
+          <Figure label="Collected this month"><Amounts>{money(card.collected_this_month_minor)}</Amounts></Figure>
         </dl>
       </div>
     </article>
@@ -183,7 +184,7 @@ export function StatementView({ statement, title, place }: { statement: LendingS
           less
           extra={statement.expense_kinds.length > 0 && (
             <ul className="lp-kinds">
-              {statement.expense_kinds.map((k) => <li key={k.name}>{k.name}: {money(k.amount_minor)}</li>)}
+              {statement.expense_kinds.map((k) => <li key={k.name}>{k.name}: <Amounts>{money(k.amount_minor)}</Amounts></li>)}
             </ul>
           )}
         />
@@ -195,11 +196,11 @@ export function StatementView({ statement, title, place }: { statement: LendingS
       <dl className="lp-lines lp-context">
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingArrearsNow.label} <HelpTip tip="lendingArrearsNow" /></dt>
-          <dd className="num">{money(statement.arrears_now_minor)} across {loans(statement.arrears_now_loans)}</dd>
+          <dd className="num"><Amounts>{money(statement.arrears_now_minor)}</Amounts> across {loans(statement.arrears_now_loans)}</dd>
         </div>
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingDisbursed.label} <HelpTip tip="lendingDisbursed" /></dt>
-          <dd className="num">{money(f.disbursed_minor)} <span className="hint">{loans(f.disbursed_loans)}, not income</span></dd>
+          <dd className="num"><Amounts>{money(f.disbursed_minor)}</Amounts> <span className="hint">{loans(f.disbursed_loans)}, not income</span></dd>
         </div>
       </dl>
       <details className="lp-meaning">
@@ -243,7 +244,7 @@ export function LevelView({ level, rows, currency, basis, onOpen }: { level: Lev
             key={r.start}
             title={titleOf(level, r)}
             meta={`Interest ${money(r.interest_minor)}, fees ${money(r.fees_minor)}`}
-            amount={<span className="num">{amount(incomeOf(r, basis))}</span>}
+            amount={<span className="num"><Amounts>{amount(incomeOf(r, basis))}</Amounts></span>}
             onClick={() => onOpen(r)}
           />
         ))}

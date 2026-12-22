@@ -13,6 +13,7 @@ import { INVESTMENTS_OPEN, PRODUCTS_MANAGE, investmentBadge, may, percent, showI
 import { money, words } from './loan-state';
 import { showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { Amounts } from '../../../components/Amounts';
 
 // Investments (FR-INV-02, FR-INV-12): find an investment by its account number, the member's
 // number, name or phone, filter by status, and open it; the member tab lists one member's investments.
@@ -60,10 +61,10 @@ export function InvestmentRows({ items, term = '' }: { items: Investment[]; term
               <Highlight text={i.member_name ?? ''} term={term} /> (<Highlight text={i.member_no ?? ''} term={term} />)
             </span>
             <span className="ln-item-facts">
-              <span>{money(i.principal_minor, i.currency)}</span>
+              <span><Amounts>{money(i.principal_minor, i.currency)}</Amounts></span>
               <span>{i.product_name}, {percent(i.return_rate_bp)} a year, {i.term_months} months</span>
               {i.maturity_date && <span>Matures {i.maturity_date}</span>}
-              {(i.return_available_minor ?? 0) > 0 && <span className="rt-flag">Return due {money(i.return_available_minor, i.currency)}</span>}
+              {(i.return_available_minor ?? 0) > 0 && <span className="rt-flag">Return due <Amounts>{money(i.return_available_minor, i.currency)}</Amounts></span>}
             </span>
           </Link>
         </li>
@@ -145,7 +146,7 @@ export function MemberInvestmentsBody({ memberId }: { memberId: string }) {
     <>
       {first && (
         <p className="ln-muted">
-          Member <MemberLink memberId={memberId}>{first.member_no}</MemberLink>. Held now: <strong>{money(held, first.currency)}</strong> in {items.filter((i) => ['active', 'matured'].includes(i.status ?? '')).length} open investments.
+          Member <MemberLink memberId={memberId}>{first.member_no}</MemberLink>. Held now: <strong><Amounts>{money(held, first.currency)}</Amounts></strong> in {items.filter((i) => ['active', 'matured'].includes(i.status ?? '')).length} open investments.
           {showSavings(me) && (
             <>
               {' '}

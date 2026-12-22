@@ -10,6 +10,7 @@ import { methodWords, money, words } from './loan-state';
 import { CloseForm, MoneyForm, ReverseSavingsForm, StatusForm } from './savings-forms';
 import { SavingsGate, savingsBadge } from './savings';
 import { canReverseSavings, savingsActionsFor, type SavingsAction } from './savings-permissions';
+import { Amounts } from '../../../components/Amounts';
 
 // One savings account (FR-SAV-02 to FR-SAV-07): its status, balance, what can be paid out now and
 // the interest earned since the last posting; the actions the session may take in this status,
@@ -56,21 +57,21 @@ export function AccountCard({ account }: { account: SavingsAccount }) {
       {a.status_reason && a.status !== 'active' && <p className="ln-muted">Reason: {a.status_reason}</p>}
       <dl className="ln-facts">
         <dt className="ln-strong">Balance</dt>
-        <dd className="ln-strong">{money(a.balance_minor, c)}</dd>
+        <dd className="ln-strong"><Amounts>{money(a.balance_minor, c)}</Amounts></dd>
         <dt>Can be paid out now</dt>
-        <dd>{money(a.available_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(a.available_minor ?? 0, c)}</Amounts></dd>
         <dt>Minimum balance</dt>
-        <dd>{money(a.min_balance_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(a.min_balance_minor ?? 0, c)}</Amounts></dd>
         <dt>Withdrawal fee</dt>
-        <dd>{money(a.withdrawal_fee_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(a.withdrawal_fee_minor ?? 0, c)}</Amounts></dd>
         {(a.hold_minor ?? 0) > 0 && (
           <>
             <dt>On hold</dt>
-            <dd>{money(a.hold_minor, c)}</dd>
+            <dd><Amounts>{money(a.hold_minor, c)}</Amounts></dd>
           </>
         )}
         <dt>Interest earned, not yet posted</dt>
-        <dd>{money(a.accrued_interest_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(a.accrued_interest_minor ?? 0, c)}</Amounts></dd>
         <dt>Last posted to</dt>
         <dd>{a.last_interest_posted_to ?? 'None yet'}</dd>
         <dt>Opened</dt>
@@ -100,7 +101,7 @@ export function SavingsTransactions({ account, items }: { account: SavingsAccoun
             <strong>{txnWords(t.txn_type)}</strong>
             <span className="num">
               {t.credit ? '+' : '-'}
-              {money(t.amount_minor, t.currency ?? account.currency)}
+              <Amounts>{money(t.amount_minor, t.currency ?? account.currency)}</Amounts>
             </span>
           </p>
           <p className="ln-muted">
@@ -112,7 +113,7 @@ export function SavingsTransactions({ account, items }: { account: SavingsAccoun
           {t.payment_code && (
             <p className="ln-muted">Payment code <strong>{t.payment_code}</strong></p>
           )}
-          <p className="ln-muted">Balance after {money(t.balance_after_minor, account.currency)}</p>
+          <p className="ln-muted">Balance after <Amounts>{money(t.balance_after_minor, account.currency)}</Amounts></p>
           {t.reversed_by_txn_id && <p><span className="badge badge-danger">Reversed</span></p>}
           {t.reason && <p className="ln-muted">{t.txn_type === 'interest' ? t.reason : `Reason: ${t.reason}`}</p>}
           {canReverseSavings(me, account.status, t) &&

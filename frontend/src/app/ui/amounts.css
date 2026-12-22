@@ -1,0 +1,117 @@
+/*
+ * An amount is one piece (issue #1409, docs/ui-rules.md rule 54): the currency and the digits never part over two lines. The words
+ * around it wrap; where a row is short of room the amount goes under its label or name.
+ */
+.amount,
+.key-figure-value,
+.key-figure-row dd,
+.rc-total,
+.an-stat-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The main figure gives way in size, not in shape: UGX 999,999,999 fits a phone 360 wide, and a longer one still does. */
+.key-figure {
+  container-type: inline-size;
+}
+
+.key-figure-value {
+  font-size: min(var(--text-display), 11cqi);
+}
+
+.key-figure-long .key-figure-value {
+  font-size: min(var(--text-display), 8cqi);
+}
+
+.key-figure-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.key-figure-row dd {
+  margin-left: auto;
+}
+
+/* The figures of a dashboard stand two to a row only where both amounts fit whole. */
+@media (max-width: 719px) {
+  .an-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+}
+
+/* A row of a card: the amount keeps its width and the name beside it wraps. */
+.rt-row > *:has(> .amount:only-child),
+.rt-row > .num {
+  min-width: min-content;
+}
+
+/* Label and amount pairs (Figures.tsx). */
+.rt-figures > div {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rt-figures dd {
+  margin-left: auto;
+}
+
+.figure-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.figure-columns dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.figure-columns dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prices to check: the price now, the new price and the cost in columns, each under its own word, on a line of their own below the
+   name, so three amounts of nine digits still stand whole on a phone 360 wide. */
+.price-check-row {
+  flex-wrap: wrap;
+}
+
+.price-check-row > .list-row-text {
+  flex: 1 1 0;
+}
+
+.price-check-figures {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.price-check-label {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.price-check-figures .num {
+  text-align: start;
+}
+
+/* The figure of an Insights card gives way in size inside its card, as the main figure does. */
+.iv-card {
+  container-type: inline-size;
+}
+
+.iv-card-value {
+  font-size: min(var(--text-xl), 11cqi);
+  white-space: nowrap;
+}
+
+.iv-card-hero .iv-card-value {
+  font-size: min(var(--text-2xl), 11cqi);
+}

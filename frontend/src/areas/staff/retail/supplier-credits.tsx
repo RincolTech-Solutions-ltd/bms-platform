@@ -17,6 +17,7 @@ import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Supplier credit notes (the purchasing capability, issue #199): goods sent back to a supplier, or money the supplier takes off an
 // invoice. The list, found by our number, the supplier's credit note number or the supplier, and one credit note with its lines. A
@@ -28,7 +29,7 @@ export function CreditRow({ row }: { row: SupplierCredit }) {
       <p>
         <strong>{row.credit_no}</strong> (credit note {row.supplier_ref}) <StatusBadge words={CREDIT_STATUS[row.status ?? ''] ?? (row.status ?? '')} warn={row.status === 'voided'} />
         <br />
-        {row.supplier_name}, {showDate(row.credit_date)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, {showDate(row.credit_date)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
       <p className="hint">{creditKindWords(row.kind)}, against invoice {row.bill_no}.</p>
       <p>
@@ -124,7 +125,7 @@ export function SupplierCreditView({ credit, nameOf, payable }: { credit: Suppli
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong>{money(credit.total_minor ?? 0)}</strong></td>{showCost && <td />}</tr>
+            <tr><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong><Amounts>{money(credit.total_minor ?? 0)}</Amounts></strong></td>{showCost && <td />}</tr>
           </tfoot>
         </table>
       </div>

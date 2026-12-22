@@ -18,6 +18,7 @@ import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Supplier invoices (the purchasing capability, ADR-033, issue #198), which the supplier's paper calls a bill: the list, found by
 // our number, the supplier's invoice number or the supplier's name, and one invoice with the goods it bills, what was paid and what
@@ -32,9 +33,9 @@ export function BillRow({ row }: { row: SupplierBill }) {
         <strong>{row.bill_no}</strong> (invoice {row.supplier_ref}) <StatusBadge words={BILL_STATUS[row.status ?? ''] ?? (row.status ?? '')} warn={row.status === 'voided'} />
         {row.kind === 'landed_cost' && <> <StatusBadge words="Landed cost" /></>}
         <br />
-        {row.supplier_name}, due {showDate(row.due_date)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, due {showDate(row.due_date)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
-      <p className="hint">{row.status === 'voided' ? 'Voided.' : (row.open_minor ?? 0) > 0 ? `Still owed: ${money(row.open_minor ?? 0)}.` : 'Paid in full.'}</p>
+      <p className="hint"><Amounts>{row.status === 'voided' ? 'Voided.' : (row.open_minor ?? 0) > 0 ? `Still owed: ${money(row.open_minor ?? 0)}.` : 'Paid in full.'}</Amounts></p>
       <p>
         <Link className="btn-sm" to="/staff/retail/supplier-bills/$billId" params={{ billId: row.id ?? '' }} aria-label={`Open supplier invoice ${row.bill_no}`}>Open</Link>
       </p>

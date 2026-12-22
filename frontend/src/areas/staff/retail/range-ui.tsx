@@ -3,6 +3,7 @@ import { businessToday } from '../../../api/retail';
 import { DaysSheet } from '../../../app/ui/DaysSheet';
 import { RANGE_CHOICES, changeOf, customProblem, stepWords, type RangeChoice } from './range-state';
 import { money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // The range picker and the range chart of the Retail home (issue #428). The chart is inline SVG with no style attribute (the
 // CSP refuses inline styles): a line of the range and, dashed, the same steps of the period before. Hover, tap or the arrow keys
@@ -224,7 +225,7 @@ export function RangeChart({ points, group, label, beforeWords, legend, bars = f
       </span>
       <figcaption className="rc-readout">
         <strong>{stepWords(p.start, group)}</strong> <span className="num">{format(p.value)}</span>
-        {p.previous !== undefined && beforeWords && <span className="hint"> ({beforeWords}: {money(p.previous)})</span>}
+        {p.previous !== undefined && beforeWords && <span className="hint"> ({beforeWords}: <Amounts>{money(p.previous)}</Amounts>)</span>}
       </figcaption>
       {legend}
     </figure>

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { renderToString as render } from 'react-dom/server';
+import { renderToString as render } from '../../../components/amounts-test-kit';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category, Customer, PriceChange, Product } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';

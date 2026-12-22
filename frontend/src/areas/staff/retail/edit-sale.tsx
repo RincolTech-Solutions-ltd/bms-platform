@@ -15,6 +15,7 @@ import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRI
 import { showDate } from './transfers';
 import { Problem, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -94,7 +95,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
             <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
             <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} aria-invalid={floorBelow} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
             {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{floorWords?.[i] ?? PRICE_FLOOR_MESSAGE}</p>}
-            <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total {lineSum === null ? '' : money(lineSum)}</p>
+            <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total <Amounts>{lineSum === null ? '' : money(lineSum)}</Amounts></p>
           </fieldset>
         );
       })}
@@ -108,9 +109,9 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       )}
       <ReasonField id={`${id}-reason`} label="Why is it being changed?" value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <p className="num" data-testid="edit-sale-review">
-        {total === null
+        <Amounts>{total === null
           ? 'Fill in every quantity and price to see the new total.'
-          : `Total was ${money(was)}, will be ${money(total)}${difference === 0 ? '' : ` (${difference! > 0 ? 'up' : 'down'} ${money(Math.abs(difference!))})`}. Dated ${showDate(sale.sale_date)}; the money is recorded today, ${showDate(today)}, in today's takings and deleted sales; that day's totals stay as they were.`}
+          : `Total was ${money(was)}, will be ${money(total)}${difference === 0 ? '' : ` (${difference! > 0 ? 'up' : 'down'} ${money(Math.abs(difference!))})`}. Dated ${showDate(sale.sale_date)}; the money is recorded today, ${showDate(today)}, in today's takings and deleted sales; that day's totals stay as they were.`}</Amounts>
       </p>
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />

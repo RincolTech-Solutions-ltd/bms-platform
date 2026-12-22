@@ -9,6 +9,7 @@ import { InvestmentsGate } from './investments';
 import { amountText, money, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { Figures } from '../../../app/ui/Figures';
 
 // Investment products setup (FR-INV-01, FR-INV-08): the list for everyone who reads investments,
 // and for a tenant admin the form to create one, edit it (investments already opened keep their
@@ -197,9 +198,12 @@ export function ProductCard({ p, onEdit }: { p: InvestmentProduct; onEdit?: () =
         {p.return_method === 'compound' ? 'compounding' : 'flat'}, paid {payoutWords(p.payout_frequency).toLowerCase()}
       </p>
       <p className="ln-muted">
-        Terms {(p.allowed_terms_months ?? []).join(', ')} months; from {money(p.min_amount_minor, p.currency)}
-        {p.max_amount_minor ? ` to ${money(p.max_amount_minor, p.currency)}` : ''}
+        Terms {(p.allowed_terms_months ?? []).join(', ')} months
       </p>
+      <Figures rows={[
+        { label: 'Smallest amount', value: money(p.min_amount_minor, p.currency) },
+        !!p.max_amount_minor && { label: 'Largest amount', value: money(p.max_amount_minor, p.currency) },
+      ]} />
       <p className="ln-muted">
         Early withdrawal:{' '}
         {p.early_withdrawal_allowed

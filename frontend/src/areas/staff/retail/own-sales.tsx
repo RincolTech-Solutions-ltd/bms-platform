@@ -8,6 +8,7 @@ import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker, type Cha
 import { daysBetween, previousWords, rangeDays, rangeTitle, readRange, shortDate, stepWords, writeRange, type RangeChoice, type RangeDays } from './range-state';
 import { money } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // A seller's own figures on the Retail home (issue #399, ADR-055), over the range of issue #428. The server counts only the sales
 // this person made (the sales summary of someone without retail.sale.all_sellers), so nothing here is anyone else's, and no cost,
@@ -147,15 +148,15 @@ export function OwnSales() {
           {prev && <CompareLine words={words} />}
           <Covers place={(me.branches ?? []).length > 1 ? 'Your sales in every shop' : undefined} days={title} />
           <div className="rc-headline">
-            <strong className="rc-total num">{money(figures.total)}</strong>
+            <strong className="rc-total num"><Amounts>{money(figures.total)}</Amounts></strong>
             <ChangeLine now={figures.total} before={prev?.total} words={words} />
           </div>
           {points.length > 1 && <RangeChart points={points} group={level} label={`Your sales ${title.toLowerCase()}, ${money(figures.total)} in all`} beforeWords={prev ? 'before' : undefined} legend={<ChartLegend before={prev ? words.replace(/^the /, 'The ') : undefined} />} />}
           <Covers place={(me.branches ?? []).length > 1 ? 'Your sales in every shop' : undefined} days={title} />
           <ul className="an-stats">
             <li className="an-stat"><span className="an-stat-label">Number of sales</span> <strong className="an-stat-value num">{figures.count}</strong> <ChangeLine now={figures.count} before={prev?.count} words={words} format={String} /></li>
-            <li className="an-stat"><span className="an-stat-label">Average sale</span> <strong className="an-stat-value num">{figures.average === null ? 'No sales' : money(figures.average)}</strong> {figures.average !== null && prev?.average != null && <ChangeLine now={figures.average} before={prev.average} words={words} />}</li>
-            {figures.best && <li className="an-stat"><span className="an-stat-label">{BEST[level]}</span> <strong className="an-stat-value num">{level === 'day' ? shortDate(figures.best.start) : stepWords(figures.best.start, level)}</strong> <span className="hint">{money(figures.best.total)}</span></li>}
+            <li className="an-stat"><span className="an-stat-label">Average sale</span> <strong className="an-stat-value num"><Amounts>{figures.average === null ? 'No sales' : money(figures.average)}</Amounts></strong> {figures.average !== null && prev?.average != null && <ChangeLine now={figures.average} before={prev.average} words={words} />}</li>
+            {figures.best && <li className="an-stat"><span className="an-stat-label">{BEST[level]}</span> <strong className="an-stat-value num">{level === 'day' ? shortDate(figures.best.start) : stepWords(figures.best.start, level)}</strong> <span className="hint"><Amounts>{money(figures.best.total)}</Amounts></span></li>}
           </ul>
         </>
       )}

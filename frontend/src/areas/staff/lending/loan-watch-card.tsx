@@ -5,6 +5,7 @@ import { lending, type LoanWatchFinding } from '../../../api/lending';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { Covers } from '../covers';
 import { money } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Loans to watch (issue #1154, ADR-193): the owner's weekly early warning over the loan book. The server runs the checks
 // (borrowers starting to slip, missed-payment trends, officer facts, cash discipline, risky patterns) for the caller's branches,
@@ -47,13 +48,13 @@ function Finding({ finding, currency }: { finding: LoanWatchFinding; currency?: 
     <li>
       <span>
         <Target kind={finding.link_kind} id={finding.link_id}>
-          {finding.sentence}
+          <Amounts>{finding.sentence}</Amounts>
         </Target>{' '}
         {finding.next_step && <>{finding.next_step} </>}
         <span className="hint">{PRIORITY[finding.severity ?? ''] ?? PRIORITY.low}</span>
       </span>
       <span className="num">
-        {money(finding.at_risk_minor ?? 0, currency)}
+        <Amounts>{money(finding.at_risk_minor ?? 0, currency)}</Amounts>
         <span className="visually-hidden"> at risk</span>
       </span>
     </li>

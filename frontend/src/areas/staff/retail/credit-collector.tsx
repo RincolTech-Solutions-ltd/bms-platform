@@ -19,6 +19,7 @@ import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useToast } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Collect credit (issue #1151, ADR-179, FR-RET-126). The buyers with a record who owe, the one owing most for longest first. For
 // each: what they said about reminders, a reminder our code writes from their real balance and last purchase that the owner reads,
@@ -184,7 +185,7 @@ export function BuyerActions({ buyer, today }: { buyer: CollectorBuyer; today: s
       <section aria-label={`Promise from ${name}`} data-tour="collector-promise">
         {live && (
           <div className="rt-row">
-            <p>{promiseWords(live)}</p>
+            <p><Amounts>{promiseWords(live)}</Amounts></p>
             <BusyButton type="button" className="btn btn-sm" busy={cancel.isPending} onClick={() => cancel.mutate(live.id ?? '')}>Cancel promise</BusyButton>
           </div>
         )}
@@ -214,9 +215,9 @@ function BuyerRow({ buyer, today, open, onToggle }: { buyer: CollectorBuyer; tod
     <li className="collector-row">
       <button type="button" className="collector-head" aria-expanded={open} aria-controls={`collector-${id}`} onClick={onToggle}>
         <span className="collector-name">{buyer.name}</span>
-        <span className="num">{money(buyer.owed_minor ?? 0)}</span>
+        <span className="num"><Amounts>{money(buyer.owed_minor ?? 0)}</Amounts></span>
       </button>
-      <p className="hint">{owesWords(buyer)}{buyer.promise ? ` ${promiseWords(buyer.promise)}` : ''}</p>
+      <p className="hint"><Amounts>{`${owesWords(buyer)}${buyer.promise ? ` ${promiseWords(buyer.promise)}` : ''}`}</Amounts></p>
       {open && (
         <div id={`collector-${id}`}>
           <BuyerActions buyer={buyer} today={today} />

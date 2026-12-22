@@ -14,6 +14,7 @@ import { useStaff } from '../context';
 import { ALL_SELLERS } from './permissions';
 import { Segmented } from '../../../app/ui/Segmented';
 import { ItemByShopReport } from './item-by-shop';
+import { Amounts } from '../../../components/Amounts';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
@@ -43,8 +44,8 @@ function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]
                 <br /><span className="hint">{qtyWords(r.qty ?? '0', r.unit)} sold{r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span>
               </td>
               <td className="num">
-                {moneyOrNone(r.gross_profit_minor)}
-                <br /><span className="hint">sales {money(r.sales_minor ?? 0)}</span>
+                <Amounts>{moneyOrNone(r.gross_profit_minor)}</Amounts>
+                <br /><span className="hint">sales <Amounts>{money(r.sales_minor ?? 0)}</Amounts></span>
               </td>
             </tr>
           ))}
@@ -73,8 +74,8 @@ function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]
             </td>
             {!phone && <td className="num">{qtyWords(r.qty ?? '0', r.unit)}</td>}
             <td className="num">
-              {money(r.sales_minor ?? 0)}
-              {phone && profit && r.gross_profit_minor !== undefined && <><br /><span className="hint">profit {money(r.gross_profit_minor)}</span></>}
+              <Amounts>{money(r.sales_minor ?? 0)}</Amounts>
+              {phone && profit && r.gross_profit_minor !== undefined && <><br /><span className="hint">profit <Amounts>{money(r.gross_profit_minor)}</Amounts></span></>}
             </td>
             {profit && !phone && <td className="num">{moneyOrNone(r.gross_profit_minor)}</td>}
             {profit && !phone && <td className="num">{percentOrNone(r.margin_bp)}</td>}
@@ -125,7 +126,7 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
     <>
       <div className="table-wrap"><table>
         <tbody>
-          <tr><td>Sales</td><td className="num"><ToSales>{money(totals.sales_minor ?? 0)}</ToSales></td></tr>
+          <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>
           <tr><td>Number of sales</td><td className="num"><ToSales>{totals.sale_count ?? 0}</ToSales></td></tr>
           {profit && <tr><td>Profit</td><td className="num">{moneyOrNone(totals.gross_profit_minor)}</td></tr>}
           {profit && <tr><td>Margin (profit over sales)</td><td className="num">{percentOrNone(totals.margin_bp)}</td></tr>}

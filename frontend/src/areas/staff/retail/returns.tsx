@@ -8,6 +8,7 @@ import { settledWords } from './returns-state';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName } from './ui';
 import { BranchLink, BuyerLink, SaleLink } from './screen-link';
+import { Amounts } from '../../../components/Amounts';
 
 // Customer returns (returns capability, ADR-033, issue #201): the credit notes, newest first, found by their number, the
 // number of the sale or the buyer's name. A return is made from a sale: open it in All sales or Credit sales and choose
@@ -20,7 +21,7 @@ export function ReturnRow({ row, branchName }: { row: SaleReturn; branchName?: s
       <p>
         <strong>{row.credit_note_no}</strong> {row.status === 'voided' && <span className="badge badge-warning">Voided</span>}
         <br />
-        {showDate(row.returned_on)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {showDate(row.returned_on)}, worth <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
       <p className="hint">
         Sale <SaleLink saleId={row.sale_id} credit>{row.sale_no}</SaleLink>{row.customer_name ? <>, <BuyerLink customerId={row.customer_id}>{row.customer_name}</BuyerLink></> : ''}{branchName ? <>, <BranchLink branchId={row.branch_id}>{branchName}</BranchLink></> : ''}. {settledWords(row)}.

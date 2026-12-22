@@ -10,7 +10,7 @@ import type { ReactElement, ReactNode } from 'react';
 
 export function KeyFigure({ label, covers, value, tour, children }: { label: string; covers: ReactElement | 'one record'; value: ReactNode; tour?: string; children?: ReactNode }) {
   return (
-    <div className="key-figure" data-tour={tour}>
+    <div className={typeof value === 'string' && value.length > 15 ? 'key-figure key-figure-long' : 'key-figure'} data-tour={tour}>
       <span className="key-figure-label">{label}</span>
       {covers !== 'one record' && covers}
       <strong className="key-figure-value">{value}</strong>

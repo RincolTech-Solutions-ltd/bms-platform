@@ -14,6 +14,7 @@ import { periodTitle } from './sales-grouped-state';
 import { Gate, Money, Problem, money, useBranchName, useBranchView } from './ui';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { Amounts } from '../../../components/Amounts';
 
 // The daily cash summary (FR-RET-27). Issue #1164 (ADR-168 as amended): the same drill-down as the other reports, shop, year,
 // month, day, then the day's lines, one level at a time with the breadcrumb, `?drill=` in the address and Back one level up; the
@@ -35,7 +36,7 @@ export function Line({ label, minor, strong = false, to }: { label: string; mino
   return (
     <p className="rt-row">
       <span>{to ? <Link className="figure-link" to={to as never} aria-label={`${label}: see the rows`}>{label}</Link> : label}</span>
-      {strong ? <strong>{money(minor)}</strong> : <span>{money(minor)}</span>}
+      {strong ? <strong><Amounts>{money(minor)}</Amounts></strong> : <span><Amounts>{money(minor)}</Amounts></span>}
     </p>
   );
 }

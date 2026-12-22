@@ -6,6 +6,7 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { ScreenLink } from './screen-link';
 import { money } from './ui';
 import { chipsOf, itemStock, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip, type FindPage } from './phone-find-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Finding items on a phone (issue #690): the search box and the category chips stay at the top while the list scrolls, the
 // chips scroll sideways inside their own row, an item is one big row that opens it, and a search that finds nothing offers
@@ -150,7 +151,7 @@ export function ItemRow({ product, onOpen }: { product: Product; onOpen: () => v
     <ListRow
       title={<>{product.description}{product.active === false && <span className="badge badge-warning">Deleted</span>}</>}
       meta={[product.category, stock].filter(Boolean).join(' · ')}
-      amount={product.sell_minor !== undefined ? <><span className="find-row-word">{WORDS.sellingPrice}</span>{money(product.sell_minor)}</> : undefined}
+      amount={product.sell_minor !== undefined ? <><span className="find-row-word">{WORDS.sellingPrice}</span><Amounts>{money(product.sell_minor)}</Amounts></> : undefined}
       onClick={onOpen}
     />
   );

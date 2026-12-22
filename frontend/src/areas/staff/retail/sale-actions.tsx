@@ -16,6 +16,7 @@ import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { Amounts } from '../../../components/Amounts';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -49,7 +50,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
         if (problem === null && !busy) onSubmit();
       }}
     >
-      <p className="hint">Still owes {money(owedMinor(sale))}.</p>
+      <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
       <label htmlFor={`${id}-amount`}>Amount received</label>
       <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
       <label htmlFor={`${id}-method`}>Paid by</label>
@@ -169,7 +170,7 @@ export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: 
   return (
     <div data-testid="pay-sale">
       {note}
-      {kept > 0 && <p className="hint" data-testid="sale-payment-waiting">{money(kept)} paid on this sale is saved on this phone and not sent yet.</p>}
+      {kept > 0 && <p className="hint" data-testid="sale-payment-waiting"><Amounts>{money(kept)}</Amounts> paid on this sale is saved on this phone and not sent yet.</p>}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
           <button type="button" className="btn-sm" onClick={() => setMode('part')}>Record payment</button>

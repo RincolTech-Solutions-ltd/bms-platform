@@ -37,7 +37,7 @@ export const money = (minor: number): string => formatMinor(minor, RETAIL_CURREN
  * by digit. Use it wherever an amount is drawn; money() stays for words built as text (a label, a toast, an aria-label).
  */
 export function Money({ minor }: { minor: number }) {
-  return <span className="num">{money(minor)}</span>;
+  return <span className="num amount">{money(minor)}</span>;
 }
 
 // The look lives in src/app/ui/retail.css with the shared design tokens (#95). The screens used to

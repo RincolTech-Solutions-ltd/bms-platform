@@ -18,6 +18,7 @@ import { ActionBar } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { Amounts } from '../../../components/Amounts';
 
 // Cash banked (FR-RET-21 to FR-RET-23). The server works out what to expect: every caller sees "Cash
 // expected" (takings less what was paid out of the till). Only a caller with retail.profit.read also gets
@@ -33,20 +34,20 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
     <div className="rt-card" aria-label="What to expect">
       <p className="rt-row">
         <span>Cash expected</span>
-        <strong>{money(expected.cash_expected_minor ?? 0)}</strong>
+        <strong><Amounts>{money(expected.cash_expected_minor ?? 0)}</Amounts></strong>
       </p>
       <Hint>Takings less what was paid out of the till for expenses and advances, plus advance repayments received.</Hint>
-      {expected.cash_purchases_minor !== undefined && <p className="rt-row"><span>Stock bought with cash, at buying price</span><strong>{money(expected.cash_purchases_minor)}</strong></p>}
-      {expected.savings_minor !== undefined && <p className="rt-row"><span>Savings set aside</span><strong>{money(expected.savings_minor)}</strong></p>}
-      {expected.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong>{money(expected.expected_minor)}</strong></p>}
+      {expected.cash_purchases_minor !== undefined && <p className="rt-row"><span>Stock bought with cash, at buying price</span><strong><Amounts>{money(expected.cash_purchases_minor)}</Amounts></strong></p>}
+      {expected.savings_minor !== undefined && <p className="rt-row"><span>Savings set aside</span><strong><Amounts>{money(expected.savings_minor)}</Amounts></strong></p>}
+      {expected.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(expected.expected_minor)}</Amounts></strong></p>}
       {expected.expected_minor === undefined && expected.expected_after_savings_minor !== undefined && (
         // Issue #847: never a negative amount; 0, as the amount banked is filled, and the reason in plain words.
         <>
-          <p className="rt-row"><span>Expected to bank</span><strong>{money(Math.max(0, expected.expected_after_savings_minor))}</strong></p>
+          <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(Math.max(0, expected.expected_after_savings_minor))}</Amounts></strong></p>
           <Hint>{expected.expected_after_savings_minor < 0 ? 'Savings are more than the cash in the till today.' : 'Cash expected less the savings set aside.'}</Hint>
         </>
       )}
-      <p className="rt-row"><span>{alreadyBankedLabel(date ?? expected.business_date, businessToday())}</span><strong>{money(expected.banked_so_far_minor ?? 0)}</strong></p>
+      <p className="rt-row"><span>{alreadyBankedLabel(date ?? expected.business_date, businessToday())}</span><strong><Amounts>{money(expected.banked_so_far_minor ?? 0)}</Amounts></strong></p>
     </div>
   );
 }
@@ -118,8 +119,8 @@ export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: str
   const short = saved.flag === 'shortfall';
   return (
     <>
-      <p>Banked <strong>{money(saved.amount_minor ?? 0)}</strong> on {showDate(saved.business_date)}.</p>
-      {saved.expected_minor !== undefined && <p>Expected to bank: {money(saved.expected_minor)}.</p>}
+      <p>Banked <strong><Amounts>{money(saved.amount_minor ?? 0)}</Amounts></strong> on {showDate(saved.business_date)}.</p>
+      {saved.expected_minor !== undefined && <p>Expected to bank: <Amounts>{money(saved.expected_minor)}</Amounts>.</p>}
       {flag && (
         <div className="day-head">
           <p className={saved.flag === 'ok' ? '' : 'rt-flag'}>{flag}</p>
@@ -161,7 +162,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
             <>
               <strong>{showDate(row.business_date)}</strong> <span className="muted">{clockTime(row.banked_at)}</span>
               <br />
-              Banked {money(row.amount_minor ?? 0)}
+              Banked <Amounts>{money(row.amount_minor ?? 0)}</Amounts>
               {row.reference ? `, reference ${row.reference}` : ''}
               {row.flag && <><br />{flagWords(row.flag as BankingFlag, row.difference_minor, money)}</>}
             </>
@@ -229,17 +230,17 @@ export function BankingDayCard({ day }: { day: BankingDay }) {
   return (
     <li className="rt-card">
       <strong>{showDate(day.business_date)}</strong>
-      <p className="rt-row"><span>Cash expected</span><strong>{money(day.cash_expected_minor ?? 0)}</strong></p>
-      <p className="rt-row"><span>Banked</span><strong>{money(day.banked_minor ?? 0)}</strong></p>
-      {day.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong>{money(day.expected_minor)}</strong></p>}
-      {day.difference_minor !== undefined && <p className="rt-row"><span>Difference</span><strong>{money(day.difference_minor)}</strong></p>}
+      <p className="rt-row"><span>Cash expected</span><strong><Amounts>{money(day.cash_expected_minor ?? 0)}</Amounts></strong></p>
+      <p className="rt-row"><span>Banked</span><strong><Amounts>{money(day.banked_minor ?? 0)}</Amounts></strong></p>
+      {day.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(day.expected_minor)}</Amounts></strong></p>}
+      {day.difference_minor !== undefined && <p className="rt-row"><span>Difference</span><strong><Amounts>{money(day.difference_minor)}</Amounts></strong></p>}
       {day.flag && <p className={day.flag === 'ok' ? '' : 'rt-flag'}>{flagWords(day.flag as BankingFlag, day.difference_minor, money)}</p>}
-      {day.unbanked_running_minor !== undefined && <p className="rt-row"><span>Unbanked so far</span><strong>{money(day.unbanked_running_minor)}</strong></p>}
+      {day.unbanked_running_minor !== undefined && <p className="rt-row"><span>Unbanked so far</span><strong><Amounts>{money(day.unbanked_running_minor)}</Amounts></strong></p>}
       {(day.entries ?? []).length > 0 && (
         <ul style={{ listStyle: 'none', padding: 0 }}>
           {(day.entries ?? []).map((e) => (
             <li key={e.id} className="hint">
-              {money(e.amount_minor ?? 0)} at {clockTime(e.banked_at)}{e.by_name ? ` by ${e.by_name}` : ''}{e.voided ? ' (voided)' : ''}
+              <Amounts>{money(e.amount_minor ?? 0)}</Amounts> at {clockTime(e.banked_at)}{e.by_name ? ` by ${e.by_name}` : ''}{e.voided ? ' (voided)' : ''}
             </li>
           ))}
         </ul>

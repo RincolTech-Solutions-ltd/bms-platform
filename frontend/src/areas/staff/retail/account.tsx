@@ -30,6 +30,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // payment on account, the payments taken, and the statement. A seller opens it from Credit buyers or Credit control; the
@@ -49,15 +50,16 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
   const problem = accountProblem(form);
   return (
     <section aria-label="Account" className="rt-card" data-tour="account-summary">
-      <p className="rt-total" data-testid="owed"><Covers days="as of today" />{account.balance_minor && account.balance_minor > 0 ? `Owes ${money(account.balance_minor)}` : 'Owes nothing'}</p>
+      <p className="rt-total" data-testid="owed"><Covers days="as of today" /><Amounts>{account.balance_minor && account.balance_minor > 0 ? `Owes ${money(account.balance_minor)}` : 'Owes nothing'}</Amounts></p>
       <Hint>Counted over the branches you may read. A payment on account pays these sales.</Hint>
       {(account.delivery_fees ?? []).length > 0 && (
         <div data-testid="delivery-fees-owed">
-          <p className="rt-total"><Covers days="as of today" />Also owes {money(account.delivery_fees_owed_minor ?? 0)} of delivery fees, paid on each order:</p>
+          <p className="rt-total"><Covers days="as of today" />Also owes in delivery fees <Amounts>{money(account.delivery_fees_owed_minor ?? 0)}</Amounts></p>
+          <p className="hint">Paid on each order:</p>
           <ul>
             {(account.delivery_fees ?? []).map((f) => (
               <li key={f.order_id}>
-                <Link to="/staff/retail/orders/$orderId" params={{ orderId: f.order_id ?? '' }}>Order {f.order_no}</Link>, sale <SaleLink saleId={f.sale_id} credit>{f.sale_no}</SaleLink>: {money(f.fee_minor ?? 0)}
+                <Link to="/staff/retail/orders/$orderId" params={{ orderId: f.order_id ?? '' }}>Order {f.order_no}</Link>, sale <SaleLink saleId={f.sale_id} credit>{f.sale_no}</SaleLink>: <Amounts>{money(f.fee_minor ?? 0)}</Amounts>
               </li>
             ))}
           </ul>
@@ -132,7 +134,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
         <p className="empty-state">{open.length > 0 ? 'What this buyer owes is from imported sales; pay those from the sale itself.' : 'This buyer owes nothing.'}</p>
       ) : (
         <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
-          <p className="hint">Up to {money(allocatableMinor(open))} can be paid here.</p>
+          <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
           {branches.length === 0 ? (
             <EmptyChoice id="pay-branch" label="Branch that received the money" text="No branch where you may take payments." ask="Ask the owner to give you a branch first." />
           ) : (
@@ -161,7 +163,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
             <div data-testid="pay-preview">
               <p className="hint">The oldest sales are paid first:</p>
               <ul>
-                {preview.map((p) => <li key={p.saleId}>{p.saleNo}: {money(p.amountMinor)}</li>)}
+                {preview.map((p) => <li key={p.saleId}>{p.saleNo}: <Amounts>{money(p.amountMinor)}</Amounts></li>)}
               </ul>
             </div>
           )}
@@ -169,7 +171,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
             <div className="stack" data-testid="pay-manual">
               {payable.map((s) => (
                 <div key={s.sale_id}>
-                  <label htmlFor={`alloc-${s.sale_id}`}>{s.sale_no}, {showDate(s.sale_date)}, owes {money(s.balance_minor ?? 0)}</label>
+                  <label htmlFor={`alloc-${s.sale_id}`}>{s.sale_no}, {showDate(s.sale_date)}, owes <Amounts>{money(s.balance_minor ?? 0)}</Amounts></label>
                   <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} />
                 </div>
               ))}
@@ -213,11 +215,11 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
           <p>
             <strong>{r.receipt_no}</strong> {r.status === 'reversed' && <span className="badge badge-warning">Reversed</span>}
             <br />
-            {money(r.amount_minor ?? 0)} by {methodWords(r.method)} on {showDate(r.paid_on)}, received at <BranchLink branchId={r.branch_id}>{nameOf(r.branch_id)}</BranchLink>.
+            <Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {methodWords(r.method)} on {showDate(r.paid_on)}, received at <BranchLink branchId={r.branch_id}>{nameOf(r.branch_id)}</BranchLink>.
           </p>
           <p className="hint">
             {(r.allocations ?? []).map((a, i) => (
-              <Fragment key={a.sale_id ?? i}>{i > 0 && ', '}<SaleLink saleId={a.sale_id} credit>{a.sale_no}</SaleLink> {money(a.amount_minor ?? 0)}</Fragment>
+              <Fragment key={a.sale_id ?? i}>{i > 0 && ', '}<SaleLink saleId={a.sale_id} credit>{a.sale_no}</SaleLink> <Amounts>{money(a.amount_minor ?? 0)}</Amounts></Fragment>
             ))}
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
@@ -266,7 +268,7 @@ export function StatementView({ statement }: { statement: Statement }) {
                 <td className="num">{money(l.balance_minor ?? 0)}</td>
               </tr>
             ))}
-            <tr><td colSpan={4}><strong>Closing balance</strong></td><td className="num"><strong>{money(statement.closing_minor ?? 0)}</strong></td></tr>
+            <tr><td colSpan={4}><strong>Closing balance</strong></td><td className="num"><strong><Amounts>{money(statement.closing_minor ?? 0)}</Amounts></strong></td></tr>
           </tbody>
         </table>
       </div>
@@ -276,9 +278,9 @@ export function StatementView({ statement }: { statement: Statement }) {
           <h3>Before system start</h3>
           <Hint full>These credit sales were brought in from the old records. They are not in the accounts of this system, so they are listed apart and are not in the closing balance above.</Hint>
           <ul>
-            {(imported.sales ?? []).map((s) => <li key={s.sale_id}><SaleLink saleId={s.sale_id} credit>{s.sale_no}</SaleLink>, {showDate(s.sale_date)}: {money(s.total_minor ?? 0)}</li>)}
+            {(imported.sales ?? []).map((s) => <li key={s.sale_id}><SaleLink saleId={s.sale_id} credit>{s.sale_no}</SaleLink>, {showDate(s.sale_date)}: <Amounts>{money(s.total_minor ?? 0)}</Amounts></li>)}
           </ul>
-          <p className="rt-total">With these, the buyer owes {money(statement.balance_minor ?? 0)}.</p>
+          <p className="rt-total">With these, the buyer owes <Amounts>{money(statement.balance_minor ?? 0)}</Amounts></p>
         </section>
       )}
     </div>
@@ -427,7 +429,7 @@ export function AccountScreen({ customerId, me, branch }: { customerId: string; 
         />
       )}
       {payEntries.offlineMode && holds(me, 'retail.sale.create') && <OfflineFormNote what="payment" />}
-      {keptPayments > 0 && <p className="hint" data-testid="payments-waiting">{money(keptPayments)} of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
+      {keptPayments > 0 && <p className="hint" data-testid="payments-waiting"><Amounts>{money(keptPayments)}</Amounts> of payments from this buyer is saved on this phone and not sent yet. What they owe above is as last loaded.</p>}
       {payEntries.kept && <KeptOnPhone item={payEntries.kept} onNew={payEntries.another} newLabel="Take another payment" />}
       {holds(me, 'retail.sale.create') && balance.data && !payEntries.kept && (
         <PaymentPanel

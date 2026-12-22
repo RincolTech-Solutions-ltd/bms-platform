@@ -10,6 +10,7 @@ import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/sta
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import type { OutboxItem } from './outbox';
+import { Amounts } from '../components/Amounts';
 
 // The sale screen with no network (issue #458, ADR-067 decision 3): items found in the copy on the phone, a note that the
 // sale stays on the phone, and the provisional receipt that the server's number replaces once the sale is sent.
@@ -65,7 +66,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
             <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
             <AlsoCalled product={p} term={search.term} />
             <span className="cb-meta">
-              {p.sell_minor !== undefined && `${money(p.sell_minor)} each, `}
+              <Amounts>{p.sell_minor !== undefined && `${money(p.sell_minor)} each, `}</Amounts>
               in stock when saved: {showQty(p.qty ?? '0')} {p.unit}
             </span>
             <StockWarning product={p} />
@@ -118,7 +119,7 @@ export function ProvisionalReceipt({ item, onNew }: { item: OutboxItem; onNew: (
           </tbody>
         </table>
       </div>
-      <p className="rt-total">Total {money(now.totalMinor)}</p>
+      <p className="rt-total">Total <Amounts>{money(now.totalMinor)}</Amounts></p>
       {now.state === 'discarded' ? (
         <p role="alert" className="alert alert-danger">
           A manager discarded this sale, so it is not recorded and is not sent again.
