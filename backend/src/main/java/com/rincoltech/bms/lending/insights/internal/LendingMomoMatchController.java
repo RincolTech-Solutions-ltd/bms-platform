@@ -58,6 +58,9 @@ class LendingMomoMatchController {
             @Schema(description = "The loan's id (loan_repayment) or the savings account's (savings_deposit)")
             UUID parentId,
 
+            @Schema(description = "The branch of that loan or savings account, whose permissions decide its reversal")
+            UUID branchId,
+
             @Schema(description = "The receipt number, else the loan or account number")
             String ref,
 
@@ -82,6 +85,11 @@ class LendingMomoMatchController {
 
             @Schema(description = "As the statement shows it, in the business's time")
             LocalDateTime paidAt,
+
+            @Schema(
+                    description = "False when the statement gives this line a date only: paid_at is then the start of"
+                            + " that day, not a time to show")
+            boolean hasTime,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) String senderName,
 

@@ -134,6 +134,9 @@ class LendingMomoMatchIT extends LoanFixtures {
         assertThat(matched.get("record").get("kind").asString()).isEqualTo("savings_deposit");
         assertThat(matched.get("record").get("id").asString()).isEqualTo(momo);
         assertThat(matched.get("record").get("parent_id").asString()).isEqualTo(account);
+        assertThat(matched.get("record").get("branch_id").asString())
+                .isEqualTo(t.headOffice().toString());
+        assertThat(matched.get("has_time").asBoolean()).isTrue();
         assertThat(matched.get("record").get("payment_method_key").asString()).isEqualTo("mtn_momo");
         assertThat(matched.get("record").get("member_name").asString()).isEqualTo("Test Saver 61");
         List<String> reasons = new ArrayList<>();
@@ -142,6 +145,17 @@ class LendingMomoMatchIT extends LoanFixtures {
         assertThat(matched.get("sender_phone").asString()).endsWith("0611").doesNotContain("70000");
         assertThat(body.get("lines").get(1).get("record").get("id").asString()).isEqualTo(cash);
         assertThat(body.get("not_on_statement")).isEmpty();
+    }
+
+    @Test
+    void frSav09_aLineWithADateOnlySaysItHasNoTimeEvenWithATransactionId() {
+        String csv = "Transaction ID,Date,Amount\n50000000611," + TODAY + ",70000\n";
+
+        JsonNode line =
+                match(csv, permissionsOf("cashier")).getBody().get("lines").get(0);
+
+        assertThat(line.get("transaction_id").asString()).isEqualTo("50000000611");
+        assertThat(line.get("has_time").asBoolean()).isFalse();
     }
 
     @Test
@@ -246,6 +260,7 @@ class LendingMomoMatchIT extends LoanFixtures {
         assertThat(record.get("kind").asString()).isEqualTo("loan_repayment");
         assertThat(record.get("id").asString()).isEqualTo(repayment);
         assertThat(record.get("parent_id").asString()).isEqualTo(loan);
+        assertThat(record.get("branch_id").asString()).isEqualTo(t.headOffice().toString());
         assertThat(record.get("payment_method_key").asString()).isEqualTo("cash");
         assertThat(record.get("member_name").asString()).isEqualTo("Test Borrower 62");
         // Loans read in another branch only: the repayment is never offered.

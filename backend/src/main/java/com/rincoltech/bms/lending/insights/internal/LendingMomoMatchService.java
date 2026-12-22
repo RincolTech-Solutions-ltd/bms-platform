@@ -52,7 +52,7 @@ class LendingMomoMatchService {
     }
 
     /** What a candidate is, beyond the matcher's fields. */
-    private record Extra(UUID parentId, String memberNo, String memberName, String methodKey) {}
+    private record Extra(UUID parentId, UUID branchId, String memberNo, String memberName, String methodKey) {}
 
     @Transactional(readOnly = true)
     LendingMomoMatchController.Answer match(UUID branchId, String text) {
@@ -94,7 +94,8 @@ class LendingMomoMatchService {
         List<UUID> loanBranches = principal.branchFilter("lending.loans.read", asked);
         if (loanBranches == null || !loanBranches.isEmpty()) {
             candidates.addAll(read("""
-                    SELECT 'loan_repayment' AS kind, t.id, t.loan_id AS parent_id, coalesce(t.receipt_no, l.loan_no) AS ref,
+                    SELECT 'loan_repayment' AS kind, t.id, t.loan_id AS parent_id, l.branch_id AS parent_branch_id,
+                           coalesce(t.receipt_no, l.loan_no) AS ref,
                            t.payment_method_key AS method_key, t.amount_minor, t.value_date AS day, t.created_at,
                            m.phone_e164, m.full_name, m.member_no
                       FROM lending_loan_transactions t
@@ -108,7 +109,8 @@ class LendingMomoMatchService {
         List<UUID> savingsBranches = principal.branchFilter("lending.savings.read", asked);
         if (savingsBranches == null || !savingsBranches.isEmpty()) {
             candidates.addAll(read("""
-                    SELECT 'savings_deposit' AS kind, t.id, t.account_id AS parent_id, coalesce(t.receipt_no, a.account_no) AS ref,
+                    SELECT 'savings_deposit' AS kind, t.id, t.account_id AS parent_id, a.branch_id AS parent_branch_id,
+                           coalesce(t.receipt_no, a.account_no) AS ref,
                            t.payment_method_key AS method_key, t.amount_minor, t.value_date AS day, t.created_at,
                            m.phone_e164, m.full_name, m.member_no
                       FROM lending_savings_transactions t
@@ -150,6 +152,7 @@ class LendingMomoMatchService {
                             id,
                             new Extra(
                                     rs.getObject("parent_id", UUID.class),
+                                    rs.getObject("parent_branch_id", UUID.class),
                                     rs.getString("member_no"),
                                     rs.getString("full_name"),
                                     key));
@@ -181,6 +184,7 @@ class LendingMomoMatchService {
                 p.transactionId(),
                 p.amountMinor(),
                 p.paidAt(),
+                p.hasTime(),
                 p.senderName(),
                 p.senderPhone() == null ? null : Masking.lastFour(p.senderPhone()),
                 l.status(),
@@ -195,6 +199,7 @@ class LendingMomoMatchService {
                 c.kind(),
                 c.id(),
                 x.parentId(),
+                x.branchId(),
                 c.ref(),
                 x.methodKey(),
                 c.amountMinor(),

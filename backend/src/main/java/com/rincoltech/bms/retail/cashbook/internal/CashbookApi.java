@@ -880,6 +880,11 @@ final class CashbookApi {
             @Schema(description = "As the statement shows it, in the business's time")
             java.time.LocalDateTime paidAt,
 
+            @Schema(
+                    description = "False when the statement gives this line a date only: paid_at is then the start of"
+                            + " that day, not a time to show")
+            boolean hasTime,
+
             @JsonInclude(JsonInclude.Include.NON_NULL) String senderName,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "The last four digits only")

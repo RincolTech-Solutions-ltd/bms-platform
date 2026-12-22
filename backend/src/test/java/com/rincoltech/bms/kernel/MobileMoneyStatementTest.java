@@ -566,9 +566,32 @@ class MobileMoneyStatementTest {
         assertThat(ids.payments()).extracting(Payment::line).containsExactly(2, 4);
         assertThat(ids.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, false);
         assertThat(ids.skipped()).containsExactly(new Skipped(3, "duplicate"));
+        assertThat(ids.payments()).extracting(Payment::hasTime).containsExactly(false, false);
         assertThat(named.skipped()).isEmpty();
         assertThat(named.payments()).extracting(Payment::line).containsExactly(2, 3);
         assertThat(named.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, true);
+    }
+
+    // Issue #1360: a screen shows the time only when the statement gave one; a real midnight is a time.
+    @Test
+    void frSav09_aCsvRowSaysWhetherItHadATimeInItsDateOrItsTimeColumn() {
+        String inDate = """
+                Transaction ID,Date,Amount
+                50000000293,15/12/2026,5000
+                50000000294,15/12/2026 00:00,5000
+                """;
+        String ownColumn = """
+                Transaction ID,Date,Time,Amount
+                50000000295,15/12/2026,,5000
+                50000000296,15/12/2026,09:30,5000
+                """;
+
+        assertThat(MobileMoneyStatement.read(inDate, 0, TODAY).payments())
+                .extracting(Payment::hasTime)
+                .containsExactly(false, true);
+        assertThat(MobileMoneyStatement.read(ownColumn, 0, TODAY).payments())
+                .extracting(Payment::hasTime)
+                .containsExactly(false, true);
     }
 
     // JUSTIFICATION-A3: one test per item of the eighth PR 1175 review (SMS date-only, "Shs." typed, titles, USHS,
@@ -586,6 +609,8 @@ class MobileMoneyStatementTest {
         // or the same amount and time of day twice, is still the same transaction.
         assertThat(read.payments()).extracting(Payment::line).containsExactly(1, 2, 3, 5);
         assertThat(read.payments()).extracting(Payment::possibleDuplicate).containsExactly(false, true, false, false);
+        // Issue #1360: whether each line had a time of day, id or not.
+        assertThat(read.payments()).extracting(Payment::hasTime).containsExactly(false, false, false, true);
         assertThat(read.skipped()).containsExactly(new Skipped(4, "duplicate"), new Skipped(6, "duplicate"));
     }
 
