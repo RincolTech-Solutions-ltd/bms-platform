@@ -156,7 +156,8 @@ final class SmsOutboxChannel implements OutboxChannel {
                         .single();
                 if (answer[1] > 0) {
                     // Paying businesses are silent too, so the operator hears at this start, at most once a day for
-                    // the same configuration (never a daily reminder), in the same transaction: a refusal is never recorded without its alert. No id goes in it.
+                    // the same configuration (never a daily reminder), in the same transaction: a refusal is never
+                    // recorded without its alert. No id goes in it.
                     String day = now.atZone(ZONE).toLocalDate().toString();
                     outbox.enqueue(new Outbox.Message(
                             Outbox.TELEGRAM,

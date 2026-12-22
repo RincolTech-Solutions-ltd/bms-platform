@@ -295,8 +295,9 @@ class SmsPureTest {
     /** Issue #1368: the alert is written when an API starts, so it must not read as a daily reminder. */
     @Test
     void theAlertOfARefusedListSaysItIsNotRepeated() {
+        OutboxTemplates templates = new OutboxTemplates();
         Map<String, String> params = Map.of("day", "2026-12-22", "count", "1");
-        String text = new OutboxTemplates().render("telegram", "sms.named_refused", params).text();
+        String text = templates.render("telegram", "sms.named_refused", params).text();
         assertThat(text)
                 .isEqualTo("BMS SMS is off for every business, found when the API started on 2026-12-22: 1 on the list"
                         + " BMS_SMS_LIVE_TENANTS are unknown or the demo business. It stays off, with no daily reminder,"
