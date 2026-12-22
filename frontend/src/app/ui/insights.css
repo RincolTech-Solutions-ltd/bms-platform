@@ -113,6 +113,19 @@
   border-color: var(--color-primary);
 }
 
+/* The notice of what the AI assistant sends (issue #1364): the control that opens the full list is a 48px target that keeps the
+   browser's open and close triangle (issue #935). */
+.ai-notice > p {
+  margin: 0;
+}
+
+.ai-notice summary {
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  color: var(--color-link);
+  cursor: pointer;
+}
+
 /* Number cards. */
 .iv-grid {
   display: grid;

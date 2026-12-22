@@ -51,6 +51,40 @@ class AiNoticeTest {
     }
 
     @Test
+    void frAia01_theShortPartHoldsWhatAnOwnerWouldBeSurprisedByAndPointsToTheFullList() {
+        for (AiNotice n : List.of(LENDING, SHOP, BOTH)) {
+            assertThat(n.shortText())
+                    .contains("outside Uganda")
+                    .contains("the words of your questions")
+                    .contains("such as May or Sunday")
+                    .contains("can be wrong")
+                    .contains("See everything that is sent")
+                    .contains("Accepting covers the full list")
+                    .doesNotContain("%");
+            assertThat(n.shortText().length()).isLessThan(n.text().length() / 2);
+        }
+        assertThat(LENDING.shortText())
+                .contains("single loans")
+                .contains("Officer A")
+                .doesNotContain("Seller");
+        assertThat(SHOP.shortText())
+                .contains("Seller A")
+                .contains("marked B1")
+                .contains("go as you typed them")
+                .doesNotContain("loan");
+        assertThat(BOTH.shortText())
+                .contains("single loans")
+                .contains("Seller A")
+                .contains("go as you typed them");
+    }
+
+    @Test
+    void frAia01_theDigestCoversBothParts() {
+        AiNotice otherShort = new AiNotice(LENDING.version(), "Changed.", LENDING.text());
+        assertThat(otherShort.acceptedAs()).isNotEqualTo(LENDING.acceptedAs());
+    }
+
+    @Test
     void frAia01_anAcceptanceNamesTheTextAndFitsItsSetting() {
         for (AiNotice n : List.of(LENDING, SHOP, BOTH)) {
             assertThat(n.acceptedAs()).startsWith(n.version() + "+").hasSizeLessThanOrEqualTo(40);
@@ -62,8 +96,8 @@ class AiNoticeTest {
     void frAia01_theWordingOfAnEditionNeverChanges() {
         assertThat(List.of(LENDING.acceptedAs(), SHOP.acceptedAs(), BOTH.acceptedAs()))
                 .containsExactly(
-                        "assistant-2-lending+4b27b624ae05",
-                        "assistant-2-shop+b0f308f1f76d",
-                        "assistant-2-both+2d2575624db6");
+                        "assistant-2-lending+569d63036c98",
+                        "assistant-2-shop+30130c43f328",
+                        "assistant-2-both+d01597be2e8c");
     }
 }

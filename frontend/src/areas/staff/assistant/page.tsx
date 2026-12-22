@@ -6,7 +6,7 @@ import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../..
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { SETTINGS_MANAGE } from '../insights/permissions';
-import { firstNotice, noticeChanged, settingsClientFor } from './notice';
+import { NoticeText, firstNotice, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
 
@@ -49,10 +49,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
         <p className="hint">The notice was accepted on <When iso={saved.acknowledged_at} />.</p>
       )}
       {saved.enabled && !changed && (
-        <details>
-          <summary>What the assistant sends</summary>
-          <p className="pre-line">{saved.acknowledgement.text}</p>
-        </details>
+        <NoticeText notice={saved.acknowledgement} />
       )}
       {changed && (
         <form
@@ -70,7 +67,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
               {' '}The assistant is still on. {canManage ? 'Read the new notice and accept it, or switch the assistant off.' : 'A business administrator has to read it and accept it.'}
             </span>
           </p>
-          <p className="pre-line" data-testid="assistant-new-notice">{saved.acknowledgement.text}</p>
+          <NoticeText notice={saved.acknowledgement} />
           {canManage && (
             <>
               <label>
@@ -101,7 +98,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
             if (ticked && !busy) onChange({ enabled: true, acknowledged_text_version: saved.acknowledgement.text_version });
           }}
         >
-          <p className="pre-line" data-testid="assistant-notice">{saved.acknowledgement.text}</p>
+          <NoticeText notice={saved.acknowledgement} />
           <label>
             <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
           </label>

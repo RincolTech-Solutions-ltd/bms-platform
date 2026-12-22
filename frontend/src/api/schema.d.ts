@@ -10621,6 +10621,7 @@ export interface components {
         };
         /** @description The text to show before switching on, and its version */
         AdvisorAcknowledgement: {
+            short_text?: string;
             text?: string;
             text_version?: string;
         };
@@ -16457,6 +16458,7 @@ export interface components {
         };
         /** @description The text to show before switching on, and its version */
         RetailAdvisorAcknowledgement: {
+            short_text?: string;
             text?: string;
             text_version?: string;
         };

@@ -243,6 +243,8 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(s.getBody().get("enabled").asBoolean()).isTrue();
         assertThat(s.getBody().get("acknowledgement").get("text_version").asString())
                 .isEqualTo("assistant-2-shop");
+        assertThat(s.getBody().get("acknowledgement").get("short_text").asString())
+                .contains("go as you typed them");
         // The earlier notice is what was accepted, and it is still what the record says.
         assertThat(s.getBody().get("acknowledged_text_version").asString()).startsWith("retail-advisor-1+");
         assertThat(s.getBody().get("acknowledgement").get("text").asString())

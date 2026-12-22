@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { advisor, type AdvisorSettings } from '../../../api/advisor';
+import { advisor, type AdvisorAcknowledgement, type AdvisorSettings } from '../../../api/advisor';
 import type { Me } from '../../../api/client';
 import { retailAdvisor } from '../../../api/retail-advisor';
 import { SETTINGS_MANAGE, canConfigureAdvisor } from '../insights/permissions';
@@ -37,6 +37,22 @@ export function noticeChanged(saved: Pick<AdvisorSettings, 'enabled' | 'acknowle
 
 /** The first notices (`advisor-1`, `retail-advisor-1`) did not say everything that was sent; the page says so plainly. */
 export const firstNotice = (accepted: string | null): boolean => /^(retail-)?advisor-1(\+|$)/.test(accepted ?? '');
+
+/**
+ * The notice: the short part always on the screen, and the full list under a native disclosure, which the keyboard opens and a
+ * screen reader announces as open or closed. Accepting covers both parts.
+ */
+export function NoticeText({ notice }: { notice: AdvisorAcknowledgement }) {
+  return (
+    <div className="ai-notice" data-testid="assistant-notice">
+      <p className="pre-line">{notice.short_text}</p>
+      <details>
+        <summary>See everything that is sent</summary>
+        <p className="pre-line">{notice.text}</p>
+      </details>
+    </div>
+  );
+}
 
 /** One line on Home for whoever may accept the notice, only while a new one waits. A failed read says nothing here. */
 export function NewNoticeLine({ me }: { me: Me }) {

@@ -25,6 +25,10 @@ And a refusal did not say which word stopped the question.
    switch because no vertical may read another's. It names each use as the screens do, says what goes, under which code, and what
    goes as typed, and says which words are the model's. Ask BMS from the help pages, reading a list or a photo, and the cash book
    sentence have switches of the platform's own; the notice says they are not covered.
+   **It has a short part and a full list, under one version.** The short part (`short_text`) is always on the screen, for an owner
+   on a small phone, and holds whatever an owner would be surprised by: figures about single people and loans, names that go as
+   typed, the words of a question. The full list (`text`) opens under See everything that is sent, and the short part says that it
+   is there and that accepting covers it. The stored digest is of both.
 2. **Every sentence must be true of the code.** A change that adds a use, or a field to a prompt, changes the notice and raises
    the edition in the same pull request. `AiNoticeTest` pins each text to its edition by digest.
 3. **A new edition never stops the assistant and is never taken as accepted.** A business that accepted an earlier version keeps
@@ -52,7 +56,8 @@ And a refusal did not say which word stopped the question.
 
 **Worse:**
 
-- The notice is longer than the old one: about 410 words for a lender, 510 for a shop and 650 for both.
+- The full list is long: about 410 words for a lender, 510 for a shop and 650 for both. An owner may accept on the short part
+  alone, so what goes in the short part is the choice that matters.
 - Until an administrator accepts the new notice, the assistant sends what the earlier one did not say. The business is told, not
   stopped; nothing reminds it outside the app.
 - A family name that is also an ordinary English word, such as Small, passes the word list, as a name that is a month already did.

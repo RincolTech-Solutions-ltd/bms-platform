@@ -13,14 +13,18 @@ import java.util.List;
  * one notice does too, and it lives beside the switch: it holds the paragraphs of the modules the business uses and of no other,
  * under a version of its own ({@code assistant-2-lending}, {@code assistant-2-shop}, {@code assistant-2-both}).
  *
+ * <p>It has two parts under the one version. The short text is always on the screen and holds everything an owner would be
+ * surprised by; the full text names every use and opens under it. Accepting covers both, and the digest is of both.
+ *
  * <p>Every sentence must be true of the code. Whoever adds a use of the assistant, or a field to a prompt, changes the text here
  * and raises {@link #EDITION}, so a business that accepted the earlier text is told; {@code AiNoticeTest} pins the wording to
  * the edition. The product owner approves the wording.
  *
  * @param version what the client echoes when the notice is accepted
- * @param text the notice, paragraphs parted by an empty line
+ * @param shortText the part that is always shown, paragraphs parted by an empty line
+ * @param text the full list of what is sent, the same way
  */
-public record AiNotice(String version, String text) {
+public record AiNotice(String version, String shortText, String text) {
 
     /** Raised with every change of wording. The first edition was {@code advisor-1} and {@code retail-advisor-1}. */
     static final int EDITION = 2;
@@ -28,6 +32,37 @@ public record AiNotice(String version, String text) {
     private static final String WHERE =
             "When the AI assistant is on, BMS sends the information below to outside companies that run AI services, in"
                     + " countries outside Uganda. Once it is sent, we cannot take it back.";
+
+    private static final String SHORT_WHERE =
+            "When the AI assistant is on, BMS sends some of your figures to AI companies outside Uganda.";
+
+    private static final String SHORT_LENDING =
+            "What goes: totals, the words of your questions, and amounts and dates about single loans, members and loan"
+                    + " officers, marked Loan L1, Member M1 or Officer A.";
+
+    private static final String SHORT_SHOP =
+            "What goes: totals, the words of your questions, figures about single sellers, marked Seller A, and, if you"
+                    + " switch on What to look at, what single buyers owe, marked B1.";
+
+    private static final String SHORT_BOTH =
+            "What goes: totals, the words of your questions, and amounts and dates about single loans, members, loan"
+                    + " officers and sellers, marked Loan L1, Member M1, Officer A or Seller A. If you switch on What to"
+                    + " look at, also what single buyers owe, marked B1.";
+
+    private static final String SHORT_TYPED =
+            " Names of items, categories and expense categories go as you typed them, even with a person's name in them.";
+
+    private static final String SHORT_NOT =
+            "What does not go: phone numbers, ID numbers, and the names of your business, %s. The one%s exception is a"
+                    + " name in a question that is also an everyday word, such as May or Sunday.";
+
+    private static final String SHORT_END =
+            "The AI can be wrong, so check before you act. It cannot change your records. You can switch it off at any"
+                    + " time.";
+
+    private static final String SHORT_FULL =
+            "Accepting covers the full list, under See everything that is sent. Ask BMS help and reading a list or photo"
+                    + " are separate from this switch and can send more, names included.";
 
     private static final String LENDING_BRIEF =
             "Morning brief: totals, counts and changes for your loans, income and members, for the whole business and"
@@ -127,17 +162,32 @@ public record AiNotice(String version, String text) {
         out.add(SEPARATE.formatted(shop ? SHOP_CASH_WHY : ""));
         out.add(OFF);
         String kind = loans && shop ? "both" : loans ? "lending" : "shop";
-        return new AiNotice("assistant-" + EDITION + "-" + kind, String.join("\n\n", out));
+        return new AiNotice("assistant-" + EDITION + "-" + kind, shortText(loans, shop), String.join("\n\n", out));
+    }
+
+    private static String shortText(boolean loans, boolean shop) {
+        String goes = loans && shop ? SHORT_BOTH : loans ? SHORT_LENDING : SHORT_SHOP;
+        String people = loans && shop
+                ? "members, buyers, staff, shops and branches"
+                : loans ? "members, staff and branches" : "buyers, staff and shops";
+        return String.join(
+                "\n\n",
+                SHORT_WHERE,
+                shop ? goes + SHORT_TYPED : goes,
+                SHORT_NOT.formatted(people, shop ? " other" : ""),
+                SHORT_END,
+                SHORT_FULL);
     }
 
     /**
-     * What is stored with an acceptance: the version and a digest of the exact wording, so the record names the text even after
+     * What is stored with an acceptance: the version and a digest of the exact wording of both parts, so the record names the text even after
      * the wording changes. The client echoes the version alone, so this is a recorded acceptance, not proof of what was on a
      * screen (ADR-037, amendment of 2026-10-18).
      */
     public String acceptedAs() {
         try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest((shortText + "\n\n" + text).getBytes(StandardCharsets.UTF_8));
             return version + "+" + HexFormat.of().formatHex(hash, 0, 6);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is part of every Java platform", e);

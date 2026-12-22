@@ -49,7 +49,7 @@ const settings: AdvisorSettings = {
   acknowledged_by: null,
   acknowledged_at: null,
   acknowledged_text_version: null,
-  acknowledgement: { text_version: 'advisor-1', text: 'Fabricated notice text.' },
+  acknowledgement: { text_version: 'advisor-1', short_text: 'Fabricated short text.', text: 'Fabricated notice text.' },
   version: 3,
 };
 

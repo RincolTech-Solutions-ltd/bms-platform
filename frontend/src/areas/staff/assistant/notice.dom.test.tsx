@@ -38,7 +38,7 @@ const saved = (accepted: string | null, enabled = true): AdvisorSettings => ({
   acknowledged_by: accepted ? '00000000-0000-4000-8000-00000000c001' : null,
   acknowledged_at: accepted ? '2026-11-02T07:00:00Z' : null,
   acknowledged_text_version: accepted,
-  acknowledgement: { text_version: 'assistant-2-lending', text: 'Fabricated new notice.' },
+  acknowledgement: { text_version: 'assistant-2-lending', short_text: 'Fabricated short part.', text: 'Fabricated full list.' },
   version: 7,
 });
 
@@ -89,7 +89,16 @@ describe('the new notice of the AI assistant', () => {
     api.settings.mockResolvedValue(saved(OLD));
     api.changeSettings.mockResolvedValue({ ...saved(NEW), version: 8 });
     show(<AssistantSettingsPage />);
-    expect((await screen.findByTestId('assistant-new-notice')).textContent).toBe('Fabricated new notice.');
+    // The short part is always there; the full list is under a native disclosure, closed, that opens (issue #1364).
+    const short = await screen.findByText('Fabricated short part.');
+    expect(short.closest('details')).toBeNull();
+    const control = screen.getByText('See everything that is sent');
+    const full = screen.getByText('Fabricated full list.').closest('details') as HTMLDetailsElement;
+    expect(control.tagName).toBe('SUMMARY');
+    expect(control.parentElement).toBe(full);
+    expect(full.open).toBe(false);
+    fireEvent.click(control);
+    expect(full.open).toBe(true);
     expect(screen.getByRole('note').textContent).toMatch(/did not say everything that is sent\. The assistant is still on\./);
     expect(screen.getByRole('button', { name: 'Switch the assistant off' })).toBeTruthy();
     const accept = screen.getByRole('button', { name: 'Accept the new notice' });
@@ -100,14 +109,16 @@ describe('the new notice of the AI assistant', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(accept);
     await waitFor(() => expect(api.changeSettings).toHaveBeenCalledWith(7, { enabled: true, acknowledged_text_version: 'assistant-2-lending' }));
-    await waitFor(() => expect(screen.queryByTestId('assistant-new-notice')).toBeNull());
-    expect(screen.getByText(/The notice was accepted on/)).toBeTruthy();
+    expect(await screen.findByText(/The notice was accepted on/)).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Accept the new notice' })).toBeNull();
+    // The notice stays readable after it is accepted.
+    expect(screen.getByText('Fabricated short part.')).toBeTruthy();
   });
 
   it('shows the text but no way to accept it to someone who may not switch the assistant', async () => {
     api.settings.mockResolvedValue(saved(OLD));
     show(<AssistantSettingsPage />, manager);
-    await screen.findByTestId('assistant-new-notice');
+    await screen.findByText('Fabricated short part.');
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.getByRole('note').textContent).toContain('A business administrator has to read it and accept it.');
   });

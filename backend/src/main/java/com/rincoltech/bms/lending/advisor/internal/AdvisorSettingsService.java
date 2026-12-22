@@ -105,7 +105,7 @@ class AdvisorSettingsService {
                 s.acknowledgedBy(),
                 s.acknowledgedAt(),
                 s.acknowledgedTextVersion(),
-                new Acknowledgement(notice.version(), notice.text()),
+                new Acknowledgement(notice.version(), notice.shortText(), notice.text()),
                 s.version());
     }
 }
