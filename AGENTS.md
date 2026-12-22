@@ -1953,6 +1953,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   evaluation, the slot #1259 left) and `explain-profit.tsx` (Explain this under the period's figures, nothing asked until tapped); the page tour
   `page-evaluation` version 4; help article `frontend/src/help/articles/where-money-is-leaking.md` (text first). Tests: `LeakageIT`, `LeakageRulesTest`,
   `ProfitExplainerTest`, `leakage-card.dom.test.tsx`, `explain-profit.dom.test.tsx`, `leakage-links.test.ts` (every link the server sends is a registered route).
+- **Fixed (cash banked short, and Explain this after returns, issue #1382):** a banking's `expected_minor` is a snapshot of the whole day,
+  so **never add it up over bankings**, and never infer a shortage from expected and banked: `cash_not_banked` repeats the ledger's cash on
+  hand (`ShopDayCash.notBanked`, the closing cash of the Cash summary) and names nobody. A finding names a person only for what the record says they did (`voided_by`, the
+  return's `created_by`, who changed the price; the table in ADR-195). A sentence about a period's sales or profit reads `NetSales`.
 - **Built (Loans to watch, issue #1154, ADR-193, FR-INS-10, FR-INS-11):** migration `V180` (`lending_watch_notes`), the module
   `lending.watch` and `GET /api/v1/lending/watch` behind `lending.reports.portfolio`. Deterministic checks over the loan book,
   each against the business's own record (`WatchQueries`): borrowers starting to slip (first miss after a clean record, paying

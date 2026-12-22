@@ -18945,7 +18945,7 @@
         "description" : "One pattern, with the figures behind it and where to see them",
         "properties" : {
           "area" : {
-            "description" : "expenses, sellers, stock, credit or prices",
+            "description" : "expenses, sellers, cash, stock, credit or prices",
             "type" : "string"
           },
           "branch_id" : {
@@ -18954,17 +18954,24 @@
             "type" : "string"
           },
           "impact_minor" : {
-            "description" : "The money involved, in minor units; the list is ranked by it",
+            "description" : "The money involved, in minor units, 0 when it has no amount; the list is ranked by it",
             "format" : "int64",
             "type" : "integer"
           },
           "kind" : {
-            "description" : "expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised",
+            "description" : "expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised",
             "type" : "string"
           },
           "link" : {
             "description" : "The app screen that shows the records behind it",
             "type" : "string"
+          },
+          "opens" : {
+            "description" : "The records behind it to open one by one, at most 5; only for seller_late_voids",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailLeakageOpen"
+            },
+            "type" : "array"
           },
           "sentence" : {
             "description" : "A plain sentence of facts and figures",
@@ -18985,7 +18992,25 @@
           "link" : {
             "type" : "string"
           },
+          "opens" : {
+            "description" : "The records behind it to open one by one, at most 5; only for seller_late_voids",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailLeakageOpen"
+            },
+            "type" : "array"
+          },
           "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RetailLeakageOpen" : {
+        "description" : "One record to open: a sale",
+        "properties" : {
+          "label" : {
+            "type" : "string"
+          },
+          "link" : {
             "type" : "string"
           }
         }

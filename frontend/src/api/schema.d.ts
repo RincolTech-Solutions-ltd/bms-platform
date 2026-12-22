@@ -19683,7 +19683,7 @@ export interface components {
         };
         /** @description One pattern, with the figures behind it and where to see them */
         RetailLeakageFinding: {
-            /** @description expenses, sellers, stock, credit or prices */
+            /** @description expenses, sellers, cash, stock, credit or prices */
             area?: string;
             /**
              * Format: uuid
@@ -19692,13 +19692,15 @@ export interface components {
             branch_id?: string;
             /**
              * Format: int64
-             * @description The money involved, in minor units; the list is ranked by it
+             * @description The money involved, in minor units, 0 when it has no amount; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             /** @description A plain sentence of facts and figures */
             sentence?: string;
             /** @description high, medium or low, by the money against the last 4 weeks' sales */
@@ -19708,7 +19710,14 @@ export interface components {
         RetailLeakageLine: {
             kind?: string;
             link?: string;
+            /** @description The records behind it to open one by one, at most 5; only for seller_late_voids */
+            opens?: components["schemas"]["RetailLeakageOpen"][];
             text?: string;
+        };
+        /** @description One record to open: a sale */
+        RetailLeakageOpen: {
+            label?: string;
+            link?: string;
         };
         /** @description The patterns where money may be leaking, largest money first, from fixed rules over the shop's own records: the last 4 weeks against the 8 before */
         RetailLeakageReport: {

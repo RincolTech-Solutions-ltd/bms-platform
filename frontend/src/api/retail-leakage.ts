@@ -10,6 +10,7 @@ type S = components['schemas'];
 export type LeakageReport = S['RetailLeakageReport'];
 export type LeakageFinding = S['RetailLeakageFinding'];
 export type LeakageLine = S['RetailLeakageLine'];
+export type LeakageOpen = S['RetailLeakageOpen'];
 export type ProfitExplanation = S['RetailProfitExplanation'];
 
 export const retailLeakage = {
