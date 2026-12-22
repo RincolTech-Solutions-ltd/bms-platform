@@ -167,8 +167,11 @@ class SmsDeliveryReportController {
         try {
             report = reader.read(request);
         } catch (UnreadableReport e) {
-            reports.count(e.getMessage());
-            if (e.getMessage().equals("unknown_status")) {
+            boolean unknownWord = e.getMessage().equals("unknown_status");
+            // Whose new word it is matters after a switch: the second provider's have a counter of their own.
+            reports.count(
+                    unknownWord && provider.equals(EgoSmsProvider.NAME) ? "unknown_status_egosms" : e.getMessage());
+            if (unknownWord) {
                 // A status word this build does not know: acknowledged, so the provider does not retry, and counted.
                 return ResponseEntity.ok().build();
             }

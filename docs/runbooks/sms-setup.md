@@ -78,6 +78,13 @@ From Africa's Talking to EgoSMS:
 6. Check the next message: `SELECT created_at, provider, status, failure_reason, cost_raw FROM sms_deliveries ORDER BY
    created_at DESC LIMIT 5;` as `bms_owner` shows `egosms`, `sent` and a cost, and later `delivered`.
 
+**Rolling back the release.** A release from before EgoSMS (before migration `V189`) refuses to start, in every mode, while
+`BMS_SMS_PROVIDER=egosms` is set, and an automatic rollback uses the same `.env`. So:
+
+- Set `egosms` only once a release that has it is live and healthy, never in the same step as deploying it.
+- Before a manual rollback to an older release, first set `BMS_SMS_PROVIDER=africastalking`, or empty if that account is not
+  ready (SMS is then off and rows wait), and leave `BMS_SMS_MODE` as it is. Then roll back.
+
 Back to Africa's Talking: the same steps with `BMS_SMS_PROVIDER=africastalking`, its `BMS_SMS_AT_USERNAME` and
 `BMS_SMS_AT_API_KEY`, and the sender ids registered there. The log line then reads `provider=africastalking`.
 
@@ -225,7 +232,7 @@ is set up every sent message stays `sent` in the log; nothing else depends on it
    `SELECT status, failure_reason, updated_at FROM sms_deliveries ORDER BY created_at DESC LIMIT 5;` shows `delivered` or
    `undelivered`, and `SELECT day, outcome, hits FROM sms_report_counters ORDER BY day DESC, outcome;` shows `moved`.
    The sandbox simulator may report only some statuses; `unknown_id` there means the report named a message this
-   environment never sent. EgoSMS documents only the word `Success`: any other word is counted `unknown_status` and leaves the
+   environment never sent. EgoSMS documents only the word `Success`: any other word is counted `unknown_status_egosms` and leaves the
    row `sent`; tell the developers, with the word from the provider's dashboard, so it can be mapped.
 5. Edge rules (chapter 9 section 9.13): add the provider's published source addresses to the proxy allow-list for this
    path where it publishes them, and keep the path token out of the proxy access log.

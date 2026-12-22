@@ -111,7 +111,8 @@ class EgoSmsDeliveryReportIT extends IntegrationTest {
     void anUnknownWordIsAcknowledgedAndCountedAndABadBodyOrTokenIsRefused() {
         String code = newCode();
         UUID row = row(tenant, "egosms", code);
-        long unknown = hits("unknown_status");
+        long unknown = hits("unknown_status_egosms");
+        long otherProvider = hits("unknown_status");
         long malformed = hits("malformed");
         long bad = hits("bad_token");
 
@@ -121,7 +122,8 @@ class EgoSmsDeliveryReportIT extends IntegrationTest {
                 .isEqualTo(404);
 
         assertThat(status(row)).isEqualTo("sent");
-        assertThat(hits("unknown_status") - unknown).isEqualTo(1);
+        assertThat(hits("unknown_status_egosms") - unknown).isEqualTo(1);
+        assertThat(hits("unknown_status")).isEqualTo(otherProvider);
         assertThat(hits("malformed") - malformed).isEqualTo(1);
         assertThat(hits("bad_token") - bad).isEqualTo(1);
     }

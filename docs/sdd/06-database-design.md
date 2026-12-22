@@ -437,7 +437,7 @@ last minute), then by due time, and locks the best twenty candidates in that ord
   `core.sms_usage` (chapter 14 section 14.6).
 - `sms_report_counters` (platform, `V130`; row-level security forced with no policy, no grant to `bms_app`): `day`
   (Kampala), `outcome` (a word of ours: `moved`, `repeated`, `not_forward`, `interim`, `unknown_id`, `ambiguous_id`,
-  `bad_token`, `throttled`, `malformed`, `unknown_status`, `oversized`, `no_length`, `store_failed`), `hits`; primary key
+  `bad_token`, `throttled`, `malformed`, `unknown_status`, `unknown_status_egosms`, `oversized`, `no_length`, `store_failed`), `hits`; primary key
   `(day, outcome)`. Written only by `app_count_sms_report(day, outcome)`, which since `V137` (issue #808) refuses a
   transaction bound to a tenant, as `sms_delivery_report_apply` does; no id, number or tenant. Cleared with the delivery
   rows by `sms_deliveries_purge` after 13 months (the counters of every day before the purge's cut-off; the `V130` header's

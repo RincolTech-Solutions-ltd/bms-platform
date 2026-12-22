@@ -57,7 +57,8 @@ outside production.
 body, the number without its plus. It shares the time cap and the clean or ambiguous split with the first through `SmsHttp`. The
 answer is HTTP 200 for a refusal too: `Status` `OK` is accepted (the cost stored as `UGX <amount>`, no segments); `Failed` is
 always a clean failure, with `provider_auth_failed`, `provider_insufficient_balance` or `provider_refused` in place of the
-provider's free text; anything else is ambiguous. `BMS_SMS_PROVIDER` chooses between the two, and both sets of credentials may
+provider's free text; a 3xx or 4xx is a clean failure too (`provider_endpoint_error`), except a 408; anything else is
+ambiguous. `BMS_SMS_PROVIDER` chooses between the two, and both sets of credentials may
 be present.
 
 `client_ref` is the `notifications.id`, so a retried send that the provider already
@@ -81,7 +82,7 @@ accepted can be recognised.
    outcome is counted per Kampala day in `sms_report_counters`. A report that arrives before the sender has recorded the
    message id finds no row and is counted `unknown_id`; the row stays `sent` (accepted: nothing money-related reads it).
    EgoSMS reports (#1357, ADR-207) are JSON at the same address with `egosms` as the provider, read by
-   `EgoSmsProvider.readDeliveryReport`: only `Success` is known (`delivered`), any other word is counted `unknown_status`.
+   `EgoSmsProvider.readDeliveryReport`: only `Success` is known (`delivered`), any other word is counted `unknown_status_egosms`.
    The address picks the reader and the row's provider, so reports still land after a switch.
 
 ### 12.3.3 What ADR-036 settles and what stays pending ADR-013

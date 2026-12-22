@@ -1040,6 +1040,16 @@ class SmsChannelIT extends IntegrationTest {
         rig.provider.failWith("provider_refused");
         receipt(rig, t, "+256700000216");
         rig.dispatch(10);
+        rig.provider.failWith("provider_endpoint_error");
+        receipt(rig, t, "+256700000219");
+        rig.dispatch(10);
+        // Later the same day: the refusal alerts again (it may now be the credit), the others do not.
+        rig.advance(Duration.ofMinutes(61));
+        for (String reason : List.of("provider_refused", "provider_auth_failed", "provider_endpoint_error")) {
+            rig.provider.failWith(reason);
+            receipt(rig, t, "+256700000220");
+            rig.dispatch(10);
+        }
         // A different failure does not alert.
         rig.provider.failWith("provider_http_503");
         receipt(rig, t, "+256700000215");
@@ -1053,7 +1063,13 @@ class SmsChannelIT extends IntegrationTest {
                 .param(day)
                 .query(String.class)
                 .list();
-        assertThat(alerts).containsExactly("provider_auth_failed", "provider_insufficient_balance", "provider_refused");
+        assertThat(alerts)
+                .containsExactly(
+                        "provider_auth_failed",
+                        "provider_endpoint_error",
+                        "provider_insufficient_balance",
+                        "provider_refused",
+                        "provider_refused");
         // The alert text renders and carries neither a number nor a message.
         String text = templates
                 .render("telegram", "sms.provider_alert", Map.of("day", day, "reason", "provider_auth_failed"))

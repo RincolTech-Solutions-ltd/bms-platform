@@ -1,6 +1,5 @@
 package com.rincoltech.bms.core.notifications.internal;
 
-import static com.rincoltech.bms.core.notifications.internal.AfricasTalkingSmsProviderTest.assertSafe;
 import static com.rincoltech.bms.core.notifications.internal.AfricasTalkingSmsProviderTest.reply;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,6 +73,12 @@ class EgoSmsProviderTest {
 
     EgoSmsProvider provider(URI base) {
         return new EgoSmsProvider(base, "acme-ego", KEY, mapper);
+    }
+
+    /** What an exception may carry: a short code of ours, never this adapter's key, the number or the text. */
+    static void assertSafe(Exception e) {
+        AfricasTalkingSmsProviderTest.assertSafe(e);
+        assertThat(e.toString()).doesNotContain(KEY).doesNotContain("acme-ego");
     }
 
     /** The outcome of a send the stub answers with this status and body. */
@@ -189,13 +194,16 @@ class EgoSmsProviderTest {
         for (int http : new int[] {401, 403, 429, 503}) {
             assertThatThrownBy(() -> answered(http, "{}")).as("http %d", http).isInstanceOf(Transient.class);
         }
-        for (int http : new int[] {500, 502, 504, 520, 524}) {
+        for (int http : new int[] {408, 500, 502, 504, 520, 524}) {
             assertThatThrownBy(() -> answered(http, "{}")).as("http %d", http).isInstanceOf(Ambiguous.class);
         }
-        for (int http : new int[] {301, 400, 404}) {
-            Outcome refused = answered(http, "{}");
-            assertThat(refused.status()).as("http %d", http).isEqualTo(Status.REJECTED);
-            assertThat(refused.failureReason()).isEqualTo("provider_http_" + http);
+        // The provider says 200 even for a refusal: these are about the address, so the message is kept for a retry.
+        for (int http : new int[] {301, 302, 400, 404, 405, 409, 410}) {
+            assertThatThrownBy(() -> answered(http, "Secret-words-here 256700000001"))
+                    .as("http %d", http)
+                    .isInstanceOf(Transient.class)
+                    .hasMessage("provider_endpoint_error")
+                    .satisfies(e -> assertSafe((Exception) e));
         }
     }
 
@@ -249,11 +257,13 @@ class EgoSmsProviderTest {
         DeliveryReport report = report(reported(CODE, "Success"));
         assertThat(report).isEqualTo(new DeliveryReport(CODE, "delivered", null));
         assertThat(report.toString()).doesNotContain("700000101");
+        assertThat(report(reported(CODE, "success"))).isEqualTo(report);
+        assertThat(report(reported(CODE, "SUCCESS"))).isEqualTo(report);
     }
 
     /** Only Success is documented: a failure word is counted until we know what the provider calls it. */
     @ParameterizedTest
-    @ValueSource(strings = {"Failed", "Pending", "success", "256700000101"})
+    @ValueSource(strings = {"Failed", "Pending", "Unsuccessful", "256700000101"})
     void anyOtherStatusWordIsUnknownAndNotRepeated(String word) {
         assertThatThrownBy(() -> report(reported(CODE, word)))
                 .isInstanceOf(UnreadableReport.class)

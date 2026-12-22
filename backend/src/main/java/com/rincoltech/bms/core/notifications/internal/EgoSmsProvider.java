@@ -85,12 +85,16 @@ final class EgoSmsProvider implements SmsProvider {
 
     Outcome read(int http, String body) throws Transient, Ambiguous {
         SmsHttp.refuseFailure(http);
-        if (http / 100 == 5) {
-            // Any other server or proxy error comes after the request was written.
+        if (http / 100 == 5 || http == 408) {
+            // Any other server or proxy error, or a timeout in front of the provider, comes after the request was
+            // written.
             throw new Ambiguous("provider_http_" + http);
         }
         if (http / 100 != 2) {
-            return new Outcome(NAME, Status.REJECTED, null, null, null, "provider_http_" + http);
+            // The provider answers 200 even for a refusal, so a redirect, a 400 or a 404 is about the address or
+            // a proxy, never about this message: keep the row so it can go once the address is right, and tell the
+            // operator.
+            throw new Transient("provider_endpoint_error");
         }
         JsonNode answer;
         try {
@@ -148,8 +152,9 @@ final class EgoSmsProvider implements SmsProvider {
     /**
      * Reads one delivery report (ADR-207 decision 4): a JSON object with {@code MsgFollowUpUniqueCode}, {@code number},
      * {@code Status} and {@code deliveryDate}. Only the code and the status are read: the number is never read, kept or
-     * logged. {@code Success} is the only status word the provider documents, so it is the only one mapped; every other
-     * word, a failure included, is counted {@code unknown_status} until we have seen what it is.
+     * logged. {@code Success} (in any case, as {@code OK} and {@code Failed} are read) is the only status word the
+     * provider documents, so it is the only one mapped; every other word, a failure included, is counted as unknown
+     * until we have seen what it is.
      *
      * @throws UnreadableReport {@code malformed} without a usable id or status, {@code unknown_status} for another word
      */
@@ -165,7 +170,7 @@ final class EgoSmsProvider implements SmsProvider {
         if (!MESSAGE_ID.matcher(id).matches() || status.isEmpty()) {
             throw new UnreadableReport("malformed");
         }
-        if (!status.equals("Success")) {
+        if (!status.equalsIgnoreCase("Success")) {
             throw new UnreadableReport("unknown_status");
         }
         return new DeliveryReport(id, "delivered", null);

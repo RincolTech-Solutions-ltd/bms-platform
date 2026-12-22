@@ -44,6 +44,8 @@ contract (chapter 6 section 6.9), so the previous release runs on the newer sche
 
    The migrate step is a no-op (the schema is already ahead) and the switch happens as usual. On
    staging, start `bms-pull.timer` again once `main` carries the fix or the revert.
+   Before going back to a release older than migration `V189`, change `BMS_SMS_PROVIDER` in `/opt/bms/.env` if it is
+   `egosms`: the older release refuses to start with it ("Switch the provider" in `docs/runbooks/sms-setup.md`).
 4. Confirm `https://<platform host>/version` shows the old tag, then open an issue for the fix.
 5. If `BMS_MIN_CLIENT_BUILD` is set in `/opt/bms/.env` to a time later than the release you rolled
    back to (ADR-088), clear it (empty) and recreate the api the usual way. The API already ignores a
