@@ -97,7 +97,9 @@ provider spends the cap and then stops, instead of probing round it every minute
 **The operators are told by themselves (ADR-209).** After three calls in a row, over every business, that end in `bad_request`,
 `auth_error` or `cut_short`, the operators' Telegram chat gets "BMS AI assistant is failing", at most once a day per reason, until
 a call is answered. The API log has `ai assistant failing on every call`, and the management port says so too:
-`curl -s localhost:8081/actuator/info` inside the API container, `assistant.failing`. The count starts again at a restart.
+`assistant.failing` in `/actuator/info`. The image has no curl, so read it from inside the API container with bash:
+`exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /actuator/info HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; cat <&3`. The count starts again
+at a restart.
 
 Also look for: any `auth_error` (the key is wrong or revoked); five `provider_error` or `timeout` rows in a row (the breaker is open for
 60 seconds, then probes once); `refused` rows with a cap reason (a cap is too low, or a loop calls too often); tokens or cost near
