@@ -19692,10 +19692,10 @@ export interface components {
             branch_id?: string;
             /**
              * Format: int64
-             * @description The money involved, in minor units; the list is ranked by it
+             * @description The money involved, in minor units, 0 when it has no amount; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;

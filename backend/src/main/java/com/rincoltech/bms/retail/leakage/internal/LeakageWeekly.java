@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.leakage.internal;
 import com.github.kagkarlsson.scheduler.task.helper.RecurringTask;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;
 import com.github.kagkarlsson.scheduler.task.schedule.Schedules;
+import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -50,6 +51,7 @@ class LeakageWeekly {
     private final LeakageRepository repo;
     private final ApplicationEventPublisher events;
     private final Outbox outbox;
+    private final AuditLog audit;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final Set<UUID> eveningTenants;
@@ -59,6 +61,7 @@ class LeakageWeekly {
             LeakageRepository repo,
             ApplicationEventPublisher events,
             Outbox outbox,
+            AuditLog audit,
             CurrentTenant tenant,
             BusinessClock clock,
             @Value("${bms.retail.evening-report.tenants:}") String eveningTenants) {
@@ -66,6 +69,7 @@ class LeakageWeekly {
         this.repo = repo;
         this.events = events;
         this.outbox = outbox;
+        this.audit = audit;
         this.tenant = tenant;
         this.clock = clock;
         this.eveningTenants = tenants(eveningTenants);
@@ -89,9 +93,11 @@ class LeakageWeekly {
     /** The note of the bound business, in the caller's transaction; returns the number of findings. */
     int send() {
         LeakageService.Computed computed = service.forBusiness();
-        // A shop that never records a banking is told so on the card, not again every Sunday.
+        // A shop with no banking recorded is told so on the card, not every Sunday; and one that stopped recording
+        // them, once.
         List<Draft> drafts = computed.drafts().stream()
                 .filter(d -> !d.kind().equals(LeakageRules.NO_BANKINGS))
+                .filter(d -> d.once() == null || !repo.told(d.branchId(), d.kind(), d.once()))
                 .toList();
         if (drafts.isEmpty()) {
             return 0;
@@ -122,6 +128,14 @@ class LeakageWeekly {
                         clock.now().plus(Duration.ofHours(36))));
             }
         }
+        drafts.stream()
+                .filter(d -> d.once() != null)
+                .forEach(d -> audit.record(AuditLog.Entry.created(
+                        LeakageRepository.TOLD,
+                        "retail.leakage",
+                        d.branchId(),
+                        d.branchId(),
+                        Map.of("kind", d.kind(), "last_banking", d.once()))));
         return drafts.size();
     }
 

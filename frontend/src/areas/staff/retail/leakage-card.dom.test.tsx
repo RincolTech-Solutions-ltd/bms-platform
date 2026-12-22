@@ -104,7 +104,7 @@ describe('the Where money is leaking card (issue #1152)', () => {
       area: 'cash',
       severity: 'medium',
       impact_minor: 340000,
-      sentence: 'Test Shop North: by the cash book, UGX 340,000 in cash has not been banked. The last banking was on 14 Dec. Check that the money is in the shop.',
+      sentence: 'Test Shop North: by the cash book, UGX 340,000 in cash has not been banked. The last banking recorded was on 14 Dec. Check that the money is in the shop. If it was banked, record the banking.',
       link: '/staff/retail/cash-summary',
     };
     vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([cancelled, cash]));
@@ -117,6 +117,22 @@ describe('the Where money is leaking card (issue #1152)', () => {
     draw({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.cashbook.read') } as typeof owner);
     expect(await screen.findByText(cash.sentence ?? '')).toBeTruthy();
     expect(screen.queryAllByRole('link').map((a) => a.getAttribute('href'))).not.toContain('/staff/retail/cash-summary');
+  });
+
+  it('names no size on a line without an amount (review of #1383)', async () => {
+    const none: LeakageFinding = {
+      kind: 'cash_no_bankings',
+      area: 'cash',
+      severity: 'low',
+      impact_minor: 0,
+      sentence: "Test Shop North: no banking is recorded in the app, so the cash book can't show how much of the cash is banked.",
+      link: '/staff/retail/cash-summary',
+    };
+    vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([none]));
+    draw();
+    expect(await screen.findByText(none.sentence ?? '')).toBeTruthy();
+    expect(screen.queryByText(/amount, see the records/)).toBeNull();
+    expect(screen.getAllByText('See the records')).toHaveLength(2);
   });
 
   it('keeps its help text to one sentence (design-guard item 15)', async () => {

@@ -84,7 +84,7 @@ export function LeakageView({ findings, lines }: { findings: LeakageFinding[]; l
       <ul className="why-causes" aria-label="Everything found">
         {findings.map((f, i) => (f.link && f.opens?.length
           ? <OpensRow key={`${f.kind}-${i}`} text={f.sentence} link={f.link} opens={f.opens} />
-          : <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={`${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records`} />
+          : <Row key={`${f.kind}-${i}`} text={f.sentence} link={f.link} label={f.impact_minor ? `${SEVERITY[f.severity ?? 'low'] ?? 'Small'} amount, see the records` : 'See the records'} />
         ))}
       </ul>
     </>

@@ -88,6 +88,7 @@ class LeakageRulesTest {
                 "seller_late_voids",
                 "seller_returns",
                 "cash_not_banked",
+                "cash_below_zero",
                 "cash_no_bankings",
                 "stock_used_rising",
                 "stock_damaged_rising",
@@ -232,8 +233,8 @@ class LeakageRulesTest {
         assertThat(d.impactMinor()).isEqualTo(700_001);
         assertThat(d.words().apply(CODES))
                 .isEqualTo(
-                        "Shop 1: by the cash book, UGX 700,001 in cash has not been banked. The last banking was on 14 Dec."
-                                + " Check that the money is in the shop.");
+                        "Shop 1: by the cash book, UGX 700,001 in cash has not been banked. The last banking recorded was on"
+                                + " 14 Dec. Check that the money is in the shop. If it was banked, record the banking.");
         // Seven days' takings is what a shop that banks once a week holds.
         assertThat(cash(700_000, 3)).isEmpty();
         assertThat(cash(700_001, 400).getFirst().words().apply(CODES)).contains("was on 12 Nov 2025.");
@@ -245,8 +246,8 @@ class LeakageRulesTest {
         assertThat(cash(200_000, 6, 5, 4, 3, 2)).isEmpty();
         assertThat(cash(300_000, 7, 6, 5, 4, 3).getFirst().words().apply(CODES))
                 .isEqualTo(
-                        "Shop 1: by the cash book, UGX 300,000 in cash has not been banked. The last banking was on 14 Dec."
-                                + " Check that the money is in the shop.");
+                        "Shop 1: by the cash book, UGX 300,000 in cash has not been banked. The last banking recorded was on"
+                                + " 14 Dec. Check that the money is in the shop. If it was banked, record the banking.");
         // Once a week.
         assertThat(cash(650_000, 29, 22, 15, 8)).isEmpty();
         assertThat(cash(650_000, 30, 23, 16, 9)).hasSize(1);
@@ -263,10 +264,26 @@ class LeakageRulesTest {
             assertThat(d.impactMinor()).isZero();
             assertThat(d.words().apply(CODES))
                     .isEqualTo(
-                            "Shop 1: no banking is recorded in the cash book, so it can't show how much of the cash is banked.");
+                            "Shop 1: no banking is recorded in the app, so the cash book can't show how much of the cash is"
+                                    + " banked.");
         }
+        // Every cash sale refunded: no usual takings.
+        assertThat(cash(new NotBanked(50_000, TODAY.minusDays(3), List.of(TODAY.minusDays(3)), 9, 0)))
+                .isEmpty();
         // New books, and a shop with no cash.
         assertThat(cash(new NotBanked(600_000, null, List.of(), 6, 600_000))).isEmpty();
         assertThat(cash(0)).isEmpty();
+    }
+
+    @Test
+    void cashBelowZeroIsToldAsSomethingNotRecorded() {
+        Draft d = cash(-50_000, 3).getFirst();
+        assertThat(d.kind()).isEqualTo("cash_below_zero");
+        assertThat(d.impactMinor()).isEqualTo(50_000);
+        assertThat(d.words().apply(CODES))
+                .isEqualTo(
+                        "Shop 1: the cash book shows UGX 50,000 less than zero in cash, so something is not recorded.");
+        assertThat(cash(-50_000).getFirst().kind()).isEqualTo("cash_below_zero");
+        assertThat(cash(-19_999, 3)).isEmpty();
     }
 }

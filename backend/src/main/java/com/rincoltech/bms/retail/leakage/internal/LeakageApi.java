@@ -33,7 +33,7 @@ final class LeakageApi {
     record Finding(
             @Schema(
                     description = "expense_growth, expense_outlier, expense_small_repeats, seller_discounts,"
-                            + " seller_late_voids, seller_returns, cash_not_banked, cash_no_bankings,"
+                            + " seller_late_voids, seller_returns, cash_not_banked, cash_below_zero, cash_no_bankings,"
                             + " stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero,"
                             + " credit_overdue, credit_outpacing_collections, credit_over_limit,"
                             + " price_below_floor_sales or price_not_raised")
@@ -45,7 +45,9 @@ final class LeakageApi {
             @Schema(description = "high, medium or low, by the money against the last 4 weeks' sales")
             String severity,
 
-            @Schema(description = "The money involved, in minor units; the list is ranked by it")
+            @Schema(
+                    description =
+                            "The money involved, in minor units, 0 when it has no amount; the list is ranked by it")
             long impactMinor,
 
             @Schema(description = "A plain sentence of facts and figures")

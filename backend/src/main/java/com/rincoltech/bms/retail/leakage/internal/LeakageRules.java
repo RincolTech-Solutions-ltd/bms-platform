@@ -81,7 +81,8 @@ final class LeakageRules {
 
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
-     * be null), its words for a given set of names, and the records to open one by one (null for none).
+     * be null), its words for a given set of names, the records to open one by one (null for none),
+     * and what it was told of when the weekly note tells it only {@code once} (null for every week).
      */
     record Draft(
             String kind,
@@ -91,7 +92,8 @@ final class LeakageRules {
             UUID sellerId,
             String link,
             Function<Names, String> words,
-            List<Open> opens) {
+            List<Open> opens,
+            String once) {
 
         /** With no record of its own to open. */
         Draft(
@@ -102,7 +104,7 @@ final class LeakageRules {
                 UUID sellerId,
                 String link,
                 Function<Names, String> words) {
-            this(kind, area, impactMinor, branchId, sellerId, link, words, null);
+            this(kind, area, impactMinor, branchId, sellerId, link, words, null, null);
         }
     }
 
@@ -352,7 +354,7 @@ final class LeakageRules {
         long normal = Math.round(usual * Math.max(1, salesRatio(shop)));
         long above = a.recentMinor() - normal;
         if (a.recentMinor() >= 2 * normal && above >= MIN_MINOR) {
-            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens));
+            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens, null));
         }
     }
 
@@ -407,7 +409,7 @@ final class LeakageRules {
     /** The most records a finding opens one by one. */
     static final int OPENS = 5;
 
-    /** The kind that says a shop never records a banking. */
+    /** The kind that says no banking of a shop is recorded in the app. */
     static final String NO_BANKINGS = "cash_no_bankings";
 
     /**
@@ -425,14 +427,30 @@ final class LeakageRules {
      * The cash book's own figure of each shop's cash not banked, the closing cash of the Cash summary (issue #1382). It infers nothing:
      * the books do not say where the money is, nor in whose hands, so the owner is asked to check. It is told when it is above
      * {@link #HELD_DAYS} days of the shop's usual cash takings; or when it is above one such day and nothing was banked for longer than
-     * the longest the shop went without in the 12 weeks, with a day to spare for money banked the next morning. A shop that never
-     * recorded a banking is told only that.
+     * the longest the shop went without in the 12 weeks, with a day to spare for money banked the next morning. A shop with no
+     * banking recorded in the app is told only that: imported ones say nothing of what it banked since. Cash below zero is told as it is.
      */
     private static void cash(Input in, Money m, List<Draft> out) {
         for (ShopCash shop : in.cash()) {
             NotBanked c = shop.cash();
             UUID branchId = shop.branchId();
-            if (c.takingDays() < HELD_DAYS || c.heldMinor() < MIN_MINOR) {
+            String once = String.valueOf(c.lastBanking());
+            if (c.heldMinor() <= -MIN_MINOR) {
+                out.add(new Draft(
+                        "cash_below_zero",
+                        CASH,
+                        -c.heldMinor(),
+                        branchId,
+                        null,
+                        "/staff/retail/cash-summary",
+                        n -> n.shop(branchId) + ": the cash book shows " + m.of(-c.heldMinor())
+                                + " less than zero in cash, so something is not recorded.",
+                        null,
+                        once));
+                continue;
+            }
+            // With every cash sale refunded there are no usual takings to compare with.
+            if (c.takingDays() < HELD_DAYS || c.takingsMinor() <= 0 || c.heldMinor() < MIN_MINOR) {
                 continue;
             }
             if (c.lastBanking() == null) {
@@ -445,7 +463,7 @@ final class LeakageRules {
                                 null,
                                 "/staff/retail/cash-summary",
                                 n -> n.shop(branchId)
-                                        + ": no banking is recorded in the cash book, so it can't show how much of the cash is banked."));
+                                        + ": no banking is recorded in the app, so the cash book can't show how much of the cash is banked."));
                 continue;
             }
             double usual = (double) c.takingsMinor() / c.takingDays();
@@ -460,8 +478,10 @@ final class LeakageRules {
                         null,
                         "/staff/retail/cash-summary",
                         n -> n.shop(branchId) + ": by the cash book, " + m.of(c.heldMinor())
-                                + " in cash has not been banked. The last banking was on " + on
-                                + ". Check that the money is in the shop."));
+                                + " in cash has not been banked. The last banking recorded was on " + on
+                                + ". Check that the money is in the shop. If it was banked, record the banking.",
+                        null,
+                        once));
             }
         }
     }
@@ -752,6 +772,7 @@ final class LeakageRules {
             case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
             case "seller_returns" -> "Next: look at these returns and the reason given for each.";
             case "cash_not_banked" -> "Next: count the cash in the shop against the Cash summary.";
+            case "cash_below_zero" -> "Next: open the Cash summary and tap Why? on the day it went below zero.";
             case NO_BANKINGS -> "Next: record each banking, so the cash book can show what is left.";
             case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
             case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";

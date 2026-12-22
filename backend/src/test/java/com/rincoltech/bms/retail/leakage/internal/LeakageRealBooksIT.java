@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -22,6 +23,8 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -36,6 +39,12 @@ class LeakageRealBooksIT extends IntegrationTest {
 
     @Autowired
     TestRestTemplate http;
+
+    @Autowired
+    LeakageWeekly weekly;
+
+    @Autowired
+    PlatformTransactionManager transactions;
 
     TestDatabase.Fixture t;
     CashbookTestSupport one;
@@ -126,7 +135,8 @@ class LeakageRealBooksIT extends IntegrationTest {
                         Locale.ROOT,
                         "cash_not_banked: Head Office: by the cash book, UGX %,d in cash has not been banked.",
                         closing)
-                + " The last banking was on " + on + ". Check that the money is in the shop.";
+                + " The last banking recorded was on " + on
+                + ". Check that the money is in the shop. If it was banked, record the banking.";
     }
 
     @Test
@@ -176,15 +186,75 @@ class LeakageRealBooksIT extends IntegrationTest {
         assertThat(cash()).isEmpty();
     }
 
+    private static final String NONE =
+            "cash_no_bankings: Head Office: no banking is recorded in the app, so the cash book can't"
+                    + " show how much of the cash is banked.";
+
+    /** Sends the Sunday note; how many findings it told. */
+    private int sunday() {
+        return TenantContext.callAs(
+                t.tenantId(), () -> new TransactionTemplate(transactions).execute(s -> weekly.send()));
+    }
+
     @Test
-    void aShopThatNeverRecordsABankingIsToldOnlyThat() {
+    void aShopThatNeverRecordsABankingIsToldOnlyThatAndNotOnSundays() {
         for (int ago = 9; ago >= 1; ago--) {
             sell(one, ago);
         }
+        assertThat(cash()).containsExactly(NONE);
+        assertThat(sunday()).isZero();
+    }
+
+    /** Review of pull request #1383: what was imported says nothing of what was banked since. */
+    @Test
+    void aShopWithOnlyImportedBankingsIsToldThatNoneIsRecordedInTheApp() {
+        for (int ago = 14; ago >= 11; ago--) {
+            TestDatabase.owner()
+                    .sql("""
+                            INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                                expected_minor, banked_at, recorded_by, historical)
+                            VALUES (gen_random_uuid(), ?, ?, ?, 100000, 'UGX', 100000, now(), ?, true)
+                            """)
+                    .params(t.tenantId(), hq, java.sql.Date.valueOf(today.minusDays(ago)), one.api.userId())
+                    .update();
+        }
+        for (int ago = 10; ago >= 1; ago--) {
+            sell(one, ago);
+        }
+        assertThat(cash()).containsExactly(NONE);
+        assertThat(sunday()).isZero();
+        // The first banking recorded in the app starts the count.
+        bank(one, 9, 100_000);
+        assertThat(cash()).containsExactly(notBanked(9));
+    }
+
+    @Test
+    void aShopThatStoppedRecordingItsBankingsIsToldOnceOnSundaysAndAlwaysOnTheCard() {
+        for (int ago = 14; ago >= 1; ago--) {
+            sell(one, ago);
+            if (ago > 9) {
+                bank(one, ago, 100_000);
+            }
+        }
+        assertThat(cash()).containsExactly(notBanked(10));
+        assertThat(sunday()).isEqualTo(1);
+        assertThat(sunday()).isZero();
+        assertThat(cash()).containsExactly(notBanked(10));
+        // Another banking, and then none again: that is told once too.
+        bank(one, 9, 100_000);
+        assertThat(cash()).containsExactly(notBanked(9));
+        assertThat(sunday()).isEqualTo(1);
+        assertThat(sunday()).isZero();
+    }
+
+    @Test
+    void cashBelowZeroIsToldAsSomethingNotRecorded() {
+        sell(one, 2);
+        bank(one, 1, 150_000);
         assertThat(cash())
                 .containsExactly(
-                        "cash_no_bankings: Head Office: no banking is recorded in the cash book, so it can't show how"
-                                + " much of the cash is banked.");
+                        "cash_below_zero: Head Office: the cash book shows UGX 50,000 less than zero in cash, so"
+                                + " something is not recorded.");
     }
 
     /** The text says the sales and the profit that Business evaluation shows for the same days, goods taken back included. */

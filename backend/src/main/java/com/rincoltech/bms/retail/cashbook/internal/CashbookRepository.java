@@ -1247,11 +1247,12 @@ class CashbookRepository {
         return out;
     }
 
-    /** The days up to {@code to} with a banking that stands, imported ones too, oldest first. */
+    /** The days up to {@code to} with a banking recorded in the app that stands, oldest first: an imported one is not. */
     List<LocalDate> bankingDays(UUID branch, LocalDate to) {
         return jdbc.sql("""
                         SELECT DISTINCT business_date FROM retail_cash_bankings
-                         WHERE branch_id = ? AND business_date <= ? AND voided_at IS NULL ORDER BY business_date
+                         WHERE branch_id = ? AND business_date <= ? AND voided_at IS NULL AND NOT historical
+                         ORDER BY business_date
                         """)
                 .params(branch, Date.valueOf(to))
                 .query((rs, n) -> rs.getDate("business_date").toLocalDate())

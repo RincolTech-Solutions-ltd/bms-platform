@@ -10,6 +10,9 @@ FR-RET-136 (the leakage card and the weekly note), FR-RET-137 (Explain this) and
 number 195 is still free on main after #1244, #1250, #1251, #1260, #1261, #1266 and #1284 (18 Dec 2026), and no open pull
 request holds it.
 
+The parts of decision 1 on a seller's margin, voids, returns and cash short days are ended by the amendment of 22 Dec 2026 at the end (issue
+#1382).
+
 Amended by ADR-210 (issue #1364): what fewer than five buyers owe is no longer sent.
 
 ## Context
@@ -43,7 +46,7 @@ call log every caller uses.
    - **Expenses:** a category growing at least 25 points faster than the shop's sales; one expense at least 3 times its
      category's usual size (the median of at least 5 earlier ones); at least 8 small repeats of one category, twice the
      usual count.
-   - **Sellers (facts only):** discounts and changed prices below the usual price, voids more than 30 minutes after the
+   - **Sellers (facts only; replaced by the amendment at the end, issue #1382):** discounts and changed prices below the usual price, voids more than 30 minutes after the
      sale (a void an edit replaced is the edit), returns, each at least twice the normal rate; a margin 5 points or more
      below the normal; cash banked short on that seller's days at least 3 times and twice as often as on the other days.
      The normal is the other sellers of the same shop over all 12 weeks, else the seller's own 8 weeks before. A seller is
@@ -151,8 +154,12 @@ in two parts counted as short and a named seller stood beside it. And Explain th
    - above one day of them, when nothing was banked for longer than the longest gap between bankings of the 12 weeks, and a day more for
      money banked the next morning. Four bankings show a habit.
 
-   A shop that never recorded a banking gets one line that says so (`cash_no_bankings`), with no amount, and not in the weekly note. Both
-   need seven days of takings.
+   Both need seven days of takings. A shop with no banking recorded in the app gets one line that says so (`cash_no_bankings`), with no
+   amount, and not in the weekly note; imported bankings do not count, since they say nothing of what was banked after them. Cash
+   below zero is told as such (`cash_below_zero`): something is not recorded.
+
+   The weekly note tells either of the two with an amount once for each last banking, so a shop that stopped recording is not told of a
+   growing sum every Sunday. An audit row, `retail.leakage.told`, remembers it.
 3. **A person needs 10 days of their own at the shop in the 8 weeks before** (a sale, a cancel or a return that day) to be named in any
    finding. With fewer there is no usual to compare with. Both periods are told as an average a week.
 4. **A person is named only for what the record says they did:**

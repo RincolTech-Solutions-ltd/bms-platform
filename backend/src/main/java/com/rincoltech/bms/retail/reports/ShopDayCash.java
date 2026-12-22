@@ -38,7 +38,7 @@ public interface ShopDayCash {
 
     /**
      * @param heldMinor the ledger's cash on hand, the closing cash of the Cash summary
-     * @param lastBanking the latest day with a banking that stands, ever; null when none was recorded
+     * @param lastBanking the latest day with a banking recorded in the app that stands; null when none was, whatever was imported
      * @param bankings the days with one since {@code from}, oldest first
      * @param takingDays the days since {@code from} and before today that took cash, imported ones left out
      * @param takingsMinor what they took, less the cash sales cancelled or refunded on them
