@@ -47,13 +47,13 @@ final class AiNoticeNext {
     private static final String LENDING_QUESTION =
             "Ask your business, your question: its everyday words, and any amount or short number in it. BMS checks every word first."
                     + " A borrower, a loan officer or a branch you name goes as a code such as M1. Any other word that is not on our"
-                    + " list of everyday words is left out, and BMS tells you which. A name that is also an everyday word, such as May"
-                    + " or Sunday, can be sent.";
+                    + " list of everyday words is corrected to the one it is nearest to, or left out, and BMS tells you which it left"
+                    + " out. A name that is also an everyday word, such as May or Sunday, can be sent.";
 
     private static final String LENDING_RECORDS =
             "Ask your business, what BMS looks up to answer it, for the loans you may see: what is owed, late, due, paid, lent and"
                     + " written off; income and expenses, with each kind of expense as E1 and not by its name; loan applications;"
-                    + " promises to pay; savings held; and what investors have with you. This can be about one borrower or one loan"
+                    + " promises to pay; savings held, saved and withdrawn; and what investors have with you. This can be about one borrower or one loan"
                     + " officer: their amounts and days, how they paid before, and what Loans to watch found about them. They go as"
                     + " codes: M1, O1, L1, B1, and P1 for a loan product.";
 

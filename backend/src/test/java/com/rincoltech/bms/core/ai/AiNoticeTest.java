@@ -126,7 +126,7 @@ class AiNoticeTest {
                     .contains("about one borrower or one loan officer")
                     .contains("keeps them for 30 minutes")
                     .contains("last four questions")
-                    .contains("savings held")
+                    .contains("savings held, saved and withdrawn")
                     .contains("whether you said");
         }
         assertThat(lending.text()).doesNotContain("shop").doesNotContain("item");
