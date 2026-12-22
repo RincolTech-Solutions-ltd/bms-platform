@@ -256,6 +256,11 @@ class AiCallLog {
             Pricing pricing) {
         boolean reported = reportedInput >= 0 && reportedOutput >= 0;
         boolean free = !reported && reason.rejected();
+        // Not one conditional expression: a long beside a null Long would be unboxed.
+        Long estimate = free ? Long.valueOf(0L) : null;
+        if (reported) {
+            estimate = pricing.costMicro(reportedInput, reportedOutput);
+        }
         finish(
                 id,
                 now,
@@ -269,7 +274,7 @@ class AiCallLog {
                         !reported && !free,
                         reported ? (long) reportedInput + reportedOutput : 0L,
                         reported ? pricing.costMicro(reportedInput, reportedOutput) : 0L,
-                        reported ? pricing.costMicro(reportedInput, reportedOutput) : free ? 0L : null,
+                        estimate,
                         latencyMs));
     }
 
