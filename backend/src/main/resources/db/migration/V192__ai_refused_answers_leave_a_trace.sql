@@ -4,7 +4,8 @@
 --
 -- Expand only, safe on a populated database: a nullable column on ai_calls, and on each of the three stored summaries a
 -- column with a constant default, which PostgreSQL adds without rewriting the table. Every row stored before this file gets
--- edition 1. The two guard functions of V51 and V191 are replaced by ones that allow everything the old ones did. The release
+-- edition 1. The two guard functions of V51 and V191 are replaced by ones that allow everything the old ones did, the removal
+-- and purge of a closed business (bms_erasing, which V102 wrote into every guard) included. The release
 -- before this one names its columns and never reads these, so it runs unchanged on this schema.
 
 -- The rule of the caller's own check that refused an answered call, or a part of its answer: a closed lower case word such as
@@ -15,7 +16,8 @@ GRANT UPDATE (refused_by) ON ai_calls TO bms_app;
 CREATE OR REPLACE FUNCTION ai_calls_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF session_user = 'bms_owner' AND coalesce(current_setting('bms.allow_mutation', true), '') = 'on' THEN
+    IF (session_user = 'bms_owner' AND coalesce(current_setting('bms.allow_mutation', true), '') = 'on')
+       OR bms_erasing(to_jsonb(OLD)) THEN
         RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -55,7 +57,8 @@ GRANT UPDATE (edition) ON lending_watch_notes TO bms_app;
 CREATE OR REPLACE FUNCTION ai_summary_guard() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-    IF session_user = 'bms_owner' AND coalesce(current_setting('bms.allow_mutation', true), '') = 'on' THEN
+    IF (session_user = 'bms_owner' AND coalesce(current_setting('bms.allow_mutation', true), '') = 'on')
+       OR bms_erasing(to_jsonb(OLD)) THEN
         RETURN NEW;
     END IF;
     IF coalesce(OLD.reason, '') IN ('bad_request', 'auth_error') THEN

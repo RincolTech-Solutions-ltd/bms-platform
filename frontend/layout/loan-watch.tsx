@@ -28,7 +28,7 @@ const watch: LoanWatch = {
   more: 0,
   note: {
     week_of: '2026-12-21',
-    generated_at: '2026-12-21T04:05:00Z',
+    written_at: '2026-12-21T04:05:00Z',
     lines: [1, 2, 3].map(() => ({ text: longest, link_kind: 'insights' })),
   },
 };
