@@ -17,7 +17,7 @@ vi.setConfig({ testTimeout: 20000 });
 const { EveningReportPage } = await import('./evening-report');
 const { EveningSettingsForm } = await import('./evening-settings');
 
-// Live by default: no AI lines, and the time a copy was sent; the copy itself when asked for.
+// Live by default: no What to look at lines, and the time a copy was sent; the copy itself when asked for.
 const LIVE = { ...EVENING_SAMPLE, ai_lines: [], sent_at: undefined, sent_copy_at: EVENING_SAMPLE.sent_at };
 const report = vi.fn(async (_date?: string, asSent?: boolean) => (asSent ? EVENING_SAMPLE : LIVE));
 const picture = vi.fn(async () => new Blob(['png'], { type: 'image/png' }));
@@ -72,13 +72,13 @@ describe('the Evening report page', () => {
     expect(report.mock.calls[0]?.[1]).toBeFalsy();
   });
 
-  it('shows the copy sent, with its AI lines marked, when As sent is chosen', async () => {
+  it('shows the copy sent, with its What to look at lines, when As sent is chosen', async () => {
     openPage();
     const which = await screen.findByRole('radiogroup', { name: 'Which figures' });
     fireEvent.click(within(which).getByRole('radio', { name: 'As sent at 21:30' }));
     const notes = await screen.findByRole('region', { name: 'What to look at' });
-    expect(within(notes).getByText('Cable 2.5mm runs out at Town Shop in 2 days.')).toBeTruthy();
-    expect(within(notes).getByText('Written by AI from these figures; check before you act.')).toBeTruthy();
+    expect(within(notes).getByText('At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.')).toBeTruthy();
+    expect(within(notes).queryByText(/AI/)).toBeNull();
     expect(report.mock.calls.some((c) => c[1] === true)).toBe(true);
   });
 
@@ -88,7 +88,7 @@ describe('the Evening report page', () => {
     window.sessionStorage.setItem('bms.evening-link', 'A'.repeat(43));
     openPage();
     const notes = await screen.findByRole('region', { name: 'What to look at' });
-    expect(within(notes).getByText('Cable 2.5mm runs out at Town Shop in 2 days.')).toBeTruthy();
+    expect(within(notes).getByText('At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.')).toBeTruthy();
     expect(openLink).toHaveBeenCalledWith('A'.repeat(43));
     expect(report.mock.calls.some((c) => c[0] === EVENING_SAMPLE.business_date && c[1] === true)).toBe(true);
     expect(window.sessionStorage.getItem('bms.evening-link')).toBeNull();
@@ -154,7 +154,7 @@ describe('the Evening report page', () => {
 });
 
 const base: EveningSettings = {
-  allowed: true, enabled: false, send_at: '21:30', phones: [], ai_lines: false, provider_configured: true, version: 0,
+  allowed: true, enabled: false, send_at: '21:30', phones: [], ai_lines: false, version: 0,
 };
 const branches = [{ id: 'b1', name: 'Town Shop' }, { id: 'b2', name: 'Market Shop' }];
 
@@ -208,16 +208,14 @@ describe('the evening report settings', () => {
     expect(onSave).toHaveBeenCalledWith(expect.not.objectContaining({ password: expect.anything() }));
   });
 
-  it('says plainly what leaves BMS for the AI, keeps it off by default, and cannot switch it on while the assistant is off', () => {
-    const onSave = openForm({ ...base, enabled: true, phones: ['+256700000041'], ai_refusal: 'ai_off' });
-    expect(screen.getByText(/leave BMS for an AI service/)).toBeTruthy();
-    expect(screen.getByText(/names, phone numbers, staff/)).toBeTruthy();
-    expect(screen.getByText(/Switch on the AI assistant in Business set-up first/)).toBeTruthy();
+  it('keeps What to look at off by default and switches it on with no AI assistant', () => {
+    const onSave = openForm({ ...base, enabled: true, phones: ['+256700000041'] });
+    expect(screen.queryByText(/AI/)).toBeNull();
     const group = screen.getByRole('radiogroup', { name: 'Add What to look at' });
     expect(within(group).getByRole('radio', { name: 'Off' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(group).getByRole('radio', { name: 'On' }));
-    expect(screen.queryByRole('button', { name: 'Save evening report' })).toBeNull();
-    expect(onSave).not.toHaveBeenCalled();
+    save();
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ ai_lines: true }));
   });
 
   it('sends the shops left ticked when one is taken out', () => {

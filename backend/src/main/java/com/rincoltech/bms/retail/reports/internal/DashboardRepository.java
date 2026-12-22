@@ -4,7 +4,10 @@ import com.rincoltech.bms.retail.stock.CreditPeriods;
 import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,6 +115,53 @@ class DashboardRepository {
                         rs.getLong("sales"),
                         rs.getLong("sale_count")))
                 .list();
+    }
+
+    /**
+     * Each branch's sales of a day up to a clock time (issue #1378), from the sales and returns that {@link #salesByMethod} counts:
+     * see {@link com.rincoltech.bms.retail.reports.EveningFigures#salesUntil}. A branch with nothing that day is 0.
+     */
+    Map<UUID, Long> salesUntil(List<UUID> branchIds, LocalDate day, LocalTime until, ZoneId zone) {
+        Map<UUID, Long> out = new LinkedHashMap<>();
+        if (branchIds.isEmpty()) {
+            return out;
+        }
+        branchIds.forEach(id -> out.put(id, 0L));
+        jdbc.sql("""
+                        SELECT branch_id, coalesce(sum(amount) FILTER (WHERE at <= :until), 0) AS sales,
+                               bool_or(imported OR (at AT TIME ZONE :tz)::date <> :day) AS unsure
+                          FROM (
+                            SELECT s.branch_id, s.historical OR o.replaces_sale_id IS NOT NULL AS imported,
+                                   coalesce(o.occurred_at, o.created_at, s.occurred_at, s.created_at) AS at,
+                                   (SELECT coalesce(sum(l.line_total_minor), 0) FROM retail_sale_lines l
+                                     WHERE l.tenant_id = s.tenant_id AND l.sale_id = s.id) AS amount
+                              FROM retail_sales s
+                              LEFT JOIN retail_sales o ON o.tenant_id = s.tenant_id AND o.id = s.replaces_sale_id
+                             WHERE s.status = 'completed' AND s.sale_date = :day AND s.branch_id IN (:branchIds)
+                            UNION ALL
+                            SELECT r.branch_id, false, r.created_at,
+                                   -(SELECT coalesce(sum(rl.line_total_minor), 0) FROM retail_sale_return_lines rl
+                                      WHERE rl.tenant_id = r.tenant_id AND rl.return_id = r.id)
+                              FROM retail_sale_returns r
+                              JOIN retail_sales s ON s.tenant_id = r.tenant_id AND s.id = r.sale_id
+                             WHERE r.status = 'completed' AND s.status = 'completed' AND r.returned_on = :day
+                               AND r.branch_id IN (:branchIds)
+                          ) x
+                         GROUP BY branch_id
+                        """)
+                .param("until", Timestamp.from(day.atTime(until).atZone(zone).toInstant()))
+                .param("tz", zone.getId())
+                .param("day", Date.valueOf(day))
+                .param("branchIds", branchIds)
+                .query((rs, n) -> {
+                    UUID branch = rs.getObject("branch_id", UUID.class);
+                    if (rs.getBoolean("unsure")) {
+                        return out.remove(branch);
+                    }
+                    return out.put(branch, rs.getLong("sales"));
+                })
+                .list();
+        return out;
     }
 
     /** The first day with a completed sale in the branches (every branch when null), or null with none: where All starts (issue #428). */

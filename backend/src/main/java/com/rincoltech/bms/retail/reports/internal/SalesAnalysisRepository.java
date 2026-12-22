@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.retail.reports.NetSales;
 import com.rincoltech.bms.retail.stock.ImportedSellers;
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -135,6 +136,21 @@ class SalesAnalysisRepository {
                         + " AND l.price_source = 'list'")
                 .params(params(branchIds, from, to))
                 .query(Long.class)
+                .single();
+    }
+
+    /** The whole window as one row with the part sold on credit, for {@link com.rincoltech.bms.retail.reports.NetSales}. */
+    NetSales.Total netTotal(List<UUID> branchIds, LocalDate from, LocalDate to) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return new NetSales.Total(0, 0, 0, 0);
+        }
+        return jdbc.sql(
+                        "SELECT coalesce(sum(l.line_total_minor), 0) AS sales, coalesce(sum(l.line_cost_minor), 0) AS cost,"
+                                + " coalesce(sum(l.line_total_minor) FILTER (WHERE s.payment_method = 'credit'), 0) AS credit,"
+                                + " count(DISTINCT s.id) AS sale_count" + BASE + WHERE + branchClause(branchIds))
+                .params(params(branchIds, from, to))
+                .query((rs, n) -> new NetSales.Total(
+                        rs.getLong("sales"), rs.getLong("cost"), rs.getLong("credit"), rs.getLong("sale_count")))
                 .single();
     }
 

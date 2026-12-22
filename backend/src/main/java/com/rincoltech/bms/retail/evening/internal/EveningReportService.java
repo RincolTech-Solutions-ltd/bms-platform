@@ -19,9 +19,12 @@ import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
 import com.rincoltech.bms.retail.reports.EveningFigures;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -45,9 +48,8 @@ import tools.jackson.databind.ObjectMapper;
  * The evening close report of the bound business (issue #1144, ADR-170): a day's report built from {@link EveningFigures}, the
  * day before and the same day last week beside it, read live as every screen is; the copy sent to WhatsApp read back as it
  * was sent; and the evening send, once per business and day, at or after the owner's time. The send runs in steps, so a
- * failure never costs a second provider call: the report is made, the AI lines asked for and the picture and PDF drawn, all
- * outside any transaction; the day is stored with its files in one transaction; then one WhatsApp outbox row is queued per
- * number and the day marked sent in another. A rerun finds the stored day and only queues. The outbox key names the
+ * failure never draws twice: the report is made with its What to look at lines and the picture and PDF drawn, all outside any
+ * transaction; the day is stored with its files in one transaction; then one WhatsApp outbox row is queued per number and the day marked sent in another. A rerun finds the stored day and only queues. The outbox key names the
  * business, the day and a hash of the number, so a rerun never sends twice and no key carries a number. A send after the
  * owner's time by more than {@link #LATE} (the application was not running) says so in its caption, and days missed
  * altogether are audited.
@@ -63,7 +65,6 @@ class EveningReportService {
 
     private final EveningFigures figures;
     private final EveningSettingsService settings;
-    private final EveningNotes notes;
     private final EveningPicture picture;
     private final EveningLinks links;
     private final Outbox outbox;
@@ -80,7 +81,6 @@ class EveningReportService {
     EveningReportService(
             EveningFigures figures,
             EveningSettingsService settings,
-            EveningNotes notes,
             EveningPicture picture,
             EveningLinks links,
             Outbox outbox,
@@ -94,7 +94,6 @@ class EveningReportService {
         this.numberKeys = numberKeys;
         this.figures = figures;
         this.settings = settings;
-        this.notes = notes;
         this.picture = picture;
         this.links = links;
         this.outbox = outbox;
@@ -118,8 +117,8 @@ class EveningReportService {
     }
 
     /**
-     * The report of {@code date} as the page shows it: the live figures of the shops the owner chose, with no AI lines and
-     * naming when a copy was sent; or, with {@code asSent}, that copy (404 when none was sent). A day after today is refused.
+     * The report of {@code date} as the page shows it: the live figures of the shops the owner chose, with no What to look at
+     * lines and naming when a copy was sent; or, with {@code asSent}, that copy (404 when none was sent). A day after today is refused.
      */
     Report report(LocalDate date, boolean asSent) {
         LocalDate day = day(date);
@@ -166,36 +165,49 @@ class EveningReportService {
     /** The copy sent, or empty when none was. Runs in the caller's transaction; the tenant filter is a second guard. */
     Optional<Report> stored(LocalDate date) {
         return jdbc.sql("""
-                        SELECT report, queued_at FROM retail_evening_reports
+                        SELECT report, ai_provider, queued_at FROM retail_evening_reports
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND business_date = ?
                            AND queued_at IS NOT NULL
                         """)
                 .param(Date.valueOf(date))
-                .query((rs, n) -> mapper.readValue(rs.getString("report"), Report.class)
-                        .sent(rs.getTimestamp("queued_at").toInstant()))
+                .query((rs, n) -> read(rs).sent(rs.getTimestamp("queued_at").toInstant()))
                 .optional();
+    }
+
+    /** A stored day. The lines an AI wrote, before our code wrote them, are never shown again (issue #1378). */
+    private Report read(ResultSet rs) throws SQLException {
+        Report made = mapper.readValue(rs.getString("report"), Report.class);
+        return rs.getString("ai_provider") == null ? made : made.withLines(List.of());
     }
 
     /** The day made for sending, queued or not, or empty. Runs in the caller's transaction. */
     private Optional<Report> made(LocalDate date) {
         return jdbc.sql("""
-                        SELECT report FROM retail_evening_reports
+                        SELECT report, ai_provider FROM retail_evening_reports
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND business_date = ?
                         """)
                 .param(Date.valueOf(date))
-                .query((rs, n) -> mapper.readValue(rs.getString("report"), Report.class))
+                .query((rs, n) -> read(rs))
                 .optional();
     }
 
-    /** The stored picture or PDF of the copy sent, read in a transaction of its own. */
+    /**
+     * The stored picture or PDF of the copy sent, read in a transaction of its own. One that holds lines an AI wrote is drawn
+     * again from the same stored figures without them.
+     */
     Optional<byte[]> storedFile(LocalDate date, boolean pdf) {
         String column = pdf ? "pdf" : "png";
-        return reading.execute(status -> jdbc.sql("SELECT " + column + " FROM retail_evening_reports"
+        record Stored(byte[] bytes, Report withoutLines) {}
+        Optional<Stored> found = reading.execute(status -> jdbc.sql("SELECT " + column
+                        + ", report, ai_provider FROM retail_evening_reports"
                         + " WHERE tenant_id = current_setting('app.tenant_id')::uuid AND business_date = ?"
                         + " AND queued_at IS NOT NULL")
                 .param(Date.valueOf(date))
-                .query((rs, n) -> rs.getBytes(1))
+                .query((rs, n) -> new Stored(rs.getBytes(1), rs.getString("ai_provider") == null ? null : read(rs)))
                 .optional());
+        return found.map(f -> f.withoutLines() == null
+                ? f.bytes()
+                : pdf ? picture.pdf(f.withoutLines()) : picture.png(f.withoutLines()));
     }
 
     /** Builds the report of {@code date} for the shops {@code branchIds} (every shop when null). Reads; writes nothing. */
@@ -334,7 +346,7 @@ class EveningReportService {
 
     /**
      * The evening send of the bound business, when it is allowed and on, has a number, its time has come and today has not
-     * gone. Call outside a transaction: the AI lines may take the provider's whole budget, and the drawing a few seconds.
+     * gone. Call outside a transaction: the drawing takes a few seconds.
      */
     Outcome sendIfDue() {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -356,16 +368,9 @@ class EveningReportService {
         }
         if (reading.execute(status -> made(today)).isEmpty()) {
             Report report = reading.execute(status -> build(today, row.branchIds()));
-            String provider = null;
-            if (row.aiLines()) {
-                EveningNotes.Lines lines = notes.write(report);
-                report = report.withLines(lines.lines());
-                provider = lines.provider();
-            }
-            EveningPicture.Picture drawn = picture.render(report);
-            Report made = report;
-            String writtenBy = provider;
-            writing.executeWithoutResult(status -> store(today, made, writtenBy, drawn));
+            Report made = row.aiLines() ? report.withLines(lines(report, row.branchIds(), now.toLocalTime())) : report;
+            EveningPicture.Picture drawn = picture.render(made);
+            writing.executeWithoutResult(status -> store(today, made, drawn));
         }
         boolean late = now.toLocalTime().isAfter(row.sendAt().plus(LATE));
         List<LocalDate> missed = missed(row, today, zone);
@@ -373,6 +378,18 @@ class EveningReportService {
         int queued = writing.execute(status -> queue(today, row, late, missed, link));
         log.info("evening report queued date={} messages={} late={} missed={}", today, queued, late, missed.size());
         return Outcome.QUEUED;
+    }
+
+    /** What to look at on {@code report}, a day still open at {@code at}: set against the same hours of last week. */
+    List<String> lines(Report report, List<UUID> branchIds, LocalTime at) {
+        return reading.execute(status -> EveningLines.of(
+                report,
+                new EveningLines.Moment(
+                        at,
+                        figures.salesUntil(branchIds, report.businessDate().minusWeeks(1), at),
+                        figures.creditWhenPaid(report.businessDate()),
+                        branchIds != null
+                                && report.shops().size() < figures.shops().size())));
     }
 
     /** A send this long after the owner's time says it is late. */
@@ -401,18 +418,17 @@ class EveningReportService {
     }
 
     /** Stores the day with its lines, picture and PDF, once; a second instance that raced this one keeps the first. */
-    private void store(LocalDate today, Report report, String provider, EveningPicture.Picture drawn) {
+    private void store(LocalDate today, Report report, EveningPicture.Picture drawn) {
         jdbc.sql("""
-                        INSERT INTO retail_evening_reports (id, tenant_id, business_date, report, ai_provider, png, pdf,
+                        INSERT INTO retail_evening_reports (id, tenant_id, business_date, report, png, pdf,
                             created_at)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, CAST(? AS jsonb), ?, ?, ?, ?)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, CAST(? AS jsonb), ?, ?, ?)
                         ON CONFLICT (tenant_id, business_date) DO NOTHING
                         """)
                 .params(
                         UUID.randomUUID(),
                         Date.valueOf(today),
                         mapper.writeValueAsString(report.sent(null)),
-                        provider,
                         drawn.png(),
                         drawn.pdf(),
                         Timestamp.from(clock.now()))

@@ -10,6 +10,9 @@ FR-RET-136 (the leakage card and the weekly note), FR-RET-137 (Explain this) and
 number 195 is still free on main after #1244, #1250, #1251, #1260, #1261, #1266 and #1284 (18 Dec 2026), and no open pull
 request holds it.
 
+The parts of decision 1 on a seller's margin, voids, returns and cash short days are ended by the amendment of 22 Dec 2026 at the end (issue
+#1382).
+
 Amended by ADR-210 (issue #1364): what fewer than five buyers owe is no longer sent.
 
 ## Context
@@ -43,7 +46,7 @@ call log every caller uses.
    - **Expenses:** a category growing at least 25 points faster than the shop's sales; one expense at least 3 times its
      category's usual size (the median of at least 5 earlier ones); at least 8 small repeats of one category, twice the
      usual count.
-   - **Sellers (facts only):** discounts and changed prices below the usual price, voids more than 30 minutes after the
+   - **Sellers (facts only; replaced by the amendment at the end, issue #1382):** discounts and changed prices below the usual price, voids more than 30 minutes after the
      sale (a void an edit replaced is the edit), returns, each at least twice the normal rate; a margin 5 points or more
      below the normal; cash banked short on that seller's days at least 3 times and twice as often as on the other days.
      The normal is the other sellers of the same shop over all 12 weeks, else the seller's own 8 weeks before. A seller is
@@ -136,3 +139,42 @@ call log every caller uses.
 - The weekly note runs at 18:00 Kampala time for every business, while each business's 4-week windows and days follow its
   own time zone. Every business on the platform today is in East Africa, so the two agree; a business far from Kampala
   would get its note at another hour of its Sunday, and the job would need to run per time zone.
+
+## Amendment: cash banked short, and the net figures of Explain this (issue #1382, 2026-12-22)
+
+Two sentences could be untrue. Each banking keeps the whole day's expected amount, and the finding added them up, so a day banked
+in two parts counted as short and a named seller stood beside it. And Explain this left out goods taken back.
+
+1. **Cash is told as the cash book has it, and nothing is inferred.** `cash_not_banked` replaces `seller_cash_short`: the ledger's cash on
+   hand (`ShopDayCash.notBanked`), which is the closing cash of the Cash summary, and the day of the last banking. Three rules that worked
+   out a shortage from expected and banked amounts each called some honest shop short, because the books do not say which day's money a
+   banking was. It never names a person, and the owner is asked to check that the money is in the shop.
+2. **It is told only when it is worth the owner's time:**
+   - above 7 days of the shop's usual cash takings, since a shop that banks once a week holds up to seven in the ordinary way; or
+   - above one day of them, when nothing was banked for longer than the longest gap between bankings of the 12 weeks, and a day more for
+     money banked the next morning. Four bankings show a habit.
+
+   Both need seven days of takings. A shop with no banking recorded in the app gets one line that says so (`cash_no_bankings`), with no
+   amount; imported bankings do not count, since they say nothing of what was banked after them. Cash
+   below zero is told as such (`cash_below_zero`): something is not recorded, or recorded wrongly.
+
+   None of these is in the weekly note: repeated every Sunday, the sum of a shop that does not record its bankings would only grow.
+3. **A person needs 10 days of their own at the shop in the 8 weeks before** (a sale, a cancel or a return that day) to be named in any
+   finding. With fewer there is no usual to compare with. Both periods are told as an average a week.
+4. **A person is named only for what the record says they did:**
+
+   | Finding | Who is named | The record |
+   |---|---|---|
+   | `seller_discounts` | who changed the price on their own sale | `price_overridden_by`, or `created_by` of a sale typed as it stands |
+   | `seller_late_voids` | who cancelled the sale, whoever sold it | `retail_sales.voided_by`, with no approval |
+   | `seller_returns` | who recorded the return, whoever sold the goods | `retail_sale_returns.created_by`, with no approval |
+
+   A cancel or a return that needed an approval counts for nobody: one person asked and another decided. Nor does a price that came with a
+   corrected sale, a quotation or a sale made without the internet. Cancelled sales and
+   returns are set against the same person's 8 weeks before. `seller_margin` is gone: what the goods earned is no act of whoever sold
+   them, and items sold under the lowest price have their own finding.
+5. **Explain this reads `NetSales`**, the lines Business evaluation, the dashboard and the sales analysis count. The credit line is left
+   out when money was paid out for goods of a credit sale, and a period with only a return is told, not called empty.
+
+Worse: a shop that banks a little less than it takes is told only once the difference has grown past a week's takings. The Cash summary
+shows each day's own shortfall.

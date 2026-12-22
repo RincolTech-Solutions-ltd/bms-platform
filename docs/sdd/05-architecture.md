@@ -132,9 +132,9 @@ retail.demo           -> retail.imports (RetailExports, the import-retail path),
                          core.tenancy (CurrentTenant, DemoLogin, ModuleSettings, ModuleSetUp), core.jobs (TenantJobs);
                          the reset-demo command of the demo business (issue #1106, ADR-163)
 retail.evening        -> retail.reports (EveningFigures, which reads the cash book through ShopDayCash, ADR-022 decision 1 kept),
-                         core.help (FigureNotes), core.notifications (Outbox, EmailAttachments), core.jobs, core.audit, core.tenancy;
+                         core.notifications (Outbox, EmailAttachments), core.jobs, core.audit, core.tenancy;
                          the evening close report on the owner's WhatsApp (issue #1144, ADR-170)
-retail.leakage        -> retail.catalogue (PricesToCheck), core.ai (AiGateway, AiSettings), core.notifications (Outbox),
+retail.leakage        -> retail.catalogue (PricesToCheck), retail.reports (NetSales, ShopDayCash), core.notifications (Outbox),
                          core.jobs (TenantJobs), core.tenancy (CurrentTenant); Where money is leaking and Explain this
                          (issue #1152, ADR-195); reads the retail tables with SQL, read-only, under RLS
 lending.insights      -> core.tenancy, core.audit, core.jobs, core.notifications,
@@ -240,7 +240,7 @@ to other modules.
 | `lending.manifest` | `...lending.manifest` | The lending module's registration (`ModuleManifest`) |
 | `lending.collateral` | `...lending.collateral` | The collateral register: items, valuations, the append-only custody timeline, photos and scans, and `collateral_release` as an approval action (#13) |
 | `lending.loans` | `...lending.loans` | Origination: draft, edit, guarantors, collateral pledges, submit, return, cancel, appraisal, decision, the status history; registers `CollateralPledges` so pledged items are not released (#41 to #43). Servicing (#108, ADR-026): disbursement, schedule, repayments with R-ALLOC, payoff quote, reversal with re-allocation, closure, write-off and recovery, each posting through `post_entry`; registers the `loan_disbursement`, `repayment_reversal` and `loan_write_off` approval actions; renewal (#918, ADR-128): the renewal quote and request, the `loan_renewal` approval action, the principal moved to a new loan within loans receivable; `LoanServicing`, the port for commands without a principal |
-| `retail.evening` | `...retail.evening` | The evening close report (#1144, ADR-170): the day of every shop from the screens' own queries, the Java2D phone picture and its PDF, the grounded "What to look at" lines, the owner's settings behind `BMS_EVENING_REPORT_TENANTS`, the five-minute job that queues one `whatsapp` outbox row per number, and the Evening report page's routes |
+| `retail.evening` | `...retail.evening` | The evening close report (#1144, ADR-170): the day of every shop from the screens' own queries, the Java2D phone picture and its PDF, the "What to look at" lines our code writes (ADR-213), the owner's settings behind `BMS_EVENING_REPORT_TENANTS`, the five-minute job that queues one `whatsapp` outbox row per number, and the Evening report page's routes |
 | `retail.leakage` | `...retail.leakage` | Where money is leaking (#1152, ADR-195): fixed rules over the shop's own records, the last 4 weeks against the 8 before, ranked by money with the screen behind each; the top three with a next step; the Sunday note to the Owner; and Explain this, a period's profit against the period before in fixed sentences. No AI (ADR-212) |
 | `retail.demo` | `...retail.demo` | The `reset-demo` command: puts the demo business back to the help videos' Demo Shop each night, through the guarded wipe of V168 and the retail import (`RetailExports`); refused for any business not flagged `is_demo` and in production (#1106, ADR-163) |
 | `lending.seed` | `...lending.seed` | The `seed-lending` command: fabricated members, products, applications and serviced loans for one empty staging tenant, through `LoanServicing` (#108, ADR-026); with `--insights-demo [--scale N]`, twelve months of fabricated history and its snapshots (#153) |

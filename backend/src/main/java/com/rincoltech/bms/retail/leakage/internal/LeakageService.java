@@ -19,13 +19,19 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Input;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.PriceGap;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRules.ShopCash;
+import com.rincoltech.bms.retail.reports.NetSales;
+import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,12 +55,22 @@ class LeakageService {
     static final int TOP = 3;
 
     private final LeakageRepository repo;
+    private final NetSales netSales;
+    private final ObjectProvider<ShopDayCash> cashBook;
     private final PricesToCheck prices;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    LeakageService(LeakageRepository repo, PricesToCheck prices, CurrentTenant tenant, BusinessClock clock) {
+    LeakageService(
+            LeakageRepository repo,
+            NetSales netSales,
+            ObjectProvider<ShopDayCash> cashBook,
+            PricesToCheck prices,
+            CurrentTenant tenant,
+            BusinessClock clock) {
         this.repo = repo;
+        this.netSales = netSales;
+        this.cashBook = cashBook;
         this.prices = prices;
         this.tenant = tenant;
         this.clock = clock;
@@ -114,10 +130,8 @@ class LeakageService {
             return new ProfitExplainer.Facts(
                     start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
         }
-        List<CategoryProfit> movers = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
-                .filter(c -> c.now() != c.before())
-                .limit(2)
-                .toList();
+        List<CategoryProfit> movers =
+                movers(netSales.categories(filter, start, end), netSales.categories(filter, previousFrom, previousTo));
         CategoryProfit mover = movers.isEmpty() ? null : movers.getFirst();
         boolean tied = movers.size() > 1 && moved(movers.get(1)) == moved(mover);
         return new ProfitExplainer.Facts(
@@ -126,14 +140,41 @@ class LeakageService {
                 previousFrom,
                 previousTo,
                 currency,
-                repo.profitPeriod(start, end, filter),
-                repo.profitPeriod(previousFrom, previousTo, filter),
+                repo.profitPeriod(start, end, filter, netSales.total(filter, start, end)),
+                repo.profitPeriod(previousFrom, previousTo, filter, netSales.total(filter, previousFrom, previousTo)),
                 mover,
                 tied);
     }
 
     private static long moved(CategoryProfit c) {
         return Math.abs(c.now() - c.before());
+    }
+
+    /** Every category whose profit changed, the one that moved most first, then by name. */
+    static List<CategoryProfit> movers(List<NetSales.Category> now, List<NetSales.Category> before) {
+        Map<UUID, CategoryProfit> by = new LinkedHashMap<>();
+        now.forEach(c -> by.put(c.id(), new CategoryProfit(c.name(), c.profitMinor(), 0)));
+        before.forEach(c -> by.merge(
+                c.id(),
+                new CategoryProfit(c.name(), 0, c.profitMinor()),
+                (a, b) -> new CategoryProfit(a.category(), a.now(), b.before())));
+        return by.values().stream()
+                .filter(c -> c.category() != null && c.now() != c.before())
+                .sorted(Comparator.comparingLong((CategoryProfit c) -> -Math.abs(c.now() - c.before()))
+                        .thenComparing(CategoryProfit::category))
+                .toList();
+    }
+
+    /** What the cash book says of each shop's cash. */
+    private List<ShopCash> cash(List<UUID> branchIds, LocalDate from, LocalDate today) {
+        ShopDayCash cash = cashBook.getIfAvailable();
+        if (cash == null) {
+            return List.of();
+        }
+        return branchIds.stream()
+                .map(id -> new ShopCash(id, cash.notBanked(id, from, today)))
+                .filter(c -> c.cash() != null)
+                .toList();
     }
 
     private Computed compute(List<UUID> filter, boolean everySeller) {
@@ -164,10 +205,11 @@ class LeakageService {
                 repo.expenseCategories(w),
                 repo.largeExpenses(w, LeakageRules.OUTLIER_TIMES, LeakageRules.OUTLIER_FEWEST),
                 repo.smallExpenses(w),
-                repo.sellers(w, LeakageRules.LATE_VOID_MINUTES),
-                repo.bankedDays(w),
-                repo.sellerDays(w),
-                recentFrom,
+                repo.sellers(w),
+                repo.lateVoids(w, zone, LeakageRules.LATE_VOID_MINUTES),
+                repo.returns(w, zone),
+                cash(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
+                today,
                 repo.usage(w),
                 repo.countShorts(w, zone, LeakageRules.COUNT_FEWEST),
                 repo.belowZero(w, zone, LeakageRules.BELOW_ZERO_FEWEST),
@@ -195,7 +237,12 @@ class LeakageService {
                         d.impactMinor(),
                         d.words().apply(names),
                         d.link(),
-                        d.branchId()))
+                        d.branchId(),
+                        d.opens() == null
+                                ? null
+                                : d.opens().stream()
+                                        .map(o -> new LeakageApi.Open(o.label().apply(names), o.link()))
+                                        .toList()))
                 .toList();
         Report report = new Report(recentFrom, today, w.baseFrom(), w.baseTo(), currency, findings, rules(findings));
         return new Computed(report, drafts, shops, sellers);
@@ -205,7 +252,8 @@ class LeakageService {
     static WriteUp rules(List<Finding> findings) {
         return new WriteUp(findings.stream()
                 .limit(TOP)
-                .map(f -> new Line((f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind()))
+                .map(f -> new Line(
+                        (f.sentence() + " " + LeakageRules.nextStep(f.kind())).strip(), f.link(), f.kind(), f.opens()))
                 .toList());
     }
 
@@ -219,7 +267,7 @@ class LeakageService {
 
             @Override
             public String seller(UUID userId) {
-                return sellers.getOrDefault(userId, "a seller");
+                return sellers.getOrDefault(userId, "a person");
             }
         };
     }

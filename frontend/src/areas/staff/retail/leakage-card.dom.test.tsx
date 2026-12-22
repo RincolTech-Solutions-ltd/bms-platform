@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { retailLeakage, type LeakageFinding, type LeakageReport } from '../../../api/retail-leakage';
 import { mockMe } from '../../../api/retail-mock';
@@ -66,7 +66,7 @@ function report(findings: LeakageFinding[]): LeakageReport {
     base_to: '2026-11-20',
     currency: 'UGX',
     findings,
-    write_up: { lines: findings.slice(0, 3).map((f) => ({ text: `${f.sentence} Next: look at it.`, link: f.link ?? '', kind: f.kind ?? '' })) },
+    write_up: { lines: findings.slice(0, 3).map((f) => ({ text: `${f.sentence} Next: look at it.`, link: f.link ?? '', kind: f.kind ?? '', opens: f.opens })) },
   };
 }
 
@@ -87,6 +87,52 @@ describe('the Where money is leaking card (issue #1152)', () => {
     expect(links).toContain('/staff/retail/expenses-report');
     expect(screen.getByText('Large amount, see the records')).toBeTruthy();
     expect(screen.queryByText(/AI assistant/)).toBeNull();
+  });
+
+  it('opens each cancelled sale on its own, and the cash summary for cash not banked (issue #1382)', async () => {
+    const cancelled: LeakageFinding = {
+      kind: 'seller_late_voids',
+      area: 'sellers',
+      severity: 'low',
+      impact_minor: 90000,
+      sentence: 'Test Shop North: Test Seller cancelled 3 sales more than 30 minutes after the sale in the last 4 weeks, worth UGX 22,500 a week on average; before that it was UGX 0 a week.',
+      link: '/staff/retail/sales',
+      opens: ['1', '2', '3'].map((n) => ({ label: `sale T-${n}`, link: `/staff/retail/sales/${n}` })),
+    };
+    const cash: LeakageFinding = {
+      kind: 'cash_not_banked',
+      area: 'cash',
+      severity: 'medium',
+      impact_minor: 340000,
+      sentence: 'Test Shop North: by the cash book, UGX 340,000 in cash has not been banked. The last banking recorded was on 14 Dec. Check that the money is in the shop. If it was banked, record the banking.',
+      link: '/staff/retail/cash-summary',
+    };
+    vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([cancelled, cash]));
+    draw();
+    expect(await screen.findByText(cancelled.sentence ?? '')).toBeTruthy();
+    const all = within(screen.getByRole('list', { name: 'Everything found' })).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(all).toEqual(['/staff/retail/sales/1', '/staff/retail/sales/2', '/staff/retail/sales/3', '/staff/retail/cash-summary']);
+    expect(screen.getAllByText('Open sale T-1')).toHaveLength(2);
+    cleanup();
+    draw({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.cashbook.read') } as typeof owner);
+    expect(await screen.findByText(cash.sentence ?? '')).toBeTruthy();
+    expect(screen.queryAllByRole('link').map((a) => a.getAttribute('href'))).not.toContain('/staff/retail/cash-summary');
+  });
+
+  it('names no size on a line without an amount (review of #1383)', async () => {
+    const none: LeakageFinding = {
+      kind: 'cash_no_bankings',
+      area: 'cash',
+      severity: 'low',
+      impact_minor: 0,
+      sentence: "Test Shop North: no banking is recorded in the app, so the cash book can't show how much of the cash is banked.",
+      link: '/staff/retail/cash-summary',
+    };
+    vi.spyOn(retailLeakage, 'report').mockResolvedValue(report([none]));
+    draw();
+    expect(await screen.findByText(none.sentence ?? '')).toBeTruthy();
+    expect(screen.queryByText(/amount, see the records/)).toBeNull();
+    expect(screen.getAllByText('See the records')).toHaveLength(2);
   });
 
   it('keeps its help text to one sentence (design-guard item 15)', async () => {

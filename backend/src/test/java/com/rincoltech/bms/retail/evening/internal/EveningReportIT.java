@@ -11,7 +11,10 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.tenancy.PolicyChangeGuard;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +93,9 @@ class EveningReportIT extends IntegrationTest {
 
     @Autowired
     EveningReportService reports;
+
+    @Autowired
+    com.rincoltech.bms.retail.reports.EveningFigures figures;
 
     @Autowired
     ObjectMapper mapper;
@@ -250,9 +256,9 @@ class EveningReportIT extends IntegrationTest {
         assertThat(view.getBody().get("ai_lines").asBoolean())
                 .as("off by default")
                 .isFalse();
-        assertThat(view.getBody().get("ai_refusal").asString())
-                .as("the AI assistant is off")
-                .isEqualTo("ai_off");
+        assertThat(view.getBody().has("ai_refusal"))
+                .as("the lines are ours and need no AI")
+                .isFalse();
         String etag = view.getHeaders().getETag();
         ResponseEntity<JsonNode> noNumber = put(api, etag, true, List.of(), null);
         assertThat(noNumber.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -322,6 +328,13 @@ class EveningReportIT extends IntegrationTest {
         assertThat(mine).containsKeys("+256700000041", "+256700000042");
         JsonNode first = mine.get("+256700000041");
         assertThat(first.get("text").asString()).contains("evening report").contains("UGX 4,500");
+        // The owner switched What to look at on: our own lines, with the AI assistant off (issue #1378).
+        EveningApi.Report sentCopy = tenantJobs.callAs(OPEN, () -> reports.report(null, true));
+        assertThat(sentCopy.aiLines()).isNotEmpty().allMatch(l -> l.endsWith("."));
+        assertThat(sentCopy.aiLines()).anyMatch(l -> l.contains("most") && l.contains("so far"));
+        assertThat(first.get("text").asString())
+                .contains("What to look at:")
+                .contains(sentCopy.aiLines().getFirst());
         assertThat(first.get("files")).hasSize(2);
         String png = first.get("files").get(0).get("path").asString();
         assertThat(first.get("files").get(0).get("content_type").asString()).isEqualTo("image/png");
@@ -379,6 +392,173 @@ class EveningReportIT extends IntegrationTest {
                 .isEqualTo(storedPng);
     }
 
+    private static List<String> kinds(List<EveningLines.Point> points) {
+        return points.stream().map(EveningLines.Point::kind).toList();
+    }
+
+    private List<EveningLines.Point> points(UUID tenant, EveningApi.Report r) {
+        return tenantJobs.callAs(
+                tenant,
+                () -> EveningLines.points(r, new EveningLines.Moment(LocalTime.of(21, 30), Map.of(), false, false)));
+    }
+
+    /** The lines on what the real service sends (review of pull request #1379): stock at zero, an edit, a void and a return. */
+    @Test
+    void theLinesReadTheServicesOwnFormsAndAnEditIsNoCancelledSale() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve-lines", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        user(t, api);
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
+        assertThat(api.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("returns", true),
+                                "core.settings.manage",
+                                "*",
+                                etag == null ? Map.of() : Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        UUID gone = api.product("EVE-ZERO", 1_000, 1_500);
+        UUID other = api.product("EVE-MORE", 1_000, 1_500);
+        api.stockUp(t.headOffice(), gone, "2");
+        api.stockUp(t.headOffice(), other, "50");
+        api.stockUp(t.secondBranch(), other, "50");
+        assertThat(api.sell(t.headOffice(), "cash", gone, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        // A sale typed at the wrong price and corrected: voided and replaced, and never told as cancelled.
+        UUID wrong = RetailTestSupport.id(api.sell(t.headOffice(), "cash", other, "2"));
+        ResponseEntity<JsonNode> edited = api.postKeyed(
+                "/sales/" + wrong + "/edit",
+                Map.of(
+                        "reason",
+                        "Wrong price typed",
+                        "lines",
+                        List.of(Map.of("line_no", 1, "unit_price_minor", 1_600))),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        EveningApi.Report first = tenantJobs.callAs(t.tenantId(), () -> reports.report(null, false));
+        assertThat(first.cancels()).isEmpty();
+        assertThat(kinds(points(t.tenantId(), first))).doesNotContain("cancelled");
+        assertThat(first.runningOut())
+                .anySatisfy(o ->
+                        assertThat(o.left()).as("the form the lines must read").isEqualTo("0.000"));
+        assertThat(points(t.tenantId(), first))
+                .extracting(EveningLines.Point::text)
+                .anyMatch(l -> l.startsWith("The app shows no ") && l.endsWith(" left at Head Office."));
+
+        // A sale really cancelled is listed.
+        UUID cancelled = RetailTestSupport.id(api.sell(t.headOffice(), "cash", other, "1"));
+        assertThat(api.post("/sales/" + cancelled + "/void", Map.of("reason", "Customer left"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        // Everything the second shop sold is taken back: sales of 0, but it did sell.
+        UUID back = RetailTestSupport.id(api.sell(t.secondBranch(), "cash", other, "1"));
+        String line = api.get("/sales/" + back, ADMIN)
+                .getBody()
+                .get("lines")
+                .get(0)
+                .get("id")
+                .asString();
+        ResponseEntity<JsonNode> returned = api.postKeyed(
+                "/sales/" + back + "/returns",
+                Map.of(
+                        "lines",
+                        List.of(Map.of(
+                                "sale_line_id", line, "qty", "1", "reason", "defective", "disposition", "restock")),
+                        "refund_method",
+                        "cash"),
+                ADMIN + ",retail.sale.return,retail.cashbook.read",
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(returned.getStatusCode()).as("%s", returned.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        EveningApi.Report second = tenantJobs.callAs(t.tenantId(), () -> reports.report(null, false));
+        assertThat(second.cancels())
+                .extracting(EveningApi.Cancel::kind)
+                .containsExactlyInAnyOrder("cancelled", "returned");
+        EveningApi.ShopDay shop = second.shops().stream()
+                .filter(x -> x.branchId().equals(t.secondBranch()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(shop.salesMinor()).isZero();
+        assertThat(shop.saleCount()).isEqualTo(1);
+        List<EveningLines.Point> then = tenantJobs.callAs(
+                t.tenantId(),
+                () -> EveningLines.points(
+                        second,
+                        new EveningLines.Moment(
+                                LocalTime.of(21, 30), Map.of(t.secondBranch(), 100_000L), false, false)));
+        assertThat(then)
+                .extracting(EveningLines.Point::text)
+                .noneMatch(l -> l.contains("No sales"))
+                .anyMatch(l -> l.contains(shop.name()) && l.contains("UGX 0") && l.contains("(UGX 100,000)"));
+    }
+
+    /** Last week up to the same time: later sales do not count, and a shop with a sale entered on another day is left out. */
+    @Test
+    void lastWeekIsReadUpToTheSameTimeOrNotAtAll() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve-hours", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        user(t, api);
+        UUID item = api.product("EVE-HOUR", 1_000, 1_500);
+        LocalDate day = tenantJobs.callAs(t.tenantId(), reports::today).minusWeeks(1);
+        soldAt(t, api, item, t.headOffice(), day, day.atTime(10, 0), 40_000);
+        soldAt(t, api, item, t.headOffice(), day, day.atTime(18, 0), 25_000);
+        soldAt(t, api, item, t.secondBranch(), day, day.atTime(9, 0), 10_000);
+        soldAt(t, api, item, t.secondBranch(), day, day.plusDays(1).atTime(8, 0), 30_000);
+
+        assertThat(tenantJobs.callAs(t.tenantId(), () -> figures.salesUntil(null, day, LocalTime.of(16, 0))))
+                .containsExactly(Map.entry(t.headOffice(), 40_000L));
+        assertThat(tenantJobs.callAs(t.tenantId(), () -> figures.salesUntil(null, day, LocalTime.of(21, 30))))
+                .containsExactly(Map.entry(t.headOffice(), 65_000L));
+        // A day with nothing sold is known to be nothing.
+        assertThat(tenantJobs.callAs(
+                        t.tenantId(), () -> figures.salesUntil(null, day.minusDays(1), LocalTime.of(16, 0))))
+                .containsOnly(Map.entry(t.headOffice(), 0L), Map.entry(t.secondBranch(), 0L));
+    }
+
+    /** A cash sale of one line dated {@code day} and entered at {@code at}, Kampala time. */
+    private static void soldAt(
+            TestDatabase.Fixture t,
+            RetailTestSupport api,
+            UUID item,
+            UUID branch,
+            LocalDate day,
+            java.time.LocalDateTime at,
+            long total) {
+        UUID id = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, currency,
+                            total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
+                        VALUES (?, ?, ?, ?, ?, 'cash', 'UGX', ?, 0, ?, 'completed', ?, ?)
+                        """)
+                .params(
+                        id,
+                        t.tenantId(),
+                        branch,
+                        "EH-" + id.toString().substring(0, 8),
+                        java.sql.Date.valueOf(day),
+                        total,
+                        total,
+                        api.userId(),
+                        java.sql.Timestamp.from(
+                                at.atZone(BusinessClock.DEFAULT_ZONE).toInstant()))
+                .update();
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_sale_lines (id, tenant_id, sale_id, line_no, product_id, qty, unit_price_minor,
+                            unit_cost_minor, line_total_minor, line_cost_minor)
+                        VALUES (gen_random_uuid(), ?, ?, 1, ?, 1, ?, 0, ?, 0)
+                        """)
+                .params(t.tenantId(), id, item, total, total)
+                .update();
+    }
+
     /** A day stored but not queued (the queue failed) is queued from what was stored: no new lines, no new drawing. */
     @Test
     void aStoredDayIsQueuedAsStoredWithoutAskingOrDrawingAgain() {
@@ -416,6 +596,20 @@ class EveningReportIT extends IntegrationTest {
         assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
                         .getBody())
                 .isEqualTo(png);
+
+        // The same day as if an AI had written its line (issue #1378): it shows nowhere, and its files are drawn again.
+        TestDatabase.owner()
+                .sql("UPDATE retail_evening_reports SET ai_provider = 'gemini' WHERE tenant_id = ?")
+                .param(OPEN_STORED)
+                .update();
+        assertThat(tenantJobs
+                        .callAs(OPEN_STORED, () -> reports.report(today, true))
+                        .aiLines())
+                .isEmpty();
+        assertThat(bytes(api, "/evening-report/picture?as_sent=true", ADMIN, "*")
+                        .getBody())
+                .isNotEqualTo(png)
+                .isEqualTo(new EveningPicture().png(made.withLines(List.of())));
     }
 
     /**

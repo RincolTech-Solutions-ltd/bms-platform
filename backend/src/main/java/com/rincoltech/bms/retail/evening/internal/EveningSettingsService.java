@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The owner's settings of the evening report (issue #1144, ADR-170): on or off, the time, up to three WhatsApp numbers, the
- * shops, and whether to add the AI lines (off by default). Off by default; switching on is refused until the operator has
+ * shops, and whether to add the What to look at lines (off by default; {@code ai_lines}, as they were first written by an AI). Off by default; switching on is refused until the operator has
  * named the business in {@code BMS_EVENING_REPORT_TENANTS}, and needs a number. Changes take {@code If-Match} and are
  * audited without the numbers. A changed list of numbers needs the step-up of the two-step rule (checked by the controller
  * before the transaction, ADR-046) and every administrator is emailed who changed it and when, never the numbers.
@@ -55,7 +55,6 @@ class EveningSettingsService {
     private final JdbcClient jdbc;
     private final CurrentTenant tenant;
     private final EveningFigures figures;
-    private final EveningNotes notes;
     private final AuditLog audit;
     private final AdminSecurity admins;
     private final Outbox outbox;
@@ -66,7 +65,6 @@ class EveningSettingsService {
             JdbcClient jdbc,
             CurrentTenant tenant,
             EveningFigures figures,
-            EveningNotes notes,
             AuditLog audit,
             AdminSecurity admins,
             Outbox outbox,
@@ -75,7 +73,6 @@ class EveningSettingsService {
         this.jdbc = jdbc;
         this.tenant = tenant;
         this.figures = figures;
-        this.notes = notes;
         this.audit = audit;
         this.admins = admins;
         this.outbox = outbox;
@@ -159,8 +156,6 @@ class EveningSettingsService {
                 row.phones(),
                 row.branchIds(),
                 row.aiLines(),
-                notes.available(),
-                notes.refusal(),
                 row.lastSentOn(),
                 row.version());
     }

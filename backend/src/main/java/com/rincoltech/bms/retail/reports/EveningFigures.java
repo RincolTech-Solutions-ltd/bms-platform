@@ -2,7 +2,9 @@ package com.rincoltech.bms.retail.reports;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -27,6 +29,17 @@ public interface EveningFigures {
      */
     Day day(List<UUID> branchIds, LocalDate date);
 
+    /**
+     * The sales of each branch on {@code date} up to the clock time {@code until}, net of goods taken back by then, so a day that is
+     * still open is set against the same hours. A sale counts at the time it was made; a correction, at the time of the sale it
+     * corrects. A branch is left out when the time of any of its sales or returns of the day is not known: an imported one, or
+     * one entered on another day.
+     */
+    Map<UUID, Long> salesUntil(List<UUID> branchIds, LocalDate date, LocalTime until);
+
+    /** Whether the profit of {@code date} counts a credit sale only when it is paid (ADR-043). */
+    boolean creditWhenPaid(LocalDate date);
+
     record Shop(UUID id, String name) {}
 
     /**
@@ -37,7 +50,7 @@ public interface EveningFigures {
      * @param runningOut items whose stock lasts fewer than {@link #RUN_OUT_DAYS} days at the pace of the last 30 days
      * @param owing the buyers who owe most, now
      * @param sellers the sales each person entered that day, most first
-     * @param cancels the sales cancelled and the goods taken back that day, newest first
+     * @param cancels the sales cancelled and the goods taken back that day, newest first; a sale corrected by an edit is not cancelled
      */
     record Day(
             LocalDate date,
@@ -61,6 +74,9 @@ public interface EveningFigures {
 
     /** How many days of stock left counts as about to run out: this week. */
     int RUN_OUT_DAYS = 7;
+
+    /** The most sales cancelled, and the most goods taken back, a day lists. */
+    int CANCELS = 20;
 
     /** How many rows each list keeps. */
     int TOP = 5;
