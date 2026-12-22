@@ -55,7 +55,9 @@ import tools.jackson.databind.JsonNode;
             "spring.datasource.hikari.maximum-pool-size=4",
             "db-scheduler.enabled=false",
             "bms.ai.provider=recording",
-            "bms.ai.model=lending-morning-brief-test-model"
+            "bms.ai.model=lending-morning-brief-test-model",
+            // Every business may switch the assistant on: each test makes its own.
+            "bms.ai.enabled-tenants=*"
         })
 class MorningBriefIT extends LoanFixtures {
 
@@ -93,10 +95,6 @@ class MorningBriefIT extends LoanFixtures {
                 .params(UUID.randomUUID(), t.tenantId())
                 .update();
         assistant(true);
-        TestDatabase.owner()
-                .sql("UPDATE subscriptions SET ai_addon = true WHERE tenant_id = ?")
-                .param(t.tenantId())
-                .update();
     }
 
     @AfterEach
