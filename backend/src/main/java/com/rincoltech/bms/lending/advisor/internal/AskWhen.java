@@ -70,11 +70,9 @@ record AskWhen(LocalDate from, LocalDate to, String words) {
 
     private static AskWhen dates(LocalDate from, LocalDate to, LocalDate today) {
         if (from.equals(to)) {
-            return new AskWhen(
-                    from, to, from.equals(today) ? "today, " + day(from, today) : "on " + day(from, today));
+            return new AskWhen(from, to, from.equals(today) ? "today, " + day(from, today) : "on " + day(from, today));
         }
-        boolean whole = from.getDayOfMonth() == 1
-                && to.equals(from.with(TemporalAdjusters.lastDayOfMonth()));
+        boolean whole = from.getDayOfMonth() == 1 && to.equals(from.with(TemporalAdjusters.lastDayOfMonth()));
         return new AskWhen(from, to, whole ? "in " + month(from) : "from " + span(from, to, today));
     }
 
@@ -96,7 +94,8 @@ record AskWhen(LocalDate from, LocalDate to, String words) {
         }
         if (code.equals("last_year")) {
             LocalDate start = today.withDayOfYear(1).minusYears(1);
-            return new AskWhen(start, start.with(TemporalAdjusters.lastDayOfYear()), "in the whole of " + start.getYear());
+            return new AskWhen(
+                    start, start.with(TemporalAdjusters.lastDayOfYear()), "in the whole of " + start.getYear());
         }
         Period p = Period.resolve(code, today).orElseThrow();
         return switch (code) {

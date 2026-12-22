@@ -82,6 +82,8 @@ final class AskEngine {
     private final Map<String, Step> steps = new LinkedHashMap<>();
     private final List<Line> firsts = new ArrayList<>();
     private final List<String> ran = new ArrayList<>();
+    /** A lookup asked for again with the same inputs, and where its lines are: some models ask twice. */
+    private final Map<String, String> answered = new java.util.HashMap<>();
 
     AskEngine(AskLookups lookups, AskCodes codes, ObjectMapper mapper, Consumer<String> progress) {
         this.lookups = lookups;
@@ -96,8 +98,8 @@ final class AskEngine {
         String refusedBy = null;
         try {
             for (int turn = 1; turn <= TURNS; turn++) {
-                Reply reply = question.turn(new Request(
-                        AskPrompt.INSTRUCTIONS, AskPrompt.LOOKUPS, AskPrompt.SCHEMA, messages, MAX_TOKENS));
+                Reply reply = question.turn(
+                        new Request(AskPrompt.INSTRUCTIONS, AskPrompt.LOOKUPS, AskPrompt.SCHEMA, messages, MAX_TOKENS));
                 if (reply.declined()) {
                     return plain("declined");
                 }
@@ -129,15 +131,22 @@ final class AskEngine {
         StringBuilder out = new StringBuilder("Today is ")
                 .append(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.UK)
                         .format(lookups.reach().today()))
-                .append(" (").append(lookups.reach().today()).append("). Amounts are in ")
-                .append(lookups.reach().currency()).append(". ");
+                .append(" (")
+                .append(lookups.reach().today())
+                .append("). Amounts are in ")
+                .append(lookups.reach().currency())
+                .append(". ");
         List<String> places = lookups.reach().branches().keySet().stream()
                 .map(id -> codes.of('B', id))
                 .toList();
         out.append(places.size() < 2 ? "There is one branch.\n" : "Branches: " + String.join(", ", places) + ".\n");
         if (!before.isEmpty()) {
             out.append("\nEarlier in this conversation:\n");
-            before.forEach(t -> out.append("Asked: ").append(t.asked()).append("\nTold: ").append(t.told()).append('\n'));
+            before.forEach(t -> out.append("Asked: ")
+                    .append(t.asked())
+                    .append("\nTold: ")
+                    .append(t.told())
+                    .append('\n'));
         }
         return out.append("\nThe question: ").append(sent).toString();
     }
@@ -152,9 +161,18 @@ final class AskEngine {
             // Tells the person what is being read, and stops here when they have left.
             progress.accept(AskPrompt.progress(c.name()));
             try {
-                AskFound found = find(c.name(), args(c.input()));
+                Args args = args(c.input());
+                String had = answered.get(c.name() + args);
+                if (had != null) {
+                    out.add(new Found(
+                            c.id(), "You have this already, in the lines numbered " + had + ". Answer now.", false));
+                    continue;
+                }
+                AskFound found = find(c.name(), args);
                 ran.add(c.name());
-                out.add(new Found(c.id(), numbered(found) + (last ? "\nAnswer now with the lines you have." : ""), false));
+                answered.put(c.name() + args, (char) ('a' + ran.size() - 1) + "1 and on");
+                out.add(new Found(
+                        c.id(), numbered(found) + (last ? "\nAnswer now with the lines you have." : ""), false));
             } catch (AskLookups.Unusable e) {
                 out.add(new Found(c.id(), e.getMessage(), true));
             } catch (ApiException e) {
@@ -263,7 +281,9 @@ final class AskEngine {
             steps.put(id, s);
             out.append(id).append(": ").append(coded(s.text())).append('\n');
         }
-        if (!found.lines().isEmpty()) {
+        if (!found.lines().isEmpty()
+                && firsts.stream()
+                        .noneMatch(l -> l.text().equals(found.lines().getFirst().text()))) {
             firsts.add(found.lines().getFirst());
         }
         return out.toString().strip();
@@ -289,10 +309,8 @@ final class AskEngine {
         if (chosen == null || !chosen.isArray()) {
             return "schema";
         }
-        List<Line> out = new ArrayList<>();
+        List<Picked> picked = new ArrayList<>();
         Set<String> about = new HashSet<>();
-        Line previous = null;
-        char from = ' ';
         for (JsonNode n : chosen) {
             Line l = n.isString() ? lines.get(n.asString().strip()) : null;
             if (l == null) {
@@ -301,33 +319,48 @@ final class AskEngine {
             // The same sentence twice, or two wordings of one thing from one lookup, is shown once.
             char lookup = n.asString().strip().charAt(0);
             if (about.add(l.text()) && about.add(lookup + l.about())) {
-                // Straight after a line of the same lookup, which named the person or the days, the short form is enough.
-                boolean follows = previous != null
-                        && lookup == from
-                        && (l.after() == null || previous.about().startsWith(l.after()));
-                out.add(l.brief() == null || !follows
-                        ? l
-                        : new Line(l.about(), l.brief(), null, null, l.rows(), l.link()));
-                previous = l;
-                from = lookup;
+                picked.add(new Picked(lookup, l));
             }
         }
         Cannot cannot = Cannot.of(root.path("cannot").asString("none"));
-        if (out.isEmpty() && cannot == null) {
+        if (cannot == Cannot.CASH_IN_HAND) {
+            // Beside "I cannot see your cash", income or payments would be taken for it; and its own sentence says the
+            // last.
+            picked.removeIf(k ->
+                    !k.line().about().startsWith("cash") || k.line().about().equals("cash_hand"));
+        }
+        if (picked.isEmpty() && cannot == null) {
             return "nothing_chosen";
         }
-        if (cannot == Cannot.CASH_IN_HAND) {
-            // Its own sentence says the same.
-            out.removeIf(l -> l.about().equals("cash_hand"));
-        }
+        List<Line> out = told(picked.subList(0, Math.min(LINES, picked.size())));
         Step step = steps.get(root.path("step").asString("").strip());
-        return new Outcome(
-                cannot == null ? "answered" : "cannot",
-                List.copyOf(out.subList(0, Math.min(LINES, out.size()))),
-                step,
-                cannot,
-                null,
-                List.copyOf(ran));
+        return new Outcome(cannot == null ? "answered" : "cannot", out, step, cannot, null, List.copyOf(ran));
+    }
+
+    /** A line and the letter of the lookup it came from. */
+    record Picked(char lookup, Line line) {}
+
+    /** The lines as they are read one after another: a short form only where the lines before it make it say the same. */
+    static List<Line> told(List<Picked> picked) {
+        List<Line> out = new ArrayList<>();
+        Picked previous = null;
+        boolean named = false;
+        for (Picked p : picked) {
+            boolean goesOn = previous != null && previous.lookup() == p.lookup();
+            named &= goesOn;
+            Line l = p.line();
+            boolean brief = l.brief() != null
+                    && goesOn
+                    && (l.after().equals(AskFound.NAMED)
+                            ? named
+                            : l.after().endsWith("_")
+                                    ? previous.line().about().startsWith(l.after())
+                                    : previous.line().about().equals(l.after()));
+            out.add(brief ? l.shortened() : l);
+            named |= !brief && l.names();
+            previous = p;
+        }
+        return List.copyOf(out);
     }
 
     /** Our own choice when the model gave none: the first line of each lookup, which is its plain answer. */

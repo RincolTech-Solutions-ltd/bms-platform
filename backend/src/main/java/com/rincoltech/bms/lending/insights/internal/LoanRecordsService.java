@@ -162,7 +162,8 @@ class LoanRecordsService implements LoanRecords {
             filter += " AND l.member_id = :member";
             p.put("member", memberId);
         }
-        String sql = "WITH items AS (SELECT si.loan_id, si.due_date, " + UNPAID + """
+        String sql =
+                "WITH items AS (SELECT si.loan_id, si.due_date, " + UNPAID + """
                  AS unpaid
                   FROM lending_schedule_items si JOIN lending_loans l ON l.id = si.loan_id
                  WHERE l.status = 'active'""" + filter + """
@@ -301,8 +302,7 @@ class LoanRecordsService implements LoanRecords {
                        coalesce(l.approved_principal_minor, l.requested_principal_minor) AS amount,
                        (l.submitted_at AT TIME ZONE :zone)::date AS sent_on
                   FROM lending_loans l
-                 WHERE l.status IN ('submitted', 'appraised', 'approved')""" + s.loanFilter("l", p)
-                + " ORDER BY l.submitted_at NULLS LAST, l.loan_no";
+                 WHERE l.status IN ('submitted', 'appraised', 'approved')""" + s.loanFilter("l", p) + " ORDER BY l.submitted_at NULLS LAST, l.loan_no";
         return jdbc.sql(sql)
                 .params(p)
                 .query((rs, n) -> new Asked(
@@ -327,8 +327,7 @@ class LoanRecordsService implements LoanRecords {
                 SELECT l.id, l.member_id, l.closed_on, l.principal_disbursed_minor,
                        EXISTS (SELECT 1 FROM lending_loans o WHERE o.member_id = l.member_id AND o.status = 'active') AS another
                   FROM lending_loans l
-                 WHERE l.status = 'closed' AND l.closed_on BETWEEN :from AND :to""" + s.loanFilter("l", p)
-                + " ORDER BY l.closed_on DESC, l.loan_no";
+                 WHERE l.status = 'closed' AND l.closed_on BETWEEN :from AND :to""" + s.loanFilter("l", p) + " ORDER BY l.closed_on DESC, l.loan_no";
         return jdbc.sql(sql)
                 .params(p)
                 .query((rs, n) -> new Closed(
@@ -402,11 +401,11 @@ class LoanRecordsService implements LoanRecords {
                 .params(p)
                 .query((rs, n) -> new int[] {rs.getInt("paid"), rs.getInt("on_time"), rs.getInt("unpaid")})
                 .single();
-        List<Object[]> payments = jdbc.sql("""
+        List<Object[]> payments = jdbc.sql(
+                        """
                         SELECT t.value_date, sum(t.amount_minor) AS amount
                           FROM lending_loan_transactions t JOIN lending_loans l ON l.id = t.loan_id
-                         WHERE t.txn_type IN ('repayment', 'recovery')""" + NOT_REVERSED + " AND" + mine
-                        + " GROUP BY t.value_date ORDER BY t.value_date DESC")
+                         WHERE t.txn_type IN ('repayment', 'recovery')""" + NOT_REVERSED + " AND" + mine + " GROUP BY t.value_date ORDER BY t.value_date DESC")
                 .params(p)
                 .query((rs, n) -> new Object[] {date(rs, "value_date"), rs.getLong("amount")})
                 .list();
@@ -480,8 +479,8 @@ class LoanRecordsService implements LoanRecords {
     public Directory directory() {
         Scope s = scope(null);
         Principal me = CurrentPrincipal.require();
-        List<Named> members = jdbc.sql(
-                        "SELECT id, full_name, branch_id FROM lending_members WHERE coalesce(full_name, '') <> ''")
+        List<Named> members = jdbc
+                .sql("SELECT id, full_name, branch_id FROM lending_members WHERE coalesce(full_name, '') <> ''")
                 .query((rs, n) -> new Named(id(rs, "id"), rs.getString("full_name"), id(rs, "branch_id")))
                 .list()
                 .stream()
@@ -509,10 +508,7 @@ class LoanRecordsService implements LoanRecords {
                     .list();
         }
         return new Directory(
-                members,
-                people.stream().filter(x -> !ours.contains(x.id())).toList(),
-                places,
-                numbers);
+                members, people.stream().filter(x -> !ours.contains(x.id())).toList(), places, numbers);
     }
 
     @Override

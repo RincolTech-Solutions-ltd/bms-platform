@@ -43,20 +43,35 @@ record AskFound(List<Line> lines, List<Step> steps) {
         }
     }
 
+    static final String NAMED = "";
+
+    /** What is said about these names the person or the days of its lookup, also where there is no short form of it. */
+    static final java.util.Set<String> NAMES = java.util.Set.of("due", "paid", "lent", "person", "expenses");
+
     /** One entry of a list line, true by itself. */
     record Row(String text, Link link) {}
 
     /**
      * @param about lines that say the same thing in two ways share it, and only the first chosen is shown
      * @param text a whole sentence, or the heading of {@code rows}
-     * @param brief the same without the person, days or branch, shown only straight after another line of the same lookup, which
-     *     named them; null when there is no shorter way
-     * @param after when not null, the short form also needs that other line to be about something that starts with this
+     * @param brief the same without the person, days or branch, or null when there is no shorter way
+     * @param after what the short form leans on, so that the order a model picks can never make it say something else: {@link
+     *     #NAMED} (a line of the same lookup, shown just before with nothing between, gave the person or the days in full), or the
+     *     {@code about} of the line that must stand straight before it, a whole family when it ends in an underscore
      */
     record Line(String about, String text, String brief, String after, List<Row> rows, Link link) {
 
         Line {
             rows = List.copyOf(rows);
+        }
+
+        /** Its whole text gives the person or the days that a short form after it leaves out. */
+        boolean names() {
+            return NAMES.contains(about) || (brief != null && NAMED.equals(after));
+        }
+
+        Line shortened() {
+            return new Line(about, brief, null, null, rows, link);
         }
     }
 
@@ -92,7 +107,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
         }
 
         Builder say(String about, String text, String brief, Link link) {
-            return say(about, text, brief, null, link);
+            return say(about, text, brief, NAMED, link);
         }
 
         Builder say(String about, String text, String brief, String after, Link link) {
@@ -102,7 +117,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
 
         Builder list(String about, String heading, String brief, List<Row> rows) {
             if (!rows.isEmpty()) {
-                lines.add(new Line(about, heading, brief, null, rows, null));
+                lines.add(new Line(about, heading, brief, NAMED, rows, null));
             }
             return this;
         }

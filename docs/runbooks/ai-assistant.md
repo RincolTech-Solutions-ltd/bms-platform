@@ -187,7 +187,7 @@ From the finest to the coarsest, each taking effect at once or at the restart:
 
 ## 8. What the gateway never does
 
-It never changes a record, never sends a message to a member, has no tools, never stores or logs what it sent or what came back,
+It never changes a record, never sends a message to a member, has no tools (Ask your business has lookups that only read, section 16), never stores or logs what it sent or what came back,
 never follows a redirect (so the key cannot be forwarded), never retries a request the provider rejected as wrong, and never lets
 a provider problem become an error on the page.
 
@@ -290,3 +290,54 @@ Neither asks an AI since ADR-212: our code writes every sentence, with the assis
 The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time): its WhatsApp text goes only to a
 business named in `BMS_EVENING_REPORT_TENANTS` with the evening report on; setting that list to `off` stops it with the
 evening report, and the in-app count notice still goes.
+
+## 16. Ask your business (issue #1393, ADR-216)
+
+The assistant that looks the records up and answers in sentences our code wrote. It uses the provider, key and prices of section 3, and
+runs only when `BMS_AI_BASE_URL` is on Anthropic's host. It keeps its own count: nothing of it is in `ai_calls`, and it uses up none of the
+caps above, nor they its own.
+
+**Who may use it.** All of these, checked on every question: the four switches of section 1, and the business's **id** in
+`BMS_ASK_TENANTS`. Until the product owner has approved its notice, name one business only, the demo lender: with two or more ids nobody
+may ask, and the start log says so. Do not put a real business there before the notice is in force.
+
+```
+BMS_ASK_TENANTS=<the id of the demo lender>
+```
+
+Restart the API. The start log shows "AI assistant lookups on" with the model and effort. Leave the other `BMS_ASK_*` values empty for
+40 questions a business a day, 1,500,000 tokens and 0.50 of the currency a business, and 15,000,000 tokens and 5.00 for all together. A question
+holds 60,000 tokens while it runs and usually uses about 13,000, most of them read from the provider's cache at a tenth of the price.
+A cost ceiling works only with the prices set (section 3); without them the tokens are the ceiling.
+
+**Stop it:** empty `BMS_ASK_TENANTS` and restart. The kill switch and the provider switch of section 7 stop it too.
+
+```sql
+-- Today, for each business: outcomes, time and cost.
+SELECT tenant_id, outcome, reason, count(*), round(avg(latency_ms)) AS ms, sum(tokens) AS tokens, sum(cost_micro) AS cost_micro
+  FROM ai_questions WHERE asked_at > now() - interval '1 day' GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC;
+-- Answers somebody marked as wrong: which lookups ran and which kinds of line were shown. The text is not kept.
+SELECT tenant_id, asked_at, outcome, lookups, said FROM ai_questions WHERE wrong_at IS NOT NULL ORDER BY asked_at DESC;
+-- What owners ask that it cannot answer.
+SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GROUP BY 1 ORDER BY 2 DESC;
+```
+
+| Sign | Likely cause | Do |
+|---|---|---|
+| "is not switched on for your business" | One of the switches above | Section 1, then `BMS_ASK_TENANTS` |
+| "has used all its questions for today" | 40 questions, or the tokens or cost of the business or the platform | Read the first query; raise the value only after that |
+| `plain` with `turns`, `not_json` or `unknown_line` again and again | The model does not keep to the instructions, often after a change of model | Go back to the last model, run the 60 questions below, tell the dev lead |
+| `input_refused` | Something shaped like a phone or ID number was about to leave; nothing was sent | A fault of ours: tell the dev lead with the question's id |
+| `time` | The provider is slow | Nothing; the person saw what had been found |
+| The answer comes all at once, with no progress lines | A proxy holds `text/event-stream` back | The answer is still right; check the proxy's buffering |
+| A follow-up is read as a new question | More than 30 minutes, or a restart | Expected |
+
+**Measure before a change of model, instructions or lookups**, with a key for tests only, in the environment and never in a file:
+
+```
+cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_OUT=<a folder> mvn test -Dtest=AskRealQuestionsTest
+```
+
+It asks the 60 questions of `OwnerQuestions` on five made-up businesses (about two US cents on `claude-haiku-5-5`) and writes every answer. **Read
+them all**, against what each question wants: the test cannot judge an answer. `BMS_ASK_ONLY=1,7,20` asks some, `BMS_AI_EVAL_MODEL` and
+`BMS_ASK_EFFORT` change the model and how much it thinks.

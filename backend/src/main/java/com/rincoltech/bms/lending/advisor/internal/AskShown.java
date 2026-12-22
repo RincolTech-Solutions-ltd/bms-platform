@@ -27,6 +27,8 @@ final class AskShown {
     static final String PLAIN = "I could not put an answer together, so here is what the records say about it.";
     static final String FAILED = "I could not get an answer just now. Try again in a moment, or open the screen below.";
 
+    static final String PART = "That is what I found about it in the records I can look up.";
+
     private AskShown() {}
 
     record ShownRow(String text, Link link) {}
@@ -38,8 +40,7 @@ final class AskShown {
      * @param after one under them, or null: at most one of the two
      * @param notes small lines under the answer
      */
-    record Shown(
-            String before, String after, Link link, List<ShownLine> lines, ShownRow step, List<String> notes) {
+    record Shown(String before, String after, Link link, List<ShownLine> lines, ShownRow step, List<String> notes) {
 
         @Override
         public String toString() {
@@ -52,7 +53,11 @@ final class AskShown {
      * @param names what the person reads for the ids; one that is missing gets a neutral word
      */
     static Shown of(
-            Outcome o, List<String> unknown, Reach reach, AskCodes codes, Function<Collection<UUID>, Map<UUID, String>> names) {
+            Outcome o,
+            List<String> unknown,
+            Reach reach,
+            AskCodes codes,
+            Function<Collection<UUID>, Map<UUID, String>> names) {
         Set<UUID> ids = new HashSet<>();
         o.lines().forEach(l -> {
             collect(l.text(), ids);
@@ -64,13 +69,16 @@ final class AskShown {
         ids.removeAll(codes.typed().keySet());
         Map<UUID, String> known = new HashMap<>(names.apply(ids));
         known.putAll(codes.typed());
-        UnaryOperator<String> put = t -> AskFound.render(t, token -> known.getOrDefault(UUID.fromString(token.substring(2)), neutral(token)));
+        UnaryOperator<String> put = t ->
+                AskFound.render(t, token -> known.getOrDefault(UUID.fromString(token.substring(2)), neutral(token)));
 
         List<ShownLine> lines = new ArrayList<>();
         for (Line l : o.lines()) {
             lines.add(new ShownLine(
                     put.apply(l.text()),
-                    l.rows().stream().map(r -> new ShownRow(put.apply(r.text()), r.link())).toList(),
+                    l.rows().stream()
+                            .map(r -> new ShownRow(put.apply(r.text()), r.link()))
+                            .toList(),
                     l.link()));
         }
         String before = null;
@@ -78,7 +86,8 @@ final class AskShown {
         if (o.cannot() == Cannot.NAME_NOT_FOUND) {
             before = unknown.isEmpty()
                     ? "I could not find that name among your borrowers, staff or branches."
-                    : "I could not find \"" + String.join(" ", unknown.stream().limit(4).toList())
+                    : "I could not find \""
+                            + String.join(" ", unknown.stream().limit(4).toList())
                             + "\" among your borrowers, staff or branches. Check how it is written in BMS.";
             link = o.cannot().link;
         } else if (o.cannot() != null) {
@@ -92,7 +101,8 @@ final class AskShown {
         }
         List<String> notes = new ArrayList<>();
         if (!unknown.isEmpty() && o.cannot() != Cannot.NAME_NOT_FOUND) {
-            notes.add("I left out a word I do not know: " + String.join(", ", unknown.stream().distinct().limit(4).toList()) + ".");
+            notes.add("I left out a word I do not know: "
+                    + String.join(", ", unknown.stream().distinct().limit(4).toList()) + ".");
         }
         if (!lines.isEmpty()) {
             if (reach.ownLoans()) {
@@ -102,13 +112,22 @@ final class AskShown {
             }
             notes.add("From your records now. Penalties are not counted in what is owed. Check before you act.");
         }
-        boolean under = o.cannot() != null && AskPrompt.AFTER.contains(o.cannot()) && !lines.isEmpty();
+        if (!lines.isEmpty() && o.cannot() == Cannot.NOT_RECORDED) {
+            // Over lines that do say something, "I cannot find that" would be wrong.
+            before = PART;
+        } else if (!lines.isEmpty() && o.cannot() == Cannot.UNCLEAR) {
+            before = null;
+        }
+        boolean under =
+                before != null && o.cannot() != null && AskPrompt.AFTER.contains(o.cannot()) && !lines.isEmpty();
         return new Shown(
                 under ? null : before,
                 under ? before : null,
                 link,
                 List.copyOf(lines),
-                o.step() == null ? null : new ShownRow(put.apply(o.step().text()), o.step().link()),
+                o.step() == null
+                        ? null
+                        : new ShownRow(put.apply(o.step().text()), o.step().link()),
                 List.copyOf(notes));
     }
 

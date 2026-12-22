@@ -40,8 +40,8 @@ class AskRealQuestionsTest {
 
     static int run() throws IOException {
         JsonMapper mapper = JsonMapper.builder().build();
-        AssistantModel model = RealQuestions.model(
-                env("BMS_AI_EVAL_MODEL", "claude-haiku-5-5"), env("BMS_ASK_EFFORT", "low"));
+        AssistantModel model =
+                RealQuestions.model(env("BMS_AI_EVAL_MODEL", "claude-haiku-5-5"), env("BMS_ASK_EFFORT", "low"));
         String only = env("BMS_ASK_ONLY", "");
         StringBuilder out = new StringBuilder();
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -90,7 +90,12 @@ class AskRealQuestionsTest {
             row.put("turns", question.usage.size());
             row.put("usage", question.usage.stream().map(Usage::toString).toList());
             row.put("tokens", question.usage.stream().mapToLong(Usage::tokens).sum());
-            row.put("transcript", question.requests.isEmpty() ? "" : String.join("\n----\n", question.requests.getLast().texts()));
+            row.put(
+                    "transcript",
+                    question.requests.isEmpty()
+                            ? ""
+                            : String.join(
+                                    "\n----\n", question.requests.getLast().texts()));
             rows.add(row);
             System.out.println(n + " " + o.kind() + " " + ms + " ms " + question.usage.size() + " turns " + o.lookups()
                     + (o.reason() == null ? "" : " " + o.reason()));
@@ -105,5 +110,4 @@ class AskRealQuestionsTest {
     public static void main(String[] args) throws IOException {
         System.out.println(run() + " questions");
     }
-
 }

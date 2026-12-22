@@ -72,7 +72,8 @@ final class MessagesClient implements AssistantModel {
             try {
                 return once(body, deadline, attempt);
             } catch (LlmException e) {
-                boolean busy = e.kind() == Kind.RATE_LIMITED || e.kind() == Kind.PROVIDER_ERROR || e.kind() == Kind.NETWORK;
+                boolean busy =
+                        e.kind() == Kind.RATE_LIMITED || e.kind() == Kind.PROVIDER_ERROR || e.kind() == Kind.NETWORK;
                 if (!busy || attempt > 1 || deadline - System.nanoTime() < PAUSE.toNanos() * 4) {
                     throw e;
                 }
@@ -118,7 +119,9 @@ final class MessagesClient implements AssistantModel {
             Throwable cause = e.getCause();
             boolean connect = cause instanceof HttpConnectTimeoutException || cause instanceof ConnectException;
             throw new LlmException(
-                    !connect && cause instanceof java.net.http.HttpTimeoutException ? Kind.TIMEOUT : Kind.NETWORK, 0, attempt);
+                    !connect && cause instanceof java.net.http.HttpTimeoutException ? Kind.TIMEOUT : Kind.NETWORK,
+                    0,
+                    attempt);
         }
         int status = response.statusCode();
         if (status == 200) {
@@ -129,7 +132,9 @@ final class MessagesClient implements AssistantModel {
                         ? Kind.RATE_LIMITED
                         : status >= 500
                                 ? Kind.PROVIDER_ERROR
-                                : status == 401 || status == 403 ? Kind.AUTH : status >= 400 ? Kind.BAD_REQUEST : Kind.BAD_RESPONSE,
+                                : status == 401 || status == 403
+                                        ? Kind.AUTH
+                                        : status >= 400 ? Kind.BAD_REQUEST : Kind.BAD_RESPONSE,
                 status,
                 attempt);
     }
@@ -215,7 +220,9 @@ final class MessagesClient implements AssistantModel {
                 switch (block.path("type").asString("")) {
                     case "tool_use" ->
                         calls.add(new Call(
-                                block.path("id").asString(""), block.path("name").asString(""), block.path("input")));
+                                block.path("id").asString(""),
+                                block.path("name").asString(""),
+                                block.path("input")));
                     case "text" -> text.append(block.path("text").asString(""));
                     default -> {
                         // Thinking, and kinds that may come later: handed back with the content, never read.

@@ -14,7 +14,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * unset is safe: no business may use it.
  *
  * @param tenants {@code BMS_ASK_TENANTS}: comma separated business ids. Empty (the default) or {@code off} is nobody. While its
- *     notice is not in force ({@code AiNotice.ASK_IN_FORCE}) only one id is honoured, the demo lender's
+ *     notice is not in force ({@code AiNotice.ASK_IN_FORCE}) only one id is honoured, the demo lender's. {@code *} is every
+ *     business, and startup refuses it outside the dev and test profiles
  * @param model {@code BMS_ASK_MODEL}; empty is {@code BMS_AI_MODEL}
  * @param effort {@code BMS_ASK_EFFORT}: how much the model thinks, {@code low}, {@code medium} or {@code high}
  * @param questionsPerDay {@code BMS_ASK_QUESTIONS_PER_DAY}: questions a business a day
@@ -41,7 +42,8 @@ record AskProperties(
         if (!EFFORTS.contains(effort)) {
             throw new IllegalArgumentException("BMS_ASK_EFFORT must be low, medium or high");
         }
-        questionsPerDay = questionsPerDay == null ? 40 : (int) notNegative("BMS_ASK_QUESTIONS_PER_DAY", questionsPerDay);
+        questionsPerDay =
+                questionsPerDay == null ? 40 : (int) notNegative("BMS_ASK_QUESTIONS_PER_DAY", questionsPerDay);
         tenantDailyTokens =
                 tenantDailyTokens == null ? 1_500_000L : notNegative("BMS_ASK_TENANT_DAILY_TOKENS", tenantDailyTokens);
         tenantDailyCostMicro = tenantDailyCostMicro == null
@@ -60,6 +62,10 @@ record AskProperties(
             throw new IllegalArgumentException(name + " must be 0 (stop) or more");
         }
         return value;
+    }
+
+    boolean everybody() {
+        return tenants.equals("*");
     }
 
     /** The ids named; an entry that is no id names nobody. */

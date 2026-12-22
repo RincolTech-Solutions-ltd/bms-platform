@@ -28,10 +28,14 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
 
     static final LocalDate TODAY = LocalDate.of(2026, 12, 23);
 
-    record Loan(UUID id, String no, UUID member, UUID officer, UUID branch, MadeUpBook.Lent lent, LocalDate writtenOffOn) {
+    record Loan(
+            UUID id, String no, UUID member, UUID officer, UUID branch, MadeUpBook.Lent lent, LocalDate writtenOffOn) {
 
         long paidBy(LocalDate day) {
-            return lent.paid().stream().filter(p -> !p.on().isAfter(day)).mapToLong(MadeUpBook.Paid::minor).sum();
+            return lent.paid().stream()
+                    .filter(p -> !p.on().isAfter(day))
+                    .mapToLong(MadeUpBook.Paid::minor)
+                    .sum();
         }
 
         long total() {
@@ -40,11 +44,18 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
 
         /** The day the last of it was paid, or null while something is owed. */
         LocalDate closedOn() {
-            return paidBy(TODAY) < total() ? null : lent.paid().stream().map(MadeUpBook.Paid::on).max(Comparator.naturalOrder()).orElse(null);
+            return paidBy(TODAY) < total()
+                    ? null
+                    : lent.paid().stream()
+                            .map(MadeUpBook.Paid::on)
+                            .max(Comparator.naturalOrder())
+                            .orElse(null);
         }
 
         boolean runningOn(LocalDate day) {
-            return !lent.on().isAfter(day) && paidBy(day) < total() && (writtenOffOn == null || writtenOffOn.isAfter(day));
+            return !lent.on().isAfter(day)
+                    && paidBy(day) < total()
+                    && (writtenOffOn == null || writtenOffOn.isAfter(day));
         }
     }
 
@@ -95,7 +106,8 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     }
 
     Loan lend(UUID member, UUID officer, MadeUpBook.Lent lent) {
-        Loan l = new Loan(id(), "LN%06d".formatted(loans.size() + 1), member, officer, memberBranch.get(member), lent, null);
+        Loan l = new Loan(
+                id(), "LN%06d".formatted(loans.size() + 1), member, officer, memberBranch.get(member), lent, null);
         loans.add(l);
         return l;
     }
@@ -107,10 +119,21 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     // ---- The five businesses ----------------------------------------------------------------------------------------
 
     private static final String[] FIRST = {
-        "Talo", "Mirev", "Zanib", "Quilla", "Jorun", "Oskri", "Nalib", "Veska", "Tindo", "Balika", "Sorvan", "Keziro", "Lumeq", "Pirro", "Hadzo"
+        "Talo", "Mirev", "Zanib", "Quilla", "Jorun", "Oskri", "Nalib", "Veska", "Tindo", "Balika", "Sorvan", "Keziro",
+        "Lumeq", "Pirro", "Hadzo"
     };
     private static final String[] LAST = {
-        "Brindlow", "Ovako", "Tessimo", "Harrowen", "Zubrik", "Mosengo", "Lantero", "Kivumbra", "Dreskin", "Palvany", "Wexolo"
+        "Brindlow",
+        "Ovako",
+        "Tessimo",
+        "Harrowen",
+        "Zubrik",
+        "Mosengo",
+        "Lantero",
+        "Kivumbra",
+        "Dreskin",
+        "Palvany",
+        "Wexolo"
     };
 
     static String person(int n) {
@@ -125,7 +148,9 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         for (int i = 0; i < stops; i++) {
             LocalDate on = items.get(i).dueDate().plusDays(habit == 1 ? 2 + r.nextInt(24) : 0);
             if (!on.isAfter(today) && !(habit == 0 && on.equals(today))) {
-                long minor = habit == 1 && i == stops - 2 ? items.get(i).totalMinor() / 2 : items.get(i).totalMinor();
+                long minor = habit == 1 && i == stops - 2
+                        ? items.get(i).totalMinor() / 2
+                        : items.get(i).totalMinor();
                 out = out.and(on, minor);
             }
         }
@@ -145,7 +170,8 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
 
     static final List<String> ALL = List.of("market", "tiny", "salary", "new", "trouble");
 
-    static MadeUpLender filled(String name, int branches, int officers, int loans, Pattern pattern, int[] habits, int seed) {
+    static MadeUpLender filled(
+            String name, int branches, int officers, int loans, Pattern pattern, int[] habits, int seed) {
         Random r = new Random(seed);
         MadeUpLender b = new MadeUpLender(name);
         String[] places = {"Zorvex Main Branch", "Lakeside Trellin", "Harbor Quent"};
@@ -163,14 +189,19 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         for (int i = 0; i < loans; i++) {
             UUID m = members.get(i % members.size());
             int roll = r.nextInt(100);
-            int habit = roll < habits[0] ? 0 : roll < habits[0] + habits[1] ? 1 : roll < habits[0] + habits[1] + habits[2] ? 2 : 3;
+            int habit = roll < habits[0]
+                    ? 0
+                    : roll < habits[0] + habits[1] ? 1 : roll < habits[0] + habits[1] + habits[2] ? 2 : 3;
             boolean weekly = pattern == Pattern.WEEKLY;
             long principal = weekly ? 100_000L * (2 + r.nextInt(14)) : 500_000L * (1 + r.nextInt(12));
             int count = weekly ? 8 + r.nextInt(17) : 3 + r.nextInt(10);
             LocalDate on = TODAY.minusDays(3 + r.nextInt(weekly ? 200 : 330));
             // Each officer keeps to a few habits, so that they differ.
             int o = (i + (habit > 1 && r.nextInt(3) > 0 ? 1 - i % officers + officers : 0)) % officers;
-            b.lend(m, b.officers.get(o), pays(MadeUpBook.loan(i, principal, weekly ? 250 : 1000, pattern, count, on), habit, r, TODAY));
+            b.lend(
+                    m,
+                    b.officers.get(o),
+                    pays(MadeUpBook.loan(i, principal, weekly ? 250 : 1000, pattern, count, on), habit, r, TODAY));
         }
         for (int k = 0; k < 13; k++) {
             LocalDate month = TODAY.withDayOfMonth(1).minusMonths(k);
@@ -182,7 +213,12 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         for (int i = 0; i < Math.min(4, free.size()); i++) {
             UUID m = free.get(free.size() - 1 - i);
             b.asked.add(new Asked(
-                    b.id(), m, b.memberBranch.get(m), i < 2 ? "submitted" : i == 2 ? "appraised" : "approved", 400_000L * (i + 1), TODAY.minusDays(9 - 2L * i)));
+                    b.id(),
+                    m,
+                    b.memberBranch.get(m),
+                    i < 2 ? "submitted" : i == 2 ? "appraised" : "approved",
+                    400_000L * (i + 1),
+                    TODAY.minusDays(9 - 2L * i)));
         }
         b.findings();
         return b;
@@ -203,7 +239,15 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         long[] principal = {1_000_000, 500_000, 800_000, 2_000_000, 300_000};
         for (int i = 0; i < 5; i++) {
             UUID m = b.member(person(i + 20), place);
-            b.lend(m, me, pays(MadeUpBook.loan(i, principal[i], 1000, Pattern.MONTHLY, 4 + i, TODAY.minusDays(75 + 11L * i)), habit[i], r, TODAY));
+            b.lend(
+                    m,
+                    me,
+                    pays(
+                            MadeUpBook.loan(
+                                    i, principal[i], 1000, Pattern.MONTHLY, 4 + i, TODAY.minusDays(75 + 11L * i)),
+                            habit[i],
+                            r,
+                            TODAY));
         }
         b.spend(LocalDate.of(2026, 11, 12), "Airtime", 20_000);
         b.spend(LocalDate.of(2026, 12, 4), "Airtime", 15_000);
@@ -215,11 +259,25 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         b.spend(LocalDate.of(2026, 12, 9), "Repairs of the office", 6_400_000);
         b.spend(LocalDate.of(2026, 12, 11), "Staff wages", 2_100_000);
         b.others = new Others(
-                true, 18_450_000, 2_300_000, 1_150_000, true, 40_000_000, 1, 5_600_000, LocalDate.of(2026, 12, 15), 1, 3_360_000, 2, 9_660_000);
-        List<Running> late = b.running(null).stream().filter(l -> l.lateMinor() > 0).toList();
+                true,
+                18_450_000,
+                2_300_000,
+                1_150_000,
+                true,
+                40_000_000,
+                1,
+                5_600_000,
+                LocalDate.of(2026, 12, 15),
+                1,
+                3_360_000,
+                2,
+                9_660_000);
+        List<Running> late =
+                b.running(null).stream().filter(l -> l.lateMinor() > 0).toList();
         for (int i = 0; i < 3; i++) {
             Running l = late.get(i);
-            b.promised.add(new Promise(l.loanId(), l.memberId(), TODAY.plusDays(i * 3L - 4), Math.min(500_000, l.lateMinor())));
+            b.promised.add(new Promise(
+                    l.loanId(), l.memberId(), TODAY.plusDays(i * 3L - 4), Math.min(500_000, l.lateMinor())));
         }
         b.promised.sort(Comparator.comparing(Promise::on));
         return b;
@@ -234,8 +292,20 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         Random r = new Random(5);
         for (int i = 0; i < 8; i++) {
             UUID m = b.member(person(i + 40), a);
-            b.lend(m, i % 2 == 0 ? one : two, pays(
-                    MadeUpBook.loan(i, 300_000L + 50_000L * i, 250, Pattern.WEEKLY, 12, LocalDate.of(2026, 11, 20).plusDays(i * 2L)), 0, r, TODAY));
+            b.lend(
+                    m,
+                    i % 2 == 0 ? one : two,
+                    pays(
+                            MadeUpBook.loan(
+                                    i,
+                                    300_000L + 50_000L * i,
+                                    250,
+                                    Pattern.WEEKLY,
+                                    12,
+                                    LocalDate.of(2026, 11, 20).plusDays(i * 2L)),
+                            0,
+                            r,
+                            TODAY));
         }
         return b;
     }
@@ -283,7 +353,9 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     // ---- LoanRecords ------------------------------------------------------------------------------------------------
 
     private List<Loan> in(UUID branch) {
-        return loans.stream().filter(l -> branch == null || l.branch().equals(branch)).toList();
+        return loans.stream()
+                .filter(l -> branch == null || l.branch().equals(branch))
+                .toList();
     }
 
     @Override
@@ -314,22 +386,44 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
                 nextMinor = u.minor();
             }
         }
-        LocalDate paid = l.lent().paid().stream().map(MadeUpBook.Paid::on).max(Comparator.naturalOrder()).orElse(null);
+        LocalDate paid = l.lent().paid().stream()
+                .map(MadeUpBook.Paid::on)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
         return new Running(
-                l.id(), l.member(), l.branch(), l.officer(), l.lent().principal(), l.lent().on(), owed, late, oldest, next, nextMinor, last, paid);
+                l.id(),
+                l.member(),
+                l.branch(),
+                l.officer(),
+                l.lent().principal(),
+                l.lent().on(),
+                owed,
+                late,
+                oldest,
+                next,
+                nextMinor,
+                last,
+                paid);
     }
 
     @Override
     public List<Running> running(UUID branchId) {
-        return in(branchId).stream().filter(l -> l.runningOn(TODAY)).map(MadeUpLender::row).toList();
+        return in(branchId).stream()
+                .filter(l -> l.runningOn(TODAY))
+                .map(MadeUpLender::row)
+                .toList();
     }
 
     @Override
     public List<Due> due(LocalDate from, LocalDate to, UUID branchId) {
         List<Due> out = new ArrayList<>();
-        in(branchId).stream().filter(l -> l.runningOn(TODAY)).forEach(l -> l.lent().unpaid(TODAY).stream()
-                .filter(u -> u.minor() > 0 && !u.due().isBefore(from) && !u.due().isAfter(to))
-                .forEach(u -> out.add(new Due(l.id(), l.member(), u.due(), u.minor()))));
+        in(branchId).stream()
+                .filter(l -> l.runningOn(TODAY))
+                .forEach(l -> l.lent().unpaid(TODAY).stream()
+                        .filter(u -> u.minor() > 0
+                                && !u.due().isBefore(from)
+                                && !u.due().isAfter(to))
+                        .forEach(u -> out.add(new Due(l.id(), l.member(), u.due(), u.minor()))));
         out.sort(Comparator.comparing(Due::on));
         return out;
     }
@@ -343,8 +437,16 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
                     .toList();
             if (!p.isEmpty()) {
                 out.add(new Paid(
-                        l.id(), l.member(), l.branch(), l.officer(), p.stream().mapToLong(MadeUpBook.Paid::minor).sum(), p.size(),
-                        p.stream().map(MadeUpBook.Paid::on).max(Comparator.naturalOrder()).orElseThrow()));
+                        l.id(),
+                        l.member(),
+                        l.branch(),
+                        l.officer(),
+                        p.stream().mapToLong(MadeUpBook.Paid::minor).sum(),
+                        p.size(),
+                        p.stream()
+                                .map(MadeUpBook.Paid::on)
+                                .max(Comparator.naturalOrder())
+                                .orElseThrow()));
             }
         }
         return out;
@@ -354,41 +456,64 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     public List<Lent> lent(LocalDate from, LocalDate to, UUID branchId) {
         return in(branchId).stream()
                 .filter(l -> !l.lent().on().isBefore(from) && !l.lent().on().isAfter(to))
-                .map(l -> new Lent(l.id(), l.member(), l.branch(), l.officer(), l.lent().on(), l.lent().principal()))
+                .map(l -> new Lent(
+                        l.id(),
+                        l.member(),
+                        l.branch(),
+                        l.officer(),
+                        l.lent().on(),
+                        l.lent().principal()))
                 .toList();
     }
 
     @Override
     public List<Asked> applications(UUID branchId) {
-        return asked.stream().filter(a -> branchId == null || a.branchId().equals(branchId)).toList();
+        return asked.stream()
+                .filter(a -> branchId == null || a.branchId().equals(branchId))
+                .toList();
     }
 
     @Override
     public List<Closed> closed(LocalDate from, LocalDate to, UUID branchId) {
         return in(branchId).stream()
-                .filter(l -> l.writtenOffOn() == null && l.closedOn() != null && !l.closedOn().isBefore(from) && !l.closedOn().isAfter(to))
+                .filter(l -> l.writtenOffOn() == null
+                        && l.closedOn() != null
+                        && !l.closedOn().isBefore(from)
+                        && !l.closedOn().isAfter(to))
                 .sorted(Comparator.comparing(Loan::closedOn).reversed())
-                .map(l -> new Closed(l.id(), l.member(), l.closedOn(), l.lent().principal(),
+                .map(l -> new Closed(
+                        l.id(),
+                        l.member(),
+                        l.closedOn(),
+                        l.lent().principal(),
                         loans.stream().anyMatch(o -> o.member().equals(l.member()) && o.runningOn(TODAY))))
                 .toList();
     }
 
     @Override
     public List<Promise> promises(UUID branchId) {
-        return promised.stream().filter(p -> branchId == null || branchId.equals(memberBranch.get(p.memberId()))).toList();
+        return promised.stream()
+                .filter(p -> branchId == null || branchId.equals(memberBranch.get(p.memberId())))
+                .toList();
     }
 
     @Override
     public Story story(UUID memberId) {
-        List<Loan> mine = loans.stream().filter(l -> l.member().equals(memberId)).toList();
-        List<Loan> done = mine.stream().filter(l -> l.writtenOffOn() == null && l.closedOn() != null).toList();
+        List<Loan> mine =
+                loans.stream().filter(l -> l.member().equals(memberId)).toList();
+        List<Loan> done = mine.stream()
+                .filter(l -> l.writtenOffOn() == null && l.closedOn() != null)
+                .toList();
         int past = 0;
         int onTime = 0;
         int unpaid = 0;
         TreeMap<LocalDate, Long> days = new TreeMap<>();
         for (Loan l : mine) {
             for (Item i : l.lent().schedule()) {
-                long upTo = l.lent().schedule().stream().filter(x -> !x.dueDate().isAfter(i.dueDate())).mapToLong(Item::totalMinor).sum();
+                long upTo = l.lent().schedule().stream()
+                        .filter(x -> !x.dueDate().isAfter(i.dueDate()))
+                        .mapToLong(Item::totalMinor)
+                        .sum();
                 if (i.dueDate().isBefore(TODAY) && l.paidBy(TODAY) >= upTo) {
                     past++;
                     onTime += l.paidBy(i.dueDate()) >= upTo ? 1 : 0;
@@ -400,7 +525,10 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         }
         return new Story(
                 memberId,
-                mine.stream().filter(l -> l.runningOn(TODAY)).map(MadeUpLender::row).toList(),
+                mine.stream()
+                        .filter(l -> l.runningOn(TODAY))
+                        .map(MadeUpLender::row)
+                        .toList(),
                 done.size(),
                 done.stream().mapToLong(l -> l.lent().principal()).sum(),
                 (int) mine.stream().filter(l -> l.writtenOffOn() != null).count(),
@@ -423,7 +551,9 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         Map<String, UUID> numbers = new HashMap<>();
         loans.forEach(l -> numbers.put(l.no(), l.member()));
         return new Directory(
-                memberBranch.entrySet().stream().map(e -> new Named(e.getKey(), names.get(e.getKey()), e.getValue())).toList(),
+                memberBranch.entrySet().stream()
+                        .map(e -> new Named(e.getKey(), names.get(e.getKey()), e.getValue()))
+                        .toList(),
                 officers.stream().map(o -> new Named(o, names.get(o), null)).toList(),
                 places.stream().map(p -> new Named(p, names.get(p), p)).toList(),
                 numbers);
@@ -478,7 +608,10 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         // As the app does, an expense belongs to the business and is left out for one branch of several here.
         long spent = branches != null
                 ? 0
-                : expenses.stream().filter(e -> within(e.on(), from, to)).mapToLong(Expense::minor).sum();
+                : expenses.stream()
+                        .filter(e -> within(e.on(), from, to))
+                        .mapToLong(Expense::minor)
+                        .sum();
         return new Figures(interest, fees, 0, 0, lost, spent, collected, lent, count);
     }
 
@@ -499,7 +632,10 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         return loans.stream()
                 .filter(l -> branches == null || branches.contains(l.branch()))
                 .filter(l -> l.runningOn(day))
-                .mapToLong(l -> l.lent().unpaid(day).stream().filter(u -> u.due().isBefore(day)).mapToLong(Unpaid::minor).sum())
+                .mapToLong(l -> l.lent().unpaid(day).stream()
+                        .filter(u -> u.due().isBefore(day))
+                        .mapToLong(Unpaid::minor)
+                        .sum())
                 .sum();
     }
 
@@ -508,7 +644,9 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         LocalDate[] b = AskLookups.before(from, to);
         Map<String, Long> kinds = new TreeMap<>();
         if (branchIds == null) {
-            expenses.stream().filter(e -> within(e.on(), from, to)).forEach(e -> kinds.merge(e.kind(), e.minor(), Long::sum));
+            expenses.stream()
+                    .filter(e -> within(e.on(), from, to))
+                    .forEach(e -> kinds.merge(e.kind(), e.minor(), Long::sum));
         }
         UUID branch = branchIds == null ? null : branchIds.getFirst();
         return new PeriodFacts(
@@ -521,7 +659,8 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
                 figures(b[0], b[1], branchIds),
                 kinds.entrySet().stream()
                         .map(e -> new ExpenseKind(e.getKey(), null, e.getValue()))
-                        .sorted(Comparator.comparingLong(ExpenseKind::amountMinor).reversed())
+                        .sorted(Comparator.comparingLong(ExpenseKind::amountMinor)
+                                .reversed())
                         .toList(),
                 lateOn(to, branchIds),
                 lateOn(b[1], branchIds),

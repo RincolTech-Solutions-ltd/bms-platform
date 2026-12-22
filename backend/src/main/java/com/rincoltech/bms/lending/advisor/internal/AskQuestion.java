@@ -77,8 +77,26 @@ final class AskQuestion {
             """);
 
     private static final Set<String> DAYS_AND_MONTHS = Set.of(
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march",
-            "april", "may", "june", "july", "august", "september", "october", "november", "december", "will");
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday",
+            "january",
+            "february",
+            "march",
+            "april",
+            "may",
+            "june",
+            "july",
+            "august",
+            "september",
+            "october",
+            "november",
+            "december",
+            "will");
 
     private static final String SEP = "[\\s\\p{Z}./_\\-()]";
     private static final Pattern FORMAT_CHARS = Pattern.compile("[\\p{Cf}\\u00AD\\u200B-\\u200F\\u2060\\uFEFF]");
@@ -89,7 +107,8 @@ final class AskQuestion {
             + "*\\d){8}(?!\\d)|(?<![\\d,])7\\d{8}(?!\\d)|\\+\\d(?:" + SEP + "*\\d){7,14}(?!\\d)");
     private static final Pattern PLAIN_NUMBER = Pattern.compile("(?<![\\d,.])\\d{4,}(?![\\d,]*\\d)");
     private static final Pattern LONG_NUMBER = Pattern.compile("\\d(?:[\\s,.\\-/]?\\d){9,}");
-    private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{M}][\\p{L}\\p{M}']*|\\d+(?:,\\d{3})*(?:\\.\\d+)?[a-zA-Z]*|\\[number taken out\\]|[?.!,%:;]");
+    private static final Pattern TOKEN = Pattern.compile(
+            "[\\p{L}\\p{M}][\\p{L}\\p{M}']*|\\d+(?:,\\d{3})*(?:\\.\\d+)?[a-zA-Z]*|\\[number taken out\\]|[?.!,%:;]");
     private static final Pattern AMOUNT = Pattern.compile("\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:k|K|m|M|bn|st|nd|rd|th)?");
 
     private AskQuestion() {}
@@ -114,12 +133,17 @@ final class AskQuestion {
     }
 
     private static Map<String, List<String>> near() {
-        return EVERYDAY.stream().filter(w -> w.length() >= 4).sorted().collect(Collectors.groupingBy(w -> w.substring(0, 1)));
+        return EVERYDAY.stream()
+                .filter(w -> w.length() >= 4)
+                .sorted()
+                .collect(Collectors.groupingBy(w -> w.substring(0, 1)));
     }
 
     /** NFKC, invisible characters removed, every decimal digit as its ASCII digit, one kind of apostrophe. */
     static String normalise(String raw) {
-        String s = FORMAT_CHARS.matcher(Normalizer.normalize(raw, Normalizer.Form.NFKC)).replaceAll("");
+        String s = FORMAT_CHARS
+                .matcher(Normalizer.normalize(raw, Normalizer.Form.NFKC))
+                .replaceAll("");
         StringBuilder out = new StringBuilder(s.length());
         s.codePoints().forEach(cp -> {
             if (Character.getType(cp) == Character.DECIMAL_DIGIT_NUMBER) {
@@ -174,14 +198,19 @@ final class AskQuestion {
             String t = ID_NUMBER.matcher(parts[i]).replaceAll(" " + TAKEN_OUT + " ");
             t = PHONE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
             t = LONG_NUMBER.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
-            t = PLAIN_NUMBER.matcher(t).replaceAll(m -> m.group().matches("20[0-9]{2}") ? m.group() : grouped(m.group()));
+            t = PLAIN_NUMBER
+                    .matcher(t)
+                    .replaceAll(m -> m.group().matches("20[0-9]{2}") ? m.group() : grouped(m.group()));
             List<Piece> pieces = pieces(t);
             Names names = new Names(directory);
             for (int p = 0; p < pieces.size(); ) {
                 Piece piece = pieces.get(p);
                 if (!Character.isLetter(piece.lower().codePointAt(0))) {
-                    boolean plain = piece.text().equals(TAKEN_OUT) || AMOUNT.matcher(piece.text()).matches() || piece.text().length() == 1;
-                    out.append(plain && piece.text().matches("[?.!,%:;]") ? "" : " ").append(plain ? piece.text() : TAKEN_OUT);
+                    boolean plain = piece.text().equals(TAKEN_OUT)
+                            || AMOUNT.matcher(piece.text()).matches()
+                            || piece.text().length() == 1;
+                    out.append(plain && piece.text().matches("[?.!,%:;]") ? "" : " ")
+                            .append(plain ? piece.text() : TAKEN_OUT);
                     p++;
                     continue;
                 }
@@ -228,7 +257,8 @@ final class AskQuestion {
             String word = m.group();
             // "Akello's" is Akello; "borrowers'" is borrowers.
             String bare = word.replaceAll("'(?:s|S)?$", "");
-            out.add(new Piece(bare.isEmpty() ? word : bare, bare.replace("'", "").toLowerCase(Locale.ROOT), first));
+            out.add(new Piece(
+                    bare.isEmpty() ? word : bare, bare.replace("'", "").toLowerCase(Locale.ROOT), first));
             first = word.matches("[?.!:;]");
         }
         out.removeIf(p -> p.lower().isEmpty());
@@ -247,7 +277,9 @@ final class AskQuestion {
         if (GIVEN_NAMES.contains(w)) {
             return null;
         }
-        for (String[] ending : new String[][] {{"ies", "y"}, {"es", ""}, {"s", ""}, {"ed", ""}, {"ed", "e"}, {"ing", ""}, {"ing", "e"}, {"ly", ""}}) {
+        for (String[] ending : new String[][] {
+            {"ies", "y"}, {"es", ""}, {"s", ""}, {"ed", ""}, {"ed", "e"}, {"ing", ""}, {"ing", "e"}, {"ly", ""}
+        }) {
             if (w.length() > ending[0].length() + 2
                     && w.endsWith(ending[0])
                     && EVERYDAY.contains(w.substring(0, w.length() - ending[0].length()) + ending[1])) {
@@ -255,7 +287,8 @@ final class AskQuestion {
             }
         }
         // A capital inside a sentence is a name far more often than a misspelling.
-        boolean capital = Character.isUpperCase(piece.text().codePointAt(0)) && !piece.first()
+        boolean capital = Character.isUpperCase(piece.text().codePointAt(0))
+                && !piece.first()
                 && !piece.text().equals(piece.text().toUpperCase(Locale.ROOT));
         if (capital || w.length() < 4) {
             return null;
@@ -282,11 +315,63 @@ final class AskQuestion {
 
     /** Preferred when a misspelling is as near to one word as to another. */
     private static final Set<String> LENDING = Set.of(
-            "loan", "loans", "late", "paid", "pays", "owes", "owed", "owing", "money", "month", "months", "week", "weeks",
-            "borrower", "borrowers", "customer", "customers", "officer", "officers", "branch", "branches", "business", "income",
-            "expenses", "savings", "investors", "today", "tomorrow", "yesterday", "collect", "collected", "payment", "payments",
-            "profit", "balance", "overdue", "defaulters", "doing", "which", "should", "much", "many", "most", "worst", "best",
-            "everyone", "people", "lend", "lent", "call", "calls", "arrears", "interest", "whose", "this", "last", "next");
+            "loan",
+            "loans",
+            "late",
+            "paid",
+            "pays",
+            "owes",
+            "owed",
+            "owing",
+            "money",
+            "month",
+            "months",
+            "week",
+            "weeks",
+            "borrower",
+            "borrowers",
+            "customer",
+            "customers",
+            "officer",
+            "officers",
+            "branch",
+            "branches",
+            "business",
+            "income",
+            "expenses",
+            "savings",
+            "investors",
+            "today",
+            "tomorrow",
+            "yesterday",
+            "collect",
+            "collected",
+            "payment",
+            "payments",
+            "profit",
+            "balance",
+            "overdue",
+            "defaulters",
+            "doing",
+            "which",
+            "should",
+            "much",
+            "many",
+            "most",
+            "worst",
+            "best",
+            "everyone",
+            "people",
+            "lend",
+            "lent",
+            "call",
+            "calls",
+            "arrears",
+            "interest",
+            "whose",
+            "this",
+            "last",
+            "next");
 
     /** Edits between two words, a swap of neighbours counting once; stops early past {@code most}. */
     static int distance(String a, String b, int most) {
@@ -316,8 +401,25 @@ final class AskQuestion {
     private static final class Names {
 
         private static final Set<String> PLACE_WORDS = Set.of(
-                "branch", "office", "shop", "store", "town", "main", "head", "new", "old", "the", "market", "business",
-                "loans", "loan", "money", "lending", "city", "road", "street");
+                "branch",
+                "office",
+                "shop",
+                "store",
+                "town",
+                "main",
+                "head",
+                "new",
+                "old",
+                "the",
+                "market",
+                "business",
+                "loans",
+                "loan",
+                "money",
+                "lending",
+                "city",
+                "road",
+                "street");
 
         private final Map<String, Set<Candidate>> byWord = new LinkedHashMap<>();
         private final Map<Candidate, List<String>> wordsOf = new HashMap<>();
@@ -326,7 +428,9 @@ final class AskQuestion {
         record Run(int length, List<Candidate> fits) {
 
             String said(List<Piece> pieces, int at) {
-                return pieces.subList(at, at + length).stream().map(Piece::lower).collect(Collectors.joining(" "));
+                return pieces.subList(at, at + length).stream()
+                        .map(Piece::lower)
+                        .collect(Collectors.joining(" "));
             }
         }
 
@@ -359,7 +463,8 @@ final class AskQuestion {
                 fits = everyday || everyday(piece) != null ? null : alike(piece.lower());
             }
             if (fits == null && !everyday && everyday(piece) == null && at + 1 < pieces.size()) {
-                // "Veka Mosengo": the surname is a name, and the word before it is nearly the first name of somebody who has it.
+                // "Veka Mosengo": the surname is a name, and the word before it is nearly the first name of somebody
+                // who has it.
                 fits = near(byWord.getOrDefault(pieces.get(at + 1).lower(), Set.of()), piece.lower());
             }
             if (fits == null || fits.isEmpty()) {
@@ -373,12 +478,16 @@ final class AskQuestion {
                 Set<Candidate> both = fits.stream()
                         .filter(c -> wordsOf.get(c).contains(next))
                         .collect(Collectors.toCollection(LinkedHashSet::new));
-                if (both.isEmpty() && Character.isLetter(next.codePointAt(0)) && everyday(pieces.get(at + length)) == null) {
+                if (both.isEmpty()
+                        && Character.isLetter(next.codePointAt(0))
+                        && everyday(pieces.get(at + length)) == null) {
                     both = near(fits, next);
                     if (both.isEmpty()) {
-                        // "Veska Kranz" is not Veska Mosengo: a name that goes on with a word nobody has is nobody of ours.
+                        // "Veska Kranz" is not Veska Mosengo: a name that goes on with a word nobody has is nobody of
+                        // ours.
                         List<String> whole = words(pieces, at, length);
-                        boolean full = fits.stream().anyMatch(c -> wordsOf.get(c).equals(whole));
+                        boolean full =
+                                fits.stream().anyMatch(c -> wordsOf.get(c).equals(whole));
                         if (full || byWord.containsKey(next)) {
                             break;
                         }
@@ -397,7 +506,9 @@ final class AskQuestion {
             List<Candidate> exact =
                     fits.stream().filter(c -> wordsOf.get(c).equals(said)).toList();
             List<Candidate> places = fits.stream()
-                    .filter(c -> c.kind() == 'B' && !own(said).isEmpty() && own(wordsOf.get(c)).equals(own(said)))
+                    .filter(c -> c.kind() == 'B'
+                            && !own(said).isEmpty()
+                            && own(wordsOf.get(c)).equals(own(said)))
                     .toList();
             if (places.size() == 1) {
                 return new Run(took, places);
@@ -405,9 +516,8 @@ final class AskQuestion {
             if (!strange) {
                 // Everyday words alone: a name only when they are the whole of one, or one word said with a capital.
                 boolean capital = Character.isUpperCase(piece.text().codePointAt(0)) && !piece.first();
-                boolean named = took >= 2
-                        ? !exact.isEmpty() || capital
-                        : capital && !DAYS_AND_MONTHS.contains(piece.lower());
+                boolean named =
+                        took >= 2 ? !exact.isEmpty() || capital : capital && !DAYS_AND_MONTHS.contains(piece.lower());
                 if (!named) {
                     return null;
                 }

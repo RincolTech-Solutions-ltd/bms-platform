@@ -211,7 +211,9 @@ class AskBusinessService {
                         .toList(),
                 shown.after(),
                 link(shown.link(), me),
-                shown.step() == null ? null : new RowView(shown.step().text(), link(shown.step().link(), me)),
+                shown.step() == null
+                        ? null
+                        : new RowView(shown.step().text(), link(shown.step().link(), me)),
                 shown.notes(),
                 null,
                 questions.left());
@@ -227,14 +229,34 @@ class AskBusinessService {
 
     private AnswerView refused(String reason, UUID conversation) {
         return new AnswerView(
-                "refused", reason, null, conversation, refusal(reason), List.of(), null, new LinkView("insights", null), null,
-                List.of(), null, 0);
+                "refused",
+                reason,
+                null,
+                conversation,
+                refusal(reason),
+                List.of(),
+                null,
+                new LinkView("insights", null),
+                null,
+                List.of(),
+                null,
+                0);
     }
 
     private AnswerView simple(String kind, String reason, Conversation c, String text, String screen) {
         return new AnswerView(
-                kind, reason, null, c.id, text, List.of(), null, screen == null ? null : new LinkView(screen, null), null, List.of(),
-                null, questions.left());
+                kind,
+                reason,
+                null,
+                c.id,
+                text,
+                List.of(),
+                null,
+                screen == null ? null : new LinkView(screen, null),
+                null,
+                List.of(),
+                null,
+                questions.left());
     }
 
     /** The people or places a name may mean, with what tells them apart. */
@@ -256,7 +278,8 @@ class AskBusinessService {
                                 (owed.containsKey(f.id())
                                                 ? "Owes " + Money.display(owed.get(f.id()), reach.currency())
                                                 : "No running loan")
-                                        + (reach.branches().size() > 1 && reach.branches().containsKey(f.branchId())
+                                        + (reach.branches().size() > 1
+                                                        && reach.branches().containsKey(f.branchId())
                                                 ? ", " + reach.branches().get(f.branchId())
                                                 : "");
                         }))
@@ -267,7 +290,8 @@ class AskBusinessService {
                 null,
                 c.id,
                 many
-                        ? "More than " + OPTIONS + " names fit \"" + choice.word() + "\". Pick one, or type the full name."
+                        ? "More than " + OPTIONS + " names fit \"" + choice.word()
+                                + "\". Pick one, or type the full name."
                         : "Who do you mean by \"" + choice.word() + "\"?",
                 List.of(),
                 null,

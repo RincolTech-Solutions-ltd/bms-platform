@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -64,7 +66,11 @@ class AssistantQuestionsService implements AssistantQuestions {
             AssistantQuestionLog questions,
             AiFailureAlert failures,
             BusinessClock clock,
-            CurrentTenant tenant) {
+            CurrentTenant tenant,
+            Environment environment) {
+        if (ask.everybody() && !environment.acceptsProfiles(Profiles.of("dev", "test"))) {
+            throw new IllegalStateException("BMS_ASK_TENANTS=* is only allowed in the dev and test profiles");
+        }
         this.model = model;
         this.ask = ask;
         this.ai = ai;
@@ -84,7 +90,8 @@ class AssistantQuestionsService implements AssistantQuestions {
      */
     static Set<UUID> offered(Set<UUID> ids, boolean noticeInForce) {
         if (!noticeInForce && ids.size() > 1) {
-            log.error("BMS_ASK_TENANTS names {} businesses while the notice is not in force: nobody may ask", ids.size());
+            log.error(
+                    "BMS_ASK_TENANTS names {} businesses while the notice is not in force: nobody may ask", ids.size());
             return Set.of();
         }
         return ids;
@@ -97,7 +104,7 @@ class AssistantQuestionsService implements AssistantQuestions {
     /** {@code off}, {@code unavailable} or null; reads no usage. */
     private String shut() {
         CurrentTenant.Profile profile = tenant.profile();
-        if (!offeredTo.contains(profile.id())
+        if (!(ask.everybody() || offeredTo.contains(profile.id()))
                 || !allowList.allows(profile)
                 || !settings.effective().enabled()) {
             return "off";
@@ -161,7 +168,10 @@ class AssistantQuestionsService implements AssistantQuestions {
     public boolean wrong(UUID questionId, UUID askedBy) {
         boolean mine = questions.wrong(questionId, askedBy, clock.now());
         if (mine) {
-            log.warn("ask answer marked wrong tenant={} question={}", tenant.profile().id(), questionId);
+            log.warn(
+                    "ask answer marked wrong tenant={} question={}",
+                    tenant.profile().id(),
+                    questionId);
         }
         return mine;
     }
@@ -202,7 +212,8 @@ class AssistantQuestionsService implements AssistantQuestions {
             if (TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw new IllegalStateException("a turn must be made outside a transaction");
             }
-            long left = SECONDS - Duration.ofNanos(System.nanoTime() - startNanos).toSeconds();
+            long left =
+                    SECONDS - Duration.ofNanos(System.nanoTime() - startNanos).toSeconds();
             if (left < 2) {
                 throw new Stopped("time");
             }
@@ -249,7 +260,11 @@ class AssistantQuestionsService implements AssistantQuestions {
                     tokens += sent + request.maxTokens();
                     cost += ai.costMicro(sent, request.maxTokens());
                 }
-                log.warn("ask turn failed question={} reason={} status={}", id, e.kind().reason(), e.httpStatus());
+                log.warn(
+                        "ask turn failed question={} reason={} status={}",
+                        id,
+                        e.kind().reason(),
+                        e.httpStatus());
                 failures.failed(PURPOSE, AiGatewayService.reasonOf(e));
                 throw new Stopped(e.kind().reason());
             } finally {
@@ -263,7 +278,9 @@ class AssistantQuestionsService implements AssistantQuestions {
         private long size(Request r) {
             long chars = r.instructions().length() + r.schema().length();
             for (AssistantModel.Lookup l : r.lookups()) {
-                chars += l.name().length() + l.description().length() + l.inputSchema().length();
+                chars += l.name().length()
+                        + l.description().length()
+                        + l.inputSchema().length();
             }
             for (AssistantModel.Message m : r.messages()) {
                 chars += m.reply() == null ? 0 : m.reply().content().toString().length();
@@ -283,7 +300,15 @@ class AssistantQuestionsService implements AssistantQuestions {
             Instant now = clock.now();
             try {
                 questions.close(
-                        id, now, outcome, reason, turns, lookups, said, tokens, cost,
+                        id,
+                        now,
+                        outcome,
+                        reason,
+                        turns,
+                        lookups,
+                        said,
+                        tokens,
+                        cost,
                         Math.max(0, Duration.between(start, now).toMillis()));
             } catch (RuntimeException e) {
                 // The row stays pending with its reservation and the nightly job closes it.

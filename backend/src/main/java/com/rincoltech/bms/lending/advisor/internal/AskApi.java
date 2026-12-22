@@ -57,7 +57,8 @@ final class AskApi {
     @Schema(name = "AskBusinessLink")
     record LinkView(
             @Schema(
-                    description = "loan, member, members, loans, late, insights, performance, investments, reports or help")
+                    description =
+                            "loan, member, members, loans, late, insights, performance, investments, reports or help")
             String screen,
 
             UUID id) {}
@@ -71,16 +72,19 @@ final class AskApi {
     @Schema(name = "AskBusinessOption")
     record OptionView(UUID id, String name, String detail) {}
 
-    @Schema(name = "AskBusinessChoice", description = "A name in the question fits several: the person picks one and asks again")
+    @Schema(
+            name = "AskBusinessChoice",
+            description = "A name in the question fits several: the person picks one and asks again")
     record ChoiceView(String word, List<OptionView> options) {}
 
     /** The answer, every word of it written by our code. */
     @Schema(name = "AskBusinessAnswer")
     record AnswerView(
             @Schema(
-                    description = "answered; cannot (the records do not hold it, or only part); plain (our own choice of what was"
-                            + " found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are"
-                            + " used, or no provider); failed")
+                    description =
+                            "answered; cannot (the records do not hold it, or only part); plain (our own choice of what was"
+                                    + " found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are"
+                                    + " used, or no provider); failed")
             String kind,
 
             @Schema(description = "A closed word for refused, plain and failed; else null")

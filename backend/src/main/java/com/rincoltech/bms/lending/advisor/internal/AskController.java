@@ -50,7 +50,8 @@ class AskController {
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @RequiresPermission("lending.advisor.use")
     @Operation(
-            summary = "Whether the business may be asked about now, how many questions are left today, and a few to begin with",
+            summary =
+                    "Whether the business may be asked about now, how many questions are left today, and a few to begin with",
             operationId = "getAskBusinessStatus")
     ResponseEntity<StatusView> status() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.status());
@@ -59,8 +60,9 @@ class AskController {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RequiresPermission("lending.advisor.use")
     @Operation(
-            summary = "Ask about the lending business in plain words: events named progress (AskBusinessProgress), then one named"
-                    + " answer; the model only chooses among sentences our code wrote from the records",
+            summary =
+                    "Ask about the lending business in plain words: events named progress (AskBusinessProgress), then one named"
+                            + " answer; the model only chooses among sentences our code wrote from the records",
             operationId = "askBusiness")
     @ApiResponse(
             responseCode = "200",
@@ -101,7 +103,8 @@ class AskController {
     @PostMapping(path = "/{questionId}/wrong", produces = MediaType.APPLICATION_JSON_VALUE)
     @RequiresPermission("lending.advisor.use")
     @Operation(
-            summary = "Say that an answer you got is wrong: kept as a mark with which lookups ran, never the question or the answer",
+            summary =
+                    "Say that an answer you got is wrong: kept as a mark with which lookups ran, never the question or the answer",
             operationId = "markAskBusinessWrong")
     WrongView wrong(@PathVariable UUID questionId) {
         return new WrongView(service.wrong(questionId));

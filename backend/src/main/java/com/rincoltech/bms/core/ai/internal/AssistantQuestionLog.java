@@ -55,9 +55,20 @@ class AssistantQuestionLog {
 
     /** Writes the question holding {@code tokens} and {@code costMicro}; false when the day has no room for it. */
     boolean reserve(
-            UUID id, UUID userId, String model, String currency, Instant now, Windows w, Limits limits, long tokens, long costMicro) {
+            UUID id,
+            UUID userId,
+            String model,
+            String currency,
+            Instant now,
+            Windows w,
+            Limits limits,
+            long tokens,
+            long costMicro) {
         return Boolean.TRUE.equals(writes.execute(s -> {
-            jdbc.sql("SELECT pg_advisory_xact_lock(?)").param(RESERVE_LOCK).query().listOfRows();
+            jdbc.sql("SELECT pg_advisory_xact_lock(?)")
+                    .param(RESERVE_LOCK)
+                    .query()
+                    .listOfRows();
             Used used = today(w);
             long[] all = jdbc.sql("SELECT tokens, cost_micro FROM ai_questions_platform_usage(?, ?)")
                     .params(Timestamp.from(w.platformFrom()), Timestamp.from(w.platformTo()))
@@ -120,8 +131,9 @@ class AssistantQuestionLog {
     }
 
     int housekeeping() {
-        Integer deleted =
-                jdbc.sql("SELECT ai_questions_housekeeping()").query(Integer.class).single();
+        Integer deleted = jdbc.sql("SELECT ai_questions_housekeeping()")
+                .query(Integer.class)
+                .single();
         return deleted == null ? 0 : deleted;
     }
 }

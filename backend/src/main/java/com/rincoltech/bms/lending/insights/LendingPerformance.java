@@ -39,7 +39,8 @@ public interface LendingPerformance {
      */
     PeriodFacts facts(LocalDate from, LocalDate to, List<UUID> branchIds);
 
-    // JUSTIFICATION-A3: "which month was my best?" (issue #1393) needs the months of the drill on the port the assistant reads.
+    // JUSTIFICATION-A3: "which month was my best?" (issue #1393) needs the months of the drill on the port the
+    // assistant reads.
 
     /**
      * The money of each of the last {@code count} calendar months, the oldest first and this month so far last, for branches as

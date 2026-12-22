@@ -68,7 +68,9 @@ public interface AssistantModel {
         }
 
         List<String> texts() {
-            return said != null ? List.of(said) : found.stream().map(Found::text).toList();
+            return said != null
+                    ? List.of(said)
+                    : found.stream().map(Found::text).toList();
         }
 
         @Override
@@ -100,8 +102,7 @@ public interface AssistantModel {
      * @param declined the provider's safety check declined it
      * @param content the provider's own content, to hand back unchanged
      */
-    record Reply(
-            List<Call> calls, String answer, boolean cutShort, boolean declined, JsonNode content, Usage usage) {
+    record Reply(List<Call> calls, String answer, boolean cutShort, boolean declined, JsonNode content, Usage usage) {
 
         @Override
         public String toString() {

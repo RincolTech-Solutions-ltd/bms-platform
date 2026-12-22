@@ -109,7 +109,8 @@ public interface LoanRecords {
 
     record Due(UUID loanId, UUID memberId, LocalDate on, long minor) {}
 
-    record Paid(UUID loanId, UUID memberId, UUID branchId, UUID officerId, long minor, int payments, LocalDate lastOn) {}
+    record Paid(
+            UUID loanId, UUID memberId, UUID branchId, UUID officerId, long minor, int payments, LocalDate lastOn) {}
 
     record Lent(UUID loanId, UUID memberId, UUID branchId, UUID officerId, LocalDate on, long minor) {}
 
