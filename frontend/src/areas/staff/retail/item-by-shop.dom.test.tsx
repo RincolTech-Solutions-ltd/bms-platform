@@ -88,7 +88,7 @@ describe('item by shop (#1275)', () => {
     const row = within(table).getAllByRole('row')[1]!;
     expect(row.textContent).toContain('Test Item 01');
     expect(row.textContent).toContain('Profit after damage');
-    expect(row.textContent).toContain('Stock at selling price');
+    expect(row.textContent).toContain('You can sell the stock for');
     expect(screen.getByTestId('item-by-shop-totals').textContent).toContain('Every item');
   });
 
@@ -107,12 +107,12 @@ describe('item by shop (#1275)', () => {
     expect(cellLines(bare(cell(SHOP_A, 450, 50)), 'piece', 'purchases')).toEqual([]);
     expect(cellLines(bare(cell(SHOP_A, 450, 50)), 'piece', 'lost')).toEqual([]);
     const full = cellLines(cell(SHOP_A, 450, 50), 'piece', 'all').map((l) => l.label);
-    expect(full).toEqual(['Sold', 'Sales', 'Bought in', 'Used or spoilt', 'Gross profit', 'Profit after damage', 'In stock', 'Stock at cost', 'Stock at selling price']);
+    expect(full).toEqual(['Sold', 'Sales', 'Bought in', 'Used or spoilt', 'Gross profit', 'Profit after damage', 'In stock', 'You paid for the stock', 'You can sell the stock for']);
   });
 
   it('gives a total over every item money only, with the net profit of ADR-194', () => {
     const lines = cellLines(totalCell(SHOP_A, 450, 50), undefined, 'all');
-    expect(lines.map((l) => l.label)).toEqual(['Sales', 'Bought in', 'Used or spoilt', 'Gross profit', 'Profit after damage', 'Bad debts', 'Expenses', 'Net profit', 'Stock at cost', 'Stock at selling price']);
+    expect(lines.map((l) => l.label)).toEqual(['Sales', 'Bought in', 'Used or spoilt', 'Gross profit', 'Profit after damage', 'Bad debts', 'Expenses', 'Net profit', 'You paid for the stock', 'You can sell the stock for']);
     // No quantity: pieces, kilograms and litres do not add up.
     expect(lines.find((l) => l.label === 'Bought in')?.text).not.toMatch(/piece/);
     expect(lines.find((l) => l.label === 'Net profit')?.text).toContain('(loss)');

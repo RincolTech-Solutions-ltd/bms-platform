@@ -647,6 +647,85 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   }
 }
 
+/* Issue #1397: stock grouped by category or shop, in the lines of Prices and stock: the name, then what was paid and what it can be
+   sold for under a heading that stays in view. An amount is never broken over two lines. */
+.sw-head {
+  --ps-inset: var(--space-1);
+
+  position: sticky;
+  top: var(--under-the-bars, 56px);
+  z-index: calc(var(--z-nav) - 2);
+  padding: var(--space-1) 0;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sw-title {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-1);
+  margin: 0;
+  padding-inline: var(--ps-inset);
+  font-size: var(--text-base);
+  line-height: 1.35;
+}
+
+/* On one line of its own: a long shop name is cut first, then a category too long for the line by itself. */
+.sw-covers {
+  display: flex;
+  column-gap: var(--space-1);
+  max-width: 100%;
+}
+
+.sw-shop {
+  flex: 0 1000 auto;
+  min-width: 2.5rem;
+}
+
+.sw-category {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sw-shop,
+.sw-category {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-hint {
+  margin: var(--space-1) 0 0;
+  padding-inline: var(--space-1);
+}
+
+.sw-head ~ .ps-list {
+  --ps-inset: var(--space-1);
+}
+
+.sw-amount {
+  white-space: nowrap;
+}
+
+/* On a laptop the totals stand in two columns at the right of the name. */
+@media (min-width: 720px) {
+  .sw-head > .ps-headings {
+    width: 26rem;
+    margin-left: auto;
+  }
+
+  .sw-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) calc(26rem - 2 * var(--ps-inset));
+    column-gap: var(--space-4);
+    align-items: center;
+  }
+
+  .sw-line > .ps-warning {
+    grid-column: 1 / -1;
+  }
+}
+
 .rt-card > strong:first-child {
   display: block;
   font-size: var(--text-base);
