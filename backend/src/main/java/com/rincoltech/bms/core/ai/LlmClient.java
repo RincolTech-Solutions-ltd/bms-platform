@@ -59,8 +59,15 @@ public interface LlmClient {
     /**
      * @param maxTokens the most output tokens the model may produce; always sent (spec 5.7)
      * @param json ask for a JSON object as the answer ({@code response_format})
+     * @param schema the JSON Schema of that object, as JSON text, or null. Only a provider that takes nothing but a schema
+     *     is sent it (ADR-209); every other request is the same with or without it. Every object in it names all its
+     *     properties as required and allows no others. The answer is still checked by the caller.
      */
-    record Request(List<Message> messages, int maxTokens, boolean json) {
+    record Request(List<Message> messages, int maxTokens, boolean json, String schema) {
+
+        public Request(List<Message> messages, int maxTokens, boolean json) {
+            this(messages, maxTokens, json, null);
+        }
 
         public Request {
             if (messages == null || messages.isEmpty()) {

@@ -218,6 +218,30 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(String.valueOf(row.get("points"))).doesNotContain("unlikely");
     }
 
+    /** Issue #1363: as the lending brief, a day stored as failed because the provider turned the call down is made again. */
+    @Test
+    void cBADayTheProviderTurnedDownIsMadeAgain() {
+        LocalDate date = nextDay();
+        TestDatabase.owner().sql("""
+                        INSERT INTO retail_ai_briefs (tenant_id, brief_date, source, reason, summary, points, chips,
+                                                      facts_as_of, generated_at)
+                        VALUES (?, ?, 'fallback', 'bad_request', 'An old summary.', '[]'::jsonb, '[]'::jsonb, ?, now())
+                        """).params(ON.tenantId(), date, date).update();
+        recording.thenFail(new com.rincoltech.bms.core.ai.LlmException(
+                com.rincoltech.bms.core.ai.LlmException.Kind.BAD_REQUEST, 400, 1));
+        assertThat(TenantContext.callAs(ON.tenantId(), () -> daily.generate(date)))
+                .isEqualTo(Outcome.NOT_STORED);
+        assertThat(row(date).get("reason")).isEqualTo("bad_request");
+        recording.thenAnswer(new LlmClient.Result(PROSE, 100, 10, "stop"));
+        assertThat(TenantContext.callAs(ON.tenantId(), () -> daily.generate(date)))
+                .isEqualTo(Outcome.STORED_FALLBACK);
+        assertThat(row(date).get("reason")).isEqualTo("validation");
+        assertThat(row(date).get("summary")).isNotEqualTo("An old summary.");
+        // Settled now: a refused answer was paid for.
+        assertThat(TenantContext.callAs(ON.tenantId(), () -> daily.generate(date)))
+                .isEqualTo(Outcome.EXISTS);
+    }
+
     @Test
     void dAStorekeeperGetsStockCountsAndNeverMoney() {
         JsonNode b = brief(ON, STOREKEEPER).getBody();

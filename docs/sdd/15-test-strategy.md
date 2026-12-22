@@ -742,7 +742,8 @@ output changed.
   so a growing context shows there before it reaches the runs.
   The `core.ai` gateway (#220) is covered by
   `OpenAiCompatibleClientTest` (a local server: the request, retries and pauses with jitter and a minimum on a fake clock, the
-  30 second budget, no redirect, no provider text in an exception, the usage of a bad 200), `CircuitBreakerTest` (states,
+  30 second budget, no redirect, no provider text in an exception, the usage of a bad 200, and the two request shapes of ADR-209,
+  the usual one pinned byte for byte), `CircuitBreakerTest` (states,
   permits and generations, a probe killed by an Error), `AiConfigurationTest` (which client a configuration yields; the stub
   refused outside dev and test; ids-only allow-list; a cap of zero stops; a bad value fails startup), `PromptScreenTest`,
   `AiDayWindowsTest` (the UTC against Kampala edge) and `AiGatewayIT` (the allow-list, the acknowledgement and its audit,

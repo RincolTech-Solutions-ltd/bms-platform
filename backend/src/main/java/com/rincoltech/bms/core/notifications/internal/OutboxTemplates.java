@@ -915,6 +915,13 @@ class OutboxTemplates {
                     null,
                     "BMS SMS provider problem on {day}: {reason}. Check the SMS provider's key, credit and address."
                             + " Messages are retried, then fail; receipts expire after an hour."),
+            // ADR-209: the AI assistant's calls keep failing in a way that does not mend itself (issue #1363).
+            "ai.provider_alert",
+            new Template(
+                    null,
+                    "BMS AI assistant is failing on {day}: {reason} on every call, so businesses see the automatic text."
+                            + " bad_request: the provider refuses our request. auth_error: check the key. cut_short:"
+                            + " raise BMS_AI_THINKING_TOKENS. See section 5a of the AI assistant runbook."),
             "sms.cap_alert",
             new Template(
                     null,

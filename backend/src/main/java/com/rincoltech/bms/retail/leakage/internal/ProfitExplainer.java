@@ -51,6 +51,14 @@ class ProfitExplainer {
         inside them. Reply with one JSON object only, no other text, exactly: {"lines": [{"fact": 1, "text": ""}]}
         """;
 
+    /** The shape of the answer for a provider that takes only a schema (ADR-209). */
+    static final String SCHEMA = """
+        {"type": "object", "additionalProperties": false, "required": ["lines"], "properties": {
+          "lines": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+            "required": ["fact", "text"], "properties": {
+              "fact": {"type": "integer"}, "text": {"type": "string"}}}}}}
+        """;
+
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
 
     /** The figures behind the sentences: the period, the one before, and the category whose profit moved most. */
@@ -142,7 +150,8 @@ class ProfitExplainer {
         return new LlmClient.Request(
                 List.of(new LlmClient.Message("system", INSTRUCTIONS), new LlmClient.Message("user", user.toString())),
                 MAX_TOKENS,
-                true);
+                true,
+                SCHEMA);
     }
 
     /**

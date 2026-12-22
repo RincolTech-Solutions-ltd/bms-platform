@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.ai.internal;
 
 import java.math.BigInteger;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
@@ -32,6 +33,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param priceOutputMicroPerMillion the same for output tokens
  * @param enabledTenants {@code BMS_AI_ENABLED_TENANTS}: comma separated tenant ids (UUIDs, never slugs) allowed to
  *     switch the assistant on (the operator fills it once the provider's written terms are on file)
+ * @param thinkingTokens {@code BMS_AI_THINKING_TOKENS}: output tokens added to every call's limit for a model that thinks
+ *     before it answers, since the limit covers both (ADR-209); reserved and counted like the rest. Unset is {@value
+ *     #THINKING_TOKENS} on Anthropic's endpoint, where thinking is on and cannot be configured, and 0 anywhere else
  */
 @ConfigurationProperties("bms.ai")
 record AiProperties(
@@ -49,7 +53,13 @@ record AiProperties(
         Long priceInputMicroPerMillion,
         Long priceOutputMicroPerMillion,
         String priceCurrency,
-        String enabledTenants) {
+        String enabledTenants,
+        Integer thinkingTokens) {
+
+    /** The one endpoint that takes the schema-only request (ADR-209): a rule of the endpoint, whatever the model. */
+    static final String SCHEMA_ONLY_HOST = "api.anthropic.com";
+
+    static final int THINKING_TOKENS = 2000;
 
     static final String OFF = "off";
     static final String OPENAI_COMPATIBLE = "openai_compatible";
@@ -96,6 +106,27 @@ record AiProperties(
             priceCurrency = priceCurrency.strip().toUpperCase(Locale.ROOT);
         }
         enabledTenants = enabledTenants == null ? "" : enabledTenants;
+        if (thinkingTokens == null) {
+            thinkingTokens = schemaOnly(baseUrl) ? THINKING_TOKENS : 0;
+        } else {
+            notNegative("BMS_AI_THINKING_TOKENS", thinkingTokens);
+        }
+    }
+
+    /** Whether the configured endpoint takes only the schema-only request shape: decided by its host, never the model. */
+    boolean schemaOnly() {
+        return schemaOnly(baseUrl);
+    }
+
+    private static boolean schemaOnly(String baseUrl) {
+        try {
+            return baseUrl != null
+                    && SCHEMA_ONLY_HOST.equalsIgnoreCase(
+                            URI.create(baseUrl.strip()).getHost());
+        } catch (IllegalArgumentException e) {
+            // A base URL of the wrong shape leaves the provider off (AiConfiguration).
+            return false;
+        }
     }
 
     private static int positive(String name, int value) {

@@ -65,6 +65,7 @@ class LoanWatchIT extends IntegrationTest {
     static final TestDatabase.Fixture CLEAN = TestDatabase.tenant("watch-clean", true);
     static final TestDatabase.Fixture AI = TestDatabase.tenant("watch-ai", true);
     static final TestDatabase.Fixture REFUSED = TestDatabase.tenant("watch-refused", true);
+    static final TestDatabase.Fixture REJECTED = TestDatabase.tenant("watch-rejected", true);
     static final TestDatabase.Fixture CAPPED = TestDatabase.tenant("watch-capped", true);
     static final TestDatabase.Fixture OFF = TestDatabase.tenant("watch-off", true);
 
@@ -80,7 +81,8 @@ class LoanWatchIT extends IntegrationTest {
     @DynamicPropertySource
     static void allowList(DynamicPropertyRegistry registry) {
         registry.add(
-                "bms.ai.enabled-tenants", () -> AI.tenantId() + "," + REFUSED.tenantId() + "," + CAPPED.tenantId());
+                "bms.ai.enabled-tenants",
+                () -> AI.tenantId() + "," + REFUSED.tenantId() + "," + CAPPED.tenantId() + "," + REJECTED.tenantId());
     }
 
     @Autowired
@@ -147,8 +149,9 @@ class LoanWatchIT extends IntegrationTest {
         aiLoan = plantFirstMiss(AI, CANARY_LOAN, CANARY_OFFICER, CANARY_MEMBER);
         plantFirstMiss(REFUSED, "LNREF0001", "Test Officer 21", "Test Borrower 21");
         plantFirstMiss(CAPPED, "LNCAP0001", "Test Officer 22", "Test Borrower 22");
+        plantFirstMiss(REJECTED, "LNREJ0001", "Test Officer 23", "Test Borrower 23");
         plantFirstMiss(OFF, "LNOFF0001", "Test Officer 23", "Test Borrower 23");
-        for (TestDatabase.Fixture t : List.of(AI, REFUSED, CAPPED)) {
+        for (TestDatabase.Fixture t : List.of(AI, REFUSED, CAPPED, REJECTED)) {
             assistantOn(t);
         }
     }
@@ -519,6 +522,41 @@ class LoanWatchIT extends IntegrationTest {
         assertThat(list(body.get("findings")))
                 .extracting(f -> f.get("kind").asString())
                 .contains("first_miss");
+    }
+
+    /**
+     * Issue #1363: a week stored as failed because the provider turned the call down is made again by the job, and calls
+     * turned down never use up the two calls a day.
+     */
+    @Test
+    void aWeekTheProviderTurnedDownIsMadeAgain() {
+        for (int i = 0; i < 3; i++) {
+            recording.thenFail(new com.rincoltech.bms.core.ai.LlmException(
+                    com.rincoltech.bms.core.ai.LlmException.Kind.BAD_REQUEST, 400, 1));
+            assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
+                    .isEqualTo(WeeklyNotes.Outcome.NOT_STORED);
+        }
+        LocalDate week = WatchService.weekOf(today);
+        TestDatabase.owner().sql("""
+                        INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
+                        VALUES (?, ?, 'facts', 'bad_request', '[]'::jsonb, '{}'::jsonb, now())
+                        """).params(REJECTED.tenantId(), week).update();
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 missed a payment: UGX 100,000 unpaid,"
+                        + " UGX 400,000 still owed.\"}]}",
+                400,
+                30,
+                "stop"));
+        assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
+                .isEqualTo(WeeklyNotes.Outcome.STORED_MODEL);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT source FROM lending_watch_notes WHERE tenant_id = ?")
+                        .param(REJECTED.tenantId())
+                        .query(String.class)
+                        .list())
+                .containsExactly("model");
+        assertThat(tenantJobs.callAs(REJECTED.tenantId(), weeklyNotes::generate))
+                .isEqualTo(WeeklyNotes.Outcome.EXISTS);
     }
 
     @Test

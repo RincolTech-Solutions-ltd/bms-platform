@@ -22,7 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * gateway opens its own; the checks run in a short read-only one before it.
  *
  * <p>Nothing is read or sent unless the assistant is on for the business. A refusal that sent nothing and cost nothing
- * (the switch, the operator's list, no provider, an open breaker, our own failure) stores nothing, so a later run tries
+ * (the switch, the operator's list, no provider, an open breaker, a request or key the provider turned down, our own
+ * failure) stores nothing, so a later run tries
  * again; a paid call that gave no usable answer, a cap, or a week with nothing to say stores a row with no lines, so the
  * week is never paid for twice and the card shows the deterministic sentences.
  */
@@ -42,7 +43,10 @@ class WeeklyNotes {
             AiGateway.Reason.NOT_ALLOWED,
             AiGateway.Reason.PROVIDER_OFF,
             AiGateway.Reason.BREAKER_OPEN,
-            AiGateway.Reason.INTERNAL_ERROR);
+            AiGateway.Reason.INTERNAL_ERROR,
+            // The provider turned the request or the key down (issue #1363): nothing was answered or paid for.
+            AiGateway.Reason.BAD_REQUEST,
+            AiGateway.Reason.AUTH_ERROR);
 
     private static final Logger log = LoggerFactory.getLogger(WeeklyNotes.class);
 

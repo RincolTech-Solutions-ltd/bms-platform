@@ -8,6 +8,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import org.slf4j.Logger;
@@ -82,6 +83,31 @@ class NamingAi {
         type, size and unit, a unit written another way), give the corrected name as rename_to. Leave out every item \
         that is fine. Reply exactly: {"items": [{"name": "", "rename_to": ""}]}
         """;
+
+    /** The shape of each kind of answer for a provider that takes only a schema (ADR-209), by the kind as stored. */
+    static final Map<String, String> SCHEMAS =
+            Map.of("category", """
+            {"type": "object", "additionalProperties": false,
+              "required": ["looks_like_product", "parent_group", "corrected_name", "standard_groups"], "properties": {
+                "looks_like_product": {"type": "boolean"}, "parent_group": {"type": ["string", "null"]},
+                "corrected_name": {"type": ["string", "null"]},
+                "standard_groups": {"type": "array", "items": {"type": "string"}}}}
+            """, "item", """
+            {"type": "object", "additionalProperties": false, "required": ["name", "unit", "category"], "properties": {
+                "name": {"type": ["string", "null"]}, "unit": {"type": ["string", "null"]},
+                "category": {"type": ["string", "null"]}}}
+            """, "tidy_categories", """
+            {"type": "object", "additionalProperties": false, "required": ["categories"], "properties": {
+                "categories": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                  "required": ["name", "move_into", "rename_to"], "properties": {
+                    "name": {"type": "string"}, "move_into": {"type": ["string", "null"]},
+                    "rename_to": {"type": ["string", "null"]}}}}}}
+            """, "tidy_items", """
+            {"type": "object", "additionalProperties": false, "required": ["items"], "properties": {
+                "items": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                  "required": ["name", "rename_to"], "properties": {
+                    "name": {"type": "string"}, "rename_to": {"type": "string"}}}}}}
+            """);
 
     /** What became of a question: the checked answer, or why there is none. */
     record Answer<T>(T value, String status) {
@@ -161,7 +187,8 @@ class NamingAi {
                 new LlmClient.Request(
                         List.of(new LlmClient.Message("system", instructions), new LlmClient.Message("user", names)),
                         maxTokens,
-                        true),
+                        true,
+                        SCHEMAS.get(kind)),
                 callsPerDay);
         if (!result.answered()) {
             return Answer.none(status(result.reason()));

@@ -241,4 +241,12 @@ class PromptBuilderTest {
                 .build();
         assertThat(EvaluationSupport.prepare(figure, List.of()).clean()).isFalse();
     }
+
+    /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
+    @Test
+    void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                PromptBuilder.SCHEMA,
+                "{\"findings\": [{\"fact_keys\": [\"a.b\"], \"topic\": \"t\", \"action\": \"A\", \"priority\": \"low\"}], \"watch\": [\"a.b\"]}");
+    }
 }

@@ -345,4 +345,11 @@ class LeakageWriterTest {
             assertThat(first).failsWithin(5, TimeUnit.SECONDS);
         }
     }
+
+    /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
+    @Test
+    void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(
+                LeakageWriter.SCHEMA, "{\"lines\": [{\"finding\": 1, \"text\": \"Shop 1.\"}]}");
+    }
 }

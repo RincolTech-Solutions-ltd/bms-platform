@@ -9,12 +9,13 @@
  * request hash and never a prompt, a response or a provider error body. The tenant's own switch
  * and caps are the settings group {@code ai}, reached through
  * {@link com.rincoltech.bms.core.ai.AiSettings}. Off unless configured; advisory only; this module
- * depends on no vertical and knows nothing about portfolios.
+ * depends on no vertical and knows nothing about portfolios. When calls keep failing the operators'
+ * chat is told through the outbox of {@code core.notifications} (ADR-209).
  */
 @ApplicationModule(
         id = "core.ai",
         displayName = "Core: AI gateway",
-        allowedDependencies = {"kernel", "core.tenancy"})
+        allowedDependencies = {"kernel", "core.tenancy", "core.notifications"})
 package com.rincoltech.bms.core.ai;
 
 import org.springframework.modulith.ApplicationModule;
