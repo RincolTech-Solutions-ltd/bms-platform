@@ -47,6 +47,12 @@ class EveningCash implements ShopDayCash {
                 d.bankedNet());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public long toleranceMinor() {
+        return support.toleranceMinor();
+    }
+
     /**
      * The expenses report's own grouping over the whole period, one query however many days are asked, in the currency the
      * expenses report labels them with.

@@ -14,6 +14,7 @@ import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.Quantities;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -138,14 +139,31 @@ class EveningFiguresService implements EveningFigures {
         ZoneId zone = tenant.profile().timezone();
         Window window = new Window(date, date, zone, ids, 0, null, null, null);
         List<Cancel> cancels = new ArrayList<>();
-        for (Event e : controls.events("voided_sales", window, 0, 20)) {
+        for (Event e : controls.events("cancelled_sales", window, 0, CANCELS)) {
             cancels.add(cancel("cancelled", e));
         }
-        for (Event e : controls.events("returns", window, 0, 20)) {
+        for (Event e : controls.events("returns", window, 0, CANCELS)) {
             cancels.add(cancel("returned", e));
         }
         cancels.sort(Comparator.comparing(Cancel::at).reversed());
         return new Day(date, tenant.profile().currency(), days, top, runningOut, owing, sellers, cancels);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Long> salesUntil(List<UUID> branchIds, LocalDate date, LocalTime until) {
+        List<UUID> ids = shops().stream()
+                .map(Shop::id)
+                .filter(id -> branchIds == null || branchIds.contains(id))
+                .toList();
+        return dashboard.salesUntil(ids, date, until, tenant.profile().timezone());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long bankingToleranceMinor() {
+        ShopDayCash cashBook = cash.getIfAvailable();
+        return cashBook == null ? 0 : cashBook.toleranceMinor();
     }
 
     /** Whole days the stock lasts at the pace of the window, rounded down; negative stock counts as none. */

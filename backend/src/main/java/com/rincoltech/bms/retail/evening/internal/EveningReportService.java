@@ -24,6 +24,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
@@ -367,7 +368,7 @@ class EveningReportService {
         }
         if (reading.execute(status -> made(today)).isEmpty()) {
             Report report = reading.execute(status -> build(today, row.branchIds()));
-            Report made = row.aiLines() ? report.withLines(EveningLines.of(report)) : report;
+            Report made = row.aiLines() ? report.withLines(lines(report, row.branchIds(), now.toLocalTime())) : report;
             EveningPicture.Picture drawn = picture.render(made);
             writing.executeWithoutResult(status -> store(today, made, drawn));
         }
@@ -377,6 +378,16 @@ class EveningReportService {
         int queued = writing.execute(status -> queue(today, row, late, missed, link));
         log.info("evening report queued date={} messages={} late={} missed={}", today, queued, late, missed.size());
         return Outcome.QUEUED;
+    }
+
+    /** What to look at on {@code report}, a day still open at {@code at}: set against the same hours of last week. */
+    List<String> lines(Report report, List<UUID> branchIds, LocalTime at) {
+        return reading.execute(status -> EveningLines.of(
+                report,
+                new EveningLines.Moment(
+                        at,
+                        figures.salesUntil(branchIds, report.businessDate().minusWeeks(1), at),
+                        figures.bankingToleranceMinor())));
     }
 
     /** A send this long after the owner's time says it is late. */

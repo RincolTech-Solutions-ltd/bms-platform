@@ -28,6 +28,11 @@ public interface ShopDayCash {
         return new Spent(sum, null);
     }
 
+    /** The banking tolerance of the business (ADR-022 decision 10); none when the cash book module is absent. */
+    default long toleranceMinor() {
+        return 0;
+    }
+
     /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
     record Spent(long expensesMinor, String currency) {}
 
