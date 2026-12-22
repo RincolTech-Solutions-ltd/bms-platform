@@ -7,6 +7,7 @@ import { foldText } from '../../../app/ui/fold';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { SkeletonList } from '../../../components/states';
 import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { Bars, Choice, Empty, Section } from './analytics-ui';
 import { oldestLateWords, termsWords } from './account-state';
@@ -47,8 +48,8 @@ export function CustomerAgeingView({ data, rows, accounts = false }: { data: Cus
   const shown = rows ?? data.customers ?? [];
   return (
     <>
-      <p className="rt-total"><Covers days="as of today" />Owed by customers with a record <Amounts>{money(totals.owed_minor ?? 0)}</Amounts></p>
-      <p className="hint">{data.customer_count ?? 0} {data.customer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
+      <p className="rt-total"><Covers of={data.covers} days={asOf(data.as_of)} />Owed by customers with a record <Amounts>{money(totals.owed_minor ?? 0)}</Amounts></p>
+      <p className="hint">{data.customer_count ?? 0} {data.customer_count === 1 ? 'buyer owes' : 'buyers owe'} this. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       <Section title="Ageing">
         <Bars label="Owed by age" rows={BUCKETS.map((b) => ({ key: b.key, name: b.label, value: totals[b.key] ?? 0, text: money(totals[b.key] ?? 0) }))} />
       </Section>

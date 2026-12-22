@@ -9,7 +9,7 @@ export interface FigurePair {
 }
 
 /**
- * Figures as label and amount pairs, never a sentence (issue #1409, docs/ui-rules.md rule 54). A list has the label left and the
+ * Figures as label and amount pairs, never a sentence (issue #1409, docs/ui-rules.md rule 55). A list has the label left and the
  * amount right, and an amount that does not fit goes under its label, whole. `columns` sets the pairs side by side, the label above
  * its amount, for the figures under a row's name. The look is .rt-figures and .figure-columns.
  */

@@ -1,7 +1,9 @@
 package com.rincoltech.bms.lending.loans.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -72,6 +74,8 @@ class LoanService {
     private final ServicingRepository servicing;
     private final RenewalRepository renewals;
 
+    private final Branches places;
+
     LoanService(
             LoanRepository repo,
             MemberLookup members,
@@ -83,7 +87,9 @@ class LoanService {
             AuditLog audit,
             BusinessClock clock,
             ServicingRepository servicing,
-            RenewalRepository renewals) {
+            RenewalRepository renewals,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.renewals = renewals;
         this.members = members;
@@ -181,18 +187,26 @@ class LoanService {
         Principal principal = CurrentPrincipal.require();
         CurrentTenant.Profile profile = currentTenant.profile();
         LocalDate today = clock.today(profile.timezone());
-        LoanRepository.HomeFigures f = repo.homeFigures(
-                principal.branchFilter("lending.loans.read", branchIds),
-                CollectionsService.officerFor(principal, null),
-                today,
-                profile.currency());
+        List<UUID> filter = principal.branchFilter("lending.loans.read", branchIds);
+        CollectionsRepository.Officers officers = CollectionsService.officerFor(principal, null);
+        LoanRepository.HomeFigures f = repo.homeFigures(filter, officers, today, profile.currency());
         return new HomeSummary(
                 today,
                 profile.currency(),
                 f.dueTodayCount(),
                 f.dueTodayMinor(),
                 f.inArrearsCount(),
-                f.inArrearsMinor());
+                f.inArrearsMinor(),
+                places.cover(filter).people(whose(filter, officers.wholeBranches())));
+    }
+
+    /** Whose loans a list of {@code filter} counts for a caller who sees every loan only in {@code whole} (null for every branch). */
+    static String whose(List<UUID> filter, List<UUID> whole) {
+        if (whole == null || (filter != null && whole.containsAll(filter))) {
+            return FiguresCover.EVERYONE;
+        }
+        boolean none = filter == null ? whole.isEmpty() : filter.stream().noneMatch(whole::contains);
+        return none ? FiguresCover.OWN : FiguresCover.SOME;
     }
 
     @Transactional(readOnly = true)

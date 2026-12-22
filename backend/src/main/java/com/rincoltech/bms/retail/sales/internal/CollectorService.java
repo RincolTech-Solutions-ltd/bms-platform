@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import com.rincoltech.bms.kernel.ApiException;
@@ -59,12 +60,16 @@ class CollectorService {
     private final Letterheads letterheads;
     private final AuditLog audit;
 
+    private final Branches places;
+
     CollectorService(
             CollectorRepository repo,
             CurrentTenant tenant,
             BusinessClock clock,
             Letterheads letterheads,
-            AuditLog audit) {
+            AuditLog audit,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
         this.clock = clock;
@@ -168,7 +173,9 @@ class CollectorService {
                 owed.withoutRecord(),
                 dueToday,
                 broken,
-                buyers);
+                buyers,
+                places.cover(filter),
+                repo.closedShops(filter, today));
     }
 
     private static Ranked ranked(Owing o) {

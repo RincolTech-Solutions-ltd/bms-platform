@@ -151,7 +151,7 @@ describe('the home cards', () => {
     expect(html).toContain('credit included');
     expect(html).toContain('Money collected');
     expect(html).toContain('UGX 2,000');
-    expect(html).toContain('On credit now');
+    expect(html).toContain('On credit, as of 20 Oct 2026');
     expect(html).toContain('UGX 7,000');
     expect(html).toContain('2 sales not paid yet');
     expect(html).toContain('From the money received');
@@ -188,7 +188,7 @@ describe('the daily profit report', () => {
     expect(html).toContain('Profit for the period');
     expect(html).toContain('>Sales<');
     expect(html).not.toContain('Received');
-    expect(html).not.toContain('On credit now');
+    expect(html).not.toContain('Still on credit');
   });
 
   it('shows Sold, Received and what is still owed when the buyer pays', () => {
@@ -196,7 +196,7 @@ describe('the daily profit report', () => {
     expect(html).toContain('Profit from money received, for the period');
     expect(html).toContain('>Received<');
     expect(html).toContain('>Sold<');
-    expect(html).toContain('On credit now');
+    expect(html).toContain('Still on credit');
     expect(html).toContain('UGX 3,000');
     expect(html).toContain('UGX 2,000');
     expect(html).toContain('Savings use this profit');
@@ -231,7 +231,7 @@ describe('the daily profit report', () => {
     const summary = summaryOf(html);
     expect(tile(summary, 'Sold')).toBe('UGX 3,000');
     expect(tile(summary, 'Received')).toBe('UGX 1,900');
-    expect(tile(summary, 'On credit now')).toBe('UGX 500');
+    expect(tile(summary, 'Still on credit')).toBe('UGX 500');
     expect(tile(summary, 'Net credit profit counted at the sale')).toBe('UGX 400');
     expect(summary).not.toContain('not collected');
     expect(html).not.toContain('Profit from money received');

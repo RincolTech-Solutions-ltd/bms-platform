@@ -9,6 +9,7 @@ import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from '
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchName, useIsPhone } from './ui';
 import { useStaff } from '../context';
+import { useSaysCovers } from '../covers';
 import { WORDS } from '../../../app/glossary';
 import { LeakageCard } from './leakage-card';
 import { useAddressText } from '../../../app/back';
@@ -213,6 +214,7 @@ export function EvaluationPage() {
     queryFn: () => retailAnalytics.evaluation({ from: range.from, to: range.to, top: 1, detail: false }),
   });
   const branches = summary.data?.branches ?? [];
+  useSaysCovers(summary.data?.covers);
   // The profit drill's shop and Gross | Net, in the address (ADR-159): Back undoes each, a reload keeps them.
   const [shop, setShop] = useAddressText<string>('shop', '');
   const [basis, setBasis] = useAddressText<Basis>('profit', 'net', isBasis);

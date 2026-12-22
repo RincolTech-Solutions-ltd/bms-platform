@@ -10,7 +10,9 @@ import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
 import { ALL_SELLERS } from './permissions';
 import { Segmented } from '../../../app/ui/Segmented';
 import { ItemByShopReport } from './item-by-shop';
@@ -124,6 +126,7 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
   const periodName = data.group === 'month' ? 'Month from' : data.group === 'week' ? 'Week from' : 'Day';
   return (
     <>
+      <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />
       <div className="table-wrap"><table>
         <tbody>
           <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>

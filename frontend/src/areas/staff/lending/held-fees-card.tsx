@@ -25,7 +25,7 @@ export function HeldFeesCard({ branchIds }: { branchIds?: string[] }) {
       <h2 id="home-fees-back" className="card-title">
         <span>Renewal fees to hand back</span>
       </h2>
-      <Covers days="as of today" word="branches" />
+      <Covers of={held.data?.covers} />
       <ol className="home-list">
         {items.map((f) => (
           <li key={f.loan_id}>

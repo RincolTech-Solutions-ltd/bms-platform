@@ -1,10 +1,8 @@
 import type { AdvisorBrief } from '../../../api/advisor';
 import { businessZone } from '../../../api/retail';
-import { showDate } from '../../../app/ui/DateField';
-import { useOptionalStaff } from '../context';
 import { Amounts } from '../../../components/Amounts';
 import { Covers } from '../covers';
-import { allPlaces } from '../page-scope';
+import { asOf } from '../covers-words';
 
 // The shop's AI assistant card (issue #422; ADR-037), drawn by retail/advisor-card.tsx: the brief, the time it was made, chips for
 // the figures it rests on, and the advisory line. A lender's morning brief is morning-brief.tsx (ADR-215). Every text on it
@@ -32,15 +30,13 @@ export function asOfText(iso: string): string {
 export function AdvisorBriefView({ brief, onChip }: { brief: AdvisorBrief; onChip?: (metric: string, factsAsOf: string | null) => void }) {
   const automatic = brief.source !== 'model';
   const why = brief.reason ? WHY[brief.reason] : undefined;
-  // The shop's brief counts every shop, beside cards of the one chosen (issue #1401), so it says so itself.
-  const me = useOptionalStaff()?.me;
   return (
     <section className="iv-card iv-advisor" aria-label={brief.label} data-tour="advisor-card">
       <p className="iv-card-label">
         <span className={automatic ? 'badge' : 'badge badge-info'}>{brief.label}</span>
         {brief.as_of && <span className="ln-muted"> As of {asOfText(brief.as_of)}</span>}
       </p>
-      {me && <Covers place={allPlaces(me, 'retail.sale.read')} days={brief.facts_as_of ? `as of ${showDate(brief.facts_as_of)}` : undefined} />}
+      <Covers of={brief.covers} days={asOf(brief.facts_as_of)} />
       <p><Amounts>{brief.summary}</Amounts></p>
       {brief.points.length > 0 && (
         <ul>

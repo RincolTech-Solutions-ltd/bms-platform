@@ -1,7 +1,9 @@
 package com.rincoltech.bms.retail.stock.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -40,7 +42,10 @@ class UsageSummaryService {
     private final UsageSummaryRepository repo;
     private final CurrentTenant tenant;
 
-    UsageSummaryService(UsageSummaryRepository repo, CurrentTenant tenant) {
+    private final Branches places;
+
+    UsageSummaryService(UsageSummaryRepository repo, CurrentTenant tenant, Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
     }
@@ -115,7 +120,9 @@ class UsageSummaryService {
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Branch, category and item: ask again with offset = next_offset")
-            Integer nextOffset) {}
+            Integer nextOffset,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     /** The filters of the request, as the controller read them. */
     record Query(
@@ -148,7 +155,16 @@ class UsageSummaryService {
         String next = at + 1 < chain.size() ? chain.get(at + 1) : null;
         if (filter != null && filter.isEmpty()) {
             return new Summary(
-                    level, chain, next, UsageSummaryRepository.LEVELS, currency, List.of(), false, null, null);
+                    level,
+                    chain,
+                    next,
+                    UsageSummaryRepository.LEVELS,
+                    currency,
+                    List.of(),
+                    false,
+                    null,
+                    null,
+                    places.cover(filter));
         }
         boolean time = UsageSummaryRepository.time(level);
         int size = switch (level) {
@@ -174,7 +190,16 @@ class UsageSummaryService {
         LocalDate nextTo = more && time ? items.getLast().from().minusDays(1) : null;
         Integer nextOffset = more && !time ? offset + size : null;
         return new Summary(
-                level, chain, next, UsageSummaryRepository.LEVELS, currency, items, more, nextTo, nextOffset);
+                level,
+                chain,
+                next,
+                UsageSummaryRepository.LEVELS,
+                currency,
+                items,
+                more,
+                nextTo,
+                nextOffset,
+                places.cover(filter));
     }
 
     /** The chain of {@code group_by}: known levels only, each once, in the order given. */

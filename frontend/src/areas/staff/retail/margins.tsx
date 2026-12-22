@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
 import { Choice, DateRange, Empty, Section, ToSales, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent, showQty } from './maths';
 import { qtyWords } from './units-state';
@@ -148,6 +150,7 @@ export function MarginsView({ data }: { data: Margins }) {
   const changes = data.price_changes ?? { items: [], total: 0 };
   return (
     <>
+      <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />
       <div className="table-wrap"><table>
         <tbody>
           <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>

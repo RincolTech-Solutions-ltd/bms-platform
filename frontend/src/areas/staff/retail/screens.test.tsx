@@ -620,7 +620,7 @@ describe('All branches (#144)', () => {
     expect(html).toContain('Test Branch A');
     expect(html).toContain('UGX 12,000');
     expect(html).toContain('UGX 6,000');
-    expect(html).toContain('<span class="key-figure-label">Stock at selling price</span><span class="covers">now</span><strong class="key-figure-value">UGX 18,000</strong>');
+    expect(html).toContain('<span class="key-figure-label">Stock at selling price</span><span class="covers">as of 5 Oct 2026</span><strong class="key-figure-value">UGX 18,000</strong>');
   });
 
   it('Daily profit shows each branch and the total of every branch per day', () => {

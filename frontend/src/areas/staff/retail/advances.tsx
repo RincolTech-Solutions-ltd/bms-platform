@@ -6,6 +6,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
 import { REPAYMENT_ORDER } from './list-chain-state';
 import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, RecordsByShop, Saved, VoidAction, WindowFields, useEntryDate, useLeave, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
@@ -507,7 +508,7 @@ export function OutstandingView({ report, contactOf }: { report: AdvanceReport; 
           </li>
         ))}
       </ul>
-      <p className="rt-total"><Covers days="as of today" />Total owed <Amounts>{money(report.balance_minor ?? 0)}</Amounts></p>
+      <p className="rt-total"><Covers of={report.covers} days={asOf(report.as_of)} />Total owed <Amounts>{money(report.balance_minor ?? 0)}</Amounts></p>
     </>
   );
 }

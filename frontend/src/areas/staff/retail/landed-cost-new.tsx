@@ -142,7 +142,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
         ))}
       </ul>
       <p><button type="button" className="btn-sm" onClick={() => onChange({ ...form, charges: [...form.charges, blankCharge(newIdempotencyKey())] })}>Add a charge</button></p>
-      <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to <Amounts>{money(charges)}</Amounts>.</p>
+      <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to <Amounts>{money(charges)}</Amounts></p>
       <label htmlFor="landed-total">Invoice total, as printed</label>
       <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       {typed !== null && typed !== charges && (

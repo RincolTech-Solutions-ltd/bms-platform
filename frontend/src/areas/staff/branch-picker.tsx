@@ -5,7 +5,8 @@ import { PLATFORM_BRAND, useBusinessName, useLogo, useLogoSrc, useShellBrand } f
 import { icons } from '../../components/icons';
 import { retail } from '../../api/retail';
 import { ALL_BRANCHES, branchLabel, initialBranch, loadBranch, saveBranch } from '../../auth/branch';
-import { usePath } from './covers';
+import { usePath, useSaid } from './covers';
+import { allOf, placesWord } from './covers-words';
 import { alwaysCovers } from './page-scope';
 import { useToast } from './retail/toast';
 
@@ -63,7 +64,7 @@ export function useBranchHold(holds: () => boolean): void {
 
 /** What the toast says once the branch in use changes (issue #680): "You are now in Test Shop One." */
 export function switchedTo(me: Me, selection: string): string {
-  if (selection === ALL_BRANCHES) return 'You now see all branches.';
+  if (selection === ALL_BRANCHES) return `You now see ${allOf(placesWord(me)).toLowerCase()}.`;
   return `You are now in ${branchLabel((me.branches ?? []).find((b) => b.id === selection)) || 'that branch'}.`;
 }
 
@@ -153,7 +154,7 @@ function useShopImage(me: Me, branch: string | null) {
 export function CurrentShop({ me, branch }: { me: Me; branch: string | null }) {
   const { active, loading, src, broke } = useShopImage(me, branch);
   if (!active && branch !== ALL_BRANCHES) return null;
-  const name = active ? branchLabel(active) : 'All branches';
+  const name = active ? branchLabel(active) : allOf(placesWord(me));
   return (
     <div className="current-shop">
       {loading ? <span className="current-shop-logo" aria-hidden="true" /> : src && <img className="current-shop-logo" src={src} alt={`Logo of ${name}`} onError={() => broke(src)} />}
@@ -166,7 +167,7 @@ export function CurrentShop({ me, branch }: { me: Me; branch: string | null }) {
 export function BranchOptions({ me }: { me: Me }) {
   return (
     <>
-      {me.all_branches && <option value={ALL_BRANCHES}>All branches</option>}
+      {me.all_branches && <option value={ALL_BRANCHES}>{allOf(placesWord(me))}</option>}
       {(me.branches ?? []).map((b) => (
         <option key={b.id} value={b.id}>
           {branchLabel(b)}
@@ -185,9 +186,10 @@ export function BranchOptions({ me }: { me: Me }) {
  */
 export function ShopHere({ me, branch, onChoose }: { me: Me; branch: string | null; onChoose: (selection: string) => void }) {
   const active = (me.branches ?? []).find((b) => b.id === branch);
-  const always = alwaysCovers(me, usePath());
+  const path = usePath();
+  const always = alwaysCovers(me, path, useSaid(path));
   const choices = always ? 0 : (me.branches ?? []).length + (me.all_branches ? 1 : 0);
-  const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? 'All branches' : choices > 1 ? 'Choose a shop' : '');
+  const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a shop' : '');
   if (!name) return null;
   return (
     <p className="shop-here" data-testid="shop-here">
@@ -258,9 +260,10 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
   // The business's own name: its loaded branding's non-empty display_name, never the shell brand's fallback (ADR-086 decision 8).
   const business = useBusinessName();
   const branches = me.branches ?? [];
-  const always = alwaysCovers(me, usePath());
+  const path = usePath();
+  const always = alwaysCovers(me, path, useSaid(path));
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
-  const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? 'All branches' : choices > 1 ? 'Choose a branch' : '');
+  const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a branch' : '');
   return (
     <div className="menu-shop" data-tour={name ? undefined : tour}>
       {loading ? (

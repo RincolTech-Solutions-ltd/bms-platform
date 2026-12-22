@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -88,5 +89,7 @@ final class PurchasesSummaryApi {
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(description = "Branch, supplier, category and item: ask again with offset = next_offset")
-            Integer nextOffset) {}
+            Integer nextOffset,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 }

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
@@ -73,6 +74,9 @@ final class CollectorApi {
             @Schema(description = "The live promise to pay; absent when none")
             Promise promise) {}
 
+    @Schema(name = "RetailCollectorClosedShop", description = "Owed on the sales of a shop that is closed")
+    record ClosedShop(UUID branchId, String name, long owedMinor) {}
+
     @Schema(
             name = "RetailCreditCollector",
             description = "Who to chase for credit and how: the buyers with a record who owe, the amount owed times the"
@@ -101,7 +105,12 @@ final class CollectorApi {
             @Schema(description = "Live promises of the buyers listed whose day has passed unpaid")
             int promisesBroken,
 
-            List<Buyer> buyers) {}
+            List<Buyer> buyers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @Schema(description = "Closed shops counted in the sums that are still owed money, by name")
+            List<ClosedShop> closedShops) {}
 
     @Schema(
             name = "RetailCollectorDraft",

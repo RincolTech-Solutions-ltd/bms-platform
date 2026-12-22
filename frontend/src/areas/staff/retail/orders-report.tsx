@@ -58,7 +58,7 @@ export function OrdersReportPage() {
         <Problem error={fees.error} />
         {fees.data && (
           <>
-            <div className="rt-total rt-total-figures"><Covers days={showRange(from, to)} />
+            <div className="rt-total rt-total-figures"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />
               <Figures rows={[
                 { label: 'Orders delivered', value: String(fees.data.orders ?? 0) },
                 { label: 'Items', value: money(fees.data.items_minor ?? 0) },
@@ -84,7 +84,7 @@ export function OrdersReportPage() {
         <Problem error={cancelled.error} />
         {cancelled.data && (
           <>
-            <div className="rt-total rt-total-figures"><Covers days={showRange(from, to)} />
+            <div className="rt-total rt-total-figures"><Covers of={cancelled.data.covers} days={showRange(cancelled.data.from ?? '', cancelled.data.to ?? '')} />
               <Figures rows={[{ label: 'Orders cancelled', value: String(cancelled.data.orders ?? 0) }, { label: 'Worth', value: money(cancelled.data.items_minor ?? 0), strong: true }]} />
             </div>
             {(cancelled.data.by_source ?? []).length > 0 && (

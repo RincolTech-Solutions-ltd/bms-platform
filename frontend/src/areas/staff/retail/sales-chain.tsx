@@ -15,6 +15,8 @@ import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { TAG_WORDS, marginPercent, marginTags, marginWords, sortByMargin, type MarginFigures, type MarginSort } from './sales-margin-state';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { Covers } from '../covers';
+import { showRange } from '../../../app/ui/PeriodPicker';
 
 // The All sales and Credit sales lists, one level at a time (issue #1019, and issue #341 for the chain itself): shop,
 // year, month, salesperson, day, paid by (issue #970), product category, item, an All row first at every level (issue
@@ -408,6 +410,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   return (
     <>
       <Here onHere={shared.onHere} level={level} sel={sel} />
+      <Covers of={query.data?.pages[0]?.covers} days={showRange(sel.from ?? '', sel.to ?? '')} />
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
         levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll}

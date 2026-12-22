@@ -1,6 +1,6 @@
 import { Children, type ReactNode } from 'react';
 
-// Every amount on a screen stays in one piece (issue #1409, docs/ui-rules.md rule 54): "UGX 125,000" is never "UGX" at the end of one
+// Every amount on a screen stays in one piece (issue #1409, docs/ui-rules.md rule 55): "UGX 125,000" is never "UGX" at the end of one
 // line and "125,000" on the next. Text drawn through here keeps each amount in it whole; the words around it wrap as before. The
 // look is .amount in src/app/ui/amounts.css. money() and formatMinor() still give plain text, for a message, a label or a file.
 

@@ -15,7 +15,8 @@ import { icons } from '../../../components/icons';
 import {
   REMINDER_MAX, STOP_LINE, consentWords, owesWords, promiseProblem, promiseWords, promisesSummary, reminderBody, reminderHrefs, remindBlockedWords,
 } from './credit-collector-state';
-import { Covers } from '../covers';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useToast } from './ui';
@@ -235,13 +236,14 @@ function Owed({ data }: { data: Collector }) {
   if (data.owed_minor === undefined) return null;
   const typed = data.owed_without_record_minor ?? 0;
   return (
-    <KeyFigure label="Owed by customers" covers={<Covers days="as of today" />} value={money(data.owed_minor + typed)}>
+    <KeyFigure label="Owed by customers" covers={<Covers of={data.covers} days={asOf(data.as_of)} />} value={money(data.owed_minor + typed)}>
       {typed > 0 && (
         <>
-          <KeyFigureRow label="With a record, listed here" value={money(data.owed_minor)} />
+          <KeyFigureRow label="With a record" value={money(data.owed_minor)} />
           <KeyFigureRow label="No record, only in Credit sales" value={money(typed)} />
         </>
       )}
+      {(data.closed_shops ?? []).map((c) => <KeyFigureRow key={c.branch_id} label={`Of it, at ${c.name} (closed)`} value={money(c.owed_minor ?? 0)} />)}
     </KeyFigure>
   );
 }
@@ -270,6 +272,7 @@ export function CreditCollectorPage() {
   const { me } = useStaff();
   const list = useQuery({ queryKey: LIST_KEY, queryFn: () => creditCollector.list(), enabled: canUse(me, 'creditCollector') });
   const today = list.data?.as_of ?? businessToday();
+  useSaysCovers(list.data?.covers);
   return (
     <Gate screen="creditCollector" title="Collect credit">
       <Hint tour="collector-rules">The one owing most for longest is first. A reminder goes only to a buyer who agreed, at most once in 3 days.</Hint>

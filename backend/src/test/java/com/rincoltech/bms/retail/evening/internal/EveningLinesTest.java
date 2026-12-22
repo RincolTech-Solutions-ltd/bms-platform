@@ -284,6 +284,7 @@ class EveningLinesTest {
                         cancels,
                         List.of(),
                         null,
+                        null,
                         null),
                 new Moment(AT, lastWeek, r.nextBoolean(), r.nextBoolean()));
     }
@@ -449,6 +450,7 @@ class EveningLinesTest {
                     r.cancels(),
                     List.of(),
                     null,
+                    null,
                     null);
             for (Point p : EveningLines.points(big, new Moment(AT, then, i % 2 == 0, true))) {
                 assertThat(p.text())
@@ -508,6 +510,7 @@ class EveningLinesTest {
                 List.of(),
                 cancels,
                 List.of(),
+                null,
                 null,
                 null);
     }

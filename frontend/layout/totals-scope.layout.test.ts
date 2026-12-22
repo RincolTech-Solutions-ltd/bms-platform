@@ -2,7 +2,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
-// Issue #1401 (docs/ui-rules.md rule 53) on a phone: what a total covers, the shop and the days, stands within 48px of its figure, and
+// Issue #1401 (docs/ui-rules.md rule 54) on a phone: what a total covers, the shop and the days, stands within 48px of its figure, and
 // the picker of a page that always counts every shop says All shops. The page is layout/totals-scope.html.
 
 let browser: Browser;
@@ -25,7 +25,7 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
       const box = (e: Element) => e.getBoundingClientRect();
       const labels = [...document.querySelectorAll('main .covers, main .ev-period')].filter((e) => box(e).height > 0);
       // The figure a person reads first in each group; the figures under it in the same group are of the same shops and days.
-      const totals = [...document.querySelectorAll('main .key-figure-value, main .rc-total, main .rt-total, main .ev-hero, main .an-stats > :first-child .an-stat-value, main .home-figures > :first-child dd')];
+      const totals = [...document.querySelectorAll('main .key-figure-value, main .rc-total, main .rt-total, main .ev-hero, main .an-stats:not([data-testid="range-detail"]) > :first-child .an-stat-value, main .home-figures > :first-child dd')];
       return {
         picker: document.querySelector('.shop-here-name')?.textContent ?? '',
         page: document.documentElement.scrollWidth,
@@ -41,7 +41,7 @@ describe.each([[412, 915], [360, 760]])('totals at %s by %s', (width, height) =>
     expect(seen.totals.length).toBeGreaterThan(0);
     for (const t of seen.totals) expect(t.gap, `${t.text}: how far below what it covers`).toBeLessThanOrEqual(48);
     for (const l of seen.labels) expect(l.trim(), 'the line says something').not.toBe('');
-    if (ALL.includes(name)) expect(seen.picker).toBe(name === 'lending' ? 'All branches' : 'All shops');
+    if (ALL.includes(name)) expect(seen.picker).toBe(name === 'evening' ? 'The shops of this report' : 'All shops');
     else expect(seen.picker).not.toMatch(/^All/);
     expect(seen.page, 'page width').toBeLessThanOrEqual(width);
     await page.close();

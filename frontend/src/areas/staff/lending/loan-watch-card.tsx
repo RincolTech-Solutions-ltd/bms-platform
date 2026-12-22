@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { lending, type LoanWatchFinding } from '../../../api/lending';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { Covers } from '../covers';
+import { asOf } from '../covers-words';
 import { money } from './loan-state';
 import { Amounts } from '../../../components/Amounts';
 
@@ -72,7 +73,7 @@ export function LoanWatchCard({ branchIds }: { branchIds?: string[] }) {
       <h2 id="home-loan-watch" className="card-title">
         <span>Loans to watch</span>
       </h2>
-      <Covers days="as of today" word="branches" />
+      <Covers of={data?.covers} days={asOf(data?.as_of)} />
       {watch.isPending && <p className="hint">Checking the loans...</p>}
       {watch.isError && <p role="alert">Could not check the loans. Try again in a moment.</p>}
       {data && findings.length === 0 && <p>No loans to worry about this week.</p>}

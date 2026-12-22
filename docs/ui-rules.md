@@ -526,11 +526,16 @@ back to what opened it.
 
 ## A total says what it covers (issue #1401)
 
-53. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
-    (`frontend/src/areas/staff/covers.tsx`), "Test Shop One, as of today". A page writes only the days; the shops come from the page
-    itself. `KeyFigure` asks for it by type (`covers`), and `covers-guard.test.ts` fails on any other total drawn without it. A group
-    of figures under one heading says it once, at its head. The amount of the one record or form on screen needs none.
-    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`): "All shops"
-    ("All branches" for a lender, "Your shops" for a person kept to some) then stands in the picker's place, in the bar and the menu
-    too, with nothing to choose. The same guard fails when such a page is missing from the list. Two totals of the same thing on one
-    page cover the same shops and days, or each says how it differs. `layout/totals-scope.layout.test.ts` measures 412 and 360.
+54. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
+    (`frontend/src/areas/staff/covers.tsx`), "Town Shop, as of today". **Neither half is worked out on the screen.** The shops, and
+    whether the records are only the person's own, are the `covers` of the answer the figure came in (`FiguresCover`, made by
+    `Branches.cover` from the same branch filter the figures were read with); the day is the answer's own date, so a copy saved on the
+    phone says its day and never "today". An answer that says nothing leaves the shops out. `KeyFigure` asks for `covers` by type, and
+    `covers-guard.test.ts` fails on another total, a table of an answer's totals or a drill of levels drawn without it. A group of
+    figures under one heading says it once, at its head; the amount of the one record or form on screen needs none, nor does a cash
+    book list that adds up its own rows (its shop and days are its levels).
+    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`) and has nothing to
+    choose at the top: the picker's place, in the bar and the menu too, says what the page's answer covers (`useSaysCovers`). A business
+    with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
+    is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
+    `layout/totals-scope.layout.test.ts` measures 412 and 360.

@@ -510,6 +510,18 @@ class MorningBriefIT extends LoanFixtures {
         assertThat(brief("?branch_id=" + t.secondBranch()).get("note").asString())
                 .endsWith("It covers only the branch chosen.");
         assertThat(brief("").get("note").asString()).isEqualTo(BriefReadService.NOTE);
+        assertThat(brief("").get("covers").get("every").asBoolean()).isTrue();
+        assertThat(brief("?branch_id=" + t.secondBranch())
+                        .get("covers")
+                        .get("count")
+                        .asInt())
+                .isEqualTo(1);
+        // A loan officer's card says the loans are their own.
+        assertThat(ok(send(HttpMethod.GET, LOANS + "/summary", as(owner, OWNER, "*", null), null))
+                        .get("covers")
+                        .get("people")
+                        .asString())
+                .isEqualTo("own");
     }
 
     JsonNode brief(String query) {
