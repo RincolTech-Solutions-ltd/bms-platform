@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.advisor.internal;
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.TenantContext;
@@ -107,7 +108,15 @@ class RetailDailyBriefService {
                     e.getClass().getSimpleName());
             return Outcome.NO_FACTS;
         }
-        AiResult result = gateway.complete("retail_brief", null, BriefWriter.request(facts));
+        // A refused answer is asked for once more, inside the caps; the rule that refused it is on the call's row.
+        AiResult result = CheckedCall.ask(
+                        gateway,
+                        "retail_brief",
+                        null,
+                        BriefWriter.request(facts),
+                        0,
+                        text -> BriefWriter.verdict(text, facts))
+                .result();
         if (result.callId() == null || (result.reason() != null && STATE_REFUSALS.contains(result.reason()))) {
             log.info("retail brief not stored date={} reason={}", date, result.reason());
             return Outcome.NOT_STORED;
@@ -125,7 +134,7 @@ class RetailDailyBriefService {
                     e.getClass().getSimpleName());
             brief = BriefWriter.fallback(facts, "internal_error");
             try {
-                store.insertOnce(date, brief, now, null, null);
+                store.insertOnce(date, brief, now, null, called ? result.callId() : null);
             } catch (RuntimeException again) {
                 // Even the facts only row failed (the database is down): the day is lost, and remembered so the next
                 // tick

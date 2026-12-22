@@ -107,7 +107,7 @@ class BriefWriterTest {
     void theRequestCarriesAliasesAndNeverAnItemName() {
         String content = BriefWriter.content(facts());
         assertThat(content).contains("item_a.sales_week | Item A: sales in the last seven days | UGX 300,000");
-        assertThat(content).contains("sales.yesterday.change");
+        assertThat(content).contains("| change -UGX 30,000 on the usual Tuesday | topics: sales_pace");
         assertThat(content).doesNotContain(ITEM_NAME).doesNotContain(ITEM);
         assertThat(content).doesNotContainPattern("\\d{6,}");
     }
@@ -264,8 +264,31 @@ class BriefWriterTest {
     /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */
     @Test
     void theAnswerSchemaIsStrictAndTheShapeOfThePrompt() {
-        com.rincoltech.bms.core.ai.AnswerSchemas.check(
-                BriefWriter.SCHEMA,
-                "{\"findings\": [{\"fact_keys\": [\"a.b\"], \"topic\": \"t\", \"action\": \"A\", \"priority\": \"low\"}], \"watch\": [\"a.b\"]}");
+        com.rincoltech.bms.core.ai.AnswerSchemas.check(BriefWriter.SCHEMA, VALID);
+    }
+
+    /** Issue #1371: each fact's line names exactly the topics the check accepts it under. */
+    @Test
+    void eachFactNamesTheTopicsTheCheckAcceptsItUnder() {
+        PromptFacts facts = facts();
+        List<String> lines = BriefWriter.content(facts).lines().toList();
+        for (BriefCatalogue.Action action : BriefCatalogue.INSTANCE.actions.values()) {
+            for (PromptFacts.PromptFact fact : facts.facts()) {
+                String answer = ("{\"findings\": [{\"topic\": \"%s\", \"action\": \"%s\", \"fact_keys\": [\"%s\"],"
+                                + " \"priority\": \"low\"}], \"watch\": []}")
+                        .formatted(action.topic(), action.code(), fact.key());
+                String line = lines.stream()
+                        .filter(l -> l.startsWith((fact.isChange() ? fact.deltaOf() : fact.key()) + " | "))
+                        .findFirst()
+                        .orElseThrow();
+                boolean named = List.of(
+                                line.substring(line.indexOf("topics: ") + 8).split(", "))
+                        .contains(action.topic());
+                assertThat(named)
+                        .as(answer)
+                        .isEqualTo(!"fact_topic_mismatch"
+                                .equals(BriefWriter.verdict(answer, facts).refusedBy()));
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.watch.internal;
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.time.LocalDate;
 import java.util.List;
@@ -48,6 +49,15 @@ class WeeklyNotes {
             AiGateway.Reason.BAD_REQUEST,
             AiGateway.Reason.AUTH_ERROR);
 
+    /** Reasons where a network call was made: only such a call may replace a note an earlier edition refused. */
+    private static final Set<AiGateway.Reason> CALLED = Set.of(
+            AiGateway.Reason.TIMEOUT,
+            AiGateway.Reason.NETWORK,
+            AiGateway.Reason.RATE_LIMITED,
+            AiGateway.Reason.PROVIDER_ERROR,
+            AiGateway.Reason.BAD_RESPONSE,
+            AiGateway.Reason.CUT_SHORT);
+
     private static final Logger log = LoggerFactory.getLogger(WeeklyNotes.class);
 
     private final AiSettings settings;
@@ -90,14 +100,20 @@ class WeeklyNotes {
             return Outcome.STORED_FACTS;
         }
         WatchWriter.Coded coded = WatchWriter.code(ranked.subList(0, Math.min(WatchWriter.TOP, ranked.size())));
-        AiResult result =
-                gateway.complete(WatchWriter.PURPOSE, null, WatchWriter.request(coded), WatchWriter.CALLS_PER_DAY);
+        CheckedCall.Asked<List<WatchWriter.Line>> asked = CheckedCall.ask(
+                gateway,
+                WatchWriter.PURPOSE,
+                null,
+                WatchWriter.request(coded),
+                WatchWriter.CALLS_PER_DAY,
+                text -> WatchWriter.check(text, coded));
+        AiResult result = asked.result();
         if (result.callId() == null || (result.reason() != null && STATE_REFUSALS.contains(result.reason()))) {
             log.info("loan watch note not stored week={} reason={}", week, result.reason());
             return Outcome.NOT_STORED;
         }
-        Optional<List<WatchWriter.Line>> lines =
-                result.answered() ? WatchWriter.read(result.text(), coded) : Optional.empty();
+        Optional<List<WatchWriter.Line>> lines = Optional.ofNullable(asked.value());
+        boolean called = result.answered() || CALLED.contains(result.reason());
         String reason = lines.isPresent()
                 ? null
                 : result.answered() ? "validation" : result.reason().code();
@@ -108,7 +124,7 @@ class WeeklyNotes {
                 lines.orElse(List.of()),
                 lines.isPresent() ? coded.codes() : Map.of(),
                 clock.now(),
-                result.callId());
+                called ? result.callId() : null);
         log.info(
                 "loan watch note stored week={} source={} reason={}",
                 week,

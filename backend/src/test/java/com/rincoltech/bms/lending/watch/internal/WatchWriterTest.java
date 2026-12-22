@@ -147,4 +147,47 @@ class WatchWriterTest {
         com.rincoltech.bms.core.ai.AnswerSchemas.check(
                 WatchWriter.SCHEMA, "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1.\"}]}");
     }
+
+    /**
+     * Issue #1371: a true line about a loan officer is longer than the 240 characters once allowed, as is our own sentence;
+     * the length let nothing else through.
+     */
+    @Test
+    void aLineAboutAnOfficersFourWeeksPassesAndEveryOtherRuleStillHolds() {
+        String source =
+                "Officer A collected UGX 38,805,600 of UGX 42,180,000 due in the last 4 weeks (92%; the business as a"
+                        + " whole 65%). In the same 4 weeks 5 of their loans fell behind, 1 was written off (UGX"
+                        + " 6,300,000) and 3 were rescheduled. 2 loans they gave out in the last 6 months are already over"
+                        + " 30 days late, with UGX 7,800,000 owed.";
+        String line = source.replace("(92%; the business as a whole 65%)", "(92%, against 65% for the whole business)");
+        assertThat(line.length()).isGreaterThan(300);
+        assertThat(WatchWriter.passes(line, source)).isTrue();
+        assertThat(WatchWriter.passes(line.replace("7,800,000", "8,700,000"), source))
+                .isFalse();
+        assertThat(WatchWriter.passes(line.replace("Officer A", "Officer B"), source))
+                .isFalse();
+        assertThat(WatchWriter.passes(line + " Officer A is careless.", source)).isFalse();
+        assertThat(WatchWriter.passes(line + " ".repeat(100) + "Look at it.", source))
+                .isFalse();
+    }
+
+    @Test
+    void theRuleThatRefusedAnAnswerIsNamed() {
+        WatchWriter.Coded coded = new WatchWriter.Coded(
+                List.of(new Finding("first_miss", "slipping", "high", "x", 1, 1, "insights", null)),
+                List.of("Loan L1 missed a payment: UGX 100,000 unpaid."),
+                Map.of());
+        Map.of(
+                        "Loan L1 owes UGX 999,999.", "invented_number",
+                        "Loan L2 owes UGX 100,000.", "invented_number",
+                        "Officer A missed UGX 100,000.", "unknown_code",
+                        "Loan L1 is a fraud.", "blame")
+                .forEach((line, rule) -> assertThat(
+                                WatchWriter.check("{\"lines\": [{\"finding\": 1, \"text\": \"" + line + "\"}]}", coded)
+                                        .refusedBy())
+                        .as(line)
+                        .isEqualTo(rule));
+        assertThat(WatchWriter.check("Sorry.", coded).refusedBy()).isEqualTo("not_json");
+        assertThat(WatchWriter.check("{\"lines\": []}", coded).refusedBy()).isEqualTo("line_count");
+    }
 }

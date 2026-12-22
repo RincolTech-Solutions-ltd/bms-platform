@@ -2,6 +2,8 @@ package com.rincoltech.bms.lending.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.ai.CheckedCall;
+import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -28,8 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -58,8 +58,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 @Service
 class ExplainLendingService {
-
-    private static final Logger log = LoggerFactory.getLogger(ExplainLendingService.class);
 
     /** The {@code ai_calls.purpose} of every call. */
     static final String PURPOSE = "lending_explain";
@@ -189,7 +187,8 @@ class ExplainLendingService {
         if (kept != null) {
             return kept.asKept();
         }
-        AiGateway.AiResult result = gateway.complete(
+        CheckedCall.Asked<List<String>> asked = CheckedCall.ask(
+                gateway,
                 PURPOSE,
                 CurrentPrincipal.require().userId(),
                 new LlmClient.Request(
@@ -199,13 +198,13 @@ class ExplainLendingService {
                         MAX_TOKENS,
                         true,
                         SCHEMA),
-                CALLS_PER_DAY);
-        if (!result.answered()) {
-            return answer(f, template, "template", ReasonWords.of(result.reason()));
+                CALLS_PER_DAY,
+                text -> check(text, facts));
+        if (!asked.result().answered()) {
+            return answer(f, template, "template", ReasonWords.of(asked.result().reason()));
         }
-        List<String> sentences = read(result.text(), facts);
+        List<String> sentences = asked.value();
         if (sentences == null) {
-            log.info("lending explanation refused by its check");
             return answer(f, template, "template", "unavailable");
         }
         Explanation out = answer(f, sentences, "ai", null);
@@ -382,6 +381,11 @@ class ExplainLendingService {
      * characters, no link, every number one of the facts' numbers and every officer one of the facts' officers.
      */
     List<String> read(String text, Facts facts) {
+        return check(text, facts).value();
+    }
+
+    /** As {@link #read}, with the rule that refused the answer. */
+    Verdict<List<String>> check(String text, Facts facts) {
         String body = text == null ? "" : text.strip();
         if (body.startsWith("```")) {
             body = body.replaceAll("^```[a-zA-Z]*\\s*|\\s*```$", "");
@@ -390,41 +394,41 @@ class ExplainLendingService {
         try {
             root = mapper.readTree(body);
         } catch (RuntimeException e) {
-            return null;
+            return Verdict.refused("not_json");
         }
         if (root == null
                 || !root.isObject()
                 || !root.has("sentences")
                 || !root.get("sentences").isArray()) {
-            return null;
+            return Verdict.refused("schema");
         }
         List<String> out = new ArrayList<>();
         for (JsonNode n : root.get("sentences")) {
             if (!n.isString()) {
-                return null;
+                return Verdict.refused("schema");
             }
             String s = n.asString().strip();
             if (s.isEmpty() || s.length() > 280) {
-                return null;
+                return Verdict.refused("too_long");
             }
             String lower = s.toLowerCase(Locale.ROOT);
             if (lower.contains("http") || lower.contains("www.") || s.contains("\u2013") || s.contains("\u2014")) {
-                return null;
+                return Verdict.refused("link_or_dash");
             }
             for (String number : numbers(s)) {
                 if (!facts.numbers().contains(number)) {
-                    return null;
+                    return Verdict.refused("invented_number");
                 }
             }
             Matcher officer = OFFICER.matcher(s);
             while (officer.find()) {
                 if (!facts.officers().contains(officer.group(1))) {
-                    return null;
+                    return Verdict.refused("unknown_officer");
                 }
             }
             out.add(s);
         }
-        return out.size() >= 3 && out.size() <= 5 ? out : null;
+        return out.size() >= 3 && out.size() <= 5 ? Verdict.of(out) : Verdict.refused("sentence_count");
     }
 
     // ---- The template -----------------------------------------------------------------------

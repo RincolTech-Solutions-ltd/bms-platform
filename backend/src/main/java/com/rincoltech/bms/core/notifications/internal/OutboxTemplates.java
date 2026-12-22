@@ -872,68 +872,83 @@ class OutboxTemplates {
             "retail.evening_reply",
             new Template(null, "{text}"));
 
-    private static final Map<String, Template> TELEGRAM = Map.of(
-            "onboarding.operator_alert",
-            new Template(
-                    null,
-                    "New BMS application {reference}: {business_name} ({modules}). Open the portal: {portal_url}"),
-            "onboarding.cap_reached",
-            new Template(
-                    null,
-                    "BMS sign-up cap reached for the hour starting {hour} UTC: {applications} new applications and"
-                            + " {emails} confirmation emails. New sign-ups are answered but nothing is sent until the"
-                            + " hour passes. Check the edge rule and the portal."),
-            "insights.daily_digest",
-            new Template(null, "{text}"),
+    private static final Map<String, Template> TELEGRAM = Map.ofEntries(
+            Map.entry(
+                    "onboarding.operator_alert",
+                    new Template(
+                            null,
+                            "New BMS application {reference}: {business_name} ({modules}). Open the portal: {portal_url}")),
+            Map.entry(
+                    "onboarding.cap_reached",
+                    new Template(
+                            null,
+                            "BMS sign-up cap reached for the hour starting {hour} UTC: {applications} new applications and"
+                                    + " {emails} confirmation emails. New sign-ups are answered but nothing is sent until the"
+                                    + " hour passes. Check the edge rule and the portal.")),
+            Map.entry("insights.daily_digest", new Template(null, "{text}")),
             // Spec section 6.4 (issue #139): the scheduled purge of an import run is announced a week ahead. Ids and
             // the business's slug only, never a value of a row.
-            "imports.purge_warning",
-            new Template(
-                    null,
-                    "BMS import run {run} of {business} is purged on {day}: {reason}. To purge it at stage 9 with a"
-                            + " witness and the pre-import dump confirmed, run purge-import before then"
-                            + " (customer-data-cutover runbook, 6.2)."),
+            Map.entry(
+                    "imports.purge_warning",
+                    new Template(
+                            null,
+                            "BMS import run {run} of {business} is purged on {day}: {reason}. To purge it at stage 9 with a"
+                                    + " witness and the pre-import dump confirmed, run purge-import before then"
+                                    + " (customer-data-cutover runbook, 6.2).")),
             // Lead ruling on #886 (M4): the deadline wins over a warning that never went; the operators hear of it.
-            "imports.purged_without_warning",
-            new Template(
-                    null,
-                    "BMS import run {run} of {business} was purged on {day}, {reason}, without its warning (the job or"
-                            + " the outbox was down). Its certificate of deletion is on the run; the dump on the host"
-                            + " still needs deleting and confirming with purge-import."),
+            Map.entry(
+                    "imports.purged_without_warning",
+                    new Template(
+                            null,
+                            "BMS import run {run} of {business} was purged on {day}, {reason}, without its warning (the job or"
+                                    + " the outbox was down). Its certificate of deletion is on the run; the dump on the host"
+                                    + " still needs deleting and confirming with purge-import.")),
             // Issue #896: a background import commit or resume stopped by itself; the run stays committing and
             // resumable. Ids, the slug, a day, a time and a fixed sentence for the code only, never a message.
-            "imports.commit_stopped",
-            new Template(
-                    null,
-                    "BMS import run {run} of {business} stopped by itself on {day} at {time}: {reason}. It is still"
-                            + " being brought in and nothing more is written; open it in the operator portal and"
-                            + " Resume it once the cause is fixed."),
+            Map.entry(
+                    "imports.commit_stopped",
+                    new Template(
+                            null,
+                            "BMS import run {run} of {business} stopped by itself on {day} at {time}: {reason}. It is still"
+                                    + " being brought in and nothing more is written; open it in the operator portal and"
+                                    + " Resume it once the cause is fixed.")),
             // ADR-036 decision 13: the operator hears when SMS use reaches 80 percent of a daily cap or
             // a cap holds messages back. The scope is "platform" or a tenant id; no number, no text.
-            "sms.provider_alert",
-            new Template(
-                    null,
-                    "BMS SMS provider problem on {day}: {reason}. Check the SMS provider's key, credit and address."
-                            + " Messages are retried, then fail; receipts expire after an hour."),
-            "sms.named_refused",
-            new Template(
-                    null,
-                    "BMS SMS is off for every business, found when the API started on {day}: {count} on the list"
-                            + " BMS_SMS_LIVE_TENANTS are unknown or the demo business. It stays off, with no daily"
-                            + " reminder, until the list is corrected and the API recreated (runbook sms-setup)."),
+            Map.entry(
+                    "sms.provider_alert",
+                    new Template(
+                            null,
+                            "BMS SMS provider problem on {day}: {reason}. Check the SMS provider's key, credit and address."
+                                    + " Messages are retried, then fail; receipts expire after an hour.")),
+            Map.entry(
+                    "sms.named_refused",
+                    new Template(
+                            null,
+                            "BMS SMS is off for every business, found when the API started on {day}: {count} on the list"
+                                    + " BMS_SMS_LIVE_TENANTS are unknown or the demo business. It stays off, with no daily"
+                                    + " reminder, until the list is corrected and the API recreated (runbook sms-setup).")),
             // ADR-209: the AI assistant's calls keep failing in a way that does not mend itself (issue #1363).
-            "ai.provider_alert",
-            new Template(
-                    null,
-                    "BMS AI assistant is failing on {day}: {reason} on every call of {purpose}, so businesses see the"
-                            + " automatic text. bad_request: the provider refuses our request, or its billing or spend limit"
-                            + " stops us. auth_error: check the key. cut_short: raise BMS_AI_THINKING_TOKENS."
-                            + " See section 5a of the AI assistant runbook."),
-            "sms.cap_alert",
-            new Template(
-                    null,
-                    "BMS SMS cap on {day}: {scope} is at {state} of its daily limit of {cap}. Messages over the cap"
-                            + " are held, not dropped, until they expire. Check the usage and the cap."));
+            Map.entry(
+                    "ai.provider_alert",
+                    new Template(
+                            null,
+                            "BMS AI assistant is failing on {day}: {reason} on every call of {purpose}, so businesses see the"
+                                    + " automatic text. bad_request: the provider refuses our request, or its billing or spend limit"
+                                    + " stops us. auth_error: check the key. cut_short: raise BMS_AI_THINKING_TOKENS."
+                                    + " See section 5a of the AI assistant runbook.")),
+            // ADR-211: the provider answers, and our own check refuses every answer of one use (issue #1371).
+            Map.entry(
+                    "ai.refused_alert",
+                    new Template(
+                            null,
+                            "BMS AI assistant on {day}: our own check keeps refusing the answers for {purpose}, last by the rule"
+                                    + " {rule}, so businesses see the automatic text. See section 5b of the AI assistant runbook.")),
+            Map.entry(
+                    "sms.cap_alert",
+                    new Template(
+                            null,
+                            "BMS SMS cap on {day}: {scope} is at {state} of its daily limit of {cap}. Messages over the cap"
+                                    + " are held, not dropped, until they expire. Check the usage and the cap.")));
 
     /**
      * Member receipts (chapter 11 section 11.3.1, ADR-036 decision 14). Short enough for one SMS; no

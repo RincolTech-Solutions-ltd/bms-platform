@@ -189,8 +189,8 @@ class AiGatewayIT extends IntegrationTest {
     static UUID staff(TestDatabase.Fixture tenant) {
         UUID id = UUID.randomUUID();
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff', 'Test Staff 01', ?, 'active')")
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff',"
+                        + " 'Test Staff 01', ?, 'active')")
                 .params(id, tenant.tenantId(), "staff-" + id + "@example.test")
                 .update();
         CurrentPrincipal.set(Principal.uniform(id, "staff", Set.of("core.settings.manage"), true, Set.of()));
@@ -517,7 +517,9 @@ class AiGatewayIT extends IntegrationTest {
                         "estimated_cost_micro",
                         "cost_counted_micro",
                         "cost_currency",
-                        "latency_ms");
+                        "latency_ms",
+                        // A closed word, the rule of the caller's check (issue #1371).
+                        "refused_by");
         // The only free-ish text columns are bounded and shape-checked (reason, purpose) or a fixed length hash.
         long unbounded = TestDatabase.owner().sql("""
                         SELECT count(*) FROM information_schema.columns
@@ -821,6 +823,58 @@ class AiGatewayIT extends IntegrationTest {
         }
         assertThat(alerts(day)).containsExactly("auth_error", "bad_request");
         as(t, () -> gateway.complete("brief", null, small(100)));
+    }
+
+    /**
+     * Issue #1371: the caller's check says which rule refused an answer. The word is kept on the call's row once and nothing
+     * else of the row can change; three refusals in a row of one use tell the operators once a day, although every call was
+     * answered, and an answer that is used starts the count again.
+     */
+    @Test
+    void anAnswerTheCallersCheckRefusesLeavesItsRuleAndTheOperatorsAreTold() {
+        TestDatabase.Fixture t = enabledTenant();
+        UUID first = null;
+        for (int i = 0; i < 2; i++) {
+            AiResult r = as(t, () -> gateway.complete("naming", null, small(100)));
+            first = first == null ? r.callId() : first;
+            as(t, () -> {
+                gateway.checked("naming", r.callId(), false, "invented_number");
+                return null;
+            });
+            assertThat(row(r.callId())).containsEntry("outcome", "ok").containsEntry("refused_by", "invented_number");
+        }
+        assertThat(refusedAlerts("naming")).isEmpty();
+        assertThat(assistantInfo()).containsEntry("refused", Map.of());
+        // Anything but a closed word never reaches the row.
+        AiResult third = as(t, () -> gateway.complete("naming", null, small(100)));
+        for (int i = 0; i < 2; i++) {
+            as(t, () -> {
+                gateway.checked("naming", third.callId(), false, "Loan L1 owes UGX 999,999");
+                return null;
+            });
+        }
+        assertThat(row(third.callId())).containsEntry("refused_by", "unknown_rule");
+        assertThat(refusedAlerts("naming")).containsExactly("unknown_rule");
+        assertThat(assistantInfo())
+                .containsEntry("failing", true)
+                .containsEntry("refused", Map.of("naming", "unknown_rule"));
+        // The first word stays.
+        UUID id = first;
+        as(t, () -> {
+            gateway.checked("naming", id, true, "blame");
+            return null;
+        });
+        assertThat(row(id)).containsEntry("refused_by", "invented_number");
+        assertThat(assistantInfo()).containsEntry("refused", Map.of()).containsEntry("failing", false);
+    }
+
+    static List<String> refusedAlerts(String purpose) {
+        return TestDatabase.owner()
+                .sql("SELECT params->>'rule' FROM notification_outbox WHERE channel = 'telegram'"
+                        + " AND template_key = 'ai.refused_alert' AND params->>'purpose' = ?")
+                .param(purpose)
+                .query(String.class)
+                .list();
     }
 
     /** Issue #1363: an answer that stopped at the token limit is billed and logged, and is never handed over as an answer. */

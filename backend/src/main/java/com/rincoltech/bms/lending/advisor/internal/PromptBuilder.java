@@ -3,9 +3,10 @@ package com.rincoltech.bms.lending.advisor.internal;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.lending.advisor.internal.AliasedFacts.PromptFact;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
- * The request for a brief (spec 5.6): a fixed system prompt (the placeholder contract, a reviewed resource), and the facts as the user content, one per line in their
+ * The request for a brief (spec 5.6): a fixed system prompt (the placeholder contract, a reviewed resource), and the facts as the user content, one per line with its changes in their
  * display form (grouped digits, so that no run of six digits reaches the gateway's input screen). The content is built
  * from {@link AliasedFacts} alone, which holds no name, so a name cannot get into it; the evaluation harness and the
  * canary test check the finished request anyway.
@@ -17,14 +18,16 @@ final class PromptBuilder {
 
     /**
      * The shape of the answer for a provider that takes only a schema (ADR-209): the words are held to the catalogue and the
-     * facts by our own check, as for every provider.
+     * facts by our own check, as for every provider. The topic comes first, since a model writes the fields in this order and
+     * so settles what a finding is about before it cites. The codes and keys are not listed: that more than doubles the
+     * tokens of a brief (ADR-211).
      */
     static final String SCHEMA = """
         {"type": "object", "additionalProperties": false, "required": ["findings", "watch"], "properties": {
           "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-            "required": ["fact_keys", "topic", "action", "priority"], "properties": {
-              "fact_keys": {"type": "array", "items": {"type": "string"}},
-              "topic": {"type": "string"}, "action": {"type": "string"}, "priority": {"type": "string"}}}},
+            "required": ["topic", "action", "fact_keys", "priority"], "properties": {
+              "topic": {"type": "string"}, "action": {"type": "string"},
+              "fact_keys": {"type": "array", "items": {"type": "string"}}, "priority": {"type": "string"}}}},
           "watch": {"type": "array", "items": {"type": "string"}}}}
         """;
 
@@ -104,11 +107,21 @@ final class PromptBuilder {
                 .append(". Currency: ")
                 .append(facts.currency())
                 .append(".\n");
-        out.append("FACTS (key | name | value | note)\n");
+        out.append("FACTS\n");
         for (PromptFact f : facts.facts()) {
+            if (f.isChange()) {
+                continue;
+            }
             out.append(f.key()).append(" | ").append(f.label()).append(" | ").append(f.display());
             if (!f.suppressed() && f.value() != null && f.display() != null) {
-                out.append(" | ").append(note(f));
+                out.append(note(f));
+                facts.facts().stream()
+                        .filter(c -> f.key().equals(c.deltaOf()) && c.value() != null && c.value() != 0)
+                        .forEach(c -> out.append(" | ")
+                                .append(c.period())
+                                .append("_change ")
+                                .append(c.display()));
+                out.append(" | ").append(topicsOf(f));
             }
             out.append('\n');
         }
@@ -116,11 +129,20 @@ final class PromptBuilder {
         return out.toString();
     }
 
+    /** The topics that may cite a fact, beside the fact itself (issue #1371): without them every answer joined the two wrongly. */
+    private static String topicsOf(PromptFact f) {
+        String topics = Catalogue.INSTANCE.topics().values().stream()
+                .filter(t -> t.facts().contains(Catalogue.base(f)))
+                .map(Catalogue.Topic::code)
+                .collect(Collectors.joining(", "));
+        return "topics: " + (topics.isEmpty() ? "none" : topics);
+    }
+
     private static String note(PromptFact f) {
         return switch (f.polarity()) {
-            case HIGHER_IS_BETTER -> "higher is better";
-            case HIGHER_IS_WORSE -> "lower is better";
-            case NEUTRAL -> "neither higher nor lower is better";
+            case HIGHER_IS_BETTER -> " | up is good";
+            case HIGHER_IS_WORSE -> " | up is bad";
+            case NEUTRAL -> "";
         };
     }
 }

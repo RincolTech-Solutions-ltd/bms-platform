@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.advisor.internal;
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -109,7 +110,10 @@ class DailyBriefService {
             return Outcome.NO_FACTS;
         }
         AliasedFacts facts = AliasedFacts.of(set);
-        AiResult result = gateway.complete("brief", null, PromptBuilder.brief(facts));
+        // A refused answer is asked for once more, inside the caps; the rule that refused it is on the call's row.
+        AiResult result = CheckedCall.ask(
+                        gateway, "brief", null, PromptBuilder.brief(facts), 0, text -> BriefBuilder.check(text, facts))
+                .result();
         if (result.callId() == null || (result.reason() != null && STATE_REFUSALS.contains(result.reason()))) {
             // Nothing was paid for and the answer is not the day's: do not lock the day with a stand-in, try again
             // later.
@@ -130,7 +134,7 @@ class DailyBriefService {
                     date,
                     e.getClass().getSimpleName());
             brief = BriefBuilder.fallback(facts, "internal_error");
-            store.insertOnce(date, brief, now, null, null);
+            store.insertOnce(date, brief, now, null, called ? result.callId() : null);
         }
         log.info("daily brief stored date={} source={} reason={}", date, brief.source(), brief.reason());
         return brief.model() ? Outcome.STORED_MODEL : Outcome.STORED_FALLBACK;

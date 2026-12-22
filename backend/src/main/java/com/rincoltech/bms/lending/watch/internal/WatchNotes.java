@@ -31,6 +31,12 @@ class WatchNotes {
             Map<String, String> codes,
             Instant generatedAt) {}
 
+    /**
+     * The edition of the instructions, the answer's schema and the check (issue #1371, ADR-211). Raise it in the change that
+     * mends any of them: this week's note, if an earlier edition refused its answer, is then made again, once.
+     */
+    static final int EDITION = 2;
+
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private final JdbcClient jdbc;
@@ -46,7 +52,12 @@ class WatchNotes {
             SELECT count(*) FROM lending_watch_notes
              WHERE tenant_id = current_setting('app.tenant_id')::uuid AND week_of = ?
                AND coalesce(reason, '') NOT IN ('bad_request', 'auth_error')
-            """).param(Date.valueOf(weekOf)).query(Long.class).single() > 0;
+               AND NOT (coalesce(reason, '') = 'validation' AND edition < ?)
+            """)
+                        .params(Date.valueOf(weekOf), EDITION)
+                        .query(Long.class)
+                        .single()
+                > 0;
     }
 
     @Transactional(readOnly = true)
@@ -78,12 +89,14 @@ class WatchNotes {
             UUID callId) {
         return jdbc.sql("""
             INSERT INTO lending_watch_notes
-                (tenant_id, week_of, source, reason, lines, codes, generated_at, call_id)
-            VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?)
+                (tenant_id, week_of, source, reason, lines, codes, generated_at, call_id, edition)
+            VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?)
             ON CONFLICT (tenant_id, week_of) DO UPDATE
                SET source = EXCLUDED.source, reason = EXCLUDED.reason, lines = EXCLUDED.lines, codes = EXCLUDED.codes,
-                   generated_at = EXCLUDED.generated_at, call_id = EXCLUDED.call_id
+                   generated_at = EXCLUDED.generated_at, call_id = EXCLUDED.call_id, edition = EXCLUDED.edition
              WHERE lending_watch_notes.reason IN ('bad_request', 'auth_error')
+                OR (lending_watch_notes.reason = 'validation' AND lending_watch_notes.edition < EXCLUDED.edition
+                    AND EXCLUDED.call_id IS NOT NULL)
             """)
                         .param(Date.valueOf(weekOf))
                         .param(source)
@@ -92,6 +105,7 @@ class WatchNotes {
                         .param(JSON.writeValueAsString(codes))
                         .param(Timestamp.from(generatedAt))
                         .param(callId)
+                        .param(EDITION)
                         .update()
                 == 1;
     }

@@ -32,6 +32,8 @@ class AiFailureAlert implements InfoContributor {
 
     static final String TEMPLATE = "ai.provider_alert";
 
+    static final String REFUSED_TEMPLATE = "ai.refused_alert";
+
     private static final Logger log = LoggerFactory.getLogger(AiFailureAlert.class);
 
     private final Outbox outbox;
@@ -40,13 +42,53 @@ class AiFailureAlert implements InfoContributor {
 
     private record Failing(int inARow, Reason last) {}
 
+    private record Refused(int inARow, String rule) {}
+
     /** The failures in a row by purpose: a handful of words fixed in the code. */
     private final Map<String, Failing> byPurpose = new TreeMap<>();
+
+    /** The answers in a row that a use's own check refused, by purpose: an answered call does not clear it. */
+    private final Map<String, Refused> refused = new TreeMap<>();
 
     AiFailureAlert(Outbox outbox, BusinessClock clock, PlatformTransactionManager transactions) {
         this.outbox = outbox;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactions);
+    }
+
+    /**
+     * What a use's own check made of an answer (issue #1371, ADR-211): a rule counts one more refusal in a row, null clears
+     * the count. At {@value #THRESHOLD} in a row, over every business, the operators are told, once a day for each use. Call
+     * it outside a transaction; never throws.
+     */
+    void checked(String purpose, String rule) {
+        synchronized (this) {
+            if (rule == null) {
+                refused.remove(purpose);
+                return;
+            }
+            Refused before = refused.get(purpose);
+            Refused now = new Refused(before == null ? 1 : before.inARow() + 1, rule);
+            refused.put(purpose, now);
+            if (now.inARow() < THRESHOLD) {
+                return;
+            }
+        }
+        String day = clock.today(BusinessClock.DEFAULT_ZONE).toString();
+        log.error("ai assistant answers refused again and again purpose={} rule={}", purpose, rule);
+        tell(
+                REFUSED_TEMPLATE,
+                Map.of("day", day, "purpose", purpose, "rule", rule),
+                REFUSED_TEMPLATE + ":" + purpose + ":" + day);
+    }
+
+    private void tell(String template, Map<String, String> params, String key) {
+        try {
+            tx.executeWithoutResult(s ->
+                    outbox.enqueue(new Outbox.Message(Outbox.TELEGRAM, Outbox.OPERATOR_CHAT, template, params, key)));
+        } catch (RuntimeException e) {
+            log.warn("ai failure alert not queued: {}", e.getClass().getSimpleName());
+        }
     }
 
     synchronized void answered(String purpose) {
@@ -68,16 +110,10 @@ class AiFailureAlert implements InfoContributor {
         }
         String day = clock.today(BusinessClock.DEFAULT_ZONE).toString();
         log.error("ai assistant failing on every call purpose={} reason={}", purpose, reason.code());
-        try {
-            tx.executeWithoutResult(s -> outbox.enqueue(new Outbox.Message(
-                    Outbox.TELEGRAM,
-                    Outbox.OPERATOR_CHAT,
-                    TEMPLATE,
-                    Map.of("day", day, "purpose", purpose, "reason", reason.code()),
-                    TEMPLATE + ":" + reason.code() + ":" + day)));
-        } catch (RuntimeException e) {
-            log.warn("ai failure alert not queued: {}", e.getClass().getSimpleName());
-        }
+        tell(
+                TEMPLATE,
+                Map.of("day", day, "purpose", purpose, "reason", reason.code()),
+                TEMPLATE + ":" + reason.code() + ":" + day);
     }
 
     @Override
@@ -89,8 +125,15 @@ class AiFailureAlert implements InfoContributor {
                 uses.put(purpose, f.last().code());
             }
         });
-        state.put("failing", !uses.isEmpty());
+        Map<String, String> refusals = new TreeMap<>();
+        refused.forEach((purpose, r) -> {
+            if (r.inARow() >= THRESHOLD) {
+                refusals.put(purpose, r.rule());
+            }
+        });
+        state.put("failing", !uses.isEmpty() || !refusals.isEmpty());
         state.put("uses", uses);
+        state.put("refused", refusals);
         builder.withDetail("assistant", state);
     }
 }

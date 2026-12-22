@@ -66,6 +66,7 @@ class LoanWatchIT extends IntegrationTest {
     static final TestDatabase.Fixture AI = TestDatabase.tenant("watch-ai", true);
     static final TestDatabase.Fixture REFUSED = TestDatabase.tenant("watch-refused", true);
     static final TestDatabase.Fixture REJECTED = TestDatabase.tenant("watch-rejected", true);
+    static final TestDatabase.Fixture REMADE = TestDatabase.tenant("watch-remade", true);
     static final TestDatabase.Fixture CAPPED = TestDatabase.tenant("watch-capped", true);
     static final TestDatabase.Fixture OFF = TestDatabase.tenant("watch-off", true);
 
@@ -82,7 +83,8 @@ class LoanWatchIT extends IntegrationTest {
     static void allowList(DynamicPropertyRegistry registry) {
         registry.add(
                 "bms.ai.enabled-tenants",
-                () -> AI.tenantId() + "," + REFUSED.tenantId() + "," + CAPPED.tenantId() + "," + REJECTED.tenantId());
+                () -> AI.tenantId() + "," + REFUSED.tenantId() + "," + CAPPED.tenantId() + "," + REJECTED.tenantId()
+                        + "," + REMADE.tenantId());
     }
 
     @Autowired
@@ -150,8 +152,9 @@ class LoanWatchIT extends IntegrationTest {
         plantFirstMiss(REFUSED, "LNREF0001", "Test Officer 21", "Test Borrower 21");
         plantFirstMiss(CAPPED, "LNCAP0001", "Test Officer 22", "Test Borrower 22");
         plantFirstMiss(REJECTED, "LNREJ0001", "Test Officer 23", "Test Borrower 23");
+        plantFirstMiss(REMADE, "LNREM0001", "Test Officer 24", "Test Borrower 24");
         plantFirstMiss(OFF, "LNOFF0001", "Test Officer 23", "Test Borrower 23");
-        for (TestDatabase.Fixture t : List.of(AI, REFUSED, CAPPED, REJECTED)) {
+        for (TestDatabase.Fixture t : List.of(AI, REFUSED, CAPPED, REJECTED, REMADE)) {
             assistantOn(t);
         }
     }
@@ -510,7 +513,14 @@ class LoanWatchIT extends IntegrationTest {
                 "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 owes UGX 999,999.\"}]}", 400, 30, "stop"));
         assertThat(tenantJobs.callAs(REFUSED.tenantId(), weeklyNotes::generate))
                 .isEqualTo(WeeklyNotes.Outcome.STORED_FACTS);
-        assertThat(calls(REFUSED)).isEqualTo(1L);
+        // Asked once more (issue #1371), and the rule that refused each answer is on its call's row.
+        assertThat(calls(REFUSED)).isEqualTo(2L);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT refused_by FROM ai_calls WHERE tenant_id = ?")
+                        .param(REFUSED.tenantId())
+                        .query(String.class)
+                        .list())
+                .containsExactlyInAnyOrder("invented_number", "schema");
         assertThat(TestDatabase.owner()
                         .sql("SELECT reason FROM lending_watch_notes WHERE tenant_id = ?")
                         .param(REFUSED.tenantId())
@@ -522,6 +532,27 @@ class LoanWatchIT extends IntegrationTest {
         assertThat(list(body.get("findings")))
                 .extracting(f -> f.get("kind").asString())
                 .contains("first_miss");
+    }
+
+    /** Issue #1371: a week an earlier edition of the prompt and check refused is made again, once, whatever comes of it. */
+    @Test
+    void aWeekAnEarlierEditionRefusedIsMadeAgainOnce() {
+        TestDatabase.owner()
+                .sql("""
+                    INSERT INTO lending_watch_notes (tenant_id, week_of, source, reason, lines, codes, generated_at)
+                    VALUES (?, ?, 'facts', 'validation', '[]'::jsonb, '{}'::jsonb, now())
+                    """)
+                .params(REMADE.tenantId(), WatchService.weekOf(today))
+                .update();
+        // Neither answer passes: the stub's own text twice.
+        assertThat(tenantJobs.callAs(REMADE.tenantId(), weeklyNotes::generate))
+                .isEqualTo(WeeklyNotes.Outcome.STORED_FACTS);
+        assertThat(calls(REMADE)).isEqualTo(2L);
+        for (int i = 0; i < 2; i++) {
+            assertThat(tenantJobs.callAs(REMADE.tenantId(), weeklyNotes::generate))
+                    .isEqualTo(WeeklyNotes.Outcome.EXISTS);
+        }
+        assertThat(calls(REMADE)).isEqualTo(2L);
     }
 
     /**

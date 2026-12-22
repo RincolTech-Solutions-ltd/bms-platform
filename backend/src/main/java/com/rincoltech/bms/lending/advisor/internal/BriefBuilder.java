@@ -1,6 +1,7 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
+import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.lending.advisor.internal.AdvisorAnswer.Point;
 import com.rincoltech.bms.lending.advisor.internal.AliasedFacts.PromptFact;
 import java.time.LocalDate;
@@ -49,12 +50,19 @@ final class BriefBuilder {
         if (!result.answered()) {
             return fallback(facts, result.reason().code());
         }
-        NumericValidator.Result verdict =
-                StructuredValidator.validate(result.text(), NumericValidator.Context.of(facts));
-        if (!verdict.valid() || verdict.answer() == null) {
-            return fallback(facts, VALIDATION);
-        }
-        return of("model", null, verdict.answer(), facts);
+        AdvisorAnswer answer = check(result.text(), facts).value();
+        return answer == null ? fallback(facts, VALIDATION) : of("model", null, answer, facts);
+    }
+
+    /** The application's check of an answer, for the call: the brief it makes, or the first rule that refused it. */
+    static Verdict<AdvisorAnswer> check(String text, AliasedFacts facts) {
+        NumericValidator.Result verdict = StructuredValidator.validate(text, NumericValidator.Context.of(facts));
+        return verdict.valid() && verdict.answer() != null
+                ? Verdict.of(verdict.answer())
+                : Verdict.refused(
+                        verdict.violations().isEmpty()
+                                ? "validator_error"
+                                : verdict.violations().getFirst().code());
     }
 
     /** The facts-only brief, with the reason it stands in for a model brief (null when none was asked for). */

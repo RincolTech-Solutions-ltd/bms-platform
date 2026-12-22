@@ -178,8 +178,8 @@ class DailyBriefIT extends IntegrationTest {
         staff = UUID.randomUUID();
         for (TestDatabase.Fixture t : List.of(ON, OFF, UNLISTED)) {
             TestDatabase.owner()
-                    .sql(
-                            "INSERT INTO users (id, tenant_id, kind, full_name, phone_e164, status) VALUES (?, ?, 'staff', 'Brief Staff Qx', '+256700000091', 'active') ON CONFLICT DO NOTHING")
+                    .sql("INSERT INTO users (id, tenant_id, kind, full_name, phone_e164, status) VALUES (?, ?,"
+                            + " 'staff', 'Brief Staff Qx', '+256700000091', 'active') ON CONFLICT DO NOTHING")
                     .params(staff, t.tenantId())
                     .update();
         }
@@ -380,8 +380,8 @@ class DailyBriefIT extends IntegrationTest {
         // Not on the platform list: refused with advisor_not_available, whatever is acknowledged.
         TestDatabase.Fixture other = TestDatabase.tenant("brief-other", true);
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO users (id, tenant_id, kind, full_name, phone_e164, status) VALUES (?, ?, 'staff', 'Brief Staff Qx', '+256700000091', 'active') ON CONFLICT DO NOTHING")
+                .sql("INSERT INTO users (id, tenant_id, kind, full_name, phone_e164, status) VALUES (?, ?, 'staff',"
+                        + " 'Brief Staff Qx', '+256700000091', 'active') ON CONFLICT DO NOTHING")
                 .params(staff, other.tenantId())
                 .update();
         SettingsView before = TenantContext.callAs(other.tenantId(), settings::view);
@@ -593,6 +593,8 @@ class DailyBriefIT extends IntegrationTest {
     void fARefusedAnswerStoresTheFactsOnlyBriefWithReasonValidationAndStillCountsAgainstTheCaps() {
         LocalDate date = nextDay();
         long tokensBefore = TenantContext.callAs(ON.tenantId(), settings::view).tokensUsedToday();
+        // Refused, asked for once more (issue #1371), and refused again: there is no third.
+        recording.thenAnswer(new LlmClient.Result(PROSE, 500, 100, "stop"));
         recording.thenAnswer(new LlmClient.Result(PROSE, 500, 100, "stop"));
 
         assertThat(generate(date)).isEqualTo(Outcome.STORED_FALLBACK);
@@ -610,10 +612,11 @@ class DailyBriefIT extends IntegrationTest {
                 .query()
                 .singleRow();
         assertThat(call.get("outcome")).isEqualTo("ok");
+        assertThat(call.get("refused_by")).isEqualTo("not_json");
         assertThat(((Number) call.get("tokens_counted")).longValue()).isEqualTo(600L);
         assertThat(call.get("estimated_cost_micro")).isNotNull();
         SettingsView after = TenantContext.callAs(ON.tenantId(), settings::view);
-        assertThat(after.tokensUsedToday() - tokensBefore).isEqualTo(600L);
+        assertThat(after.tokensUsedToday() - tokensBefore).isEqualTo(1_200L);
 
         // ...and so it counts toward the daily cap: with the cap just above what is used, the next brief is a cap
         // fallback,
@@ -629,13 +632,74 @@ class DailyBriefIT extends IntegrationTest {
         assertThat(storedRow(next).get("reason")).isEqualTo("tenant_token_cap");
         assertThat(storedRow(next).get("model")).isNull();
         assertThat(storedRow(next).get("call_id")).isNull();
-        assertThat(recording.requests()).hasSize(1);
+        assertThat(recording.requests()).hasSize(2);
         SettingsView capped = TenantContext.callAs(ON.tenantId(), settings::view);
         TenantContext.callAs(
                 ON.tenantId(),
                 () -> settings.update(
                         String.valueOf(capped.version()),
                         new AdvisorSettingsService.Change(null, null, 500_000L, null)));
+    }
+
+    /** The first answer is refused and the second is not: the second is the day's brief, and it was told which rule to mind. */
+    @Test
+    void fAARefusedAnswerIsAskedForOnceMoreAndTheSecondIsKept() {
+        LocalDate date = nextDay();
+        recording.thenAnswer(new LlmClient.Result(PROSE, 500, 100, "stop")).thenAnswer(valid(date));
+        assertThat(generate(date)).isEqualTo(Outcome.STORED_MODEL);
+        assertThat(recording.requests()).hasSize(2);
+        assertThat(recording.requests().get(1).messages().getLast().content())
+                .startsWith(recording.requests().get(0).messages().getLast().content())
+                .contains("refused by the rule: not json")
+                .doesNotContain("Zq-unlikely");
+    }
+
+    /**
+     * Issue #1371: a brief an earlier edition of the prompt and check refused is made again by the job itself, once; the same
+     * edition never makes it twice, a call a cap refused does not use up its turn, and the database holds the rule too.
+     */
+    @Test
+    void fABriefAnEarlierEditionRefusedIsMadeAgainOnce() {
+        for (boolean good : new boolean[] {true, false}) {
+            LocalDate date = nextDay();
+            TestDatabase.owner().sql("""
+                INSERT INTO lending_ai_briefs (tenant_id, brief_date, source, reason, summary, points, chips,
+                                               facts_as_of, generated_at, model, call_id)
+                VALUES (?, ?, 'fallback', 'validation', 'An old summary.', '[]'::jsonb, '[]'::jsonb, ?,
+                        now(), 'old-model', gen_random_uuid())
+                """).params(ON.tenantId(), date, date).update();
+            recording.reset();
+            tokenCap(1L);
+            generate(date);
+            assertThat(recording.requests()).isEmpty();
+            assertThat(storedRow(date).get("summary")).isEqualTo("An old summary.");
+            tokenCap(500_000L);
+
+            recording.thenAnswer(good ? valid(date) : new LlmClient.Result(PROSE, 100, 10, "stop"));
+            assertThat(generate(date)).isEqualTo(good ? Outcome.STORED_MODEL : Outcome.STORED_FALLBACK);
+            assertThat(storedRow(date).get("summary")).isNotEqualTo("An old summary.");
+            int calls = recording.requests().size();
+            assertThat(calls).isEqualTo(good ? 1 : 2);
+            assertThat(generate(date)).isEqualTo(Outcome.EXISTS);
+            assertThat(recording.requests()).hasSize(calls);
+            assertThatThrownBy(() -> TenantContext.callAs(
+                            ON.tenantId(),
+                            () -> new org.springframework.transaction.support.TransactionTemplate(transactions)
+                                    .execute(s -> appJdbc.sql(
+                                                    "UPDATE lending_ai_briefs SET summary = 'x' WHERE brief_date = ?")
+                                            .param(date)
+                                            .update())))
+                    .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        }
+    }
+
+    private void tokenCap(long cap) {
+        admin();
+        SettingsView now = TenantContext.callAs(ON.tenantId(), settings::view);
+        TenantContext.callAs(
+                ON.tenantId(),
+                () -> settings.update(
+                        String.valueOf(now.version()), new AdvisorSettingsService.Change(null, null, cap, null)));
     }
 
     // ---- Fallback on every failure path, and the page still loads ------------------------------------------
@@ -960,8 +1024,8 @@ class DailyBriefIT extends IntegrationTest {
         }
         // The stored brief table has no column that could hold the model's words.
         assertThat(TestDatabase.owner()
-                        .sql(
-                                "SELECT column_name FROM information_schema.columns WHERE table_name = 'lending_ai_briefs'")
+                        .sql("SELECT column_name FROM information_schema.columns WHERE table_name ="
+                                + " 'lending_ai_briefs'")
                         .query(String.class)
                         .list())
                 .doesNotContain("prompt", "response", "answer", "raw");

@@ -63,7 +63,7 @@ taken to the bank, so "collections not banked" and "banking that differs from co
    are the system message, first, and the numbered sentences last, so a provider's cache serves the prefix (D111). Unlike the
    advisor brief (ADR-037 as amended in #223), the model writes the text here, as for consistent names (ADR-186): it rewrites
    sentences our code already wrote, and our code keeps its answer only when every line names a finding it was given (once), is
-   one line of at most 240 characters, holds only numbers that are in that finding's sentence (grouping commas aside) and only
+   one line of at most 400 characters (240 until ADR-211), holds only numbers that are in that finding's sentence (grouping commas aside) and only
    codes that are in it, and none of a list of blaming words; one failing line drops the whole answer. The note is stored in
    `lending_watch_notes` (V180) with its codes and the tokens they stand for, never a name, and shown with today's names only to a
    caller whose `lending.reports.portfolio` scope is every branch and who asked for every branch. A refusal that sent nothing is

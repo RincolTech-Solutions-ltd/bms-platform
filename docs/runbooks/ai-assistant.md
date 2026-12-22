@@ -130,6 +130,32 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 | `internal_error` (a fallback with no row) | Our database or a bug, not the provider's | Check the API log for `ai call failed internally` (the error type is logged, never a message); it never feeds the breaker |
 | A suspected leak | Anything about what was sent | Stop it at once (section 7, step 3), then ask the dev lead for the leak test of spec 5.8; the call log cannot show what was sent, only that the request hash differs |
 
+## 5b. Our own check refuses the answers
+
+Every answer is checked before anyone sees it. A refused one is asked for once more; if that is refused too, the business sees the
+automatic text. After three refused answers in a row of one use the operators' chat gets "our own check keeps refusing the
+answers", with the use and the rule, once a day for each use. `/actuator/info` shows the same under `assistant.refused`, and the log has
+`ai answer refused` with the rule. The answer itself is never kept. To see which rules refuse, per use:
+
+```sql
+SELECT purpose, refused_by, count(*) FROM ai_calls
+ WHERE outcome = 'ok' AND created_at > now() - interval '7 days' GROUP BY 1, 2 ORDER BY 1, 3 DESC;
+```
+
+An empty `refused_by` is an answer that passed. For the two leakage uses a rule can stand beside an answer that was still used: only
+the line it refused was replaced by our own sentence.
+
+A few refusals are normal: `invented_number`, `direction_mismatch`, `unknown_code` and `blame` mean the check did its work. The same rule
+again and again means the prompt and the check no longer agree, often after a change of model. Give the use and the rule to the dev
+lead; do not switch the check off. The fix raises the edition (ADR-211), and then today's brief and this week's note are made again
+by themselves, once, within 15 to 30 minutes.
+
+**What a day holds.** Tokens a call on `claude-haiku-5-5`, thinking included, measured on made-up businesses on 2026-12-22: lending
+brief 6,200 (at most 6,900), shop brief 4,300, weekly note 1,300, lending's Explain this 2,400, the profit's Explain this 2,000,
+Where money is leaking 1,400. When a business reaches its cap, what people ask for loses first, since the jobs run in the morning:
+Explain this says the assistant has used its allowance for today and shows the app's own words. A brief the cap refused stays the
+automatic summary for that day, and a weekly note stays the plain sentences for that week.
+
 ## 6. Swapping the model or the provider
 
 The model name is `BMS_AI_MODEL` alone: change it, restart, and the next call uses it (the call log records the model per row). A
@@ -137,6 +163,17 @@ different OpenAI-compatible provider is `BMS_AI_BASE_URL`, `BMS_AI_API_KEY`, `BM
 Explain this once on a demo business and check that the call log has an `ok` row: a provider that refuses a parameter answers
 400 to every call. Before a swap on real
 data, rerun the evaluation suite of spec 5.8 (the harness is built, section 9; the run against a provider is slice C5) and re-check the provider's written terms.
+
+**Measure real answers before a swap, and before merging a change to a prompt or a check.** With a key for tests only, in the
+environment and never in a file:
+
+```
+cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_MODEL=<model> mvn test -Dtest='*RealAnswersTest'
+```
+
+It asks for 20 answers for each of the six uses (`BMS_AI_EVAL_CASES` changes that), for made-up businesses, through the real prompts
+and checks, and fails a use under 18 of 20. `BMS_AI_EVAL_BASE_URL` picks the endpoint; `BMS_AI_EVAL_OUT` names a folder for the
+answers, so a refused one can be read. It costs money and never runs in CI.
 
 ## 7. Stopping it
 
