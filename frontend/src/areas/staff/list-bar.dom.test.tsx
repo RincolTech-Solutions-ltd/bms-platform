@@ -1,0 +1,160 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../../api/client';
+import { mockMe } from '../../api/retail-mock';
+import { router as appRouter } from '../../app/router';
+import { ListHeader } from '../../app/ui/ListHeader';
+import { OfflineProvider, type Offline } from '../../offline/offline-context';
+import { TourProvider } from '../../tour/host';
+import { StaffContext } from './context';
+import { ASK_STATUS_KEY } from './help/ask';
+import { PageTop } from './page-menu';
+import { StaffBar } from './route';
+
+// Issue #1395 (ADR-216): on a phone, My stock has one row on top, the menu, the shop and the account. What the bar and the line under
+// it held is in the account menu there; a sync problem still shows in the bar. Every other screen, and a laptop, keep their bar.
+
+const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
+const branch = me.branches?.[0]?.id ?? '';
+let phone = true;
+
+beforeEach(() => {
+  phone = true;
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: phone && media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  delete document.documentElement.dataset.listHeader;
+});
+
+const syncing = (online: boolean, items: unknown[] = []) => {
+  const snapshot = { items, syncing: false, needsSignIn: false };
+  return {
+    manager: true, othersWaiting: 0,
+    connectivity: { online: () => online, subscribe: () => () => undefined },
+    engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
+  } as unknown as Offline;
+};
+
+function show(path: string, { offline = syncing(true), onBranch = vi.fn(), who = me, header = false, at = branch as string | null }: { offline?: Offline; onBranch?: (b: string) => void; who?: Me; header?: boolean; at?: string | null } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'test' });
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me: who, branch: at }}>
+          <OfflineProvider value={offline}>
+            <TourProvider me={who} saveProgress={false}>
+              <StaffBar me={who} branch={at} onBranch={onBranch} onSignOut={() => undefined} onSignOutEverywhere={() => undefined} onMyDetails={() => undefined} />
+              <PageTop me={who} branch={at} onChoose={onBranch} />
+              {header && <ListHeader search={<input aria-label="Search" />} chips={<button type="button">Low stock</button>} where="Test Shop" heads={null} />}
+            </TourProvider>
+          </OfflineProvider>
+        </StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+  return { onBranch };
+}
+
+const STOCK = '/staff/retail/stock';
+const inBar = () => [...document.querySelectorAll('.staff-bar-top > *')].filter((el) => el.matches('button, a') || el.querySelector(':scope > :is(button, select)')).map((el) => el.className.split(' ').find((c) => /^(menu-button|top-title|sync-status|top-menu|back-arrow|refresh|find-open|ask-open)$/.test(c)));
+
+describe('the one-row bar of a phone list', () => {
+  it('holds the menu, the shop and the account, and the shop is there once', () => {
+    const { onBranch } = show(STOCK);
+    expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
+    expect(screen.queryByTestId('shop-here')).toBeNull();
+    expect(document.querySelector('.crumb-row')).toBeNull();
+    const picker = screen.getByRole('combobox', { name: 'Branch' });
+    fireEvent.change(picker, { target: { value: me.branches?.[1]?.id } });
+    expect(onBranch).toHaveBeenCalledWith(me.branches?.[1]?.id);
+  });
+
+  it('asks for a shop when none is chosen yet', () => {
+    show(STOCK, { at: null });
+    expect(document.querySelector('.top-title-branch')?.textContent).toBe('Choose a shop');
+    expect((screen.getByRole('combobox', { name: 'Branch' }) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('keeps Refresh, Find a screen, the help and the waiting sales in the account menu', async () => {
+    show(STOCK);
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+    const account = screen.getByRole('button', { name: /^Menu for/ });
+    fireEvent.click(account);
+    const panel = document.querySelector('.top-menu-panel') as HTMLElement;
+    fireEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
+    // Refresh stays open to say how it went.
+    expect(panel.hidden).toBe(false);
+    expect(within(panel).getByRole('link', { name: 'Ask about Stock' }).getAttribute('href')).toContain('/staff/help');
+    expect(within(panel).getByRole('link', { name: /^Ask BMS/ })).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Find a screen' }));
+    expect(await screen.findByRole('dialog', { name: 'Find a screen' })).toBeTruthy();
+    expect(panel.hidden).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    // The button that opened it is out of sight, so the focus is on the menu's own.
+    await waitFor(() => expect(document.activeElement).toBe(account));
+    fireEvent.click(account);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Sales waiting on phones' }));
+    expect(document.querySelector('dialog.sync-sheet')?.hasAttribute('open')).toBe(true);
+  });
+
+  it('shows the sync sign only when something is wrong or waiting', () => {
+    show(STOCK, { offline: syncing(false) });
+    expect(screen.getByRole('button', { name: 'Offline' }).className).toContain('sync-button');
+    expect(screen.getByText(/^You are offline/)).toBeTruthy();
+  });
+
+  it('has the back arrow only where a link opened the list for one item', () => {
+    show(`${STOCK}?item=p1`);
+    expect(inBar()[0]).toBe('back-arrow');
+  });
+
+  it('leaves every other screen, and a laptop, their own bar', () => {
+    show('/staff/retail/prices-and-stock');
+    expect(inBar()).toEqual(expect.arrayContaining(['back-arrow', 'sync-status', 'refresh', 'find-open', 'ask-open']));
+    expect(screen.getByTestId('shop-here')).toBeTruthy();
+    cleanup();
+    phone = false;
+    show(STOCK);
+    expect(document.querySelector('.staff-bar-list')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    expect(screen.getByTestId('shop-here')).toBeTruthy();
+  });
+});
+
+describe('the header as the page scrolls', () => {
+  const small = () => document.documentElement.dataset.listHeader;
+  // jsdom lays nothing out: the page is given a height, and the header a list that has passed under it.
+  const scroll = async (y: number) => {
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true });
+    Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+    window.dispatchEvent(new Event('scroll'));
+    await new Promise((done) => setTimeout(done, 40));
+  };
+
+  it('gets small on the way down, is back on the way up, and is left as it was when the screen closes', async () => {
+    show(STOCK, { header: true });
+    await scroll(900);
+    expect(small()).toBe('small');
+    await scroll(800);
+    expect(small()).toBeUndefined();
+    await scroll(1200);
+    expect(small()).toBe('small');
+    cleanup();
+    expect(small()).toBeUndefined();
+  });
+
+  it('stays whole while the account menu is open', async () => {
+    show(STOCK, { header: true });
+    fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
+    await scroll(900);
+    expect(small()).toBeUndefined();
+  });
+});

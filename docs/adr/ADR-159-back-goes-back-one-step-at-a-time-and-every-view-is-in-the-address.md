@@ -8,6 +8,9 @@ the drill-down, and its Watch for on raw history entries) and ADR-155 (decision 
 only: no migration, no API change, no permission added. The service worker and the boot path are unchanged. Staff screens
 only: the member portal and the platform console are out of scope and have no arrow.
 
+Amended by ADR-216 (issue #1395): a phone's list with the one-row top bar, My stock first, has no back arrow except where a link
+opened it for one item; the phone's own Back and swipe-back are unchanged.
+
 ## Context
 
 The owner (Hatibu) reported that going back in the new app jumps straight to the home page. In AppSheet a back arrow at the

@@ -79,6 +79,12 @@ export function ReportToolsPlace({ children }: { children: ReactNode }) {
   return <ToolsContext.Provider value={{ slot, setSlot }}>{children}</ToolsContext.Provider>;
 }
 
+/** Where a phone's list header (ListHeader, issue #1395) keeps those icon buttons: at the right end of its chips. */
+export function ReportToolsSlot() {
+  const place = useContext(ToolsContext);
+  return <span className="report-tools" ref={place?.setSlot} />;
+}
+
 /** A small icon control of a report: in the period picker's days line when the page has one, else in a row of its own here. */
 export function ReportTool({ children }: { children: ReactNode }) {
   const slot = useContext(ToolsContext)?.slot;

@@ -22,7 +22,7 @@ const { ItemByShopList, ItemByShopReport, ItemByShopTable, cellLines } = await i
 const { retailAnalytics } = await import('../../../api/retail-analytics');
 const { RetailError } = await import('../../../api/retail');
 const { MarginsView } = await import('./margins');
-const { AllBranchesList, AllBranchesTable } = await import('./stock');
+const { AllBranchesTable, StockLines } = await import('./stock');
 
 const SHOP_A = '00000000-0000-4000-8000-0000000000b1';
 const SHOP_B = '00000000-0000-4000-8000-0000000000b2';
@@ -196,6 +196,17 @@ describe('My stock, All branches, Show value (#1275)', () => {
     expect(cells[3]).not.toContain('worth');
   });
 
+  // Issue #1395: a phone says the same under the line and beside each shop.
+  it('says it on a phone too, under the line and beside each shop', () => {
+    show(<StockLines data={stock} showCost showValue />);
+    const line = screen.getByRole('button', { name: /Test Item 03/ });
+    expect(line.textContent).toContain('worth UGX 2,100, cost UGX 1,400');
+    fireEvent.click(line);
+    const shops = screen.getAllByRole('listitem').filter((li) => li.closest('.ps-shops')).map((li) => li.textContent ?? '');
+    expect(shops[0]).toContain('worth UGX 2,100, cost UGX 1,400');
+    expect(shops[1]).not.toContain('worth');
+  });
+
   it('shows no value until asked', () => {
     show(<AllBranchesTable data={stock} showCost flat />);
     expect(document.body.textContent).not.toContain('worth');
@@ -210,8 +221,8 @@ describe('My stock, All branches, Show value (#1275)', () => {
     expect(document.body.textContent).not.toContain('2,100');
     cleanup();
     phone = true;
-    show(<AllBranchesList data={seller} showCost={false} showValue flat />);
-    fireEvent.click(screen.getByRole('button', { name: /Show/ }));
+    show(<StockLines data={seller} showCost={false} showValue />);
+    fireEvent.click(screen.getByRole('button', { name: /Test Item 03/ }));
     expect(document.body.textContent).not.toContain('worth');
   });
 });

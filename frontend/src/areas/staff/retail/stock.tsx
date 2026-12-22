@@ -1,20 +1,26 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
+import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
+import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Segmented } from '../../../app/ui/Segmented';
 import { retail, type AllBranchesStock, type StockLevel, type StockRow } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbTail } from '../../../components/breadcrumbs';
-import { GroupControls, GroupedBodies, GroupedCards, sameUnitQty, useCategoryGroups } from './category-groups';
+import { GroupControls, GroupedBodies, sameUnitQty, useCategoryGroups } from './category-groups';
+import { OpenItem, PhoneHeadings, PhoneLines, ShopLines, columnsOf, linesOf, useOpenLines, type Columns, type PriceLine } from './item-lines';
 import { lineTotalMinor, milliOf } from './maths';
 import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { CorrectItem, mayCorrect } from './stock-correct';
+import { waiting } from '../../../offline/outbox';
+import { useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
+import { ALL_KEY } from './drill-ui';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { STOCK_NAMES, STOCK_ORDER, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { GroupedStock, type StockFilter } from './stock-grouped';
@@ -24,7 +30,7 @@ import { ScreenLink, useAddress, useBranchFromAddress } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { WORDS } from '../../../app/glossary';
-import { ElsewhereNote, allBranchesKey, noneHere, shopsOf, useStockElsewhere, type Elsewhere } from './stock-elsewhere';
+import { ElsewhereNote, allBranchesKey, elsewhereWords, noneHere, shopsOf, useStockElsewhere, type Elsewhere } from './stock-elsewhere';
 import { UnfinishedCounts } from './unfinished-counts';
 import { WaitingCounts } from './stocktake-waiting';
 import { NotSellingList, SuggestedMinimums } from './not-selling';
@@ -47,17 +53,7 @@ function stockSubtotal(rows: { qty?: string; unit?: string; sell_minor?: number 
   return [sameUnitQty(rows), `worth ${money(value)} at selling price`].filter(Boolean).join(', ');
 }
 
-/** Issue #680: the two prices of an item in plain words, the buying price only for a reader of costs. */
-function PriceLine({ cost, sell }: { cost?: number; sell?: number }) {
-  return (
-    <>
-      {cost !== undefined && <>{WORDS.buyingPrice} <span className="num">{money(cost)}</span> · </>}
-      {sell !== undefined && <>{WORDS.sellingPrice} <span className="num">{money(sell)}</span></>}
-    </>
-  );
-}
-
-/** Issue #707: on a phone the prices are on every card, so their help tips stand once above the list. */
+/** Issue #707: what the two prices mean. A phone's columns have no room for the tips, so they stand in the Filter sheet (issue #1395). */
 function PriceTips({ cost }: { cost: boolean }) {
   return (
     <p className="hint">
@@ -67,6 +63,91 @@ function PriceTips({ cost }: { cost: boolean }) {
   );
 }
 
+/** What the lines on a phone tell the header over them: the price columns there are, and whether the quantity is every shop's. */
+export type Heads = Columns & { all: boolean };
+
+/** Where an item with none here is: the answer of the all-branches list, or the other shops its own row carries (issue #807). */
+function whereElse(r: StockRow, elsewhere: ReadonlyMap<string, Elsewhere> | undefined): Elsewhere | undefined {
+  if (!noneHere(r.qty)) return undefined;
+  const shops = shopsOf(r);
+  if (!shops) return elsewhere?.get(r.product_id ?? '');
+  const best = shops.filter((s) => !s.here && milliOf(s.qty ?? '0') > 0).sort((x, y) => milliOf(y.qty ?? '0') - milliOf(x.qty ?? '0'))[0];
+  return best && { branchId: best.branch_id ?? '', name: best.name ?? '', qty: best.qty ?? '0' };
+}
+
+/** "worth UGX 2,100, cost UGX 1,400" of quantities valued each on its own (ValueLine), or nothing. */
+const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_minor?: number }) => worthWords(qtys, r.sell_minor, r.cost_minor) ?? undefined;
+
+/**
+ * My stock on a phone (issue #1395, ADR-216): the lines of Prices and stock, name, then quantity, buying price and selling price
+ * under the header's columns. A line opens what a card used to hold: the category, each shop's quantity, the item and Correct.
+ */
+export function StockLines({ data, showCost, showValue = false, correctable, elsewhere, first, onHeads }: {
+  data: StockRow[] | AllBranchesStock;
+  showCost: boolean;
+  showValue?: boolean;
+  correctable?: Correctable;
+  elsewhere?: ReadonlyMap<string, Elsewhere>;
+  /** An item that starts open: the one a link came for. */
+  first?: string;
+  onHeads?: (heads: Heads | null) => void;
+}) {
+  const lines = useMemo(() => {
+    // ADR-055: the buying price is the server's to send and the screen's to ask for; what the stock is worth is for its readers only.
+    const shown = linesOf(data).map((l) => (showCost ? l : { ...l, cost: undefined }));
+    if (Array.isArray(data)) {
+      return shown.map((l, i) => {
+        const r = data[i] as StockRow;
+        const at = whereElse(r, elsewhere);
+        const below = (shopsOf(r) ?? []).filter((s) => !s.here && s.negative).map((s) => `Below zero at ${s.name}`);
+        return { ...l, notes: [...(at ? [elsewhereWords(at)] : []), ...below] };
+      });
+    }
+    if (!showValue || !showCost) return shown;
+    return shown.map((l, i) => {
+      const r = data.items[i] as AllBranchesStock['items'][number];
+      const worth = worthOf(r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty], r);
+      return { ...l, notes: worth ? [worth] : [], shops: l.shops?.map((s) => ({ ...s, worth: worthOf([s.qty], r) })) };
+    });
+  }, [data, showCost, showValue, elsewhere]);
+  const all = !Array.isArray(data);
+  const { cost, sell } = columnsOf(lines);
+  const columns = useMemo(() => ({ cost, sell }), [cost, sell]);
+  const some = lines.length > 0;
+  useLayoutEffect(() => {
+    onHeads?.(some ? { cost, sell, all } : null);
+    return () => onHeads?.(null);
+  }, [onHeads, some, cost, sell, all]);
+  const [open, toggle] = useOpenLines(first);
+  const branchId = correctable?.branchId;
+  const detail = useCallback((line: PriceLine) => {
+    const row = Array.isArray(data) ? data.find((r) => r.product_id === line.id) : undefined;
+    return (
+      <>
+        <CategoryLabel category={line.category} />
+        {row && shopsOf(row) && <ShopQuantities row={row} />}
+        {line.shops && <ShopLines line={line} />}
+        <OpenItem line={line} />
+        {row && branchId !== undefined && <CorrectHere row={row} branchId={branchId} />}
+      </>
+    );
+  }, [data, branchId]);
+  if (!some) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
+  return <div className="ps"><PhoneLines lines={lines} columns={columns} open={open} onToggle={toggle} detail={detail} /></div>;
+}
+
+/** Correct in an opened line (issue #351): the button, and under it what may be put right. */
+function CorrectHere({ row, branchId }: { row: StockRow; branchId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn-sm" aria-expanded={open} aria-label={`Correct ${row.description}`} onClick={() => setOpen(!open)}>Correct</button>
+      {open && <CorrectItem row={row} branchId={branchId} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** One shop's stock on a laptop: a table. A phone draws StockLines. */
 export function StockTable({ rows, showCost, searching = false, filterKey = '', pending = false, flat = false, correctable, elsewhere }: {
   rows: StockRow[];
   showCost: boolean;
@@ -78,51 +159,23 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
     const at = noneHere(r.qty) && !shopsOf(r) ? elsewhere?.get(r.product_id ?? '') : undefined;
     return at && <ElsewhereNote at={at} id={r.product_id ?? ''} />;
   };
-  // On a phone the category sits under the item's name, so the table keeps room for the quantity and price.
-  const phone = useIsPhone();
   const [corrected, setCorrected] = useState<string | null>(null);
   const g = useCategoryGroups({ screen: 'stock', items: rows, categoryOf: (r) => r.category, subtotalOf: stockSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (rows.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
-  const showCategory = !grouping && phone;
   const correct = (r: StockRow) => (
     <button type="button" className="btn-sm" aria-expanded={corrected === r.product_id} aria-label={`Correct ${r.description}`} onClick={() => setCorrected(corrected === r.product_id ? null : (r.product_id ?? null))}>Correct</button>
   );
-  // Issue #680: on a phone each item is a card, the quantity large and the two prices in plain words under it; the table stays wide.
-  // JUSTIFICATION-A3: the phone card list the issue asks for; no card of one shop's stock existed to reuse.
-  if (phone) {
-    const card = (r: StockRow) => (
-      <li key={r.product_id} className="rt-card stock-card">
-        <strong>{r.description}</strong>
-        {showCategory && r.category && <CategoryLabel category={r.category} />}
-        {shopsOf(r) ? <ShopQuantities row={r} /> : <p className="stock-card-qty">In stock: <span className={r.standard_pack ? 'num qty-packs' : 'num'}><InPacks qty={r.qty ?? '0'} unit={r.unit} pack={r.standard_pack} /></span></p>}
-        {r.negative && !shopsOf(r) && <p className="rt-flag">Negative</p>}
-        {away(r)}
-        {keptWords(r.qty, r.reserved_qty) && <p className="hint">{keptWords(r.qty, r.reserved_qty)}</p>}
-        {(r.sell_minor !== undefined || (showCost && r.cost_minor !== undefined)) && <p className="hint"><PriceLine cost={showCost ? r.cost_minor : undefined} sell={r.sell_minor} /></p>}
-        <ItemPageLink productId={r.product_id} name={r.description} />
-        {correctable && correct(r)}
-        {correctable && corrected === r.product_id && <CorrectItem row={r} branchId={correctable.branchId} onClose={() => setCorrected(null)} />}
-      </li>
-    );
-    return (
-      <>
-        {!flat && <GroupControls state={g} />}
-        <PriceTips cost={showCost} />
-        {grouping ? <GroupedCards state={g} renderItem={card} /> : <ul className="stock-cards">{rows.map(card)}</ul>}
-      </>
-    );
-  }
-  const columns = 3 + (!phone && !grouping ? 1 : 0) + (showCost ? 1 : 0);
+  const columns = 3 + (!grouping ? 1 : 0) + (showCost ? 1 : 0);
   const row = (r: StockRow) => (
     <Fragment key={r.product_id}>
       <tr>
         <td>
-          {r.description}{showCategory && r.category && <><br /><CategoryLabel category={r.category} /></>}
+          {r.description}
           <div><ItemPageLink productId={r.product_id} name={r.description} /></div>
           {correctable && <div>{correct(r)}</div>}
         </td>
-        {!phone && !grouping && <td>{r.category}</td>}
+        {!grouping && <td>{r.category}</td>}
         <td className={r.standard_pack ? 'num qty-packs' : 'num'}>
           {shopsOf(r) ? <ShopQuantities row={r} /> : <InPacks qty={r.qty ?? '0'} unit={r.unit} pack={r.standard_pack} />}
           {r.negative && !shopsOf(r) && <div className="rt-flag">Negative</div>}
@@ -144,7 +197,7 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
       <thead>
         <tr>
           <th>Item</th>
-          {!phone && !grouping && <th>Category</th>}
+          {!grouping && <th>Category</th>}
           <th className="num">In stock</th>
           {/* The header's own name is its words: the tip's button is not read with every cell of the column. */}
           {showCost && <th className="num" aria-label="Average buying price">Average buying price <HelpTip tip="averageBuyingPrice" /></th>}
@@ -206,10 +259,15 @@ const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `$
  * of costs (`showCost`), never for a seller who receives prices to sell.
  */
 function ValueLine({ qtys, sell, cost }: { qtys: (string | undefined)[]; sell?: number; cost?: number }) {
+  const words = worthWords(qtys, sell, cost);
+  return words === null ? null : <div className="hint">{words}</div>;
+}
+
+function worthWords(qtys: (string | undefined)[], sell?: number, cost?: number): string | null {
   const millis = qtys.map((q) => milliOf(q ?? '0')).filter((m) => m > 0);
   if (millis.length === 0 || sell === undefined) return null;
   const worth = (each: number) => millis.reduce((sum, m) => sum + lineTotalMinor(each, m), 0);
-  return <div className="hint">worth {money(worth(sell))}{cost !== undefined ? `, cost ${money(worth(cost))}` : ''}</div>;
+  return `worth ${money(worth(sell))}${cost !== undefined ? `, cost ${money(worth(cost))}` : ''}`;
 }
 
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
@@ -250,54 +308,6 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   );
 }
 
-/** All branches on a phone: one card per product with the total, and a button that opens its branches. */
-export function AllBranchesList({ data, showCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean } & Narrowing) {
-  // Only a reader of costs sees what the stock is worth (ADR-055).
-  const showValue = askedValue && showCost;
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
-  const grouping = g.active && !flat;
-  if (data.items.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
-  const names = Object.fromEntries(data.branches.map((b) => [b.id ?? '', branchName(b)]));
-  const card = (r: AllBranchesStock['items'][number]) => {
-        const id = r.product_id ?? '';
-        const expanded = open[id] === true;
-        return (
-          <li key={id} className="rt-card">
-            <div className="rt-row">
-              <span>
-                <strong>{r.description}</strong>
-                {!grouping && <><br /><CategoryLabel category={r.category} /></>}
-                <br /><ItemPageLink productId={r.product_id} name={r.description} />
-              </span>
-              <span className="num"><strong>Total <Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative} pack={r.standard_pack} /></strong>{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
-            </div>
-            {r.sell_minor !== undefined && <p className="hint"><PriceLine cost={showCost ? r.cost_minor : undefined} sell={r.sell_minor} /></p>}
-            <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
-              {expanded ? 'Hide branches' : 'Show branches'}
-            </button>
-            {expanded && (
-              <div>
-                {(r.balances ?? []).map((c) => (
-                  <div key={c.branch_id} className="rt-row">
-                    <span>{names[c.branch_id ?? '']}</span>
-                    <span className="num"><Qty qty={c.qty ?? '0'} unit={r.unit} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </li>
-        );
-  };
-  return (
-    <>
-      {!flat && <GroupControls state={g} />}
-      <PriceTips cost={showCost} />
-      {grouping ? <GroupedCards state={g} renderItem={card} /> : <ul style={{ listStyle: 'none', padding: 0 }}>{data.items.map(card)}</ul>}
-    </>
-  );
-}
-
 /** What My stock shows: a level of the stock list, or the items not selling lately (issue #1289), a list of its own. */
 export type StockShow = StockLevel | '' | 'quiet';
 
@@ -324,7 +334,7 @@ export function StockLevelFilter({ level, onChange }: { level: StockShow; onChan
 }
 
 /** The items of an opened group of the grouped view (issue #350): the same tables as the flat list, filtered by what was opened, so Correct works here. */
-function StockRows({ sel, filter, all, branchId }: { sel: ListSelection; filter: StockFilter; all: boolean; branchId: string | null }) {
+function StockRows({ sel, filter, all, branchId, onHeads }: { sel: ListSelection; filter: StockFilter; all: boolean; branchId: string | null; onHeads: (heads: Heads | null) => void }) {
   const { me } = useStaff();
   const canProfit = useProfitAccess();
   const phone = useIsPhone();
@@ -349,8 +359,10 @@ function StockRows({ sel, filter, all, branchId }: { sel: ListSelection; filter:
     <>
       {result.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={result.error} />
-      {branch !== null && one.data && <StockTable rows={one.data} showCost={canProfit} flat filterKey={key} correctable={mayCorrect(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} />}
-      {branch === null && many.data && (phone ? <AllBranchesList data={many.data} showCost={canProfit} flat filterKey={key} /> : <AllBranchesTable data={many.data} showCost={canProfit} flat filterKey={key} />)}
+      {branch !== null && one.data && (phone
+        ? <StockLines data={one.data} showCost={canProfit} correctable={mayCorrect(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} onHeads={onHeads} />
+        : <StockTable rows={one.data} showCost={canProfit} flat filterKey={key} correctable={mayCorrect(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} />)}
+      {branch === null && many.data && (phone ? <StockLines data={many.data} showCost={canProfit} onHeads={onHeads} /> : <AllBranchesTable data={many.data} showCost={canProfit} flat filterKey={key} />)}
     </>
   );
 }
@@ -381,15 +393,30 @@ function useItemFromAddress(item: string | undefined) {
   return { item, product };
 }
 
+/** The shop a grouped list was opened into, read off its open path; the header then names it, not All branches. */
+export function shopInView(open: ReadonlyMap<string, string>): string | undefined {
+  return [...open].find(([key]) => /(^|\/)branch:[^/]*$/.test(key) && !key.endsWith(`:${ALL_KEY}`))?.[1];
+}
+
+/** The line over the headings while the top bar is away: the shop on screen, and what the bar would say is wrong. */
+function ShopNow({ name }: { name: string }) {
+  const online = useOnline();
+  const outbox = useOutbox();
+  const waits = waiting(outbox.items, outbox.formHeld).length;
+  return <>{[name, !online && 'Offline', waits > 0 && `${waits} waiting to sync`].filter(Boolean).join(' · ')}</>;
+}
+
 export function StockPage() {
   const { me } = useStaff();
   const address = useAddress();
   const unknownBranch = useStockBranchFromAddress(textOf(address.search.branch), textOf(address.search.item), address.go);
   const fromAddress = useItemFromAddress(textOf(address.search.item));
   const oneItem = fromAddress.item !== undefined;
-  const { all, branchId } = useBranchView();
+  const { all, branchId, branchName } = useBranchView();
   const canProfit = useProfitAccess();
   const phone = useIsPhone();
+  // The columns of the lines on screen, for the phone header over them.
+  const [heads, setHeads] = useState<Heads | null>(null);
   const list = useListView(listUser(me), 'stock', STOCK_ORDER);
   const search = useLiveSearch();
   // One item from the address is a plain list of that item, never grouped.
@@ -440,38 +467,19 @@ export function StockPage() {
   const result = all ? many : one;
   const finding = result.isPlaceholderData || (result.isFetching && result.fetchStatus !== 'idle');
   // A known barcode shows its own item alone, not the items whose code only begins the same.
-  const oneRows = onlyMatch(one.data, match, (r) => r.product_id);
-  const manyData = many.data && { ...many.data, items: onlyMatch(many.data.items, match, (r) => r.product_id) ?? [] };
+  const oneRows = useMemo(() => onlyMatch(one.data, match, (r) => r.product_id), [one.data, match]);
+  const manyData = useMemo(() => many.data && { ...many.data, items: onlyMatch(many.data.items, match, (r) => r.product_id) ?? [] }, [many.data, match]);
   const shown = all ? manyData?.items.length : oneRows?.length;
   // The whole-business view is the stock "by location": a last crumb says so (components/breadcrumbs.tsx).
   useCrumbTail(all ? 'By location' : undefined);
   const stockFilter: StockFilter = { query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive };
   const shopChosen = !all && branchId !== null;
-  // On a phone the chips stand for the groups, so the list is one plain list with the category under each item (issue #690).
-  const narrowing = { pending: result.isPlaceholderData, searching: query !== '', flat: phone, filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
-  return (
-    <Gate screen="stock" title="Stock">
-      {/* Issue #1384: the quick look at quantity and prices first; issue #690: then Items and Categories, one tap from My stock. */}
-      <nav className="find-entries" aria-label="Prices, items and categories">
-        <ScreenLink screen="pricesAndStock" to="/staff/retail/prices-and-stock">{PRICES_AND_STOCK}</ScreenLink>
-        <ScreenLink screen="products" to="/staff/retail/catalogue/products">Items</ScreenLink>
-        <ScreenLink screen="categories" to="/staff/retail/catalogue/categories">Categories</ScreenLink>
-      </nav>
-      <FindBar tour="stock-search">
-        <SearchBox id="stock-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={shown} />
-        <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
-      </FindBar>
-      {oneItem && (
-        <OneItemNote name={fromAddress.product.data?.description} onEvery={everyItem} />
-      )}
-      <Problem error={fromAddress.product.error} />
-      {unknownBranch !== null && <p className="hint" data-testid="branch-not-yours">That branch cannot be opened here (it is closed, or not one you work at), so this is the stock of the branch you are using.</p>}
-      {!all && branchId !== null && <NoStockHere branchId={branchId} />}
-      {!all && branchId !== null && <UnfinishedCounts branchId={branchId} />}
-      {/* Review of #1071 (ADR-158): the counts waiting for the owner, at every branch, reachable without opening Count stock. */}
-      <WaitingCounts />
-      {!quiet && <ViewSwitch view={list.view} onChange={list.setView} />}
-      <StockLevelFilter level={showing} onChange={setLevel} />
+  const correctable = mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined;
+  const narrowing = { pending: result.isPlaceholderData, searching: query !== '', filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
+  const closedHidden = !quiet && all && !grouped && !showClosed ? (many.data?.closed_branches ?? 0) : 0;
+  // The same controls on a laptop's page and in a phone's Filter sheet (issue #1395).
+  const checks = (
+    <>
       {/* Review of #1300: Not selling has filters of its own; the stock list's ones are left out there. */}
       {!quiet && (
         <>
@@ -503,6 +511,106 @@ export function StockPage() {
           {showClosed ? 'Showing closed branches' : `${many.data?.closed_branches ?? 0} closed ${many.data?.closed_branches === 1 ? 'shop' : 'shops'} with stock hidden. Show them`}
         </label>
       )}
+    </>
+  );
+  const notices = (
+    <>
+      {oneItem && (
+        <OneItemNote name={fromAddress.product.data?.description} onEvery={everyItem} />
+      )}
+      <Problem error={fromAddress.product.error} />
+      {unknownBranch !== null && <p className="hint" data-testid="branch-not-yours">That branch cannot be opened here (it is closed, or not one you work at), so this is the stock of the branch you are using.</p>}
+      {!all && branchId !== null && <NoStockHere branchId={branchId} />}
+      {!all && branchId !== null && <UnfinishedCounts branchId={branchId} folded={phone} />}
+      {/* Review of #1071 (ADR-158): the counts waiting for the owner, at every branch, reachable without opening Count stock. */}
+      <WaitingCounts folded={phone} />
+    </>
+  );
+  const category = (categories.data ?? []).find((c) => c.id === categoryId);
+  const levelChip = (value: 'low' | 'out', label: string): ListChip => ({ key: value, label, on: showing === value, onTap: () => setLevel(showing === value ? '' : value) });
+  // Every choice of the sheet that is on is a chip that takes it off, so the number on Filter is the number of dark chips.
+  const chips: ListChip[] = [
+    ...(category ? [{ key: 'category', label: category.name ?? '', count: category.product_count, on: true, onTap: () => setCategoryId('') }] : []),
+    ...(quiet ? [{ key: 'quiet', label: 'Not selling', on: true, onTap: () => setLevel('') }] : []),
+    ...(!quiet && negativeOnly ? [{ key: 'negative', label: 'Negative only', on: true, onTap: () => setNegativeOnly(false) }] : []),
+    ...(!quiet && inactiveChosen ? [{ key: 'inactive', label: 'With inactive', on: true, onTap: () => setShowInactive(false) }] : []),
+    ...(!quiet && all && showClosed ? [{ key: 'closed', label: 'With closed shops', on: true, onTap: () => setShowClosed(false) }] : []),
+    ...(!quiet && all && !grouped && canProfit && showValue ? [{ key: 'value', label: 'Value', on: true, onTap: () => setShowValue(false) }] : []),
+    ...(!quiet && grouped ? [{ key: 'grouped', label: 'Grouped', on: true, onTap: () => list.setView('flat') }] : []),
+    levelChip('low', 'Low stock'),
+    levelChip('out', 'Out of stock'),
+    // Stock the list leaves out is said where it is seen, and one tap brings it in.
+    ...(closedHidden > 0 ? [{ key: 'closed-hidden', label: `${closedHidden} closed ${closedHidden === 1 ? 'shop' : 'shops'} hidden`, on: false, onTap: () => setShowClosed(true) }] : []),
+  ];
+  const clearAll = () => {
+    setCategoryId('');
+    setLevel('');
+    setNegativeOnly(false);
+    setShowInactive(false);
+    setShowClosed(false);
+    setShowValue(false);
+    if (grouped) list.setView('flat');
+  };
+  const counted = grouped || quiet || finding ? undefined : shown;
+  const items = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
+  return (
+    <Gate screen="stock" title="Stock" quietTitle={phone}>
+      {phone ? (
+        <>
+          {notices}
+          <ListHeader
+            tour="stock-search"
+            search={
+              <SearchBox
+                id="stock-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={shown}
+                placeholder={counted ? `Search ${items(counted)}` : 'Search items'}
+                trailing={
+                  <ListFilter on={chips.filter((c) => c.on).length} done={counted === undefined ? 'Show the list' : `Show ${items(counted)}`} onClear={clearAll}>
+                    <div>
+                      <h3>Category</h3>
+                      <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
+                    </div>
+                    <div>
+                      <h3>Stock level</h3>
+                      <StockLevelFilter level={showing} onChange={setLevel} />
+                    </div>
+                    {!quiet && (
+                      <div>
+                        <h3>List</h3>
+                        <ViewSwitch view={list.view} onChange={list.setView} />
+                      </div>
+                    )}
+                    <div className="rt-checks">{checks}</div>
+                    <PriceTips cost={canProfit} />
+                  </ListFilter>
+                }
+              />
+            }
+            chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
+            tools={<ReportToolsSlot />}
+            where={<ShopNow name={(grouped ? shopInView(list.open) : undefined) ?? (all ? 'All branches' : branchName)} />}
+            heads={!quiet && heads && <PhoneHeadings columns={heads} all={heads.all} tip={false} />}
+          />
+        </>
+      ) : (
+        <>
+          {/* Issue #1384: the quick look at quantity and prices first; issue #690: then Items and Categories, one tap from My stock.
+              On a phone they are in the menu, under Stock (issue #1395). */}
+          <nav className="find-entries" aria-label="Prices, items and categories">
+            <ScreenLink screen="pricesAndStock" to="/staff/retail/prices-and-stock">{PRICES_AND_STOCK}</ScreenLink>
+            <ScreenLink screen="products" to="/staff/retail/catalogue/products">Items</ScreenLink>
+            <ScreenLink screen="categories" to="/staff/retail/catalogue/categories">Categories</ScreenLink>
+          </nav>
+          <FindBar tour="stock-search">
+            <SearchBox id="stock-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={shown} />
+            <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
+          </FindBar>
+          {notices}
+          {!quiet && <ViewSwitch view={list.view} onChange={list.setView} />}
+          <StockLevelFilter level={showing} onChange={setLevel} />
+          {checks}
+        </>
+      )}
       {!all && branchId === null && <BranchRequired permissions={needsOf('stock')} />}
       {/* Issue #1289: the quiet items and the suggested minimums are a shop's own; All branches asks for one. */}
       {(quiet || level === 'low') && all && <p className="hint" data-testid="choose-a-shop">Choose a shop to see {quiet ? 'what is not selling there' : 'suggested minimums'}.</p>}
@@ -513,7 +621,7 @@ export function StockPage() {
           <div data-tour="stock-list">
             <GroupedStock
               view={list} filter={stockFilter} chain={withoutShop(list.chain, shopChosen)} enabled range={shopChosen ? { branchId } : {}}
-              renderRows={(sel) => <StockRows sel={sel} filter={stockFilter} all={all} branchId={branchId} />}
+              renderRows={(sel) => <StockRows sel={sel} filter={stockFilter} all={all} branchId={branchId} onHeads={setHeads} />}
             />
           </div>
         </>
@@ -532,8 +640,10 @@ export function StockPage() {
       {!quiet && !grouped && (
       <div data-tour="stock-list">
       <SearchResults fetching={finding}>
-        {!all && oneRows && <StockTable rows={oneRows} showCost={canProfit} correctable={mayCorrect(me, branchId) && branchId !== null ? { branchId } : undefined} elsewhere={elsewhere} {...narrowing} />}
-        {all && manyData && (phone ? <AllBranchesList data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} />)}
+        {!all && oneRows && (phone
+          ? <StockLines key={match} first={fromAddress.item} data={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} onHeads={setHeads} />
+          : <StockTable rows={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} {...narrowing} />)}
+        {all && manyData && (phone ? <StockLines key={match} first={fromAddress.item} data={manyData} showCost={canProfit} showValue={showValue && canProfit} onHeads={setHeads} /> : <AllBranchesTable data={manyData} showCost={canProfit} showValue={showValue && canProfit} {...narrowing} />)}
       </SearchResults>
       </div>
       )}

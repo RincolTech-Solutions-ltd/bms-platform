@@ -1,0 +1,416 @@
+/*
+ * The header of a list on a phone (issue #1395, ADR-216): ListHeader.tsx under the staff area's one-row top bar. Four rows stick
+ * one under the other, the top bar, the search, the chips and the column headings, each at the measured height of those above it.
+ * Scrolled down (`data-list-header="small"` on the root), the first and third slide away and the other two move up into their
+ * place, by transform alone: nothing is laid out again, so the list never jumps. Phone only; a laptop keeps its own layout.
+ */
+
+/* The one-row top bar: the menu, the shop and the account, 60px, with no edge of its own over the search. */
+.staff-bar-list {
+  margin-bottom: 0;
+}
+
+.staff-bar-list::before {
+  box-shadow: 0 0 0 100vmax var(--color-surface);
+  clip-path: inset(0 -100vmax);
+}
+
+.staff-bar-list > .staff-bar-top.staff-bar-top {
+  flex-wrap: nowrap;
+  gap: var(--tap-gap);
+  /* 8px under its targets, as every bar that floats over the page. */
+  padding-block: var(--space-1) var(--tap-gap);
+}
+
+.staff-bar-list > .staff-bar-top > .top-title.top-title {
+  flex: 1 1 0;
+}
+
+/* The menu's own head names the business and shows the logo; the bar keeps the room for the shop. */
+.staff-bar-list .top-title-business,
+.staff-bar-list .top-title .shop-logo {
+  display: none;
+}
+
+/* With no news the sync sign leaves no gap in the row; its sheet, a dialog, is still there to open. */
+.staff-bar-list .sync-status {
+  display: contents;
+}
+
+.staff-bar-list .top-title-branch {
+  font-size: var(--text-lg);
+}
+
+.staff-bar-list .top-title-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What the top bar held for every page is the first part of the account menu here. */
+.top-menu-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.staff-bar-list .top-menu-panel {
+  max-height: calc(100vh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
+  max-height: calc(100dvh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.staff-bar-list .top-menu-item {
+  position: relative;
+  flex: none;
+  text-align: left;
+}
+
+.staff-bar-top .top-menu-page .refresh {
+  flex-wrap: wrap;
+}
+
+.staff-bar-top .top-menu-page .refresh-button {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  padding: 10px 18px;
+  font-size: var(--text-base);
+}
+
+.staff-bar-top .top-menu-page .refresh-label {
+  display: inline;
+}
+
+/* A refresh that failed says so in the row, not hanging under it over the next one. */
+.staff-bar-top .top-menu-page .refresh-problem {
+  position: static;
+}
+
+@media (max-width: 719px) {
+  .lh-search,
+  .lh-chips,
+  .lh-heads {
+    position: sticky;
+    margin-inline: calc(-1 * var(--space-4));
+    padding-inline: var(--space-4);
+  }
+
+  .lh-search {
+    top: var(--lh-bar, 60px);
+    z-index: calc(var(--z-nav) - 1);
+    padding-block: var(--space-1) 2px;
+    background: var(--color-surface);
+  }
+
+  .lh-chips {
+    top: calc(var(--lh-bar, 60px) + var(--lh-search, 54px));
+    z-index: calc(var(--z-nav) - 2);
+    display: flex;
+    align-items: center;
+    gap: var(--tap-gap);
+    /* With the 2px under the search, 8px between its target and a chip's. */
+    padding-block: 6px 2px;
+    background: var(--color-surface);
+  }
+
+  .lh-heads {
+    --ps-inset: var(--space-1);
+    top: calc(var(--lh-bar, 60px) + var(--lh-search, 54px) + var(--lh-chips, 56px));
+    z-index: calc(var(--z-nav) - 2);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .lh-heads:has(> .ps-headings) {
+    padding-block: var(--space-1) 3px;
+  }
+
+  /* The shop, over the headings, drawn only while the top bar that names it is away. */
+  .lh-where {
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding-inline: calc(var(--space-4) + var(--space-1));
+    overflow: hidden;
+    background: var(--color-bg);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    line-height: 1.5;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-list-header='small'] .lh-where {
+    opacity: 1;
+  }
+
+  /* A row or a button the keyboard moves to stops clear of the header and of the bottom tabs. */
+  .lh-end ~ [data-tour],
+  .lh-end ~ * :is(a, button, input, select, textarea) {
+    scroll-margin-top: calc(var(--lh-bar, 60px) + var(--lh-search, 54px) + var(--lh-chips, 56px) + var(--lh-heads, 25px) + var(--space-1));
+    scroll-margin-bottom: calc(var(--tab-bar-offset, 0px) + var(--space-2));
+  }
+}
+
+@media (max-width: 719px) and (prefers-reduced-motion: no-preference) {
+  .staff-bar-list,
+  .lh-search,
+  .lh-chips,
+  .lh-heads {
+    transition: transform var(--motion) var(--ease-out);
+  }
+
+  .lh-where {
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+
+  [data-list-header='small'] :is(.staff-bar-list, .lh-search) {
+    transform: translateY(calc(-1 * var(--lh-bar, 60px)));
+  }
+
+  /* Up behind the search, which is drawn over them. */
+  [data-list-header='small'] .lh-chips {
+    transform: translateY(calc(-1 * (var(--lh-bar, 60px) + var(--lh-chips, 56px))));
+  }
+
+  [data-list-header='small'] .lh-heads {
+    transform: translateY(calc(var(--lh-where, 18px) - var(--lh-bar, 60px) - var(--lh-chips, 56px)));
+  }
+}
+
+/* Nothing slides: the top bar and the chips leave with the page, and the search and the headings stay. */
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .staff-bar-list,
+  .lh-chips {
+    position: relative;
+    top: auto;
+  }
+
+  .lh-search {
+    top: 0;
+  }
+
+  .lh-heads {
+    top: calc(var(--lh-search, 54px) + var(--lh-where, 18px));
+  }
+}
+
+/* The search as one field: the glass, the words, Clear while there are some, and Filter at its end. */
+.lh-search {
+  container-type: inline-size;
+}
+
+.sb.sb-one-row {
+  margin: 0;
+}
+
+.sb-one-row .sb-field {
+  gap: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-tint);
+}
+
+.sb-one-row .sb-field input[type='search'],
+.sb-one-row .sb-field input[type='search']:hover,
+.sb-one-row .sb-field input[type='search']:focus {
+  padding-right: 0;
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  outline: 2px solid transparent;
+  text-overflow: ellipsis;
+}
+
+.sb-one-row .sb-field:has(input:focus) {
+  outline: 2px solid var(--color-focus);
+}
+
+.sb-one-row .sb-clear,
+.lh-filter {
+  flex: none;
+  gap: var(--space-1);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.lh-filter {
+  padding: 0 var(--space-3);
+}
+
+.lh-filter svg {
+  width: 22px;
+  height: 22px;
+}
+
+.lh-filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: var(--text-xs);
+}
+
+@container (max-width: 18rem) {
+  .lh-filter-word {
+    display: none;
+  }
+}
+
+/* While words are typed they take the room. */
+@container (max-width: 26rem) {
+  .sb-clear + .lh-filter .lh-filter-word {
+    display: none;
+  }
+}
+
+/* One row of chips that scrolls sideways inside itself. The target is 48px tall; the chip drawn in it is lower, as in the drawing. */
+.lh-chip-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--tap-gap);
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.lh-chip-row::-webkit-scrollbar {
+  display: none;
+}
+
+.lh-found {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lh-chip,
+.lh-chip:hover:not(:disabled) {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+}
+
+.lh-chip-face {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.lh-chip[aria-pressed='true'] .lh-chip-face {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.lh-chip:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: none;
+}
+
+.lh-chip:focus-visible .lh-chip-face {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.lh-chip-off {
+  display: inline-flex;
+}
+
+.lh-chip-off svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The Filter sheet: half the screen over a page left clear enough to read, so what a choice does is seen as it is made. */
+@media (max-width: 719px) {
+  .sheet-half .sheet-panel {
+    max-height: 60vh;
+    max-height: 60dvh;
+  }
+
+  .sheet-half .sheet-actions {
+    flex-direction: row;
+    padding-top: var(--space-2);
+  }
+
+  .sheet-half .sheet-actions > * {
+    flex: 1 1 0;
+    width: auto;
+  }
+}
+
+.sheet-half .sheet-scrim {
+  background: color-mix(in srgb, var(--color-scrim) 40%, transparent);
+}
+
+.lh-sheet {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lh-sheet h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.lh-sheet .segmented {
+  margin-bottom: 0;
+}
+
+.lh-sheet .find-chips {
+  margin-inline: calc(-1 * var(--space-5));
+  padding-inline: var(--space-5);
+}
+
+/* A notice folded to one row on a phone (issue #1395): its name and a chevron, 48px, opening in place. */
+.folded {
+  margin-bottom: var(--space-2);
+}
+
+.folded > button {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.folded > button svg {
+  width: 20px;
+  height: 20px;
+  transform: rotate(90deg);
+}
+
+.folded > button[aria-expanded='true'] {
+  margin-bottom: var(--space-2);
+}
+
+.folded > button[aria-expanded='true'] svg {
+  transform: rotate(-90deg);
+}

@@ -52,7 +52,7 @@ const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. The installed app has no reload button.',
+  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On My stock on a phone it is in your menu at the top right. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -116,7 +116,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More.',
+  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More, and on My stock it is in your menu at the top right.',
 };
 
 /**
@@ -391,7 +391,7 @@ export const adminWelcome: Tour = {
       needs: STOCKTAKE,
       optional: true,
       title: 'Fix a wrong quantity',
-      body: 'On Stock, tap Correct on an item. Give the right quantity and the reason: an entry mistake or a miscount. The old figure stays in its history and does not count as lost or damaged stock. If you may change items, you can fix the category there too.',
+      body: 'On Stock, tap Correct on an item. On a phone, tap the item first. Give the right quantity and the reason: an entry mistake or a miscount. The old figure stays in its history and does not count as lost or damaged stock. If you may change items, you can fix the category there too.',
     },
     {
       id: 'void-restock',
@@ -599,7 +599,7 @@ export const retailSales: Tour = {
       needs: STOCKTAKE,
       optional: true,
       title: 'Fix a mistake',
-      body: 'Typed a wrong quantity? Tap Correct on the item. Give the right quantity and the reason. The old figure stays in its history.',
+      body: 'Typed a wrong quantity? Tap Correct on the item. On a phone, tap the item first. Give the right quantity and the reason. The old figure stays in its history.',
     },
     {
       id: 'restock',
@@ -737,14 +737,16 @@ export const stockPage: Tour = {
   id: 'page-stock',
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
   // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
-  version: 5,
+  // Version 6: on a phone the filters and Grouped are in the sheet of the Filter button in the search (issue #1395).
+  version: 6,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
-    groupedViewStep('your stock by shop and category, with its value', 'shop and product category'),
+    { id: 'filter', target: 'list-filter', module: 'retail', optional: true, title: 'Filter the list', body: 'Tap Filter for one category, the stock level, negative stock, inactive items and closed shops. The list behind it changes as you choose. Each filter that is on shows under the search: tap it to take it off.' },
+    { ...groupedViewStep('your stock by shop and category, with its value', 'shop and product category'), title: 'See it in groups', body: 'Choose Grouped to see your stock by shop and category, with its value. On a phone it is in Filter. Tap a line to open it. Tap the Group by icon to choose the order: shop and product category. We remember your choice. Choose Flat list to go back.' },
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
 };

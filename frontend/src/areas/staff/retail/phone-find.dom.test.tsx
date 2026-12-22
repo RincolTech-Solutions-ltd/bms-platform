@@ -244,13 +244,13 @@ describe('My stock', () => {
     expect(screen.queryByText(/Add it/)).toBeNull();
   });
 
-  it('on a phone shows the category under each item', async () => {
+  // Issue #1395: the rest of the phone's My stock is in stock-phone.dom.test.tsx.
+  it('on a phone is one plain list of lines', async () => {
     phoneWidth(true);
     show(<StockPage />);
-    const card = (await screen.findByText('Test cable 2.5mm')).closest('li') as HTMLElement;
-    expect(within(card).getByText('Test Cables')).toBeTruthy();
-    expect(card.textContent).toContain('In stock: 4 rolls');
-    // One plain list: the chips stand for the groups.
+    const line = (await screen.findByText('Test cable 2.5mm')).closest('li') as HTMLElement;
+    expect(line.textContent).toContain('In stock 4 rolls');
+    // The category filter stands for the groups.
     expect(screen.queryByRole('checkbox', { name: 'Group by category' })).toBeNull();
   });
 });
