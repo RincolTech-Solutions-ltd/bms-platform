@@ -133,7 +133,7 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 ## 5b. Our own check refuses the answers
 
 Every answer is checked before anyone sees it. A refused one is asked for once more; if that is refused too, the business sees the
-automatic text. After three refused answers in a row of one use the operators' chat gets "our own check keeps refusing the
+automatic text. After three requests in a row of one use that end refused the operators' chat gets "our own check keeps refusing the
 answers", with the use and the rule, once a day for each use. `/actuator/info` shows the same under `assistant.refused`, and the log has
 `ai answer refused` with the rule. The answer itself is never kept. To see which rules refuse, per use:
 
@@ -145,13 +145,16 @@ SELECT purpose, refused_by, count(*) FROM ai_calls
 An empty `refused_by` is an answer that passed. For the two leakage uses a rule can stand beside an answer that was still used: only
 the line it refused was replaced by our own sentence.
 
-A few refusals are normal: `invented_number`, `direction_mismatch`, `unknown_code` and `blame` mean the check did its work. The same rule
+A few refusals are normal: `invented_number`, `direction_mismatch`, `unknown_code` and `blame` mean the check did its work. So do
+`figure_not_tied` (a figure said of the wrong thing, person or period, or in a way the check cannot follow), `figures_differ` (a
+figure left out or moved), `code_missing`, `unknown_word` and `unproved_cause` (a claim no figure backs, ADR-212): about one answer in
+ten. The same rule
 again and again means the prompt and the check no longer agree, often after a change of model. Give the use and the rule to the dev
 lead; do not switch the check off. The fix raises the edition (ADR-211), and then today's brief and this week's note are made again
 by themselves, once, within 15 to 30 minutes.
 
 **What a day holds.** Tokens a call on `claude-haiku-5-5`, thinking included, measured on made-up businesses on 2026-12-22: lending
-brief 6,200 (at most 6,900), shop brief 4,300, weekly note 1,300, lending's Explain this 2,400, the profit's Explain this 2,000,
+brief 6,200 (at most 6,900), shop brief 4,300, weekly note 1,300, lending's Explain this 2,800, the profit's Explain this 2,000,
 Where money is leaking 1,400. When a business reaches its cap, what people ask for loses first, since the jobs run in the morning:
 Explain this says the assistant has used its allowance for today and shows the app's own words. A brief the cap refused stays the
 automatic summary for that day, and a weekly note stays the plain sentences for that week.
@@ -173,7 +176,8 @@ cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_MODEL=<model> mvn test -Dtest='*Re
 
 It asks for 20 answers for each of the six uses (`BMS_AI_EVAL_CASES` changes that), for made-up businesses, through the real prompts
 and checks, and fails a use under 18 of 20. `BMS_AI_EVAL_BASE_URL` picks the endpoint; `BMS_AI_EVAL_OUT` names a folder for the
-answers, so a refused one can be read. It costs money and never runs in CI.
+answers, so a refused one can be read. **Read the accepted ones too, against their facts**: the count says what
+the check let through, not that it is true, and an accepted answer that is untrue is a fault of the check. It costs money and never runs in CI.
 
 ## 7. Stopping it
 

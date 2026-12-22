@@ -388,10 +388,9 @@ class LeakageIT extends IntegrationTest {
         // request is the first of the top three that is not about that debt.
         JsonNode found = get(LEAKY, "", PROFIT, "*").getBody().get("findings");
         int first = sent(found).getFirst();
-        String one = "In plain words, finding one again"
-                + directionsOf(found.get(first).get("sentence").asString()) + ".";
-        recording.thenAnswer(
-                new LlmClient.Result("{\"lines\": [{\"finding\": 1, \"text\": \"" + one + "\"}]}", 900, 60, "stop"));
+        String one = retold(found.get(first).get("sentence").asString());
+        recording.thenAnswer(new LlmClient.Result(
+                "{\"lines\": [{\"finding\": 1, \"text\": \"" + coded(one) + "\"}]}", 900, 60, "stop"));
         JsonNode w = get(LEAKY, "/write-up", PROFIT, "*").getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
         assertThat(w.get("lines")).hasSize(3);
@@ -430,6 +429,20 @@ class LeakageIT extends IntegrationTest {
         assertThat(calls(LEAKY)).isEqualTo(before + 1);
     }
 
+    /** A finding in other words, as a model may tell it: the same figures, each of the same thing (issue #1375). */
+    private static String retold(String sentence) {
+        return sentence.replaceFirst(": ", ", ");
+    }
+
+    /** The first finding as the model reads and writes it: its shop is Shop 1 and its person Seller A. */
+    private static String coded(String sentence) {
+        String out = sentence.replace("Head Office", "Shop 1").replace("Test Branch Two", "Shop 1");
+        for (String seller : List.of(SELLER_ONE, SELLER_TWO, SELLER_THREE)) {
+            out = out.replace(seller, "Seller A");
+        }
+        return out;
+    }
+
     @Test
     void c03_nothingFoundAsksNothing() {
         assistantOn(NORMAL);
@@ -465,18 +478,17 @@ class LeakageIT extends IntegrationTest {
         JsonNode report = get(LEAKY_FRESH, "", PROFIT, scope).getBody();
         List<Integer> sent = sent(report.get("findings"));
         assertThat(sent).hasSizeGreaterThan(1);
-        String directions = directionsOf(
-                report.get("findings").get(sent.get(0)).get("sentence").asString());
+        String one =
+                retold(report.get("findings").get(sent.get(0)).get("sentence").asString());
         recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1 there is something to look at" + directions
-                        + ".\"}, {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \"" + coded(one)
+                        + "\"}, {\"finding\": 2, \"text\": \"Shop 1 lost UGX 123,456,789.\"}]}",
                 500,
                 40,
                 "stop"));
         JsonNode w = get(LEAKY_FRESH, "/write-up", PROFIT, scope).getBody();
         assertThat(w.get("source").asString()).as(w.toString()).isEqualTo("ai");
-        assertThat(w.get("lines").get(sent.get(0)).get("text").asString())
-                .isEqualTo("At Head Office there is something to look at" + directions + ".");
+        assertThat(w.get("lines").get(sent.get(0)).get("text").asString()).isEqualTo(one);
         assertThat(w.get("lines").get(sent.get(1)).get("text").asString())
                 .isEqualTo(
                         report.get("findings").get(sent.get(1)).get("sentence").asString());
@@ -561,7 +573,7 @@ class LeakageIT extends IntegrationTest {
     void e01_explainProfitOnWritesThroughTheGateAsProfitExplainAndKeepsTheAnswer() {
         assistantOn(LEAKY);
         long before = explainCalls(LEAKY);
-        String moved = "Profit from sales moved this period" + directionsOf(profitFactOne) + "; see the figures.";
+        String moved = profitFactOne.replace("Profit from sales was", "Profit from sales came to");
         recording.thenAnswer(
                 new LlmClient.Result("{\"lines\": [{\"fact\": 1, \"text\": \"" + moved + "\"}]}", 700, 50, "stop"));
         JsonNode e = get(LEAKY, explain(27), PROFIT, "*").getBody();
@@ -636,15 +648,6 @@ class LeakageIT extends IntegrationTest {
                 .getBody();
         assertThat(e.get("lines")).hasSize(1);
         assertThat(e.get("lines").get(0).get("text").asString()).contains("no profit to explain yet");
-    }
-
-    /**
-     * The directions of a fixed sentence (a loss, up, down) as words a fake answer carries, so the answer keeps its
-     * source's directions as the check asks (review of 7c53f28, must-fix 1): "" or " (loss, down)".
-     */
-    static String directionsOf(String sentence) {
-        List<String> d = LeakageWriter.directions(sentence);
-        return d.isEmpty() ? "" : " (" + String.join(", ", d) + ")";
     }
 
     /** Explain this's first fixed sentence, as c01b read it before the assistant was on. */

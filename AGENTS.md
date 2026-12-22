@@ -671,6 +671,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (every figure of an AI sentence is tied to what it is about, issue #1375, ADR-212):** no migration, route, permission or
+  notice change. `core.ai.SameClaims` holds a line that rewrites one of our sentences (weekly note, leakage, profit) to the same
+  figures said of the same things; `lending.advisor.internal.ExplainClaims` reads lending's Explain this against the figures and
+  also works out the reasons and ranks the model may choose from. **Both refuse any word they do not know. Never add a direction,
+  a comparison, a cause or a judgement to their neutral words**, and add an attack test beside any wording you teach them. A new
+  sentence of `WatchQueries`, `LeakageRules` or `ProfitExplainer` needs a true rewording in the writer's test. **Read accepted real
+  answers against their facts**, not only the pass rate.
 - **Built (refused AI answers: the causes, the rule on record, one more try, issue #1371, ADR-211):** migration `V192`
   (`ai_calls.refused_by`; `edition` on `lending_ai_briefs`, `retail_ai_briefs` and `lending_watch_notes`; both guard functions
   replaced). No route, permission or notice change. **A use of `AiGateway` with a check of its own asks through
@@ -2850,6 +2857,9 @@ Accepted (this list is the ADR index):
 - ADR-211 An answer our check refuses names its rule, is asked for once more, and is measured on real answers (Accepted, #1371;
   amends ADR-037, ADR-193, ADR-195 and ADR-209): the causes found on real answers, `refused_by`, one second try inside the caps,
   editions so a refused summary is made again once after a fix, and the tokens each use costs
+- ADR-212 A sentence of the assistant passes only when every figure is tied to what it is about (Accepted, #1375; amends ADR-193,
+  ADR-195, ADR-199 and ADR-211): `SameClaims` and `ExplainClaims`, reasons and ranks worked out by our code, refusals counted by
+  request, a remake a cap refuses is left for two hours
 
 Pending (cite only as "pending ADR-NNN"):
 

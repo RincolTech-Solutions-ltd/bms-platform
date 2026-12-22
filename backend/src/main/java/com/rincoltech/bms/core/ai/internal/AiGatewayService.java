@@ -157,9 +157,9 @@ class AiGatewayService implements AiGateway {
     }
 
     @Override
-    public void checked(String purpose, UUID callId, boolean used, String refusedBy) {
+    public void checked(String purpose, UUID callId, boolean used, String refusedBy, boolean last) {
         String rule = refusedBy == null || PURPOSE.matcher(refusedBy).matches() ? refusedBy : UNKNOWN_RULE;
-        if (rule != null) {
+        if (rule != null && callId != null) {
             // The rule is a closed word; what the model wrote is never logged.
             log.warn(
                     "ai answer refused tenant={} purpose={} rule={} partly={}",
@@ -167,11 +167,11 @@ class AiGatewayService implements AiGateway {
                     purpose,
                     rule,
                     used);
-            if (callId != null) {
-                quietly("refused by", () -> callLog.refusedBy(callId, rule));
-            }
+            quietly("refused by", () -> callLog.refusedBy(callId, rule));
         }
-        failures.checked(purpose, used ? null : rule);
+        if (last) {
+            failures.checked(purpose, used ? null : rule);
+        }
     }
 
     // JUSTIFICATION-A3: the request row is shared by complete and the #1148 charge, which the review asked for.

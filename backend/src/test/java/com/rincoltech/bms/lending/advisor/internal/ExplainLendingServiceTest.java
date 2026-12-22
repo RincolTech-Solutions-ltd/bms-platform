@@ -110,7 +110,10 @@ class ExplainLendingServiceTest {
                 .as("a link")
                 .isNull();
         assertThat(SERVICE.read("not json", f)).isNull();
-        assertThat(SERVICE.read("```json\n{\"sentences\": [\"a\", \"b\", \"c\"]}\n```", f))
+        assertThat(SERVICE.read(
+                        "```json\n{\"sentences\": [\"Interest was UGX 1,250,000.\", \"Expenses were UGX 150,000.\","
+                                + " \"Cash collected is not income.\"]}\n```",
+                        f))
                 .hasSize(3);
     }
 
@@ -127,12 +130,9 @@ class ExplainLendingServiceTest {
                         "After UGX 200,000 written off and UGX 150,000 of expenses, net income is UGX" + " 1,250,000.");
         assertThat(t.get(2)).contains("up from UGX 700,000");
         assertThat(String.join(" ", t)).doesNotContain("\u2013").doesNotContain("\u2014");
-        // Every number of the template is one of the figures, so the template passes the answer's own
-        // check.
-        assertThat(SERVICE.read(
-                        "{\"sentences\": " + JsonMapper.builder().build().writeValueAsString(t) + "}",
-                        ExplainLendingService.facts(facts())))
-                .isNotNull();
+        // Every number of the template is one of the figures.
+        assertThat(ExplainLendingService.facts(facts()).numbers())
+                .containsAll(ExplainLendingService.numbers(String.join(" ", t)));
     }
 
     /** ADR-209: the schema sent to a provider that takes nothing else is strict and is the shape the prompt asks for. */

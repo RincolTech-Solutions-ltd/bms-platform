@@ -36,7 +36,7 @@ A prompt that gave a limit in words and characters made the model count them: 3 
 4. **Every refusal names its rule.** Each check returns a closed word. `CheckedCall` hands it to `AiGateway.checked`, which keeps it
    in `ai_calls.refused_by` (V192), logs it, and counts it. A word of any other shape is stored as `unknown_rule`, so no text of an
    answer can get there.
-5. **The operators are told** when three answers in a row of one use are refused, over every business: `ai.refused_alert`, once a
+5. **The operators are told** when three requests in a row of one use end refused (counted by request since ADR-212), over every business: `ai.refused_alert`, once a
    day for each use. An answer that is used clears the count; an answer that merely arrives does not.
 6. **One more try.** A refused answer is asked for once more, with the rule's name added to the request and nothing of the answer.
    It is an ordinary call, held against every cap; when a cap refuses it, the first refusal stands. There is never a third.
@@ -61,6 +61,5 @@ the app's own words. At the default 20,000 tokens a lending business has room fo
 or about two when the brief needed its second try. A brief refused by the cap keeps the automatic summary for that day; a weekly
 note keeps the plain sentences for that week.
 
-**Watch for:** lending's Explain this checks numbers and officers but not directions, so a wrong "rose" or "fell" can pass, as before.
-The weekly note checks that a number is in its finding, not its order. The naming suggestions and the evening notes do not report
+**Watch for:** what each figure is said of was not checked here; ADR-212 closes that. The naming suggestions and the evening notes do not report
 their refusals here yet.

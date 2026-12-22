@@ -514,8 +514,9 @@ class LendingPerformanceIT extends IntegrationTest {
         assistantOn();
         RecordingLlmClient recording = (RecordingLlmClient) llm;
         recording.thenAnswer(new LlmClient.Result(
-                "{\"sentences\": [\"Interest and fees collected rose on the month before.\","
-                        + " \"Write-offs and expenses took part of it.\", \"Cash collected is not income.\"]}",
+                "{\"sentences\": [\"Cash collected is not income.\","
+                        + " \"Cash collected is not income because it includes principal coming back.\","
+                        + " \"Cash collected is not income, as it includes principal coming back.\"]}",
                 400,
                 60,
                 "stop"));
@@ -592,8 +593,9 @@ class LendingPerformanceIT extends IntegrationTest {
         assistantOn();
         RecordingLlmClient recording = (RecordingLlmClient) llm;
         recording.thenAnswer(new LlmClient.Result(
-                "{\"sentences\": [\"Interest and fees collected changed on the month before.\","
-                        + " \"Expenses took part of it.\", \"Cash collected is not income.\"]}",
+                "{\"sentences\": [\"Cash collected is not income.\","
+                        + " \"Cash collected is not income because it includes principal coming back.\","
+                        + " \"Cash collected is not income, as it includes principal coming back.\"]}",
                 400,
                 60,
                 "stop"));

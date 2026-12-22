@@ -450,12 +450,22 @@ class LoanWatchIT extends IntegrationTest {
     // ---- The weekly note through the AI assistant's gate
     // ------------------------------------------------------------
 
+    /** The first finding about a loan in other words, as a model may tell it: the same figures, each of the same thing. */
+    private String retold(TestDatabase.Fixture t, String loanNo) {
+        String sentence = list(watch(t, READER, "*").get("findings"))
+                .get(0)
+                .get("sentence")
+                .asString();
+        assertThat(sentence).contains("Loan " + loanNo).contains(" unpaid. ");
+        return sentence.replace(" unpaid. ", " unpaid, and ");
+    }
+
     @Test
     void theWeeklyNoteGoesThroughTheGateWithCodesOnlyAndIsShownWithNames() {
         long before = calls(AI);
+        String told = retold(AI, CANARY_LOAN);
         recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 missed a payment: UGX 100,000 unpaid,"
-                        + " UGX 400,000 still owed.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \"" + told.replace(CANARY_LOAN, "L1") + "\"}]}",
                 400,
                 30,
                 "stop"));
@@ -486,8 +496,7 @@ class LoanWatchIT extends IntegrationTest {
         // The owner reads it with the real loan number, linked to the loan.
         JsonNode note = watch(AI, READER, "*").get("note");
         assertThat(note.get("lines")).hasSize(1);
-        assertThat(note.get("lines").get(0).get("text").asString())
-                .isEqualTo("Loan " + CANARY_LOAN + " missed a payment: UGX 100,000 unpaid, UGX 400,000 still owed.");
+        assertThat(note.get("lines").get(0).get("text").asString()).isEqualTo(told);
         assertThat(note.get("lines").get(0).get("link_id").asString()).isEqualTo(aiLoan.toString());
         // Nothing personal is stored: codes and tokens only.
         String stored = TestDatabase.owner()
@@ -573,8 +582,8 @@ class LoanWatchIT extends IntegrationTest {
                         VALUES (?, ?, 'facts', 'bad_request', '[]'::jsonb, '{}'::jsonb, now())
                         """).params(REJECTED.tenantId(), week).update();
         recording.thenAnswer(new LlmClient.Result(
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Loan L1 missed a payment: UGX 100,000 unpaid,"
-                        + " UGX 400,000 still owed.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \""
+                        + retold(REJECTED, "LNREJ0001").replace("LNREJ0001", "L1") + "\"}]}",
                 400,
                 30,
                 "stop"));

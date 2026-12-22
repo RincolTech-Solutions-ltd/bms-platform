@@ -130,7 +130,8 @@ class LendingRealAnswersTest {
                 kinds,
                 i % 5 == 4 ? null : Long.valueOf(arrears),
                 i % 5 == 4 ? null : Long.valueOf(clean ? 0 : scale * (20 + r.nextInt(200)) * 1000),
-                arrears,
+                // A period that ended a while ago: arrears have moved since.
+                i % 6 == 5 ? arrears * 9 / 10 : arrears,
                 clean ? 0 : 1 + r.nextInt(60),
                 officers);
     }

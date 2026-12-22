@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.CheckedCall;
 import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.LlmClient;
+import com.rincoltech.bms.core.ai.SameClaims;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Finding;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Line;
@@ -441,7 +442,22 @@ class LeakageWriter {
             }
             next++;
         }
-        return null;
+        // Now each figure must say of the finding what the finding says: no figure left out, no label moved (issue
+        // #1375).
+        return SameClaims.broken(
+                line.substring(period.length()),
+                finding.replaceFirst(Pattern.quote(period), ""),
+                CODE,
+                LeakageWriter::canon);
+    }
+
+    private static final Pattern SOLD_ITEMS = Pattern.compile("(?i)\\bsold (\\d+) items\\b");
+    private static final Pattern NO_STOCK = Pattern.compile("(?i),? (?:as|because|with) sales (?:were )?entered\\b");
+
+    /** The wordings of a finding that say the same, put into one. */
+    private static String canon(String text) {
+        String items = SOLD_ITEMS.matcher(text).replaceAll("$1 items sold");
+        return NO_STOCK.matcher(items).replaceAll(": sales entered");
     }
 
     /**

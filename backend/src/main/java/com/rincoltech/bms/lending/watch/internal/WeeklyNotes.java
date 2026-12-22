@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.CheckedCall;
+import com.rincoltech.bms.core.ai.RemakeWait;
 import com.rincoltech.bms.kernel.BusinessClock;
 import java.time.LocalDate;
 import java.util.List;
@@ -60,6 +61,8 @@ class WeeklyNotes {
 
     private static final Logger log = LoggerFactory.getLogger(WeeklyNotes.class);
 
+    private final RemakeWait remakes = new RemakeWait();
+
     private final AiSettings settings;
     private final AiGateway gateway;
     private final WatchService watch;
@@ -94,9 +97,14 @@ class WeeklyNotes {
         if (notes.exists(week)) {
             return Outcome.EXISTS;
         }
+        if (remakes.waiting(week, clock.now())) {
+            return Outcome.NOT_STORED;
+        }
         List<Finding> ranked = readOnly.execute(st -> watch.findings(s));
         if (ranked.isEmpty()) {
-            notes.insertOnce(week, "facts", "nothing_found", List.of(), Map.of(), clock.now(), null);
+            if (!notes.insertOnce(week, "facts", "nothing_found", List.of(), Map.of(), clock.now(), null)) {
+                return notRemade(week, "nothing_found");
+            }
             return Outcome.STORED_FACTS;
         }
         WatchWriter.Coded coded = WatchWriter.code(ranked.subList(0, Math.min(WatchWriter.TOP, ranked.size())));
@@ -117,7 +125,7 @@ class WeeklyNotes {
         String reason = lines.isPresent()
                 ? null
                 : result.answered() ? "validation" : result.reason().code();
-        notes.insertOnce(
+        boolean stored = notes.insertOnce(
                 week,
                 lines.isPresent() ? "model" : "facts",
                 reason,
@@ -125,11 +133,21 @@ class WeeklyNotes {
                 lines.isPresent() ? coded.codes() : Map.of(),
                 clock.now(),
                 called ? result.callId() : null);
+        if (!stored && !called) {
+            return notRemade(week, reason);
+        }
         log.info(
                 "loan watch note stored week={} source={} reason={}",
                 week,
                 lines.isPresent() ? "model" : "facts",
                 reason);
         return lines.isPresent() ? Outcome.STORED_MODEL : Outcome.STORED_FACTS;
+    }
+
+    /** Nothing was asked, so the note an earlier edition left stays; the next runs do not try at once again (issue #1375). */
+    private Outcome notRemade(LocalDate week, String reason) {
+        remakes.start(week, clock.now());
+        log.info("loan watch note not made again week={} reason={}", week, reason);
+        return Outcome.NOT_STORED;
     }
 }

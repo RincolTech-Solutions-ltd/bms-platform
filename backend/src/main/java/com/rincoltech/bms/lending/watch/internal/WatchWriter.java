@@ -2,6 +2,7 @@ package com.rincoltech.bms.lending.watch.internal;
 
 import com.rincoltech.bms.core.ai.CheckedCall.Verdict;
 import com.rincoltech.bms.core.ai.LlmClient;
+import com.rincoltech.bms.core.ai.SameClaims;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -238,7 +239,42 @@ final class WatchWriter {
                 return "blame";
             }
         }
-        return null;
+        // The numbers and codes are the finding's; now each must say of the finding what the finding says (issue
+        // #1375).
+        return SameClaims.broken(text, source, CODE, WatchWriter::canon);
+    }
+
+    private static final String BUSINESS = "(?:the )?(?:whole business|business as a whole|business overall|business)";
+
+    /** The wordings of a finding that say the same, in the order they are put into one; codes are already taken out. */
+    private static final List<Map.Entry<Pattern, String>> WORDINGS = List.of(
+            wording("\\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]+ (?=\\d{4})", "$1 "),
+            // The officer's four weeks: which share is the business's.
+            wording("(?:against|compared with|versus) (\\d+%) (?:for|across) " + BUSINESS, "sharedshare $1"),
+            wording(
+                    "(?:against |compared with |versus |while )?" + BUSINESS + "(?: collected)? (\\d+%)",
+                    "sharedshare $1"),
+            wording("(?:while )?in the same (?:4 weeks|period)|in that time", ""),
+            wording("\\bowing (UGX [\\d,]+)", "with $1 owed"),
+            wording("\\bone (?=loans? )", "1 "),
+            wording("\\btwo (?=loans )", "2 "),
+            wording("\\bthree (?=loans )", "3 "),
+            // The loans of one product, branch and month: how many of them are behind.
+            wording("^\\s*of the (\\d+) (.+?), (\\d+)( \\(\\d+%\\))? are", "$2: $3 of $1$4 are"),
+            wording("(\\d+ of \\d+) ([^,;.]*given out[^,;.]* in \\p{L}+ \\d{4}) are", "$2: $1 are"),
+            wording("(\\d+ of \\d+) (\\(\\d+%\\)) are behind on payments", "$1 are behind on payments $2"),
+            wording("are behind on payments: (\\d+ of \\d+)", ": $1 are behind on payments"));
+
+    private static Map.Entry<Pattern, String> wording(String pattern, String as) {
+        return Map.entry(Pattern.compile(pattern, Pattern.CASE_INSENSITIVE), as);
+    }
+
+    private static String canon(String text) {
+        String out = text;
+        for (Map.Entry<Pattern, String> w : WORDINGS) {
+            out = w.getKey().matcher(out).replaceAll(w.getValue());
+        }
+        return out;
     }
 
     /** Every number in a text, without its grouping commas or a closing full stop. */

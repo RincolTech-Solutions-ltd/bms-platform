@@ -30,6 +30,12 @@ class LeakageWriterTest {
     static final UUID SHOP = UUID.randomUUID();
     static final UUID SELLER = UUID.randomUUID();
 
+    /** The rest of {@link #TOLD} after the seller. */
+    static final String REST = " had UGX 200,000 off on 10 lines, which is 7% of their sales.";
+
+    /** A line that tells the whole finding of {@link #draft}, in other words. */
+    static final String TOLD = "At Shop 1, sales by Seller A" + REST;
+
     static Draft draft() {
         return new Draft(
                 "seller_discounts",
@@ -69,9 +75,8 @@ class LeakageWriterTest {
     @Test
     void aLinePassesOnlyWithItsOwnNumbersAndNoBlameOrDash() {
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
-        assertThat(LeakageWriter.passes("Seller A gave UGX 200,000 off on 10 lines at Shop 1.", finding))
-                .isTrue();
-        assertThat(LeakageWriter.passes("Seller A gave UGX 250,000 off.", finding))
+        assertThat(LeakageWriter.passes(TOLD, finding)).isTrue();
+        assertThat(LeakageWriter.passes(TOLD.replace("200,000", "250,000"), finding))
                 .isFalse();
         assertThat(LeakageWriter.passes("Seller A is lazy with prices.", finding))
                 .isFalse();
@@ -84,7 +89,7 @@ class LeakageWriterTest {
     @Test
     void aCodesDigitsAreNotNumbersTheLineMayUse() {
         String finding = "Shop 1: sales by Seller A1 had UGX 200,000 off on 10 lines, 7% of their sales.";
-        assertThat(LeakageWriter.passes("Seller A1 gave UGX 200,000 off at Shop 1.", finding))
+        assertThat(LeakageWriter.passes(TOLD.replace("Seller A", "Seller A1"), finding))
                 .isTrue();
         // 1 is only in the codes, so an invented "1 customer" or "UGX 1" fails.
         assertThat(LeakageWriter.passes("At Shop 1, 1 customer had UGX 200,000 off.", finding))
@@ -95,8 +100,7 @@ class LeakageWriterTest {
     @Test
     void aLinePassesOnlyWithItsOwnFindingsCodes() {
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
-        assertThat(LeakageWriter.passes("At Shop 1, Seller A gave UGX 200,000 off.", finding))
-                .isTrue();
+        assertThat(LeakageWriter.passes(TOLD, finding)).isTrue();
         // A swapped code would put the finding on another person or shop.
         assertThat(LeakageWriter.passes("Seller B gave UGX 200,000 off at Shop 1.", finding))
                 .isFalse();
@@ -106,9 +110,14 @@ class LeakageWriterTest {
                 .isFalse();
         assertThat(LeakageWriter.passes("Seller A1 gave UGX 200,000 off at Shop 1.", finding))
                 .isFalse();
-        // A line need not name every code of its finding, only none of another's.
-        assertThat(LeakageWriter.passes("UGX 200,000 went off on 10 lines.", finding))
-                .isTrue();
+        for (String other : List.of("Seller B", "Seller A1", "Seller AB")) {
+            assertThat(LeakageWriter.passes(TOLD.replace("Seller A", other), finding))
+                    .as(other)
+                    .isFalse();
+        }
+        // A line names every code of its finding, or an owner of two shops is not told which (issue #1375).
+        assertThat(LeakageWriter.passes(TOLD.replace("At Shop 1, s", "S"), finding))
+                .isFalse();
     }
 
     /** Issue #1371: real answers told the finding's own period first, which moves no figure to another time or shop. */
@@ -151,6 +160,65 @@ class LeakageWriterTest {
                 .isFalse();
     }
 
+    /** Issue #1375: every number and code is the finding's, but one figure is told of something else. */
+    @Test
+    void aFigureToldOfAnotherLabelPeriodOrPersonFailsTheLine() {
+        String profit =
+                "Profit from sales was UGX 300,000 from 1 Nov 2026 to 30 Nov 2026, against UGX 640,000 from 2 Oct"
+                        + " 2026 to 31 Oct 2026: down 53%.";
+        String loss = "Expenses were UGX 90,000 against UGX 80,000, so profit after expenses was a loss of UGX 50,000"
+                + " against UGX 450,000.";
+        String margin = "Shop 1: sales by Seller A of UGX 1,652,000 in the last 4 weeks made a margin of 10%; the other"
+                + " sellers there came to 30%, a difference of UGX 330,400.";
+        Map<String, String> wrong = new java.util.LinkedHashMap<>();
+        // the later period's figure dropped, so the earlier one is told with the later fall
+        wrong.put("Profit from sales was UGX 640,000 from 2 Oct 2026 to 31 Oct 2026, down 53%.", profit);
+        wrong.put("Profit from sales was UGX 300,000 from 1 Nov 2026 to 30 Nov 2026, down 53%.", profit);
+        // two labels swapped, the numbers in their order
+        wrong.put(
+                "Profit after expenses was UGX 90,000 against UGX 80,000, so expenses were a loss of UGX 50,000 against"
+                        + " UGX 450,000.",
+                loss);
+        // the loss moved to the other period
+        wrong.put(
+                "Expenses were UGX 90,000 against UGX 80,000. Profit after expenses was UGX 50,000 against a loss of UGX"
+                        + " 450,000.",
+                loss);
+        // a loss called a profit
+        wrong.put(
+                "Expenses were UGX 90,000 against UGX 80,000. Profit after expenses was UGX 50,000 against UGX 450,000.",
+                loss);
+        // the seller's margin told of the others
+        wrong.put(
+                "At Shop 1, sales of UGX 1,652,000 in the last 4 weeks made a margin of 10% for the other sellers there,"
+                        + " and Seller A came to 30%, a difference of UGX 330,400.",
+                margin);
+        wrong.put(
+                "At Shop 1, the other sellers' sales of UGX 1,652,000 in the last 4 weeks made a margin of 10%, while"
+                        + " Seller A came to 30%, a difference of UGX 330,400.",
+                margin);
+        // a cause our sentence does not give
+        wrong.put(margin.replace("; the other", ", because the other"), margin);
+        wrong.forEach((line, finding) ->
+                assertThat(LeakageWriter.passes(line, finding)).as(line).isFalse());
+
+        for (Map.Entry<String, String> right : Map.of(
+                        "Profit from sales was UGX 300,000 from 1 Nov 2026 to 30 Nov 2026, compared with UGX 640,000 from"
+                                + " 2 Oct 2026 to 31 Oct 2026. That is down 53%.",
+                        profit,
+                        "Expenses were UGX 90,000, against UGX 80,000. Profit after expenses was a loss of UGX 50,000,"
+                                + " against UGX 450,000.",
+                        loss,
+                        "At Shop 1, Seller A's sales of UGX 1,652,000 in the last 4 weeks made a margin of 10%, while the"
+                                + " other sellers there came to 30%, a difference of UGX 330,400.",
+                        margin)
+                .entrySet()) {
+            assertThat(LeakageWriter.passes(right.getKey(), right.getValue()))
+                    .as(right.getKey())
+                    .isTrue();
+        }
+    }
+
     /** Issue #1371: the operator reads which rule refused a line, never the line. */
     @Test
     void theRuleThatRefusedALineIsNamed() {
@@ -176,8 +244,8 @@ class LeakageWriterTest {
         String finding = "Shop 1: Transport expenses were UGX 300,000 in the last 4 weeks, 50% above the usual UGX"
                 + " 200,000, while sales fell 10%.";
         assertThat(LeakageWriter.passes(
-                        "At Shop 1, Transport cost UGX 300,000 in 4 weeks, 50% above the usual UGX 200,000, while"
-                                + " sales fell 10%.",
+                        "At Shop 1, Transport expenses were UGX 300,000 in the last 4 weeks, which is 50% above the"
+                                + " usual UGX 200,000, while sales fell 10%.",
                         finding))
                 .isTrue();
         // up and down swapped
@@ -198,7 +266,8 @@ class LeakageWriterTest {
                 + " allowed prices.";
         // A hyphen inside a word is not a sign.
         assertThat(LeakageWriter.passes(
-                        "At Shop 1, T-shirts sold below cost 3 times in 4 weeks, UGX 40,000 under the lowest prices.",
+                        "At Shop 1, T-shirts were sold below cost 3 times in the last 4 weeks, UGX 40,000 under the"
+                                + " lowest allowed prices.",
                         loss))
                 .isTrue();
         assertThat(LeakageWriter.passes("At Shop 1, T-shirts sold for UGX -40,000 3 times.", loss))
@@ -213,10 +282,9 @@ class LeakageWriterTest {
     void aSpacedHyphenIsADash() {
         // Review of a7e10b5, should-fix 4.
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales.";
-        assertThat(LeakageWriter.passes("Shop 1 - Seller A gave UGX 200,000 off on 10 lines.", finding))
+        assertThat(LeakageWriter.passes(finding.replace("Shop 1:", "Shop 1 -"), finding))
                 .isFalse();
-        assertThat(LeakageWriter.passes("Shop 1: Seller A gave UGX 200,000 off on 10 lines.", finding))
-                .isTrue();
+        assertThat(LeakageWriter.passes(finding, finding)).isTrue();
     }
 
     @Test
@@ -225,8 +293,8 @@ class LeakageWriterTest {
         String finding = "Shop 1: sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales; the other"
                 + " sellers there came to 2%.";
         assertThat(LeakageWriter.passes(
-                        "At Shop 1, Seller A gave UGX 200,000 off on 10 lines, 7% of their sales; the other sellers"
-                                + " there came to 2%.",
+                        "At Shop 1, sales by Seller A had UGX 200,000 off on 10 lines, 7% of their sales, while the"
+                                + " other sellers there came to 2%.",
                         finding))
                 .isTrue();
         assertThat(LeakageWriter.passes("At Shop 1, SellerA gave UGX 200,000 off; other sellers 2%.", finding))
@@ -244,9 +312,6 @@ class LeakageWriterTest {
                 .isFalse();
         assertThat(LeakageWriter.passes("SellerA gave UGX 200,000 off at Shop 1.", finding))
                 .isFalse();
-        // Words that only begin like a code still pass.
-        assertThat(LeakageWriter.passes("The seller and the shop gave UGX 200,000 off.", finding))
-                .isTrue();
     }
 
     @Test
@@ -262,22 +327,22 @@ class LeakageWriterTest {
         assertThat(LeakageWriter.hash(second.request())).isEqualTo(LeakageWriter.hash(first.request()));
         Map<Integer, String> kept = LeakageWriter.checked(
                 ProfitExplainerTest.MAPPER,
-                "{\"lines\": [{\"finding\": 1, \"text\": \"At Shop 1, Seller A gave UGX 200,000 off.\"}]}",
+                "{\"lines\": [{\"finding\": 1, \"text\": \"" + TOLD + "\"}]}",
                 "finding",
                 first.coded());
-        assertThat(kept).containsExactly(Map.entry(0, "At Shop 1, Seller A gave UGX 200,000 off."));
+        assertThat(kept).containsExactly(Map.entry(0, TOLD));
 
         Names me = LeakageService.real(Map.of(SHOP, "Test Shop North"), Map.of(SELLER, "Test Person One"));
         Names them = LeakageService.real(Map.of(otherShop, "Test Shop South"), Map.of(otherSeller, "Test Person Two"));
         assertThat(LeakageWriter.lines(kept, first, mine, me).getFirst().text())
-                .isEqualTo("At Test Shop North, Test Person One gave UGX 200,000 off.");
+                .isEqualTo("At Test Shop North, sales by Test Person One" + REST);
         // The second asker reads their own shop and person, never the first asker's.
         assertThat(LeakageWriter.lines(kept, second, theirs, them).getFirst().text())
-                .isEqualTo("At Test Shop South, Test Person Two gave UGX 200,000 off.");
+                .isEqualTo("At Test Shop South, sales by Test Person Two" + REST);
         // A rename shows at once: what is kept holds codes, not names.
         Names renamed = LeakageService.real(Map.of(SHOP, "Test Shop Renamed"), Map.of(SELLER, "Test Person One"));
         assertThat(LeakageWriter.lines(kept, first, mine, renamed).getFirst().text())
-                .isEqualTo("At Test Shop Renamed, Test Person One gave UGX 200,000 off.");
+                .isEqualTo("At Test Shop Renamed, sales by Test Person One" + REST);
     }
 
     @Test
@@ -289,7 +354,7 @@ class LeakageWriterTest {
         LeakageWriter.Prompt p = LeakageWriter.prompt(top);
         Map<Integer, String> written = LeakageWriter.checked(
                 ProfitExplainerTest.MAPPER,
-                "{\"lines\": [{\"finding\": 1, \"text\": \"Seller A gave UGX 200,000 off at Shop 1.\"},"
+                "{\"lines\": [{\"finding\": 1, \"text\": \"" + TOLD + "\"},"
                         + " {\"finding\": 2, \"text\": \"Seller A gave UGX 90,000 off.\"}]}",
                 "finding",
                 p.coded());
@@ -299,7 +364,7 @@ class LeakageWriterTest {
                 Map.of(SHOP, "Test Shop North"), Map.of(SELLER, "Test Person One", secondSeller, "Test Person Two"));
         List<LeakageApi.Line> lines = LeakageWriter.lines(written, p, top, real);
         assertThat(lines).hasSize(2);
-        assertThat(lines.get(0).text()).isEqualTo("Test Person One gave UGX 200,000 off at Test Shop North.");
+        assertThat(lines.get(0).text()).isEqualTo("At Test Shop North, sales by Test Person One" + REST);
         assertThat(lines.get(1).text())
                 .isEqualTo("Test Shop North: sales by Test Person Two had UGX 90,000 off on 4 lines, 3% of their"
                         + " sales.");

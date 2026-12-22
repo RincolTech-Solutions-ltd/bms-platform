@@ -107,13 +107,14 @@ class ProfitExplainerTest {
                 List.of("Profit from sales was UGX 600,000, against UGX 500,000: up 20%.", "Sales were UGX 2,000,000.");
         Map<Integer, String> kept = LeakageWriter.checked(
                 MAPPER,
-                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit was UGX 600,000 against UGX 500,000, up 20%.\"},"
+                "{\"lines\": [{\"fact\": 1, \"text\": \"Profit from sales was UGX 600,000 against UGX 500,000, up 20%.\"},"
                         + " {\"fact\": 2, \"text\": \"Sales were UGX 2,500,000.\"},"
                         + " {\"fact\": 1, \"text\": \"A second try for fact one.\"}]}",
                 "fact",
                 sources);
         // The numbers keep their fact's order (review of a7e10b5, must-fix A), so the line says them in that order.
-        assertThat(kept).containsExactly(Map.entry(0, "Profit was UGX 600,000 against UGX 500,000, up 20%."));
+        assertThat(kept)
+                .containsExactly(Map.entry(0, "Profit from sales was UGX 600,000 against UGX 500,000, up 20%."));
         assertThat(LeakageWriter.checked(MAPPER, "not json", "fact", sources)).isNull();
         assertThat(LeakageWriter.checked(MAPPER, "{\"lines\": []}", "fact", sources))
                 .isNull();
@@ -149,7 +150,9 @@ class ProfitExplainerTest {
                 "Profit from sales was UGX 600,000 from 1 Dec 2026 to 18 Dec 2026, against UGX 500,000 from 13 Nov"
                         + " 2026 to 30 Nov 2026: up 20%.";
         assertThat(LeakageWriter.passes(
-                        "Profit was UGX 600,000 this period against UGX 500,000 before, up 20%.", profit))
+                        "Profit from sales was UGX 600,000 from 1 Dec 2026 to 18 Dec 2026, against UGX 500,000 from 13"
+                                + " Nov 2026 to 30 Nov 2026. That is up 20%.",
+                        profit))
                 .isTrue();
         assertThat(LeakageWriter.passes(
                         "Profit was UGX 500,000 this period against UGX 600,000 before, up 20%.", profit))

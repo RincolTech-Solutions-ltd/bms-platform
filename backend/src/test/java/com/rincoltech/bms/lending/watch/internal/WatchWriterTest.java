@@ -97,8 +97,8 @@ class WatchWriterTest {
         WatchWriter.Coded coded = WatchWriter.code(top());
         var lines = WatchWriter.read("""
             {"lines": [
-              {"finding": 1, "text": "Loan L1 missed its 12 Dec payment of UGX 100,000; UGX 400,000 is still owed."},
-              {"finding": 2, "text": "Officer A collected 25% of what was due, against 67% for the business."}
+              {"finding": 1, "text": "Loan L1 missed the instalment due 12 Dec, leaving UGX 100,000 unpaid, and UGX 400,000 is still owed."},
+              {"finding": 2, "text": "Officer A collected UGX 100,000 of UGX 400,000 due, which is 25%, against 67% for the business."}
             ]}\
             """, coded);
         assertThat(lines).isPresent();
@@ -169,6 +169,74 @@ class WatchWriterTest {
         assertThat(WatchWriter.passes(line + " Officer A is careless.", source)).isFalse();
         assertThat(WatchWriter.passes(line + " ".repeat(100) + "Look at it.", source))
                 .isFalse();
+    }
+
+    /** Issue #1375: every number and code is the finding's, but a figure is told of something or someone else. */
+    @Test
+    void aFigureToldOfAnotherLabelLoanOrPeriodIsRefused() {
+        String officer =
+                "Officer A collected UGX 38,805,600 of UGX 42,180,000 due in the last 4 weeks (92%; the business as"
+                        + " a whole 65%). In the same 4 weeks 5 of their loans fell behind, 1 was written off (UGX 6,300,000) and 3"
+                        + " were rescheduled.";
+        String loan =
+                "Loan L1 was given out at UGX 762,000, above the UGX 277,500 limit of Product B. UGX 976,500 is still"
+                        + " owed.";
+        String behind =
+                "Loans of Product A at Branch 1 given out in Aug 2026: 6 of 16 are behind on payments (38%), against"
+                        + " 9% of all loans given out in the last 12 months. UGX 231,000 is owed on them.";
+        String tail = " In the same 4 weeks 5 of their loans fell behind, 1 was written off (UGX 6,300,000) and 3 were"
+                + " rescheduled.";
+        String due = "Officer A collected UGX 38,805,600 of UGX 42,180,000 due in the last 4 weeks";
+        for (Map.Entry<String, String> e : List.of(
+                // the officer's share and the business's swapped, in each wording
+                Map.entry(due + " (65%; the business as a whole 92%)." + tail, officer),
+                Map.entry(due + ", which is 65%, against 92% for the business as a whole." + tail, officer),
+                Map.entry(due + " (92% for the business as a whole; 65%)." + tail, officer),
+                Map.entry(due + ", 92% for the business as a whole and 65% for the officer." + tail, officer),
+                // the business's share left out
+                Map.entry(due + " (92%)." + tail, officer),
+                // collected and due, and the counts, swapped
+                Map.entry(officer.replace("collected", "was due").replace(" due in", " collected in"), officer),
+                Map.entry(
+                        officer.replace("fell behind", "were rescheduled")
+                                .replace("3 were rescheduled", "3 fell behind"),
+                        officer),
+                Map.entry(officer.replace(" 5 of", " 3 of").replace(" 3 were", " 5 were"), officer),
+                // the loan's amount and the limit, below for above, paid for owed
+                Map.entry(loan.replace("762,000, above the UGX 277,500", "277,500, above the UGX 762,000"), loan),
+                Map.entry(loan.replace("above", "below"), loan),
+                Map.entry(loan.replace("still owed", "already paid"), loan),
+                Map.entry(loan.replace("above the", "not above the"), loan),
+                // the two groups swapped, and how many of how many
+                Map.entry(behind.replace("38%", "9%").replace("against 9%", "against 38%"), behind),
+                Map.entry(behind.replace("6 of 16", "16 of 6"), behind),
+                Map.entry(behind.replace("behind on", "ahead on"), behind))) {
+            assertThat(WatchWriter.passes(e.getKey(), e.getValue()))
+                    .as(e.getKey())
+                    .isFalse();
+        }
+        for (Map.Entry<String, String> e : List.of(
+                Map.entry(due + ", which is 92%, while the business as a whole collected 65%." + tail, officer),
+                Map.entry(
+                        due + " (92%, against 65% for the whole business)."
+                                + tail.replace("the same 4 weeks", "that time"),
+                        officer),
+                Map.entry(
+                        "Loan L1 was issued at UGX 762,000, which is above the UGX 277,500 limit for Product B, and UGX"
+                                + " 976,500 is still owed on it.",
+                        loan),
+                Map.entry(
+                        "Of the 16 Product A loans given out at Branch 1 in August 2026, 6 (38%) are behind on payments,"
+                                + " compared with 9% of all loans given out in the last 12 months. UGX 231,000 is owed on them.",
+                        behind),
+                Map.entry(
+                        "At Branch 1, 6 of 16 Product A loans given out in Aug 2026 are behind on payments (38%), against 9%"
+                                + " of all loans given out in the last 12 months. UGX 231,000 is still owed on them.",
+                        behind))) {
+            assertThat(WatchWriter.passes(e.getKey(), e.getValue()))
+                    .as(e.getKey())
+                    .isTrue();
+        }
     }
 
     @Test

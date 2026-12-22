@@ -269,7 +269,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.advisor -> bms.db "Inserts and reads the stored all-branches brief, one row per tenant and day, append-only but for a day the provider turned down or an earlier edition of the check refused (lending_ai_briefs, V55, V191, V192)"
         bms.web -> bms.api.loanWatch "Home card Loans to watch (until the lending performance page holds it): findings with links, the money at risk, the week's AI note under its advisory label" "JSON/HTTPS"
         bms.api.loanWatch -> bms.db "Reads loans, schedules, transactions, guarantors and product versions under RLS, read only; inserts and reads the weekly note, append-only but for a week turned down or refused by an earlier edition of the check (lending_watch_notes, V180, V191, V192)"
-        bms.api.loanWatch -> bms.api.ai "Sends the week's top three findings with codes only (purpose loan_watch, at most two calls a day); keeps the answer only when every number and code is in its finding"
+        bms.api.loanWatch -> bms.api.ai "Sends the week's top three findings with codes only (purpose loan_watch, at most two calls a day); keeps the answer only when every figure and code says of the finding what the finding says (ADR-212)"
         bms.api.loanWatch -> bms.api.jobs "Runs the weekly note job every 30 minutes from Monday 07:00 Kampala time, once per business and week, for businesses with the assistant on"
         bms.api.loanWatch -> bms.api.tenancy "Reads the business's currency and time zone"
         bms.api.ai -> llmProvider "Chat completions with a 30 second budget and a circuit breaker; the request's shape follows the endpoint's host (ADR-209)" "HTTPS"

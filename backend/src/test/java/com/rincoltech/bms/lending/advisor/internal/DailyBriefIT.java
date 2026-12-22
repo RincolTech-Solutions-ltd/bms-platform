@@ -656,7 +656,7 @@ class DailyBriefIT extends IntegrationTest {
 
     /**
      * Issue #1371: a brief an earlier edition of the prompt and check refused is made again by the job itself, once; the same
-     * edition never makes it twice, a call a cap refused does not use up its turn, and the database holds the rule too.
+     * edition never makes it twice, and the database holds the rule too.
      */
     @Test
     void fABriefAnEarlierEditionRefusedIsMadeAgainOnce() {
@@ -669,12 +669,6 @@ class DailyBriefIT extends IntegrationTest {
                         now(), 'old-model', gen_random_uuid())
                 """).params(ON.tenantId(), date, date).update();
             recording.reset();
-            tokenCap(1L);
-            generate(date);
-            assertThat(recording.requests()).isEmpty();
-            assertThat(storedRow(date).get("summary")).isEqualTo("An old summary.");
-            tokenCap(500_000L);
-
             recording.thenAnswer(good ? valid(date) : new LlmClient.Result(PROSE, 100, 10, "stop"));
             assertThat(generate(date)).isEqualTo(good ? Outcome.STORED_MODEL : Outcome.STORED_FALLBACK);
             assertThat(storedRow(date).get("summary")).isNotEqualTo("An old summary.");
@@ -691,6 +685,40 @@ class DailyBriefIT extends IntegrationTest {
                                             .update())))
                     .isInstanceOf(org.springframework.dao.DataAccessException.class);
         }
+    }
+
+    /**
+     * Issue #1375: when a cap refuses the remake nothing is stored, the old summary stays, and the next run does not try at
+     * once again, so a day at its cap does not log one more refused call every fifteen minutes.
+     */
+    @Test
+    void fARemakeACapRefusesLeavesTheOldSummaryAndIsNotTriedAtEveryRun() {
+        LocalDate date = nextDay();
+        TestDatabase.owner().sql("""
+                        INSERT INTO lending_ai_briefs (tenant_id, brief_date, source, reason, summary, points, chips,
+                                                       facts_as_of, generated_at, model, call_id)
+                        VALUES (?, ?, 'fallback', 'validation', 'An old summary.', '[]'::jsonb, '[]'::jsonb, ?,
+                                now(), 'old-model', gen_random_uuid())
+                        """).params(ON.tenantId(), date, date).update();
+        tokenCap(1L);
+        try {
+            assertThat(generate(date)).isEqualTo(Outcome.NOT_STORED);
+            long refused = callRows();
+            assertThat(generate(date)).isEqualTo(Outcome.NOT_STORED);
+            assertThat(callRows()).isEqualTo(refused);
+            assertThat(recording.requests()).isEmpty();
+            assertThat(storedRow(date).get("summary")).isEqualTo("An old summary.");
+        } finally {
+            tokenCap(500_000L);
+        }
+    }
+
+    private static long callRows() {
+        return TestDatabase.owner()
+                .sql("SELECT count(*) FROM ai_calls WHERE tenant_id = ?")
+                .param(ON.tenantId())
+                .query(Long.class)
+                .single();
     }
 
     private void tokenCap(long cap) {
