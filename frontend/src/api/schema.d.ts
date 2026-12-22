@@ -23837,6 +23837,11 @@ export interface components {
         RetailStockSummary: {
             /** @description Every level group_by accepts: branch and category */
             available_levels?: string[];
+            /**
+             * Format: int32
+             * @description How many closed branches in the caller's scope still hold stock and are left out of these figures; 0 with include_closed or a branch_id (issue #1394)
+             */
+            closed_branches?: number;
             /** @description The tenant's currency; a retail tenant keeps its books in one currency */
             currency?: string;
             /** @description The level these groups are: one of available_levels */
@@ -23850,6 +23855,7 @@ export interface components {
             next_level?: string;
             /** Format: int32 */
             next_offset?: number;
+            total?: components["schemas"]["RetailStockSummaryGroup"];
         };
         RetailStockSummaryGroup: {
             /**
@@ -23871,6 +23877,11 @@ export interface components {
              * @description Items with a balance below zero
              */
             negative_count?: number;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1394)
+             */
+            no_buying_price_count?: number;
             /**
              * Format: int64
              * @description Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price

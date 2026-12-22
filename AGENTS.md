@@ -996,6 +996,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (Stock grouped says what it cost and what it sells for, issue #1394, FR-RET-143):** no route, permission or migration;
+  `GET /retail/stock/summary` gains `no_buying_price_count` in a group, `total` on the first page (`StockSummaryRepository.total`)
+  and `closed_branches`. `retail/stock-grouped.tsx` draws its own rows through `TreeKind.draw` (`list-chain.tsx`; the other lists
+  keep theirs) in the lines of Prices and stock (`.ps-*`, `.sw-*`): the sticky heading names the shops covered, then You paid and
+  You can sell it for (`WORDS.youPaid`, `WORDS.youCanSellItFor`; the glossary guard retires "stock at cost" and "stock at price").
+  `STOCK_ORDER` is category, then shop. Tests: `list-grouped.dom.test.tsx`, `stock-grouped.layout.test.ts`,
+  `RetailGroupedStockPurchasesIT`.
 - **Built (Prices and stock, issue #1384, FR-RET-142):** no new route, permission or migration;
   `GET /retail/stock/all-branches` gains `reserved_qty` in each shop's balance (`StockRepository.kept`), so what is free is said
   for every shop as on My stock (`keptWords`). The app map gains `needs_any` (ADR-189 as amended).

@@ -730,21 +730,22 @@ const groupedViewStep = (what: string, levels: string): TourStep => ({
   target: 'list-view',
   module: 'retail',
   title: 'See it in groups',
-  body: `Choose Grouped to see ${what}. Tap a line to open it. Tap the Group by icon to choose the order: ${levels}. Move a line up or down, or take it out. We remember your choice. Choose Flat list to go back.`,
+  body: `Choose Grouped to see ${what}. Tap a line to open it. Tap the Group by icon over the list to choose the order: ${levels}. Move a line up or down, or take it out. We remember your choice. Choose Flat list to go back.`,
 });
 
 export const stockPage: Tour = {
   id: 'page-stock',
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
   // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
-  version: 5,
+  // Version 6: categories first, with what was paid and what it can be sold for (issue #1394).
+  version: 6,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
-    groupedViewStep('your stock by shop and category, with its value', 'shop and product category'),
+    groupedViewStep('what you paid for each category and what you can sell it for', 'product category and shop'),
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
 };

@@ -7,6 +7,7 @@ import com.rincoltech.bms.retail.stock.internal.StockSummaryApi.Group;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -20,6 +21,8 @@ import org.springframework.stereotype.Repository;
 class StockSummaryRepository {
 
     static final List<String> LEVELS = List.of("branch", "category");
+    /** The key of the total, which is no branch and no category. */
+    static final String ALL = "all";
 
     private final JdbcClient jdbc;
     private final RetailCapabilities capabilities;
@@ -43,14 +46,42 @@ class StockSummaryRepository {
             int limit) {}
 
     List<Group> groups(Spec spec) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        boolean byBranch = spec.level().equals("branch");
+        String inner = grouped(spec, byBranch ? "br.id" : "p.category_id", params);
+        String names = byBranch
+                ? " LEFT JOIN branches x ON x.id = g.grp"
+                : " LEFT JOIN retail_categories x ON x.id = g.grp";
+        String outer = "WITH g AS (" + inner + ") SELECT g.*, x.name AS label FROM g" + names
+                + " ORDER BY lower(x.name), g.grp OFFSET :offset LIMIT :limit";
+        params.put("offset", spec.offset());
+        params.put("limit", spec.limit());
+        return read(outer, params, spec.withCost());
+    }
+
+    /**
+     * The groups of the level taken together (issue #1394), each item counted once however many shops hold it; empty when
+     * the filters leave nothing.
+     */
+    Optional<Group> total(Spec spec) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        String inner = grouped(spec, "'" + ALL + "'", params);
+        return read("SELECT g.*, 'All' AS label FROM (" + inner + ") g", params, spec.withCost()).stream()
+                .findFirst();
+    }
+
+    /** The one grouped query, by {@code key}, with the filters of the stock list; its parameters go into {@code params}. */
+    private String grouped(Spec spec, String key, Map<String, Object> params) {
         String level = spec.level();
         // Per branch when a group is a branch or one branch is chosen, as the single-branch list reads them; over the
         // branches together otherwise, as the all-branches list does.
         boolean perRow = level.equals("branch") || spec.branchIds().size() == 1;
-        String key = level.equals("branch") ? "br.id" : "p.category_id";
         StringBuilder sql = new StringBuilder("SELECT " + key + " AS grp,");
         sql.append(" count(DISTINCT p.id) AS items_count,");
         sql.append(" count(DISTINCT p.id) FILTER (WHERE coalesce(b.qty, 0) < 0) AS negative_count,");
+        // Issue #1394: in stock with no buying price, so what was paid for it is missing from cost_minor.
+        sql.append(" count(DISTINCT p.id) FILTER (WHERE coalesce(b.qty, 0) > 0 AND coalesce(b.avg_cost_minor, 0) = 0)");
+        sql.append(" AS no_buying_price_count,");
         sql.append(" coalesce(sum(round(coalesce(b.qty, 0) * p.sell_minor)), 0) AS value_minor,");
         sql.append(
                 spec.withCost()
@@ -59,7 +90,6 @@ class StockSummaryRepository {
         sql.append(" FROM branches br CROSS JOIN retail_products p JOIN retail_categories c ON c.id = p.category_id");
         sql.append(" LEFT JOIN retail_stock_balances b ON b.branch_id = br.id AND b.product_id = p.id");
         sql.append(" WHERE br.id IN (:branchIds) AND (p.active OR :includeInactive)");
-        Map<String, Object> params = new LinkedHashMap<>();
         params.put("branchIds", spec.branchIds());
         params.put("includeInactive", spec.includeInactive());
         Search.Match match = spec.query() == null ? null : spec.query().match(StockRepository.SEARCH);
@@ -99,15 +129,11 @@ class StockSummaryRepository {
                                             low, "p.tenant_id", "p.id", "lb.id IN (:branchIds)", held, ":low", since));
             params.put("low", capabilities.lowStockThreshold());
         }
-        sql.append(" GROUP BY 1");
-        String names = level.equals("branch")
-                ? " LEFT JOIN branches x ON x.id = g.grp"
-                : " LEFT JOIN retail_categories x ON x.id = g.grp";
-        String outer = "WITH g AS (" + sql + ") SELECT g.*, x.name AS label FROM g" + names
-                + " ORDER BY lower(x.name), g.grp OFFSET :offset LIMIT :limit";
-        params.put("offset", spec.offset());
-        params.put("limit", spec.limit());
-        return jdbc.sql(outer)
+        return sql.append(" GROUP BY 1").toString();
+    }
+
+    private List<Group> read(String sql, Map<String, Object> params, boolean withCost) {
+        return jdbc.sql(sql)
                 .params(params)
                 .query((rs, n) -> new Group(
                         rs.getString("grp"),
@@ -115,8 +141,9 @@ class StockSummaryRepository {
                         rs.getLong("items_count"),
                         rs.getLong("negative_count"),
                         // ADR-055: the value of the stock, even at the selling price, goes with the cost permission.
-                        spec.withCost() ? rs.getLong("value_minor") : null,
-                        spec.withCost() ? rs.getLong("cost_minor") : null))
+                        withCost ? rs.getLong("value_minor") : null,
+                        withCost ? rs.getLong("cost_minor") : null,
+                        withCost ? rs.getLong("no_buying_price_count") : null))
                 .list();
     }
 }

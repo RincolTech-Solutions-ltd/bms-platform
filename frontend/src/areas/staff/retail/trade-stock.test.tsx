@@ -102,7 +102,7 @@ describe('stock by store and shop', () => {
     expect(html).toContain('On the way');
     expect(html).toContain('Combined');
     expect(html).toContain('22 roll');
-    expect(html).toContain('Value at cost');
+    expect(html).toContain('You paid');
   });
 
   it('draws a phone card with the combined total, the roles and what is on the way', () => {
@@ -122,7 +122,7 @@ describe('stock by store and shop', () => {
       totals: { by_branch: [], by_role: [] },
     };
     expect(page(mockMe('sales'), <LocationTotals report={withoutCost} />)).toBe('');
-    expect(page(mockMe('sales'), <LocationTable report={withoutCost} />)).not.toMatch(/Value at cost/);
+    expect(page(mockMe('sales'), <LocationTable report={withoutCost} />)).not.toMatch(/You paid/);
   });
 });
 

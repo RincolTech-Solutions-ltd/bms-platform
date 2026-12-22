@@ -26776,6 +26776,11 @@
             },
             "type" : "array"
           },
+          "closed_branches" : {
+            "description" : "How many closed branches in the caller's scope still hold stock and are left out of these figures; 0 with include_closed or a branch_id (issue #1394)",
+            "format" : "int32",
+            "type" : "integer"
+          },
           "currency" : {
             "description" : "The tenant's currency; a retail tenant keeps its books in one currency",
             "type" : "string"
@@ -26809,6 +26814,9 @@
           "next_offset" : {
             "format" : "int32",
             "type" : "integer"
+          },
+          "total" : {
+            "$ref" : "#/components/schemas/RetailStockSummaryGroup"
           }
         }
       },
@@ -26834,6 +26842,11 @@
           },
           "negative_count" : {
             "description" : "Items with a balance below zero",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "no_buying_price_count" : {
+            "description" : "Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1394)",
             "format" : "int64",
             "type" : "integer"
           },

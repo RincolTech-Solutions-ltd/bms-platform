@@ -655,7 +655,7 @@ Notes:
   The restocks summary (`GET /retail/purchases/summary`, issue #350), the stock summary (`GET /retail/stock/summary`) and the usage and
   damage summary (`GET /retail/usage/summary`, issue #816) follow the same
   rule for what they add up at cost: `total_minor` and `cost_minor` are present only when the caller holds `retail.profit.read` in every
-  branch the figures cover, and the counts, quantities and the value at the selling price need only the list's own permission
+  branch the figures cover, the stock summary's value at the selling price, its `total` and its count of items with no buying price follow it too (ADR-055, issue #1394), and the counts and quantities need only the list's own permission
   (`retail.purchase.create` and `retail.stock.read`) and its branch scope. The totals of the cash book record lists (issue #816) are
   summed in the browser from the rows the list already returned under `retail.cashbook.read`, so they show no amount the rows do not:
   a row without an amount (a seller's savings record without the Owner's switch) leaves its group without a total. The restock cards under a group are the existing restocks list, which already shows each line's cost and the total to a holder of `retail.purchase.create`; the summaries add no new exposure there, and their cost figures follow the stricter `retail.profit.read` rule only because they are sums across restocks. Probing the list with `product_id` or `category_id` finds only restocks that put that product into a branch the caller may read.

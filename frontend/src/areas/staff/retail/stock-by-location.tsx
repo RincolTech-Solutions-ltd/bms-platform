@@ -10,12 +10,13 @@ import { showQty } from './maths';
 import { qtyWords } from './units-state';
 import { CategoryLabel, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
+import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 
 // Stock by store and shop (ADR-033, capability branch_roles): every product's balance in each branch
 // the user may read, the stores first and then the shops, a subtotal per role, the stock on its way
 // (in neither branch's count, so the combined total neither counts it twice nor loses it) and the
-// combined total. Value at cost appears only with retail.profit.read in every branch of the report.
+// combined total. You paid (the value at cost) appears only with retail.profit.read in every branch of the report.
 
 const ROLE_NAME: Record<string, string> = { store: 'Stores', shop: 'Shops', both: 'Stores and shops' };
 const roleName = (role: string | undefined) => ROLE_NAME[role ?? 'both'] ?? 'Stores and shops';
@@ -59,7 +60,7 @@ export function LocationTable({ report }: { report: StockByLocation }) {
             {groups.map((g) => <th key={g.role} colSpan={columnsOf(g)} className="num">{roleName(g.role)}</th>)}
             <th rowSpan={2} className="num">On the way</th>
             <th rowSpan={2} className="num">Combined</th>
-            {cost && <th rowSpan={2} className="num">Value at cost</th>}
+            {cost && <th rowSpan={2} className="num">{WORDS.youPaid}</th>}
           </tr>
           <tr>
             {groups.flatMap((g) => [
@@ -116,7 +117,7 @@ export function LocationList({ report }: { report: StockByLocation }) {
             {Number(r.in_transit_qty ?? '0') > 0 && (
               <div className="rt-row"><span>On the way</span><span className="num">{qtyWords(r.in_transit_qty ?? '0', r.unit)}</span></div>
             )}
-            {r.combined_value_minor !== undefined && <p className="hint">Value at cost {money(r.combined_value_minor)}</p>}
+            {r.combined_value_minor !== undefined && <p className="hint">{WORDS.youPaid} {money(r.combined_value_minor)}</p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
               {expanded ? 'Hide branches' : 'Show branches'}
             </button>
@@ -142,7 +143,7 @@ export function LocationTotals({ report }: { report: StockByLocation }) {
   if (!t || t.combined_value_minor === undefined) return null;
   return (
     <section aria-label="Totals">
-      <h2>Value at cost</h2>
+      <h2>What you paid for the stock</h2>
       {(t.by_role ?? []).map((r) => (
         <div key={r.role} className="rt-row"><span>{roleName(r.role)}</span><span className="num">{money(r.value_minor ?? 0)}</span></div>
       ))}

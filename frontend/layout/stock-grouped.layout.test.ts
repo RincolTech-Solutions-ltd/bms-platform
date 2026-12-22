@@ -1,0 +1,106 @@
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// Stock, Grouped, on a phone 412 and 360 wide (issue #1394, FR-RET-143): two totals side by side under their headings, UGX 999,999,999
+// whole on one line, the heading that names the shops still in view after a scroll at each level, and no sideways scroll.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function open(width: number, params = ''): Promise<Page> {
+  const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
+  await openLayout(page, `layout/stock-grouped.html?${params}`, page.locator('.sw-line'));
+  await settle(page.locator('.sw-head'));
+  return page;
+}
+
+const measure = (page: Page) =>
+  page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
+    return {
+      page: document.documentElement.scrollWidth,
+      barBottom: box('.find-bar')?.bottom ?? 0,
+      headTop: box('.sw-head')?.top ?? 0,
+      headBottom: box('.sw-head')?.bottom ?? 0,
+      title: document.querySelector('.sw-title')?.textContent ?? '',
+      heads: [...document.querySelectorAll('.sw-head .ps-headings > span')].map((h) => h.getBoundingClientRect().right),
+      lines: [...document.querySelectorAll<HTMLElement>('.sw-line')].slice(0, 5).map((l) => ({
+        text: l.textContent ?? '',
+        height: l.getBoundingClientRect().height,
+        figures: [...l.querySelectorAll('.ps-figure')].map((f) => {
+          const r = f.getBoundingClientRect();
+          const amount = f.querySelector('.sw-amount')?.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, amountLeft: amount?.left ?? 0, amountHeight: amount?.height ?? 0 };
+        }),
+      })),
+    };
+  });
+
+describe.each([412, 360])('Stock grouped at %ipx', (width) => {
+  it('shows both totals whole, side by side under their headings', async () => {
+    const page = await open(width);
+    const m = await measure(page);
+    console.log(`Stock grouped at ${width}px: heading ${Math.round(m.headTop)} to ${Math.round(m.headBottom)}\n  ${m.lines.map((l) => `${Math.round(l.height)}px ${l.text}`).join('\n  ')}`);
+    expect(m.page, 'page width').toBeLessThanOrEqual(width);
+    expect(m.title).toBe('All shops: what your stock is worth');
+    expect(m.heads).toHaveLength(2);
+    expect(m.lines[1]?.text).toContain('UGX 999,999,999');
+    for (const l of m.lines) {
+      expect(l.height, l.text).toBeGreaterThanOrEqual(48);
+      expect(l.figures, l.text).toHaveLength(2);
+      expect(l.figures[0]?.top, l.text).toBe(l.figures[1]?.top);
+      l.figures.forEach((f, i) => {
+        expect(Math.abs(f.right - (m.heads[i] ?? 0)), l.text).toBeLessThanOrEqual(1);
+        expect(f.amountLeft, `cut: ${l.text}`).toBeGreaterThanOrEqual(f.left - 0.5);
+        expect(f.amountHeight, `two lines: ${l.text}`).toBeLessThanOrEqual(26);
+      });
+    }
+    await page.close();
+  });
+
+  it('keeps the heading in view while the categories, then the shops, scroll', async () => {
+    const page = await open(width);
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await settle(page.locator('.sw-head'));
+    const down = await measure(page);
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+    expect(Math.abs(down.headTop - down.barBottom), `${down.headTop} under ${down.barBottom}`).toBeLessThanOrEqual(3);
+    expect(down.headBottom).toBeLessThan(915 / 2);
+    await page.getByRole('button', { name: /^Test extension cables/ }).click();
+    await page.getByRole('list', { name: 'Shops' }).waitFor();
+    await settle(page.locator('.sw-head'));
+    const shops = await measure(page);
+    expect(shops.title).toContain('All shops, Test extension cables');
+    expect(shops.page).toBeLessThanOrEqual(width);
+    await page.close();
+  });
+
+  it('gives each total its own named line at twice the text size, with no sideways scroll', async () => {
+    const page = await open(width, 'font=2');
+    const m = await measure(page);
+    expect(m.page).toBeLessThanOrEqual(width);
+    const names = await page.locator('.sw-line').first().locator('.ps-figure-name').evaluateAll((all) => all.map((n) => n.getBoundingClientRect().width));
+    expect(names).toHaveLength(2);
+    for (const w of names) expect(w).toBeGreaterThan(40);
+    for (const l of m.lines) for (const f of l.figures) expect(f.amountLeft, l.text).toBeGreaterThanOrEqual(0);
+    await page.close();
+  });
+
+  it('draws no heading and no gap for amounts a person may not see', async () => {
+    const page = await open(width, 'role=sales');
+    const m = await measure(page);
+    expect(m.title).toBe('All shops: your stock');
+    expect(m.heads).toHaveLength(0);
+    for (const l of m.lines) expect(l.figures, l.text).toHaveLength(0);
+    expect(await page.locator('.rt-groups').textContent()).not.toContain('UGX');
+    await page.close();
+  });
+});

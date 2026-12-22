@@ -93,7 +93,7 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
         )}
         {(data?.total ?? 0) > items.length && <p className="hint">Showing {items.length} of {data?.total}. Raise the Top number to see more.</p>}
         {data?.value_at_cost_minor !== undefined && (
-          <p><strong>Money tied up in slow stock: {money(data.value_at_cost_minor)}</strong> <span className="hint">at cost, all {data.total} slow items in the branches shown.</span></p>
+          <p><strong>Money tied up in slow stock: {money(data.value_at_cost_minor)}</strong> <span className="hint">what you paid for all {data.total} slow items in the branches shown.</span></p>
         )}
       </div>
     </Section>
