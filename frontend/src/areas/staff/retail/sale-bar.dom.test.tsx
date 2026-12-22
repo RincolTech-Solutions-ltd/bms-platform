@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
@@ -220,7 +221,7 @@ describe('the selling price field (issue #1021)', () => {
       fireEvent.change(price, { target: { value: price.value + key } });
       expect(price.value).toBe(expected);
     }
-    expect(screen.getByText('Line total UGX 30,000')).toBeTruthy();
+    expect(screen.getByText(says('Line total UGX 30,000'))).toBeTruthy();
     expect(document.querySelector('.rt-total-amount')?.textContent).toBe('UGX 30,000');
   });
 

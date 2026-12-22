@@ -150,7 +150,7 @@ export function PricesToCheckList({ rows, busy, problem, onUpdate }: {
                 <span className="price-check-figures">
                   <span><span className="price-check-label">Now</span>{' '}<Money minor={r.sell_minor ?? 0} /></span>{' '}
                   <span><span className="price-check-label">New price</span>{' '}<strong><Money minor={r.suggested_sell_minor ?? 0} /></strong></span>{' '}
-                  <span><span className="price-check-label">Cost</span>{' '}<Money minor={r.cost_minor ?? 0} /></span>
+                  <span><span className="price-check-label">Buying price</span>{' '}<Money minor={r.cost_minor ?? 0} /></span>
                 </span>
               </label>
             </li>

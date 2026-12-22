@@ -10,6 +10,7 @@ import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCou
 import type { Me } from '../../../api/client';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
+import { Amounts } from '../../../components/Amounts';
 import { formatMinor } from '../../../components/money';
 import { useStockedBranches } from '../branch-picker';
 import { useOptionalStaff, useStaff } from '../context';
@@ -323,7 +324,7 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock }:
       <span className="pr-name"><strong><Highlight text={p.description ?? ''} term={term} /></strong> (<Highlight text={p.code ?? ''} term={term} />)</span>
       <AlsoCalled product={p} term={term} />
       <span className="cb-meta">
-        {showPrice && p.sell_minor !== undefined && <span>{money(p.sell_minor)}</span>}
+        {showPrice && p.sell_minor !== undefined && <Money minor={p.sell_minor} />}
         {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
         {words !== null && (
           <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
@@ -496,7 +497,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
               <strong><Highlight text={p.description ?? ''} term={search.term} /></strong> (<Highlight text={p.code ?? ''} term={search.term} />)
               <AlsoCalled product={p} term={search.term} />
               <span className="cb-meta">
-                {facts}
+                <Amounts>{facts}</Amounts>
                 {showStock && (
                   <>
                     {facts && ', '}

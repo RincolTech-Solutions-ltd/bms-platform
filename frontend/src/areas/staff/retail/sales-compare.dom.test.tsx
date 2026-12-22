@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Dashboard } from '../../../api/retail-analytics';
 import { mockMe } from '../../../api/retail-mock';
@@ -72,16 +72,16 @@ describe('what the sales summary compares with (#732)', () => {
     expect(line.textContent).toBe('Compared with the 7 days before');
     expect(screen.getAllByTestId('compare-line')).toHaveLength(1);
     // The line sits above the total and its change line, under the range picker.
-    const headline = screen.getByText('UGX 2,800', { selector: '.rc-total' }).parentElement as HTMLElement;
+    const headline = screen.getByText('UGX 2,800', { selector: '.rc-total .amount' }).closest('.rc-headline') as HTMLElement;
     expect(line.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     // Up 3 (12%): UGX 2,800 against UGX 2,500, rounded to whole percent.
-    const total = within(headline).getByText(/^Up/);
+    const total = headline.querySelector('.rc-up') as HTMLElement;
     expect(total.className).toContain('rc-up');
     expect(total.className).toContain('num');
     expect(total.firstChild?.textContent).toBe('▲ ');
     expect((total.firstChild as HTMLElement).getAttribute('aria-hidden')).toBe('true');
-    expect(total.childNodes[1]?.textContent).toBe('Up UGX 300 (12%)');
+    expect(total.textContent).toMatch(/^▲ Up UGX 300 \(12%\)/);
 
     // Down 20 (95%): 1 sale against 21.
     const sales = changeOf('Number of sales');
@@ -107,7 +107,7 @@ describe('what the sales summary compares with (#732)', () => {
     const data = body('7d', '2026-10-15', '2026-10-08', '2026-10-14');
     delete data.range?.previous;
     show(data);
-    await screen.findByText('UGX 2,800', { selector: '.rc-total' });
+    await screen.findByText('UGX 2,800', { selector: '.rc-total .amount' });
     expect(screen.queryByTestId('compare-line')).toBeNull();
     expect(document.querySelector('.rc-change')).toBeNull();
   });

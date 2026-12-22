@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -142,7 +143,7 @@ describe('the morning brief', () => {
     expect(await screen.findByText(/could not be loaded yet/)).toBeTruthy();
     load.mockResolvedValue(brief);
     fireEvent.click(screen.getByRole('button', { name: "Load today's brief" }));
-    expect(await screen.findByText(brief.points[0]?.happening ?? '')).toBeTruthy();
+    expect(await screen.findByText(says(brief.points[0]?.happening ?? ''))).toBeTruthy();
     expect(screen.queryByRole('region', { name: "Yesterday's brief" })).toBeNull();
   });
 
@@ -156,7 +157,7 @@ describe('the morning brief', () => {
       vi.setSystemTime(new Date(wrong));
       load.mockResolvedValue(brief);
       shell(<MorningBriefCard />);
-      expect(await screen.findByText(brief.points[0]?.happening ?? '')).toBeTruthy();
+      expect(await screen.findByText(says(brief.points[0]?.happening ?? ''))).toBeTruthy();
       expect(screen.getByRole('region', { name: 'Your morning brief' })).toBeTruthy();
       cleanup();
     }
@@ -166,7 +167,7 @@ describe('the morning brief', () => {
     const old = 'Another UGX 4,000,000 is on 2 loans more than 90 days late.';
     load.mockResolvedValue({ ...brief, summary: old });
     shell(<MorningBriefCard />);
-    const line = await screen.findByText(old);
+    const line = await screen.findByText(says(old));
     expect(line.previousElementSibling?.tagName).toBe('OL');
   });
 
@@ -174,7 +175,7 @@ describe('the morning brief', () => {
     const quiet = 'Nothing needs you today: no payment is late or due. Next is UGX 260,000 on Thursday 24 December.';
     load.mockResolvedValue({ ...brief, summary: quiet, points: [] });
     shell(<MorningBriefCard />);
-    expect(await screen.findByText(quiet)).toBeTruthy();
+    expect(await screen.findByText(says(quiet))).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
   });
 

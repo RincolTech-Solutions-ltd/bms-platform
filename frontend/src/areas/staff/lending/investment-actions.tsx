@@ -125,7 +125,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
     const t = save.data.transaction ?? {};
     return (
       <p role="status" className="alert alert-success">
-        Paid <Amounts>{money(t.amount_minor, inv.currency)}</Amounts>, voucher {t.receipt_no}.
+        <span>Paid <Amounts>{money(t.amount_minor, inv.currency)}</Amounts>, voucher {t.receipt_no}.</span>
       </p>
     );
   }
@@ -170,11 +170,11 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
         <legend>What rolls over</legend>
         <label>
           <input type="radio" name="rollover-mode" checked={draft === 'rollover_all'} onChange={() => setDraft('rollover_all')} />
-          Principal and return: <Amounts>{money((inv.principal_held_minor ?? 0) + unpaid, inv.currency)}</Amounts>
+          <span>Principal and return: <Amounts>{money((inv.principal_held_minor ?? 0) + unpaid, inv.currency)}</Amounts></span>
         </label>
         <label>
           <input type="radio" name="rollover-mode" checked={draft === 'rollover_principal'} onChange={() => setDraft('rollover_principal')} />
-          Principal only: <Amounts>{money(inv.principal_held_minor, inv.currency)}</Amounts>; the return <Amounts>{money(unpaid, inv.currency)}</Amounts> stays to be paid
+          <span>Principal only: <Amounts>{money(inv.principal_held_minor, inv.currency)}</Amounts>; the return <Amounts>{money(unpaid, inv.currency)}</Amounts> stays to be paid</span>
         </label>
       </fieldset>
       <Problem error={save.error} />

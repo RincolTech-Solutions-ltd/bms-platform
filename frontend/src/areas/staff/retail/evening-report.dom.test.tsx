@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -54,9 +55,9 @@ describe('the Evening report page', () => {
   it('shows the live figures as the picture does: sales first, the changes in words, every shop', async () => {
     const { container } = openPage();
     expect(await screen.findByText('UGX 1,730,000')).toBeTruthy();
-    expect(screen.getByText('6% more than Monday, UGX 1,635,000')).toBeTruthy();
-    expect(screen.getByText('18% less than last Tuesday, UGX 2,100,000')).toBeTruthy();
-    expect(screen.getByText('40% less than last Tuesday, UGX 800,000')).toBeTruthy();
+    expect(screen.getByText(says('6% more than Monday, UGX 1,635,000'))).toBeTruthy();
+    expect(screen.getByText(says('18% less than last Tuesday, UGX 2,100,000'))).toBeTruthy();
+    expect(screen.getByText(says('40% less than last Tuesday, UGX 800,000'))).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'What to look at' })).toBeNull();
     expect(screen.getByText('Town Shop')).toBeTruthy();
     expect(screen.getByText('Market Shop')).toBeTruthy();

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -134,7 +135,7 @@ describe('amount received on the sale form', () => {
     type('5000');
     expect(screen.queryByText(/Enter at least the total/)).toBeNull();
     fireEvent.click(saveButton());
-    expect(await screen.findByText('Enter at least the total, UGX 15,500.')).toBeTruthy();
+    expect(await screen.findByText(says('Enter at least the total, UGX 15,500.'))).toBeTruthy();
     expect(document.activeElement).toBe(field());
     expect(createSale).not.toHaveBeenCalled();
   });
@@ -220,7 +221,7 @@ describe('amount received on the sale form', () => {
     const body = JSON.stringify(createSale.mock.calls[0]?.[0]);
     expect(body).not.toMatch(/20000|received|change/);
     expect(screen.getByTestId('receipt-change').textContent).toBe('Received UGX 20,000. Change given: UGX 4,500');
-    expect(screen.getByText('Total UGX 15,500')).toBeTruthy();
+    expect(screen.getByText(says('Total UGX 15,500'))).toBeTruthy();
   });
 
   it('shows no change line on the receipt when no amount was typed, and none for a credit sale', async () => {

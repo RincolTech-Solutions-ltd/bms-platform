@@ -92,9 +92,9 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
     return (
       <div role="status" className="ln-renew-done">
         <p className="alert alert-info">
-          Sent for approval.{' '}
+          <span>Sent for approval.{' '}
           <Amounts>{q && q.collect_minor ? `${money(q.collect_minor, c)} is recorded as a repayment now. ` : ''}</Amounts>
-          The rest of the loan moves to a new loan once a branch manager approves it on Approvals. You can see it, or cancel it, there.
+          The rest of the loan moves to a new loan once a branch manager approves it on Approvals. You can see it, or cancel it, there.</span>
         </p>
         <button type="button" className="rt-primary" onClick={onClose}>Done</button>
       </div>
@@ -216,7 +216,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       />
       {b && (b.minimum_collect_minor ?? 0) > 0 && draft.collect.trim() === '' && (
         <button type="button" onClick={() => update({ collect: String(b.minimum_collect_minor ?? '') })}>
-          Use <Amounts>{money(b.minimum_collect_minor, c)}</Amounts>
+          <span>Use <Amounts>{money(b.minimum_collect_minor, c)}</Amounts></span>
         </button>
       )}
       {fee > 0 && (

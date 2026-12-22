@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { renderToString as render } from 'react-dom/server';
+import { renderToString as render } from '../../../components/amounts-test-kit';
 import type { Me } from '../../../api/client';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';

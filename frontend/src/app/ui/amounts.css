@@ -16,10 +16,6 @@
   container-type: inline-size;
 }
 
-.key-figure-value {
-  font-size: min(var(--text-display), 11cqi);
-}
-
 .key-figure-long .key-figure-value {
   font-size: min(var(--text-display), 8cqi);
 }

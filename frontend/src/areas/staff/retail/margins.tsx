@@ -50,7 +50,7 @@ function MarginTable({ title, rows, flag }: { title: string; rows: MarginRow[]; 
               { label: 'Profit', value: lossWords(r.profit_minor ?? 0), strong: true },
               { label: 'Margin', value: marginOf(r) },
               { label: 'Sales', value: money(r.sales_minor ?? 0) },
-              { label: 'Cost', value: money(r.cost_minor ?? 0) },
+              { label: 'Cost of goods sold', value: money(r.cost_minor ?? 0) },
               damage && { label: 'Less damage and use', value: money(r.damage_and_use_minor ?? 0) },
               damage && { label: 'Profit after damage', value: lossWords(r.profit_after_damage_minor ?? 0) },
               { label: 'Sold', value: qtyWords(r.qty ?? '0', r.unit) },

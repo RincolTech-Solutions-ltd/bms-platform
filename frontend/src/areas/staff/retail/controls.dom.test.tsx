@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -109,7 +110,7 @@ describe('the cards', () => {
     expect(voided.textContent).toContain('12.5 per 100 sales');
     expect(voided.textContent).toContain('Up 4, from 2 in the 3 days before');
     expect(voided.textContent).toContain('1.25% of the value of sales');
-    expect(await screen.findByText(/48 sales entered, UGX 14,400 sold/)).toBeTruthy();
+    expect(await screen.findByText(says(/48 sales entered, UGX 14,400 sold/))).toBeTruthy();
   });
 
   it('show credit written off with its rate, and open its records onto the sale with who wrote it off', async () => {

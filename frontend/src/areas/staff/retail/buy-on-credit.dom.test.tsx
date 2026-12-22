@@ -219,7 +219,7 @@ describe('amounts on the screen', () => {
   it('Money draws an amount in tabular figures', () => {
     const { container } = render(<Money minor={1234500} />);
     const el = container.querySelector('span');
-    expect(el?.className).toBe('num');
+    expect(el?.className).toBe('num amount');
     expect(el?.textContent).toBe('UGX 1,234,500');
   });
 

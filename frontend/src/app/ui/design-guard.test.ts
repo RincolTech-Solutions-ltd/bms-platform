@@ -591,7 +591,7 @@ describe('design guard, the cross-cutting fixes of the 70-screen audit', () => {
   it('draws figures tabular everywhere, formats money in one place, and shows the key figure large', () => {
     expect(rulesFor(/^\s*body\s*$/).map((r) => r.body).join('')).toMatch(/font-variant-numeric: tabular-nums/);
     const value = rulesFor(/^\s*\.key-figure-value\s*$/)[0]?.body ?? '';
-    expect(value).toMatch(/font-size: var\(--text-display\)/);
+    expect(value).toMatch(/font-size: min\(var\(--text-display\), 11cqi\)/);
     expect(value).toMatch(/font-variant-numeric: tabular-nums/);
     for (const file of components.map((f) => relative(SRC, f)).filter((f) => !/mock/.test(f))) {
       expect(code(file).match(/`UGX \$\{|Intl\.NumberFormat\([^)]*currency/)?.[0] ?? null, file).toBeNull();

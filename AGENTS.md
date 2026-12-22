@@ -2268,6 +2268,12 @@ and delete it later: a commit is permanent.
   says the same; a new `KeyFigure` must pass `covers`; `covers-guard.test.ts` holds the rest. `GET /lending/advisor/brief` takes `branch_id`;
   credit control and the credit collector name closed shops still owed money (`closed_shops`) and give one sum.
 
+- **Built (an amount never breaks over two lines and stands beside its label, issue #1409, FR-UXN-22, ui-rules rule 55):** PWA only.
+  Draw an amount with `Money` or `<Amounts>{...}</Amounts>` (`frontend/src/components/Amounts.tsx`), a whole sentence included; keep
+  `money()` for text that leaves the screen. Figures under a row are `Figures` pairs (`app/ui/Figures.tsx`). `amounts-guard.test.ts` fails
+  on an amount drawn bare; the screens of #1395 and #1405 are on its `NOT_YET` list, with a count that only shrinks. In a test, `says(...)`
+  and `renderToString` of `components/amounts-test-kit.ts` read a sentence whose amounts are drawn in pieces.
+
 ## Architecture decision records
 
 Accepted (this list is the ADR index):

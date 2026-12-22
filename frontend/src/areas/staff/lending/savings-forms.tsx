@@ -191,8 +191,8 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   if (save.data) {
     return save.data.executed ? (
       <p role="status" className="alert alert-success">
-        Account closed. Paid out <Amounts>{money(save.data.outcome.transaction?.amount_minor ?? 0, account.currency)}</Amounts>, voucher{' '}
-        {save.data.outcome.transaction?.receipt_no ?? 'none'}.
+        <span>Account closed. Paid out <Amounts>{money(save.data.outcome.transaction?.amount_minor ?? 0, account.currency)}</Amounts>, voucher{' '}
+        {save.data.outcome.transaction?.receipt_no ?? 'none'}.</span>
       </p>
     ) : (
       <p role="status" className="alert alert-info">Sent for approval. The account closes when a checker approves it.</p>

@@ -172,7 +172,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
             <div className="stack" data-testid="pay-manual">
               {payable.map((s) => (
                 <div key={s.sale_id}>
-                  <label htmlFor={`alloc-${s.sale_id}`}>{s.sale_no}, {showDate(s.sale_date)}, owes <Amounts>{money(s.balance_minor ?? 0)}</Amounts></label>
+                  <label htmlFor={`alloc-${s.sale_id}`}><span>{s.sale_no}, {showDate(s.sale_date)}, owes <Amounts>{money(s.balance_minor ?? 0)}</Amounts></span></label>
                   <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} />
                 </div>
               ))}

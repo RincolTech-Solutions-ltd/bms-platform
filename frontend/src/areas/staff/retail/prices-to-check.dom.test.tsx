@@ -84,10 +84,10 @@ describe('the words', () => {
     expect(checkWords(3)).toBe('3 items now sell below their cost or minimum profit.');
   });
 
-  it('says the price now, why, and the cost', () => {
-    expect(rowWords(rice)).toBe('Now UGX 5,500, below its cost. Cost UGX 6,000.');
-    expect(rowWords(salt)).toBe('Now UGX 2,000, at its cost. Cost UGX 2,000.');
-    expect(rowWords(soap)).toBe('Now UGX 6,500, under the minimum profit. Cost UGX 5,000.');
+  it('says why an item is listed, its amounts being figures of their own (issue #1409)', () => {
+    expect(rowWords(rice)).toBe('Sold below its cost');
+    expect(rowWords(salt)).toBe('Sold at its cost');
+    expect(rowWords(soap)).toBe('Under the minimum profit');
   });
 
   it('names the items whose price was not changed', () => {
@@ -135,7 +135,7 @@ describe('the list', () => {
     show(<PricesToCheckList rows={[rice, soap]} busy={false} onUpdate={onUpdate} />);
     const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
     expect(boxes.map((b) => b.checked)).toEqual([true, true]);
-    expect(screen.getByRole('checkbox', { name: /Test rice/ }).closest('label')?.textContent).toContain('New price UGX 7,500');
+    expect(screen.getByRole('checkbox', { name: /Test rice/ }).closest('label')?.textContent).toContain('Now UGX 5,500 New price UGX 7,500 Buying price UGX 6,000');
     fireEvent.click(screen.getByRole('checkbox', { name: /Test soap/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Update 1 price' }));
     expect(onUpdate).toHaveBeenCalledWith([rice]);

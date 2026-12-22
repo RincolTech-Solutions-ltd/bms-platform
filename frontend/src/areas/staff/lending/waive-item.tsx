@@ -60,7 +60,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       <Sheet open onClose={onClose} title={title} actions={<button type="button" className="rt-primary" onClick={onClose}>Done</button>}>
         {save.data.executed ? (
           <p role="status" className="alert alert-success">
-            Waived <Amounts>{money(sent.amount_minor, c)}</Amounts> of the {WHAT[sent.component].toLowerCase()} on item {row.no}.
+            <span>Waived <Amounts>{money(sent.amount_minor, c)}</Amounts> of the {WHAT[sent.component].toLowerCase()} on item {row.no}.</span>
           </p>
         ) : (
           <p role="status" className="alert alert-info">
@@ -84,7 +84,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
               Change it
             </button>
             <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate({ component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
-              Send waiver of <Amounts>{money(step.amountMinor ?? 0, c)}</Amounts>
+              <span>Send waiver of <Amounts>{money(step.amountMinor ?? 0, c)}</Amounts></span>
             </BusyButton>
           </>
         }

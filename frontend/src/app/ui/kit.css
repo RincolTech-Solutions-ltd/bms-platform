@@ -662,11 +662,11 @@ button.list-row:focus-visible {
 }
 
 .key-figure-value {
-  font-size: var(--text-display);
+  /* Smaller only where the phone is too narrow for the amount in one piece (rule 55); amounts.css makes the figure its container. */
+  font-size: min(var(--text-display), 11cqi);
   font-weight: var(--weight-display);
   line-height: var(--leading-tight);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
 .key-figure-rows {

@@ -539,3 +539,13 @@ back to what opened it.
     with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
     is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
     `layout/totals-scope.layout.test.ts` measures 412 and 360.
+
+## An amount is one piece, beside its label (issue #1409)
+
+55. An amount never breaks over two lines: "UGX" and its digits stay together, and the words around them wrap. On a screen it is drawn by
+    `Money` or by `Amounts` (`frontend/src/components/Amounts.tsx`), which takes a sentence too and keeps every amount in it whole
+    (`.amount`, `app/ui/amounts.css`); `money()` and `formatMinor()` stay plain text for a message, a label or a file. Where a row is
+    short of room the amount goes under its name or label, and the main figure gets smaller, never cut. The figures under a row are label
+    and amount pairs, `Figures` (`app/ui/Figures.tsx`): label left and amount right, or `columns` with each label above its amount;
+    never a sentence in a narrow column. `components/amounts-guard.test.ts` reads the screens and fails on an amount drawn bare, and
+    `layout/amounts-whole.layout.test.ts` opens every page of the shop with UGX 999,999,999 written over every amount, at 412 and 360.
