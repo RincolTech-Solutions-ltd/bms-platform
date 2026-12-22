@@ -3,17 +3,18 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessZone } from '../../../api/retail';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
-import { retailAdvisor } from '../../../api/retail-advisor';
-import { canConfigureRetailAdvisor } from '../retail/advisor-card';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { SETTINGS_MANAGE, canConfigureAdvisor } from '../insights/permissions';
+import { SETTINGS_MANAGE } from '../insights/permissions';
+import { firstNotice, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
 
 // The AI assistant's settings (extras slice C3, issue #226; ADR-037; spec 5.2): the switch with the acknowledgement of what is
 // sent and where, the two daily caps (a cap of 0 stops every call), and what was used today. Off until a business administrator
-// switches it on, and only possible when the platform has named the business. Saved under the version that was read.
+// switches it on, and only possible when the platform has named the business. Saved under the version that was read. When the
+// notice changes after a business accepted an earlier one (issue #1364, ADR-209), the page shows the new one to accept; the
+// assistant stays on meanwhile, and the page says so.
 
 function When({ iso }: { iso: string | null }) {
   if (!iso) return null;
@@ -32,6 +33,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
 }) {
   const [ticked, setTicked] = useState(false);
   const [opening, setOpening] = useState(false);
+  const changed = noticeChanged(saved);
   return (
     <section className="rt-card stack" aria-labelledby="assistant-switch">
       <h2 id="assistant-switch">AI assistant (advisory)</h2>
@@ -39,12 +41,47 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
         {saved.enabled ? <span className="badge badge-success">On</span> : <span className="badge">Off</span>}{' '}
         {saved.enabled
           ? 'A summary of your business figures is made each morning. It only advises and changes nothing.'
-          : 'Off. No figure leaves your business, and the brief shows the automatic summary.'}
+          : 'Off. The assistant sends nothing.'}
       </p>
       {!saved.allowed && <p role="note" className="alert alert-info">The AI assistant is an add-on to your plan. The platform has not opened it for your business yet. Ask the platform operator to switch it on.</p>}
       {saved.allowed && !saved.provider_configured && <p role="note" className="alert alert-info">No provider is set up on the platform, so the automatic summary is shown.</p>}
-      {saved.enabled && saved.acknowledged_at && (
-        <p className="hint">Switched on after the notice was accepted on <When iso={saved.acknowledged_at} />.</p>
+      {saved.enabled && saved.acknowledged_at && !changed && (
+        <p className="hint">The notice was accepted on <When iso={saved.acknowledged_at} />.</p>
+      )}
+      {saved.enabled && !changed && (
+        <details>
+          <summary>What the assistant sends</summary>
+          <p className="pre-line">{saved.acknowledgement.text}</p>
+        </details>
+      )}
+      {changed && (
+        <form
+          aria-label="Accept the new notice"
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canManage && ticked && !busy) onChange({ enabled: true, acknowledged_text_version: saved.acknowledgement.text_version });
+          }}
+        >
+          <p role="note" className="alert alert-info">
+            <span>
+              This notice is new. Your business accepted an earlier one{saved.acknowledged_at && <> on <When iso={saved.acknowledged_at} /></>}
+              {firstNotice(saved.acknowledged_text_version) ? ', which did not say everything that is sent' : ''}.
+              {' '}The assistant is still on. {canManage ? 'Read the new notice and accept it, or switch the assistant off.' : 'A business administrator has to read it and accept it.'}
+            </span>
+          </p>
+          <p className="pre-line" data-testid="assistant-new-notice">{saved.acknowledgement.text}</p>
+          {canManage && (
+            <>
+              <label>
+                <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
+              </label>
+              <p>
+                <BusyButton type="submit" className="rt-primary" busy={busy} disabled={!ticked}>Accept the new notice</BusyButton>
+              </p>
+            </>
+          )}
+        </form>
       )}
       {error && <p role="alert" className="alert alert-danger">{error}</p>}
       {canManage && saved.enabled && (
@@ -64,7 +101,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
             if (ticked && !busy) onChange({ enabled: true, acknowledged_text_version: saved.acknowledgement.text_version });
           }}
         >
-          <p role="note" className="alert alert-warning pre-line" data-testid="assistant-notice">{saved.acknowledgement.text}</p>
+          <p className="pre-line" data-testid="assistant-notice">{saved.acknowledgement.text}</p>
           <label>
             <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} /> I have read this and accept it for my business
           </label>
@@ -79,7 +116,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
   );
 }
 
-/** The daily limit. While the assistant is off, Switch the assistant on is the one brand button (rule 3, issue #798), so Save the limit is plain. */
+/** The daily limit. While the assistant is off, or a new notice waits, that is the one brand button (rule 3, issue #798), so Save the limit is plain. */
 export function AssistantCaps({ saved, busy, error, onSave }: { saved: AdvisorSettings; busy: boolean; error: string | null; onSave: (tokens: number) => void }) {
   const [tokens, setTokens] = useState(String(saved.daily_token_cap));
   const valid = /^\d{1,9}$/.test(tokens.trim());
@@ -102,27 +139,10 @@ export function AssistantCaps({ saved, busy, error, onSave }: { saved: AdvisorSe
         <input id="assistant-token-cap" inputMode="numeric" value={tokens} onChange={(e) => setTokens(e.target.value)} aria-invalid={!valid} />
         {!valid && <p role="alert" className="field-error">Use a whole number, 0 or more.</p>}
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
-        <p><BusyButton type="submit" className={saved.enabled ? 'rt-primary' : undefined} busy={busy} notReady={!valid}>Save the limit</BusyButton></p>
+        <p><BusyButton type="submit" className={saved.enabled && !noticeChanged(saved) ? 'rt-primary' : undefined} busy={busy} notReady={!valid}>Save the limit</BusyButton></p>
       </form>
     </section>
   );
-}
-
-/**
- * The client of the settings the session may configure: the lending assistant's, else a shop's (issue #422). Both read and write
- * the same switch and caps of the business, so a business with both modules has one setting.
- */
-export function settingsClientFor(me: Parameters<typeof canConfigureAdvisor>[0]) {
-  const lendingSide = { client: advisor, key: ['advisor', 'settings'] };
-  const retailSide = { client: retailAdvisor, key: ['retail', 'advisor', 'settings'] };
-  // The module first (review of #735): a business without lending always reads the shop settings and sees the shop notice,
-  // whatever lending permission a role still carries; a business without retail always reads the lending ones.
-  const modules = me.modules;
-  if (modules && !modules.includes('lending')) return canConfigureRetailAdvisor(me) ? retailSide : null;
-  if (modules && !modules.includes('retail')) return canConfigureAdvisor(me) ? lendingSide : null;
-  if (canConfigureAdvisor(me)) return lendingSide;
-  if (canConfigureRetailAdvisor(me)) return retailSide;
-  return null;
 }
 
 export function AssistantSettingsPage() {
@@ -161,6 +181,7 @@ export function AssistantSettingsPage() {
       <div data-tour="assistant-switch">
         {saved && (
           <AssistantSwitch
+            key={saved.acknowledgement.text_version + String(saved.enabled)}
             saved={saved}
             canManage={(me.permissions ?? []).includes(SETTINGS_MANAGE)}
             busy={save.isPending}

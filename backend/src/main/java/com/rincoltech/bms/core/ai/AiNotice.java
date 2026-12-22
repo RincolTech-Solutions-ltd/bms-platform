@@ -1,0 +1,146 @@
+package com.rincoltech.bms.core.ai;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+
+/**
+ * The notice a business administrator reads and accepts before the AI assistant is switched on (ADR-209, issue #1364): what
+ * leaves BMS for each use of the assistant, where it goes and what comes back. One switch serves every module of a business, so
+ * one notice does too, and it lives beside the switch: it holds the paragraphs of the modules the business uses and of no other,
+ * under a version of its own ({@code assistant-2-lending}, {@code assistant-2-shop}, {@code assistant-2-both}).
+ *
+ * <p>Every sentence must be true of the code. Whoever adds a use of the assistant, or a field to a prompt, changes the text here
+ * and raises {@link #EDITION}, so a business that accepted the earlier text is told; {@code AiNoticeTest} pins the wording to
+ * the edition. The product owner approves the wording.
+ *
+ * @param version what the client echoes when the notice is accepted
+ * @param text the notice, paragraphs parted by an empty line
+ */
+public record AiNotice(String version, String text) {
+
+    /** Raised with every change of wording. The first edition was {@code advisor-1} and {@code retail-advisor-1}. */
+    static final int EDITION = 2;
+
+    private static final String WHERE =
+            "When the AI assistant is on, BMS sends the information below to outside companies that run AI services, in"
+                    + " countries outside Uganda. Once it is sent, we cannot take it back.";
+
+    private static final String LENDING_BRIEF =
+            "Morning brief: totals, counts and changes for your loans, income and members, for the whole business and"
+                    + " for each branch and loan product. Branches and products go as Branch 1 and Product A. A figure"
+                    + " about fewer than 5 loans or members is not sent.";
+
+    private static final String LENDING_EXPLAIN =
+            "Explain this, on How my lending is doing: income, expenses, money lent out and arrears for the dates you"
+                    + " choose, and what each loan officer collected and has in arrears. Officers go as Officer A and"
+                    + " Officer B.";
+
+    private static final String LENDING_WEEKLY =
+            "Weekly note on loans to watch: facts about single loans, members and loan officers, with the real amounts"
+                    + " and dates, such as what is still owed, missed payments, write-offs and cash payments that were"
+                    + " reversed. They go as Loan L1, Member M1 and Officer A.";
+
+    private static final String SHOP_BRIEF =
+            "Shop morning brief: totals, counts and changes for your sales, profit, stock, credit and orders, and for"
+                    + " cancelled sales, returns and changed prices. Your best selling items go as Item A and Item B.";
+
+    private static final String SHOP_EVENING =
+            "Evening report, only if you switch on What to look at: each shop's sales, profit, expenses and banking,"
+                    + " your top items, the items about to run out, cancelled sales and returns, and how much each of the"
+                    + " buyers who owe you most owes. Shops, items and buyers go as S1, I1 and B1.";
+
+    private static final String SHOP_LEAKAGE =
+            "Where money is leaking: amounts, counts and dates about your shops and about single sellers, such as"
+                    + " discounts, cancelled sales and cash banked short. Shops and sellers go as Shop 1 and Seller A."
+                    + " Names of items and expense categories go as you typed them.";
+
+    private static final String SHOP_EXPLAIN =
+            "Explain this, on Business evaluation: your sales, profit, expense and credit totals with their dates, and"
+                    + " the name of one item category as you typed it.";
+
+    private static final String SHOP_NAMES =
+            "Name suggestions, while you add an item or a category, and Tidy my names: your kind of business and the"
+                    + " names of your items, categories and units as you typed them.";
+
+    private static final String SHOP_TYPED =
+            "If you typed a person's name into the name of an item, a category or an expense category, that name can be"
+                    + " sent.";
+
+    private static final String QUESTIONS =
+            "Ask about your figures: the words of your question, never your figures. BMS checks every word first."
+                    + " Names of your %s go as codes such as %s. If a word is not on our list of everyday words, and most"
+                    + " people's names are not, the question is not sent and BMS shows you the word. A name that is also"
+                    + " an everyday word, such as May, Sunday or Will, can be sent.";
+
+    private static final String HELP =
+            "Ask BMS, when no help page has the answer: only the words of your question that the app itself uses, and"
+                    + " the app's list of screens.";
+
+    private static final String NOT_SENT =
+            "Apart from what is said above, BMS does not send the name of your business or of any %s, and it does not"
+                    + " send phone numbers, ID numbers or %s.";
+
+    private static final String READING =
+            "BMS writes the morning brief and the answers about your figures itself. In the other uses the words come"
+                    + " from the AI. BMS checks them and drops what fails, but they can still be wrong, so check before"
+                    + " you act. The assistant cannot change your records.";
+
+    private static final String SEPARATE =
+            "Not covered by this notice or this switch: Ask BMS answers from the help pages, which send your question"
+                    + " after taking out the names and numbers BMS can spot; and reading a list or a photo for you, which"
+                    + " sends the whole list or photo.%s The platform switches these on for a business separately.";
+
+    private static final String SHOP_CASH_WHY =
+            " Also the AI sentence on why a day's cash looks wrong, which sends the amounts and dates.";
+
+    private static final String OFF =
+            "You can switch the assistant off at any time. After that, BMS sends nothing for the uses listed above.";
+
+    /** The notice for a business with these modules; with neither, everything the assistant can send. */
+    public static AiNotice forModules(boolean lending, boolean retail) {
+        boolean loans = lending || !retail;
+        boolean shop = retail || !lending;
+        List<String> out = new ArrayList<>();
+        out.add(WHERE);
+        if (loans) {
+            out.addAll(List.of(LENDING_BRIEF, LENDING_EXPLAIN, LENDING_WEEKLY));
+        }
+        if (shop) {
+            out.addAll(List.of(SHOP_BRIEF, SHOP_EVENING, SHOP_LEAKAGE, SHOP_EXPLAIN, SHOP_NAMES, SHOP_TYPED));
+        }
+        out.add(
+                loans && shop
+                        ? QUESTIONS.formatted("shops and branches", "S1 or B1")
+                        : loans ? QUESTIONS.formatted("branches", "B1") : QUESTIONS.formatted("shops", "S1"));
+        out.add(HELP);
+        out.add(
+                loans && shop
+                        ? NOT_SENT.formatted("member, buyer, staff member, shop or branch", "loan and sale numbers")
+                        : loans
+                                ? NOT_SENT.formatted("member, staff member or branch", "loan numbers")
+                                : NOT_SENT.formatted("buyer, staff member or shop", "sale numbers"));
+        out.add(READING);
+        out.add(SEPARATE.formatted(shop ? SHOP_CASH_WHY : ""));
+        out.add(OFF);
+        String kind = loans && shop ? "both" : loans ? "lending" : "shop";
+        return new AiNotice("assistant-" + EDITION + "-" + kind, String.join("\n\n", out));
+    }
+
+    /**
+     * What is stored with an acceptance: the version and a digest of the exact wording, so the record names the text even after
+     * the wording changes. The client echoes the version alone, so this is a recorded acceptance, not proof of what was on a
+     * screen (ADR-037, amendment of 2026-10-18).
+     */
+    public String acceptedAs() {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+            return version + "+" + HexFormat.of().formatHex(hash, 0, 6);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is part of every Java platform", e);
+        }
+    }
+}

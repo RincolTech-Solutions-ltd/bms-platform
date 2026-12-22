@@ -17,6 +17,7 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.ai.AiGateway;
 import com.rincoltech.bms.core.ai.AiGateway.AiResult;
+import com.rincoltech.bms.core.ai.AiNotice;
 import com.rincoltech.bms.core.ai.AiSettings;
 import com.rincoltech.bms.core.ai.LlmClient;
 import com.rincoltech.bms.core.ai.LlmException;
@@ -108,6 +109,7 @@ class DailyBriefIT extends IntegrationTest {
     static final TestDatabase.Fixture ON = TestDatabase.tenant("brief-on", true);
     static final TestDatabase.Fixture OFF = TestDatabase.tenant("brief-off", true);
     static final TestDatabase.Fixture UNLISTED = TestDatabase.tenant("brief-unlisted", true);
+    static final AiNotice NOTICE = AiNotice.forModules(true, false);
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final String PROSE = "Zq-unlikely-model-prose: call every borrower today.";
     static final LocalDate TODAY = LocalDate.of(2026, 10, 15);
@@ -196,7 +198,7 @@ class DailyBriefIT extends IntegrationTest {
         }
         CANARIES.add("Brief Staff Qx");
         int version = TenantContext.callAs(ON.tenantId(), ai::status).version();
-        TenantContext.callAs(ON.tenantId(), () -> ai.enable("advisor-1", version));
+        TenantContext.callAs(ON.tenantId(), () -> ai.enable("advisor-1+0123456789ab", version));
         setAiSwitch(UNLISTED, true);
         ready = true;
     }
@@ -384,14 +386,13 @@ class DailyBriefIT extends IntegrationTest {
                         other.tenantId(),
                         () -> settings.update(
                                 String.valueOf(before.version()),
-                                new AdvisorSettingsService.Change(
-                                        true, AdvisorSettingsService.ACK_TEXT_VERSION, null, null))))
+                                new AdvisorSettingsService.Change(true, NOTICE.version(), null, null))))
                 .isInstanceOfSatisfying(
                         ApiException.class, e -> assertThat(e.code()).isEqualTo("advisor_not_available"));
 
         SettingsView off = TenantContext.callAs(OFF.tenantId(), settings::view);
         assertThat(off.allowed()).isTrue();
-        assertThat(off.acknowledgement().text()).contains("outside Uganda").contains("never a name");
+        assertThat(off.acknowledgement().text()).isEqualTo(NOTICE.text()).contains("outside Uganda");
 
         // No acknowledgement, or the wrong text version: refused, still off.
         assertThatThrownBy(() -> TenantContext.callAs(
@@ -415,8 +416,7 @@ class DailyBriefIT extends IntegrationTest {
                         OFF.tenantId(),
                         () -> settings.update(
                                 String.valueOf(off.version()),
-                                new AdvisorSettingsService.Change(
-                                        true, AdvisorSettingsService.ACK_TEXT_VERSION, null, null))))
+                                new AdvisorSettingsService.Change(true, NOTICE.version(), null, null))))
                 .isInstanceOfSatisfying(
                         ApiException.class, e -> assertThat(e.code()).isEqualTo("permission_denied"));
 
@@ -426,8 +426,7 @@ class DailyBriefIT extends IntegrationTest {
                         OFF.tenantId(),
                         () -> settings.update(
                                 String.valueOf(off.version() + 7),
-                                new AdvisorSettingsService.Change(
-                                        true, AdvisorSettingsService.ACK_TEXT_VERSION, null, null))))
+                                new AdvisorSettingsService.Change(true, NOTICE.version(), null, null))))
                 .isInstanceOfSatisfying(
                         ApiException.class, e -> assertThat(e.code()).isEqualTo("version_conflict"));
 
@@ -436,13 +435,11 @@ class DailyBriefIT extends IntegrationTest {
                 OFF.tenantId(),
                 () -> settings.update(
                         String.valueOf(off.version()),
-                        new AdvisorSettingsService.Change(true, AdvisorSettingsService.ACK_TEXT_VERSION, 1000L, null)));
+                        new AdvisorSettingsService.Change(true, NOTICE.version(), 1000L, null)));
         assertThat(on.enabled()).isTrue();
         assertThat(on.acknowledgedBy()).isEqualTo(staff);
         assertThat(on.acknowledgedAt()).isNotNull();
-        assertThat(on.acknowledgedTextVersion())
-                .isEqualTo(AdvisorSettingsService.ACK_RECORD)
-                .startsWith("advisor-1+");
+        assertThat(on.acknowledgedTextVersion()).isEqualTo(NOTICE.acceptedAs()).startsWith("assistant-2-lending+");
         assertThat(on.dailyTokenCap()).isEqualTo(1000L);
 
         // A cap above the platform's ceiling is refused; off again keeps the record.
@@ -1034,8 +1031,7 @@ class DailyBriefIT extends IntegrationTest {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         // With configure but without core.settings.manage the caps may change and the switch may not.
-        Map<String, Object> switchOn =
-                Map.of("enabled", true, "acknowledged_text_version", AdvisorSettingsService.ACK_TEXT_VERSION);
+        Map<String, Object> switchOn = Map.of("enabled", true, "acknowledged_text_version", NOTICE.version());
         ResponseEntity<JsonNode> denied = api.call(
                 HttpMethod.PUT,
                 "/api/v1/lending/advisor/settings",

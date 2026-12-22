@@ -127,14 +127,14 @@ describe('Ask about your figures', () => {
       reply({
         source: 'unanswered',
         reason: 'not_sent',
-        answer: 'I did not send that question: it has a word I do not know, which may be a name.',
+        answer: 'Your question was not sent. The assistant cannot tell what "brontu" means here, and it may be a name. Take it out or use an everyday word, then ask again.',
         link: { to: '/staff/retail', label: 'Retail home' },
       }),
     );
     show(shopOwner);
     await askQuestion('how much does brontu owe?');
     const none = await screen.findByTestId('figures-unanswered');
-    expect(within(none).getByRole('note').textContent).toMatch(/did not send that question/);
+    expect(within(none).getByRole('note').textContent).toMatch(/was not sent.*then ask again/);
     expect(screen.queryByTestId('figures-answer')).toBeNull();
   });
 

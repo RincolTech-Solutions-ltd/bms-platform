@@ -137,7 +137,7 @@ describe('the AI assistant settings', () => {
     const on = { ...settings, enabled: true, acknowledged_at: '2026-10-17T06:00:00Z', acknowledged_text_version: 'advisor-1' };
     const html = renderToString(<AssistantSwitch saved={on} canManage busy={false} error={null} onChange={() => {}} />);
     expect(html).toContain('Switch the assistant off');
-    expect(html).toContain('notice was accepted');
+    expect(html).toContain('The notice was accepted on');
   });
 
   it('shows the cap, the use today and that 0 stops every call', () => {

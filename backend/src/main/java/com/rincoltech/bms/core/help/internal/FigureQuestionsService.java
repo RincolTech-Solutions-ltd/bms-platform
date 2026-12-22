@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -66,7 +67,7 @@ class FigureQuestionsService implements FigureQuestions {
      * the words of a question about the figures of shops and loans. Any other word may be a name, so the question is not
      * sent at all (ADR-176 decision 2). Lower case; a question is matched without regard to case.
      */
-    static final Set<String> VOCABULARY = words("""
+    static final Set<String> REPORT_WORDS = words("""
             a an the and or but of in on at to for from by with about than then so as
             i me my we us our you your it its this that these those there here
             how much many what which who whose when where why did does do done is are was were be been has have had
@@ -93,6 +94,56 @@ class FigureQuestionsService implements FigureQuestions {
             """);
 
     /**
+     * The ordinary words people put round a report word when they ask about loans, savings, sales, money and time (issue #1364:
+     * "How much money is out on loan?" was refused for "out"). The rule of {@link #REPORT_WORDS} holds here too: no word that is
+     * also a name people here are given, so none of given, grace, hope, joy, peace, gift, patience, mercy, faith, rose, happy,
+     * bright, early, price, long, young, mark, grant, rich, major or bill, however ordinary. {@code FigureQuestionWordsTest}
+     * holds the list to that.
+     *
+     * <p>A shop or branch may be named with one of these ("Main Street Shop"). In one place's name the word still stands for
+     * that place, so "the main shop" never becomes every shop; in the names of two it names neither and the question is not
+     * sent, as before the word was on this list.
+     */
+    static final Set<String> EVERYDAY_WORDS = words("""
+            out off into onto over under above below between among before after during within without through per against
+            around near here back down right still already yet ever never always often usually recently lately again once twice when while
+            because if else also too very really quite almost nearly exactly
+            am being not cannot dont doesnt didnt isnt arent wasnt werent havent hasnt cant wont whats thats whos hows
+            might must
+            they them their theirs he she him her his hers ours yours mine myself someone anyone everyone nobody people person
+            something anything everything nothing no yes hello hi thanks thank
+            go goes going gone went come comes coming came get gets getting got give gives giving gave take takes taking took
+            taken put keep keeps kept left leave remain remains remaining bring brings brought look looking check see seen
+            say says said think ask asking know known mean means meaning help explain compare compared comparing comparison
+            difference different same change changed changes increase increased increasing decrease decreased decreasing
+            low lower high higher rise rising fall fell falling drop dropped dropping grow grew growing better worse good bad well
+            happen happened happening doing work working use used using
+            open opened close closed active running start started starting begin began end ended ending finish finished
+            finishing complete completed new old big small large main full half part whole
+            first second third final one two three four five six seven eight nine ten eleven twelve twenty thirty sixty ninety
+            hundred thousand million billion percent percentage rate rates average usual normal count list report reports
+            summary details amounts totals balances sum add added plus minus whether latest
+            hour hours minute minutes morning afternoon evening night weekend weekends quarter quarters later soon ago ahead
+            daytime midday noon
+            borrow borrows borrowed borrowing borrower borrowers lender lending client clients member members group groups
+            repay repays repaying instalment instalments installment installments schedule scheduled term terms
+            interest fee fees penalty penalties charge charges charged fine fines waived
+            save saves saved saving savings saver savers deposit deposits deposited depositing withdraw withdraws withdrew withdrawn withdrawal
+            withdrawals account accounts share shares investment investments
+            receive received receiving receipt receipts missed missing miss delayed delay delays written write writeoff
+            writeoffs recover recovering bank banked banking mobile momo wallet till cashbook
+            buy buys buying bought purchase purchases purchased supplier suppliers item items product products piece pieces
+            unit units order orders ordered delivered delivery return returns returned refund refunds refunded discount
+            discounts prices wholesale retail seller sellers cashier cashiers staff worker workers officer officers manager
+            lose losing lost loss losses leaking wasted damaged stolen expired
+            wages salary salaries rent transport fuel electricity water tax taxes airtime food
+            shilling shillings ugx
+            """);
+
+    /** Every word that may leave: the report words and the ordinary words round them. */
+    static final Set<String> VOCABULARY = joined(REPORT_WORDS, EVERYDAY_WORDS);
+
+    /**
      * Report words that are also common names (issue #1148 review): a month or its short form, a weekday, "will". Such a word
      * is taken as a report word only while no place name of the request holds it; when one does, the question may be about
      * that person or place, so nothing is sent.
@@ -105,6 +156,13 @@ class FigureQuestionsService implements FigureQuestions {
             """);
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
+
+    /** Short forms, spelled out before the words are read: "haven't" would else leave a "haven" and a "t". */
+    private static final Pattern NOT_SHORT =
+            Pattern.compile("(?i)(?<![\\p{L}\\p{N}])(?:(ca|wo)n|([a-z]+)n)['\u2019]t(?![\\p{L}\\p{N}])");
+
+    private static final Pattern VERB_SHORT =
+            Pattern.compile("(?i)(?<=[a-z])['\u2019](?:re|ve|ll|d|m)(?![\\p{L}\\p{N}])");
     private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,2}");
     private static final Pattern YEAR = Pattern.compile("20[0-9]{2}");
     private static final Pattern CODE = Pattern.compile("[A-Z][0-9]{1,3}");
@@ -137,6 +195,10 @@ class FigureQuestionsService implements FigureQuestions {
         return Arrays.stream(text.strip().split("\\s+")).collect(Collectors.toUnmodifiableSet());
     }
 
+    private static Set<String> joined(Set<String> a, Set<String> b) {
+        return Stream.concat(a.stream(), b.stream()).collect(Collectors.toUnmodifiableSet());
+    }
+
     @Override
     public String refusal() {
         String refused = caps.refusal();
@@ -165,10 +227,10 @@ class FigureQuestionsService implements FigureQuestions {
             log.info("figure question refused kind={} reason={}", request.kind(), refused);
             return Result.none(refused);
         }
-        Optional<String> sent = vetted(coded(request.question(), request.places()), request.places());
-        if (sent.isEmpty()) {
+        Vetted vetted = vet(coded(request.question(), request.places()), request.places());
+        if (vetted.sent() == null) {
             log.info("figure question not sent kind={} reason=not_sent", request.kind());
-            return Result.none("not_sent");
+            return Result.notSent(vetted.stoppedBy());
         }
         Instant now = clock.now();
         UUID asker = CurrentPrincipal.require().userId();
@@ -178,7 +240,7 @@ class FigureQuestionsService implements FigureQuestions {
         LlmClient.Request prompt = new LlmClient.Request(
                 List.of(
                         new LlmClient.Message("system", instructions(request)),
-                        new LlmClient.Message("user", userMessage(request, sent.get()))),
+                        new LlmClient.Message("user", userMessage(request, vetted.sent()))),
                 MAX_TOKENS,
                 true);
         Predicate<String> valid = text -> usable(check(text, request, today, defaultPeriod, null));
@@ -248,7 +310,7 @@ class FigureQuestionsService implements FigureQuestions {
             }
         });
         names.sort(Comparator.comparingInt((Name n) -> n.text().length()).reversed());
-        String out = QuestionScrubber.normalise(question == null ? "" : question);
+        String out = spelledOut(QuestionScrubber.normalise(question == null ? "" : question));
         for (Name name : names) {
             if (name.text().length() >= 3) {
                 out = replaceWord(out, name.text(), name.code());
@@ -256,7 +318,7 @@ class FigureQuestionsService implements FigureQuestions {
         }
         Map<String, Set<String>> owners = new HashMap<>();
         places.forEach((code, name) -> nameWords(name).stream()
-                .filter(w -> w.length() >= 3 && !VOCABULARY.contains(w))
+                .filter(w -> w.length() >= 3 && !REPORT_WORDS.contains(w))
                 .forEach(w -> owners.computeIfAbsent(w, k -> new HashSet<>()).add(code)));
         for (Map.Entry<String, Set<String>> word : owners.entrySet()) {
             if (word.getValue().size() == 1) {
@@ -289,10 +351,28 @@ class FigureQuestionsService implements FigureQuestions {
      * What leaves the server, or empty when nothing may: the coded question rebuilt from its words alone, each a place code
      * of the request, a word of {@link #VOCABULARY}, a number of one or two digits or a year. Punctuation is dropped. One
      * other word, in any case, and the question is not sent, so a name the vertical does not know (a buyer, a member, a
-     * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} word held by a place name is not a
-     * report word either.
+     * staff member, an item, a supplier) never reaches a provider. A {@link #NAME_LIKE} or {@link #EVERYDAY_WORDS} word held by a
+     * place name is not a report word either.
      */
     static Optional<String> vetted(String coded, Map<String, String> places) {
+        return Optional.ofNullable(vet(coded, places).sent());
+    }
+
+    /**
+     * @param sent the words that may leave, or null when nothing may
+     * @param stoppedBy the first word that stopped the question, told to the asker alone and never logged; null when there was
+     *     no word at all
+     */
+    record Vetted(String sent, String stoppedBy) {
+
+        @Override
+        public String toString() {
+            return "Vetted[sent=" + (sent != null) + "]";
+        }
+    }
+
+    /** {@link #vetted} with the word that stopped the question. */
+    static Vetted vet(String coded, Map<String, String> places) {
         Set<String> placeWords = new HashSet<>();
         places.values().forEach(name -> placeWords.addAll(nameWords(name)));
         List<String> out = new ArrayList<>();
@@ -303,17 +383,25 @@ class FigureQuestionsService implements FigureQuestions {
             String lower = word.toLowerCase(Locale.ROOT);
             if (CODE.matcher(upper).matches() && places.containsKey(upper)) {
                 out.add(upper);
-            } else if (NAME_LIKE.contains(lower) && placeWords.contains(lower)) {
-                return Optional.empty();
+            } else if ((NAME_LIKE.contains(lower) || EVERYDAY_WORDS.contains(lower)) && placeWords.contains(lower)) {
+                return new Vetted(null, word);
             } else if (VOCABULARY.contains(lower)
                     || SHORT_NUMBER.matcher(word).matches()
                     || YEAR.matcher(word).matches()) {
                 out.add(lower);
             } else {
-                return Optional.empty();
+                return new Vetted(null, word);
             }
         }
-        return out.isEmpty() ? Optional.empty() : Optional.of(String.join(" ", out));
+        return new Vetted(out.isEmpty() ? null : String.join(" ", out), null);
+    }
+
+    /** "haven't" as "have not", "can't" as "not", "they're" as "they". Any other apostrophe stays where it is. */
+    private static String spelledOut(String text) {
+        String s = NOT_SHORT
+                .matcher(text)
+                .replaceAll(m -> m.group(2) == null ? "not" : Matcher.quoteReplacement(m.group(2)) + " not");
+        return VERB_SHORT.matcher(s).replaceAll(" ");
     }
 
     /** The answer, held to the request: anything not offered is {@code all_failed}, a "none" tool is {@code unknown}. */

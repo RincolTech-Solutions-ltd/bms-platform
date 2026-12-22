@@ -83,16 +83,20 @@
   }
 }
 
-/* Tabs: a row that scrolls sideways on a phone rather than wrapping into a block. */
+/* Tabs: a row that scrolls sideways on a phone rather than wrapping into a block, as the shop rail does (.shop-rail). A tab
+   never shrinks: every button has a min-width (buttons.css), which lets a flex row squeeze it under its own words, so at 412px
+   the words of one tab ran over the next (issue #1364). */
 .iv-tabs {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--tap-gap);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   margin: var(--space-4) 0;
   padding-bottom: var(--space-1);
 }
 
 .iv-tab {
+  flex: none;
   min-height: var(--tap);
   padding: 0 var(--space-4);
   white-space: nowrap;

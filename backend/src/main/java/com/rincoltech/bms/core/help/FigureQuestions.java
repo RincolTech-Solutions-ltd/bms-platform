@@ -38,6 +38,9 @@ public interface FigureQuestions {
     /** The most characters a question may have, as an Ask BMS question. */
     int MAX_QUESTION = 300;
 
+    /** The most characters of a word that stopped a question that are shown back. */
+    int MAX_WORD = 40;
+
     /**
      * One report query the model may choose.
      *
@@ -82,11 +85,27 @@ public interface FigureQuestions {
      * name, so it may be a person's or an item's name, and nothing was sent), {@code rate_limited} (the asker's hourly
      * questions are used up), {@code no_provider}, {@code all_failed} (every provider failed or answered nothing usable),
      * {@code unknown} (no tool answers the question).
+     *
+     * @param stoppedBy for {@code not_sent}, the word that stopped the question, to show to the asker alone: it may be a
+     *     person's name, so it is never logged or stored; null otherwise
      */
-    record Result(Choice choice, String reason) {
+    record Result(Choice choice, String reason, String stoppedBy) {
+
+        public Result(Choice choice, String reason) {
+            this(choice, reason, null);
+        }
 
         public static Result none(String reason) {
             return new Result(null, reason);
+        }
+
+        public static Result notSent(String stoppedBy) {
+            return new Result(null, "not_sent", stoppedBy);
+        }
+
+        @Override
+        public String toString() {
+            return "Result[choice=" + choice + ", reason=" + reason + "]";
         }
     }
 
@@ -143,6 +162,23 @@ public interface FigureQuestions {
             return new Answer("unanswered", reason, message(reason), closest);
         }
 
+        /** The line for a result with no choice: for {@code not_sent} it shows the asker which word to change. */
+        public static Answer unanswered(Result result, Link closest) {
+            return new Answer("unanswered", result.reason(), message(result), closest);
+        }
+
+        private static String message(Result result) {
+            String word = result.stoppedBy();
+            if (!"not_sent".equals(result.reason()) || word == null) {
+                return message(result.reason());
+            }
+            String shown = word.length() > MAX_WORD ? word.substring(0, MAX_WORD) + "..." : word;
+            return "Your question was not sent. The assistant cannot tell what \"" + shown
+                    + "\" means here, and it may be a name."
+                    + " Take it out or use an everyday word, then ask again. To see what one person owes, open that"
+                    + " person's page in the app.";
+        }
+
         /** The fixed line of each reason there is no figure. */
         public static String message(String reason) {
             return switch (reason) {
@@ -154,8 +190,8 @@ public interface FigureQuestions {
                     "An administrator has to read what the AI assistant sends before it can"
                             + " answer questions about your figures.";
                 case "not_sent" ->
-                    "I did not send that question: it has a word I do not know, which may be a name. Ask with"
-                            + " your shop or branch name and plain words, for example: sales this week.";
+                    "Your question was not sent. Type it again in plain words, with the shop or branch name if you"
+                            + " want one place.";
                 case "period_too_long" ->
                     "I can add up expenses for about three months at a time. Ask for a shorter period, or open"
                             + " the report below.";

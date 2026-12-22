@@ -7,6 +7,7 @@ import { listMembers } from '../../api/client';
 import { branchFilter } from '../../auth/branch';
 import { EmptyState, SkeletonList } from '../../components/states';
 import { useStaff } from './context';
+import { NewNoticeLine } from './assistant/notice';
 import { HomeCards } from './home-cards';
 import { FirstItemsCard } from './retail/first-items';
 
@@ -33,6 +34,7 @@ export function StaffHome() {
       <div className="page-header" data-tour="staff-home-header">
         <h1>Home</h1>
       </div>
+      <NewNoticeLine me={me} />
       <FirstItemsCard sale />
       <HomeCards />
       {canReadMembers && (

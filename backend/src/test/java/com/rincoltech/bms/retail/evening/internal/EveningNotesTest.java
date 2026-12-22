@@ -79,6 +79,11 @@ class EveningNotesTest {
         }
 
         @Override
+        public Status acceptNotice(String acknowledgedTextVersion, int expectedVersion) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public Status disable(int expectedVersion) {
             throw new UnsupportedOperationException();
         }

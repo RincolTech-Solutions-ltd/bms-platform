@@ -100,7 +100,7 @@ class AskShopService {
         FigureQuestions.Result result = questions.choose(
                 new FigureQuestions.Request(KIND, ABOUT, TOOLS, names, question), today, DEFAULT_PERIOD);
         if (result.choice() == null) {
-            return Answer.unanswered(result.reason(), DASHBOARD);
+            return Answer.unanswered(result, DASHBOARD);
         }
         return answer(result.choice(), places, principal);
     }
@@ -212,7 +212,7 @@ class AskShopService {
         CreditApi.Ageing totals = report.totals();
         String currency = currency(report.currency());
         long pastDue = totals.owedMinor() - totals.notDueMinor();
-        String subject = branches == null ? "Buyers owe you " : "Buyers owe " + where + " ";
+        String subject = branches == null ? "Buyers of all your shops owe you " : "Buyers owe " + where + " ";
         String rest = totals.owedMinor() == 0
                 ? "."
                 : pastDue > 0 ? ", " + money(currency, pastDue) + " of it past due." : ", none of it past due.";

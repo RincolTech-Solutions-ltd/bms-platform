@@ -244,7 +244,8 @@ class AskShopServiceTest {
         when(owed.totals()).thenReturn(new CreditApi.Ageing(90_000, 90_000, 0, 0, 0, 0));
         when(credit.report(null, null, null, null, null)).thenReturn(owed);
 
-        assertThat(service.ask("who owes me?").answer()).isEqualTo("Buyers owe you USD 900.00, none of it past due.");
+        assertThat(service.ask("who owes me?").answer())
+                .isEqualTo("Buyers of all your shops owe you USD 900.00, none of it past due.");
     }
 
     @Test
@@ -273,7 +274,8 @@ class AskShopServiceTest {
 
         Answer answer = service.ask("who owes me?");
 
-        assertThat(answer.answer()).isEqualTo("Buyers owe you UGX 900,000, UGX 200,000 of it past due.");
+        assertThat(answer.answer())
+                .isEqualTo("Buyers of all your shops owe you UGX 900,000, UGX 200,000 of it past due.");
         assertThat(answer.link()).isEqualTo(AskShopService.CREDIT);
     }
 

@@ -7,6 +7,9 @@ provider chain), ADR-037 (the AI assistant's switch, acknowledgement and caps) a
 only behind those settings). Keeps FR-AIA-07 for this path: a question that holds anything but report words and place
 names is refused on the server, not scrubbed (decision 4).
 
+Amended by ADR-209 (issue #1364): the everyday words added to the list, the refusal that shows the word, and the branches an
+answer names.
+
 ## Context
 
 An owner wants to type "how much did the main shop make this week?" or "how much did we collect in November?" and get the

@@ -8,6 +8,8 @@ idea, not a commitment to a model or a vendor. Builds on ADR-003 (row-level secu
 fallback and cost-recording habits). Migrations are numbered when each build slice merges. The gateway is built by issue #220
 the facts, aliases, validator and evaluation harness by issue #223, and the daily brief, its stored table and its routes by issue #226 (see the three Amendments below).
 
+Amended by ADR-209 (issue #1364): one notice for every module and use, and how a newer one is accepted.
+
 ## Context
 
 The insights page (ADR-030) already computes the owner's morning brief, PAR, collections, revenue and

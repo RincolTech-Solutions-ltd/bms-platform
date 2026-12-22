@@ -1,8 +1,8 @@
 # Runbook: the AI assistant gateway (`core.ai`, ADR-037)
 
 **Scope:** what an operator does to configure, switch on, watch, swap, rotate and stop the language model gateway. It is
-advisory only: no record is changed by it, and what it sends is aggregates and aliases only (spec
-`docs/specs/client-extras.md` section 5.4). The gateway is built in issue #220; the brief, the question box and their screens
+advisory only: no record is changed by it. What each use sends is said in plain words in the notice the
+administrator accepts (`core.ai` `AiNotice`, ADR-209); the brief sends aggregates and aliases only (spec `docs/specs/client-extras.md` section 5.4). The gateway is built in issue #220; the brief, the question box and their screens
 arrive with the slices after it, so until then switching a tenant on has no visible effect beyond the settings and the call log.
 **Nothing here is a real key, URL, model price or tenant: every value below is a placeholder.**
 
@@ -68,6 +68,16 @@ stub: the application refuses to start with it outside the dev and test profiles
 2. The administrator switches the assistant on at `/staff/assistant` (menu entry "AI assistant"; the API is `GET` and `PUT
    /lending/advisor/settings`), reading the notice and ticking the box. The switch records who, when and which text version they
    acknowledged, and is audited as `core.ai.settings.changed`. A tenant that is not in the list gets 403 `advisor_not_available`.
+   When the notice's wording changes (a new edition, or the business turns a module on or off) the assistant stays on. Home shows
+   the administrator one line, and `/staff/assistant` shows the new notice to accept. To see who still has an earlier one, as the
+   owner role:
+   ```sql
+   SELECT tenant_id, settings #>> '{module_groups,ai,acknowledged_text_version}' AS accepted,
+          settings #>> '{module_groups,ai,acknowledged_at}' AS accepted_at
+     FROM tenant_settings
+    WHERE settings #>> '{module_groups,ai,enabled}' = 'true'
+      AND settings #>> '{module_groups,ai,acknowledged_text_version}' NOT LIKE 'assistant-2-%';
+   ```
 3. To change a tenant's caps: the tenant administrator or the operator sets `daily_token_cap` and `daily_cost_cap_micro`; both
    must be at most the platform ceiling, and the lower of the two always applies. A cap of **0 means stop**: every call is refused
    before the network. A negative cap, or a zero or negative per call limit or budget in the environment, fails startup instead of

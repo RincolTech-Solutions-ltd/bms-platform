@@ -17,6 +17,7 @@ import com.rincoltech.bms.lending.insights.InsightsFigures;
 import com.rincoltech.bms.lending.insights.InsightsFigures.ParGroupBy;
 import com.rincoltech.bms.lending.insights.InsightsFigures.PortfolioScope;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +32,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * the model through {@link FigureQuestions} to one of four read-only queries of the insights figures ({@link InsightsFigures},
  * the queries of the formal reports and the insights page), each resolved for the asker's own scope ({@code
  * lending.insights.read}, their branches, their officers). The sentence and the link are written here; the model never sees a
- * figure, a member or a loan. Branches are coded {@code B1}, {@code B2}; their names stay here. Not transactional: each query
+ * figure, a member or a loan. The sentence says which branches the figure covers and what to choose in Insights to see the
+ * same (issue #1364). Branches are coded {@code B1}, {@code B2}; their names stay here. Not transactional: each query
  * opens its own read transaction.
  */
 @Service
@@ -46,6 +48,9 @@ class AskPortfolioService {
             new Tool("arrears", "the amount in arrears now, who is late, the portfolio at risk", false),
             new Tool("collected", "how much was collected from borrowers in a period", true),
             new Tool("disbursed", "how much was lent out, and how many loans, in a period", true));
+
+    /** Up to this many branches are named in an answer; more are counted. */
+    static final int MOST_NAMED = 3;
 
     static final Link INSIGHTS = new Link("/staff/insights", "Insights");
 
@@ -84,7 +89,7 @@ class AskPortfolioService {
         FigureQuestions.Result result = questions.choose(
                 new FigureQuestions.Request(KIND, ABOUT, TOOLS, names, question), today, DEFAULT_PERIOD);
         if (result.choice() == null) {
-            return Answer.unanswered(result.reason(), INSIGHTS);
+            return Answer.unanswered(result, INSIGHTS);
         }
         return answer(result.choice(), places, today);
     }
@@ -110,14 +115,13 @@ class AskPortfolioService {
     Answer answer(Choice choice, Map<String, Place> places, LocalDate today) {
         Place place = choice.place() == null ? null : places.get(choice.place());
         List<UUID> branchIds = place == null ? null : List.of(place.branchId());
-        String where = place == null ? "" : " at " + place.name();
         Period period = choice.period();
         try {
             Answer answer = reading.execute(status -> switch (choice.tool()) {
-                case "outstanding" -> outstanding(branchIds, where, today);
-                case "arrears" -> arrears(branchIds, where, today);
-                case "collected" -> collected(branchIds, where, period);
-                case "disbursed" -> disbursed(branchIds, where, period);
+                case "outstanding" -> outstanding(today(branchIds, today), places);
+                case "arrears" -> arrears(today(branchIds, today), places);
+                case "collected" -> collected(during(branchIds, period), places, period);
+                case "disbursed" -> disbursed(during(branchIds, period), places, period);
                 default -> Answer.unanswered("unknown", INSIGHTS);
             });
             return answer == null ? Answer.unanswered("all_failed", INSIGHTS) : answer;
@@ -132,48 +136,116 @@ class AskPortfolioService {
         }
     }
 
-    private Answer outstanding(List<UUID> branchIds, String where, LocalDate today) {
-        PortfolioScope scope = insights.scope(today, today, branchIds, null, null);
-        InsightsFigures.PortfolioFigures f = insights.portfolio(scope, ParGroupBy.NONE, () -> {});
-        InsightsFigures.PortfolioGroup t = f.total();
-        return Answer.figure(
-                "Principal outstanding" + where + " is " + money(f.currency(), t.principalOutstandingMinor()) + " on "
-                        + t.loans() + (t.loans() == 1 ? " loan." : " loans."),
-                INSIGHTS);
+    private PortfolioScope today(List<UUID> branchIds, LocalDate today) {
+        return insights.scope(today, today, branchIds, null, null);
     }
 
-    private Answer arrears(List<UUID> branchIds, String where, LocalDate today) {
-        PortfolioScope scope = insights.scope(today, today, branchIds, null, null);
+    private PortfolioScope during(List<UUID> branchIds, Period period) {
+        return insights.scope(period.from(), period.to(), branchIds, null, null);
+    }
+
+    private Answer outstanding(PortfolioScope scope, Map<String, Place> places) {
+        InsightsFigures.PortfolioFigures f = insights.portfolio(scope, ParGroupBy.NONE, () -> {});
+        InsightsFigures.PortfolioGroup t = f.total();
+        return figure(
+                "Principal outstanding" + where(scope, places) + " is "
+                        + money(f.currency(), t.principalOutstandingMinor()) + " on " + t.loans()
+                        + (t.loans() == 1 ? " loan." : " loans."),
+                scope,
+                places,
+                null);
+    }
+
+    private Answer arrears(PortfolioScope scope, Map<String, Place> places) {
         InsightsFigures.ParFigures f = insights.par(scope, ParGroupBy.NONE, () -> {});
         InsightsFigures.ParGroup t = f.total();
         String par = t.par30Bp() == null ? "" : " Portfolio at risk over 30 days is " + percent(t.par30Bp()) + ".";
-        return Answer.figure(
-                "Arrears" + where + " are " + money(f.currency(), t.arrearsMinor()) + " today." + par
+        return figure(
+                "Arrears" + where(scope, places) + " are " + money(f.currency(), t.arrearsMinor()) + " today." + par
                         + " The arrears list shows who is late.",
-                INSIGHTS);
+                scope,
+                places,
+                null);
     }
 
-    private Answer collected(List<UUID> branchIds, String where, Period period) {
-        PortfolioScope scope = insights.scope(period.from(), period.to(), branchIds, null, null);
+    private Answer collected(PortfolioScope scope, Map<String, Place> places, Period period) {
         InsightsFigures.CollectionFigures f = insights.collections(scope, ParGroupBy.NONE, () -> {});
         InsightsFigures.CollectionGroup t = f.total();
         String rate = t.collectionRateBp() == null
                 ? ""
                 : " That is " + percent(t.collectionRateBp()) + " of what fell due on time.";
-        return Answer.figure(
-                "You collected " + money(f.currency(), t.totalCollectedMinor()) + where + " " + period.words() + "."
-                        + rate,
-                INSIGHTS);
+        return figure(
+                "You collected " + money(f.currency(), t.totalCollectedMinor()) + where(scope, places) + " "
+                        + period.words() + "." + rate,
+                scope,
+                places,
+                period);
     }
 
-    private Answer disbursed(List<UUID> branchIds, String where, Period period) {
-        PortfolioScope scope = insights.scope(period.from(), period.to(), branchIds, null, null);
+    private Answer disbursed(PortfolioScope scope, Map<String, Place> places, Period period) {
         InsightsFigures.DisbursementFigures f = insights.disbursements(scope, ParGroupBy.NONE, () -> {}, line -> {});
         InsightsFigures.DisbursementGroup t = f.total();
-        return Answer.figure(
-                "You lent out " + money(f.currency(), t.principalMinor()) + where + " " + period.words() + " in "
-                        + t.loans() + (t.loans() == 1 ? " loan." : " loans."),
-                INSIGHTS);
+        return figure(
+                "You lent out " + money(f.currency(), t.principalMinor()) + where(scope, places) + " " + period.words()
+                        + " in " + t.loans() + (t.loans() == 1 ? " loan." : " loans."),
+                scope,
+                places,
+                period);
+    }
+
+    /**
+     * The branches a figure covers, in words, read from the scope it was computed for (issue #1364): the branch asked about,
+     * every branch, or the ones this person may see. Nothing for a business with one branch, where there is nothing to mix up.
+     */
+    static String where(PortfolioScope scope, Map<String, Place> places) {
+        if (scope.branchIds() == null) {
+            return places.size() > 1 ? " across all branches" : "";
+        }
+        List<String> names = places.values().stream()
+                .filter(p -> scope.branchIds().contains(p.branchId()))
+                .map(Place::name)
+                .toList();
+        int covered = scope.branchIds().size();
+        if (names.isEmpty() || names.size() != covered) {
+            return " across the branches you can see";
+        }
+        if (covered == 1) {
+            return " at " + names.getFirst();
+        }
+        return covered <= MOST_NAMED
+                ? " across " + String.join(", ", names.subList(0, covered - 1)) + " and " + names.getLast()
+                : " across the " + covered + " branches you can see";
+    }
+
+    /**
+     * The sentence, then what else a reader needs to match it with the page it links to. Insights opens on the branch chosen at
+     * the top of the app and on this month, so an answer for other branches or days would look wrong beside it (issue #1364).
+     */
+    private static Answer figure(String sentence, PortfolioScope scope, Map<String, Place> places, Period period) {
+        StringBuilder out = new StringBuilder(sentence);
+        if (scope.officerId() != null) {
+            out.append(" This counts only the loans you are the officer for.");
+        }
+        List<String> choose = new ArrayList<>();
+        if (scope.branchIds() == null && places.size() > 1) {
+            choose.add("All branches at the top of the page");
+        } else if (scope.branchIds() != null && scope.branchIds().size() == 1 && places.size() > 1) {
+            places.values().stream()
+                    .filter(p -> scope.branchIds().contains(p.branchId()))
+                    .findFirst()
+                    .ifPresent(p -> choose.add(p.name() + " at the top of the page"));
+        }
+        if (period != null && !DEFAULT_PERIOD.equals(period.code())) {
+            choose.add("the same dates");
+        }
+        if (scope.branchIds() != null && scope.branchIds().size() > 1) {
+            out.append(" Insights shows one branch at a time, so its figure can differ.");
+        } else if (!choose.isEmpty()) {
+            out.append(" To see this in Insights, choose ")
+                    .append(String.join(" and ", choose))
+                    .append('.');
+        }
+        return Answer.figure(out.toString(), INSIGHTS);
     }
 
     /** The kernel's one display form, the currency's exponent applied: 125000 cents is {@code USD 1,250.00}. */

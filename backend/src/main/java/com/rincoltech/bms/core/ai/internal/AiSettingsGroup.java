@@ -20,8 +20,9 @@ import org.springframework.stereotype.Component;
  * caps and the acknowledgement record, stored in the tenant settings row and versioned and audited
  * with it. Every write path goes through {@link #normalise}, so the platform allow-list holds
  * whoever calls: switching on for a tenant that is not on the list is refused with 403
- * {@code advisor_not_available}, and so is any attempt to write the acknowledgement without
- * switching on. A cap above the platform ceiling is refused; the gateway also takes the lower of the
+ * {@code advisor_not_available}, and so is any attempt to write the acknowledgement while the
+ * assistant is off or without saying it is on ({@code enabled: true} with a whole acknowledgement
+ * while it is on records a newer notice, ADR-209). A cap above the platform ceiling is refused; the gateway also takes the lower of the
  * two on every call, so lowering the ceiling later bites at once.
  */
 @Component
@@ -82,9 +83,9 @@ class AiSettingsGroup implements ModuleSettingsGroup {
             throw ApiException.validation(problems);
         }
 
-        boolean switchingOn = Boolean.TRUE.equals(proposed.get(ENABLED)) && !wasOn;
+        boolean on = Boolean.TRUE.equals(proposed.get(ENABLED));
         boolean ackProposed = proposed.keySet().stream().anyMatch(k -> k.startsWith("acknowledged_"));
-        if (switchingOn) {
+        if (on && (!wasOn || ackProposed)) {
             if (!allowList.allows(tenant.profile())) {
                 throw new ApiException(
                         HttpStatus.FORBIDDEN,
@@ -95,9 +96,7 @@ class AiSettingsGroup implements ModuleSettingsGroup {
             acknowledgement(proposed).forEach(out::put);
         } else if (ackProposed) {
             throw ApiException.validation(List.of(new FieldProblem(
-                    ACK_VERSION,
-                    "invalid",
-                    "The acknowledgement is recorded only when the assistant is switched on.")));
+                    ACK_VERSION, "invalid", "The acknowledgement is recorded only with the assistant on.")));
         }
         if (proposed.containsKey(ENABLED)) {
             out.put(ENABLED, proposed.get(ENABLED));
