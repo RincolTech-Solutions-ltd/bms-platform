@@ -24,8 +24,8 @@ export function SupplierStatementView({ statement }: { statement: SupplierStatem
   const lines = statement.lines ?? [];
   return (
     <section aria-label="The statement" className="supplier-statement" data-testid="supplier-statement" data-tour="supplier-statement-lines">
-      <p className="rt-total">Owed at the end of {showDate(statement.to)}: <span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
-      <p>Owed at the start of {showDate(statement.from)}: <strong data-testid="statement-opening"><Money minor={statement.opening_minor ?? 0} /></strong></p>
+      <p className="rt-total"><span>Owed at the end of <span className="nowrap">{showDate(statement.to)}</span>: </span><span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
+      <p>Owed at the start of <span className="nowrap">{showDate(statement.from)}</span>: <strong data-testid="statement-opening"><Money minor={statement.opening_minor ?? 0} /></strong></p>
       {lines.length === 0 ? (
         <p className="empty-state">Nothing happened with this supplier between these dates.</p>
       ) : (

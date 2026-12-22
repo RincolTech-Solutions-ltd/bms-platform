@@ -8,7 +8,7 @@ import { showDate } from '../../../app/ui/DateField';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { contactHrefs } from '../retail/contact-links';
-import { flagWords, purposeWords, recommendationWords, termWords } from './application-state';
+import { purposeWords, recommendationWords, termWords } from './application-state';
 import { currencyOf, money } from './loan-state';
 import { showPhone } from './member-state';
 import { LOANS_READ } from './permissions';
@@ -34,13 +34,13 @@ export function CallButton({ phone, name, compact = false }: { phone: string | n
 }
 
 /** What was asked for, in two lines: the amount and the time, then what it is for. The rest is under the form. */
-export function AskedFor({ loan: l, page, children, tour }: { loan: Loan; page: string; children?: ReactNode; tour?: string }) {
+export function AskedFor({ loan: l, page, children, tour }: { loan: Loan; /** What the page does with it ("Appraise"), where nothing under it says so. */ page?: string; children?: ReactNode; tour?: string }) {
   return (
     <section className="rt-card ln-asked" aria-label="The application" data-tour={tour}>
       <p className="ln-asked-amount"><strong className="num">{money(l.requested_principal_minor, l.currency)}</strong> over {termWords(l.requested_term_count, l.term_unit)}</p>
       <p className="ln-muted ln-asked-for">{purposeWords(l.purpose_category)}{l.purpose_text ? `: ${l.purpose_text}` : ''}</p>
       {children}
-      <p className="ln-muted">{page} loan {l.loan_no}</p>
+      {page && <p className="ln-muted">{page} loan {l.loan_no}</p>}
     </section>
   );
 }
@@ -93,11 +93,11 @@ export function AlreadyOwes({ loan }: { loan: Loan }) {
   const where = scope && !scope.all_branches ? ' in your branches' : '';
   return (
     <div className="ln-owes" data-testid="already-owes">
-      <p>{o.loans > 0 ? <>Already owes <strong className="num">{o.owed}</strong> on {loansWords(o.loans)}{where}.</> : `No other loan running${where}.`}</p>
+      <p>{o.loans > 0 ? <>Owes <strong className="num">{o.owed}</strong> on {o.loans === 1 ? '1 other loan' : `${o.loans} other loans`}{where}.</> : `No other loan running${where}.`}</p>
       {o.lateLoans > 0
         ? <p className="rt-flag">Late now on {loansWords(o.lateLoans)}{o.lateLoans === 1 ? '' : ', the longest'} by {o.lateDays === 1 ? '1 day' : `${o.lateDays} days`}.</p>
         : o.loans > 0 && <p>No payment is late.</p>}
-      {o.waiting > 0 && <p>Another <strong className="num">{o.toPayOut}</strong> is approved and not paid out yet.</p>}
+      {o.waiting > 0 && <p><strong className="num">{o.toPayOut}</strong> more is approved, not paid out.</p>}
       {o.writtenOff > 0 && <p className="rt-flag">{o.writtenOff === 1 ? 'An earlier loan was' : `${o.writtenOff} earlier loans were`} written off.</p>}
     </div>
   );
@@ -112,15 +112,12 @@ export function NoAppraisalFound() {
   );
 }
 
-/** The appraisal in one line and its warnings, above the decision; the whole of it is further down the page. */
+/** The appraisal in one line above the decision, its warnings a tap away in the whole of it further down the page. */
 export function AppraisalInShort({ appraisal: a }: { appraisal: LoanAppraisal | undefined }) {
   if (!a) return <NoAppraisalFound />;
   const flags = a.flags ?? [];
   return (
-    <>
-      <p>Score {a.score} of 100, which suggests: <strong>{recommendationWords(a.recommendation)}</strong>.{flags.length > 0 && ` ${flagWords(flags[0] ?? '')}`}</p>
-      {flags.length > 1 && <p className="ln-muted">{flags.length === 2 ? 'One more warning is' : `${flags.length - 1} more warnings are`} in the appraisal below.</p>}
-    </>
+    <p>Score {a.score} of 100: <strong>{recommendationWords(a.recommendation)}</strong>.{flags.length > 0 && <> <a href="#ap-appraisal" className="ln-warnings">{flags.length === 1 ? '1 warning' : `${flags.length} warnings`}</a></>}</p>
   );
 }
 

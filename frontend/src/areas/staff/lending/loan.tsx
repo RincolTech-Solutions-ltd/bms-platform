@@ -68,7 +68,7 @@ export function LoanHeader({ loan, memberName, phone, schedule }: { loan: Loan; 
         </p>
       )}
       <p className="ln-muted">
-        Product {loan.product_code}, principal {money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}
+        Product {loan.product_code}, principal <span className="num">{money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}</span>
       </p>
     </section>
   );

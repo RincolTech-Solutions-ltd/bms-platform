@@ -72,7 +72,7 @@ export function DecisionForm({ loan, appraisal }: { loan: Loan; appraisal?: Loan
 
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label="Decide on the application" data-tour="decide-form">
-      <AskedFor loan={loan} page="Decision on" tour="decide-loan">
+      <AskedFor loan={loan} tour="decide-loan">
         <AlreadyOwes loan={loan} />
         <AppraisalInShort appraisal={appraisal} />
       </AskedFor>

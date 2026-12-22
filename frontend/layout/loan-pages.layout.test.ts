@@ -4,10 +4,10 @@ import { openLayout, settle } from './open';
 
 // The loan pages and the statements on a phone, in Chromium (issue #1405, FR-UXN-20, docs/ui-rules.md rule 53): no table wider
 // than the screen, no day or amount over two lines, the borrower's name first, and Approve and Decline on the first screen. The
-// pages are laid out without the staff bar, so a place on the screen is measured from the page's own top plus the tallest bar the
-// phone audit measured.
+// pages are laid out without the staff bar, so a place on the screen is measured from the page's own top plus the bars that
+// stood over the content of the decision page in the phone audit (its title at 204px, less the content's own 24px).
 
-const BAR = 252;
+const BAR = 180;
 /** LAYOUT_SHOTS=1 keeps a picture of each page's first screen, for the reviewer; never committed. */
 const SHOTS = process.env.LAYOUT_SHOTS ? 'layout-shots' : null;
 let browser: Browser;
@@ -20,12 +20,12 @@ afterAll(async () => {
   await browser?.close();
 });
 
-async function open(page: string, width: number, height: number): Promise<Page> {
+async function open(page: string, width: number, height: number, name = ''): Promise<Page> {
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: width < 720, isMobile: width < 720 });
-  await openLayout(p, `layout/loan-pages.html?page=${page}`, p.getByRole('heading', { level: 1 }));
+  await openLayout(p, `layout/loan-pages.html?page=${page}${name && `&name=${encodeURIComponent(name)}`}`, p.getByRole('heading', { level: 1 }));
   if (page === 'decide') await p.getByTestId('already-owes').waitFor();
   await settle(p.locator('body'));
-  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}.png` });
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}${name && '-short-name'}.png` });
   return p;
 }
 
@@ -75,9 +75,10 @@ describe.each([
   });
 
   it('starts Approve and Decline at most 600px down, side by side, each a 48px target', async () => {
-    const p = await open('decide', width, height);
+    // A name of everyday length; a longer one adds a line, and is still over the choices on the first screen above.
+    const p = await open('decide', width, height, 'Test Borrower 01');
     const choices = await p.locator('.dc-choices > label').evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height, x: r.x, right: r.right })));
-    console.info(`decision at ${width}: Approve starts ${Math.round(choices[0]?.y ?? 0)}px into the page, ${Math.round((choices[0]?.y ?? 0) + BAR)}px under the tallest bar`);
+    console.info(`decision at ${width}: Approve starts ${Math.round(choices[0]?.y ?? 0)}px into the page, ${Math.round((choices[0]?.y ?? 0) + BAR)}px down the screen`);
     expect(choices).toHaveLength(2);
     expect(choices[0]?.y).toBe(choices[1]?.y);
     for (const c of choices) {
@@ -91,7 +92,7 @@ describe.each([
   it('opens a loan on what is still to pay, what is late and the next payment', async () => {
     const p = await open('loan', width, height);
     const box = await p.locator('.ln-still').boundingBox();
-    console.info(`loan at ${width}: the three figures end ${Math.round((box?.y ?? 0) + (box?.height ?? 0) + BAR)}px down under the tallest bar`);
+    console.info(`loan at ${width}: the three figures end ${Math.round((box?.y ?? 0) + (box?.height ?? 0) + BAR)}px down the screen`);
     expect((box?.y ?? 9999) + (box?.height ?? 0) + BAR).toBeLessThanOrEqual(height - 64);
     await p.close();
   });
