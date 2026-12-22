@@ -249,8 +249,8 @@ final class MorningBrief {
         long in = m.dueToday().minor() + m.coming().minor();
         boolean short_ = in < out;
         String why = in <= 0
-                ? "Nothing is due from borrowers by " + until + "."
-                : (short_ ? "Only " : "") + money(in) + " is due from borrowers by " + until + ".";
+                ? "Nothing falls due from borrowers by " + until + "."
+                : (short_ ? "Only " : "") + money(in) + " falls due from borrowers by " + until + ".";
         String action;
         Link link;
         if (a.loans() == 0) {

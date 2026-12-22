@@ -30,12 +30,12 @@ final class MorningSampleTexts {
             A bad day
             UGX 5,771,000 is late, on all 10 loans running. Borrowers paid UGX 150,000 from 1 to 21 December, down \
             from UGX 5,921,000 in the same days of November. [Call the borrowers, largest amount first]
-            2 approved loans, UGX 6,500,000 in all, are not paid out yet. Nothing is due from borrowers by 29 \
+            2 approved loans, UGX 6,500,000 in all, are not paid out yet. Nothing falls due from borrowers by 29 \
             December. [Check your cash before you pay out]\
             """, """
             More to pay out than is coming in
             Test Borrower 04's loan of UGX 3,000,000 is approved but not paid out. Investments worth UGX 5,600,000 \
-            also end by 29 December, to pay back or renew. Only UGX 413,333 is due from borrowers by 29 December. \
+            also end by 29 December, to pay back or renew. Only UGX 413,333 falls due from borrowers by 29 December. \
             [Check your cash before you pay out]
             Test Borrower 05's application for UGX 800,000 is waiting to be appraised. It was sent in yesterday. [Have \
             it appraised]\

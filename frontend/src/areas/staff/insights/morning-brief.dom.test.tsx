@@ -53,7 +53,7 @@ const brief: MorningBrief = {
     {
       code: 'money_out',
       happening: 'Investments worth UGX 300,000 end by 29 December, to pay back or renew.',
-      why: 'Nothing is due from borrowers by 29 December.',
+      why: 'Nothing falls due from borrowers by 29 December.',
       action: 'Plan the cash for them',
       link: null,
     },

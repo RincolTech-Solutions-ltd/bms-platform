@@ -27,7 +27,7 @@ const brief: MorningBrief = {
     {
       code: 'money_out',
       happening: '2 approved loans, UGX 1,650,000,000 in all, are not paid out yet.',
-      why: 'Only UGX 413,333,333 is due from borrowers by 29 December.',
+      why: 'Only UGX 413,333,333 falls due from borrowers by 29 December.',
       action: 'Check your cash before you pay out',
       link: rows,
     },

@@ -314,9 +314,9 @@ class MorningBriefTest {
                 "The longest has been late for (\\d+) days?\\.",
                 m -> r.late.stream().mapToInt(Row::days).max().orElse(0) == r.n(m, 1));
         r.is(
-                "Nothing is due from borrowers by " + DATE + "\\.",
+                "Nothing falls due from borrowers by " + DATE + "\\.",
                 m -> r.on(m, 1, b.today.plusDays(7)) && r.comingIn() == 0);
-        r.is("(Only )?" + AMOUNT + " is due from borrowers by " + DATE + "\\.", m -> {
+        r.is("(Only )?" + AMOUNT + " falls due from borrowers by " + DATE + "\\.", m -> {
             long out = b.investorsMinor
                     + r.asked("approved").stream().mapToLong(Asked::minor).sum();
             return r.on(m, 3, b.today.plusDays(7))
