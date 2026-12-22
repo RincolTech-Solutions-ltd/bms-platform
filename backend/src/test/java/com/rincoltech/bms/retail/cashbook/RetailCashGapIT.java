@@ -124,6 +124,34 @@ class RetailCashGapIT extends IntegrationTest {
         }
     }
 
+    /** Through the real read: a banking of the imported history is named, on the page as in the rules. */
+    @Test
+    void aBankingOfTheImportedHistoryIsNamedAndNotDenied() {
+        LocalDate imported = LocalDate.of(2026, 12, 9);
+        assertThat(cb.sale(hq, "cash", product, "2", RENT_DAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(cb.sale(hq, "cash", product, "1", YESTERDAY).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql("""
+                        INSERT INTO retail_cash_bankings (id, tenant_id, branch_id, business_date, amount_minor, currency,
+                            expected_minor, banked_at, recorded_by, historical)
+                        VALUES (?, ?, ?, ?, 5000, 'UGX', 5000, now(), ?, true)
+                        """)
+                .params(UUID.randomUUID(), t.tenantId(), hq, java.sql.Date.valueOf(imported), cb.api.userId())
+                .update();
+
+        JsonNode body = why(YESTERDAY, ALL);
+
+        JsonNode cause = null;
+        for (JsonNode c : body.get("causes")) {
+            if (c.get("code").asString().equals("banking_not_recorded")) {
+                cause = c;
+            }
+        }
+        assertThat(cause).as("%s", body).isNotNull();
+        assertThat(cause.get("words").asString())
+                .startsWith("By 14 Dec 2026 nothing had been banked for 5 days, since 9 Dec 2026, and UGX ");
+    }
+
     @Test
     void lessBankedThanExpectedPointsAtACashSaleOfTheSameAmountAsAMobileMoneySale() {
         JsonNode cash = cb.sale(hq, "cash", product, "2", TODAY).getBody();
@@ -174,31 +202,22 @@ class RetailCashGapIT extends IntegrationTest {
         assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=" + TODAY.plusDays(1), RetailTestSupport.SALES)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        for (String route : List.of("/reports/cash/why")) {
-            assertThat(cb.get(route + "?branch_id=" + hq + "&date=not-a-day", RetailTestSupport.SALES)
-                            .getStatusCode())
-                    .as(route)
-                    .isEqualTo(HttpStatus.FORBIDDEN);
-        }
+        assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=not-a-day", RetailTestSupport.SALES)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
         // Another business's shop is refused, as on every cash book route, and says nothing of it: to a caller over
         // every branch it is an unknown id, the 422 field problem unknown_branch (issue #257); to a scoped caller, 404.
         TestDatabase.Fixture other = TestDatabase.tenant("cb-why-other", false, true);
-        for (String route : List.of("/reports/cash/why")) {
-            String path = route + "?branch_id=" + other.headOffice() + "&date=" + YESTERDAY;
-            ResponseEntity<JsonNode> foreign = cb.get(path, ALL);
-            assertThat(foreign.getStatusCode())
-                    .as("%s %s", route, foreign.getBody())
-                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-            assertThat(foreign.getBody().get("errors").get(0).get("code").asString())
-                    .isEqualTo("unknown_branch");
-            assertThat(foreign.getBody().has("causes")).isFalse();
-            assertThat(foreign.getBody().has("signals")).isFalse();
-            ResponseEntity<JsonNode> scoped = cb.get(path, ALL, hq.toString());
-            assertThat(scoped.getStatusCode())
-                    .as("%s %s", route, scoped.getBody())
-                    .isEqualTo(HttpStatus.NOT_FOUND);
-            assertThat(scoped.getBody().get("code").asString()).isEqualTo("unknown_branch");
-        }
+        String path = "/reports/cash/why?branch_id=" + other.headOffice() + "&date=" + YESTERDAY;
+        ResponseEntity<JsonNode> foreign = cb.get(path, ALL);
+        assertThat(foreign.getStatusCode()).as("%s", foreign.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(foreign.getBody().get("errors").get(0).get("code").asString())
+                .isEqualTo("unknown_branch");
+        assertThat(foreign.getBody().has("causes")).isFalse();
+        assertThat(foreign.getBody().has("signals")).isFalse();
+        ResponseEntity<JsonNode> scoped = cb.get(path, ALL, hq.toString());
+        assertThat(scoped.getStatusCode()).as("%s", scoped.getBody()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(scoped.getBody().get("code").asString()).isEqualTo("unknown_branch");
         // Never a day after today.
         assertThat(cb.get("/reports/cash/why?branch_id=" + hq + "&date=" + TODAY.plusDays(1), ALL)
                         .getStatusCode())

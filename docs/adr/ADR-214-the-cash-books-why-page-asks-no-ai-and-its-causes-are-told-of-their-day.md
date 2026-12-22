@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-23, issue #1380). Amends ADR-172 (decision 4, the optional sentence, ends). The rest of ADR-172 stays in force.
+Accepted (2026-12-22, issue #1380). Amends ADR-172 (decision 4, the optional sentence, ends). The rest of ADR-172 stays in force.
 
 ## Context
 
@@ -18,7 +18,9 @@ day", also when the shop took far more than the expense.
 
 1. **The sentence goes, and nothing takes its place.** The route `GET /retail/reports/cash/why/sentence`, `CashGapSentence` and the
    settings `BMS_CASH_GAP_AI_TENANTS` and `BMS_CASH_GAP_AI_DAILY` are removed. The likely causes stand first.
-2. **What was not banked is told of the day it is about:** "By 10 Mar 2026 nothing had been banked for 5 days, since 5 Mar 2026."
+2. **What was not banked is told of the day it is about:** "By 10 Mar 2026 nothing had been banked for 5 days, since
+   5 Mar 2026." A banking imported
+   from the history is named too. When none is seen it names the live days, "From 1 Jan 2027 to 3 Jan 2027 nothing was banked".
 3. **An expense or purchase that equals the extra money banked says so.** "But the shop took only" is written only when the amount is
    more than the day's cash takings.
 

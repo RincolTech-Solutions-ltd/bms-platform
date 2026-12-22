@@ -404,7 +404,7 @@ export function signalWords(s: { code?: string; amount_minor?: number; days?: nu
     case 'banked_differs':
       return (s.amount_minor ?? 0) < 0 ? `${show(amount)} less was banked than expected.` : `${show(amount)} more was banked than expected.`;
     case 'unbanked_growing':
-      return `Nothing was banked for ${s.days ?? 0} days, and ${show(amount)} was waiting.`;
+      return `Nothing was banked for ${s.days ?? 0} ${s.days === 1 ? 'day' : 'days'}, and ${show(amount)} was waiting.`;
     default:
       return null;
   }

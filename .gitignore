@@ -21,6 +21,8 @@ node_modules
 dist/
 frontend/dist-next/
 target/
+# jqwik's record of its last run, written where the tests start
+.jqwik-database
 build/
 *.tsbuildinfo
 __pycache__/

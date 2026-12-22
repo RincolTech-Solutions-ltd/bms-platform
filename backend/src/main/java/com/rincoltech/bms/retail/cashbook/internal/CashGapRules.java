@@ -67,6 +67,7 @@ final class CashGapRules {
             NavigableMap<LocalDate, Position> positions,
             NavigableMap<LocalDate, Long> running,
             NavigableSet<LocalDate> bankingDays,
+            NavigableSet<LocalDate> anyBankingDays,
             long toleranceMinor) {
 
         static Book of(
@@ -76,17 +77,30 @@ final class CashGapRules {
                 Map<LocalDate, Long> running,
                 long toleranceMinor) {
             NavigableSet<LocalDate> banked = new TreeSet<>();
+            NavigableSet<LocalDate> any = new TreeSet<>();
             for (Day d : days.values()) {
+                if (d.bankedNet() > 0) {
+                    any.add(d.date());
+                }
                 if (firstLive != null && !d.date().isBefore(firstLive) && !d.historical() && d.bankedNet() > 0) {
                     banked.add(d.date());
                 }
             }
-            return new Book(firstLive, days, new TreeMap<>(positions), new TreeMap<>(running), banked, toleranceMinor);
+            return new Book(
+                    firstLive, days, new TreeMap<>(positions), new TreeMap<>(running), banked, any, toleranceMinor);
         }
 
         /** The last live day on or before {@code date} with something banked, or null. */
         LocalDate lastBanked(LocalDate date) {
             return bankingDays.floor(date);
+        }
+
+        /**
+         * As {@link #lastBanked}, with the bankings imported from the history the days hold: what may be told. They change no
+         * signal, since the unbanked running total does not count them.
+         */
+        LocalDate lastTold(LocalDate date) {
+            return anyBankingDays.floor(date);
         }
 
         /** The unbanked running total at the end of the last live day on or before {@code date}, or null. */
@@ -150,7 +164,9 @@ final class CashGapRules {
                     : ChronoUnit.DAYS.between(last, date);
             Long before = b.runningOn(date.minusDays(UNBANKED_DAYS));
             if (since >= UNBANKED_DAYS && unbanked > (before == null ? 0 : before)) {
-                out.add(new Signal(CashGapCauses.UNBANKED_GROWING, unbanked, (int) since, null));
+                LocalDate told = b.lastTold(date);
+                long days = told == null ? since : Math.min(since, ChronoUnit.DAYS.between(told, date));
+                out.add(new Signal(CashGapCauses.UNBANKED_GROWING, unbanked, (int) days, null));
             }
         }
         return out;
@@ -308,10 +324,17 @@ final class CashGapRules {
 
     private static Ranked bankingNotRecorded(Signal s, Inputs in, LongFunction<String> money) {
         LocalDate last = in.book().lastBanked(in.date());
-        // Told of the day asked about: the page opens past days too, and more may have been banked since.
-        String words = "By " + day(in.date()) + " nothing had been banked"
-                + (last == null ? "" : " for " + s.days() + " days, since " + day(last)) + ", and "
-                + money.apply(s.amountMinor()) + " was waiting. If it was banked, record the banking.";
+        // Told of the days it covers: the page opens past days too, more may have been banked since, and a banking
+        // imported from
+        // the history is named and never denied. Older ones than the days read are not seen, so the first live day is
+        // named.
+        LocalDate told = in.book().lastTold(in.date());
+        long days = told == null ? 0 : ChronoUnit.DAYS.between(told, in.date());
+        String words = (told == null
+                        ? "From " + day(in.book().firstLive()) + " to " + day(in.date()) + " nothing was banked"
+                        : "By " + day(in.date()) + " nothing had been banked for " + days
+                                + (days == 1 ? " day" : " days") + ", since " + day(told))
+                + ", and " + money.apply(s.amountMinor()) + " was waiting. If it was banked, record the banking.";
         return new Ranked(
                 0,
                 new Cause(
