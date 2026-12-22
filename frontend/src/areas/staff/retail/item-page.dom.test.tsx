@@ -73,7 +73,7 @@ describe('the item page (issue #813)', () => {
   it('shows buying figures and profit to the owner, as the server sent them', () => {
     show('admin', true);
     expect(screen.getAllByText(/Average buying price/)).toHaveLength(2);
-    expect(screen.getAllByText(/At buying price/)).toHaveLength(4);
+    expect(screen.getAllByText(/You paid/)).toHaveLength(4);
     expect(screen.getAllByText(/Profit on the sale/)).toHaveLength(1);
   });
 

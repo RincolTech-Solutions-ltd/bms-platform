@@ -737,7 +737,7 @@ export const stockPage: Tour = {
   id: 'page-stock',
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
   // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
-  // Version 6: categories first, with what was paid and what it can be sold for (issue #1394).
+  // Version 6: categories first, with what was paid and what it can be sold for (issue #1397).
   version: 6,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),

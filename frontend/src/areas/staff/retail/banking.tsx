@@ -36,7 +36,7 @@ export function ExpectedFigures({ expected, date }: { expected: BankingExpected;
         <strong>{money(expected.cash_expected_minor ?? 0)}</strong>
       </p>
       <Hint>Takings less what was paid out of the till for expenses and advances, plus advance repayments received.</Hint>
-      {expected.cash_purchases_minor !== undefined && <p className="rt-row"><span>Stock bought with cash, at cost</span><strong>{money(expected.cash_purchases_minor)}</strong></p>}
+      {expected.cash_purchases_minor !== undefined && <p className="rt-row"><span>You paid for stock with cash</span><strong>{money(expected.cash_purchases_minor)}</strong></p>}
       {expected.savings_minor !== undefined && <p className="rt-row"><span>Savings set aside</span><strong>{money(expected.savings_minor)}</strong></p>}
       {expected.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong>{money(expected.expected_minor)}</strong></p>}
       {expected.expected_minor === undefined && expected.expected_after_savings_minor !== undefined && (

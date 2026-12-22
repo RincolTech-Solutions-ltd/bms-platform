@@ -264,7 +264,7 @@ describe('valuation and profit', () => {
     const html = renderToString(<ValuationTable valuation={v} />);
     expect(html).toContain('UGX 7,000');
     expect(html).toContain('UGX 12,000');
-    expect(html).toContain('At buying price');
+    expect(html).toContain('You paid');
   });
 
   it('shows expected profit and its percent over cost in the total, per item and by category', () => {
@@ -280,9 +280,9 @@ describe('valuation and profit', () => {
     const second = { branch_id: branch, product_id: 'p2', description: 'Socket', qty: '1.000', expected_sales_minor: 3000, value_at_cost_minor: 1999, category: 'Wiring' };
     const html = renderToString(<ValuationTable valuation={{ ...v, rows: [...(v.rows ?? []), second] }} />);
     expect(html).toContain('Lighting');
-    expect(html).toContain('1 item, UGX 12,000 at selling price');
-    expect(html).toContain('1 item, UGX 3,000 at selling price');
-    expect(html).not.toContain('at selling price, UGX 1,999');
+    expect(html).toContain('1 item, you can sell it for UGX 12,000');
+    expect(html).toContain('1 item, you can sell it for UGX 3,000');
+    expect(html).not.toContain('UGX 3,000, UGX 1,999');
     expect(html).toContain('Group by category');
   });
 
@@ -372,7 +372,7 @@ describe('stock moves', () => {
     expect(list).toContain('undone');
     expect(list).not.toContain('cancelled');
     expect(page('sales', <TransferSummary transfer={moved} />)).not.toMatch(/cost/i);
-    expect(page('admin', <TransferSummary transfer={moved} />)).toContain('Value at cost: UGX 7,000');
+    expect(page('admin', <TransferSummary transfer={moved} />)).toContain('You paid: UGX 7,000');
   });
 });
 
@@ -620,7 +620,7 @@ describe('All branches (#144)', () => {
     expect(html).toContain('Test Branch A');
     expect(html).toContain('UGX 12,000');
     expect(html).toContain('UGX 6,000');
-    expect(html).toContain('<span class="key-figure-label">Stock at selling price</span><strong class="key-figure-value">UGX 18,000</strong>');
+    expect(html).toContain('<span class="key-figure-label">You can sell it for</span><strong class="key-figure-value">UGX 18,000</strong>');
   });
 
   it('Daily profit shows each branch and the total of every branch per day', () => {

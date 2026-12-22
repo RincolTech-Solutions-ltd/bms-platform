@@ -70,7 +70,12 @@ class StockSummaryService {
         String stockLevel = StockService.levelOf(q.stockLevel());
         Set<UUID> closedHolding = stock.branchesHoldingBalance(branches.inactiveInScope("retail.stock.read"));
         boolean allShops = q.branchIds() == null || q.branchIds().isEmpty();
-        int closedLeftOut = allShops && !q.includeClosed() ? closedHolding.size() : 0;
+        Search.Query search = Search.parse(q.query());
+        long closedLeftOut = 0;
+        if (allShops && !q.includeClosed() && !closedHolding.isEmpty()) {
+            closedLeftOut = repo.branchesInStock(new Spec(
+                    "branch", false, List.copyOf(closedHolding), search, q.categoryId(), false, true, null, 0, 1));
+        }
         List<UUID> ids = branches.visible("retail.stock.read", q.includeClosed() ? closedHolding : Set.of()).stream()
                 .map(Branch::id)
                 .filter(id -> allShops || q.branchIds().contains(id))
@@ -88,6 +93,7 @@ class StockSummaryService {
                     List.of(),
                     null,
                     closedLeftOut,
+                    0,
                     false,
                     null);
         }
@@ -97,7 +103,7 @@ class StockSummaryService {
                 level,
                 cost,
                 ids,
-                Search.parse(q.query()),
+                search,
                 q.categoryId(),
                 q.negativeOnly(),
                 q.includeInactive(),
@@ -108,6 +114,7 @@ class StockSummaryService {
         boolean more = rows.size() > BOUND;
         List<Group> items = more ? rows.subList(0, BOUND) : rows;
         Group total = offset == 0 && !items.isEmpty() ? repo.total(spec).orElse(null) : null;
+        long inactive = offset == 0 && !q.includeInactive() ? repo.inactiveInStock(spec) : 0;
         return new Summary(
                 level,
                 chain,
@@ -117,6 +124,7 @@ class StockSummaryService {
                 items,
                 total,
                 closedLeftOut,
+                inactive,
                 more,
                 more ? offset + BOUND : null);
     }

@@ -13,6 +13,7 @@ import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker } from '.
 import { DEFAULT_RANGE, daysBetween, previousWords, rangeQuery, rangeTitle, readRange, shortDate, writeRange, type RangeChoice } from './range-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { WORDS } from '../../../app/glossary';
 import { showDate } from './maths';
 
 // The owner dashboard on the retail home (issue #149, the range of issue #428). It shows only what the server sent: profit
@@ -251,8 +252,8 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
         <>
           <h3>Stock now</h3>
           <ul className="an-stats">
-            {stock.value_at_cost_minor !== undefined && <Stat label="Stock at buying price" value={money(stock.value_at_cost_minor)} />}
-            {stock.value_at_price_minor !== undefined && <Stat label="Stock at selling price" value={money(stock.value_at_price_minor)} />}
+            {stock.value_at_cost_minor !== undefined && <Stat label={WORDS.youPaid} value={money(stock.value_at_cost_minor)} />}
+            {stock.value_at_price_minor !== undefined && <Stat label={WORDS.youCanSellItFor} value={money(stock.value_at_price_minor)} />}
             <Stat label="Out of stock" value={stock.out_of_stock ?? 0} hint="items at zero or less" />
             <Stat label="Low stock" value={stock.low_stock ?? 0} hint={lowStockHint(stock.low_stock_threshold)} />
           </ul>

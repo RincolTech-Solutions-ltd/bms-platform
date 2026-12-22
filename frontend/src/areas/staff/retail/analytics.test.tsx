@@ -356,8 +356,8 @@ describe('owner dashboard', () => {
     expect(html).toContain('No change');
     expect(html).toContain('Top salesperson');
     expect(html).toContain('Profit');
-    expect(html).toContain('Stock at buying price');
-    expect(html.indexOf('Stock at buying price')).toBeLessThan(html.indexOf('Stock at selling price'));
+    expect(html).toContain('You paid');
+    expect(html.indexOf('You paid')).toBeLessThan(html.indexOf('You can sell it for'));
     expect(html.match(/<svg/g)?.length).toBe(1);
     expect(html).toContain('class="rc-prev"');
     expect(html).toContain('Wed 7 Oct');
@@ -393,7 +393,7 @@ describe('owner dashboard', () => {
     const html = renderToString(<DashboardView data={seller()} nameOf={nameOf} choice={{ period: '7d' }} />);
     expect(html).toContain('UGX 6,600');
     expect(html).toContain('Best seller');
-    expect(html).not.toMatch(/profit|cost|buying price|Stock at selling price|Top salesperson/i);
+    expect(html).not.toMatch(/profit|cost|buying price|You paid|You can sell it for|Top salesperson/i);
     expect(html).not.toContain('2,200');
     expect(html).not.toContain('31,100');
   });

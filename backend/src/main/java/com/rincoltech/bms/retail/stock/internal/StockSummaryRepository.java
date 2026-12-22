@@ -60,8 +60,8 @@ class StockSummaryRepository {
     }
 
     /**
-     * The groups of the level taken together (issue #1394), each item counted once however many shops hold it; empty when
-     * the filters leave nothing.
+     * The groups of the level taken together (issue #1397), each item counted once however many shops hold it; empty
+     * when the filters leave nothing.
      */
     Optional<Group> total(Spec spec) {
         Map<String, Object> params = new LinkedHashMap<>();
@@ -70,26 +70,51 @@ class StockSummaryRepository {
                 .findFirst();
     }
 
-    /** The one grouped query, by {@code key}, with the filters of the stock list; its parameters go into {@code params}. */
+    /** The one grouped query, by {@code key}, with the filters of the stock list. */
     private String grouped(Spec spec, String key, Map<String, Object> params) {
+        StringBuilder sql = new StringBuilder("SELECT " + key + " AS grp,");
+        sql.append(" count(DISTINCT p.id) AS items_count,");
+        sql.append(" count(DISTINCT p.id) FILTER (WHERE b.qty < 0) AS negative_count,");
+        // Issue #1397: in stock with no price, so it is missing from the amount beside it.
+        sql.append(" count(DISTINCT p.id) FILTER (WHERE b.qty > 0 AND b.avg_cost_minor = 0) AS no_buying_price_count,");
+        sql.append(" count(DISTINCT p.id) FILTER (WHERE b.qty > 0 AND p.sell_minor = 0) AS no_selling_price_count,");
+        // Only what is on the shelf, as Business evaluation counts it (ADR-197): below zero takes nothing off.
+        sql.append(" coalesce(sum(round(b.qty * p.sell_minor)) FILTER (WHERE b.qty > 0), 0) AS value_minor,");
+        sql.append(
+                spec.withCost()
+                        ? " coalesce(sum(round(b.qty * b.avg_cost_minor)) FILTER (WHERE b.qty > 0), 0) AS cost_minor"
+                        : " 0 AS cost_minor");
+        return sql + rows(spec, "(p.active OR :includeInactive)", params) + " GROUP BY 1";
+    }
+
+    /** Inactive items on the shelf that the same filters would list, were inactive items asked for (issue #1397). */
+    long inactiveInStock(Spec spec) {
+        return count("p.id", "NOT p.active AND b.qty > 0", spec);
+    }
+
+    /** How many of the spec's branches hold any item its search and category keep (issue #1397). */
+    long branchesInStock(Spec spec) {
+        return count("br.id", "b.qty > 0", spec);
+    }
+
+    private long count(String what, String which, Spec spec) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        return jdbc.sql("SELECT count(DISTINCT " + what + ")" + rows(spec, which, params))
+                .params(params)
+                .query(Long.class)
+                .single();
+    }
+
+    /** Every shop and item the filters keep, of those {@code which} says; its parameters go into {@code params}. */
+    private String rows(Spec spec, String which, Map<String, Object> params) {
         String level = spec.level();
         // Per branch when a group is a branch or one branch is chosen, as the single-branch list reads them; over the
         // branches together otherwise, as the all-branches list does.
         boolean perRow = level.equals("branch") || spec.branchIds().size() == 1;
-        StringBuilder sql = new StringBuilder("SELECT " + key + " AS grp,");
-        sql.append(" count(DISTINCT p.id) AS items_count,");
-        sql.append(" count(DISTINCT p.id) FILTER (WHERE coalesce(b.qty, 0) < 0) AS negative_count,");
-        // Issue #1394: in stock with no buying price, so what was paid for it is missing from cost_minor.
-        sql.append(" count(DISTINCT p.id) FILTER (WHERE coalesce(b.qty, 0) > 0 AND coalesce(b.avg_cost_minor, 0) = 0)");
-        sql.append(" AS no_buying_price_count,");
-        sql.append(" coalesce(sum(round(coalesce(b.qty, 0) * p.sell_minor)), 0) AS value_minor,");
-        sql.append(
-                spec.withCost()
-                        ? " coalesce(sum(round(coalesce(b.qty, 0) * coalesce(b.avg_cost_minor, 0))), 0) AS cost_minor"
-                        : " 0 AS cost_minor");
-        sql.append(" FROM branches br CROSS JOIN retail_products p JOIN retail_categories c ON c.id = p.category_id");
+        StringBuilder sql = new StringBuilder(
+                " FROM branches br CROSS JOIN retail_products p JOIN retail_categories c ON c.id = p.category_id");
         sql.append(" LEFT JOIN retail_stock_balances b ON b.branch_id = br.id AND b.product_id = p.id");
-        sql.append(" WHERE br.id IN (:branchIds) AND (p.active OR :includeInactive)");
+        sql.append(" WHERE br.id IN (:branchIds) AND ").append(which);
         params.put("branchIds", spec.branchIds());
         params.put("includeInactive", spec.includeInactive());
         Search.Match match = spec.query() == null ? null : spec.query().match(StockRepository.SEARCH);
@@ -129,7 +154,7 @@ class StockSummaryRepository {
                                             low, "p.tenant_id", "p.id", "lb.id IN (:branchIds)", held, ":low", since));
             params.put("low", capabilities.lowStockThreshold());
         }
-        return sql.append(" GROUP BY 1").toString();
+        return sql.toString();
     }
 
     private List<Group> read(String sql, Map<String, Object> params, boolean withCost) {
@@ -143,7 +168,8 @@ class StockSummaryRepository {
                         // ADR-055: the value of the stock, even at the selling price, goes with the cost permission.
                         withCost ? rs.getLong("value_minor") : null,
                         withCost ? rs.getLong("cost_minor") : null,
-                        withCost ? rs.getLong("no_buying_price_count") : null))
+                        withCost ? rs.getLong("no_buying_price_count") : null,
+                        withCost ? rs.getLong("no_selling_price_count") : null))
                 .list();
     }
 }

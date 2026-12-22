@@ -164,9 +164,10 @@ interface Page<G> {
   has_more?: boolean;
   next_to?: string;
   next_offset?: number;
-  /** Every group of the level together, and the closed shops left out of it, where the server says so (stock, issue #1394). */
+  /** Every group of the level together, and the closed shops and inactive items left out of it, where the server says so (stock, issue #1397). */
   total?: G;
   closed_branches?: number;
+  inactive_items?: number;
 }
 
 /** One level as a list that draws its own rows needs it (`TreeKind.draw`). */
@@ -176,8 +177,9 @@ export interface LevelDrawn<L extends string, G> {
   groups: G[];
   total?: G;
   closed: number;
-  /** Opens every group of the level together; absent where the level offers no All. */
-  onAll?: () => void;
+  inactive: number;
+  /** Opens every group of the level together, under the name given; absent where the level offers no All. */
+  onAll?: (name: string) => void;
   onOpen: (group: G) => void;
 }
 
@@ -200,7 +202,7 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   local?: (level: L, sel: ListSelection) => G[];
   title: (level: L, group: G) => string;
   figures: (level: L, group: G, sel: ListSelection) => RowFigures;
-  /** Issue #1394: draws a level's rows in place of the shared ones (stock has two amounts a row, under headings). */
+  /** Issue #1397: draws a level's rows in place of the shared ones (stock has two amounts a row, under headings). */
   draw?: (level: LevelDrawn<L, G>) => ReactNode;
   /** The words for a level with nothing in it. */
   nothing: string;
@@ -394,7 +396,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   const title = (g: G) => kind.title(level, g);
   const shown = filterByTitle(items, title, search.term);
   const all = !hideAll;
-  const openAll = () => view.toggle(pathOf(parent, level, ALL_KEY), `All ${kind.plurals[level]}`);
+  const openAll = (name: string) => view.toggle(pathOf(parent, level, ALL_KEY), name);
   const openGroup = (g: G) => view.toggle(pathOf(parent, level, g.key ?? ''), title(g));
   return (
     <>
@@ -402,11 +404,11 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {kind.plurals[level]} match &quot;{search.term}&quot;.</p>
       ) : kind.draw ? (
-        kind.draw({ level, sel, groups: shown, total: first?.total, closed: first?.closed_branches ?? 0, onAll: all ? openAll : undefined, onOpen: openGroup })
+        kind.draw({ level, sel, groups: shown, total: first?.total, closed: first?.closed_branches ?? 0, inactive: first?.inactive_items ?? 0, onAll: all ? openAll : undefined, onOpen: openGroup })
       ) : (
         <ul className="row-list rt-drill-list">
           {all && (
-            <ListRow title="All" {...(allFigures ?? {})} onClick={openAll} />
+            <ListRow title="All" {...(allFigures ?? {})} onClick={() => openAll(`All ${kind.plurals[level]}`)} />
           )}
           {shown.map((g) => (
             <ListRow key={g.key} title={title(g)} {...kind.figures(level, g, sel)} onClick={() => openGroup(g)} />

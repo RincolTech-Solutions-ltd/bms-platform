@@ -1189,12 +1189,12 @@ under `bms.listView.<list>.<user id>`). Then the Group by control and the groups
 restock opened for correction and closed finds the same groups open. Nothing is open to start with.
 
 - **Stock:** levels shop and product category (`bms.listChain.stock.<user id>`, default category then shop
-  since issue #1394, so the first screen is each category over all the shops; an order a person chose is kept). Every block is the
+  since issue #1397, so the first screen is each category over all the shops; an order a person chose is kept). Every block is the
   server's summary of its group (`GET /retail/stock/summary`): how many items, You paid and You can sell it for side by side when
-  the server sent them, how many items have no buying price and how many are below zero. The first block is the server's total of
+  the server sent them, how many items have no buying or no selling price and how many are below zero (never taken off). The first block is the server's total of
   the level and opens everything. The heading over them sticks under the top bar and the search, and names the shop, or All shops
-  (Your shops for a person kept to some), and the category once one is opened; a closed shop with stock is named as not counted
-  (FR-RET-143). The items of the last opened group are the screen's own stock table (flat, no
+  (Your shops for a person kept to some), and the category once one is opened; closed shops and inactive items with stock are named as not
+  counted (FR-RET-143). It sticks at `--under-the-bars`, set in one place (`under-the-bars.ts`). The items of the last opened group are the screen's own stock table (flat, no
   category sections) for that shop and category, so **Correct** on a stock row works inside the groups; with no shop in the
   chain the all-branches table or cards for the category. With one shop chosen at the top of the page the shop level is left out.
   The search, category, negative and stock-level filters apply to the groups and to the items. A "Include closed shops that still

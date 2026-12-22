@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { retail, type StockChainLevel, type StockLevel, type StockSummaryGroup } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -7,9 +7,10 @@ import { useStaff } from '../context';
 import { ListChain, type LevelDrawn, type ListExport, type ListViewState, type TreeKind } from './list-chain';
 import { STOCK_PLURALS, itemsWord, type ListSelection } from './list-chain-state';
 import { money, useBranchName } from './ui';
+import { useUnderTheBars } from './under-the-bars';
 
 // The stock list grouped by category and shop (issue #350): how many items each group holds, what the owner paid for them and what
-// they can be sold for (issue #1394), summed by the server (GET /retail/stock/summary) with the search, category, negative and
+// they can be sold for (issue #1397), summed by the server (GET /retail/stock/summary) with the search, category, negative and
 // stock-level filters of the list. A heading that stays in view names the shop the totals cover and the two amounts. The items of
 // an opened group are the screen's own stock table (stock.tsx), so Correct on a stock row works inside the grouped view.
 
@@ -28,12 +29,15 @@ interface Columns { paid: boolean; sell: boolean }
 
 const count = (c: Columns) => Number(c.paid) + Number(c.sell);
 
-/** "2 items have no buying price": what was paid for them is missing, so the amount shown is too low. */
+/** What makes an amount too low or needs a look: items in stock with a price missing, items below zero (never taken off a total). */
 export function warningsOf(g: StockSummaryGroup): string[] {
   const said: string[] = [];
-  const unpriced = g.no_buying_price_count ?? 0;
+  const have = (n: number) => `${itemsWord(n)} ${n === 1 ? 'has' : 'have'}`;
+  const unpaid = g.no_buying_price_count ?? 0;
+  const unpriced = g.no_selling_price_count ?? 0;
   const below = g.negative_count ?? 0;
-  if (unpriced > 0) said.push(`${itemsWord(unpriced)} ${unpriced === 1 ? 'has' : 'have'} no buying price, so you paid more than this`);
+  if (unpaid > 0) said.push(`${have(unpaid)} no buying price, so you paid more than this`);
+  if (unpriced > 0) said.push(`${have(unpriced)} no selling price, so you can sell it for more than this`);
   if (below > 0) said.push(`${itemsWord(below)} below zero`);
   return said;
 }
@@ -50,7 +54,7 @@ function Row({ name, group, columns, onOpen }: { name: string; group: StockSumma
     <li>
       <button type="button" className="ps-line sw-line" onClick={onOpen}>
         <span className="ps-name">
-          <span className="ps-title"><span>{name} </span><span className="ps-note">{itemsWord(group.items_count ?? 0)} </span></span>
+          <span className="ps-title"><span>{name} </span>{group.items_count !== undefined && <span className="ps-note">{itemsWord(group.items_count)} </span>}</span>
           <RowChevron />
         </span>
         {count(columns) > 0 && (
@@ -65,33 +69,18 @@ function Row({ name, group, columns, onOpen }: { name: string; group: StockSumma
   );
 }
 
+/** What a level's figures cover: the shop or shops, and the category once one is opened. */
+interface Covers { shop: string; category?: string }
+
 /**
- * The heading that stays in view (issue #1394): the shop or shops the totals cover, then the names of the amounts. It sticks under
- * whatever already sticks above it, the top bar and on a phone the search, measured because both grow with the text.
+ * The heading that stays in view (issue #1397): the shop or shops the totals cover, then the names of the amounts. On a narrow
+ * line the shop's name is cut before the category's.
  */
-function Heading({ covers, about, columns }: { covers: string; about: string; columns: Columns }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    const over = ['.staff-bar', '.find-bar'].flatMap((s) => document.querySelector<HTMLElement>(s) ?? []);
-    if (!el) return;
-    const measure = () => {
-      const height = over.filter((o) => getComputedStyle(o).position === 'sticky').reduce((sum, o) => sum + o.getBoundingClientRect().height, 0);
-      // One pixel under, so no row shows through between the two.
-      el.style.setProperty('--sw-top', `${Math.max(0, Math.floor(height) - 1)}px`);
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    over.forEach((o) => observer?.observe(o));
-    return () => {
-      window.removeEventListener('resize', measure);
-      observer?.disconnect();
-    };
-  }, []);
+function Heading({ covers: { shop, category }, about, columns }: { covers: Covers; about: string; columns: Columns }) {
+  useUnderTheBars();
   return (
-    <div className="sw-head" ref={ref}>
-      <h2 className="sw-title"><span className="sw-covers">{covers}:</span> <span>{about}</span></h2>
+    <div className="sw-head">
+      <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span></h2>
       {count(columns) > 0 && (
         <div className="ps-headings" data-columns={count(columns)} aria-hidden="true">
           {columns.paid && <span>{WORDS.youPaid}</span>}
@@ -104,19 +93,28 @@ function Heading({ covers, about, columns }: { covers: string; about: string; co
 
 const NO_COLUMNS: Columns = { paid: false, sell: false };
 
+/** "1 closed shop and 2 inactive items with stock": what the totals leave out; null when nothing. */
+function leftOut(closed: number, inactive: number): string | null {
+  const said = [closed > 0 && (closed === 1 ? '1 closed shop' : `${closed} closed shops`), inactive > 0 && (inactive === 1 ? '1 inactive item' : `${inactive} inactive items`)].filter(Boolean);
+  return said.length > 0 ? `Not counted: ${said.join(' and ')} with stock.` : null;
+}
+
 /** One level: the heading, the total of everything in it, then a block for each category or shop. */
-function Worth({ at, covers, narrowed }: { at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: string; narrowed: boolean }) {
-  const { level, groups, total, closed, onAll, onOpen } = at;
+function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel, StockSummaryGroup>; covers: Covers; shops: string; narrowed: boolean }) {
+  const { level, groups, total, closed, inactive, onAll, onOpen } = at;
   const some = total ?? groups[0];
   const columns: Columns = { paid: some?.cost_minor !== undefined, sell: some?.value_minor !== undefined };
   const about = count(columns) === 0 ? 'your stock' : narrowed ? 'what the items shown are worth' : 'what your stock is worth';
+  const missing = leftOut(closed, inactive);
+  const everything = level === 'category' ? 'All categories' : shops;
   return (
     <>
       <Heading covers={covers} about={about} columns={columns} />
-      {count(columns) > 0 && <p className="hint sw-hint">Totals for all the stock on the shelf, not the price of one item.</p>}
-      {closed > 0 && <p className="hint sw-hint">Not counted: {closed === 1 ? '1 closed shop' : `${closed} closed shops`} with stock.</p>}
+      {count(columns) > 0 && <p className="hint sw-hint">Totals for {narrowed ? 'the items shown' : 'the stock on the shelf'}, not the price of one item.</p>}
+      {missing && <p className="hint sw-hint">{missing}</p>}
       <ul className="ps-list" data-columns={count(columns)} aria-label={level === 'category' ? 'Categories' : 'Shops'}>
-        {onAll && <Row name={level === 'category' ? 'All categories' : 'All shops'} group={total ?? {}} columns={total ? columns : NO_COLUMNS} onOpen={onAll} />}
+        {/* A copy saved on the phone before the server sent a total has none: the row then opens everything and says no figure. */}
+        {onAll && <Row name={everything} group={total ?? {}} columns={total ? columns : NO_COLUMNS} onOpen={() => onAll(everything)} />}
         {groups.map((g) => <Row key={g.key} name={g.label ?? g.key ?? ''} group={g} columns={columns} onOpen={() => onOpen(g)} />)}
       </ul>
     </>
@@ -140,16 +138,19 @@ const kindFor = (f: StockFilter, draw: (at: LevelDrawn<StockChainLevel, StockSum
   nothing: 'No stock here.',
 });
 
-/** The shop, or the shops, a selection covers, and the category opened: "All shops", "Test Shop One, Batteries". */
-function useCovers(view: ListViewState<StockChainLevel>): (sel: ListSelection) => string {
+/** The shop, or the shops, a selection covers, and the category opened; and the words for every shop this person reads. */
+function useCovers(view: ListViewState<StockChainLevel>): { shops: string; coversOf: (sel: ListSelection) => Covers } {
   const { me } = useStaff();
   const nameOf = useBranchName();
   // An opened group's own label; the session may not list a closed shop.
   const opened = (level: StockChainLevel, id: string) => [...view.open].find(([key]) => key.endsWith(`/${level}:${id}`))?.[1];
   const shops = me.permission_scopes?.['retail.stock.read']?.all_branches === false ? 'Your shops' : 'All shops';
-  return (sel) => {
-    const shop = sel.branchId ? (opened('branch', sel.branchId) ?? nameOf(sel.branchId)) : shops;
-    return sel.categoryId ? `${shop}, ${opened('category', sel.categoryId) ?? 'one category'}` : shop;
+  return {
+    shops,
+    coversOf: (sel) => ({
+      shop: sel.branchId ? (opened('branch', sel.branchId) ?? nameOf(sel.branchId)) : shops,
+      category: sel.categoryId ? (opened('category', sel.categoryId) ?? 'One category') : undefined,
+    }),
   };
 }
 
@@ -161,15 +162,15 @@ export function GroupedStock({ view, filter, chain, range, enabled, renderRows }
   enabled: boolean;
   renderRows: (sel: ListSelection) => ReactNode;
 }) {
-  const covers = useCovers(view);
+  const { shops, coversOf } = useCovers(view);
   const narrowed = filter.query !== '' || filter.categoryId !== '' || filter.negativeOnly || filter.level !== '';
-  const kind = kindFor(filter, (at) => <Worth at={at} covers={covers(at.sel)} narrowed={narrowed} />);
+  const kind = kindFor(filter, (at) => <Worth at={at} covers={coversOf(at.sel)} shops={shops} narrowed={narrowed} />);
   return (
     // A new shop starts the list again, so its heading never stands over the last shop's totals.
     <ListChain<StockChainLevel, StockSummaryGroup>
       key={range.branchId ?? 'all'}
       exporting={stockExport(filter)} kind={kind} filterKey={filter} chain={chain} enabled={enabled} view={view} rootLabel="Stock" range={range}
-      renderRows={(sel) => <><Heading covers={covers(sel)} about="items in stock" columns={NO_COLUMNS} />{renderRows(sel)}</>}
+      renderRows={(sel) => <><Heading covers={coversOf(sel)} about="items" columns={NO_COLUMNS} />{renderRows(sel)}</>}
     />
   );
 }

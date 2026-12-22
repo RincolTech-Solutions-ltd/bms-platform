@@ -14,7 +14,10 @@ final class StockSummaryApi {
 
     private StockSummaryApi() {}
 
-    @Schema(name = "RetailStockSummaryGroup")
+    @Schema(
+            name = "RetailStockSummaryGroup",
+            description =
+                    "A shop or a category of the stock summary; as total (issue #1397), every group of the level together, each item counted once, with key all")
     record Group(
             @Schema(description = "A branch id or a category id; pass it back as branch_id or category_id")
             String key,
@@ -31,16 +34,20 @@ final class StockSummaryApi {
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description =
-                            "Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price")
+                            "Present only with retail.profit.read in every branch the figures cover (ADR-055): what the stock holds at the selling price, a balance below zero counting nothing")
             Long valueMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = COST_ONLY + ": what the stock holds at cost")
+            @Schema(description = COST_ONLY + ": what the stock holds at cost, a balance below zero counting nothing")
             Long costMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = COST_ONLY + ": items in stock with no buying price, missing from cost_minor (#1394)")
-            Long noBuyingPriceCount) {}
+            @Schema(description = COST_ONLY + ": items in stock with no buying price, missing from cost_minor (#1397)")
+            Long noBuyingPriceCount,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = COST_ONLY + ": items in stock with no selling price, missing from value_minor (#1397)")
+            Long noSellingPriceCount) {}
 
     @Schema(name = "RetailStockSummary")
     record Summary(
@@ -62,16 +69,18 @@ final class StockSummaryApi {
 
             List<Group> items,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(
-                    description =
-                            "Every group of this level together, each item counted once, with key all; on the first page only, and absent when there is nothing (issue #1394)")
-            Group total,
+            // On the first page only, absent when there is nothing; what it is stands on Group, the schema it shares.
+            @JsonInclude(JsonInclude.Include.NON_NULL) Group total,
 
             @Schema(
                     description =
-                            "How many closed branches in the caller's scope still hold stock and are left out of these figures; 0 with include_closed or a branch_id (issue #1394)")
-            int closedBranches,
+                            "How many closed branches in the caller's scope hold stock of the search and category asked for and are left out of these figures; 0 with include_closed or a branch_id (issue #1397)")
+            long closedBranches,
+
+            @Schema(
+                    description =
+                            "How many inactive items the filters match are in stock and left out of these figures; 0 with include_inactive; on the first page only (issue #1397)")
+            long inactiveItems,
 
             @Schema(description = "True when more groups remain: ask again with offset = next_offset")
             boolean hasMore,

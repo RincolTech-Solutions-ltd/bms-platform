@@ -647,13 +647,13 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   }
 }
 
-/* Issue #1394: stock grouped by category or shop, in the lines of Prices and stock: the name, then what was paid and what it can be
+/* Issue #1397: stock grouped by category or shop, in the lines of Prices and stock: the name, then what was paid and what it can be
    sold for under a heading that stays in view. An amount is never broken over two lines. */
 .sw-head {
   --ps-inset: var(--space-1);
 
   position: sticky;
-  top: var(--sw-top, 56px);
+  top: var(--under-the-bars, 56px);
   z-index: calc(var(--z-nav) - 2);
   padding: var(--space-1) 0;
   background: var(--color-bg);
@@ -670,9 +670,25 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   line-height: 1.35;
 }
 
-/* A long shop name is cut on its own line, never the words after it. */
+/* On one line of its own: a long shop name is cut first, then a category too long for the line by itself. */
 .sw-covers {
+  display: flex;
+  column-gap: var(--space-1);
   max-width: 100%;
+}
+
+.sw-shop {
+  flex: 0 1000 auto;
+  min-width: 2.5rem;
+}
+
+.sw-category {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sw-shop,
+.sw-category {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

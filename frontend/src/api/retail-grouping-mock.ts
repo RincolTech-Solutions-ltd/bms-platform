@@ -158,8 +158,8 @@ export function summariseStock(q: StockSummaryQuery, ctx: StockContext): StockSu
   const next = q.chain[at + 1];
   const branches = ctx.branches.filter((b) => !q.branchId || b.id === q.branchId);
   const perRow = q.level === 'branch' || branches.length === 1;
-  const groups = new Map<string, { label: string; items: Set<string>; negative: Set<string>; unpriced: Set<string>; value: number; cost: number }>();
-  const fresh = (label: string) => ({ label, items: new Set<string>(), negative: new Set<string>(), unpriced: new Set<string>(), value: 0, cost: 0 });
+  const groups = new Map<string, { label: string; items: Set<string>; negative: Set<string>; unpaid: Set<string>; unpriced: Set<string>; value: number; cost: number }>();
+  const fresh = (label: string) => ({ label, items: new Set<string>(), negative: new Set<string>(), unpaid: new Set<string>(), unpriced: new Set<string>(), value: 0, cost: 0 });
   const whole = fresh('All');
   for (const p of ctx.products.filter((x) => !q.categoryId || x.categoryId === q.categoryId)) {
     const total = branches.reduce((n, b) => n + ctx.balance(b.id, p.id), 0);
@@ -174,7 +174,9 @@ export function summariseStock(q: StockSummaryQuery, ctx: StockContext): StockSu
       for (const sum of [g, whole]) {
         sum.items.add(p.id);
         if (qty < 0) sum.negative.add(p.id);
-        if (qty > 0 && p.costMinor === 0) sum.unpriced.add(p.id);
+        if (qty <= 0) continue;
+        if (p.costMinor === 0) sum.unpaid.add(p.id);
+        if (p.sellMinor === 0) sum.unpriced.add(p.id);
         sum.value += Math.round((qty * p.sellMinor) / 1000);
         sum.cost += Math.round((qty * p.costMinor) / 1000);
       }
@@ -184,9 +186,9 @@ export function summariseStock(q: StockSummaryQuery, ctx: StockContext): StockSu
   const offset = q.offset ?? 0;
   const sent = (key: string, g: typeof whole): StockSummaryGroup => ({
     key, label: g.label, items_count: g.items.size, negative_count: g.negative.size,
-    ...(ctx.cost ? { value_minor: g.value, cost_minor: g.cost, no_buying_price_count: g.unpriced.size } : {}),
+    ...(ctx.cost ? { value_minor: g.value, cost_minor: g.cost, no_buying_price_count: g.unpaid.size, no_selling_price_count: g.unpriced.size } : {}),
   });
   const items = all.slice(offset, offset + 100).map(([key, g]) => sent(key, g));
   const more = all.length > offset + 100;
-  return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), available_levels: ['branch', 'category'], currency: 'UGX', items, ...(offset === 0 && items.length > 0 ? { total: sent('all', whole) } : {}), closed_branches: 0, has_more: more, ...(more ? { next_offset: offset + 100 } : {}) };
+  return { group_by: q.level, levels: q.chain, ...(next ? { next_level: next } : {}), available_levels: ['branch', 'category'], currency: 'UGX', items, ...(offset === 0 && items.length > 0 ? { total: sent('all', whole) } : {}), closed_branches: 0, inactive_items: 0, has_more: more, ...(more ? { next_offset: offset + 100 } : {}) };
 }

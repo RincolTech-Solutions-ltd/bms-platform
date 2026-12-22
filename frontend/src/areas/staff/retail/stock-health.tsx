@@ -10,6 +10,7 @@ import { StockMinimumEditor } from './stock-minimum';
 import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { ExportButton } from '../../../app/ui/ExportButton';
 
@@ -102,7 +103,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
         {(dead?.branches ?? []).length === 0 ? <Empty>Everything in stock has sold lately.</Empty> : (
           <>
             <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>Branch</th><th className="num">Items</th><th className="num">At selling price</th>{withCost && !phone && <th className="num">At buying price</th>}</tr></thead>
+              <thead><tr><th>Branch</th><th className="num">Items</th><th className="num">{WORDS.youCanSellItFor}</th>{withCost && !phone && <th className="num">{WORDS.youPaid}</th>}</tr></thead>
               <tbody>
                 {(dead?.branches ?? []).map((b) => (
                   <tr key={b.branch_id}>
@@ -110,7 +111,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                     <td className="num">{b.item_count}</td>
                     <td className="num">
                       {b.value_at_price_minor !== undefined ? money(b.value_at_price_minor) : ''}
-                      {withCost && phone && b.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(b.value_at_cost_minor)}</span></>}
+                      {withCost && phone && b.value_at_cost_minor !== undefined && <><br /><span className="hint">you paid {money(b.value_at_cost_minor)}</span></>}
                     </td>
                     {withCost && !phone && <td className="num">{moneyOrNone(b.value_at_cost_minor)}</td>}
                   </tr>
@@ -120,15 +121,15 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                   <td className="num">{dead?.items_total}</td>
                   <td className="num">
                     {dead?.value_at_price_minor !== undefined ? money(dead.value_at_price_minor) : ''}
-                    {withCost && phone && dead?.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(dead.value_at_cost_minor)}</span></>}
+                    {withCost && phone && dead?.value_at_cost_minor !== undefined && <><br /><span className="hint">you paid {money(dead.value_at_cost_minor)}</span></>}
                   </td>
                   {withCost && !phone && <td className="num">{moneyOrNone(dead?.value_at_cost_minor)}</td>}
                 </tr>
               </tbody>
             </table></div>
-            <p className="hint">The biggest by value at selling price:</p>
+            <p className="hint">The ones you can sell for the most:</p>
             <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>Item</th>{!phone && <th className="num">In stock</th>}<th className="num">At selling price</th>{withCost && !phone && <th className="num">At buying price</th>}</tr></thead>
+              <thead><tr><th>Item</th>{!phone && <th className="num">In stock</th>}<th className="num">{WORDS.youCanSellItFor}</th>{withCost && !phone && <th className="num">{WORDS.youPaid}</th>}</tr></thead>
               <tbody>
                 {(dead?.items ?? []).map((i) => (
                   <tr key={`${i.branch_id}-${i.product_id}`}>
@@ -139,7 +140,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                     {!phone && <td className="num">{qtyWords(i.qty_on_hand ?? '0', i.unit)}</td>}
                     <td className="num">
                       {i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : ''}
-                      {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">cost {money(i.value_at_cost_minor)}</span></>}
+                      {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">you paid {money(i.value_at_cost_minor)}</span></>}
                     </td>
                     {withCost && !phone && <td className="num">{moneyOrNone(i.value_at_cost_minor)}</td>}
                   </tr>
@@ -158,7 +159,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                 <div className="rt-row"><span>Used</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="used">{plural(x.used_reports, 'report')}</ToUsage></span></div>
                 <div className="rt-row"><span>Damaged</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="damaged">{plural(x.damaged_reports, 'report')}</ToUsage></span></div>
                 <div className="rt-row"><span>Found missing</span><span className="num"><ToUsage branch={x.branch_id} {...range} kind="missing">{plural(x.short_lines, 'line')}</ToUsage></span></div>
-                {x.net_cost_minor !== undefined && <div className="rt-row"><span>At buying price</span><span className="num">{money(x.net_cost_minor)}</span></div>}
+                {x.net_cost_minor !== undefined && <div className="rt-row"><span>{WORDS.youPaid}</span><span className="num">{money(x.net_cost_minor)}</span></div>}
               </li>
             ))}
           </ul>
@@ -170,7 +171,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
                 <th className="num">Used</th>
                 <th className="num">Damaged</th>
                 <th className="num">Found missing</th>
-                {shrinkCost && <th className="num">At buying price</th>}
+                {shrinkCost && <th className="num">{WORDS.youPaid}</th>}
               </tr>
             </thead>
             <tbody>
@@ -186,7 +187,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
             </tbody>
           </table></div>
         )}
-        {shrinkCost && <Hint>Cost is used and damaged stock plus what counts found missing, less what they found extra, at cost.</Hint>}
+        {shrinkCost && <Hint>You paid is for used and damaged stock and what counts found missing, less what they found extra.</Hint>}
       </Section>
     </>
   );

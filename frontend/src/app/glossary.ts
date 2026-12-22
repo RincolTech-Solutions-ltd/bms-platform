@@ -45,12 +45,15 @@ export const WORDS = {
   payASupplier: 'Pay a supplier',
   supplierStatement: 'Supplier statement',
   /**
-   * Issue #1394: the two totals of the stock on the shelf, in the owner's own words. "You paid" is the quantity in stock at its
+   * Issue #1397: the two totals of the stock on the shelf, in the owner's own words. "You paid" is the quantity in stock at its
    * average buying price; "You can sell it for" is the same quantity at the selling price. They were "at cost" and "at price".
    */
   youPaid: 'You paid',
   youCanSellItFor: 'You can sell it for',
 } as const;
+
+/** Issue #1397: said where a report's totals subtract stock below zero, which Stock and Business evaluation do not (ADR-197). */
+export const BELOW_ZERO_TAKEN_OFF = 'Items below zero are taken off these totals, so they are lower than on Business evaluation.';
 
 /** "piece" to "pieces", "box" to "boxes": the plural of a unit's name, for the questions below. */
 export function plural(unit: string): string {
@@ -82,7 +85,7 @@ export const RETIRED_WORDS: Record<string, string> = {
   'average cost': `Average ${WORDS.buyingPrice.toLowerCase()}`,
   'cost price': WORDS.buyingPrice,
   'unit cost': WORDS.buyingPrice,
-  // Issue #1394: what the whole stock is worth is said as what was paid and what it sells for.
+  // Issue #1397: what the whole stock is worth is said as what was paid and what it sells for.
   'stock at cost': WORDS.youPaid,
   'stock at price': WORDS.youCanSellItFor,
   // Issue #709 (D93, ADR-110): the item's own unit is the single unit, and a unit's usual pack is said in plain words.

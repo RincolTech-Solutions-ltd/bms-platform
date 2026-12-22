@@ -314,7 +314,7 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
         assertThat(out.get("items")).isEmpty();
     }
 
-    /** Issue #1394, FR-RET-143: the total of a level, over two open shops and a closed one that still holds stock. */
+    /** Issue #1397, FR-RET-143: the total of a level, over two open shops and a closed one that still holds stock. */
     @Test
     void stockTotalsCoverTheOpenShopsAndSayWhatTheyLeaveOut() {
         UUID closed = UUID.randomUUID();
@@ -323,6 +323,8 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
                 .params(closed, t.tenantId())
                 .update();
         buy("cash", "2026-10-05", null, p1, 1_000, closed, "3");
+        UUID held = UUID.fromString(RetailTestSupport.idOf(api.get("/products/" + p1, ADMIN), "category_id"));
+        UUID other = UUID.fromString(RetailTestSupport.idOf(api.get("/products/" + p2, ADMIN), "category_id"));
         TestDatabase.owner()
                 .sql("UPDATE branches SET status = 'inactive' WHERE id = ?")
                 .param(closed)
@@ -341,6 +343,13 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
             assertThat(all.get("closed_branches").asInt()).as(level).isEqualTo(1);
         }
 
+        // The closed shop is named only over the stock it holds.
+        for (Map.Entry<UUID, Integer> c : Map.of(held, 1, other, 0).entrySet()) {
+            JsonNode in = body(api.get(
+                    "/stock/summary?group_by=category,branch&level=branch&category_id=" + c.getKey(), ADMIN));
+            assertThat(in.get("closed_branches").asInt()).isEqualTo(c.getValue());
+        }
+
         JsonNode with = body(api.get("/stock/summary?group_by=branch&include_closed=true", ADMIN));
         assertThat(with.get("closed_branches").asInt()).isZero();
         assertThat(with.get("total").get("cost_minor").asLong()).isEqualTo(23_000);
@@ -351,9 +360,67 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
         assertThat(one.get("closed_branches").asInt()).isZero();
     }
 
-    /** Issue #1394: an item in stock with no buying price is counted, one with none left is not. */
+    /** Issue #1397 (ADR-197): below zero takes nothing off, so You paid is Business evaluation's own figure. */
     @Test
-    void stockCountsTheItemsInStockWithNoBuyingPrice() {
+    void stockTotalsEqualBusinessEvaluationWithABalanceBelowZero() {
+        buy("cash", "2026-10-05", null, p1, 1_000, br2, "3");
+        TestDatabase.owner()
+                .sql("UPDATE retail_stock_balances SET qty = -4 WHERE product_id = ? AND branch_id = ?")
+                .params(p2, br2)
+                .update();
+        JsonNode shops = body(api.get("/stock/summary?group_by=branch", ADMIN));
+        JsonNode evaluation = body(api.get("/reports/business-evaluation?detail=false", ADMIN));
+        // 13 of the first at 1,000 and 1,500; the 4 below zero of the second are counted, not taken off.
+        JsonNode total = shops.get("total");
+        assertThat(total.get("cost_minor").asLong()).isEqualTo(13_000);
+        assertThat(total.get("value_minor").asLong()).isEqualTo(19_500);
+        assertThat(total.get("negative_count").asLong()).isEqualTo(1);
+        JsonNode all = evaluation.get("total").get("stock");
+        assertThat(all.get("at_cost_minor").asLong())
+                .isEqualTo(total.get("cost_minor").asLong());
+        assertThat(all.get("at_price_minor").asLong())
+                .isEqualTo(total.get("value_minor").asLong());
+        assertThat(evaluation.get("branches")).hasSize(2);
+        for (JsonNode b : evaluation.get("branches")) {
+            JsonNode shop = group(shops, b.get("branch_id").asString());
+            assertThat(b.get("stock").get("at_cost_minor").asLong())
+                    .isEqualTo(shop.get("cost_minor").asLong());
+            assertThat(b.get("stock").get("at_price_minor").asLong())
+                    .isEqualTo(shop.get("value_minor").asLong());
+        }
+        // A category holding only what is below zero was never paid less than nothing.
+        UUID second = UUID.fromString(RetailTestSupport.idOf(api.get("/products/" + p2, ADMIN), "category_id"));
+        JsonNode cats = body(api.get("/stock/summary?group_by=category&branch_id=" + br2, ADMIN));
+        assertThat(group(cats, second.toString()).get("cost_minor").asLong()).isZero();
+        assertThat(group(cats, second.toString()).get("negative_count").asLong())
+                .isEqualTo(1);
+    }
+
+    /** Issue #1397: an inactive item still on the shelf is left out of the totals, and the answer says how many. */
+    @Test
+    void stockSaysHowManyInactiveItemsAreLeftOut() {
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET active = false WHERE id = ?")
+                .param(p2)
+                .update();
+        JsonNode shops = body(api.get("/stock/summary?group_by=branch", ADMIN));
+        assertThat(shops.get("inactive_items").asLong()).isEqualTo(1);
+        assertThat(shops.get("total").get("cost_minor").asLong()).isEqualTo(10_000);
+        // None of it at the head office.
+        JsonNode one = body(api.get("/stock/summary?group_by=category&branch_id=" + hq, ADMIN));
+        assertThat(one.get("inactive_items").asLong()).isZero();
+        JsonNode with = body(api.get("/stock/summary?group_by=branch&include_inactive=true", ADMIN));
+        assertThat(with.get("inactive_items").asLong()).isZero();
+        assertThat(with.get("total").get("cost_minor").asLong()).isEqualTo(20_000);
+    }
+
+    /** Issue #1397: an item in stock with no buying or no selling price is counted; one with none left is not. */
+    @Test
+    void stockCountsTheItemsInStockWithNoPrice() {
+        TestDatabase.owner()
+                .sql("UPDATE retail_products SET sell_minor = 0 WHERE id = ?")
+                .param(p1)
+                .update();
         TestDatabase.owner()
                 .sql("UPDATE retail_stock_balances SET avg_cost_minor = 0 WHERE product_id = ? AND branch_id = ?")
                 .params(p2, br2)
@@ -364,6 +431,9 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
         assertThat(group(shops, br2.toString()).get("no_buying_price_count").asLong())
                 .isEqualTo(1);
         assertThat(shops.get("total").get("no_buying_price_count").asLong()).isEqualTo(1);
+        assertThat(shops.get("total").get("no_selling_price_count").asLong()).isEqualTo(1);
+        assertThat(group(shops, br2.toString()).get("no_selling_price_count").asLong())
+                .isZero();
         assertThat(shops.get("total").get("cost_minor").asLong()).isEqualTo(10_000);
     }
 
@@ -371,10 +441,10 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
     void stockCostIsLeftOutWithoutTheCostPermission() {
         JsonNode shops = body(api.call(HttpMethod.GET, "/stock/summary?group_by=branch", null, NO_COST, "*", Map.of()));
         assertThat(group(shops, hq.toString()).has("cost_minor")).isFalse();
-        // Issue #1394: nor a total, nor a count that is about buying prices.
+        // Issue #1397: nor a total, nor a count that is about buying prices.
         assertThat(group(shops, hq.toString()).has("no_buying_price_count")).isFalse();
         assertThat(shops.get("total").get("items_count").asLong()).isEqualTo(2);
-        for (String hidden : List.of("cost_minor", "value_minor", "no_buying_price_count")) {
+        for (String hidden : List.of("cost_minor", "value_minor", "no_buying_price_count", "no_selling_price_count")) {
             assertThat(shops.get("total").has(hidden)).as(hidden).isFalse();
         }
         assertThat(api.get("/stock/summary?group_by=item", ADMIN).getStatusCode())

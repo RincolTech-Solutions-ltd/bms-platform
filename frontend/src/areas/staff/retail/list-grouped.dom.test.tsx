@@ -131,12 +131,13 @@ const TOTAL: StockSummaryGroup = { key: 'all', label: 'All', items_count: 3, neg
 const row: StockRow = { product_id: 'p1', code: 'CB-25', description: 'Test Product Cable 2.5mm', category: 'Test Category Cables', unit: 'roll', qty: '10.000', negative: false, sell_minor: 1500, cost_minor: 1000 };
 const all: AllBranchesStock = { branches: [{ id: hq, name: 'Test Branch Gayaza' }], items: [] };
 
-/** Two open shops and a closed one with stock (issue #1394): the closed one is only counted, in `closed_branches`. */
+/** Two open shops and a closed one with stock (issue #1397): the closed one is only counted, in `closed_branches`. */
 const withTotal = (sent: (g: StockSummaryGroup) => StockSummaryGroup = (g) => g) => async (q: StockSummaryQuery): Promise<StockSummary> => ({
   ...(await stockAnswer()(q)),
   items: (q.level === 'branch' ? [shop({ negative_count: 0 }), shop({ key: 'b2', label: 'Test Branch Two', negative_count: 0 })] : [category({ items_count: 13, no_buying_price_count: 2 }), category({ key: 'c2', label: 'Test Category Lamps', no_buying_price_count: 1 })]).map(sent),
   total: sent(TOTAL),
   closed_branches: q.branchId || q.includeClosed ? 0 : 1,
+  inactive_items: 0,
 });
 const heading = async (text: string) => waitFor(() => expect(document.querySelector('.sw-title')?.textContent).toBe(text));
 const grouped = async (branch?: string) => {
@@ -145,7 +146,7 @@ const grouped = async (branch?: string) => {
   await screen.findByRole('list', { name: /^(Categories|Shops)$/ });
 };
 
-describe('what the grouped stock is worth (issue #1394, FR-RET-143)', () => {
+describe('what the grouped stock is worth (issue #1397, FR-RET-143)', () => {
   beforeEach(() => {
     stockSummary.mockImplementation(withTotal());
     listStock.mockResolvedValue([row]);
@@ -161,7 +162,7 @@ describe('what the grouped stock is worth (issue #1394, FR-RET-143)', () => {
     expect(first?.textContent).toBe('All categories 3 items You paid UGX 640,000,000You can sell it for UGX 999,999,999');
     expect(second?.textContent).toBe('Test Category Cables 13 items You paid UGX 10,000You can sell it for UGX 15,0002 items have no buying price, so you paid more than this');
     expect(third?.textContent).toContain('1 item has no buying price');
-    expect(document.body.textContent).toContain('Totals for all the stock on the shelf, not the price of one item.');
+    expect(document.body.textContent).toContain('Totals for the stock on the shelf, not the price of one item.');
     expect(document.body.textContent).not.toMatch(/at cost|at price/);
   });
 
@@ -172,7 +173,7 @@ describe('what the grouped stock is worth (issue #1394, FR-RET-143)', () => {
     await heading('All shops, Test Category Cables: what your stock is worth');
     expect(await head(/^All shops/)).toBeTruthy();
     fireEvent.click(await head(/^Test Branch Two/));
-    await heading('Test Branch Two, Test Category Cables: items in stock');
+    await heading('Test Branch Two, Test Category Cables: items');
     expect(listStock).toHaveBeenCalledWith(expect.objectContaining({ branchId: 'b2', categoryId: 'c1' }));
   });
 
@@ -180,7 +181,7 @@ describe('what the grouped stock is worth (issue #1394, FR-RET-143)', () => {
     await grouped();
     fireEvent.click(await head(/^Test Category Cables/));
     fireEvent.click(await head(/^All shops/));
-    await heading('All shops, Test Category Cables: items in stock');
+    await heading('All shops, Test Category Cables: items');
     expect(listStockAllBranches).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'c1' }));
   });
 
@@ -204,6 +205,54 @@ describe('what the grouped stock is worth (issue #1394, FR-RET-143)', () => {
     await grouped();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show only negative stock' }));
     await heading('All shops: what the items shown are worth');
+    expect(document.body.textContent).toContain('Totals for the items shown, not the price of one item.');
+    expect(document.body.textContent).not.toContain('Totals for the stock on the shelf');
+  });
+
+  it('says how many inactive items with stock are left out, with the closed shop when there is one', async () => {
+    stockSummary.mockImplementation(async (q) => ({ ...(await withTotal()(q)), inactive_items: 2 }));
+    await grouped();
+    expect(screen.getByText('Not counted: 1 closed shop and 2 inactive items with stock.')).toBeTruthy();
+    stockSummary.mockImplementation(async (q) => ({ ...(await withTotal()(q)), closed_branches: 0, inactive_items: 1 }));
+    cleanup();
+    await grouped();
+    expect(screen.getByText('Not counted: 1 inactive item with stock.')).toBeTruthy();
+  });
+
+  it('heads an opened list items, whatever the filter: nothing is in stock under Out of stock', async () => {
+    await grouped(hq);
+    fireEvent.click(screen.getByRole('radio', { name: 'Out of stock' }));
+    fireEvent.click(await head(/^Test Category Cables/));
+    await waitFor(() => expect(document.querySelector('.sw-title')?.textContent).toMatch(/, Test Category Cables: items$/));
+    expect(document.querySelector('.sw-title')?.textContent).not.toContain('in stock');
+  });
+
+  it('says when a missing selling price makes what it can be sold for too low', async () => {
+    stockSummary.mockImplementation(withTotal((g) => ({ ...g, no_buying_price_count: 0, no_selling_price_count: 1 })));
+    await grouped();
+    expect((await head(/^Test Category Cables/)).textContent).toContain('1 item has no selling price, so you can sell it for more than this');
+  });
+
+  it('calls every shop Your shops to a person kept to some, in the heading and on the first block', async () => {
+    writeChainOf(user, 'stock', ['branch', 'category']);
+    writeView(user, 'stock', 'grouped');
+    const some = { ...me, permission_scopes: { ...me.permission_scopes, 'retail.stock.read': { all_branches: false, branch_ids: [hq] } } } as typeof me;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: some, branch: ALL_BRANCHES }}><StockPage /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    await heading('Your shops: what your stock is worth');
+    fireEvent.click(await head(/^Your shops/));
+    await heading('Your shops: what your stock is worth');
+    expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getByText('Your shops')).toBeTruthy();
+  });
+
+  it('says no figure on the first block of an answer saved before the server sent a total', async () => {
+    stockSummary.mockImplementation(async (q) => ({ ...(await withTotal()(q)), total: undefined, closed_branches: undefined, inactive_items: undefined }));
+    await grouped();
+    expect((await head(/^All categories/)).textContent).toBe('All categories ');
+    expect((await head(/^Test Category Cables/)).textContent).toContain('You paid UGX 10,000');
   });
 
   it('shows the selling total alone, with no empty column, when no cost was sent', async () => {

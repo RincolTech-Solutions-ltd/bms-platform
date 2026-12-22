@@ -95,7 +95,7 @@ The unit list is seeded with names Ugandans use: piece, kilo, litre, metre, pair
 | Cost price / cost | Buying price | Done in #495 |
 | Sell price | Selling price | Done in #495 |
 | Average cost, a bare Price or Cost column, at cost, at price | Average buying price, Selling price, Buying price, at buying price, at selling price | Done in #680; the glossary guard retires "average cost", "cost price" and "unit cost", and the design guard fails a bare Price or Cost column on a retail screen. Profit reports keep "Cost of goods sold" |
-| Stock at cost, stock at price (the totals of the stock on the shelf) | You paid, You can sell it for | Issue #1394: the owner could not tell what "at cost" and "at price" said; the glossary guard retires both |
+| Stock at cost, stock at price (the totals of the stock on the shelf) | You paid, You can sell it for | Issue #1397: the owner could not tell what "at cost" and "at price" said; the glossary guard retires both |
 | Unit (of an item) | Counted in (smallest unit) | "Unit" is unclear |
 | Pack sizes | Cartons and boxes (was Cartons, boxes and other packs until the review of #1082) | Concrete, one name with the menu |
 | Stock-take | Count stock | Plain verb |

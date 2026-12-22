@@ -262,8 +262,8 @@ class RetailShopSheets {
                 SHOPS,
                 List.of(
                         new Column("shop", "Shop", Kind.TEXT),
-                        new Column("stock_at_cost", "Stock today at cost", Kind.MONEY),
-                        new Column("stock_at_price", "Stock today at selling price", Kind.MONEY),
+                        new Column("stock_at_cost", "Stock today, you paid", Kind.MONEY),
+                        new Column("stock_at_price", "Stock today, you can sell it for", Kind.MONEY),
                         new Column("sales", "Sales", Kind.MONEY),
                         new Column("cost_of_sales", "Cost of goods", Kind.MONEY),
                         new Column("gross_profit", "Gross profit", Kind.MONEY),

@@ -177,7 +177,7 @@ describe('transfer statuses', () => {
     const admin = page(mockMe('admin'), <TransferSummary transfer={received} />);
     expect(admin).toContain('Stock received');
     expect(admin).toContain('4 sent, 3 received');
-    expect(admin).toContain('Lost on the way, at cost: UGX 3,500');
+    expect(admin).toContain('Lost on the way, you paid: UGX 3,500');
     const seller = page(mockMe('sales'), <TransferSummary transfer={{ ...received, shortage_cost_minor: undefined, cost_total_minor: undefined }} />);
     expect(seller).toContain('4 sent, 3 received');
     expect(seller).not.toMatch(/cost|Lost on the way/);
@@ -199,7 +199,7 @@ describe('stock on its way', () => {
     expect(html).toContain('Take this back');
     expect(html).not.toContain('Mark as received');
     expect(html).not.toContain('btn-primary');
-    expect(html).toContain('Value at cost: UGX 14,000');
+    expect(html).toContain('You paid: UGX 14,000');
     expect(html).toContain('The books agree with this list.');
   });
 

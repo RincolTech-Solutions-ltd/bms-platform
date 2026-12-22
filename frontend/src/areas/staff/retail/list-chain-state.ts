@@ -16,7 +16,7 @@ export const PURCHASE_ORDER: readonly PurchaseChainLevel[] = ['branch', 'year', 
 /** With the size and colour of an item last (issue #384), offered only to a business that has an item with sizes and colours. */
 export const PURCHASE_ALL: readonly PurchaseChainLevel[] = [...PURCHASE_ORDER, 'variant'];
 /**
- * Issue #1394: with every shop chosen the categories come first, over all the shops, and the shops inside each; it was the shop,
+ * Issue #1397: with every shop chosen the categories come first, over all the shops, and the shops inside each; it was the shop,
  * then the category, so an opened shop's totals were read as the whole business's. An order a person chose is kept as it is.
  */
 export const STOCK_ORDER: readonly StockLevelName[] = ['category', 'branch'];

@@ -13,6 +13,7 @@ import { BACKDATE, TRANSFER, TRANSFER_RECEIPT, UNITS, capabilityOn, holdsAt, nee
 import { dateFields, entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { BranchRequired, Gate, NoStockHere, PacksAndPiecesFields, ProductPicker, Problem, money, useProfitAccess, useStockingBranch } from './ui';
+import { WORDS } from '../../../app/glossary';
 import { ScanBar } from './scan';
 import { NextSteps, mayCountAt } from './next-steps';
 import { PACK_UNUSABLE, plusOne, scanInto } from './barcode-state';
@@ -267,8 +268,8 @@ export function TransferSummary({ transfer, onNew }: { transfer: Transfer; onNew
         })}
       </ul>
       {transfer.note && <p>Note: {transfer.note}</p>}
-      {profit && transfer.cost_total_minor !== undefined && <p>Value at cost: {money(transfer.cost_total_minor)}</p>}
-      {profit && transfer.shortage_cost_minor !== undefined && transfer.shortage_cost_minor > 0 && <p>Lost on the way, at cost: {money(transfer.shortage_cost_minor)}</p>}
+      {profit && transfer.cost_total_minor !== undefined && <p>{WORDS.youPaid}: {money(transfer.cost_total_minor)}</p>}
+      {profit && transfer.shortage_cost_minor !== undefined && transfer.shortage_cost_minor > 0 && <p>Lost on the way, you paid: {money(transfer.shortage_cost_minor)}</p>}
       {transfer.status === 'voided' && <p>Undone: {transfer.void_reason}</p>}
       {transfer.status === 'cancelled' && <p>Taken back: {transfer.void_reason}</p>}
       {/* Issue #700: once the goods are there, the next job is to count them at the branch that took them in. */}

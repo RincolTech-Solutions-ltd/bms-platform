@@ -38,7 +38,7 @@ describe('the chain', () => {
 describe('what is remembered', () => {
   it('is the flat list and the usual order until the person chooses, per user and list', () => {
     expect(readView('u1', 'stock')).toBe('flat');
-    expect(readChainOf('u1', 'stock', STOCK_ORDER)).toEqual(['category', 'branch']); // issue #1394: the categories first
+    expect(readChainOf('u1', 'stock', STOCK_ORDER)).toEqual(['category', 'branch']); // issue #1397: the categories first
     writeView('u1', 'stock', 'grouped');
     writeChainOf('u1', 'stock', ['category', 'branch']);
     expect(readView('u1', 'stock')).toBe('grouped');

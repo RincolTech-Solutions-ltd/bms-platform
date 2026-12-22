@@ -2,7 +2,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
-// Stock, Grouped, on a phone 412 and 360 wide (issue #1394, FR-RET-143): two totals side by side under their headings, UGX 999,999,999
+// Stock, Grouped, on a phone 412 and 360 wide (issue #1397, FR-RET-143): two totals side by side under their headings, UGX 999,999,999
 // whole on one line, the heading that names the shops still in view after a scroll at each level, and no sideways scroll.
 
 let browser: Browser;
@@ -48,7 +48,6 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
   it('shows both totals whole, side by side under their headings', async () => {
     const page = await open(width);
     const m = await measure(page);
-    console.log(`Stock grouped at ${width}px: heading ${Math.round(m.headTop)} to ${Math.round(m.headBottom)}\n  ${m.lines.map((l) => `${Math.round(l.height)}px ${l.text}`).join('\n  ')}`);
     expect(m.page, 'page width').toBeLessThanOrEqual(width);
     expect(m.title).toBe('All shops: what your stock is worth');
     expect(m.heads).toHaveLength(2);
@@ -83,6 +82,54 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
     await page.close();
   });
 
+  it('cuts a long shop name in the heading before the category opened', async () => {
+    const page = await open(width);
+    await page.getByRole('button', { name: /^Test batteries/ }).click();
+    await page.getByRole('button', { name: /^Another shop with a rather long name/ }).click();
+    await page.locator('.sw-category').waitFor();
+    await settle(page.locator('.sw-head'));
+    const m = await page.evaluate(() => {
+      const of = (s: string) => {
+        const el = document.querySelector<HTMLElement>(s);
+        return { cut: (el?.scrollWidth ?? 0) > (el?.clientWidth ?? 0), right: el?.getBoundingClientRect().right ?? 0, width: el?.clientWidth ?? 0, height: el?.getBoundingClientRect().height ?? 0 };
+      };
+      return { shop: of('.sw-shop'), category: of('.sw-category') };
+    });
+    expect(m.category.cut, 'the category is whole').toBe(false);
+    expect(m.category.right).toBeLessThanOrEqual(width);
+    expect(m.shop.cut, 'the shop is cut').toBe(true);
+    expect(m.shop.width).toBeGreaterThan(40);
+    expect(m.shop.height).toBeLessThanOrEqual(26);
+    await page.close();
+  });
+
+  it('shows one shop, and the shops first, with both totals and the heading in view after a scroll', async () => {
+    const one = await open(width, 'one=1');
+    const shop = await measure(one);
+    expect(shop.page).toBeLessThanOrEqual(width);
+    expect(shop.title).toMatch(/: what your stock is worth$/);
+    expect(shop.title).not.toContain('All shops');
+    for (const l of shop.lines) expect(l.figures, l.text).toHaveLength(2);
+    await one.evaluate(() => window.scrollTo(0, 1500));
+    await settle(one.locator('.sw-head'));
+    const down = await measure(one);
+    expect(Math.abs(down.headTop - down.barBottom)).toBeLessThanOrEqual(3);
+    await one.close();
+
+    const first = await open(width, 'first=shop');
+    const shops = await measure(first);
+    expect(shops.title).toBe('All shops: what your stock is worth');
+    expect(shops.lines[0]?.text).toContain('All shops');
+    for (const l of shops.lines) for (const f of l.figures) expect(f.amountHeight, l.text).toBeLessThanOrEqual(26);
+    await first.getByRole('button', { name: /^Another shop with a rather long name/ }).click();
+    await first.getByRole('list', { name: 'Categories' }).waitFor();
+    await settle(first.locator('.sw-head'));
+    const inside = await measure(first);
+    expect(inside.title).toContain('Another shop with a rather long name');
+    expect(inside.page).toBeLessThanOrEqual(width);
+    await first.close();
+  });
+
   it('gives each total its own named line at twice the text size, with no sideways scroll', async () => {
     const page = await open(width, 'font=2');
     const m = await measure(page);
@@ -97,7 +144,8 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
   it('draws no heading and no gap for amounts a person may not see', async () => {
     const page = await open(width, 'role=sales');
     const m = await measure(page);
-    expect(m.title).toBe('All shops: your stock');
+    // The mock's seller is kept to some shops.
+    expect(m.title).toBe('Your shops: your stock');
     expect(m.heads).toHaveLength(0);
     for (const l of m.lines) expect(l.figures, l.text).toHaveLength(0);
     expect(await page.locator('.rt-groups').textContent()).not.toContain('UGX');

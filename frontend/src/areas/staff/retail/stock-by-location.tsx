@@ -10,7 +10,7 @@ import { showQty } from './maths';
 import { qtyWords } from './units-state';
 import { CategoryLabel, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
-import { WORDS } from '../../../app/glossary';
+import { BELOW_ZERO_TAKEN_OFF, WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 
 // Stock by store and shop (ADR-033, capability branch_roles): every product's balance in each branch
@@ -144,6 +144,7 @@ export function LocationTotals({ report }: { report: StockByLocation }) {
   return (
     <section aria-label="Totals">
       <h2>What you paid for the stock</h2>
+      {(report.items ?? []).some((r) => (r.balances ?? []).some((b) => b.negative)) && <p className="hint">{BELOW_ZERO_TAKEN_OFF}</p>}
       {(t.by_role ?? []).map((r) => (
         <div key={r.role} className="rt-row"><span>{roleName(r.role)}</span><span className="num">{money(r.value_minor ?? 0)}</span></div>
       ))}
