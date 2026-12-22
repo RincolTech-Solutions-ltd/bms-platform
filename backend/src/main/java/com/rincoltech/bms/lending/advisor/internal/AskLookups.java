@@ -949,7 +949,13 @@ final class AskLookups {
         int daysLate =
                 s.running().stream().mapToInt(l -> l.daysLate(today)).max().orElse(0);
         if (s.running().isEmpty()) {
-            out.say("person", who + " has no running loan now, so owes nothing on one.", link);
+            out.say(
+                    "person",
+                    who
+                            + (reach.everything()
+                                    ? " has no running loan now, so owes nothing on one."
+                                    : " has no running loan now among those you can see."),
+                    link);
         } else {
             out.say(
                     "person",
@@ -978,10 +984,13 @@ final class AskLookups {
                             "The next instalment is " + next(l),
                             Link.loan(l.loanId())));
         }
+        // A person who sees some branches, or only their own loans, may be shown part of what this member has with the
+        // business.
+        String seen = reach.everything() ? "" : ", as far as you can see";
         String paid = s.lastPaidOn() == null
-                ? "ade no loan payment yet."
+                ? "ade no loan payment yet" + seen + "."
                 : "ast paid on " + day(s.lastPaidOn()) + ", " + money(s.lastPaidMinor()) + ", and has paid "
-                        + money(s.paidMinor()) + " on loans in all.";
+                        + money(s.paidMinor()) + " on loans in all" + seen + ".";
         out.say(
                 "person_paid",
                 who + (s.lastPaidOn() == null ? " has m" : " l") + paid,
@@ -998,8 +1007,8 @@ final class AskLookups {
             out.say("person_habit", who + " paid " + so, "They paid " + so, null);
         }
         String before = s.finished() == 0
-                ? " not paid off a loan with you before."
-                : " paid off " + loans(s.finished()) + " before, " + money(s.finishedMinor()) + " in all.";
+                ? " not paid off a loan with you before" + seen + "."
+                : " paid off " + loans(s.finished()) + " before, " + money(s.finishedMinor()) + " in all" + seen + ".";
         out.say("person_before", who + " has" + before, "They have" + before, null);
         if (s.writtenOff() > 0) {
             out.say(
@@ -1710,8 +1719,11 @@ final class AskLookups {
         } else {
             out.say(
                     "months_most",
-                    "There are not enough full months to compare: BMS has held the whole loan book only since "
-                            + (reach.completeSince() == null ? "today" : day(reach.completeSince())) + ".");
+                    "There are not enough full months to compare: "
+                            + (reach.completeSince() == null
+                                    ? "no loan is recorded yet."
+                                    : "BMS has held the whole loan book only since " + day(reach.completeSince())
+                                            + "."));
         }
         out.list(
                 "months_all",

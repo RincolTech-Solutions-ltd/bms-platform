@@ -74,6 +74,9 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     LocalDate completeSince = LocalDate.of(2025, 1, 1);
     Others others = new Others(false, 0, 0, 0, false, 0, 0, 0, null, 0, 0, 0, 0);
     int feeBp = 200;
+    /** False for a reader who sees some of the branches only. */
+    boolean everything = true;
+
     private int next = 1;
 
     MadeUpLender(String name) {
@@ -362,7 +365,7 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     public Reach reach() {
         Map<UUID, String> open = new LinkedHashMap<>();
         places.forEach(p -> open.put(p, names.get(p)));
-        return new Reach(TODAY, "UGX", open, true, false, completeSince);
+        return new Reach(TODAY, "UGX", open, everything, false, completeSince);
     }
 
     private static Running row(Loan l) {

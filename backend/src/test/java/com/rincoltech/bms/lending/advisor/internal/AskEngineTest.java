@@ -245,6 +245,33 @@ class AskEngineTest {
     }
 
     @Test
+    void frAia21_whatAPersonSeesInPartIsNeverToldAsTheWhole() {
+        // Reads members everywhere and loans in one branch: a loan elsewhere must not be denied.
+        MadeUpLender b = MadeUpLender.business("new");
+        b.everything = false;
+        UUID stranger = b.member("Veska Mosengo", b.places.getFirst());
+        AskFound f = new AskLookups(b, b, b, p -> true, codes::type)
+                .borrower(new Args(null, null, null, null, null, stranger, null, null, null, null, null, null));
+        assertThat(f.lines()).extracting(Line::text).allMatch(t -> t.endsWith("you can see."));
+        Outcome o = ask(b, new Scripted().looks("late_loans", "{}").says(answer("\"a1\"", "none")));
+        assertThat(shown(b, o).notes()).contains("This covers the branches you can see.");
+    }
+
+    @Test
+    void frAia21_aBusinessWithNoLoansIsToldSo() {
+        MadeUpLender b = new MadeUpLender("empty");
+        b.branch("Main Branch");
+        b.completeSince = null;
+        AskLookups k = new AskLookups(b, b, b, p -> true, codes::type);
+        assertThat(k.months(Args.NONE).lines().getFirst().text()).endsWith("no loan is recorded yet.");
+        assertThat(k.overview(Args.NONE).lines()).extracting(Line::text).contains("There is no running loan now.");
+        assertThat(k.late(Args.NONE).lines()).hasSize(1);
+        assertThat(k.owes(Args.NONE).lines()).hasSize(1);
+        assertThat(k.officers(Args.NONE).lines()).isNotEmpty();
+        assertThat(k.cash(Args.NONE).lines()).isNotEmpty();
+    }
+
+    @Test
     void frAia22_aPersonWhoLeavesStopsTheWork() {
         MadeUpLender b = MadeUpLender.business("market");
         Scripted q =
