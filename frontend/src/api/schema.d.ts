@@ -6282,7 +6282,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the AI lines */
+        /** The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the What to look at lines */
         get: operations["getRetailEveningReportSettings"];
         /** Change the evening report's settings; switching on needs the platform to have opened it and a number; a changed list of numbers needs the person's authenticator code or password and emails every administrator; audited without the numbers */
         put: operations["updateRetailEveningReportSettings"];
@@ -18697,7 +18697,7 @@ export interface components {
         };
         /** @description The evening close report of one business day */
         RetailEveningReport: {
-            /** @description At most three What to look at lines, every number checked against the figures; empty when none passed or no provider answered */
+            /** @description At most three What to look at lines, written by our code from these figures; no AI is asked. Empty when they are switched off or there is nothing to tell */
             ai_lines?: string[];
             /** Format: date */
             business_date?: string;
@@ -18747,10 +18747,8 @@ export interface components {
             sales_minor?: number;
         };
         RetailEveningSettings: {
-            /** @description Add up to three What to look at lines written by AI from coded figures; off by default */
+            /** @description Add up to three What to look at lines, written by our code from the day's figures; off by default */
             ai_lines?: boolean;
-            /** @description Why the figures may not be sent to the AI now, or null when they may: ai_off (the AI assistant is off or not open for the business), not_acknowledged (no administrator has read what is sent), daily_cap (today's limit is used up) */
-            ai_refusal?: string;
             /** @description The platform has opened the evening report for the business; switching on is refused otherwise */
             allowed?: boolean;
             /** @description The shops it covers; null means every shop */
@@ -18760,8 +18758,6 @@ export interface components {
             last_sent_on?: string;
             /** @description Up to three WhatsApp numbers, E.164 */
             phones?: string[];
-            /** @description A provider is configured on the platform; false means the report goes without AI lines */
-            provider_configured?: boolean;
             /**
              * @description The time it goes, HH:mm in the business's time zone
              * @example 21:30

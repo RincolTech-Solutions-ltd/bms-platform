@@ -198,7 +198,6 @@ export function EveningReportView({ r }: { r: EveningReport }) {
         <section className="rt-card" aria-label="What to look at">
           <h2>What to look at</h2>
           <ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
-          <p className="hint">Written by AI from these figures; check before you act.</p>
         </section>
       )}
       <div data-tour="evening-shops">

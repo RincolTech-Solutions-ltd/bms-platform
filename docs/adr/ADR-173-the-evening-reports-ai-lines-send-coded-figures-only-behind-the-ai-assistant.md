@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted (issue #1144). Amends ADR-096 decision 3 ("no business data leaves the server") for one caller, the evening report's
+**Superseded by ADR-213** (issue #1378): our code writes the lines and nothing is sent.
+
+It was accepted for issue #1144. Amends ADR-096 decision 3 ("no business data leaves the server") for one caller, the evening report's
 "What to look at" lines (ADR-170 decision 4), and puts that caller behind ADR-037's AI assistant settings. Ask BMS itself is
 unchanged: its questions are still scrubbed and its prompts still hold no business data.
 

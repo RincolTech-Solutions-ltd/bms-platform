@@ -47,7 +47,7 @@ class EveningPictureTest {
         Files.write(Path.of("target/evening-report-sample.pdf"), first.pdf());
     }
 
-    /** Page one: the hero, both changes, the profit, the AI lines and a line per shop, with the first lists. */
+    /** Page one: the hero, both changes, the profit, the What to look at lines and a line per shop, with the first lists. */
     @Test
     void pageOneIsTheSummary() {
         Report report = EveningSamples.report();
@@ -58,11 +58,11 @@ class EveningPictureTest {
                 .contains("than Monday")
                 .contains("than last Tuesday")
                 .contains("What to look at")
-                .contains(EveningPicture.AI_NOTE)
                 .contains("Town Shop")
                 .contains("Market Shop")
                 .contains("About to run out")
                 .contains("Who owes you most")
+                .doesNotContain("Written by AI")
                 .doesNotContain("\u2014");
         report.aiLines().forEach(line -> assertThat(one).contains(line.substring(0, 20)));
     }
@@ -121,11 +121,11 @@ class EveningPictureTest {
     }
 
     @Test
-    void longAiLinesAndLongNamesNeverPushPageOnePastTheLimit() {
+    void longLinesAndLongNamesNeverPushPageOnePastTheLimit() {
         String word = "Supercalifragilisticexpialidocious".repeat(6);
         Report base = EveningSamples.with(EveningSamples.report(), EveningSamples.shops(10));
         Report report = base.withLines(
-                List.of("x ".repeat(EveningNotes.MAX_CHARS / 2), word, "Town Shop sold UGX 1,250,000, " + word));
+                List.of("x ".repeat(EveningLines.MAX_CHARS / 2), word, "Town Shop sold UGX 1,250,000, " + word));
         assertThat(picture.summaryHeight(report)).isLessThanOrEqualTo(EveningPicture.MAX_HEIGHT);
         assertThat(picture.png(report)).isNotEmpty();
     }
@@ -158,7 +158,7 @@ class EveningPictureTest {
     }
 
     @Test
-    void aReportWithoutAiLinesShowsNoSection() {
+    void aReportWithoutLinesShowsNoSection() {
         Report empty = EveningSamples.report().withLines(List.of());
         assertThat(String.join("\n", picture.texts(empty))).doesNotContain("What to look at");
     }

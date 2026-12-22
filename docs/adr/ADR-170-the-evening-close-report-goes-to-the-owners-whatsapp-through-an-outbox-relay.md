@@ -37,6 +37,7 @@ may depend on (ADR-022 decision 1), yet the report needs its savings, cash expec
    change is said in words with an arrow ("6% more than Monday"), never by colour alone; there are no coloured stripes. A
    word wider than a line is broken, never drawn past its card. At most two renders run at once.
 4. **"What to look at": at most three AI lines, only behind the AI assistant's settings, from coded figures, each checked.**
+   (Ended by ADR-213, issue #1378: our code writes the lines and no AI is asked.)
    ADR-173 decides it: off by default; sent only while the ADR-037 AI assistant is on, acknowledged and under its caps;
    shops, items and buyers are codes; a line passes only with amounts and percentages that were sent and no other name,
    blame or advice. `core.help.FigureNotes` walks the Ask BMS chain (Gemini, then Groq, then DeepSeek; spend reserved in

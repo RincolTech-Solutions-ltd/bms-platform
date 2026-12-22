@@ -78,7 +78,7 @@ final class EveningText {
 
     /**
      * The WhatsApp caption that goes with the picture: the business and the day, every shop's sales and profit in one line,
-     * the AI lines, and where to see more. Plain text, figures as the picture writes them.
+     * what to look at, and where to see more. Plain text, figures as the picture writes them.
      */
     static String caption(Report r) {
         return caption(r, null);

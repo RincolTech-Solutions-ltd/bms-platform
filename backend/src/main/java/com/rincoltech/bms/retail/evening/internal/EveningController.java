@@ -180,7 +180,7 @@ class EveningController {
     @RequiresPermission("core.settings.manage")
     @Operation(
             summary =
-                    "The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the AI lines",
+                    "The evening report's settings: on or off, the time, the WhatsApp numbers, the shops, the What to look at lines",
             operationId = "getRetailEveningReportSettings")
     ResponseEntity<Settings> settings() {
         requireEveryShop();
