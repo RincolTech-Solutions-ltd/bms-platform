@@ -80,6 +80,8 @@ public final class MobileMoneyStatement {
      * One payment into the line. {@code senderPhone} is E.164 when it could be read, else null. {@code possibleDuplicate}:
      * a line with a date and no time, and no transaction id, with the amount, day and sender of a line read before it. It
      * is kept, since without a time or an id two genuine payments look the same, and flagged so the person checks it.
+     * {@code hasTime}: false for a line with a date only, whose {@code paidAt} is the start of its day (issue #1360), so no
+     * screen shows a time the statement never gave.
      */
     public record Payment(
             int line,
@@ -87,11 +89,12 @@ public final class MobileMoneyStatement {
             String transactionId,
             long amountMinor,
             LocalDateTime paidAt,
+            boolean hasTime,
             String senderName,
             String senderPhone,
             boolean possibleDuplicate) {
 
-        /** A payment not flagged as a possible duplicate. */
+        /** A payment with a time of day, not flagged as a possible duplicate. */
         public Payment(
                 int line,
                 String provider,
@@ -100,7 +103,7 @@ public final class MobileMoneyStatement {
                 LocalDateTime paidAt,
                 String senderName,
                 String senderPhone) {
-            this(line, provider, transactionId, amountMinor, paidAt, senderName, senderPhone, false);
+            this(line, provider, transactionId, amountMinor, paidAt, true, senderName, senderPhone, false);
         }
     }
 
@@ -394,14 +397,15 @@ public final class MobileMoneyStatement {
             String number = cell(cells, col.get("from_number"));
             String phone = phoneIn(number).or(() -> phoneIn(from)).orElse(null);
             String name = nameIn(from);
-            Boolean again = again(seen, id, amount, at.get(), phone, name, timed(when));
+            boolean timed = timed(when);
+            Boolean again = again(seen, id, amount, at.get(), phone, name, timed);
             if (again == null) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
             }
             String column = cell(cells, col.get("provider"));
             String network = column == null ? fileNetwork : provider(column);
-            payments.add(new Payment(line, network, id, amount, at.get(), name, phone, again));
+            payments.add(new Payment(line, network, id, amount, at.get(), timed, name, phone, again));
         }
         return new Read("csv", List.copyOf(payments), List.copyOf(skipped));
     }
@@ -536,7 +540,8 @@ public final class MobileMoneyStatement {
             }
             String name = nameIn(from);
             String phone = phoneIn(from).orElse(null);
-            Boolean again = again(seen, id, amount, at.get(), phone, name, timed(words));
+            boolean timed = timed(words);
+            Boolean again = again(seen, id, amount, at.get(), phone, name, timed);
             if (again == null) {
                 skipped.add(new Skipped(line, "duplicate"));
                 continue;
@@ -544,7 +549,7 @@ public final class MobileMoneyStatement {
             // The network from the words it wrote only: never the reason the sender typed nor the sender's name
             // ("MOMO SHOP", "Airtel Spares"), neither after "from" nor before "has sent you".
             network = withoutPayerBeforeSentYou(network);
-            payments.add(new Payment(line, provider(network), id, amount, at.get(), name, phone, again));
+            payments.add(new Payment(line, provider(network), id, amount, at.get(), timed, name, phone, again));
         }
         return new Read("sms", List.copyOf(payments), List.copyOf(skipped));
     }

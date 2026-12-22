@@ -52,10 +52,9 @@ export function showPerformance(me: Pick<Me, 'permissions'> & { modules?: string
   return held(me).includes(PERFORMANCE_READ);
 }
 
-/** The session holds the permission for the action (whatever the loan's status). */
-export function mayDo(me: Pick<Me, 'permissions'>, action: LoanAction): boolean {
-  const p = held(me);
-  return p.includes(LOANS_READ) && p.includes(NEEDS[action]);
+/** The session holds the permission for the action (whatever the loan's status), in `branchId` when given, else in some branch. */
+export function mayDo(me: Pick<Me, 'permissions' | 'permission_scopes'>, action: LoanAction, branchId?: string): boolean {
+  return held(me).includes(LOANS_READ) && holds(me, NEEDS[action], branchId);
 }
 
 /** The actions offered on a loan in `status`, in the order the page shows them. */

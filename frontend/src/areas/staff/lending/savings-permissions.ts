@@ -1,4 +1,5 @@
 import type { Me } from '../../../api/client';
+import { holds } from './member-permissions';
 
 // Which savings actions a session is offered. The API is the authority (it checks the permission
 // and the account's status on every call); this only decides what the menu and the account page
@@ -40,9 +41,9 @@ export function showSavings(me: Pick<Me, 'permissions'> & { modules?: string[] }
   return held(me).includes(SAVINGS_READ);
 }
 
-export function maySave(me: Pick<Me, 'permissions'>, action: SavingsAction): boolean {
-  const p = held(me);
-  return p.includes(SAVINGS_READ) && p.includes(NEEDS[action]);
+/** The session holds the permission for the action (whatever the account's status), in `branchId` when given, else in some branch. */
+export function maySave(me: Pick<Me, 'permissions' | 'permission_scopes'>, action: SavingsAction, branchId?: string): boolean {
+  return held(me).includes(SAVINGS_READ) && holds(me, NEEDS[action], branchId);
 }
 
 /** The actions offered on an account in `status`, in the order the page shows them. */
