@@ -33,8 +33,6 @@ class BriefReadService {
     static final String NOTE =
             "Written by BMS from your loan records, penalties not counted. Check before you act. It changes no record.";
 
-    private static final String LOANS_READ = "lending.loans.read";
-    private static final String LOANS_APPROVE = "lending.loans.approve";
     private static final String INVESTMENTS_READ = "lending.investments.read";
 
     private static final Logger log = LoggerFactory.getLogger(BriefReadService.class);
@@ -55,10 +53,7 @@ class BriefReadService {
             return Optional.empty();
         }
         Principal principal = CurrentPrincipal.require();
-        May may = new May(
-                principal.hasPermission(LOANS_READ),
-                principal.hasPermission(LOANS_APPROVE),
-                principal.hasPermission(INVESTMENTS_READ));
+        May may = new May(principal.hasPermission(INVESTMENTS_READ));
         try {
             Morning morning = figures.forCaller();
             Brief brief = MorningBrief.of(morning, may);

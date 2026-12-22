@@ -33,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 class MorningFiguresService implements MorningFigures {
 
     private static final String MEMBERS_READ = "lending.members.read";
+    private static final String LOANS_READ = "lending.loans.read";
+    private static final String LOANS_APPROVE = "lending.loans.approve";
 
     private final JdbcClient jdbc;
     private final InsightsFigures figures;
@@ -82,7 +84,17 @@ class MorningFiguresService implements MorningFigures {
         Waiting submitted = waiting(s, "submitted", zone, principal);
         Map<UUID, String[]> members =
                 queries.members(loans.stream().map(Running::memberId).collect(Collectors.toSet()));
-        MorningBook.Names names = l -> name(principal, l.branchId(), members.get(l.memberId()));
+        MorningBook.Reader reader = new MorningBook.Reader() {
+            @Override
+            public String name(Running l) {
+                return MorningFiguresService.name(principal, l.branchId(), members.get(l.memberId()));
+            }
+
+            @Override
+            public boolean opens(Running l) {
+                return principal.may(LOANS_READ, l.branchId());
+            }
+        };
 
         Coverage coverage = coverage(asked);
         LocalDate complete = coverage == Coverage.OWN_LOANS ? null : completeSince(s, zone);
@@ -101,14 +113,24 @@ class MorningFiguresService implements MorningFigures {
                 coverage,
                 loans.size(),
                 MorningBook.sum(loans, Running::owedMinor),
-                MorningBook.late(loans, today, names, arrearsThen ? monthAgo : null, earlier),
-                MorningBook.dueToday(loans, today, names),
+                MorningBook.late(loans, today, reader, arrearsThen ? monthAgo : null, earlier),
+                MorningBook.late(
+                        loans.stream()
+                                .filter(l -> !MorningBook.veryLate(l, today))
+                                .toList(),
+                        today,
+                        reader,
+                        null,
+                        0),
+                oldLateChanged(s, loans),
+                MorningBook.dueToday(loans, today, reader),
                 MorningBook.coming(loans, queries.forecast(s, until), until),
                 approved,
+                ended(s),
                 investors(s),
                 appraised,
                 submitted,
-                MorningBook.ending(loans, today, names),
+                MorningBook.ending(loans, today, reader),
                 sameDays(s, loans, complete));
     }
 
@@ -185,43 +207,87 @@ class MorningFiguresService implements MorningFigures {
         return d == null ? null : d.toLocalDate();
     }
 
-    /** The loans at one step, the one sent in first with its own amount. */
+    /** One loan before its money goes out, with what decides whether the person may approve it. */
+    private record Step(Loan loan, boolean decidable) {}
+
+    /** The loans at one step, first sent in first. */
     private Waiting waiting(Scope s, String status, ZoneId zone, Principal principal) {
         if (s.empty()) {
-            return new Waiting(0, 0, null);
+            return new Waiting(0, 0, null, null);
         }
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("status", status);
         p.put("zone", zone.getId());
         String sql = """
-                SELECT l.id, l.loan_no, l.branch_id, m.member_no, m.full_name,
+                SELECT l.id, l.loan_no, l.branch_id, m.member_no, m.full_name, l.submitted_by, l.appraised_by,
                        coalesce(l.approved_principal_minor, l.requested_principal_minor) AS amount,
-                       (l.submitted_at AT TIME ZONE :zone)::date AS sent_on,
-                       count(*) OVER () AS loans,
-                       sum(coalesce(l.approved_principal_minor, l.requested_principal_minor)) OVER () AS total
+                       (l.submitted_at AT TIME ZONE :zone)::date AS sent_on
                   FROM lending_loans l
                   JOIN lending_members m ON m.id = l.member_id
                  WHERE l.status = :status""" + s.loanFilter("l", p) + """
 
                  ORDER BY l.submitted_at NULLS LAST, l.loan_no
-                 LIMIT 1
                 """;
-        return jdbc.sql(sql)
+        List<Step> steps = jdbc.sql(sql)
                 .params(p)
-                .query((rs, n) -> new Waiting(
-                        rs.getLong("loans"),
-                        rs.getLong("total"),
-                        new Loan(
-                                rs.getObject("id", UUID.class),
-                                rs.getString("loan_no"),
-                                name(principal, rs.getObject("branch_id", UUID.class), new String[] {
-                                    rs.getString("member_no"), rs.getString("full_name")
-                                }),
-                                rs.getLong("amount"),
-                                0,
-                                date(rs, "sent_on"))))
-                .optional()
-                .orElseGet(() -> new Waiting(0, 0, null));
+                .query((rs, n) -> {
+                    UUID branch = rs.getObject("branch_id", UUID.class);
+                    UUID me = principal.userId();
+                    return new Step(
+                            new Loan(
+                                    rs.getObject("id", UUID.class),
+                                    rs.getString("loan_no"),
+                                    name(principal, branch, new String[] {
+                                        rs.getString("member_no"), rs.getString("full_name")
+                                    }),
+                                    rs.getLong("amount"),
+                                    0,
+                                    date(rs, "sent_on"),
+                                    principal.may(LOANS_READ, branch)),
+                            principal.may(LOANS_APPROVE, branch)
+                                    && !me.equals(rs.getObject("submitted_by", UUID.class))
+                                    && !me.equals(rs.getObject("appraised_by", UUID.class)));
+                })
+                .list();
+        return new Waiting(
+                steps.size(),
+                steps.stream().mapToLong(x -> x.loan().minor()).sum(),
+                steps.isEmpty() ? null : steps.getFirst().loan(),
+                steps.stream()
+                        .filter(Step::decidable)
+                        .map(Step::loan)
+                        .findFirst()
+                        .orElse(null));
+    }
+
+    /**
+     * Read against the snapshot of the day before yesterday, so what happened yesterday or since is a change however it was dated.
+     * Without that snapshot nothing is known to have stayed the same.
+     */
+    private boolean oldLateChanged(Scope s, List<Running> loans) {
+        List<Running> old =
+                loans.stream().filter(l -> MorningBook.veryLate(l, s.today())).toList();
+        if (old.isEmpty()) {
+            return false;
+        }
+        LocalDate then = s.today().minusDays(2);
+        if (!positions.snapshotTaken(then)) {
+            return true;
+        }
+        Map<UUID, Positions.Position> before = positions.snapshot(s, then).stream()
+                .collect(Collectors.toMap(Positions.Position::loanId, p -> p, (a, b) -> a));
+        return old.stream().anyMatch(l -> {
+            Positions.Position p = before.get(l.id());
+            return p == null || p.daysPastDue() <= MorningBook.VERY_LATE_DAYS || p.arrearsMinor() != l.lateMinor();
+        });
+    }
+
+    private Ended ended(Scope s) {
+        if (s.empty() || s.officerId() != null) {
+            return new Ended(0, 0, null);
+        }
+        InvestmentMetrics.Ended e = investments.ended(s.today(), s.branchIds());
+        return new Ended(e.count(), e.totalMinor(), e.firstOn());
     }
 
     /** Investments belong to a branch and to no officer, so a person who sees only their own loans is told nothing of them. */
@@ -230,7 +296,7 @@ class MorningFiguresService implements MorningFigures {
             return 0;
         }
         return investments.maturityLadder(s.today(), s.branchIds()).stream()
-                .filter(b -> b.bucket().equals("overdue") || b.bucket().equals("0_7"))
+                .filter(b -> b.bucket().equals("0_7"))
                 .mapToLong(InvestmentMetrics.LadderBucket::totalMinor)
                 .sum();
     }

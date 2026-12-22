@@ -48,17 +48,25 @@ final class MorningBook {
         }
     }
 
-    /** The name that goes with a loan for the person who asked, or null. */
-    interface Names {
-        String of(Running loan);
+    /** What the person who asked may see of a loan. */
+    interface Reader {
+        /** The member's name, or null. */
+        String name(Running loan);
+
+        boolean opens(Running loan);
+    }
+
+    static final int VERY_LATE_DAYS = 90;
+
+    static boolean veryLate(Running l, LocalDate today) {
+        return l.daysLate(today) > VERY_LATE_DAYS;
     }
 
     private MorningBook() {}
 
-    static Late late(List<Running> loans, LocalDate today, Names names, LocalDate earlierOn, long earlierMinor) {
+    static Late late(List<Running> loans, LocalDate today, Reader reader, LocalDate earlierOn, long earlierMinor) {
         List<Running> late = loans.stream().filter(Running::late).toList();
-        List<Running> veryLate =
-                late.stream().filter(l -> l.daysLate(today) > 90).toList();
+        List<Running> veryLate = late.stream().filter(l -> veryLate(l, today)).toList();
         return new Late(
                 late.size(),
                 sum(late, Running::lateMinor),
@@ -69,18 +77,18 @@ final class MorningBook {
                         .count(),
                 late.stream().filter(l -> l.daysLate(today) == 1).count(),
                 late.stream().mapToInt(l -> l.daysLate(today)).max().orElse(0),
-                largest(late, Running::lateMinor, today, names),
+                largest(late, Running::lateMinor, today, reader),
                 earlierOn,
                 earlierMinor);
     }
 
-    static DueToday dueToday(List<Running> loans, LocalDate today, Names names) {
+    static DueToday dueToday(List<Running> loans, LocalDate today, Reader reader) {
         List<Running> due = loans.stream().filter(l -> l.todayMinor() > 0).toList();
         return new DueToday(
                 due.size(),
                 sum(due, Running::todayMinor),
                 due.stream().filter(Running::late).count(),
-                largest(due, Running::todayMinor, today, names));
+                largest(due, Running::todayMinor, today, reader));
     }
 
     /** @param days what is unpaid by due date over the coming days, each date once, in order */
@@ -107,7 +115,7 @@ final class MorningBook {
     }
 
     /** The largest loan that is not late and ends from tomorrow to {@link MorningFigures#ENDING_DAYS} days on. */
-    static Loan ending(List<Running> loans, LocalDate today, Names names) {
+    static Loan ending(List<Running> loans, LocalDate today, Reader reader) {
         LocalDate last = today.plusDays(MorningFigures.ENDING_DAYS);
         List<Running> ending = loans.stream()
                 .filter(l -> !l.late()
@@ -115,7 +123,7 @@ final class MorningBook {
                         && l.lastDue().isAfter(today)
                         && !l.lastDue().isAfter(last))
                 .toList();
-        return largest(ending, Running::owedMinor, today, names);
+        return largest(ending, Running::owedMinor, today, reader);
     }
 
     static long sum(List<Running> loans, ToLongFunction<Running> amount) {
@@ -123,11 +131,17 @@ final class MorningBook {
     }
 
     /** On a tie the loan number decides, so the same book always reads the same. */
-    private static Loan largest(List<Running> loans, ToLongFunction<Running> amount, LocalDate today, Names names) {
+    private static Loan largest(List<Running> loans, ToLongFunction<Running> amount, LocalDate today, Reader reader) {
         return loans.stream()
                 .max(Comparator.comparingLong(amount).thenComparing(Running::loanNo, Comparator.reverseOrder()))
                 .map(l -> new Loan(
-                        l.id(), l.loanNo(), names.of(l), amount.applyAsLong(l), l.daysLate(today), l.lastDue()))
+                        l.id(),
+                        l.loanNo(),
+                        reader.name(l),
+                        amount.applyAsLong(l),
+                        l.daysLate(today),
+                        l.lastDue(),
+                        reader.opens(l)))
                 .orElse(null);
     }
 

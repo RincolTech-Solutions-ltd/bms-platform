@@ -35,9 +35,10 @@ public interface MorningFigures {
      *
      * @param minor the amount of the figure it stands in
      * @param days how many days late it is, 0 when it is not
-     * @param on its last due date, or the day the application was sent in
+     * @param on its last due date, or the day the application was sent in, null when none is recorded
+     * @param opens the person may read loans in its branch
      */
-    record Loan(UUID id, String loanNo, String memberName, long minor, int days, LocalDate on) {
+    record Loan(UUID id, String loanNo, String memberName, long minor, int days, LocalDate on, boolean opens) {
 
         @Override
         public String toString() {
@@ -94,9 +95,16 @@ public interface MorningFigures {
             boolean heaviestAlone) {}
 
     /**
-     * Loans at one step before the money goes out; {@code oldest} is the one sent in first, null when there are none.
+     * Loans at one step before the money goes out.
+     *
+     * @param oldest the one sent in first, null when there are none
+     * @param decidable of the appraised applications, the first the person may approve: the right in its branch, and neither sent
+     *     in nor appraised by them (FR-APR-03); null when there is none
      */
-    record Waiting(long loans, long minor, Loan oldest) {}
+    record Waiting(long loans, long minor, Loan oldest, Loan decidable) {}
+
+    /** Investments that have ended and are not paid back or renewed; {@code firstOn} is null when there are none. */
+    record Ended(long investments, long minor, LocalDate firstOn) {}
 
     /**
      * Money in from borrowers over the full days of this month so far against the same days of last month, both inclusive.
@@ -115,7 +123,11 @@ public interface MorningFigures {
     /**
      * @param running the active loans
      * @param owedMinor everything unpaid on them
-     * @param investorsMinor what the business owes investors on investments that ended or end by {@code coming.until()}
+     * @param newerLate the late loans of {@code late} that are not more than 90 days late
+     * @param oldLateChanged something changed on the loans more than 90 days late since the day before yesterday: a payment, a
+     *     reversal, another instalment missed, or a loan that passed 90 days
+     * @param ended money already owed to investors
+     * @param investorsMinor what the business owes investors on investments that end from today to {@code coming.until()}
      * @param ending the largest loan, not late, that ends in the next {@link #ENDING_DAYS} days, or null
      * @param sameDays null when last month had no such days, the month is too young, or the book was not in BMS for all of them
      */
@@ -126,9 +138,12 @@ public interface MorningFigures {
             long running,
             long owedMinor,
             Late late,
+            Late newerLate,
+            boolean oldLateChanged,
             DueToday dueToday,
             Coming coming,
             Waiting approved,
+            Ended ended,
             long investorsMinor,
             Waiting appraised,
             Waiting submitted,

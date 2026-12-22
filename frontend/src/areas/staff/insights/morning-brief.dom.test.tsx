@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MorningBrief } from '../../../api/advisor';
 
 // A lender's morning brief (issue #1377, ADR-215): each point with its one thing to do as a link to the screen, one line on a
@@ -66,7 +66,13 @@ function shell(card: ReactElement) {
   return render(<QueryClientProvider client={client}>{card}</QueryClientProvider>);
 }
 
+// Tuesday 22 December 2026, 08:05 in Kampala; only the date is held, so the waits of the tests run as usual.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T05:05:00Z') });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   load.mockReset();
 });
@@ -89,9 +95,10 @@ describe('the morning brief', () => {
     // No screen the person may open: said, not linked.
     expect(within(card).getAllByRole('link')).toHaveLength(2);
     expect(within(card).getByText('Plan the cash for them')).toBeTruthy();
-    // The advisory line is the last and small one, with the time in the business's zone.
+    // The day and time of the business under the title; the advisory line is the last and small one.
+    expect(within(card).getByText('Tuesday 22 December, 08:05')).toBeTruthy();
     expect(card.lastElementChild?.className).toBe('hint');
-    expect(card.lastElementChild?.textContent).toBe(`As of 08:05. ${brief.note}`);
+    expect(card.lastElementChild?.textContent).toBe(brief.note);
     expect(card.textContent).not.toMatch(/priority|PAR|AI/);
   });
 
@@ -104,6 +111,28 @@ describe('the morning brief', () => {
       target: { table: 'expected', params: { date: '2026-12-22' }, title: 'Due today' },
       filter: { from: '2026-12-22', to: '2026-12-22' },
     });
+  });
+
+  it("never reads yesterday's today as today, and takes today's brief when it comes", async () => {
+    const old = { ...brief, as_of: '2026-12-21T05:00:00Z', facts_as_of: '2026-12-21' };
+    load.mockResolvedValue(old);
+    shell(<MorningBriefCard />);
+    const card = await screen.findByRole('region', { name: "Yesterday's brief" });
+    expect(card.textContent).toContain('This brief was for Monday 21 December');
+    expect(card.textContent).not.toMatch(/due today|UGX|Test Borrower/);
+    expect(within(card).queryByRole('link')).toBeNull();
+    // It asked again by itself; the button asks once more, and today's brief takes its place.
+    await vi.waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(1));
+    load.mockResolvedValue(brief);
+    fireEvent.click(screen.getByRole('button', { name: "Load today's brief" }));
+    expect(await screen.findByText(brief.points[0]?.happening ?? '')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: "Yesterday's brief" })).toBeNull();
+  });
+
+  it('names the day of an older brief', async () => {
+    load.mockResolvedValue({ ...brief, facts_as_of: '2026-12-18' });
+    shell(<MorningBriefCard />);
+    expect(await screen.findByRole('region', { name: 'Brief of Friday 18 December' })).toBeTruthy();
   });
 
   it('is one line on a day that needs nothing', async () => {

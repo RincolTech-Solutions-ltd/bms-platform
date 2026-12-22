@@ -34,15 +34,17 @@ final class MorningSampleTexts {
             December. [Check your cash before you pay out]\
             """, """
             More to pay out than is coming in
+            An investment worth UGX 2,240,000 ended on 15 December and is not paid back yet. The investor has waited 7 \
+            days. [Pay it back or renew it]
             Test Borrower 04's loan of UGX 3,000,000 is approved but not paid out. Investments worth UGX 5,600,000 \
             also end by 29 December, to pay back or renew. Only UGX 413,333 falls due from borrowers by 29 December. \
             [Check your cash before you pay out]
             Test Borrower 05's application for UGX 800,000 is waiting to be appraised. It was sent in yesterday. [Have \
             it appraised]\
             """, """
-            Old debts
-            UGX 4,176,666 is late on 5 loans. UGX 3,960,000 of it is on 4 loans that are more than 90 days late. \
-            [Decide what to do with the oldest loans]\
+            Old debts, on a Tuesday
+            Test Borrower 05 is 12 days late with UGX 216,666. The oldest unpaid payment was due on 10 December. \
+            Nothing changed on the 4 loans more than 90 days late. [Call them and agree a day to pay]\
             """, """
             Weekly loans to market sellers
             UGX 290,000 is due today on 9 loans and is not paid yet. 2 of them are already late with an earlier \
@@ -60,5 +62,9 @@ final class MorningSampleTexts {
             Just starting
             2 loan applications, UGX 800,000 in all, are waiting to be appraised. The first was sent in 3 days ago, on \
             19 December. [Have the first one appraised]\
+            """, """
+            Old debts, on a Monday
+            UGX 4,176,666 is late on 5 loans. UGX 3,960,000 of it is on 4 loans that are more than 90 days late. \
+            [Decide what to do with the oldest loans]\
             """);
 }

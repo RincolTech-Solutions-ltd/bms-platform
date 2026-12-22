@@ -40,9 +40,17 @@ public final class RandomBooks {
         }
         for (int n = 0; n < r.nextInt(5); n++) {
             String step = List.of("submitted", "appraised", "approved").get(r.nextInt(3));
-            b.asked(loans + n + 1, step, unit * (2 + r.nextInt(40)), r.nextInt(3) == 0 ? 0 : r.nextInt(12));
+            b.asked.add(new MadeUpBook.Asked(
+                    loans + n + 1,
+                    step,
+                    unit * (2 + r.nextInt(40)),
+                    r.nextInt(9) == 0 ? null : today.minusDays(r.nextInt(3) == 0 ? 0 : r.nextInt(12)),
+                    r.nextInt(4) == 0));
         }
         b.investorsMinor = r.nextInt(5) == 0 ? unit * r.nextInt(60) : 0;
+        for (int n = 0; r.nextInt(8) == 0 && n < 3; n++) {
+            b.ended.add(new MadeUpBook.Ended(unit * (1 + r.nextInt(60)), today.minusDays(r.nextInt(120))));
+        }
         b.broughtIn = r.nextInt(6) == 0 ? today.minusDays(r.nextInt(90)) : null;
         return b;
     }

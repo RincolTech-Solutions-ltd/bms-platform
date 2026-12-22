@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Ten made-up lending businesses on the morning of Tuesday 22 December 2026, for the ten sample briefs of issue #1377. The unit
+ * Ten made-up lending businesses on the morning of Tuesday 22 December 2026, and one of them the day before, for the sample briefs of issue #1377. The unit
  * test writes their briefs from the figures; the integration test builds the same books through the real services and must read
  * the same words.
  */
@@ -32,7 +32,8 @@ public final class MorningSamples {
                 market(),
                 bigLoanEnding(),
                 goodMonth(),
-                starting());
+                starting(),
+                oldDebtsOnMonday());
     }
 
     /** A usual morning: one borrower holds most of what is late, some payments today, an application waiting. */
@@ -86,12 +87,22 @@ public final class MorningSamples {
                 .asked(4, "approved", 3_000_000, 4)
                 .asked(5, "submitted", 800_000, 1);
         b.investorsMinor = 5_600_000;
+        b.ended.add(new MadeUpBook.Ended(2_240_000, day(12, 15)));
         return b;
     }
 
     /** Most of what is late has been late for months. */
     static MadeUpBook oldDebts() {
-        MadeUpBook b = new MadeUpBook("Old debts", TODAY);
+        return oldDebts("Old debts, on a Tuesday", TODAY);
+    }
+
+    /** The same business the day before: old debts on which nothing changed are told on Mondays. */
+    static MadeUpBook oldDebtsOnMonday() {
+        return oldDebts("Old debts, on a Monday", TODAY.minusDays(1));
+    }
+
+    private static MadeUpBook oldDebts(String name, LocalDate today) {
+        MadeUpBook b = new MadeUpBook(name, today);
         for (int n = 1; n <= 4; n++) {
             b.lent(loan(n, 700_000 + 50_000L * n, 1000, Pattern.ONCE, 2, day(6, 3 + 5 * n)));
         }

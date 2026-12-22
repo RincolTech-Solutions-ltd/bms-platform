@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The morning brief over real books (issue #1377, ADR-215). Each of the ten made-up businesses of {@link MorningSamples} is built
+ * The morning brief over real books (issue #1377, ADR-215). Each of the made-up businesses of {@link MorningSamples} is built
  * through the staff routes, day by day with the clock on that day: applications, decisions, money out, repayments, an
  * investment. The brief the route answers must be word for word the one the unit test holds the code to.
  */
@@ -234,23 +234,32 @@ class MorningBriefIT extends LoanFixtures {
             events.add(new Event(
                     a.sentOn(), 2000, () -> application(a.borrower(), branch, product(plain), a.minor(), 6, a.step())));
         }
+        // Twelve months each: one ends in six days, the others ended before today.
         if (b.investorsMinor > 0) {
-            events.add(new Event(b.today.minusYears(1).plusDays(6), 0, () -> invest(b, branch)));
+            events.add(new Event(b.today.minusYears(1).plusDays(6), 0, () -> invest(b.investorsMinor, 1, branch)));
+        }
+        for (MadeUpBook.Ended e : b.ended) {
+            int n = 2 + b.ended.indexOf(e);
+            events.add(new Event(e.on().minusYears(1), n, () -> invest(e.minor(), n, branch)));
         }
         events.sort(java.util.Comparator.comparing(Event::day).thenComparing(Event::order));
         for (Event e : events) {
             on(e.day());
             e.what().run();
         }
+        // The two nights the brief looks back to.
         LocalDate monthAgo = b.today.minusMonths(1);
+        LocalDate twoDaysAgo = b.today.minusDays(2);
         tenantJobs.callAs(
                 t.tenantId(),
-                () -> new TransactionTemplate(transactions).execute(s -> snapshots.backfill(monthAgo, monthAgo)));
+                () -> new TransactionTemplate(transactions)
+                        .execute(s ->
+                                snapshots.backfill(monthAgo, monthAgo) + snapshots.backfill(twoDaysAgo, twoDaysAgo)));
         on(b.today);
     }
 
-    /** Twelve months at 12% a year, paid at the end: worth 1.12 times what was put in, and it ends in six days. */
-    void invest(MadeUpBook b, UUID branch) {
+    /** Twelve months at 12% a year, paid at the end: {@code worth} is 1.12 times what was put in. */
+    void invest(long worth, int n, UUID branch) {
         Map<String, Object> terms = new LinkedHashMap<>();
         terms.put("product_type", "fixed_term");
         terms.put("allowed_terms_months", List.of(12));
@@ -264,7 +273,7 @@ class MorningBriefIT extends LoanFixtures {
                         HttpMethod.POST,
                         "/api/v1/lending/investment-products",
                         as(UUID.randomUUID(), adminPerms, "*", null),
-                        Map.of("code", "MBI", "name", "Test Deposit", "terms", terms)))
+                        Map.of("code", "MBI" + n, "name", "Test Deposit", "terms", terms)))
                 .get("id")
                 .asString();
         String investment = ok(send(
@@ -273,11 +282,15 @@ class MorningBriefIT extends LoanFixtures {
                         as(officer, officerPerms, "*", null),
                         Map.of(
                                 "member_id",
-                                member("Test Investor 01", "0700000051", branch, true),
+                                member(
+                                        "Test Investor %02d".formatted(n),
+                                        "07000000%02d".formatted(50 + n),
+                                        branch,
+                                        true),
                                 "product_id",
                                 product,
                                 "amount_minor",
-                                b.investorsMinor * 100 / 112,
+                                worth * 100 / 112,
                                 "term_months",
                                 12)))
                 .get("id")
@@ -319,7 +332,7 @@ class MorningBriefIT extends LoanFixtures {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9})
+    @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
     void aBookBuiltThroughTheRealServicesReadsAsTheSample(int n) {
         MadeUpBook b = MorningSamples.all().get(n);
         build(b, t.headOffice());
@@ -455,5 +468,37 @@ class MorningBriefIT extends LoanFixtures {
                 .doesNotContain("PAR")
                 .doesNotContain("Advisory summary");
         assertThat(told(MorningSamples.all().get(1).name, body)).isEqualTo(MorningSampleTexts.ALL.get(1));
+    }
+
+    /** Issue #1377, the review: nobody is told to decide on an application they sent in, or in a branch where they may not. */
+    @Test
+    void nobodyIsToldToDecideOnTheirOwnApplicationOrWhereTheyMayNot() {
+        build(MorningSamples.all().getFirst(), t.headOffice());
+
+        JsonNode decider = point(brief(OWNER, "*").getBody(), "decide");
+        assertThat(decider.get("action").asString()).isEqualTo("Decide on the first one");
+        assertThat(decider.get("link").get("screen").asString()).isEqualTo("loan");
+        String first = decider.get("link").get("loan_id").asString();
+        assertThat(ok(asOfficer(HttpMethod.GET, LOANS + "/" + first, null, null))
+                        .get("requested_principal_minor")
+                        .asLong())
+                .isEqualTo(1_000_000);
+        for (UUID own : List.of(officer, appraiser)) {
+            JsonNode body =
+                    send(HttpMethod.GET, BRIEF, as(own, OWNER, "*", null), null).getBody();
+            assertThat(point(body, "decide").get("action").asString()).isEqualTo("Ask for a decision");
+        }
+        String noRight = OWNER.replace("lending.loans.approve,", "");
+        assertThat(point(brief(noRight, "*").getBody(), "decide").get("action").asString())
+                .isEqualTo("Ask for a decision");
+    }
+
+    static JsonNode point(JsonNode brief, String code) {
+        for (JsonNode p : brief.get("points")) {
+            if (p.get("code").asString().equals(code)) {
+                return p;
+            }
+        }
+        throw new AssertionError("no point " + code + " in " + brief);
     }
 }

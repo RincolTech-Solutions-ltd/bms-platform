@@ -17,12 +17,18 @@ the morning, on a phone, and needs to know what to do.
 1. **At most three points, the most important first.** Each says what is happening, why it matters today, and one thing to do, which is
    the link to the screen where it is done. A day that needs nothing is one line. No "PAR", "arrears" or "priority". The advisory
    line is small, under the points.
-2. **Six kinds of point** (`MorningBrief`): what is due today and not paid, what is late, approved loans not paid out and investments
-   that end beside what is due in, applications waiting, a large loan that ends within 14 days, and a week in which a quarter or more
+2. **Seven kinds of point** (`MorningBrief`): what is due today and not paid, what is late, investments that have ended and are not paid
+   back, approved loans not paid out and investments that end soon beside what is due in, applications waiting, a large loan that ends within 14 days, and a week in which a quarter or more
    of everything owed falls due. A fall in payments against last month is said with what is late, as its reason.
 3. **The rank is the money at stake times how soon something must be done.** Due today counts four times, newly late money twice, money
    late for over 90 days once. Money going out counts half, or a quarter when enough is due in, and applications half after three
-   days, else a quarter. A point of under a five-hundredth of what is owed is left out when there is another.
+   days, else a quarter. Money already owed to investors counts twice and always comes before money going out. Late money of a
+   hundredth or more of what is owed is always told, and before any application. A point of under a five-hundredth of what is owed is left out when there is another.
+   - **Old debts are told on Mondays, or when something changed.** Loans more than 90 days late on which nothing changed since the day
+     before yesterday (no payment, reversal or missed instalment, none newly past 90 days, read from the nightly snapshot) are left out
+     of what is late on other days, and the sentence says so.
+   - **Deciding is asked of who may.** "Decide" opens the first application the person may approve: the right in its branch, and neither
+     sent in nor appraised by them. Otherwise it says to ask for a decision.
 4. **No AI is asked.** We compared the model's choice of points with ours on 20 made-up businesses, corrected our rank by what it
    did better, and compared again on 20 new ones (`claude-haiku-5-5`, 40 calls).
    - First trial: it was right that a fall in payments beside what is late adds little, and that a loan promised comes after money
@@ -31,7 +37,8 @@ the morning, on a phone, and needs to know what to do.
      today first, even UGX 180,000 beside UGX 11,632,573 late. Once it left out a loan of UGX 40,600,000 ending that week for an
      investment of UGX 750,000. In no case did it tell the owner something ours missed.
 5. **Written each time it is opened**, from the live book, in the scope the Insights page gives the person (`MorningFigures`). So it is
-   always there and never of yesterday. Nothing is stored: `lending_ai_briefs` is neither read nor written, and a brief stored in the
+   always there. The card shows its day; a page left open or without a network past midnight says "Yesterday's brief", shows none of its
+   points and asks again. Nothing is stored: `lending_ai_briefs` is neither read nor written, and a brief stored in the
    old words cannot show. V194 deletes the ended job's row.
 6. **A member's name** is shown only for a loan in a branch where the person holds `lending.members.read`; otherwise the loan's number.
    A link the person may not open is not offered. Nothing about anybody is sent anywhere.

@@ -4,11 +4,13 @@ import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.lending.insights.MorningFigures.Coming;
 import com.rincoltech.bms.lending.insights.MorningFigures.Coverage;
 import com.rincoltech.bms.lending.insights.MorningFigures.DueToday;
+import com.rincoltech.bms.lending.insights.MorningFigures.Ended;
 import com.rincoltech.bms.lending.insights.MorningFigures.Late;
 import com.rincoltech.bms.lending.insights.MorningFigures.Loan;
 import com.rincoltech.bms.lending.insights.MorningFigures.Morning;
 import com.rincoltech.bms.lending.insights.MorningFigures.SameDays;
 import com.rincoltech.bms.lending.insights.MorningFigures.Waiting;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -65,8 +67,8 @@ final class MorningBrief {
      */
     record Point(String code, String happening, String why, String action, Link link, long weight) {}
 
-    /** What the person may open or decide, so an action never leads to a closed door. */
-    record May(boolean openLoans, boolean decide, boolean openInvestments) {}
+    /** What the person may open beside the loans, so an action never leads to a closed door. */
+    record May(boolean openInvestments) {}
 
     /**
      * @param quiet the one line of a day with no point, else null
@@ -92,9 +94,41 @@ final class MorningBrief {
         List<Point> told = all.stream()
                 .filter(p -> all.size() == 1 || p.weight() * TOO_SMALL >= m.owedMinor())
                 .toList();
-        List<Point> kept = told.isEmpty() ? all : told;
+        List<Point> kept = lateHeard(told.isEmpty() ? all : told, m);
         List<Point> first = kept.subList(0, Math.min(MOST, kept.size()));
         return new Brief(List.copyOf(first), first.isEmpty() ? quiet(m) : null);
+    }
+
+    /** Late money worth this part of everything owed is always among the points told, and before any application. */
+    private static final long WORTH = 100;
+
+    private static List<Point> lateHeard(List<Point> sorted, Morning m) {
+        List<Point> out = new ArrayList<>(sorted);
+        int late = indexOf(out, "late");
+        if (late < 0 || lateTold(m).minor() * WORTH < m.owedMinor()) {
+            return out;
+        }
+        int decide = indexOf(out, "decide");
+        int place = Math.min(late, MOST - 1);
+        out.add(decide >= 0 ? Math.min(place, decide) : place, out.remove(late));
+        return out;
+    }
+
+    private static int indexOf(List<Point> points, String code) {
+        return points.stream().map(Point::code).toList().indexOf(code);
+    }
+
+    /**
+     * What is told as late today. Loans more than 90 days late on which nothing changed are told on Mondays only: read every
+     * morning, the same old debts teach the owner to stop looking.
+     */
+    private static Late lateTold(Morning m) {
+        return oldDebtsKept(m) ? m.newerLate() : m.late();
+    }
+
+    /** There are old debts, and today they are left out. */
+    private static boolean oldDebtsKept(Morning m) {
+        return m.late().veryLate() > 0 && !m.oldLateChanged() && m.today().getDayOfWeek() != DayOfWeek.MONDAY;
     }
 
     /** Every point true of the figures, the most important first. */
@@ -102,6 +136,7 @@ final class MorningBrief {
         MorningBrief b = new MorningBrief(m, may);
         b.dueToday();
         b.late();
+        b.ended();
         b.moneyOut();
         b.decide();
         b.ending();
@@ -140,7 +175,7 @@ final class MorningBrief {
                 happening,
                 why,
                 d.loans() == 1 ? "Remind them today" : "See who to remind today",
-                d.loans() == 1 && may.openLoans()
+                d.loans() == 1 && d.largest().opens()
                         ? Link.loan(d.largest().id())
                         : rows("expected", Map.of("date", m.today().toString()), "Due today"),
                 d.minor() * 4);
@@ -148,13 +183,14 @@ final class MorningBrief {
 
     /** The one loan due today is the one loan late: said once, as late. */
     private boolean oneLoanLateAndDue() {
+        Late l = lateTold(m);
         return m.dueToday().loans() == 1
-                && m.late().loans() == 1
-                && m.dueToday().largest().id().equals(m.late().largest().id());
+                && l.loans() == 1
+                && m.dueToday().largest().id().equals(l.largest().id());
     }
 
     private void late() {
-        Late l = m.late();
+        Late l = lateTold(m);
         if (l.loans() == 0 || l.minor() <= 0) {
             return;
         }
@@ -166,35 +202,37 @@ final class MorningBrief {
             add(
                     "late",
                     start(one) + " is " + days(one.days()) + " late with " + money(l.minor()) + ".",
-                    dueToo
-                            ? "Another " + money(m.dueToday().minor()) + " is due today and is not paid yet."
-                            : one.days() == 1
-                                    ? "The payment was due yesterday."
-                                    : one.days() >= 24 && one.days() <= 30
-                                            ? "It passes 30 days late within a week if nothing is paid."
-                                            : "The oldest unpaid payment was due on "
-                                                    + day(m.today().minusDays(one.days())) + ".",
+                    (dueToo
+                                    ? "Another " + money(m.dueToday().minor()) + " is due today and is not paid yet."
+                                    : one.days() == 1
+                                            ? "The payment was due yesterday."
+                                            : one.days() >= 24 && one.days() <= 30
+                                                    ? "It passes 30 days late within a week if nothing is paid."
+                                                    : "The oldest unpaid payment was due on "
+                                                            + day(m.today().minusDays(one.days())) + ".")
+                            + (oldDebtsKept(m) ? " " + unchangedOldDebts() : ""),
                     one.days() > 90
                             ? "Agree a new plan, or decide to write it off"
                             : "Call them and agree a day to pay",
-                    may.openLoans() ? Link.loan(one.id()) : lateRows(1, null, "Late loans"),
+                    one.opens() ? Link.loan(one.id()) : lateRows(1, oldDebtsKept(m) ? 90 : null, "Late loans"),
                     dueToo ? weight + m.dueToday().minor() * 4 : weight);
             return;
         }
         String happening = l.loans() == m.running()
                 ? money(l.minor()) + " is late, on " + (l.loans() == 2 ? "both" : "all " + l.loans())
                         + " loans running."
-                : money(l.minor()) + " is late on " + l.loans() + " loans.";
+                : money(l.minor()) + " is late on " + l.loans() + " loans"
+                        + (oldDebtsKept(m) ? ", besides " + m.late().veryLate() + " more than 90 days late." : ".");
         String why;
         String action = "Call the borrowers, largest amount first";
-        Link link = lateRows(1, null, "Late loans");
+        Link link = lateRows(1, oldDebtsKept(m) ? 90 : null, "Late loans");
         String fall = fall();
         if (l.largest().minor() * 2 > l.minor()) {
             Loan top = l.largest();
             why = money(top.minor()) + " of it is " + (top.memberName() == null ? "on " : "with ") + who(top) + ", "
                     + days(top.days()) + " late.";
             action = "Start with " + (top.memberName() == null ? "this loan" : top.memberName());
-            link = may.openLoans() ? Link.loan(top.id()) : link;
+            link = top.opens() ? Link.loan(top.id()) : link;
         } else if (fall != null && m.sameDays().minor() * 2 <= m.sameDays().beforeMinor()) {
             why = fall;
         } else if (l.sinceYesterday() > 0) {
@@ -223,6 +261,47 @@ final class MorningBrief {
         add("late", happening, why, action, link, weight);
     }
 
+    /** Investments that have ended and are not paid back: money already owed, always told before money that ends soon. */
+    private void ended() {
+        Ended e = m.ended();
+        if (e.investments() == 0 || e.minor() <= 0) {
+            return;
+        }
+        long waited = ChronoUnit.DAYS.between(e.firstOn(), m.today());
+        boolean one = e.investments() == 1;
+        add(
+                "investors_owed",
+                one
+                        ? "An investment worth " + money(e.minor()) + " ended on " + day(e.firstOn())
+                                + " and is not paid back yet."
+                        : e.investments() + " investments worth " + money(e.minor())
+                                + " in all have ended and are not paid back yet.",
+                one
+                        ? (waited <= 0
+                                ? "The investor can ask for it from today."
+                                : "The investor has waited " + days(waited) + ".")
+                        : "The first ended on " + day(e.firstOn()) + ".",
+                one ? "Pay it back or renew it" : "Pay them back or renew them",
+                may.openInvestments() ? Link.investments() : null,
+                Math.max(e.minor() * 2, moneyOutWeight() + 1));
+    }
+
+    private long moneyOutWeight() {
+        long out = m.approved().minor() + m.investorsMinor();
+        return cashShort() ? out / 2 : out / 4;
+    }
+
+    /** Less falls due from borrowers by the end of the coming days than is owed or promised out. */
+    private boolean cashShort() {
+        return m.dueToday().minor() + m.coming().minor()
+                < m.approved().minor() + m.investorsMinor() + m.ended().minor();
+    }
+
+    private String unchangedOldDebts() {
+        long old = m.late().veryLate();
+        return "Nothing changed on the " + (old == 1 ? "loan" : old + " loans") + " more than 90 days late.";
+    }
+
     /** Approved loans not paid out yet and investments that end, beside what borrowers are due to pay by the same day. */
     private void moneyOut() {
         Waiting a = m.approved();
@@ -247,7 +326,7 @@ final class MorningBrief {
                     + until + ", to pay back or renew.");
         }
         long in = m.dueToday().minor() + m.coming().minor();
-        boolean short_ = in < out;
+        boolean short_ = cashShort();
         String why = in <= 0
                 ? "Nothing falls due from borrowers by " + until + "."
                 : (short_ ? "Only " : "") + money(in) + " falls due from borrowers by " + until + ".";
@@ -260,11 +339,11 @@ final class MorningBrief {
             action = short_
                     ? "Check your cash before you pay out"
                     : a.loans() == 1 ? "Pay it out or agree a day" : "Pay them out or agree a day";
-            link = a.loans() == 1 && may.openLoans()
+            link = a.loans() == 1 && a.oldest().opens()
                     ? Link.loan(a.oldest().id())
                     : rows("loans_by_status", Map.of("status", "approved"), "Approved, not paid out");
         }
-        add("money_out", String.join(" ", happening), why, action, link, short_ ? out / 2 : out / 4);
+        add("money_out", String.join(" ", happening), why, action, link, moneyOutWeight());
     }
 
     private void decide() {
@@ -281,24 +360,60 @@ final class MorningBrief {
                                 + "."
                         : first.memberName() + "'s application for " + money(w.minor()) + " is waiting " + step + ".")
                 : w.loans() + " loan applications, " + money(w.minor()) + " in all, are waiting " + step + ".";
-        long waited = first.on() == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(first.on(), m.today()));
-        String when = waited == 0 ? "today" : waited == 1 ? "yesterday" : waited + " days ago, on " + day(first.on());
-        String why = (w.loans() == 1 ? "It was" : "The first was") + " sent in " + when + ".";
-        String action = !ready
-                ? (w.loans() == 1 ? "Have it appraised" : "Have the first one appraised")
-                : may.decide() ? (w.loans() == 1 ? "Decide on it" : "Decide on the first one") : "Ask for a decision";
+        List<String> why = new ArrayList<>();
+        if (first.on() != null) {
+            why.add((w.loans() == 1 ? "It was" : "The first was") + " sent in " + ago(first.on()) + ".");
+        }
+        Waiting later = m.submitted();
+        if (ready && later.loans() > 0) {
+            why.add(later.loans() + " more " + (later.loans() == 1 ? "waits" : "wait") + " to be appraised, "
+                    + money(later.minor()) + (later.loans() == 1 ? "." : " in all."));
+        }
+        if (why.isEmpty()) {
+            why.add("The borrower" + (w.loans() == 1 ? "" : "s") + " cannot be paid before that.");
+        }
+        // The one the action is about: the first the person may decide on, else the first sent in.
+        Loan about = ready && w.decidable() != null ? w.decidable() : first;
+        String action;
+        if (!ready) {
+            action = w.loans() == 1 ? "Have it appraised" : "Have the first one appraised";
+        } else if (w.decidable() == null) {
+            action = "Ask for a decision";
+        } else if (w.loans() == 1) {
+            action = "Decide on it";
+        } else {
+            action = about.id().equals(first.id())
+                    ? "Decide on the first one"
+                    : "Decide on "
+                            + (about.memberName() == null
+                                    ? "application " + about.loanNo()
+                                    : about.memberName() + "'s application");
+        }
         add(
                 "decide",
                 happening,
-                why,
+                String.join(" ", why),
                 action,
-                w.loans() == 1 && may.openLoans()
-                        ? Link.loan(first.id())
+                about.opens()
+                        ? Link.loan(about.id())
                         : rows(
                                 "loans_by_status",
                                 Map.of("status", ready ? "appraised" : "submitted"),
                                 ready ? "Waiting for a decision" : "Waiting to be appraised"),
-                waited >= 3 ? w.minor() / 2 : w.minor() / 4);
+                applicationWeight(w) + (ready ? applicationWeight(later) : 0));
+    }
+
+    private long applicationWeight(Waiting w) {
+        return w.oldest() != null
+                        && w.oldest().on() != null
+                        && ChronoUnit.DAYS.between(w.oldest().on(), m.today()) >= 3
+                ? w.minor() / 2
+                : w.minor() / 4;
+    }
+
+    private String ago(LocalDate d) {
+        long days = Math.max(0, ChronoUnit.DAYS.between(d, m.today()));
+        return days == 0 ? "today" : days == 1 ? "yesterday" : days + " days ago, on " + day(d);
     }
 
     /** A loan that ends soon with a tenth or more of everything owed still on it. */
@@ -307,16 +422,13 @@ final class MorningBrief {
         if (e == null || e.minor() * 10 < m.owedMinor()) {
             return;
         }
-        long share = percent(e.minor(), m.owedMinor());
         add(
                 "ending",
                 (e.memberName() == null ? "Loan " + e.loanNo() : e.memberName() + "'s loan") + " ends on "
                         + DAY.format(e.on()) + " with " + money(e.minor()) + " still to pay.",
-                m.running() == 1
-                        ? "It is the only loan running."
-                        : "That is " + share + "% of everything borrowers owe.",
+                m.running() == 1 ? "It is the only loan running." : share(e.minor()),
                 "Ask now how they will pay it",
-                may.openLoans() ? Link.loan(e.id()) : rows("active_loans", Map.of(), "Running loans"),
+                e.opens() ? Link.loan(e.id()) : rows("active_loans", Map.of(), "Running loans"),
                 !e.on().isAfter(m.coming().until()) ? e.minor() * 2 : e.minor());
     }
 
@@ -368,7 +480,11 @@ final class MorningBrief {
         if (m.running() == 0) {
             return "No loan is running and no application is waiting.";
         }
-        String line = "Nothing needs you today: no payment is late or due.";
+        long old = m.late().veryLate();
+        String line = old == 0
+                ? "Nothing needs you today: no payment is late or due."
+                : "Nothing new needs you today: no payment is due, and nothing changed on the "
+                        + (old == 1 ? "loan" : old + " loans") + " more than 90 days late.";
         SameDays d = m.sameDays();
         if (d != null && d.beforeMinor() > 0 && d.minor() > d.beforeMinor() && sharp(d.minor(), d.beforeMinor())) {
             return line + " Borrowers paid " + Money.display(d.minor(), m.currency()) + " from " + span(d)
@@ -435,9 +551,15 @@ final class MorningBrief {
         return d.from().getDayOfMonth() + " to " + SHORT_DAY.format(d.to());
     }
 
-    /** Half up. */
-    private static long percent(long part, long whole) {
-        return whole <= 0 ? 0 : (part * 200 + whole) / (whole * 2);
+    /** Half up, and "almost everything" rather than 100% of what is less than all. */
+    private String share(long part) {
+        long whole = m.owedMinor();
+        long percent = (part * 200 + whole) / (whole * 2);
+        return part >= whole
+                ? "That is everything borrowers owe."
+                : percent >= 100
+                        ? "That is almost everything borrowers owe."
+                        : "That is " + percent + "% of everything borrowers owe.";
     }
 
     /** Said under the brief when it does not cover the whole business. */

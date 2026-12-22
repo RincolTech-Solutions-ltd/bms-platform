@@ -452,7 +452,7 @@
             "type" : "string"
           },
           "code" : {
-            "description" : "What it is about: due_today, late, money_out, decide, ending or coming",
+            "description" : "What it is about: due_today, late, investors_owed, money_out, decide, ending or coming",
             "type" : "string"
           },
           "happening" : {

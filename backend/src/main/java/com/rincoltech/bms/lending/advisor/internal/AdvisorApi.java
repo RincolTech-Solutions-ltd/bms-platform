@@ -34,7 +34,9 @@ final class AdvisorApi {
             description =
                     "One point of the brief, every word written by our code; link is null when the person may not open the screen")
     record PointView(
-            @Schema(description = "What it is about: due_today, late, money_out, decide, ending or coming")
+            @Schema(
+                    description =
+                            "What it is about: due_today, late, investors_owed, money_out, decide, ending or coming")
             String code,
 
             @Schema(description = "What is happening") String happening,

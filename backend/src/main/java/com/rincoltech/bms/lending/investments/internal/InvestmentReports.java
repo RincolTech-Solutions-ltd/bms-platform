@@ -276,9 +276,7 @@ class InvestmentReports implements InvestmentMetrics {
         BUCKETS.forEach(b -> sums.put(b, new long[3]));
         for (Inv i : repo.maturities(branchIds, asOf.plusDays(90))) {
             long days = ChronoUnit.DAYS.between(asOf, i.maturityDate());
-            String bucket = i.status().equals("matured") || days < 0
-                    ? "overdue"
-                    : days <= 7 ? "0_7" : days <= 30 ? "8_30" : "31_90";
+            String bucket = hasEnded(i, asOf) ? "overdue" : days <= 7 ? "0_7" : days <= 30 ? "8_30" : "31_90";
             long[] s = sums.get(bucket);
             s[0]++;
             s[1] += i.principalHeldMinor();
@@ -287,6 +285,25 @@ class InvestmentReports implements InvestmentMetrics {
         List<LadderBucket> out = new ArrayList<>();
         sums.forEach((b, s) -> out.add(new LadderBucket(b, (int) s[0], s[1], s[2], s[1] + s[2])));
         return out;
+    }
+
+    private static boolean hasEnded(Inv i, LocalDate asOf) {
+        return i.status().equals("matured") || i.maturityDate().isBefore(asOf);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Ended ended(LocalDate asOf, List<UUID> branchIds) {
+        // Earliest first.
+        List<Inv> ended = repo.maturities(branchIds, asOf).stream()
+                .filter(i -> hasEnded(i, asOf))
+                .toList();
+        return new Ended(
+                ended.size(),
+                ended.stream()
+                        .mapToLong(i -> i.principalHeldMinor() + owedReturn(i))
+                        .sum(),
+                ended.isEmpty() ? null : ended.getFirst().maturityDate());
     }
 
     @Override

@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
  */
 class MorningBriefTest {
 
-    static final May ALL = new May(true, true, true);
+    static final May ALL = new May(true);
     static final String AMOUNT = "UGX ([0-9,]+)";
     static final String DAY = "(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day (\\d+ [A-Z][a-z]+)";
     static final String DATE = "(\\d+ [A-Z][a-z]+(?: \\d{4})?)";
@@ -95,6 +95,8 @@ class MorningBriefTest {
         final MadeUpBook b;
         final List<Row> rows;
         final List<Row> late;
+        final List<Row> old;
+        final boolean kept;
         final List<Row> due;
         final String text;
         int read;
@@ -102,7 +104,10 @@ class MorningBriefTest {
         Reader(MadeUpBook b, boolean names, String text) {
             this.b = b;
             this.rows = rows(b, names);
-            this.late = where(rows, r -> r.late() > 0);
+            // Old debts on which nothing changed are left out but on a Monday.
+            this.old = where(rows, r -> r.days() > 90);
+            this.kept = !old.isEmpty() && !b.oldDebtsChanged() && b.today.getDayOfWeek() != java.time.DayOfWeek.MONDAY;
+            this.late = where(rows, r -> r.late() > 0 && !(kept && r.days() > 90));
             this.due = where(rows, r -> r.today() > 0);
             this.text = text;
         }
@@ -139,7 +144,7 @@ class MorningBriefTest {
         }
 
         List<Asked> asked(String step) {
-            return b.asked.stream().filter(a -> a.step().equals(step)).toList();
+            return b.at(step);
         }
 
         String called(Asked a, boolean names) {
@@ -183,8 +188,20 @@ class MorningBriefTest {
                             && r.late.getFirst().days() == r.n(m, 2)
                             && r.late.getFirst().late() == r.n(m, 3));
             r.is(
-                    AMOUNT + " is late on (\\d+) loans\\.",
-                    m -> r.late.size() == r.n(m, 2) && r.n(m, 2) > 1 && total(r.late, Row::late) == r.n(m, 1));
+                    AMOUNT + " is late on (\\d+) loans(?:, besides (\\d+) more than 90 days late)?\\.",
+                    m -> r.late.size() == r.n(m, 2)
+                            && r.n(m, 2) > 1
+                            && total(r.late, Row::late) == r.n(m, 1)
+                            && r.kept == (m.group(3) != null)
+                            && (!r.kept || r.old.size() == r.n(m, 3)));
+            r.is(
+                    "An investment worth " + AMOUNT + " ended on " + DATE + " and is not paid back yet\\.",
+                    m -> b.ended.size() == 1
+                            && b.ended.getFirst().minor() == r.n(m, 1)
+                            && r.on(m, 2, b.ended.getFirst().on()));
+            r.is(
+                    "(\\d+) investments worth " + AMOUNT + " in all have ended and are not paid back yet\\.",
+                    m -> b.ended.size() == r.n(m, 1) && owedToInvestors(b) == r.n(m, 2));
             r.is(
                     AMOUNT + " is late, on (both|all (\\d+)) loans running\\.",
                     m -> r.late.size() == (m.group(3) == null ? 2 : r.n(m, 3))
@@ -243,6 +260,10 @@ class MorningBriefTest {
         }
     }
 
+    static long owedToInvestors(MadeUpBook b) {
+        return b.ended.stream().mapToLong(MadeUpBook.Ended::minor).sum();
+    }
+
     /** What came in last month from the first to the same day of the month as yesterday. */
     static long sameDaysBefore(MadeUpBook b, String month) {
         LocalDate to = b.today.minusDays(1);
@@ -255,7 +276,13 @@ class MorningBriefTest {
     }
 
     static void why(MadeUpBook b, boolean names, Point p) {
-        Reader r = new Reader(b, names, p.why());
+        for (String text : p.why().split("(?<=\\.) ")) {
+            why(b, names, p, text);
+        }
+    }
+
+    static void why(MadeUpBook b, boolean names, Point p, String text) {
+        Reader r = new Reader(b, names, text);
         r.is(
                 "If it is not paid today, the loan is late tomorrow\\.",
                 m -> r.due.size() == 1 && r.due.getFirst().late() == 0);
@@ -274,6 +301,9 @@ class MorningBriefTest {
                 m -> r.late.size() == 1
                         && r.late.equals(r.due)
                         && r.due.getFirst().today() == r.n(m, 1));
+        r.is(
+                "Nothing changed on the (?:loan|(\\d+) loans) more than 90 days late\\.",
+                m -> r.kept && r.old.size() == (m.group(1) == null ? 1 : r.n(m, 1)));
         r.is(
                 "The payment was due yesterday\\.",
                 m -> r.late.size() == 1 && r.late.getFirst().days() == 1);
@@ -318,6 +348,7 @@ class MorningBriefTest {
                 m -> r.on(m, 1, b.today.plusDays(7)) && r.comingIn() == 0);
         r.is("(Only )?" + AMOUNT + " falls due from borrowers by " + DATE + "\\.", m -> {
             long out = b.investorsMinor
+                    + owedToInvestors(b)
                     + r.asked("approved").stream().mapToLong(Asked::minor).sum();
             return r.on(m, 3, b.today.plusDays(7))
                     && r.comingIn() == r.n(m, 2)
@@ -325,8 +356,7 @@ class MorningBriefTest {
         });
         r.is("(?:It was|The first was) sent in (today|yesterday|(\\d+) days ago, on " + DATE + ")\\.", m -> {
             List<Asked> a = r.asked("appraised").isEmpty() ? r.asked("submitted") : r.asked("appraised");
-            LocalDate first =
-                    a.stream().map(Asked::sentOn).min(LocalDate::compareTo).orElseThrow();
+            LocalDate first = a.getFirst().sentOn();
             long days = ChronoUnit.DAYS.between(first, b.today);
             return switch (m.group(1)) {
                 case "today" -> days == 0;
@@ -334,11 +364,47 @@ class MorningBriefTest {
                 default -> days == r.n(m, 2) && r.on(m, 3, first);
             };
         });
+        r.is(
+                "The borrowers? cannot be paid before that\\.",
+                m -> r.asked("appraised").isEmpty()
+                        ? r.asked("submitted").getFirst().sentOn() == null
+                        : r.asked("appraised").getFirst().sentOn() == null
+                                && r.asked("submitted").isEmpty());
+        r.is(
+                "(\\d+) more waits? to be appraised, " + AMOUNT + "(?: in all)?\\.",
+                m -> !r.asked("appraised").isEmpty()
+                        && r.asked("submitted").size() == r.n(m, 1)
+                        && r.asked("submitted").stream().mapToLong(Asked::minor).sum() == r.n(m, 2));
+        r.is(
+                "The investor can ask for it from today\\.",
+                m -> b.ended.getFirst().on().equals(b.today));
+        r.is(
+                "The investor has waited (\\d+) days?\\.",
+                m -> b.ended.size() == 1
+                        && b.ended.getFirst().on().plusDays(r.n(m, 1)).equals(b.today));
+        r.is(
+                "The first ended on " + DATE + "\\.",
+                m -> b.ended.size() > 1
+                        && r.on(
+                                m,
+                                1,
+                                b.ended.stream()
+                                        .map(MadeUpBook.Ended::on)
+                                        .min(LocalDate::compareTo)
+                                        .orElseThrow()));
+        r.is("That is (almost )?everything borrowers owe\\.", m -> {
+            long all = total(r.rows, Row::owed);
+            return r.rows.stream()
+                    .filter(x -> p.happening().contains(Money.display(x.owed(), "UGX")))
+                    .anyMatch(
+                            x -> m.group(1) == null ? x.owed() == all : x.owed() < all && x.owed() * 1000 >= all * 995);
+        });
         r.is("It is the only loan running\\.", m -> r.rows.size() == 1);
         r.is(
                 "That is (\\d+)% of everything borrowers owe\\.",
                 m -> r.rows.stream()
                         .anyMatch(x -> Math.abs(100.0 * x.owed() / total(r.rows, Row::owed) - r.n(m, 1)) <= 0.5
+                                && r.n(m, 1) < 100
                                 && p.happening().contains(Money.display(x.owed(), "UGX"))));
         r.is(
                 "All of it is due on " + DAY + "\\.",
@@ -368,7 +434,7 @@ class MorningBriefTest {
                         && b.moneyIn(b.today.withDayOfMonth(1), b.today.minusDays(1)) == r.n(m, 1)
                         && sameDaysBefore(b, m.group(4)) == r.n(m, 3)
                         && r.n(m, 1) < r.n(m, 3));
-        assertThat(r.read).as("the shape of: %s", p.why()).isEqualTo(1);
+        assertThat(r.read).as("the shape of: %s", text).isEqualTo(1);
     }
 
     static void quiet(MadeUpBook b, String line) {
@@ -379,9 +445,16 @@ class MorningBriefTest {
             assertThat(rows).isEmpty();
             return;
         }
-        String start = "Nothing needs you today: no payment is late or due. ";
+        assertThat(b.ended).as(line).isEmpty();
+        long old = where(rows, x -> x.days() > 90).size();
+        String start = old == 0
+                ? "Nothing needs you today: no payment is late or due. "
+                : "Nothing new needs you today: no payment is due, and nothing changed on the "
+                        + (old == 1 ? "loan" : old + " loans") + " more than 90 days late. ";
         assertThat(line).startsWith(start);
-        assertThat(total(rows, Row::late) + total(rows, Row::today)).as(line).isZero();
+        assertThat(total(rows, Row::today)).as(line).isZero();
+        assertThat(where(rows, x -> x.late() > 0)).as(line).hasSize((int) old);
+        assertThat(old > 0 && b.oldDebtsChanged()).as(line).isFalse();
         Reader r = new Reader(b, true, line.substring(start.length()));
         r.is("Nothing is due in the next 7 days either\\.", m -> r.comingDays().isEmpty());
         r.is(
@@ -405,6 +478,7 @@ class MorningBriefTest {
     void everySentenceIsTrueOfTwentyThousandMadeUpBusinesses() {
         TreeMap<String, Integer> told = new TreeMap<>();
         int quiet = 0;
+        int quietOnOldDebts = 0;
         for (long seed = 0; seed < 20_000; seed++) {
             MadeUpBook b = RandomBooks.of(seed);
             boolean names = seed % 3 != 0;
@@ -419,12 +493,15 @@ class MorningBriefTest {
             assertThat(brief.quiet() == null).isEqualTo(!brief.points().isEmpty());
             if (brief.quiet() != null) {
                 quiet(b, brief.quiet());
+                quietOnOldDebts += brief.quiet().contains("more than 90 days") ? 1 : 0;
                 quiet++;
             }
         }
         assertThat(quiet).as("quiet days").isGreaterThan(100);
+        assertThat(quietOnOldDebts).as("quiet days beside old debts").isGreaterThan(5);
         assertThat(told.keySet())
-                .containsExactlyInAnyOrder("due_today", "late", "money_out", "decide", "ending", "coming");
+                .containsExactlyInAnyOrder(
+                        "due_today", "late", "investors_owed", "money_out", "decide", "ending", "coming");
         assertThat(told.values()).as("%s", told).allMatch(n -> n > 100);
     }
 
@@ -479,12 +556,64 @@ class MorningBriefTest {
     /** What a person may not open is no link of theirs, and a person who may not decide is not told to. */
     @Test
     void anActionNeverLeadsToAClosedDoor() {
-        May nothing = new May(false, false, false);
+        May nothing = new May(false);
         for (long seed = 0; seed < 5_000; seed++) {
             for (Point p : MorningBrief.candidates(RandomBooks.of(seed).morning(false), nothing)) {
                 assertThat(p.link() == null ? "none" : p.link().screen()).isIn("none", "rows");
                 assertThat(p.action()).doesNotStartWith("Decide on");
             }
         }
+    }
+
+    /** Late money of a hundredth or more of what is owed is told, before any application; ended investments before new ones. */
+    @Test
+    void lateMoneyIsAlwaysHeardAndMoneyAlreadyOwedComesBeforeMoneySoonOwed() {
+        for (long seed = 0; seed < 20_000; seed++) {
+            MadeUpBook b = RandomBooks.of(seed);
+            List<Row> rows = rows(b, true);
+            Reader r = new Reader(b, true, "");
+            List<String> told = MorningBrief.of(b.morning(true), ALL).points().stream()
+                    .map(Point::code)
+                    .toList();
+            if (!r.late.isEmpty() && total(r.late, Row::late) * 100 >= total(rows, Row::owed)) {
+                assertThat(told).as(b.name).contains("late");
+                if (told.contains("decide")) {
+                    assertThat(told.indexOf("late")).as(b.name).isLessThan(told.indexOf("decide"));
+                }
+            }
+            if (told.contains("money_out") && !b.ended.isEmpty()) {
+                assertThat(told.subList(0, told.indexOf("money_out")))
+                        .as(b.name)
+                        .contains("investors_owed");
+            }
+        }
+    }
+
+    /** The step opens the very application it names, and nobody is told to decide on their own. */
+    @Test
+    void decidingOpensTheApplicationItSpeaksOf() {
+        LocalDate today = MorningSamples.TODAY;
+        MadeUpBook b = new MadeUpBook("Applications", today);
+        b.asked.add(new Asked(1, "appraised", 400_000, today.minusDays(6), true));
+        b.asked.add(new Asked(2, "appraised", 300_000, today.minusDays(2), false));
+        b.asked.add(new Asked(3, "submitted", 9_000_000, today.minusDays(20), false));
+        Point p = MorningBrief.of(b.morning(true), ALL).points().getFirst();
+        assertThat(p.why())
+                .isEqualTo(
+                        "The first was sent in 6 days ago, on 16 December. 1 more waits to be appraised, UGX 9,000,000.");
+        assertThat(p.action()).isEqualTo("Decide on Test Borrower 02's application");
+        assertThat(p.link().loanId())
+                .isEqualTo(b.morning(true).appraised().decidable().id());
+
+        b.asked.remove(1);
+        p = MorningBrief.of(b.morning(true), ALL).points().getFirst();
+        assertThat(p.action()).isEqualTo("Ask for a decision");
+
+        b.asked.set(0, new Asked(1, "appraised", 400_000, null, false));
+        b.asked.set(1, new Asked(3, "appraised", 100_000, null, false));
+        p = MorningBrief.of(b.morning(true), ALL).points().getFirst();
+        assertThat(p.why()).isEqualTo("The borrowers cannot be paid before that.");
+        assertThat(p.action()).isEqualTo("Decide on the first one");
+        assertThat(p.link().screen()).isEqualTo("loan");
     }
 }

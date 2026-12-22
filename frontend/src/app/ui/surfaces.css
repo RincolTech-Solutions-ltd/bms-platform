@@ -136,6 +136,10 @@ dialog h2 {
   margin: 0;
 }
 
+.brief > .brief-day {
+  margin-bottom: var(--space-3);
+}
+
 .brief-points {
   display: grid;
   gap: var(--space-5);

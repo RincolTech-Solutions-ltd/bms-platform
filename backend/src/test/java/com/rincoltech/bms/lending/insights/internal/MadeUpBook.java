@@ -84,14 +84,18 @@ public final class MadeUpBook {
     /** What is still unpaid of one instalment. */
     public record Unpaid(LocalDate due, long minor) {}
 
-    /** An application or an approved loan whose money has not gone out: {@code step} is submitted, appraised or approved. */
-    public record Asked(int borrower, String step, long minor, LocalDate sentOn) {}
+    /** An application or an approved loan whose money has not gone out: {@code step} is submitted, appraised or approved; {@code own} when the reader sent it in; {@code sentOn} may be null. */
+    public record Asked(int borrower, String step, long minor, LocalDate sentOn, boolean own) {}
+
+    /** An investment that has ended and is not paid back. */
+    public record Ended(long minor, LocalDate on) {}
 
     public final String name;
     public final LocalDate today;
     public final List<Lent> loans = new ArrayList<>();
     public final List<Asked> asked = new ArrayList<>();
     public long investorsMinor;
+    public final List<Ended> ended = new ArrayList<>();
     /** The day the business brought its paper register in, or null: before it nothing can be compared. */
     public LocalDate broughtIn;
 
@@ -106,7 +110,7 @@ public final class MadeUpBook {
     }
 
     public MadeUpBook asked(int borrower, String step, long minor, int daysAgo) {
-        asked.add(new Asked(borrower, step, minor, today.minusDays(daysAgo)));
+        asked.add(new Asked(borrower, step, minor, today.minusDays(daysAgo), false));
         return this;
     }
 
@@ -195,31 +199,69 @@ public final class MadeUpBook {
             first = first == null || l.on().isBefore(first) ? l.on() : first;
         }
         for (Asked a : asked) {
-            first = first == null || a.sentOn().isBefore(first) ? a.sentOn() : first;
+            first = a.sentOn() != null && (first == null || a.sentOn().isBefore(first)) ? a.sentOn() : first;
         }
         return first != null && !first.isAfter(day) && (broughtIn == null || !broughtIn.isAfter(day));
     }
 
+    /** The applications at a step, first sent in first and those without a date last. */
+    public List<Asked> at(String step) {
+        return asked.stream()
+                .filter(a -> a.step().equals(step))
+                .sorted(java.util.Comparator.comparing(
+                        Asked::sentOn, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                .toList();
+    }
+
+    private MorningFigures.Loan loan(Asked a, boolean names) {
+        return new MorningFigures.Loan(
+                id(4, asked.indexOf(a)),
+                loanNo(loans.size() + asked.indexOf(a)),
+                names ? borrower(a.borrower()) : null,
+                a.minor(),
+                0,
+                a.sentOn(),
+                names);
+    }
+
     private Waiting waiting(String step, boolean names) {
-        List<Asked> at = asked.stream().filter(a -> a.step().equals(step)).toList();
-        Asked first = null;
-        for (Asked a : at) {
-            first = first == null || a.sentOn().isBefore(first.sentOn()) ? a : first;
-        }
+        List<Asked> at = at(step);
         return new Waiting(
                 at.size(),
                 at.stream().mapToLong(Asked::minor).sum(),
-                first == null
-                        ? null
-                        : new MorningFigures.Loan(
-                                id(4, asked.indexOf(first)),
-                                loanNo(loans.size() + asked.indexOf(first)),
-                                names ? borrower(first.borrower()) : null,
-                                first.minor(),
-                                0,
-                                first.sentOn()));
+                at.isEmpty() ? null : loan(at.getFirst(), names),
+                at.stream()
+                        .filter(a -> names && !a.own())
+                        .findFirst()
+                        .map(a -> loan(a, names))
+                        .orElse(null));
     }
 
+    /** What was late on each loan and for how many days, on a day. */
+    public long[] late(Lent l, LocalDate day) {
+        List<Unpaid> late = l.on().isAfter(day)
+                ? List.of()
+                : l.unpaid(day).stream()
+                        .filter(u -> u.minor() > 0 && u.due().isBefore(day))
+                        .toList();
+        return new long[] {
+            late.stream().mapToLong(Unpaid::minor).sum(),
+            late.isEmpty()
+                    ? 0
+                    : java.time.temporal.ChronoUnit.DAYS.between(late.getFirst().due(), day)
+        };
+    }
+
+    /** On a loan more than 90 days late: another amount late than the day before yesterday, or not yet past 90 then. */
+    public boolean oldDebtsChanged() {
+        return loans.stream().anyMatch(l -> {
+            long[] now = late(l, today);
+            long[] then = late(l, today.minusDays(2));
+            return now[1] > 90 && (then[1] <= 90 || then[0] != now[0]);
+        });
+    }
+
+    /** @param names the reader may read members and loans, and approve the applications of others */
     public Morning morning(boolean names) {
         LocalDate until = today.plusDays(MorningFigures.COMING_DAYS);
         List<Running> rows = new ArrayList<>();
@@ -235,7 +277,17 @@ public final class MadeUpBook {
                 }
             }
         }
-        MorningBook.Names called = r -> names ? borrower((int) (r.memberId().getLeastSignificantBits() - 1)) : null;
+        MorningBook.Reader called = new MorningBook.Reader() {
+            @Override
+            public String name(Running r) {
+                return names ? borrower((int) (r.memberId().getLeastSignificantBits() - 1)) : null;
+            }
+
+            @Override
+            public boolean opens(Running r) {
+                return names;
+            }
+        };
         LocalDate monthAgo = today.minusMonths(1);
         boolean arrearsThen = heldSince(monthAgo);
         LocalDate[] d = MorningBook.sameDays(today);
@@ -250,6 +302,15 @@ public final class MadeUpBook {
                 MorningBook.sum(rows, Running::owedMinor),
                 MorningBook.late(
                         rows, today, called, arrearsThen ? monthAgo : null, arrearsThen ? lateOn(monthAgo) : 0),
+                MorningBook.late(
+                        rows.stream()
+                                .filter(l -> !MorningBook.veryLate(l, today))
+                                .toList(),
+                        today,
+                        called,
+                        null,
+                        0),
+                oldDebtsChanged(),
                 MorningBook.dueToday(rows, today, called),
                 MorningBook.coming(
                         rows,
@@ -258,6 +319,10 @@ public final class MadeUpBook {
                                 .toList(),
                         until),
                 waiting("approved", names),
+                new MorningFigures.Ended(
+                        ended.size(),
+                        ended.stream().mapToLong(Ended::minor).sum(),
+                        ended.stream().map(Ended::on).min(LocalDate::compareTo).orElse(null)),
                 investorsMinor,
                 waiting("appraised", names),
                 waiting("submitted", names),

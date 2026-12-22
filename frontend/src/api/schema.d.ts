@@ -10631,7 +10631,7 @@ export interface components {
         AdvisorPoint: {
             /** @description One thing to do */
             action?: string;
-            /** @description What it is about: due_today, late, money_out, decide, ending or coming */
+            /** @description What it is about: due_today, late, investors_owed, money_out, decide, ending or coming */
             code?: string;
             /** @description What is happening */
             happening?: string;

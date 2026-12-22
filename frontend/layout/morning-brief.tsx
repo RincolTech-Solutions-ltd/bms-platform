@@ -46,7 +46,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
   <main className="rt">
     <section className="home-cards" aria-label="Your business today">
       <div className="home-advisor" data-testid="morning-brief">
-        <MorningBriefView brief={brief} onRows={() => {}} />
+        <MorningBriefView brief={brief} today="2026-12-22" onRows={() => {}} />
       </div>
     </section>
   </main>,
