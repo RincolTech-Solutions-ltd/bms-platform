@@ -17,7 +17,6 @@
         displayName = "Retail: Where money is leaking",
         allowedDependencies = {
             "kernel",
-            "core.audit",
             "core.jobs",
             "core.notifications",
             "core.tenancy",

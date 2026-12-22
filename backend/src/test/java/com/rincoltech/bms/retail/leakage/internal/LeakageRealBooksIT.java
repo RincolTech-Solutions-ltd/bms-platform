@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.core.notifications.Outbox;
+import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -41,7 +44,22 @@ class LeakageRealBooksIT extends IntegrationTest {
     TestRestTemplate http;
 
     @Autowired
-    LeakageWeekly weekly;
+    LeakageService service;
+
+    @Autowired
+    LeakageRepository repository;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    Outbox outbox;
+
+    @Autowired
+    CurrentTenant tenant;
+
+    @Autowired
+    BusinessClock clock;
 
     @Autowired
     PlatformTransactionManager transactions;
@@ -190,19 +208,12 @@ class LeakageRealBooksIT extends IntegrationTest {
             "cash_no_bankings: Head Office: no banking is recorded in the app, so the cash book can't"
                     + " show how much of the cash is banked.";
 
-    /** Sends the Sunday note; how many findings it told. */
-    private int sunday() {
-        return TenantContext.callAs(
-                t.tenantId(), () -> new TransactionTemplate(transactions).execute(s -> weekly.send()));
-    }
-
     @Test
-    void aShopThatNeverRecordsABankingIsToldOnlyThatAndNotOnSundays() {
+    void aShopThatNeverRecordsABankingIsToldOnlyThat() {
         for (int ago = 9; ago >= 1; ago--) {
             sell(one, ago);
         }
         assertThat(cash()).containsExactly(NONE);
-        assertThat(sunday()).isZero();
     }
 
     /** Review of pull request #1383: what was imported says nothing of what was banked since. */
@@ -222,14 +233,13 @@ class LeakageRealBooksIT extends IntegrationTest {
             sell(one, ago);
         }
         assertThat(cash()).containsExactly(NONE);
-        assertThat(sunday()).isZero();
         // The first banking recorded in the app starts the count.
         bank(one, 9, 100_000);
         assertThat(cash()).containsExactly(notBanked(9));
     }
 
     @Test
-    void aShopThatStoppedRecordingItsBankingsIsToldOnceOnSundaysAndAlwaysOnTheCard() {
+    void aShopThatStoppedRecordingItsBankingsIsToldTheSumOfTheCashSummary() {
         for (int ago = 14; ago >= 1; ago--) {
             sell(one, ago);
             if (ago > 9) {
@@ -237,14 +247,46 @@ class LeakageRealBooksIT extends IntegrationTest {
             }
         }
         assertThat(cash()).containsExactly(notBanked(10));
-        assertThat(sunday()).isEqualTo(1);
-        assertThat(sunday()).isZero();
-        assertThat(cash()).containsExactly(notBanked(10));
-        // Another banking, and then none again: that is told once too.
-        bank(one, 9, 100_000);
-        assertThat(cash()).containsExactly(notBanked(9));
-        assertThat(sunday()).isEqualTo(1);
-        assertThat(sunday()).isZero();
+    }
+
+    /** Cash stays on the card; the other findings go out as before. */
+    @Test
+    void noCashLineReachesTheSundayNote() {
+        for (int ago = 14; ago >= 1; ago--) {
+            sell(one, ago);
+            if (ago > 9) {
+                bank(one, ago, 100_000);
+            }
+        }
+        Map<String, Object> credit = new LinkedHashMap<>();
+        credit.put("branch_id", hq);
+        credit.put("payment_method", "credit");
+        credit.put("sale_date", today.minusDays(12).toString());
+        credit.put("due_date", today.minusDays(5).toString());
+        credit.put("buyer_name", "Test Buyer 01");
+        credit.put("lines", List.of(Map.of("product_id", product, "qty", "2")));
+        ResponseEntity<JsonNode> sold = one.post("/sales", credit, ALL);
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+        TestDatabase.owner()
+                .sql(
+                        "INSERT INTO retail_evening_settings (id, tenant_id, enabled, phones) VALUES (?, ?, true, ?::text[])")
+                .params(UUID.randomUUID(), t.tenantId(), "{+256700000000}")
+                .update();
+        LeakageWeekly weekly = new LeakageWeekly(
+                service, repository, events, outbox, tenant, clock, t.tenantId().toString());
+
+        assertThat(cash()).hasSize(1);
+        int told = TenantContext.callAs(
+                t.tenantId(), () -> new TransactionTemplate(transactions).execute(s -> weekly.send()));
+
+        String text = TestDatabase.owner()
+                .sql("SELECT params->>'text' FROM notification_outbox WHERE tenant_id = ? AND channel = 'whatsapp'")
+                .param(t.tenantId())
+                .query(String.class)
+                .single();
+        assertThat(text).contains("is overdue on 1 credit sale").doesNotContain("cash");
+        assertThat(told).isEqualTo((int)
+                text.lines().filter(l -> l.matches("\\d\\. .*")).count());
     }
 
     @Test
@@ -254,7 +296,7 @@ class LeakageRealBooksIT extends IntegrationTest {
         assertThat(cash())
                 .containsExactly(
                         "cash_below_zero: Head Office: the cash book shows UGX 50,000 less than zero in cash, so"
-                                + " something is not recorded.");
+                                + " something is not recorded, or recorded wrongly.");
     }
 
     /** The text says the sales and the profit that Business evaluation shows for the same days, goods taken back included. */

@@ -81,8 +81,7 @@ final class LeakageRules {
 
     /**
      * One finding before it is worded: its kind, group, the money it involves, the shop and person it is about (either may
-     * be null), its words for a given set of names, the records to open one by one (null for none),
-     * and what it was told of when the weekly note tells it only {@code once} (null for every week).
+     * be null), its words for a given set of names, and the records to open one by one (null for none).
      */
     record Draft(
             String kind,
@@ -92,8 +91,7 @@ final class LeakageRules {
             UUID sellerId,
             String link,
             Function<Names, String> words,
-            List<Open> opens,
-            String once) {
+            List<Open> opens) {
 
         /** With no record of its own to open. */
         Draft(
@@ -104,7 +102,7 @@ final class LeakageRules {
                 UUID sellerId,
                 String link,
                 Function<Names, String> words) {
-            this(kind, area, impactMinor, branchId, sellerId, link, words, null, null);
+            this(kind, area, impactMinor, branchId, sellerId, link, words, null);
         }
     }
 
@@ -354,7 +352,7 @@ final class LeakageRules {
         long normal = Math.round(usual * Math.max(1, salesRatio(shop)));
         long above = a.recentMinor() - normal;
         if (a.recentMinor() >= 2 * normal && above >= MIN_MINOR) {
-            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens, null));
+            out.add(new Draft(kind, SELLERS, above, a.branchId(), a.userId(), link, words, opens));
         }
     }
 
@@ -434,7 +432,6 @@ final class LeakageRules {
         for (ShopCash shop : in.cash()) {
             NotBanked c = shop.cash();
             UUID branchId = shop.branchId();
-            String once = String.valueOf(c.lastBanking());
             if (c.heldMinor() <= -MIN_MINOR) {
                 out.add(new Draft(
                         "cash_below_zero",
@@ -444,9 +441,7 @@ final class LeakageRules {
                         null,
                         "/staff/retail/cash-summary",
                         n -> n.shop(branchId) + ": the cash book shows " + m.of(-c.heldMinor())
-                                + " less than zero in cash, so something is not recorded.",
-                        null,
-                        once));
+                                + " less than zero in cash, so something is not recorded, or recorded wrongly."));
                 continue;
             }
             // With every cash sale refunded there are no usual takings to compare with.
@@ -479,9 +474,7 @@ final class LeakageRules {
                         "/staff/retail/cash-summary",
                         n -> n.shop(branchId) + ": by the cash book, " + m.of(c.heldMinor())
                                 + " in cash has not been banked. The last banking recorded was on " + on
-                                + ". Check that the money is in the shop. If it was banked, record the banking.",
-                        null,
-                        once));
+                                + ". Check that the money is in the shop. If it was banked, record the banking."));
             }
         }
     }
@@ -772,7 +765,7 @@ final class LeakageRules {
             case "seller_late_voids" -> "Next: look at these cancelled sales and the reason given for each.";
             case "seller_returns" -> "Next: look at these returns and the reason given for each.";
             case "cash_not_banked" -> "Next: count the cash in the shop against the Cash summary.";
-            case "cash_below_zero" -> "Next: open the Cash summary and tap Why? on the day it went below zero.";
+            case "cash_below_zero" -> "Next: open the Cash summary.";
             case NO_BANKINGS -> "Next: record each banking, so the cash book can show what is left.";
             case "stock_used_rising" -> "Next: write down who takes stock for own use, and what for.";
             case "stock_damaged_rising" -> "Next: check how this stock is stored and moved.";

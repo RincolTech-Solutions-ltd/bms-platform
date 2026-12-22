@@ -114,9 +114,6 @@ class LeakageIT extends IntegrationTest {
     org.springframework.context.ApplicationEventPublisher events;
 
     @Autowired
-    com.rincoltech.bms.core.audit.AuditLog audit;
-
-    @Autowired
     com.rincoltech.bms.core.notifications.Outbox outbox;
 
     @Autowired
@@ -390,8 +387,8 @@ class LeakageIT extends IntegrationTest {
         // Review of 7c53f28, must-fix 2: the owner's evening switch is on and there are findings, but the operator's
         // list (here set to the kill word "off") does not name the business, so the Sunday text is not sent.
         eveningOn(LEAKY);
-        LeakageWeekly offList = new LeakageWeekly(
-                leakageService, leakageRepository, events, outbox, audit, currentTenant, clock, "off");
+        LeakageWeekly offList =
+                new LeakageWeekly(leakageService, leakageRepository, events, outbox, currentTenant, clock, "off");
         TransactionTemplate tx = new TransactionTemplate(transactions);
         int found = TenantContext.callAs(LEAKY.tenantId(), () -> tx.execute(s -> offList.send()));
         assertThat(found).isPositive();

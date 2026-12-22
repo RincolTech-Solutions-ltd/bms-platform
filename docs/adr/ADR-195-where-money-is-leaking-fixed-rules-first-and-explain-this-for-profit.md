@@ -155,11 +155,10 @@ in two parts counted as short and a named seller stood beside it. And Explain th
      money banked the next morning. Four bankings show a habit.
 
    Both need seven days of takings. A shop with no banking recorded in the app gets one line that says so (`cash_no_bankings`), with no
-   amount, and not in the weekly note; imported bankings do not count, since they say nothing of what was banked after them. Cash
-   below zero is told as such (`cash_below_zero`): something is not recorded.
+   amount; imported bankings do not count, since they say nothing of what was banked after them. Cash
+   below zero is told as such (`cash_below_zero`): something is not recorded, or recorded wrongly.
 
-   The weekly note tells either of the two with an amount once for each last banking, so a shop that stopped recording is not told of a
-   growing sum every Sunday. An audit row, `retail.leakage.told`, remembers it.
+   None of these is in the weekly note: repeated every Sunday, the sum of a shop that does not record its bankings would only grow.
 3. **A person needs 10 days of their own at the shop in the 8 weeks before** (a sale, a cancel or a return that day) to be named in any
    finding. With fewer there is no usual to compare with. Both periods are told as an average a week.
 4. **A person is named only for what the record says they did:**

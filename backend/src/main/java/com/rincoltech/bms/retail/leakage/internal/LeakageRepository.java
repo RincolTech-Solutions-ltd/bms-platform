@@ -729,20 +729,6 @@ class LeakageRepository {
                 .orElse(null);
     }
 
-    /** The audit row that a finding of a shop was told in the weekly note, once for what {@code once} says of it. */
-    static final String TOLD = "retail.leakage.told";
-
-    boolean told(UUID branchId, String kind, String once) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM audit_log WHERE tenant_id = " + TENANT
-                        + " AND entity_type = 'retail.leakage' AND entity_id = :branch AND action = '" + TOLD + "'"
-                        + " AND data -> 'after' ->> 'kind' = :kind AND data -> 'after' ->> 'last_banking' = :once)")
-                .param("branch", branchId)
-                .param("kind", kind)
-                .param("once", once)
-                .query(Boolean.class)
-                .single();
-    }
-
     /** The evening report's numbers while it is on (ADR-170), else none: the weekly note's WhatsApp goes only there. */
     List<String> eveningPhones() {
         return jdbc.sql("SELECT array_to_string(phones, ',') FROM retail_evening_settings WHERE enabled AND"

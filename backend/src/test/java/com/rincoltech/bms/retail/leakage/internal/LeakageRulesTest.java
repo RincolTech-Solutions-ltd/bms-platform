@@ -282,7 +282,8 @@ class LeakageRulesTest {
         assertThat(d.impactMinor()).isEqualTo(50_000);
         assertThat(d.words().apply(CODES))
                 .isEqualTo(
-                        "Shop 1: the cash book shows UGX 50,000 less than zero in cash, so something is not recorded.");
+                        "Shop 1: the cash book shows UGX 50,000 less than zero in cash, so something is not recorded,"
+                                + " or recorded wrongly.");
         assertThat(cash(-50_000).getFirst().kind()).isEqualTo("cash_below_zero");
         assertThat(cash(-19_999, 3)).isEmpty();
     }
