@@ -21,7 +21,7 @@ public interface LendingPerformance {
     /** The permission of every route of How my lending is doing: the owner and the readers of the lending reports. */
     String PERMISSION = "lending.reports.portfolio";
 
-    /** An officer with fewer active loans than this is not described. */
+    /** An officer with fewer active loans than this is not described; nor is one of the platform's own staff (issue #1377). */
     int MIN_LOANS = 5;
 
     /** The business date in the business's own time zone. */

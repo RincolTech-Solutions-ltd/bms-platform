@@ -53,6 +53,7 @@ const settings: AdvisorSettings = {
   version: 3,
 };
 
+// The view of the shop's brief (retail/advisor-card.tsx); a lender's is morning-brief.tsx.
 describe('the AI assistant card', () => {
   it('labels an AI brief as advisory, shows when it was made, the figures it used and the check-before-acting line', () => {
     const html = renderToString(<AdvisorBriefView brief={model} onChip={() => {}} />);

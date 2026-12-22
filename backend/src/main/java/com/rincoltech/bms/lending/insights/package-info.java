@@ -20,6 +20,7 @@
             "core.tenancy",
             "core.audit",
             "core.jobs",
+            "core.identity",
             "core.notifications",
             "core.reporting",
             "lending.savings",

@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.core.identity.StaffDirectory;
 import com.rincoltech.bms.kernel.Principal.BranchScope;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -30,5 +31,14 @@ class StaffDirectoryService implements StaffDirectory {
         }
         BranchScope scope = grants.scopes(userId).get(permission);
         return scope != null && scope.covers(branchId);
+    }
+
+    @Override
+    public Set<UUID> platformStaff() {
+        // users is kept to the bound tenant by row-level security; both emails are unique in lower case.
+        return Set.copyOf(jdbc.sql("""
+                        SELECT u.id FROM users u JOIN platform_users p ON lower(p.email) = lower(u.email)
+                         WHERE u.kind = 'staff'
+                        """).query(UUID.class).list());
     }
 }

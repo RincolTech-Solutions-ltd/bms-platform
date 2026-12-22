@@ -311,6 +311,31 @@ class LoanWatchIT extends IntegrationTest {
         }
     }
 
+    /** Issue #1377: an account whose sign-in email is a platform operator's is ours, not a loan officer of the business. */
+    @Test
+    void noFactIsToldOfThePlatformsOwnStaffWhoSetTheBusinessUp() {
+        String email = TestDatabase.owner()
+                .sql("SELECT email FROM users WHERE tenant_id = ? AND full_name = 'Test Officer Low'")
+                .param(OFFICERS.tenantId())
+                .query(String.class)
+                .single();
+        UUID operator = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("INSERT INTO platform_users (id, email, full_name) VALUES (?, ?, 'Test Operator 01')")
+                .params(operator, email.toUpperCase(java.util.Locale.ROOT))
+                .update();
+        try {
+            assertThat(watch(OFFICERS, READER, "*").get("findings").toString())
+                    .doesNotContain("officer_facts")
+                    .doesNotContain("Test Officer Low");
+        } finally {
+            TestDatabase.owner()
+                    .sql("DELETE FROM platform_users WHERE id = ?")
+                    .param(operator)
+                    .update();
+        }
+    }
+
     // ---- 4. Cash discipline
     // --------------------------------------------------------------------------------------
 

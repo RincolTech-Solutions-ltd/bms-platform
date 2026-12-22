@@ -18,7 +18,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
 import { formatValue, presetRange, words } from './format';
-import { AdvisorCard } from './advisor';
+import { MorningBriefCard } from './morning-brief';
 import { showLending } from '../lending/permissions';
 import { showMembers } from '../lending/member-permissions';
 import { showInvestments } from '../lending/investment-state';
@@ -137,20 +137,6 @@ function InsightsPage() {
     openRows({ target });
   }
 
-  // A chip of the assistant card opens the rows behind its metric for the brief's own range (the month so far, ending on
-  // the date of its figures, over the caller's whole scope), which can differ from the range chosen on this page.
-  async function openMetric(key: string, factsAsOf: string | null) {
-    if (!factsAsOf) return;
-    const range: InsightsFilter = { from: `${factsAsOf.slice(0, 7)}-01`, to: factsAsOf };
-    try {
-      const figures = await insights.portfolio(range);
-      const target = drillOf((figures.metrics ?? []).find((m) => m.key === key) ?? {});
-      if (target) openRows({ target, filter: range });
-    } catch {
-      // A chip that cannot open its rows does nothing; the figure itself is still on the card.
-    }
-  }
-
   const products = portfolio.data?.breakdowns?.find((b) => b.dimension === 'product')?.rows ?? [];
   const officers = portfolio.data?.breakdowns?.find((b) => b.dimension === 'officer')?.rows ?? [];
   const updated = brief.dataUpdatedAt ? new Date(brief.dataUpdatedAt) : null;
@@ -234,7 +220,7 @@ function InsightsPage() {
 
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">
-          {canUseAdvisor(me) && <AdvisorCard onChip={openMetric} />}
+          {canUseAdvisor(me) && <MorningBriefCard onRows={openRows} />}
           <Problem error={brief.error} />
           {brief.data && (
             <>
@@ -628,11 +614,12 @@ function DrillPanel({ target, filter, exportable, onClose }: {
   // toast-exempt: saves nothing: the browser downloads the CSV file itself, nothing is saved
   const download = useMutation({ mutationFn: () => insights.exportCsv(target.table, filter, target.params) });
   const ref = useRef<HTMLElement>(null);
-  // The panel opens below the page: bring it into view and give it focus for keyboard users.
+  // The panel opens below the page: bring it into view and give it focus for keyboard users, again once its rows are there (a
+  // link of the morning brief opens the page and the panel together, and the figures above it load meanwhile).
   useEffect(() => {
     ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     ref.current?.focus({ preventScroll: true });
-  }, [target]);
+  }, [target, rows.isPending]);
   return (
     <section ref={ref} tabIndex={-1} className="iv-drill rt-card" aria-label={`Rows behind ${target.title}`}>
       <div className="iv-drill-head">

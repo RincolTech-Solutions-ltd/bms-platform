@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** The bodies of {@code /api/v1/lending/advisor} (chapter 7 section 7.11.24). */
@@ -11,46 +12,66 @@ final class AdvisorApi {
 
     private AdvisorApi() {}
 
+    @Schema(name = "AdvisorLink", description = "The screen where the thing to do is done")
+    record LinkView(
+            @Schema(
+                    description =
+                            "loan: the loan of loan_id. investments: the investments that end soon. rows: the rows behind the point on the Insights page")
+            String screen,
+
+            UUID loanId,
+
+            @Schema(description = "rows: the drill-down table, with its parameters, heading and days")
+            String table,
+
+            Map<String, String> params,
+            String title,
+            LocalDate from,
+            LocalDate to) {}
+
     @Schema(
             name = "AdvisorPoint",
-            description = "One point of the brief, written by our code from the reviewed catalogue")
-    record PointView(String text, List<String> facts) {}
+            description =
+                    "One point of the brief, every word written by our code; link is null when the person may not open the screen")
+    record PointView(
+            @Schema(description = "What it is about: due_today, late, money_out, decide, ending or coming")
+            String code,
+
+            @Schema(description = "What is happening") String happening,
+
+            @Schema(description = "Why it matters today") String why,
+
+            @Schema(description = "One thing to do") String action,
+
+            LinkView link,
+
+            @Schema(description = "The three as one text") String text) {}
 
     @Schema(
-            name = "AdvisorFact",
+            name = "AdvisorBrief",
             description =
-                    "A figure the brief rests on; metric is the insights metric that opens its drill-down, or null")
-    record ChipView(String key, String label, String display, String metric) {}
-
-    @Schema(name = "AdvisorBrief")
+                    "The morning brief: at most three points, the most important first. facts is always empty, for a page opened before ADR-215")
     record BriefView(
             @Schema(description = "Always true: every text here is advisory")
             boolean advisory,
 
-            @Schema(
-                    description =
-                            "model: rendered from an accepted structured model answer. fallback: the automatic summary")
-            String source,
-
-            @Schema(
-                    description =
-                            "Why the automatic summary is shown: off, scope, validation, provider_down, cap, not_ready or unavailable; null for a model brief")
-            String reason,
-
-            @Schema(description = "The label the card carries: AI assistant (advisory) or Automatic summary")
             String label,
 
-            @Schema(description = "When the brief was made (a stored brief) or computed (the caller's own summary)")
+            @Schema(description = "When the figures were read")
             Instant asOf,
 
-            @Schema(description = "The business date the figures stand at")
+            @Schema(description = "The business date of the figures")
             LocalDate factsAsOf,
 
+            @Schema(
+                    description =
+                            "The one line of a day that needs nothing, or that the figures cannot be read; else empty")
             String summary,
-            List<PointView> points,
-            List<ChipView> facts,
 
-            @Schema(description = "The line shown under the text")
+            List<PointView> points,
+            List<String> facts,
+
+            @Schema(description = "The small line under the text")
             String note) {}
 
     @Schema(name = "AdvisorAcknowledgement", description = "The text to show before switching on, and its version")
@@ -67,7 +88,7 @@ final class AdvisorApi {
 
             @Schema(
                     description =
-                            "A provider is configured on the platform; false means every brief is the automatic summary")
+                            "A provider is configured on the platform; false means our own code answers wherever the assistant would")
             boolean providerConfigured,
 
             long dailyTokenCap,

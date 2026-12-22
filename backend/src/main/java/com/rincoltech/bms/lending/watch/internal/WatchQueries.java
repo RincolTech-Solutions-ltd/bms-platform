@@ -6,6 +6,7 @@ import static com.rincoltech.bms.lending.watch.internal.Words.list;
 import static com.rincoltech.bms.lending.watch.internal.Words.money;
 import static com.rincoltech.bms.lending.watch.internal.Words.percent;
 
+import com.rincoltech.bms.core.identity.StaffDirectory;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -78,9 +79,11 @@ class WatchQueries {
     private static final String COUNTING = "si.status NOT IN ('written_off', 'restructured', 'waived')";
 
     private final JdbcClient jdbc;
+    private final StaffDirectory staff;
 
-    WatchQueries(JdbcClient jdbc) {
+    WatchQueries(JdbcClient jdbc, StaffDirectory staff) {
         this.jdbc = jdbc;
+        this.staff = staff;
     }
 
     /** Every check, unranked. */
@@ -412,11 +415,14 @@ class WatchQueries {
                     return o;
                 })
                 .list();
-        return officerFindings(by, s.currency());
+        return officerFindings(by, staff.platformStaff(), s.currency());
     }
 
-    /** The officers whose collections are well below the business's, or with two or more early defaults; pure. */
-    static List<Finding> officerFindings(Map<UUID, Officer> by, String currency) {
+    /**
+     * The officers whose collections are well below the business's, or with two or more early defaults; pure. Loans in the name of
+     * one of {@code ours} (the platform's staff who set the business up) count for the business, but no fact is told of them.
+     */
+    static List<Finding> officerFindings(Map<UUID, Officer> by, Set<UUID> ours, String currency) {
         long due = by.values().stream().mapToLong(o -> o.due).sum();
         long paid = by.values().stream().mapToLong(o -> o.paid).sum();
         long norm = percent(paid, due);
@@ -426,7 +432,7 @@ class WatchQueries {
             long rate = percent(o.paid, o.due);
             boolean low = o.due > 0 && o.paid < o.due && rate + OFFICER_GAP_POINTS <= norm && due > o.due;
             boolean early = o.early >= 2;
-            if (!low && !early) {
+            if ((!low && !early) || ours.contains(e.getKey())) {
                 continue;
             }
             StringBuilder text = new StringBuilder(Finding.officer(e.getKey()));

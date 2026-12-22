@@ -519,7 +519,8 @@ export const staffHomePage: Tour = {
   // Version 3 words the menu step for the phone's bottom tabs (issue #539).
   // Version 4 words it for the grouped menu, which a phone opens from the button at the top left (issue #564).
   // Version 5 adds the shop's AI assistant card (issue #422).
-  version: 5,
+  // Version 6 adds a lender's morning brief (issue #1377).
+  version: 6,
   title: 'This page: staff home',
   audience: () => true,
   autoStart: false,
@@ -546,6 +547,16 @@ export const staffHomePage: Tour = {
       optional: true,
       title: 'Your shop today',
       body: 'See the money taken today by cash and by mobile money. Below it: what customers owe, the best selling items and each shop. Tap the link under a card to open the full page.',
+    },
+    {
+      // Issue #1377: a lender's morning brief, drawn only while the assistant is on for the business.
+      id: 'lending-brief',
+      target: 'lending-morning-brief',
+      module: 'lending',
+      needs: ['lending.advisor.use', 'lending.insights.read'],
+      optional: true,
+      title: 'Your morning brief',
+      body: 'At most three things to look at today, the most important first. Tap the line under each one to open the loan or the list and do it.',
     },
     {
       // Issue #422: the shop's AI assistant card, drawn only while the assistant is on for the business.

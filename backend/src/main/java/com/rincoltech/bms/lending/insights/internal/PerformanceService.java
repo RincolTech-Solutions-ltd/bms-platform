@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.insights.internal;
 
+import com.rincoltech.bms.core.identity.StaffDirectory;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -49,12 +50,19 @@ class PerformanceService implements LendingPerformance {
     private final PerformanceQueries queries;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final StaffDirectory staff;
 
-    PerformanceService(Positions positions, PerformanceQueries queries, CurrentTenant tenant, BusinessClock clock) {
+    PerformanceService(
+            Positions positions,
+            PerformanceQueries queries,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            StaffDirectory staff) {
         this.positions = positions;
         this.queries = queries;
         this.tenant = tenant;
         this.clock = clock;
+        this.staff = staff;
     }
 
     @Override
@@ -403,7 +411,9 @@ class PerformanceService implements LendingPerformance {
             arrearsBeforeEnd = queries.snapshotArrears(b[1], branchIds);
             Map<UUID, Long> now = queries.collectedByOfficer(w[0], w[1], branchIds);
             Map<UUID, Long> then = queries.collectedByOfficer(b[0], b[1], branchIds);
-            Predicate<Map.Entry<UUID, long[]>> enough = e -> e.getKey() != null && e.getValue()[1] >= MIN_LOANS;
+            Set<UUID> ours = staff.platformStaff();
+            Predicate<Map.Entry<UUID, long[]>> enough =
+                    e -> e.getKey() != null && e.getValue()[1] >= MIN_LOANS && !ours.contains(e.getKey());
             byOfficer.entrySet().stream()
                     .filter(enough)
                     .map(e -> new Officer(

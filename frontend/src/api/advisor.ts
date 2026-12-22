@@ -1,9 +1,40 @@
 import { api, problemOf } from './client';
 import type { components } from './schema';
 
-// The AI assistant client (extras slice C3, issue #226; chapter 7 section 7.11.24; ADR-037): today's brief and the settings.
+// The AI assistant client (extras slice C3, issue #226; chapter 7 section 7.11.24; ADR-037): a lender's morning brief (ADR-215)
+// and the settings, and the shape of the shop's brief (api/retail-advisor.ts).
 // The generated schema marks every field optional, as for the rest of the API; these are the shapes the server always sends
-// (lending/advisor/internal/AdvisorApi.java). Every AI text carries `label` and `note`: the card shows both.
+// (lending/advisor/internal/AdvisorApi.java).
+
+/** Where the thing to do is done: a loan, the investments that end soon, or the rows behind the point on the Insights page */
+export interface BriefLink {
+  screen: 'loan' | 'investments' | 'rows';
+  loan_id?: string | null;
+  table?: string | null;
+  params?: Record<string, string> | null;
+  title?: string | null;
+  from?: string | null;
+  to?: string | null;
+}
+
+export interface BriefPoint {
+  code: string;
+  happening: string;
+  why: string;
+  action: string;
+  /** Null when the person may not open the screen */
+  link?: BriefLink | null;
+}
+
+/** A lender's morning brief: at most three points, or the one line of `summary` on a day that needs nothing */
+export interface MorningBrief {
+  label: string;
+  as_of: string;
+  facts_as_of?: string | null;
+  summary: string;
+  points: BriefPoint[];
+  note: string;
+}
 
 export interface AdvisorPoint {
   text: string;
@@ -18,6 +49,7 @@ export interface AdvisorFact {
   metric: string | null;
 }
 
+/** The shop's brief */
 export interface AdvisorBrief {
   advisory: true;
   /** model: written from a structured model answer by our code. fallback: the automatic summary */
@@ -111,10 +143,10 @@ const ifMatch = (version: number) => `"${version}"`;
 
 export const advisor = {
   /** Null when the assistant is off for the business (204): the card is not drawn at all. */
-  async brief(): Promise<AdvisorBrief | null> {
+  async brief(): Promise<MorningBrief | null> {
     const result = await api.GET('/api/v1/lending/advisor/brief');
     if (result.response.status === 204) return null;
-    return unwrap(result, 'Could not load the summary.') as AdvisorBrief;
+    return unwrap(result, 'Could not load your morning brief.') as MorningBrief;
   },
 
   async settings(): Promise<AdvisorSettings> {
