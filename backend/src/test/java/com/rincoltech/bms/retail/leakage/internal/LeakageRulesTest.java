@@ -11,6 +11,7 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -147,5 +148,33 @@ class LeakageRulesTest {
         assertThat(LeakageRules.margin(-0.005)).isEqualTo("1% below cost");
         assertThat(LeakageRules.margin((1_000_000.0 - 1_005_000.0) / 1_000_000.0))
                 .isEqualTo("1% below cost");
+    }
+
+    private static final LocalDate MON = LocalDate.of(2026, 11, 30);
+
+    private static LeakageRepository.BankedDay day(int n, long expected, long banked) {
+        return new LeakageRepository.BankedDay(SHOP, MON.plusDays(n), expected, banked, false, 0);
+    }
+
+    /** Issue #1382: what is missing of each banked day, after what later days made up. */
+    @Test
+    void whatIsMissingIsCountedOnceADayAndMadeUpByLaterDays() {
+        assertThat(LeakageRules.missing(List.of(day(0, 100_000, 70_000), day(1, 100_000, 100_000))))
+                .containsExactly(Map.entry(MON, 30_000L), Map.entry(MON.plusDays(1), 0L));
+        // The next day banks its own and the rest.
+        assertThat(LeakageRules.missing(List.of(day(0, 100_000, 70_000), day(1, 100_000, 130_000))))
+                .containsExactly(Map.entry(MON, 0L), Map.entry(MON.plusDays(1), 0L));
+        // A day with nothing banked is made up first, being the oldest, and is no banked day itself.
+        assertThat(LeakageRules.missing(List.of(day(0, 50_000, 0), day(1, 100_000, 70_000), day(2, 100_000, 160_000))))
+                .containsExactly(Map.entry(MON.plusDays(1), 20_000L), Map.entry(MON.plusDays(2), 0L));
+        // Banked ahead of time makes up nothing later: each day is held to its own money.
+        assertThat(LeakageRules.missing(List.of(day(0, 100_000, 130_000), day(1, 100_000, 70_000))))
+                .containsExactly(Map.entry(MON, 0L), Map.entry(MON.plusDays(1), 30_000L));
+        // Within the tolerance, or a little change, is not short; an imported day is never judged.
+        assertThat(LeakageRules.missing(List.of(
+                        day(0, 100_000, 98_000),
+                        new LeakageRepository.BankedDay(SHOP, MON.plusDays(1), 100_000, 95_000, false, 5_000),
+                        new LeakageRepository.BankedDay(SHOP, MON.plusDays(2), 100_000, 10_000, true, 0))))
+                .containsExactly(Map.entry(MON, 0L), Map.entry(MON.plusDays(1), 0L));
     }
 }

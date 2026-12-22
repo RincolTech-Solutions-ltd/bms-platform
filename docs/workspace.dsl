@@ -384,6 +384,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.retailEvening -> bms.api.reporting "Registers the Evening report's Export (ScreenExport, ADR-196, ADR-204); for a reply to the evening message, queues that Export of the copy sent for the Owner and reads its file back (ScreenExportJobs, ADR-205)"
         bms.api.retailEvening -> bms.db "Stores the owner's settings and each day with its picture and PDF before it is queued"
         bms.web -> bms.api.retailLeakage "Where money is leaking card and Explain this on Business evaluation"
+        bms.api.retailLeakage -> bms.api.retailReports "Reads the sales net of goods taken back (NetSales) and the cash book's expected and banked amount of each day (ShopDayCash)"
         bms.api.retailLeakage -> bms.api.retailCatalogue "Reads the items whose price fell below cost or the minimum profit (PricesToCheck)"
         bms.api.retailLeakage -> bms.api.ai "Asks for the top findings and the profit sentences in plain words through the gate and caps (AiGateway, AiSettings, ADR-195)"
         bms.api.retailLeakage -> bms.api.notifications "Queues the weekly note as WhatsApp text to the evening report's numbers (Outbox)"

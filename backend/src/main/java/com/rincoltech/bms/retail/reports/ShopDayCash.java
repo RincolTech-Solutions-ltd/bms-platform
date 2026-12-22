@@ -2,6 +2,8 @@ package com.rincoltech.bms.retail.reports;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -27,6 +29,24 @@ public interface ShopDayCash {
         }
         return new Spent(sum, null);
     }
+
+    /**
+     * Each day of {@code branchId} from {@code from} to {@code to} with cash expected or banked, oldest first (issue #1382), for
+     * Where money is leaking: one expected amount a day, the cash book's own, against every banking of that day added up, late
+     * ones too. The amount a banking keeps is a snapshot of the whole day's, so those are never added. Empty when the cash book
+     * module is absent.
+     */
+    default NavigableMap<LocalDate, Banked> banked(UUID branchId, LocalDate from, LocalDate to) {
+        return new TreeMap<>();
+    }
+
+    /**
+     * @param expectedMinor what the day's records say should be banked, as they stand now
+     * @param bankedMinor every banking of the day, less those voided
+     * @param imported a record of the day came from the imported history, so the day is not judged
+     * @param toleranceMinor how far off a banking may be by the business's own setting
+     */
+    record Banked(long expectedMinor, long bankedMinor, boolean imported, long toleranceMinor) {}
 
     /** Expenses over a period in integer minor units, and the expenses report's currency ({@code null} when unknown). */
     record Spent(long expensesMinor, String currency) {}

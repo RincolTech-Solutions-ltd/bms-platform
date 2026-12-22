@@ -134,7 +134,7 @@ retail.demo           -> retail.imports (RetailExports, the import-retail path),
 retail.evening        -> retail.reports (EveningFigures, which reads the cash book through ShopDayCash, ADR-022 decision 1 kept),
                          core.help (FigureNotes), core.notifications (Outbox, EmailAttachments), core.jobs, core.audit, core.tenancy;
                          the evening close report on the owner's WhatsApp (issue #1144, ADR-170)
-retail.leakage        -> retail.catalogue (PricesToCheck), core.ai (AiGateway, AiSettings), core.notifications (Outbox),
+retail.leakage        -> retail.catalogue (PricesToCheck), retail.reports (NetSales, ShopDayCash), core.ai (AiGateway, AiSettings), core.notifications (Outbox),
                          core.jobs (TenantJobs), core.tenancy (CurrentTenant); Where money is leaking and Explain this
                          (issue #1152, ADR-195); reads the retail tables with SQL, read-only, under RLS
 lending.insights      -> core.tenancy, core.audit, core.jobs, core.notifications,

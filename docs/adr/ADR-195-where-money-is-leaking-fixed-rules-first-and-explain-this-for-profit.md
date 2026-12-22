@@ -136,3 +136,18 @@ call log every caller uses.
 - The weekly note runs at 18:00 Kampala time for every business, while each business's 4-week windows and days follow its
   own time zone. Every business on the platform today is in East Africa, so the two agree; a business far from Kampala
   would get its note at another hour of its Sunday, and the job would need to run per time zone.
+
+## Amendment: cash banked short, and the net figures of Explain this (issue #1382, 2026-12-22)
+
+Two sentences could be untrue. Each banking keeps the whole day's expected amount, and the finding added them up, so a day banked
+in two parts counted as short and a named seller stood beside it. And Explain this left out goods taken back.
+
+1. **A day has one expected amount**, the cash book's own (`ShopDayCash.banked`), against all bankings of that day, late ones included.
+   What a later day banks above its own amount first makes up the oldest day still missing money. A day of the imported history, and
+   today, are never short.
+2. **A person is named only for days on which they alone took cash and also did all the banking** (`seller_cash_short`): short at least
+   three times, a quarter of those days and twice as often as the shop's other banked days. Otherwise the shop is named and nobody
+   (`cash_short`, area `cash`): short on three banked days or more, by UGX 20,000 or more in all, one of them in the last 4 weeks.
+3. **Explain this reads `NetSales`**, the lines Business evaluation, the dashboard and the sales analysis count.
+
+Worse: fewer findings name a person, since most shops have several people at the till.

@@ -191,11 +191,14 @@ class ProfitExplainer {
                         + ".",
                 "/staff/retail/profit",
                 "profit"));
-        out.add(new Line(
-                "Sales were " + m.of(n.salesMinor()) + " on " + count(n.sales()) + ", against " + m.of(b.salesMinor())
-                        + " on " + count(b.sales()) + margins(n, b) + ".",
-                "/staff/retail/sales-analysis",
-                "sales"));
+        // Below zero when more was taken back than sold; the profit line above tells that period.
+        if (n.salesMinor() >= 0 && b.salesMinor() >= 0) {
+            out.add(new Line(
+                    "Sales were " + m.of(n.salesMinor()) + " on " + count(n.sales()) + ", against "
+                            + m.of(b.salesMinor()) + " on " + count(b.sales()) + margins(n, b) + ".",
+                    "/staff/retail/sales-analysis",
+                    "sales"));
+        }
         long nOut = n.expensesMinor() + n.usageMinor();
         long bOut = b.expensesMinor() + b.usageMinor();
         if (nOut > 0 || bOut > 0) {
@@ -212,7 +215,8 @@ class ProfitExplainer {
                     "/staff/retail/expenses-report",
                     "expenses"));
         }
-        if (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0) {
+        // Below zero when more credit goods were taken back than sold: then there is no share of the sales to tell.
+        if (n.creditSoldMinor() >= 0 && (n.creditSoldMinor() > 0 || n.creditCollectedMinor() > 0)) {
             long gap = n.creditSoldMinor() - n.creditCollectedMinor();
             out.add(new Line(
                     m.of(n.creditSoldMinor()) + " of the sales were on credit and "

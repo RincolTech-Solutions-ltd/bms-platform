@@ -19736,7 +19736,7 @@ export interface components {
         };
         /** @description One pattern, with the figures behind it and where to see them */
         RetailLeakageFinding: {
-            /** @description expenses, sellers, stock, credit or prices */
+            /** @description expenses, sellers, cash, stock, credit or prices */
             area?: string;
             /**
              * Format: uuid
@@ -19748,7 +19748,7 @@ export interface components {
              * @description The money involved, in minor units; the list is ranked by it
              */
             impact_minor?: number;
-            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
+            /** @description expense_growth, expense_outlier, expense_small_repeats, seller_discounts, seller_late_voids, seller_returns, seller_margin, seller_cash_short, cash_short, stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero, credit_overdue, credit_outpacing_collections, credit_over_limit, price_below_floor_sales or price_not_raised */
             kind?: string;
             /** @description The app screen that shows the records behind it */
             link?: string;

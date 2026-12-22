@@ -1,17 +1,17 @@
 package com.rincoltech.bms.retail.leakage.internal;
 
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BankedDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BelowFloor;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BelowZero;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CashHand;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CountShort;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CreditFlow;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ExpenseCategory;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.LargeExpense;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.OverLimit;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Overdue;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SellerDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SellerFigures;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
-import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShortDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.SmallExpenses;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Usage;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.Window2;
@@ -23,10 +23,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -62,6 +65,7 @@ final class LeakageRules {
 
     static final String SELLERS = "sellers";
     static final String STOCK = "stock";
+    static final String CASH = "cash";
     static final String CREDIT = "credit";
     static final String PRICES = "prices";
 
@@ -115,8 +119,8 @@ final class LeakageRules {
             List<LargeExpense> largeExpenses,
             List<SmallExpenses> smallExpenses,
             List<SellerFigures> sellers,
-            List<ShortDay> bankedDays,
-            List<SellerDay> sellerDays,
+            List<BankedDay> bankedDays,
+            List<CashHand> cashHands,
             LocalDate recentFrom,
             List<Usage> usage,
             List<CountShort> countShorts,
@@ -379,73 +383,152 @@ final class LeakageRules {
         }
     }
 
+    /** What a day's banking may be short without counting, whatever the business's own tolerance. */
+    static final long SHORT_MINOR = MIN_MINOR / 10;
+
+    static final int SHORT_FEWEST = 3;
+
     /**
-     * Cash short at closing on a seller's days: over the 12 weeks, the banked days of a shop that came short, set against
-     * whether the seller made a sale that day. Fires when the seller's days were short at least three times and twice as
-     * often as the shop's other banked days.
+     * What is still missing of each banked day of one shop, by the day (issue #1382). A day has one expected amount, set against
+     * all its bankings. What a later day banked above its own expected amount first makes up the oldest day still missing money,
+     * a day with nothing banked included, so a shop that catches up is not called short. A day of the imported history is never
+     * short.
      */
-    private static void cashShort(Input in, Money m, List<Draft> out) {
-        Map<UUID, Map<LocalDate, Long>> banked = new HashMap<>();
-        in.bankedDays()
-                .forEach(d -> banked.computeIfAbsent(d.branchId(), k -> new HashMap<>())
-                        .put(d.day(), d.shortMinor()));
-        Map<List<UUID>, Set<LocalDate>> worked = new HashMap<>();
-        in.sellerDays()
-                .forEach(d -> worked.computeIfAbsent(List.of(d.branchId(), d.userId()), k -> new HashSet<>())
-                        .add(d.day()));
-        for (Map.Entry<List<UUID>, Set<LocalDate>> e : worked.entrySet()) {
-            UUID branchId = e.getKey().get(0);
-            UUID userId = e.getKey().get(1);
-            Map<LocalDate, Long> days = banked.getOrDefault(branchId, Map.of());
-            int on = 0;
-            int onShort = 0;
-            long onSum = 0;
-            int off = 0;
-            int offShort = 0;
-            long offSum = 0;
-            boolean recent = false;
-            for (Map.Entry<LocalDate, Long> d : days.entrySet()) {
-                boolean isShort = d.getValue() > MIN_MINOR / 10;
-                if (e.getValue().contains(d.getKey())) {
-                    on++;
-                    if (isShort) {
-                        onShort++;
-                        onSum += d.getValue();
-                        recent |= !d.getKey().isBefore(in.recentFrom());
-                    }
-                } else {
-                    off++;
-                    if (isShort) {
-                        offShort++;
-                        offSum += d.getValue();
-                    }
+    static NavigableMap<LocalDate, Long> missing(List<BankedDay> days) {
+        NavigableMap<LocalDate, Long> open = new TreeMap<>();
+        NavigableMap<LocalDate, BankedDay> byDay = new TreeMap<>();
+        days.forEach(d -> byDay.put(d.day(), d));
+        for (BankedDay d : byDay.values()) {
+            long off = d.expectedMinor() - d.bankedMinor();
+            if (off > 0) {
+                if (!d.imported()) {
+                    open.put(d.day(), off);
                 }
-            }
-            if (onShort < SELLER_FEWEST_EVENTS || off < 4 || !recent) {
                 continue;
             }
-            double onRate = (double) onShort / on;
-            double offRate = (double) offShort / off;
-            long expected = off == 0 ? 0 : Math.round((double) offSum / off * on);
-            long above = onSum - expected;
-            if (onRate >= 2 * offRate && onRate >= 0.25 && above >= MIN_MINOR) {
-                final int fOn = on;
-                final int fShort = onShort;
-                final long fSum = onSum;
-                out.add(new Draft(
-                        "seller_cash_short",
-                        SELLERS,
-                        above,
-                        branchId,
-                        userId,
-                        "/staff/retail/cash-summary",
-                        n -> n.shop(branchId) + ": on " + fShort + " of the " + fOn + " banked days "
-                                + n.seller(userId)
-                                + " made sales in the last 12 weeks, the cash banked was short by "
-                                + m.of(fSum) + " in all; on the other days it was short " + percent(offRate)
-                                + " of the time."));
+            long over = -off;
+            while (over > 0 && !open.isEmpty()) {
+                Map.Entry<LocalDate, Long> oldest = open.firstEntry();
+                long paid = Math.min(over, oldest.getValue());
+                over -= paid;
+                if (paid == oldest.getValue()) {
+                    open.pollFirstEntry();
+                } else {
+                    open.put(oldest.getKey(), oldest.getValue() - paid);
+                }
             }
         }
+        NavigableMap<LocalDate, Long> out = new TreeMap<>();
+        for (BankedDay d : byDay.values()) {
+            if (d.bankedMinor() > 0 && !d.imported()) {
+                long still = open.getOrDefault(d.day(), 0L);
+                out.put(d.day(), still > Math.max(SHORT_MINOR, d.toleranceMinor()) ? still : 0);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Cash banked short, over the 12 weeks before today: today's shop is still taking money. A person is named only for the days on
+     * which they alone took cash and also did all the banking, when those were short at least three times, a quarter of the time and
+     * twice as often as the shop's other banked days. When others had the money in hand too, nobody can be told apart, so the
+     * shop is named and no person.
+     */
+    private static void cashShort(Input in, Money m, List<Draft> out) {
+        Map<UUID, List<BankedDay>> shops = new LinkedHashMap<>();
+        in.bankedDays()
+                .forEach(d -> shops.computeIfAbsent(d.branchId(), k -> new ArrayList<>())
+                        .add(d));
+        Map<UUID, Map<LocalDate, List<CashHand>>> hands = new HashMap<>();
+        in.cashHands()
+                .forEach(h -> hands.computeIfAbsent(h.branchId(), k -> new HashMap<>())
+                        .computeIfAbsent(h.day(), k -> new ArrayList<>())
+                        .add(h));
+        shops.forEach((branchId, days) -> {
+            NavigableMap<LocalDate, Long> banked = missing(days);
+            Map<UUID, Set<LocalDate>> alone = new LinkedHashMap<>();
+            banked.keySet().forEach(day -> {
+                List<CashHand> that = hands.getOrDefault(branchId, Map.of()).getOrDefault(day, List.of());
+                boolean one = that.stream().map(CashHand::userId).distinct().count() == 1;
+                if (one
+                        && that.stream().anyMatch(CashHand::banked)
+                        && !that.stream().allMatch(CashHand::banked)) {
+                    alone.computeIfAbsent(that.getFirst().userId(), k -> new HashSet<>())
+                            .add(day);
+                }
+            });
+            boolean named = false;
+            for (Map.Entry<UUID, Set<LocalDate>> e : alone.entrySet()) {
+                named |= shortAlone(branchId, e.getKey(), e.getValue(), banked, in.recentFrom(), m, out);
+            }
+            Short all = Short.of(banked, banked.keySet(), in.recentFrom());
+            if (!named && all.days() >= SHORT_FEWEST && all.recent() && all.sum() >= MIN_MINOR) {
+                int of = banked.size();
+                out.add(new Draft(
+                        "cash_short",
+                        CASH,
+                        all.sum(),
+                        branchId,
+                        null,
+                        "/staff/retail/cash-summary",
+                        n -> n.shop(branchId) + ": on " + all.days() + " of the " + of
+                                + " banked days in the last 12 weeks, the cash banked was short by " + m.of(all.sum())
+                                + " in all."));
+            }
+        });
+    }
+
+    /** How many of some banked days were short, by how much in all, and whether one was in the last 4 weeks. */
+    private record Short(int days, long sum, boolean recent) {
+
+        static Short of(NavigableMap<LocalDate, Long> banked, Set<LocalDate> asked, LocalDate recentFrom) {
+            int days = 0;
+            long sum = 0;
+            boolean recent = false;
+            for (Map.Entry<LocalDate, Long> d : banked.entrySet()) {
+                if (d.getValue() > 0 && asked.contains(d.getKey())) {
+                    days++;
+                    sum += d.getValue();
+                    recent |= !d.getKey().isBefore(recentFrom);
+                }
+            }
+            return new Short(days, sum, recent);
+        }
+    }
+
+    private static boolean shortAlone(
+            UUID branchId,
+            UUID userId,
+            Set<LocalDate> alone,
+            NavigableMap<LocalDate, Long> banked,
+            LocalDate recentFrom,
+            Money m,
+            List<Draft> out) {
+        Set<LocalDate> others = new HashSet<>(banked.keySet());
+        others.removeAll(alone);
+        Short on = Short.of(banked, alone, recentFrom);
+        Short off = Short.of(banked, others, recentFrom);
+        if (on.days() < SHORT_FEWEST || others.size() < 4 || !on.recent()) {
+            return false;
+        }
+        double onRate = (double) on.days() / alone.size();
+        double offRate = (double) off.days() / others.size();
+        long above = on.sum() - Math.round((double) off.sum() / others.size() * alone.size());
+        if (onRate < 2 * offRate || onRate < 0.25 || above < MIN_MINOR) {
+            return false;
+        }
+        out.add(new Draft(
+                "seller_cash_short",
+                SELLERS,
+                above,
+                branchId,
+                userId,
+                "/staff/retail/cash-summary",
+                n -> n.shop(branchId) + ": on " + on.days() + " of the " + alone.size() + " days " + n.seller(userId)
+                        + " alone took cash and did the banking in the last 12 weeks, the cash banked was short by "
+                        + m.of(on.sum()) + " in all; on the other banked days it was short " + percent(offRate)
+                        + " of the time."));
+        return true;
     }
 
     // ------------------------------------------------------------------------------------------------------- stock

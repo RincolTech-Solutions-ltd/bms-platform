@@ -4,6 +4,8 @@ import com.rincoltech.bms.retail.cashbook.internal.CashFigures.Day;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +47,17 @@ class EveningCash implements ShopDayCash {
                 d.cashExpected(),
                 d.expectedToBank(),
                 d.bankedNet());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NavigableMap<LocalDate, Banked> banked(UUID branchId, LocalDate from, LocalDate to) {
+        long tolerance = support.toleranceMinor();
+        NavigableMap<LocalDate, Banked> out = new TreeMap<>();
+        figures.days(branchId, from, to)
+                .forEach((day, d) ->
+                        out.put(day, new Banked(d.expectedToBank(), d.bankedNet(), d.historical(), tolerance)));
+        return out;
     }
 
     /**

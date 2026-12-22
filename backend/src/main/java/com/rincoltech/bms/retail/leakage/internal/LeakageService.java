@@ -11,6 +11,7 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Finding;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Line;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.Report;
 import com.rincoltech.bms.retail.leakage.internal.LeakageApi.WriteUp;
+import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.BankedDay;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.CategoryProfit;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ProfitPeriod;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRepository.ShopSales;
@@ -19,13 +20,19 @@ import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Draft;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Input;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.Names;
 import com.rincoltech.bms.retail.leakage.internal.LeakageRules.PriceGap;
+import com.rincoltech.bms.retail.reports.NetSales;
+import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,12 +56,22 @@ class LeakageService {
     static final int TOP = 3;
 
     private final LeakageRepository repo;
+    private final NetSales netSales;
+    private final ObjectProvider<ShopDayCash> cashBook;
     private final PricesToCheck prices;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    LeakageService(LeakageRepository repo, PricesToCheck prices, CurrentTenant tenant, BusinessClock clock) {
+    LeakageService(
+            LeakageRepository repo,
+            NetSales netSales,
+            ObjectProvider<ShopDayCash> cashBook,
+            PricesToCheck prices,
+            CurrentTenant tenant,
+            BusinessClock clock) {
         this.repo = repo;
+        this.netSales = netSales;
+        this.cashBook = cashBook;
         this.prices = prices;
         this.tenant = tenant;
         this.clock = clock;
@@ -114,19 +131,50 @@ class LeakageService {
             return new ProfitExplainer.Facts(
                     start, end, previousFrom, previousTo, currency, ProfitPeriod.NONE, ProfitPeriod.NONE, null);
         }
-        CategoryProfit mover = repo.categoryProfit(new Window(previousFrom, start, end, filter)).stream()
-                .filter(c -> c.now() != c.before())
-                .findFirst()
-                .orElse(null);
+        CategoryProfit mover =
+                movers(netSales.categories(filter, start, end), netSales.categories(filter, previousFrom, previousTo))
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
         return new ProfitExplainer.Facts(
                 start,
                 end,
                 previousFrom,
                 previousTo,
                 currency,
-                repo.profitPeriod(start, end, filter),
-                repo.profitPeriod(previousFrom, previousTo, filter),
+                repo.profitPeriod(start, end, filter, netSales.total(filter, start, end)),
+                repo.profitPeriod(previousFrom, previousTo, filter, netSales.total(filter, previousFrom, previousTo)),
                 mover);
+    }
+
+    /** Every category whose profit changed, the one that moved most first, then by name. */
+    static List<CategoryProfit> movers(List<NetSales.Category> now, List<NetSales.Category> before) {
+        Map<UUID, CategoryProfit> by = new LinkedHashMap<>();
+        now.forEach(c -> by.put(c.id(), new CategoryProfit(c.name(), c.profitMinor(), 0)));
+        before.forEach(c -> by.merge(
+                c.id(),
+                new CategoryProfit(c.name(), 0, c.profitMinor()),
+                (a, b) -> new CategoryProfit(a.category(), a.now(), b.before())));
+        return by.values().stream()
+                .filter(c -> c.category() != null && c.now() != c.before())
+                .sorted(Comparator.comparingLong((CategoryProfit c) -> -Math.abs(c.now() - c.before()))
+                        .thenComparing(CategoryProfit::category))
+                .toList();
+    }
+
+    /** The banked days of each shop from the cash book, before today: a day still open is not short yet. */
+    private List<BankedDay> bankedDays(List<UUID> branchIds, LocalDate from, LocalDate today) {
+        ShopDayCash cash = cashBook.getIfAvailable();
+        if (cash == null) {
+            return List.of();
+        }
+        List<BankedDay> out = new ArrayList<>();
+        for (UUID branch : branchIds) {
+            cash.banked(branch, from, today.minusDays(1))
+                    .forEach((day, d) -> out.add(new BankedDay(
+                            branch, day, d.expectedMinor(), d.bankedMinor(), d.imported(), d.toleranceMinor())));
+        }
+        return out;
     }
 
     private Computed compute(List<UUID> filter, boolean everySeller) {
@@ -159,8 +207,8 @@ class LeakageService {
                 repo.largeExpenses(w, LeakageRules.OUTLIER_TIMES, LeakageRules.OUTLIER_FEWEST),
                 repo.smallExpenses(w),
                 repo.sellers(w, LeakageRules.LATE_VOID_MINUTES),
-                repo.bankedDays(w),
-                repo.sellerDays(w),
+                bankedDays(filter == null ? List.copyOf(repo.branchNames().keySet()) : filter, w.baseFrom(), today),
+                repo.cashHands(w),
                 recentFrom,
                 repo.usage(w),
                 repo.countShorts(w, zone, LeakageRules.COUNT_FEWEST),

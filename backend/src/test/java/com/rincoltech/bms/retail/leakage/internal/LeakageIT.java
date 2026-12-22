@@ -231,8 +231,10 @@ class LeakageIT extends IntegrationTest {
     }
 
     @Test
-    void a08_cashShortOnASellersDays() {
-        fires("seller_cash_short", SELLER_ONE, "short by");
+    void a08_cashShortWithSeveralPeopleAtTheTillNamesTheShopAndNobody() {
+        fires("cash_short", "Head Office", "short by");
+        assertThat(finding(leaky, "cash_short").get("sentence").asString()).doesNotContain("Testseller");
+        assertThat(kinds(leaky)).doesNotContain("seller_cash_short");
     }
 
     @Test
@@ -877,7 +879,7 @@ class LeakageIT extends IntegrationTest {
         }
 
         long sale(UUID branch, UUID seller, LocalDate d, long total, long cost) {
-            saleId(branch, seller, d, total, cost, null);
+            line(saleId(branch, seller, d, total, cost, null), goods(), 1, total, cost);
             return total;
         }
 
@@ -922,13 +924,25 @@ class LeakageIT extends IntegrationTest {
                     .update();
         }
 
+        /** What an ordinary sale sold: the sales analysis counts lines, never a sale's header. */
+        UUID goods() {
+            if (goods == null) {
+                goods = product("LKGOODS", 70_000, 100_000);
+            }
+            return goods;
+        }
+
+        UUID goods;
+
         void credit(UUID buyer, LocalDate d, LocalDate due, long total) {
+            UUID id = UUID.randomUUID();
             db.sql("""
                 INSERT INTO retail_sales (id, tenant_id, branch_id, sale_no, sale_date, payment_method, customer_id,
                     due_date, currency, total_minor, cost_total_minor, paid_minor, status, created_by, created_at)
-                VALUES (gen_random_uuid(), ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
+                VALUES (?, ?, ?, ?, ?, 'credit', ?, ?, 'UGX', ?, ?, 0, 'completed', ?, ?)
                 """)
                     .params(
+                            id,
                             t.tenantId(),
                             t.headOffice(),
                             "LK" + no.incrementAndGet(),
@@ -940,6 +954,7 @@ class LeakageIT extends IntegrationTest {
                             s2,
                             at(d, 11))
                     .update();
+            line(id, goods(), 1, total, total * 7 / 10);
         }
 
         void banking(UUID branch, LocalDate d, long expected, long banked) {

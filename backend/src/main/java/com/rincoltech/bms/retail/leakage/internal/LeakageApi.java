@@ -35,13 +35,13 @@ final class LeakageApi {
     record Finding(
             @Schema(
                     description = "expense_growth, expense_outlier, expense_small_repeats, seller_discounts,"
-                            + " seller_late_voids, seller_returns, seller_margin, seller_cash_short,"
+                            + " seller_late_voids, seller_returns, seller_margin, seller_cash_short, cash_short,"
                             + " stock_used_rising, stock_damaged_rising, stock_count_short, stock_below_zero,"
                             + " credit_overdue, credit_outpacing_collections, credit_over_limit,"
                             + " price_below_floor_sales or price_not_raised")
             String kind,
 
-            @Schema(description = "expenses, sellers, stock, credit or prices")
+            @Schema(description = "expenses, sellers, cash, stock, credit or prices")
             String area,
 
             @Schema(description = "high, medium or low, by the money against the last 4 weeks' sales")

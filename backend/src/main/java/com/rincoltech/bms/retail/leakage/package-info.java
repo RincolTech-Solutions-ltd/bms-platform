@@ -21,7 +21,8 @@
             "core.jobs",
             "core.notifications",
             "core.tenancy",
-            "retail.catalogue"
+            "retail.catalogue",
+            "retail.reports"
         })
 package com.rincoltech.bms.retail.leakage;
 
