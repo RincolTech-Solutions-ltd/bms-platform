@@ -383,6 +383,15 @@ export const icons = {
       <path d="M12.5 16l5.2-2.4a1.6 1.6 0 0 1 1.9 2.5L15 20H5.5L2 19" />
     </Svg>
   ),
+  // A phone with a coin coming in: Check mobile money for a lender (issue #1355), told apart from SMS's plain phone.
+  mobileMoney: (
+    <Svg>
+      <rect x="3" y="2.5" width="10" height="19" rx="2" />
+      <path d="M7 18.5h2" />
+      <circle cx="18" cy="9" r="3" />
+      <path d="M18 14v6M15.5 17.5L18 20l2.5-2.5" />
+    </Svg>
+  ),
   banking: (
     <Svg>
       <path d="M3 9l9-5 9 5" />

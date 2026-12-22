@@ -30,6 +30,7 @@ import { UnallocatedPage } from '../areas/staff/payments/unallocated';
 import { ReconciliationPage } from '../areas/staff/payments/reconciliation';
 import { Reports } from '../areas/staff/reports/page';
 import { LendingPerformancePage } from '../areas/staff/lending/performance';
+import { LendingMomoMatchScreen } from '../areas/staff/lending/momo-match';
 import { performanceKeys, type LendingStatement } from '../api/lending-performance';
 import { OptOutsScreen } from '../areas/staff/sms/opt-outs';
 import { SmsSettingsScreen } from '../areas/staff/sms/settings';
@@ -69,6 +70,7 @@ const INVESTMENT_READER = person('Test Reader 02', ['lending.investments.read'])
 const PAYMENTS_READER = person('Test Reader 03', ['core.payments.read', 'core.payments.allocate']);
 // Managing statements needs the permission in every branch (as the server does), so the accountant holds it everywhere.
 const PAYMENTS_MANAGER = { ...person('Test Accountant 01', ['core.payments.read', 'core.payments.manage']), all_branches: true } as Me;
+const LOAN_READER = person('Test Reader 04', ['lending.loans.read']);
 const ASKER = person('Test Asker 01', ['core.approvals.read', 'core.settings.read', 'core.notifications.read']);
 // The owner of a shop (issue #485): Home shows the shop's summary cards.
 const SHOP_OWNER = { ...mockMe('admin'), full_name: 'Test Shop Owner 01', modules: ['retail'], permission_scopes: undefined, branches } as Me;
@@ -208,6 +210,8 @@ function screen(path: string): ReactElement {
       return <ExistingLoansImport />;
     case '/staff/lending/performance':
       return <LendingPerformancePage />;
+    case '/staff/lending/momo':
+      return <LendingMomoMatchScreen />;
     default:
       throw new Error(`No screen is mapped for ${path}: add it to tours-lending-more.test.tsx`);
   }
@@ -244,6 +248,8 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-existing-loans': [OWNER],
   'page-existing-loans-import': [OWNER],
   'page-lending-performance': [OWNER],
+  // Issue #1355: a loan officer who only reads loans checks the statement too.
+  'page-lending-momo-match': [OWNER, LOAN_READER],
 };
 
 describeTours('lending more', LENDING_MORE_TOURS, AUDIENCE, screen, seed);

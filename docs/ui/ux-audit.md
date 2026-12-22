@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 165 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 166 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -187,6 +187,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/lending/members/$memberId/edit` | Change details | `page-member-edit` v1 | meets: one form | meets | meets |
 | `/staff/lending/members/$memberId/savings` | Member savings | `page-member-savings` v1 | meets | meets: member and investments links | meets |
 | `/staff/lending/members/new` | New member | `page-member-new` v1 | meets: one form | meets | meets |
+| `/staff/lending/momo` | Check mobile money | `page-lending-momo-match` v1 | meets: one paste, then a count and the payments in three groups, the ones to act on first; lines not read are one counted row per reason (#1355) | meets: each matched or cash record opens its loan or savings account | meets: one primary, Check, in the bottom bar; each group says what it means and what to do |
 | `/staff/lending/performance` | How my lending is doing | `page-lending-performance` v1 | meets: one level of the drill at a time, a card per branch (#1256) | meets: each row and bar opens its period; the statement links to Insights and Reports | meets: a ? on every card word and statement line, What these mean closed (#1256) |
 | `/staff/lending/savings` | Savings | `page-lending-savings` v1 | meets: paged | meets: each account opens | meets (#798) |
 | `/staff/lending/savings/accounts/$accountId` | Account | `page-savings-account` v1 | meets: one record | meets | meets |

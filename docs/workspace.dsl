@@ -438,6 +438,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.web -> bms.api.advisor "Lender: Ask about my portfolio, a plain question answered from the insights figures with a link (POST /lending/advisor/questions, ADR-176)"
         bms.api.retailReports -> bms.api.help "Asks FigureQuestions to pick one report query for a question; sends the tool list, shop codes and the question rebuilt from report words only, never a figure or a name (ADR-176)"
         bms.api.advisor -> bms.api.help "Asks FigureQuestions to pick one insights query for a question; sends the tool list, branch codes and the question rebuilt from report words only, never a figure or a name (ADR-176)"
+        bms.web -> bms.api.insights "Check mobile money for a lender: a pasted MTN MoMo or Airtel Money statement matched to loan repayments and savings deposits, nothing stored (POST /lending/momo-match, lending.loans.read, issue #1355, ADR-175)"
         bms.web -> bms.api.insights "How my lending is doing: the portfolio cards, the income drill by year, month, week and day and the statement of a period (GET /lending/performance/*, lending.reports.portfolio, ADR-199)"
         bms.web -> bms.api.advisor "Explain this on a period of How my lending is doing (POST /lending/performance/explain, ADR-199)"
         bms.api.advisor -> bms.api.insights "Reads LendingPerformance: the figures of a period and the one before, expense kinds by account name and officers by id only, never a member or a staff name (ADR-199)"

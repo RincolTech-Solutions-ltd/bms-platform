@@ -37,8 +37,11 @@ const SKIP_WORDS: Record<string, string> = {
 };
 
 // JUSTIFICATION-A3: the sixth PR 1175 review: the run-on "Lines not read" sentence becomes one counted row per reason.
-/** The lines not read, one row per reason with its count; the line numbers open on request, so a long paste stays short. */
-function SkippedLines({ skipped }: { skipped: NonNullable<MomoMatch['skipped']> }) {
+/**
+ * The lines not read, one row per reason with its count; the line numbers open on request, so a long paste stays short. Shared
+ * with the lender's Check mobile money (issue #1355), whose skipped lines have the same reasons.
+ */
+export function SkippedLines({ skipped }: { skipped: readonly { line?: number; reason?: string }[] }) {
   const byReason = new Map<string, number[]>();
   for (const s of skipped) {
     const reason = SKIP_WORDS[s.reason ?? ''] ? (s.reason as string) : 'unreadable';

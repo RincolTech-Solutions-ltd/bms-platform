@@ -30,6 +30,9 @@ export type LoanRenewalLinks = S['LoanRenewalLinks'];
 export type LoanHomeSummary = S['LoanHomeSummary'];
 export type LoanWatch = S['LoanWatch'];
 export type LoanWatchFinding = S['LoanWatchFinding'];
+export type LendingMomoMatch = S['LendingMomoMatch'];
+export type LendingMomoLine = S['LendingMomoLine'];
+export type LendingMomoRecord = S['LendingMomoRecord'];
 
 /** The payment methods the server maps to an account (payment_method_key). */
 export const PAYMENT_METHODS = [
@@ -71,6 +74,10 @@ const BY_CODE: Record<string, string> = {
   renewal_changed: 'The loan changed while the renewal waited. Ask for it again.',
   renewal_fee_not_held: 'The renewal fee is no longer held on the loan. Ask for the renewal again.',
   nothing_held: 'The loan holds no renewal fee to give back.',
+  // Check mobile money (issue #1355, ADR-175): the lender's words, never the retail report's "range".
+  statement_too_long: 'The statement covers more than two months. Paste up to two months at a time.',
+  statement_too_large: 'That is too much text to check at once. Paste a shorter part of the statement.',
+  statement_empty: 'Nothing was pasted. Paste the statement or the payment messages.',
 };
 
 /** The message to show a person for a failed lending call. */
@@ -198,6 +205,14 @@ export const lending = {
   /** Issue #1154: Loans to watch for the caller's branches, ranked by the money at risk, with the week's note in plain words. */
   async loanWatch(branchIds?: string[]): Promise<LoanWatch> {
     return unwrap(await api.GET('/api/v1/lending/watch', { params: { query: { branch_id: branchIds } } }));
+  },
+
+  /**
+   * Issue #1355 (ADR-175, FR-SAV-09): a pasted MTN MoMo or Airtel Money statement matched to the loan repayments and savings
+   * deposits of one branch, or of every branch the person reads when `branchId` is left out. A read: nothing is stored.
+   */
+  async momoMatch({ branchId, text }: { branchId?: string; text: string }): Promise<LendingMomoMatch> {
+    return unwrap(await api.POST('/api/v1/lending/momo-match', { body: { branch_id: branchId, text } }));
   },
 
   /** Review of #919: the cashier's list of loans holding a renewal fee to hand back, oldest first. */

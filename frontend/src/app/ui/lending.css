@@ -558,3 +558,27 @@
   flex-wrap: wrap;
   gap: var(--space-4);
 }
+
+/* Check mobile money (issue #1355): one payment a row, the amount first, rows parted by a hairline, no card per row. */
+.ln-momo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ln-momo > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ln-momo > li:last-child {
+  border-bottom: 0;
+}
+
+.ln-momo strong {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}

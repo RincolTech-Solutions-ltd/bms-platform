@@ -196,6 +196,27 @@
       "capabilities": []
     },
     {
+      "path": "/staff/lending/momo",
+      "label": "Check mobile money",
+      "hint": "Match the MoMo or Airtel statement to repayments and deposits",
+      "words": [
+        "momo",
+        "mobile money",
+        "airtel",
+        "mtn",
+        "statement",
+        "match payments",
+        "repayment check"
+      ],
+      "needs": [
+        "lending.loans.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/lending/performance",
       "label": "How my lending is doing",
       "hint": "Money out on loan, income made and what is left after costs",
