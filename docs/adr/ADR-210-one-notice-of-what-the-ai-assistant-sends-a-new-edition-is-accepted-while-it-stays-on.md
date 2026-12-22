@@ -38,13 +38,17 @@ And a refusal did not say which word stopped the question.
    row keeps both. The same text again writes nothing. Turning a module on or off changes the version, so the business is asked again.
 4. **Everyday words, by the same rule as before.** `FigureQuestionsService` keeps its report words and gains the ordinary words
    people put round them. A word that is also a name people here are given stays out, however ordinary (given, grace, price, early; said, among, too, night, never and million, each a name in
-   Uganda or its neighbours), and a doubtful word stays out too. "Were", a report word and a common family name, is read but
-   left out of what is sent.
+   Uganda or its neighbours), and a doubtful word stays out too. "Were", a report word and a common family name, is
+   left out of what is sent where it can only be the verb ("how many loans were late") and stops the question anywhere else, so
+   nobody is given the whole business's total for one person's.
    Short forms are spelled out first, so "haven't" leaves no "haven". An everyday word in the name of one shop or branch still
    stands for that place, and in two it stops the question, as before.
 5. **A number that could be a phone, ID or account number stops the question.** Figures and number words are read together: seven
-   digits or more in a row or spread through the question, however split, a longer word of digits than a year, or two digits
-   starting with 0 that are no date. Dates, years, counts and amounts such as "five hundred thousand" still pass. An amount in
+   digits or more in a row or spread through the question, however split, four figures or more in one that is no year, two
+   groups of figures such as "772 123", or a number starting with 0 that is no date. Dates (05/12 and 01/12/26 too), years,
+   numbers of up to three figures ("180 days late") and amounts in words still pass. "500,000" does not: in figures it cannot
+   be told from part of a phone number, and the notice says only small numbers and amounts in words are sent. The refusal gives
+   that reason and says to write the amount in words. An amount in
    words can stand beside a name that is also a listed word; we send it, since it is the asker's own guess and not a record, and
    the full list says so.
 6. **What fewer than five buyers owe is not sent from Where money is leaking.** The overdue and over the limit findings stay on

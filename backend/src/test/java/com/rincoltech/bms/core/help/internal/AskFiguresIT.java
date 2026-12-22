@@ -315,14 +315,15 @@ class AskFiguresIT extends IntegrationTest {
         assertThat(foreign.get("reason").asString()).isEqualTo("not_sent");
         assertThat(GEMINI.requests()).isEmpty();
 
+        // The asker does not hold lending.insights.all_officers, so the answer says it counts their own loans only.
         // A's own branch by name: the model gets its code, the application writes the figure.
         modelPicks("{\"tool\":\"outstanding\",\"place\":\"B1\",\"period\":\"none\"}");
         JsonNode answered = ok(askLender(a, asker, LENDER, "what is outstanding at Head Office?"));
         assertThat(answered.get("source").asString()).isEqualTo("figure");
         assertThat(answered.get("answer").asString())
                 .isEqualTo(
-                        "Principal outstanding at Head Office is UGX 0 on 0 loans. To see this in Insights, choose Head"
-                                + " Office at the top of the page.");
+                        "Principal outstanding at Head Office is UGX 0 on 0 loans. This counts only the loans you are"
+                                + " the officer for. To see this in Insights, choose Head Office at the top of the page.");
         assertThat(answered.get("link").get("to").asString()).isEqualTo("/staff/insights");
         assertThat(userPrompt(0))
                 .startsWith("PLACES: B1, B2\n")

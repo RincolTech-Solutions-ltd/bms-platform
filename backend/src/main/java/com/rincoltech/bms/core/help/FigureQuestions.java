@@ -172,7 +172,12 @@ public interface FigureQuestions {
             if (!"not_sent".equals(result.reason()) || word == null) {
                 return message(result.reason());
             }
-            if (word.indexOf(' ') >= 0 || word.chars().anyMatch(Character::isDigit)) {
+            if (word.chars().anyMatch(Character::isDigit)) {
+                return "Your question was not sent. It has numbers in figures that are long, alone or together, or that"
+                        + " start with 0, so they could be a phone, ID or account number. Write an amount in words, such as"
+                        + " five hundred thousand, or take the numbers out, then ask again.";
+            }
+            if (word.indexOf(' ') >= 0) {
                 return "Your question was not sent. It has a number that could be a phone, ID or account number. Take the"
                         + " number out, then ask again.";
             }

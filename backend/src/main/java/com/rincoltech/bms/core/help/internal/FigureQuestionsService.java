@@ -121,10 +121,11 @@ class FigureQuestionsService implements FigureQuestions {
             happen happened happening doing work working use used using
             open opened close closed active running start started starting begin began end ended ending finish finished
             finishing complete completed new old big large main full half part whole
-            first second third final one two three four five six seven eight nine ten eleven twelve twenty thirty sixty ninety
+            first second third final one two three four five six seven eight nine ten eleven twelve thirteen
+            fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety
             hundred thousand percent percentage rate rates average usual normal count list report reports
             summary details amounts totals balances add added plus minus whether latest
-            hour hours minute minutes morning afternoon evening weekend weekends quarter quarters later ago ahead
+            time times hour hours minute minutes morning afternoon evening weekend weekends quarter quarters later ago ahead
             daytime midday
             borrow borrows borrowed borrowing borrower borrowers lender lending client clients member members group groups
             repay repays repaying instalment instalments installment installments schedule scheduled term terms
@@ -142,8 +143,9 @@ class FigureQuestionsService implements FigureQuestions {
 """);
 
     /**
-     * Words that are read but never sent. "Were" is a common family name here and too ordinary to refuse ("how many loans were
-     * late"), and a question means the same without it, so it is left out of what leaves.
+     * Words that are read but never sent. "Were" is a common family name here and an ordinary verb ("how many loans were
+     * late"): where it can only be the verb ({@link #isVerbWere}) the question means the same without it and it is left out;
+     * anywhere else the question is not sent, so nobody gets the whole business's figure for one person's.
      */
     static final Set<String> UNSENT = words("were");
 
@@ -182,7 +184,14 @@ class FigureQuestionsService implements FigureQuestions {
             jan feb mar apr jun jul aug sep sept oct nov dec
             """);
 
-    private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,2}");
+    private static final Pattern SHORT_NUMBER = Pattern.compile("[0-9]{1,3}");
+
+    /** 05/12, 1-12, 01/12/26 or 17.12.2026, with no more digits joined to it. */
+    private static final Pattern TYPED_DATE = Pattern.compile(
+            "(?<![0-9][/.\\-]?|[+])([0-9]{1,2})([/.\\-])([0-9]{1,2})(?:\\2(2[0-9]|20[0-9]{2}))?(?![/.\\-]?[0-9])");
+
+    private static final Set<String> TIME_UNITS =
+            words("day days week weeks month months year years hour hours minute minutes");
     private static final Pattern YEAR = Pattern.compile("20[0-9]{2}");
     private static final Pattern CODE = Pattern.compile("[A-Z][0-9]{1,3}");
     private static final Pattern TRAILING_PLACE_WORD = Pattern.compile("(?i)\\s+(?:shop|branch|store|outlet)$");
@@ -216,9 +225,11 @@ class FigureQuestionsService implements FigureQuestions {
 
     private static Map<String, Integer> spoken() {
         Map<String, Integer> out = new HashMap<>();
-        words("one two three four five six seven eight nine first second third twenty thirty sixty ninety")
+        words("one two three four five six seven eight nine first second third twenty thirty forty fifty sixty"
+                        + " seventy eighty ninety")
                 .forEach(w -> out.put(w, 1));
-        words("ten eleven twelve").forEach(w -> out.put(w, 2));
+        words("ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen")
+                .forEach(w -> out.put(w, 2));
         words("hundred thousand").forEach(w -> out.put(w, 0));
         return Map.copyOf(out);
     }
@@ -408,14 +419,16 @@ class FigureQuestionsService implements FigureQuestions {
         Set<String> placeWords = new HashSet<>();
         places.values().forEach(name -> placeWords.addAll(nameWords(name)));
         List<String> out = new ArrayList<>();
-        Matcher m = WORD.matcher(coded);
-        while (m.find()) {
-            String word = m.group();
+        List<String> words = wordsOf(coded);
+        for (int i = 0; i < words.size(); i++) {
+            String word = words.get(i);
             String upper = word.toUpperCase(Locale.ROOT);
             String lower = word.toLowerCase(Locale.ROOT);
             if (CODE.matcher(upper).matches() && places.containsKey(upper)) {
                 out.add(upper);
             } else if ((NAME_LIKE.contains(lower) || EVERYDAY_WORDS.contains(lower)) && placeWords.contains(lower)) {
+                return new Vetted(null, word);
+            } else if ("were".equals(lower) && !isVerbWere(words, i)) {
                 return new Vetted(null, word);
             } else if (VOCABULARY.contains(lower)
                     || SHORT_NUMBER.matcher(word).matches()
@@ -430,18 +443,65 @@ class FigureQuestionsService implements FigureQuestions {
         return new Vetted(out.isEmpty() ? null : String.join(" ", out), null);
     }
 
-    /**
-     * The first number of the question that could be a phone, ID or account number, as typed, or null (issue #1364): one word
-     * holding more digits than a year; two digits starting with 0 that are no day or month, as phone numbers start; {@link
-     * #LONG_NUMBER} digits or more in a row of numbers, in figures, in words or in both, however they are split; or as many
-     * spread through the question. A date (17 12 2026), a day beside its month, a year and two years side by side are not.
-     */
-    static String longNumber(String text) {
+    private static List<String> wordsOf(String text) {
         List<String> words = new ArrayList<>();
         Matcher m = WORD.matcher(text);
         while (m.find()) {
             words.add(m.group());
         }
+        return words;
+    }
+
+    private static final Set<String> BEFORE_WERE = words("""
+            we you they there these those that who what which where when why how many people everyone all both some
+            """);
+
+    private static final Set<String> AFTER_FIRST_WERE =
+            words("we they there these those the any all our my both people everyone");
+
+    private static final Set<String> NOT_AFTER_WERE = words(
+            "s owe owes pay pays has had have is was does did do borrow borrows repay repays sell sells make makes");
+
+    /**
+     * Whether the "were" at {@code i} can only be the verb: after a plural or a word such as "they", or first before one, not
+     * followed by a verb a person does, and not written with a capital inside a question that uses small letters.
+     */
+    private static boolean isVerbWere(List<String> words, int i) {
+        String word = words.get(i);
+        boolean shouting = words.stream().allMatch(w -> w.equals(w.toUpperCase(Locale.ROOT)));
+        if (i > 0 && !shouting && Character.isUpperCase(word.charAt(0))) {
+            return false;
+        }
+        String next = i + 1 < words.size() ? words.get(i + 1).toLowerCase(Locale.ROOT) : "";
+        if (NOT_AFTER_WERE.contains(next)) {
+            return false;
+        }
+        if (i == 0 || "much".equalsIgnoreCase(words.get(i - 1))) {
+            return AFTER_FIRST_WERE.contains(next) || isPlural(next);
+        }
+        String before = words.get(i - 1).toLowerCase(Locale.ROOT);
+        return BEFORE_WERE.contains(before) || isPlural(before);
+    }
+
+    /** A listed noun in the plural: "loans", "sales", "customers"; not "does", "has", "is" or "was". */
+    private static boolean isPlural(String word) {
+        return word.length() > 4 && word.endsWith("s") && VOCABULARY.contains(word) && !NOT_AFTER_WERE.contains(word);
+    }
+
+    /**
+     * The first number of the question that could be a phone, ID or account number, as typed, or null (issue #1364): a word of
+     * four figures or more that is no year; a number starting with 0 that is no date, as phone numbers start; two groups of
+     * figures side by side with six or more between them where one has three ("772 123", "500,000"); {@link #LONG_NUMBER} digits
+     * or more in a row of numbers, in figures, in words or in both, however they are split; or as many spread through the
+     * question. Not counted: dates (17 12 2026, 05/12, 01/12/26, a day beside its month), years, and up to four rising numbers
+     * before a unit of time ("the last 7, 14, 30 and 60 days").
+     */
+    static String longNumber(String text) {
+        String undated = withoutTypedDates(text);
+        // Beside a typed date few other figures pass, or the date could hold the first pairs of a phone number.
+        int most = undated.equals(text) ? LONG_NUMBER : 4;
+        List<String> words = wordsOf(undated);
+        dropDayCounts(words);
         List<String> loose = new ArrayList<>();
         int looseDigits = 0;
         int i = 0;
@@ -464,14 +524,70 @@ class FigureQuestionsService implements FigureQuestions {
                 continue;
             }
             String shown = String.join(" ", run);
-            if (total >= LONG_NUMBER
-                    || run.stream().anyMatch(w -> w.matches("0[0-9]*") || (w.matches("[0-9]{3,}") && !isYear(w)))) {
+            boolean grouped = total >= 6 && run.size() > 1 && run.stream().anyMatch(w -> w.matches("[0-9]{3}"));
+            if (total >= most
+                    || grouped
+                    || run.stream().anyMatch(w -> w.matches("0[0-9]*") || (w.matches("[0-9]{4,}") && !isYear(w)))) {
                 return shown;
             }
             loose.add(shown);
             looseDigits += total;
         }
-        return looseDigits >= LONG_NUMBER ? String.join(" ", loose) : null;
+        return looseDigits >= most ? String.join(" ", loose) : null;
+    }
+
+    /** The word that stands where a typed date was: no number, so the numbers on both sides of it stay apart. */
+    private static final String DATE_WAS_HERE = " date ";
+
+    /**
+     * The text without one or two typed dates of the same shape ("between 01/12/26 and 15/12/26"). Three, two of different
+     * shapes, or one beside another number are left in, to be counted: pairs of a phone number could be written so.
+     */
+    private static String withoutTypedDates(String text) {
+        List<Boolean> withYear = new ArrayList<>();
+        Matcher m = TYPED_DATE.matcher(text);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            int a = Integer.parseInt(m.group(1));
+            int b = Integer.parseInt(m.group(3));
+            boolean real = a >= 1 && b >= 1 && Math.min(a, b) <= 12 && Math.max(a, b) <= 31;
+            List<String> before = wordsOf(text.substring(0, m.start()));
+            List<String> after = wordsOf(text.substring(m.end()));
+            boolean alone = (before.isEmpty() || digits(before.getLast()) < 0)
+                    && (after.isEmpty() || digits(after.getFirst()) < 0);
+            if (!real || !alone) {
+                return text;
+            }
+            withYear.add(m.group(4) != null);
+            m.appendReplacement(out, DATE_WAS_HERE);
+        }
+        m.appendTail(out);
+        return withYear.size() <= 2 && withYear.stream().distinct().count() <= 1 ? out.toString() : text;
+    }
+
+    /** Takes out up to four numbers that rise and stand before a unit of time, at most eight digits in the question. */
+    private static void dropDayCounts(List<String> words) {
+        List<Integer> at = new ArrayList<>();
+        List<Integer> waiting = new ArrayList<>();
+        for (int i = 0; i < words.size(); i++) {
+            String lower = words.get(i).toLowerCase(Locale.ROOT);
+            if (lower.matches("[1-9][0-9]{0,2}")) {
+                waiting.add(i);
+            } else if (TIME_UNITS.contains(lower)) {
+                at.addAll(waiting);
+                waiting.clear();
+            } else if (!Set.of("and", "or", "to").contains(lower)) {
+                waiting.clear();
+            }
+        }
+        int digits = at.stream().mapToInt(i -> words.get(i).length()).sum();
+        boolean rising = true;
+        for (int i = 1; i < at.size(); i++) {
+            rising &= Integer.parseInt(words.get(at.get(i))) > Integer.parseInt(words.get(at.get(i - 1)));
+        }
+        if (rising && at.size() <= 4 && digits <= 8) {
+            at.forEach(i -> words.set(i, "days"));
+        }
     }
 
     /** The digits a word adds to a number read aloud, or -1 for a word that is no number. */

@@ -188,7 +188,21 @@ class FigureQuestionWordsTest {
                 "loan of 90 01 23 45 67 89 01",
                 "loan of 12345678",
                 "loan 07",
-                "loan 17 12 2026 77 21"
+                "loan 17 12 2026 77 21",
+                "loan for 772 123 456",
+                "loan for 772,123,456",
+                "how much does 772 123 owe",
+                "balance of 1234",
+                "loan 07-12-23-11-05",
+                "loan 07/12/23 and 11/05",
+                "loan 07/12 23/11 05",
+                "loan 07/12 and 23/11 and 05",
+                "loan 77 21 23 45 6 days",
+                "loan 7/12 and 34 56 78",
+                "loans over 500,000",
+                "loans over 1,250,000",
+                "loan for 256 772 12 34 56",
+                "loan for seven seventy two twelve thirty four fifty six"
             })
     void frAia11_aPhoneOrIdNumberInAnyFormIsNeverSent(String question) {
         FigureQuestionsService.Vetted vetted = vet(question, PLACES);
@@ -213,7 +227,16 @@ class FigureQuestionWordsTest {
                 "sales 2025 2026",
                 "How many loans over five hundred thousand did we give this year?",
                 "How much did the two shops sell in the last three months?",
-                "What are the top 10 loans of the first quarter?"
+                "What are the top 10 loans of the first quarter?",
+                "How many loans are 180 days late?",
+                "How many loans are 30 or 180 days late?",
+                "loans over 300 thousand",
+                "How much fell due in the last 7, 14, 30 and 60 days?",
+                "How much did we collect on 05/12?",
+                "How much did we collect between 1-12 and 15-12?",
+                "How much did we collect between 01/12/26 and 15/12/26?",
+                "Top 5 loans between 05/12 and 15/12",
+                "How many loans over fifty thousand are 90 days late?"
             })
     void frAia11_anOrdinaryAmountDateOrCountStillPasses(String question) {
         FigureQuestionsService.Vetted vetted = vet(question, PLACES);
@@ -221,10 +244,56 @@ class FigureQuestionWordsTest {
         assertThat(vetted.sent()).as(question).isNotBlank();
     }
 
+    // "Were" is a verb and a common family name. As the verb it is read and left out; as anything else the question
+    // stops,
+    // so nobody gets the whole business's total for one person's.
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "how many loans were late",
+                "How much were sales last week?",
+                "What were our expenses in May?",
+                "Were sales better this week?",
+                "how many were paid on time",
+                "HOW MANY LOANS WERE LATE"
+            })
+    void frAia11_wereAsAVerbIsReadAndNeverSent(String question) {
+        assertThat(vet(question, PLACES).sent()).as(question).isNotBlank().doesNotContain("were");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "How much did Were pay in May?",
+                "how much did were pay in may",
+                "how much does were owe",
+                "were owes how much",
+                "Were's loan balance",
+                "loan of were",
+                "loans to Were",
+                "which loans Were took",
+                "how much have customers and were paid"
+            })
+    void frAia11_wereThatMayBeAPersonStopsTheQuestion(String question) {
+        FigureQuestionsService.Vetted vetted = vet(question, PLACES);
+        assertThat(vetted.sent()).as(question).isNull();
+        assertThat(vetted.stoppedBy()).isEqualToIgnoringCase("were");
+    }
+
     @Test
-    void frAia11_wereIsReadButNeverSentAsItIsAlsoAFamilyName() {
-        assertThat(vet("how many loans were late", PLACES).sent()).isEqualTo("how many loans late");
-        assertThat(vet("how much does Were owe", PLACES).sent()).isEqualTo("how much does owe");
+    void frAia11_theRefusalOfANumberGivesItsTrueReasonAndTheWayRound() {
+        String figures = Answer.unanswered(
+                        Result.notSent(vet("loans over 500,000", PLACES).stoppedBy()), null)
+                .answer();
+        assertThat(figures).contains("numbers in figures that are long").contains("Write an amount in words");
+        assertThat(vet("loans over five hundred thousand", PLACES).sent())
+                .isEqualTo("loans over five hundred thousand");
+        String spelled = Answer.unanswered(
+                        Result.notSent(vet("balance of seven seven two one two three four five six", PLACES)
+                                .stoppedBy()),
+                        null)
+                .answer();
+        assertThat(spelled).doesNotContain("figures").contains("could be a phone, ID or account number");
     }
 
     @Test
