@@ -46,6 +46,8 @@ const measure = (page: Page) =>
     return {
       page: document.documentElement.scrollWidth,
       barTop: bar?.top ?? 0,
+      barBottom: bar?.bottom ?? 0,
+      tabsTop: tabs.top,
       headsBottom: document.querySelector('.ps-headings')?.getBoundingClientRect().bottom ?? 0,
       heads,
       lines: lines.map((l) => ({
@@ -65,7 +67,7 @@ describe.each([412, 360])('Prices and stock at %ipx', (width) => {
     await shot(page, `${who}-${width}`);
     const m = await measure(page);
     expect(m.page, 'page width').toBeLessThanOrEqual(width);
-    expect(m.lines.length, 'whole items on the first screen').toBeGreaterThanOrEqual(6);
+    expect(m.lines.length, `whole items from ${m.barBottom} to ${m.tabsTop}: ${m.lines.map((l) => l.height).join(' ')}`).toBeGreaterThanOrEqual(6);
     expect(m.heads).toHaveLength(columns);
     for (const l of m.lines) {
       expect(l.height, l.text).toBeGreaterThanOrEqual(48);

@@ -70,10 +70,11 @@ client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null
 client.setQueryData(['retail', 'stock', branch, '', '', false, '', false], rows);
 client.setQueryData(allBranchesKey({ query: '', categoryId: '', negativeOnly: false, level: '', includeClosed: false, includeInactive: false }), everywhere);
 // The top bar of a person who sells offline, with its sync indicator, is the tallest one.
+const synced = { items: [], syncing: false, needsSignIn: false };
 const offline = {
   manager: true,
   connectivity: { online: () => true, subscribe: () => () => undefined },
-  engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) },
+  engine: { subscribe: () => () => undefined, snapshot: () => synced },
 } as unknown as Offline;
 const path = '/staff/retail/prices-and-stock';
 const ignore = () => undefined;
