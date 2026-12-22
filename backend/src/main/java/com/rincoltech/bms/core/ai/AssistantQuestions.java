@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The one way to ask a model that may look things up (issue #1393, ADR-216), and its own daily allowance: so many questions a
+ * The one way to ask a model that may look things up (issue #1393, ADR-219), and its own daily allowance: so many questions a
  * business, with ceilings on tokens and cost for the business and for the platform. It is counted in {@code ai_questions}, apart
  * from {@code ai_calls}, so the assistant's questions never use up what the other uses may spend, nor they what it may.
  *

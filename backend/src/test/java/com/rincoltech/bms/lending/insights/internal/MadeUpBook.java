@@ -49,7 +49,10 @@ public final class MadeUpBook {
         }
 
         public List<Item> schedule() {
-            return ScheduleCalculator.schedule(terms(), principal, 0, on);
+            // The same loan is asked for its schedule many thousand times by the tests that read every sentence back.
+            return SCHEDULES.computeIfAbsent(
+                    List.of(terms(), principal, on),
+                    k -> List.copyOf(ScheduleCalculator.schedule(terms(), principal, 0, on)));
         }
 
         /** This loan with its first {@code n} instalments each paid on its own day. */
@@ -89,6 +92,9 @@ public final class MadeUpBook {
 
     /** An investment that has ended and is not paid back. */
     public record Ended(long minor, LocalDate on) {}
+
+    private static final java.util.Map<List<Object>, List<Item>> SCHEDULES =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public final String name;
     public final LocalDate today;

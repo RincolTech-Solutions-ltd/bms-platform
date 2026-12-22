@@ -37,6 +37,9 @@ class AssistantQuestionsService implements AssistantQuestions {
     /** The most one question may use, prompt cache included, and what it holds while it runs. */
     static final long TOKENS = 60_000;
 
+    /** Of these, the most the model may write, thinking included: writing costs more than reading. */
+    static final long WRITTEN = 12_000;
+
     /** The most one question may take, and one turn of it. */
     static final int SECONDS = 45;
 
@@ -86,7 +89,8 @@ class AssistantQuestionsService implements AssistantQuestions {
 
     /**
      * Until the product owner has approved the notice's words, one business may use it, the demo lender. A list of several is then
-     * taken for a mistake and lets nobody in, so that a real business cannot be switched on by one more id.
+     * taken for a mistake and lets nobody in. The one that is named must also be marked in the database as made up ({@link
+     * AssistantQuestionLog#madeUp}), so a wrong id switches nobody on.
      */
     static Set<UUID> offered(Set<UUID> ids, boolean noticeInForce) {
         if (!noticeInForce && ids.size() > 1) {
@@ -109,6 +113,11 @@ class AssistantQuestionsService implements AssistantQuestions {
                 || !settings.effective().enabled()) {
             return "off";
         }
+        if (!AiNotice.ASK_IN_FORCE && !questions.madeUp(profile.id())) {
+            // Named in the setting, but its records may be real and its notice does not tell of this use yet.
+            log.error("BMS_ASK_TENANTS names a business not marked as made up: refused tenant={}", profile.id());
+            return "off";
+        }
         return model.available() ? null : "unavailable";
     }
 
@@ -127,7 +136,9 @@ class AssistantQuestionsService implements AssistantQuestions {
     }
 
     private long mostCost() {
-        return ai.costMicro(TOKENS, 0);
+        // The dearest way to use it up: everything read is written to the prompt cache, and as much as may be is
+        // written.
+        return cost(new Usage(0, 0, (int) (TOKENS - WRITTEN), (int) WRITTEN));
     }
 
     /** Reading the prompt cache costs a tenth of the input price and writing it a quarter more, as the provider bills it. */
@@ -185,6 +196,7 @@ class AssistantQuestionsService implements AssistantQuestions {
         private final Instant start = clock.now();
         private final long startNanos = System.nanoTime();
         private long tokens;
+        private long written;
         private long cost;
         private int turns;
         private boolean closed;
@@ -218,7 +230,7 @@ class AssistantQuestionsService implements AssistantQuestions {
                 throw new Stopped("time");
             }
             // The next turn reads all of this again, so it must fit in what is left before it is sent.
-            if (tokens + size(request) + request.maxTokens() > TOKENS) {
+            if (tokens + size(request) + request.maxTokens() > TOKENS || written + request.maxTokens() > WRITTEN) {
                 throw new Stopped("tokens");
             }
             for (String text : request.texts()) {
@@ -238,6 +250,7 @@ class AssistantQuestionsService implements AssistantQuestions {
                 settled = true;
                 failures.answered(PURPOSE);
                 tokens += reply.usage().tokens();
+                written += reply.usage().output();
                 cost += cost(reply.usage());
                 if (reply.cutShort()) {
                     failures.failed(PURPOSE, com.rincoltech.bms.core.ai.AiGateway.Reason.CUT_SHORT);

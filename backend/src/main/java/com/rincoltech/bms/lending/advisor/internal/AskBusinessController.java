@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * {@code /api/v1/lending/advisor/ask} (chapter 7 section 7.11.24, issue #1393, ADR-216). An answer comes as a stream of events on the
+ * {@code /api/v1/lending/advisor/ask} (chapter 7 section 7.11.24, issue #1393, ADR-219). An answer comes as a stream of events on the
  * request itself: {@code progress} while the records are read, then one {@code answer}. It is written on the request's own (virtual)
  * thread, so the business and the person stay bound as for any request; a write that fails means the person has left, and the work
  * stops there.

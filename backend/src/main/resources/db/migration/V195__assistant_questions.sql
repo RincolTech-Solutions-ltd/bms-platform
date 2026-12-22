@@ -1,9 +1,11 @@
--- V195: the questions asked of the assistant that looks things up (issue #1393, ADR-216). V194 is the highest version on main and
--- no pull request is open; the number is checked again at merge (ADR-206).
+-- V195: the questions asked of the assistant that looks things up (issue #1393, ADR-219). V194 is the highest version on main and
+-- no open pull request holds a migration (23 December 2026); the number is checked again at merge (ADR-206).
 --
 -- Expand only, safe on a populated database: one new tenant table with its index and row-level security, and two SECURITY DEFINER
--- functions. No existing table, column or function is touched and no permission is added. The release before this one never reads
--- it. The only lock cost is SHARE ROW EXCLUSIVE on `tenants` and `users` (the foreign keys) for the milliseconds the file runs.
+-- functions; and one column on `tenants` with a constant default, which rewrites nothing. No existing column or function is touched
+-- and no permission is added. The release before this one never reads
+-- it. The lock cost is ACCESS EXCLUSIVE on `tenants` (the column) and SHARE ROW EXCLUSIVE on `users` (the foreign key) for the
+-- milliseconds the file runs, given up after 5 seconds.
 --
 -- One row a question, written before the first call with the most the question can use, and settled at its end. It is the daily
 -- allowance of the assistant, kept apart from `ai_calls`, so neither can use up the other's.
@@ -13,6 +15,11 @@
 -- looked into without keeping what it said.
 
 SET LOCAL lock_timeout = '5s';
+
+-- Marks a business whose records are all made up, such as the demo lender. Until the notice that describes the assistant is in force,
+-- only such a business may use it (ADR-219 decision 9). Only bms_owner sets it, by hand (docs/runbooks/ai-assistant.md section 16):
+-- the application has no grant to write to `tenants`. Unlike is_demo it changes nothing else: no nightly reset, no quiet outbox.
+ALTER TABLE tenants ADD COLUMN made_up boolean NOT NULL DEFAULT false;
 
 CREATE TABLE ai_questions (
     id                 uuid         NOT NULL PRIMARY KEY,

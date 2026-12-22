@@ -242,7 +242,7 @@ then the points our code found true of the period, each with its sentence, its p
 answer's schema holds only lists of our codes: `{"points": [{"point", "reasons", "step"}]}`. `ExplainMenu` refuses a point that was not
 offered and writes the sentences itself, so no word of the model is shown.
 
-Ask your business (issue #1393, ADR-216, FR-AIA-18 to FR-AIA-22) does not use `LlmClient`: a model that looks things up needs calls and
+Ask your business (issue #1393, ADR-219, FR-AIA-18 to FR-AIA-22) does not use `LlmClient`: a model that looks things up needs calls and
 results, so it has its own port, `AssistantModel`, with one adapter over Anthropic's Messages API (`MessagesClient`: `POST
 <base>/messages`, `anthropic-version` 2023-06-01, the key as `x-api-key`), used only when `BMS_AI_BASE_URL` is on that host. A request
 holds the fixed instructions with a cache breakpoint, 18 lookups as client tools, the JSON Schema of the final answer

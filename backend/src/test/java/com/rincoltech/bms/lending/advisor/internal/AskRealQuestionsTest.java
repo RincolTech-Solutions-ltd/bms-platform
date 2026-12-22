@@ -21,7 +21,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The 60 questions of {@link OwnerQuestions} asked of a real model through the real lookups, checks and adapter, on five made-up
+ * The questions of {@link OwnerQuestions} asked of a real model through the real lookups, checks and adapter, on five made-up
  * businesses (issue #1393). It writes every answer to {@code BMS_AI_EVAL_OUT}, to be read against the records: whether an answer is
  * useful is a person's judgement, not this test's. Never in CI: it needs {@code BMS_AI_EVAL_KEY} and costs money.
  */
@@ -29,7 +29,7 @@ class AskRealQuestionsTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = RealAnswers.KEY, matches = ".+")
-    void sixtyQuestionsOfOwners() throws IOException {
+    void everyQuestionOfOwners() throws IOException {
         assertThat(run()).isEqualTo(OwnerQuestions.ALL.size());
     }
 
@@ -79,13 +79,24 @@ class AskRealQuestionsTest {
             long start = System.nanoTime();
             Outcome o = engine.ask(question, cleaned.sent(), turns);
             long ms = (System.nanoTime() - start) / 1_000_000;
-            AskShown.Shown shown = AskShown.of(o, cleaned.unknown(), b.reach(), c, b::names);
+            AskShown.Shown shown = AskShown.of(o, cleaned, b.reach().everything(), c, b::names);
             turns.add(new Turn(cleaned.sent(), AskShown.told(o, engine::coded)));
             row.put("kind", o.kind());
             row.put("reason", o.reason());
             row.put("lookups", o.lookups());
             row.put("answer", AskShown.asText(shown));
             row.put("said", o.said());
+            row.put(
+                    "replies",
+                    question.replies.stream()
+                            .map(r -> r.calls().isEmpty()
+                                    ? Map.of("answer", r.answer())
+                                    : Map.of(
+                                            "calls",
+                                            r.calls().stream()
+                                                    .map(x -> Map.of("name", x.name(), "input", x.input()))
+                                                    .toList()))
+                            .toList());
             row.put("ms", ms);
             row.put("turns", question.usage.size());
             row.put("usage", question.usage.stream().map(Usage::toString).toList());

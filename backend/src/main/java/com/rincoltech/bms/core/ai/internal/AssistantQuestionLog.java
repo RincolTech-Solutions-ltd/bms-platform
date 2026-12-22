@@ -12,7 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * {@code ai_questions} and the daily allowance over it (migration V195, ADR-216). A question is written before its first call
+ * {@code ai_questions} and the daily allowance over it (migration V195, ADR-219). A question is written before its first call
  * holding the most it can use, under one lock, so two at once never both take the last of the day; it is settled at its end.
  */
 @Component
@@ -47,6 +47,18 @@ class AssistantQuestionLog {
                 .params(Timestamp.from(w.tenantFrom()), Timestamp.from(w.tenantTo()))
                 .query((rs, n) -> new Used(rs.getInt("asked"), rs.getLong("tokens"), rs.getLong("cost")))
                 .single();
+    }
+
+    /**
+     * Whether everything in this business is made up: the owner of the database marked it so ({@code tenants.made_up}), or it is the
+     * demo shop. No route and no setting of the application can write either mark.
+     */
+    boolean madeUp(UUID tenantId) {
+        return Boolean.TRUE.equals(reads.execute(s -> jdbc.sql("SELECT made_up OR is_demo FROM tenants WHERE id = ?")
+                .param(tenantId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false)));
     }
 
     Used usedToday(Windows w) {

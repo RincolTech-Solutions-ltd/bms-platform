@@ -9,12 +9,18 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The days a lookup covers and how a sentence says them (ADR-216). Every sentence names its days, so a lookup of the wrong days
+ * The days a lookup covers and how a sentence says them (ADR-219). Every sentence names its days, so a lookup of the wrong days
  * shows itself instead of passing for the days that were asked about.
  *
  * @param words for example {@code this month so far, 1 to 23 December}
  */
 record AskWhen(LocalDate from, LocalDate to, String words) {
+
+    /** The days without their dates, for a line after one that gave them: {@code this month so far}, {@code in October 2026}. */
+    String brief() {
+        int comma = words.indexOf(',');
+        return comma < 0 ? words : words.substring(0, comma);
+    }
 
     /** The past periods a lookup may name, besides two dates. */
     static final List<String> PAST = List.of(
@@ -84,7 +90,9 @@ record AskWhen(LocalDate from, LocalDate to, String words) {
     static AskWhen past(String code, LocalDate from, LocalDate to, LocalDate today) {
         if (from != null) {
             LocalDate end = to == null || to.isAfter(today) ? today : to;
-            return from.isAfter(end) ? null : dates(from, end, today);
+            return from.isAfter(end)
+                    ? null
+                    : from.equals(today) ? past("today", null, null, today) : dates(from, end, today);
         }
         if (code == null || !PAST.contains(code)) {
             return null;
@@ -99,7 +107,8 @@ record AskWhen(LocalDate from, LocalDate to, String words) {
         }
         Period p = Period.resolve(code, today).orElseThrow();
         return switch (code) {
-            case "today", "last_month" -> dates(p.from(), p.to(), today);
+            case "today" -> named("so far today, ", today, today, today);
+            case "last_month" -> dates(p.from(), p.to(), today);
             case "yesterday" -> named("yesterday, ", p.from(), p.to(), today);
             case "last_week" -> named("last week, ", p.from(), p.to(), today);
             case "last_7_days", "last_30_days" -> named(p.words() + ", ", p.from(), p.to(), today);

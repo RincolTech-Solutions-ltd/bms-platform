@@ -4,7 +4,6 @@ import com.rincoltech.bms.lending.advisor.internal.AskEngine.Outcome;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Line;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Link;
 import com.rincoltech.bms.lending.advisor.internal.AskPrompt.Cannot;
-import com.rincoltech.bms.lending.insights.LoanRecords.Reach;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -18,16 +17,16 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 
 /**
- * An outcome as the person reads it (ADR-216): the names put back for the codes, here and only here, and the small lines that belong
+ * An outcome as the person reads it (ADR-219): the names put back for the codes, here and only here, and the small lines that belong
  * under an answer. Names go into the finished sentence last and are never read again, so a name that looks like a token or an order
  * stays a name.
  */
 final class AskShown {
 
-    static final String PLAIN = "I could not put an answer together, so here is what the records say about it.";
+    static final String PLAIN = "I could not put a full answer together. This is what your records say:";
     static final String FAILED = "I could not get an answer just now. Try again in a moment, or open the screen below.";
 
-    static final String PART = "That is what I found about it in the records I can look up.";
+    static final String PART = "That is all I can find about it in your records.";
 
     private AskShown() {}
 
@@ -49,15 +48,17 @@ final class AskShown {
     }
 
     /**
-     * @param unknown the words of the question that were left out, for this person alone
+     * @param q the question as it was read: what was left out or read as another word, for this person alone
+     * @param everything whether the person sees the whole business: else a name that was not found may be somewhere they cannot see
      * @param names what the person reads for the ids; one that is missing gets a neutral word
      */
     static Shown of(
             Outcome o,
-            List<String> unknown,
-            Reach reach,
+            AskQuestion.Cleaned q,
+            boolean everything,
             AskCodes codes,
             Function<Collection<UUID>, Map<UUID, String>> names) {
+        List<String> unknown = q.unknown();
         Set<UUID> ids = new HashSet<>();
         o.lines().forEach(l -> {
             collect(l.text(), ids);
@@ -84,11 +85,14 @@ final class AskShown {
         String before = null;
         Link link = null;
         if (o.cannot() == Cannot.NAME_NOT_FOUND) {
+            String among = everything
+                    ? "among your borrowers, staff or branches."
+                    : "among the borrowers, staff and branches you can see.";
             before = unknown.isEmpty()
-                    ? "I could not find that name among your borrowers, staff or branches."
+                    ? "I could not find that name " + among
                     : "I could not find \""
                             + String.join(" ", unknown.stream().limit(4).toList())
-                            + "\" among your borrowers, staff or branches. Check how it is written in BMS.";
+                            + "\" " + among + " Who do you mean? Type the name as it is in BMS.";
             link = o.cannot().link;
         } else if (o.cannot() != null) {
             before = o.cannot().text;
@@ -104,12 +108,13 @@ final class AskShown {
             notes.add("I left out a word I do not know: "
                     + String.join(", ", unknown.stream().distinct().limit(4).toList()) + ".");
         }
+        q.read().entrySet().stream()
+                .limit(3)
+                .forEach(e -> notes.add("I read \"" + e.getKey() + "\" as \"" + e.getValue() + "\"."));
+        if (q.number()) {
+            notes.add("I left out a number, as it could be a phone or ID number.");
+        }
         if (!lines.isEmpty()) {
-            if (reach.ownLoans()) {
-                notes.add("This covers only the loans you are the officer for.");
-            } else if (!reach.everything()) {
-                notes.add("This covers the branches you can see.");
-            }
             notes.add("From your records now. Penalties are not counted in what is owed. Check before you act.");
         }
         if (!lines.isEmpty() && o.cannot() == Cannot.NOT_RECORDED) {

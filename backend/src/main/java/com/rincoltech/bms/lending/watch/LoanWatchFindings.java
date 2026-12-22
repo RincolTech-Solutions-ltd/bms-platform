@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Loans to watch for the assistant (issue #1393, ADR-216): the same findings, in the same order and the same words as {@code GET
+ * Loans to watch for the assistant (issue #1393, ADR-219): the same findings, in the same order and the same words as {@code GET
  * /api/v1/lending/watch}, for the signed-in person's branches of {@link #PERMISSION}. In a sentence every officer, loan, member,
  * product and branch is still a token, <code>{o:&lt;uuid&gt;}</code> and so on, so that a name is put in for the screen alone and a
  * code for a model.

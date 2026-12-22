@@ -24,7 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ArrayNode;
 
 /**
- * {@link AssistantModel} over Anthropic's Messages API, {@code POST <base>/messages} (ADR-216, the native adapter ADR-209 left
+ * {@link AssistantModel} over Anthropic's Messages API, {@code POST <base>/messages} (ADR-219, the native adapter ADR-209 left
  * open): lookups as client tools, the final answer held to a JSON Schema, and the prompt cache on the part that never changes. The
  * same guards as {@link OpenAiCompatibleClient}: one total budget, no redirect so the key cannot be forwarded, a size limit, and
  * nothing the provider says in an exception or a log line. A 429, a 529 or another 5xx is tried once more when there is time.

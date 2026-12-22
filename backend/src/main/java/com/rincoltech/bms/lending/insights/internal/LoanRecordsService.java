@@ -38,6 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
 class LoanRecordsService implements LoanRecords {
 
     private static final String MEMBERS_READ = "lending.members.read";
+    private static final String SAVINGS_READ = "lending.savings.read";
+    private static final String INVESTMENTS_READ = "lending.investments.read";
 
     private static final String UNPAID = """
         (si.principal_due_minor - si.principal_paid_minor)
@@ -114,18 +116,26 @@ class LoanRecordsService implements LoanRecords {
         Scope s = scope(null);
         Map<UUID, String> open = new LinkedHashMap<>();
         boolean all = true;
+        int places = 0;
         for (Branches.Branch b : branches.all()) {
-            if (!b.active()) {
+            if (s.branchIds() != null && !s.branchIds().contains(b.id())) {
+                // A closed branch can still have loans running.
+                all = false;
                 continue;
             }
-            if (s.branchIds() == null || s.branchIds().contains(b.id())) {
+            places++;
+            if (b.active()) {
                 open.put(b.id(), b.name());
-            } else {
-                all = false;
             }
         }
         return new Reach(
-                s.today(), s.currency(), open, all && s.officerId() == null, s.officerId() != null, completeSince(s));
+                s.today(),
+                s.currency(),
+                open,
+                all && s.officerId() == null,
+                places,
+                s.officerId() != null,
+                completeSince(s));
     }
 
     /** As the morning brief reads it: the day the first loan was entered, or the last day loans were brought in, the later. */
@@ -228,6 +238,28 @@ class LoanRecordsService implements LoanRecords {
                 .params(p)
                 .query((rs, n) ->
                         new Due(id(rs, "id"), id(rs, "member_id"), date(rs, "due_date"), rs.getLong("unpaid")))
+                .list();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Settled> settled(LocalDate from, LocalDate to, UUID branchId) {
+        Scope s = scope(branchId);
+        if (s.empty()) {
+            return List.of();
+        }
+        Map<String, Object> p = range(from, to);
+        String paid = "(si.principal_paid_minor + si.interest_paid_minor + si.fees_paid_minor)";
+        String sql = "SELECT l.id, l.officer_user_id, sum(" + paid + """
+                ) AS paid
+                  FROM lending_schedule_items si JOIN lending_loans l ON l.id = si.loan_id
+                 WHERE l.status IN ('active', 'closed') AND si.due_date BETWEEN :from AND :to""" + s.loanFilter("l", p)
+                + " GROUP BY l.id, l.officer_user_id, l.loan_no HAVING sum(" + paid + ") > 0 ORDER BY l.loan_no";
+        Set<UUID> ours = staff.platformStaff();
+        return jdbc.sql(sql)
+                .params(p)
+                .query((rs, n) ->
+                        new Settled(id(rs, "id"), officer(ours, id(rs, "officer_user_id")), rs.getLong("paid")))
                 .list();
     }
 
@@ -345,6 +377,24 @@ class LoanRecordsService implements LoanRecords {
         return promises(scope(branchId), null);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Kept kept(LocalDate from, LocalDate to, UUID branchId) {
+        Scope s = scope(branchId);
+        if (s.empty()) {
+            return new Kept(0, 0);
+        }
+        Map<String, Object> p = range(from, to);
+        return jdbc.sql("""
+                        SELECT count(*) FILTER (WHERE a.promise_status = 'kept') AS kept,
+                               count(*) FILTER (WHERE a.promise_status = 'broken') AS broken
+                          FROM lending_collection_actions a JOIN lending_loans l ON l.id = a.loan_id
+                         WHERE a.promise_settled_on BETWEEN :from AND :to""" + s.loanFilter("l", p))
+                .params(p)
+                .query((rs, n) -> new Kept(rs.getInt("kept"), rs.getInt("broken")))
+                .single();
+    }
+
     private List<Promise> promises(Scope s, UUID memberId) {
         if (s.empty()) {
             return List.of();
@@ -431,41 +481,65 @@ class LoanRecordsService implements LoanRecords {
         if (s.officerId() != null) {
             return null;
         }
-        List<UUID> in = s.branchIds();
-        boolean saves = !s.empty() && exists("lending_savings_accounts");
-        boolean invests = !s.empty() && exists("lending_investments");
+        List<UUID> savingsIn = where(SAVINGS_READ, s);
+        List<UUID> investmentsIn = where(INVESTMENTS_READ, s);
+        boolean seesSavings = savingsIn == null || !savingsIn.isEmpty();
+        boolean seesInvestments = investmentsIn == null || !investmentsIn.isEmpty();
+        boolean saves = seesSavings && exists("lending_savings_accounts");
+        boolean invests = seesInvestments && exists("lending_investments");
         Map<String, Long> kept = new HashMap<>();
         if (saves) {
-            savings.metrics(from, to, in).forEach(m -> kept.put(m.key(), m.value()));
+            savings.metrics(from, to, savingsIn).forEach(m -> kept.put(m.key(), m.value()));
         }
         long invested = 0;
         InvestmentMetrics.Ended ended = new InvestmentMetrics.Ended(0, 0, null);
-        Map<String, InvestmentMetrics.LadderBucket> ladder = new HashMap<>();
+        int next = 0;
+        long nextMinor = 0;
         if (invests) {
-            invested = investments.metrics(from, to, in).stream()
+            invested = investments.metrics(from, to, investmentsIn).stream()
                     .filter(m -> m.key().equals(InvestmentMetrics.KEY + ".balance"))
                     .mapToLong(InvestmentMetrics.Metric::value)
                     .sum();
-            ended = investments.ended(s.today(), in);
-            investments.maturityLadder(s.today(), in).forEach(b -> ladder.put(b.bucket(), b));
+            ended = investments.ended(s.today(), investmentsIn);
+            for (InvestmentMetrics.LadderBucket b : investments.maturityLadder(s.today(), investmentsIn)) {
+                if (b.bucket().equals("0_7") || b.bucket().equals("8_30")) {
+                    next += b.count();
+                    nextMinor += b.totalMinor();
+                }
+            }
         }
-        InvestmentMetrics.LadderBucket none = new InvestmentMetrics.LadderBucket("", 0, 0, 0, 0);
-        InvestmentMetrics.LadderBucket week = ladder.getOrDefault("0_7", none);
-        InvestmentMetrics.LadderBucket month = ladder.getOrDefault("8_30", none);
         return new Others(
                 saves,
+                seesSavings,
+                savingsIn,
                 kept.getOrDefault("savings.balances", 0L),
                 kept.getOrDefault("savings.inflows", 0L),
                 kept.getOrDefault("savings.outflows", 0L),
                 invests,
+                seesInvestments,
+                investmentsIn,
                 invested,
                 ended.count(),
                 ended.totalMinor(),
                 ended.firstOn(),
-                week.count(),
-                week.totalMinor(),
-                week.count() + month.count(),
-                week.totalMinor() + month.totalMinor());
+                next,
+                nextMinor);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Long owedToInvestors(LocalDate until) {
+        Scope s = scope(null);
+        List<UUID> in = where(INVESTMENTS_READ, s);
+        if (s.officerId() != null || (in != null && in.isEmpty())) {
+            return null;
+        }
+        return investments.owedBy(s.today(), until, in);
+    }
+
+    /** The branches of the caller's own scope where they hold another permission too; null for all, empty for none. */
+    private static List<UUID> where(String permission, Scope s) {
+        return s.empty() ? List.of() : CurrentPrincipal.require().branchFilter(permission, s.branchIds());
     }
 
     private boolean exists(String table) {

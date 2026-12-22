@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Ask your business (issue #1393, ADR-216): a question in the owner's own words, answered from the records by lookups that run as the
+ * Ask your business (issue #1393, ADR-219): a question in the owner's own words, answered from the records by lookups that run as the
  * signed-in person. The order: the switches and the day's allowance, the question made fit to leave ({@link AskQuestion}), the
  * lookups and the choice of lines ({@link AskEngine}), and the names put back ({@link AskShown}). Not transactional: each lookup opens
  * its own read, and no connection is held while the model is waited for. No text of a question or an answer is stored or logged.
@@ -178,10 +178,11 @@ class AskBusinessService {
         if (question.refused() != null) {
             return refused(question.refused(), c.id);
         }
-        progress.accept("Reading your question");
         AskEngine engine = new AskEngine(lookups, c.codes, mapper, progress);
         Outcome o;
         try {
+            // The first word to the person may already find them gone: from here on the question is always closed.
+            progress.accept("Reading your question");
             o = engine.ask(question, cleaned.sent(), c.turns());
         } catch (Left e) {
             question.close("stopped", null, engine.ran(), List.of());
@@ -194,7 +195,7 @@ class AskBusinessService {
         }
         question.close(o.kind(), o.reason(), o.lookups(), o.said());
         c.add(new Turn(cleaned.sent(), AskShown.told(o, engine::coded)));
-        Shown shown = AskShown.of(o, cleaned.unknown(), lookups.reach(), c.codes, records::names);
+        Shown shown = AskShown.of(o, cleaned, lookups.reach().everything(), c.codes, records::names);
         return new AnswerView(
                 o.kind(),
                 o.reason(),

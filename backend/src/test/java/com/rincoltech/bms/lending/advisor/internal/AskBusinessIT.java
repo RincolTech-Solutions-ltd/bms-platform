@@ -20,7 +20,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
@@ -37,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Ask your business over a real book (issue #1393, ADR-216; FR-AIA-18 to FR-AIA-22): what the lookups say of a book built through the
+ * Ask your business over a real book (issue #1393, ADR-219; FR-AIA-18 to FR-AIA-22): what the lookups say of a book built through the
  * staff routes is word for word what they say of the same book in memory, which {@link AskLookupsTest} reads back; and who may ask,
  * what leaves, what is kept and where it stops.
  */
@@ -60,11 +59,14 @@ class AskBusinessIT extends LendingBookFixtures {
     static final String ASK = "/api/v1/lending/advisor/ask";
     static final String OWNER =
             "lending.advisor.use,lending.insights.read,lending.insights.all_officers,lending.members.read,"
-                    + "lending.loans.read,lending.investments.read,lending.reports.portfolio";
+                    + "lending.loans.read,lending.savings.read,lending.investments.read,lending.reports.portfolio";
     static final LocalDate TODAY = MadeUpLender.TODAY;
 
     @Autowired
     AssistantModel model;
+
+    @Autowired
+    AskBusinessService service;
 
     private final JsonMapper mapper = JsonMapper.builder().build();
 
@@ -75,6 +77,7 @@ class AskBusinessIT extends LendingBookFixtures {
     @BeforeEach
     void quiet() {
         script().reset();
+        madeUp(true);
         // A question is kept with the person who asked it, so they are people of the business.
         for (UUID person : List.of(owner, manager)) {
             TestDatabase.owner()
@@ -83,6 +86,14 @@ class AskBusinessIT extends LendingBookFixtures {
                     .params(person, t.tenantId(), "staff-" + person + "@example.test")
                     .update();
         }
+    }
+
+    /** The mark that only the owner of the database sets: until the notice is in force nobody else may ask. */
+    private void madeUp(boolean marked) {
+        TestDatabase.owner()
+                .sql("UPDATE tenants SET made_up = ? WHERE id = ?")
+                .params(marked, t.tenantId())
+                .update();
     }
 
     // ---- A scripted model -------------------------------------------------------------------------------------------
@@ -263,12 +274,7 @@ class AskBusinessIT extends LendingBookFixtures {
 
         assertThat(real).hasSameSizeAs(expected);
         for (int i = 0; i < real.size(); i++) {
-            // The nights between were never closed in this test, so the late money of a month ago is not on record.
-            assertThat(real.get(i))
-                    .isEqualTo(expected.get(i)
-                            .lines()
-                            .filter(l -> !l.contains("Late money"))
-                            .collect(Collectors.joining("\n")));
+            assertThat(real.get(i)).isEqualTo(expected.get(i));
         }
     }
 
@@ -374,10 +380,9 @@ class AskBusinessIT extends LendingBookFixtures {
                                 .getBody(),
                         "answer")
                 .getFirst();
-        assertThat(lines(a))
-                .containsExactly(
-                        "There are no running loans, so none is late.", "No borrower owes you anything on a loan now.");
-        assertThat(a.get("notes").toString()).contains("the branches you can see");
+        assertThat(lines(a)).hasSize(2).allMatch(l -> l.startsWith("At "));
+        assertThat(lines(a).getFirst()).endsWith(", no loan is late: there is no running loan now.");
+        assertThat(lines(a).getLast()).endsWith(", nobody owes you anything on a loan now.");
 
         // Without the insights figures there is nothing to look up, and nothing is asked.
         script().reset();
@@ -466,6 +471,53 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(script().requests()).isEmpty();
     }
 
+    /** Named in the setting (here with every business), but its records may be real: nobody asks, and nothing is sent. */
+    @Test
+    void frAia22_aBusinessNotMarkedAsMadeUpMayNotAskUntilTheNoticeIsInForce() {
+        madeUp(false);
+        JsonNode a = ask("who is late");
+        assertThat(a.get("kind").asString()).isEqualTo("refused");
+        assertThat(a.get("reason").asString()).isEqualTo("off");
+        assertThat(script().requests()).isEmpty();
+        // The application itself can never set the mark.
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT has_column_privilege('bms_app', 'tenants', 'made_up', 'UPDATE')")
+                        .query(Boolean.class)
+                        .single())
+                .isFalse();
+    }
+
+    /** A person who leaves before the first word reaches them holds nothing of the day. */
+    @Test
+    void frAia22_aPersonWhoLeavesAtOnceHoldsNoQuestion() {
+        // The controller tells the service that a write failed by throwing, so the service itself is asked here.
+        TestDatabase.owner()
+                .sql("DELETE FROM ai_questions WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        com.rincoltech.bms.kernel.TenantContext.callAs(t.tenantId(), () -> {
+                            com.rincoltech.bms.kernel.CurrentPrincipal.set(com.rincoltech.bms.kernel.Principal.uniform(
+                                    owner, "staff", java.util.Set.of(OWNER.split(",")), true, java.util.Set.of()));
+                            try {
+                                return service.ask(new AskApi.AskRequest("who is late", null, null), x -> {
+                                    throw new AskEngine.Left();
+                                });
+                            } finally {
+                                com.rincoltech.bms.kernel.CurrentPrincipal.clear();
+                            }
+                        }))
+                .isInstanceOf(AskEngine.Left.class);
+        Map<String, Object> row = TestDatabase.owner()
+                .sql("SELECT outcome, tokens, cost_micro FROM ai_questions WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .query()
+                .singleRow();
+        assertThat(row.get("outcome")).isEqualTo("stopped");
+        assertThat(((Number) row.get("tokens")).intValue()).isZero();
+        assertThat(((Number) row.get("cost_micro")).intValue()).isZero();
+    }
+
     @Test
     void frAia18_aNameThatFitsSeveralIsChosenAndOtherLanguagesAreNotSent() {
         String one = member("Veska Mosengo", "0700000041", t.headOffice(), true);
@@ -477,7 +529,7 @@ class AskBusinessIT extends LendingBookFixtures {
         looksUp("one_borrower", "{\"member\": \"M1\"}");
         answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");
         JsonNode picked = ask(Map.of("question", "how is Veska doing", "chosen", Map.of("word", "veska", "id", one)));
-        assertThat(lines(picked)).containsExactly("Veska Mosengo has no running loan now, so owes nothing on one.");
+        assertThat(lines(picked)).containsExactly("Veska Mosengo has no running loan now.");
         script().reset();
         JsonNode l = ask("Ssente mmeka ezitannasasulwa, era ani asinga okubanjibwa?");
         assertThat(l.get("kind").asString()).isEqualTo("language");

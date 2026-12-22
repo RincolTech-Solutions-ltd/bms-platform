@@ -9,15 +9,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /**
- * The conversations going on, in this process's memory only (ADR-216 decision 5): for each its codes and, in codes, the last few
- * questions and what was told. Nothing here is written to the database or a log; it ends {@link #KEEP} after the last question, at a
- * restart, or when newer ones need the room, and then a follow-up is read as a new question.
+ * The conversations going on, in this process's memory only (ADR-219 decision 5): for each its codes and, in codes, the last few
+ * questions and what was told. Nothing here is written to the database or a log; it ends {@link #KEEP} after the last question (looked at
+ * every minute, whether anybody asks or not), at a restart, or when newer ones need the room, and then a follow-up is read as a new question.
  */
 @Component
-class AskConversations {
+class AskConversations implements DisposableBean {
 
     static final Duration KEEP = Duration.ofMinutes(30);
     static final int MOST = 500;
@@ -53,9 +56,30 @@ class AskConversations {
 
     private final Map<UUID, Conversation> all = new LinkedHashMap<>(16, 0.75f, true);
     private final BusinessClock clock;
+    private final ScheduledThreadPoolExecutor sweeper = new ScheduledThreadPoolExecutor(1, r -> {
+        Thread t = new Thread(r, "ask-conversations");
+        t.setDaemon(true);
+        return t;
+    });
 
     AskConversations(BusinessClock clock) {
         this.clock = clock;
+        sweeper.scheduleWithFixedDelay(this::forget, 1, 1, TimeUnit.MINUTES);
+    }
+
+    @Override
+    public void destroy() {
+        sweeper.shutdownNow();
+    }
+
+    /** Drops those that are over. */
+    final synchronized void forget() {
+        Instant now = clock.now();
+        all.values().removeIf(c -> !c.busy && !c.used.plus(KEEP).isAfter(now));
+    }
+
+    synchronized int going() {
+        return all.size();
     }
 
     /**
@@ -64,7 +88,7 @@ class AskConversations {
      */
     synchronized Conversation take(UUID id, UUID tenantId, UUID userId) {
         Instant now = clock.now();
-        all.values().removeIf(c -> !c.busy && c.used.plus(KEEP).isBefore(now));
+        forget();
         Conversation found = id == null ? null : all.get(id);
         if (found == null || !found.tenantId.equals(tenantId) || !found.userId.equals(userId)) {
             found = new Conversation(tenantId, userId);

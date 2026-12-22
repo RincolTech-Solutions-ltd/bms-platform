@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What one lookup of the assistant found (issue #1393, ADR-216): whole sentences, each true by itself, that our code wrote from the
+ * What one lookup of the assistant found (issue #1393, ADR-219): whole sentences, each true by itself, that our code wrote from the
  * records. A model may choose lines and put them in order; it can write none and change none. In a text every person, branch, loan
  * and typed name is a token, <code>{M:&lt;uuid&gt;}</code>, that becomes a code for the model ({@link AskCodes}) and a name for the
  * screen.
@@ -48,18 +48,67 @@ record AskFound(List<Line> lines, List<Step> steps) {
     /** What is said about these names the person or the days of its lookup, also where there is no short form of it. */
     static final java.util.Set<String> NAMES = java.util.Set.of("due", "paid", "lent", "person", "expenses");
 
+    /**
+     * What the records behind a line do not hold, said in the line itself (ADR-219 decision 3). A lookup gives its cover once and
+     * {@link Builder} puts it into every line, so no sentence can be written that forgets it.
+     *
+     * @param place the part of the business this person sees, for example {@code in the branches you can see}, or null for all of it
+     * @param since for days before BMS held the whole book, the sentence that says from when it does, or null
+     */
+    record Cover(String place, String since) {
+
+        static final Cover ALL = new Cover(null, null);
+
+        /** {@code sentence} said of no more than the records hold. */
+        String lead(String sentence) {
+            String before = (since == null ? "" : "as far as BMS knows, ") + (place == null ? "" : place + ", ");
+            if (before.isEmpty()) {
+                return sentence;
+            }
+            boolean word = sentence.length() > 1
+                    && Character.isUpperCase(sentence.charAt(0))
+                    && !Character.isUpperCase(sentence.charAt(1));
+            return Character.toUpperCase(before.charAt(0))
+                    + before.substring(1)
+                    + (word ? Character.toLowerCase(sentence.charAt(0)) + sentence.substring(1) : sentence);
+        }
+
+        /** The same with the day the records start: after a sentence, before the heading of a list. */
+        String whole(String sentence, boolean heading) {
+            return since == null
+                    ? lead(sentence)
+                    : heading ? since + " " + lead(sentence) : lead(sentence) + " " + since;
+        }
+    }
+
+    /**
+     * Words that would deny what the records cannot see, or tell a part as the whole: where one stands, the line always says how far
+     * it goes.
+     */
+    private static final Pattern DENIES =
+            Pattern.compile("(?i)\\b(?:no|none|nothing|nobody|never|not|first|only|all|every|last payment)\\b");
+
     /** One entry of a list line, true by itself. */
     record Row(String text, Link link) {}
 
     /**
      * @param about lines that say the same thing in two ways share it, and only the first chosen is shown
-     * @param text a whole sentence, or the heading of {@code rows}
+     * @param text a whole sentence, or the heading of {@code rows}, with its cover
+     * @param bare the same without the cover
      * @param brief the same without the person, days or branch, or null when there is no shorter way
      * @param after what the short form leans on, so that the order a model picks can never make it say something else: {@link
      *     #NAMED} (a line of the same lookup, shown just before with nothing between, gave the person or the days in full), or the
      *     {@code about} of the line that must stand straight before it, a whole family when it ends in an underscore
      */
-    record Line(String about, String text, String brief, String after, List<Row> rows, Link link) {
+    record Line(
+            String about,
+            String text,
+            String bare,
+            Cover cover,
+            String brief,
+            String after,
+            List<Row> rows,
+            Link link) {
 
         Line {
             rows = List.copyOf(rows);
@@ -70,8 +119,19 @@ record AskFound(List<Line> lines, List<Step> steps) {
             return NAMES.contains(about) || (brief != null && NAMED.equals(after));
         }
 
+        /** The short form. The line before it told the cover, which is told again only where this one denies something. */
         Line shortened() {
-            return new Line(about, brief, null, null, rows, link);
+            return as(brief);
+        }
+
+        /** The whole form after a line of the same lookup that told the same cover. */
+        Line covered() {
+            return as(bare);
+        }
+
+        private Line as(String said) {
+            return new Line(
+                    about, DENIES.matcher(said).find() ? cover.lead(said) : said, said, cover, null, null, rows, link);
         }
     }
 
@@ -97,6 +157,11 @@ record AskFound(List<Line> lines, List<Step> steps) {
 
         private final List<Line> lines = new ArrayList<>();
         private final List<Step> steps = new ArrayList<>();
+        private final Cover cover;
+
+        Builder(Cover cover) {
+            this.cover = cover;
+        }
 
         Builder say(String about, String text) {
             return say(about, text, null, null);
@@ -111,13 +176,25 @@ record AskFound(List<Line> lines, List<Step> steps) {
         }
 
         Builder say(String about, String text, String brief, String after, Link link) {
-            lines.add(new Line(about, text, brief, after, List.of(), link));
+            lines.add(new Line(about, cover.whole(text, false), text, cover, brief, after, List.of(), link));
+            return this;
+        }
+
+        /** What is true whatever the records hold: advice, or what this person may not see. */
+        Builder plain(String about, String text) {
+            lines.add(new Line(about, text, text, Cover.ALL, null, null, List.of(), null));
+            return this;
+        }
+
+        /** A line of another lookup as it stands, with its own cover. */
+        Builder take(String about, Line l) {
+            lines.add(new Line(about, l.text(), l.bare(), l.cover(), l.brief(), l.after(), l.rows(), l.link()));
             return this;
         }
 
         Builder list(String about, String heading, String brief, List<Row> rows) {
             if (!rows.isEmpty()) {
-                lines.add(new Line(about, heading, brief, NAMED, rows, null));
+                lines.add(new Line(about, cover.whole(heading, true), heading, cover, brief, NAMED, rows, null));
             }
             return this;
         }

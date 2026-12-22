@@ -14,6 +14,7 @@ import com.rincoltech.bms.lending.advisor.internal.AskEngine.Picked;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Line;
 import com.rincoltech.bms.lending.advisor.internal.AskLookups.Args;
 import com.rincoltech.bms.lending.advisor.internal.AskShown.Shown;
+import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -83,12 +84,15 @@ class AskEngineTest {
         return engine(b, x -> {}).ask(q, "who is late", List.of());
     }
 
+    private static final AskQuestion.Cleaned AS_TYPED =
+            new AskQuestion.Cleaned("", null, List.of(), java.util.Map.of(), false, false);
+
     private static String answer(String lines, String cannot) {
         return "{\"lines\": [" + lines + "], \"step\": \"\", \"cannot\": \"" + cannot + "\"}";
     }
 
     private Shown shown(MadeUpLender b, Outcome o) {
-        return AskShown.of(o, List.of(), b.reach(), codes, b::names);
+        return AskShown.of(o, AS_TYPED, b.reach().everything(), codes, b::names);
     }
 
     @Test
@@ -143,6 +147,9 @@ class AskEngineTest {
     @Test
     void frAia18_aNameThatLooksLikeATokenStaysAName() {
         MadeUpLender b = MadeUpLender.business("trouble");
+        b.running(null).stream()
+                .filter(l -> l.lateMinor() > 0)
+                .forEach(l -> b.names.put(l.memberId(), "Mirev {M:00000000-0000-0000-0000-000000000000}"));
         Outcome o = ask(b, new Scripted().looks("late_loans", "{\"limit\": 10}").says(answer("\"a4\"", "none")));
         assertThat(AskShown.asText(shown(b, o))).contains("Mirev {M:00000000-0000-0000-0000-000000000000}");
     }
@@ -151,7 +158,7 @@ class AskEngineTest {
     void frAia19_whateverTheOrderAShortFormSaysTheSame() {
         // A model may put lines in any order. Each short form must follow lines that make it unmistakable.
         Random r = new Random(5);
-        for (String name : MadeUpLender.ALL) {
+        for (String name : List.of("market", "tiny", "salary", "new", "trouble", "market@manager", "market@officer")) {
             MadeUpLender b = MadeUpLender.business(name);
             AskLookups k = new AskLookups(b, b, b, p -> true, new AskCodes()::type);
             List<AskFound> found = List.of(
@@ -161,13 +168,14 @@ class AskEngineTest {
                     k.given(Args.NONE),
                     k.income(Args.NONE),
                     k.overview(Args.NONE),
+                    k.officers(Args.NONE),
                     k.borrower(new Args(
                             null,
                             null,
                             null,
                             null,
                             null,
-                            b.memberBranch.keySet().iterator().next(),
+                            b.running(null).getFirst().memberId(),
                             null,
                             null,
                             null,
@@ -203,6 +211,14 @@ class AskEngineTest {
                 context |= now.line().names();
                 continue;
             }
+            if (text.equals(now.line().covered().text())) {
+                // The part of the business and the day the records start were told by the line straight before.
+                assertThat(before).as(text).isNotNull();
+                assertThat(before.lookup()).as(text).isEqualTo(now.lookup());
+                assertThat(before.line().cover()).as(text).isEqualTo(now.line().cover());
+                context |= now.line().names();
+                continue;
+            }
             assertThat(before).as(text).isNotNull();
             assertThat(before.lookup()).as(text).isEqualTo(now.lookup());
             if (text.startsWith("That is ")) {
@@ -211,8 +227,16 @@ class AskEngineTest {
             } else if (now.line().about().startsWith("change_")) {
                 // "The earlier period" was named by the comparison before it.
                 assertThat(before.line().about()).as(text).startsWith("change_");
-            } else if (now.line().about().equals("late")) {
-                assertThat(before.line().about()).as(text).isEqualTo("size");
+            } else if (text.contains("that makes ")) {
+                // "That" is what is due in the days asked about, never the sum of one day of them.
+                assertThat(before.line().about()).as(text).isEqualTo("due");
+            } else if (text.contains("Another is ") || text.contains("another is ")) {
+                assertThat(before.line().about()).as(text).startsWith("person_loan_");
+            } else if (now.line().about().startsWith("person_loan_")) {
+                assertThat(before.line().about()).as(text).isEqualTo("person");
+            } else if (now.line().about().startsWith("officers_")) {
+                // How many officers are compared was told by the line before.
+                assertThat(before.line().about()).as(text).startsWith("officers_");
             } else {
                 assertThat(context).as(text).isTrue();
             }
@@ -244,17 +268,182 @@ class AskEngineTest {
         assertThat(none.before()).startsWith("I cannot find that");
     }
 
+    private static List<String> texts(AskFound f) {
+        return f.lines().stream()
+                .flatMap(l -> java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of(l.text()), l.rows().stream().map(AskFound.Row::text)))
+                .toList();
+    }
+
+    private static Args of(String when, UUID officer, UUID member) {
+        return new Args(when, null, null, null, officer, member, null, null, null, null, null, null);
+    }
+
+    private AskLookups lookups(MadeUpLender b) {
+        return new AskLookups(b, b, b, p -> true, codes::type);
+    }
+
+    /** FR-AIA-21: a manager of one branch may name an officer of another, and is never told that officer has no loans. */
     @Test
     void frAia21_whatAPersonSeesInPartIsNeverToldAsTheWhole() {
-        // Reads members everywhere and loans in one branch: a loan elsewhere must not be denied.
         MadeUpLender b = MadeUpLender.business("new");
-        b.everything = false;
-        UUID stranger = b.member("Veska Mosengo", b.places.getFirst());
-        AskFound f = new AskLookups(b, b, b, p -> true, codes::type)
-                .borrower(new Args(null, null, null, null, null, stranger, null, null, null, null, null, null));
-        assertThat(f.lines()).extracting(Line::text).allMatch(t -> t.endsWith("you can see."));
-        Outcome o = ask(b, new Scripted().looks("late_loans", "{}").says(answer("\"a1\"", "none")));
-        assertThat(shown(b, o).notes()).contains("This covers the branches you can see.");
+        UUID other = b.branch("Harbor Quent");
+        UUID officer = b.officers.getFirst();
+        UUID theirs = b.loans.getFirst().member();
+        b.sees = java.util.Set.of(other);
+        String at = "At " + AskFound.token('B', other) + ", ";
+        AskLookups k = lookups(b);
+        assertThat(texts(k.late(of(null, officer, null))))
+                .singleElement()
+                .asString()
+                .startsWith(at);
+        assertThat(texts(k.owes(of(null, officer, null))))
+                .singleElement()
+                .asString()
+                .startsWith(at);
+        assertThat(texts(k.officers(of(null, officer, null))).getFirst()).startsWith(at);
+        assertThat(texts(k.ending(of(null, officer, null))).getFirst()).startsWith(at);
+        assertThat(k.borrower(of(null, null, theirs)).lines())
+                .extracting(Line::text)
+                .allMatch(t -> t.startsWith(at));
+        // Only their own loans, and a colleague's borrower.
+        b.sees = null;
+        b.own = b.officer("Pernilo Sax");
+        assertThat(lookups(b)
+                        .borrower(of(null, null, theirs))
+                        .lines()
+                        .getFirst()
+                        .text())
+                .startsWith("Among the loans you can see, ");
+        // A branch that is not theirs cannot be asked about at all.
+        b.own = null;
+        b.sees = java.util.Set.of(other);
+        String code = codes.of('B', b.places.getFirst());
+        Scripted q = new Scripted()
+                .looks("late_loans", "{\"branch\": \"" + code + "\"}")
+                .says(answer("", "not_recorded"));
+        ask(b, q);
+        assertThat(q.requests.getLast().texts()).contains("This person may not see that branch.");
+    }
+
+    /** FR-AIA-19: days before the business came to BMS are told as days BMS does not hold, in every line that denies anything. */
+    @Test
+    void frAia19_daysBeforeTheRecordsAreNeverToldAsDaysWhenNothingHappened() {
+        MadeUpLender b = MadeUpLender.business("new");
+        AskLookups k = lookups(b);
+        Args october = new Args(
+                null,
+                LocalDate.of(2026, 10, 1),
+                LocalDate.of(2026, 10, 31),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        for (AskFound f : List.of(k.received(october), k.given(october), k.finished(october), k.income(october))) {
+            assertThat(f.lines().getFirst().text())
+                    .startsWith("As far as BMS knows, no ")
+                    .endsWith(" Your full records start only on 20 November.");
+            assertThat(AskEngine.told(
+                            f.lines().stream().map(l -> new Picked('a', l)).toList()))
+                    .extracting(Line::text)
+                    .allMatch(t ->
+                            !t.matches("(?i).*\\b(?:no|nothing|none|never|not)\\b.*") || t.startsWith("As far as"));
+        }
+        // A part of the days is before the records: a total reads as what BMS holds, not as the whole.
+        assertThat(k.received(of("last_90_days", null, null)).lines().getFirst().text())
+                .startsWith("As far as BMS knows, borrowers paid you UGX ");
+        // Of a person: earlier loans may be on paper.
+        assertThat(k.borrower(of(null, null, b.loans.getFirst().member())).lines())
+                .extracting(Line::text)
+                .anyMatch(t -> t.startsWith("BMS has no loan that "));
+        assertThat(k.received(of("this_week", null, null)).lines().getFirst().text())
+                .startsWith("Borrowers paid you");
+    }
+
+    private MadeUpLender two(long paidToday) {
+        // Two loans of three weekly instalments, the first due on 10 December and the second on the 17th; nothing paid
+        // until today.
+        MadeUpLender b = new MadeUpLender("two");
+        UUID place = b.branch("Main Branch");
+        UUID who = b.officer("Dorvik Amsel");
+        for (int i = 0; i < 2; i++) {
+            var l = com.rincoltech.bms.lending.insights.internal.MadeUpBook.loan(
+                    i,
+                    300_000,
+                    0,
+                    com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                    3,
+                    LocalDate.of(2026, 12, 3));
+            b.lend(b.member("Borrower " + i, place), who, i == 0 ? l.and(MadeUpLender.TODAY, paidToday) : l);
+        }
+        return b;
+    }
+
+    /** FR-AIA-19: today is not over, so who paid today still made no payment in the days that are. */
+    @Test
+    void frAia19_whoeverPaysTodayIsStillAmongThoseWhoHadNotPaid() {
+        AskFound f = lookups(two(100_000)).received(Args.NONE);
+        Line unpaid = f.lines().stream()
+                .filter(l -> l.about().equals("unpaid"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(unpaid.text()).startsWith("2 borrowers have no payment recorded for 1 to 22 December, ");
+        assertThat(unpaid.rows())
+                .extracting(AskFound.Row::text)
+                .satisfiesExactly(
+                        t -> assertThat(t).endsWith(": UGX 200,000 unpaid from those days"),
+                        t -> assertThat(t)
+                                .endsWith(": UGX 100,000 unpaid from those days, after paying UGX 100,000 today"));
+        assertThat(texts(f)).noneMatch(t -> t.contains("had at least one payment"));
+    }
+
+    /** FR-AIA-19: what fell due today and is paid already is told, never as nothing due. */
+    @Test
+    void frAia19_whatWasPaidOfTodayIsTold() {
+        MadeUpLender b = new MadeUpLender("today");
+        UUID place = b.branch("Main Branch");
+        UUID who = b.officer("Dorvik Amsel");
+        var l = com.rincoltech.bms.lending.insights.internal.MadeUpBook.loan(
+                1,
+                300_000,
+                0,
+                com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                3,
+                MadeUpLender.TODAY.minusDays(7));
+        UUID m = b.member("Borrower 1", place);
+        b.lend(m, who, l);
+        assertThat(lookups(b).due(of("today", null, null)).lines().getFirst().text())
+                .isEqualTo("UGX 100,000 is due from borrowers today, 23 December, on 1 loan.");
+        b.loans.clear();
+        b.lend(m, who, l.and(MadeUpLender.TODAY, 40_000));
+        assertThat(lookups(b).due(of("today", null, null)).lines().getFirst().text())
+                .isEqualTo("UGX 60,000 is still to come from borrowers today, 23 December, on 1 loan."
+                        + " UGX 40,000 due then is already paid.");
+        b.loans.clear();
+        b.lend(m, who, l.and(MadeUpLender.TODAY, 100_000));
+        assertThat(lookups(b).due(of("today", null, null)).lines().getFirst().text())
+                .isEqualTo("Everything due today, 23 December is already paid: UGX 100,000.");
+    }
+
+    /** FR-AIA-20: a lookup never quietly answers a wider question than it was asked. */
+    @Test
+    void frAia20_anInputALookupDoesNotTakeIsRefused() {
+        MadeUpLender b = MadeUpLender.business("market");
+        String officer = codes.of('O', b.officers.getFirst());
+        Scripted q = new Scripted()
+                .looks("loan_applications", "{\"officer\": \"" + officer + "\"}")
+                .looks("payments_due", "{\"officer\": \"" + officer + "\"}")
+                .says(answer("\"a1\"", "none"));
+        Outcome o = ask(b, q);
+        assertThat(q.requests.get(1).texts())
+                .anyMatch(t -> t.startsWith("loan_applications cannot be narrowed by officer."));
+        assertThat(o.lookups()).containsExactly("payments_due");
+        assertThat(o.lines().getFirst().text()).contains(" with " + AskFound.token('O', b.officers.getFirst()) + " ");
     }
 
     @Test
@@ -263,7 +452,7 @@ class AskEngineTest {
         b.branch("Main Branch");
         b.completeSince = null;
         AskLookups k = new AskLookups(b, b, b, p -> true, codes::type);
-        assertThat(k.months(Args.NONE).lines().getFirst().text()).endsWith("no loan is recorded yet.");
+        assertThat(k.months(Args.NONE).lines().getFirst().text()).endsWith("no loan is in BMS.");
         assertThat(k.overview(Args.NONE).lines()).extracting(Line::text).contains("There is no running loan now.");
         assertThat(k.late(Args.NONE).lines()).hasSize(1);
         assertThat(k.owes(Args.NONE).lines()).hasSize(1);

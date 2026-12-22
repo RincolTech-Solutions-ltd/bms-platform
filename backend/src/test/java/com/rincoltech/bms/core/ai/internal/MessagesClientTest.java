@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The native adapter against a local server (issue #1393, ADR-216): what is sent, what is read, and what is never kept. */
+/** The native adapter against a local server (issue #1393, ADR-219): what is sent, what is read, and what is never kept. */
 class MessagesClientTest {
 
     private static final String KEY = "test-key-never-shown";

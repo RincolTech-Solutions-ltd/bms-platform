@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The records the assistant looks up (issue #1393, ADR-216), for the signed-in person and nobody else: every method resolves the
+ * The records the assistant looks up (issue #1393, ADR-219), for the signed-in person and nobody else: every method resolves the
  * caller's own scope as the Insights page does (the branches of {@code lending.insights.read}; without {@code
  * lending.insights.all_officers} only their own loans) and reads in a short read-only transaction of its own, inside tenant
  * row-level security. A caller without {@code lending.insights.read} is refused.
@@ -30,6 +30,12 @@ public interface LoanRecords {
     /** What is unpaid of the instalments of active loans that fall due from {@code from} to {@code to}, one row a loan and day. */
     List<Due> due(LocalDate from, LocalDate to, UUID branchId);
 
+    /**
+     * What is paid already of the instalments that fall due from {@code from} to {@code to}, one row a loan: a day that is not over
+     * has both what was paid of it and what is still to come. A loan these payments finished is counted too.
+     */
+    List<Settled> settled(LocalDate from, LocalDate to, UUID branchId);
+
     /** Money borrowers paid from {@code from} to {@code to} (repayments and recoveries, a reversed one left out), one row a loan. */
     List<Paid> paid(LocalDate from, LocalDate to, UUID branchId);
 
@@ -45,11 +51,20 @@ public interface LoanRecords {
     /** Promises to pay not yet settled on active loans, the earliest day first. */
     List<Promise> promises(UUID branchId);
 
+    /** Promises to pay that were kept or broken from {@code from} to {@code to}, by the day that was settled. */
+    Kept kept(LocalDate from, LocalDate to, UUID branchId);
+
     /** One member's loans, or null when the caller may not see the member or there is no such member. */
     Story story(UUID memberId);
 
     /** Savings held and money owed to investors, or null for a caller who sees only their own loans: neither has an officer. */
     Others others(LocalDate from, LocalDate to);
+
+    /**
+     * Owed on investments that have ended or end by {@code until}, at most 90 days ahead; null when the caller may not see
+     * investments.
+     */
+    Long owedToInvestors(LocalDate until);
 
     /** Everybody and everything a question may name: for matching on our side alone, never for a prompt or a log. */
     Directory directory();
@@ -59,7 +74,8 @@ public interface LoanRecords {
 
     /**
      * @param branches the open branches the caller sees, by id with their names, in the business's order
-     * @param everything the caller sees every open branch and every officer's loans
+     * @param everything the caller sees every branch and every officer's loans; when false, no sentence may say more than that
+     * @param places how many branches the caller sees, closed ones too
      * @param ownLoans the caller sees only the loans they are the officer for
      * @param completeSince the first day from which BMS holds the whole book, or null when nothing was entered: before it a
      *     comparison would show the move to BMS and not the business
@@ -69,6 +85,7 @@ public interface LoanRecords {
             String currency,
             Map<UUID, String> branches,
             boolean everything,
+            int places,
             boolean ownLoans,
             LocalDate completeSince) {
 
@@ -109,6 +126,10 @@ public interface LoanRecords {
 
     record Due(UUID loanId, UUID memberId, LocalDate on, long minor) {}
 
+    record Settled(UUID loanId, UUID officerId, long minor) {}
+
+    record Kept(int kept, int broken) {}
+
     record Paid(
             UUID loanId, UUID memberId, UUID branchId, UUID officerId, long minor, int payments, LocalDate lastOn) {}
 
@@ -146,22 +167,27 @@ public interface LoanRecords {
             List<Promise> promises) {}
 
     /**
+     * Each of the two needs its own permission, and is of the branches where the person holds it.
+     *
      * @param savings whether the business has savings accounts at all
+     * @param seesSavings the caller may read them; {@code savingsIn} the branches they are of, null for all
      * @param ended investments that ended and are not paid back or renewed
-     * @param next7Minor owed on investments that end from today to 7 days on; {@code next30Minor} to 30 days on
+     * @param next30Minor owed on investments that end from today to 30 days on
      */
     record Others(
             boolean savings,
+            boolean seesSavings,
+            List<UUID> savingsIn,
             long savingsMinor,
             long savedMinor,
             long withdrawnMinor,
             boolean investments,
+            boolean seesInvestments,
+            List<UUID> investmentsIn,
             long investedMinor,
             int ended,
             long endedMinor,
             LocalDate endedFirst,
-            int next7,
-            long next7Minor,
             int next30,
             long next30Minor) {}
 

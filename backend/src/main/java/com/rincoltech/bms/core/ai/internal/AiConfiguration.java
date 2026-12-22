@@ -80,7 +80,7 @@ class AiConfiguration {
     }
 
     /**
-     * The model of the assistant that looks things up (ADR-216): the same provider switch, endpoint, key and checks, over the
+     * The model of the assistant that looks things up (ADR-219): the same provider switch, endpoint, key and checks, over the
      * native Messages API. Only {@link AiProperties#SCHEMA_ONLY_HOST} speaks it; any other endpoint leaves the assistant off.
      */
     @Bean

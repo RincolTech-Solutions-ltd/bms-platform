@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The next edition of the notice, proposed and not in force (issue #1393, ADR-216): with Ask your business, and without the uses that
+ * The next edition of the notice, proposed and not in force (issue #1393, ADR-219): with Ask your business, and without the uses that
  * send nothing any more (lending's morning brief and weekly note, where money is leaking, the profit's Explain this, the evening
  * report's What to look at, ADR-212 to ADR-215). {@link AiNotice#forModules} shows it once {@link AiNotice#ASK_IN_FORCE} is true, and
  * only the product owner decides that. Until then nobody but the demo lender can ask, so nothing it describes is sent for a real
@@ -47,8 +47,8 @@ final class AiNoticeNext {
     private static final String LENDING_QUESTION =
             "Ask your business, your question: its everyday words, and any amount or short number in it. BMS checks every word first."
                     + " A borrower, a loan officer or a branch you name goes as a code such as M1. Any other word that is not on our"
-                    + " list of everyday words is corrected to the one it is nearest to, or left out, and BMS tells you which it left"
-                    + " out. A name that is also an everyday word, such as May or Sunday, can be sent.";
+                    + " list of everyday words is left out, or read as the word of lending it is nearly spelled like, and BMS tells you"
+                    + " which. A name that is also an everyday word, such as May or Sunday, can be sent.";
 
     private static final String LENDING_RECORDS =
             "Ask your business, what BMS looks up to answer it, for the loans you may see: what is owed, late, due, paid, lent and"

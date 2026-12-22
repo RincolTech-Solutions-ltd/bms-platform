@@ -291,7 +291,7 @@ The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time): its W
 business named in `BMS_EVENING_REPORT_TENANTS` with the evening report on; setting that list to `off` stops it with the
 evening report, and the in-app count notice still goes.
 
-## 16. Ask your business (issue #1393, ADR-216)
+## 16. Ask your business (issue #1393, ADR-219)
 
 The assistant that looks the records up and answers in sentences our code wrote. It uses the provider, key and prices of section 3, and
 runs only when `BMS_AI_BASE_URL` is on Anthropic's host. It keeps its own count: nothing of it is in `ai_calls`, and it uses up none of the
@@ -299,7 +299,15 @@ caps above, nor they its own.
 
 **Who may use it.** All of these, checked on every question: the four switches of section 1, and the business's **id** in
 `BMS_ASK_TENANTS`. Until the product owner has approved its notice, name one business only, the demo lender: with two or more ids nobody
-may ask, and the start log says so. Do not put a real business there before the notice is in force.
+may ask, and the start log says so. That business must also carry the mark that all its records are made up, or it is refused and the log
+says `BMS_ASK_TENANTS names a business not marked as made up`. The application cannot set the mark. Set it once, as `bms_owner`, on the
+host with the demo lender, and **never on a business of a client, not even for a try**:
+
+```sql
+-- Look first: this must be the made-up demo lender (docs/runbooks/seed-lending.md) and nobody else.
+SELECT id, slug, name, made_up FROM tenants WHERE slug = '<the demo lender's slug>';
+UPDATE tenants SET made_up = true WHERE id = '<the id just read>';
+```
 
 ```
 BMS_ASK_TENANTS=<the id of the demo lender>
@@ -326,7 +334,7 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 |---|---|---|
 | "is not switched on for your business" | One of the switches above | Section 1, then `BMS_ASK_TENANTS` |
 | "has used all its questions for today" | 40 questions, or the tokens or cost of the business or the platform | Read the first query; raise the value only after that |
-| `plain` with `turns`, `not_json` or `unknown_line` again and again | The model does not keep to the instructions, often after a change of model | Go back to the last model, run the 60 questions below, tell the dev lead |
+| `plain` with `turns`, `not_json` or `unknown_line` again and again | The model does not keep to the instructions, often after a change of model | Go back to the last model, run the questions below, tell the dev lead |
 | `input_refused` | Something shaped like a phone or ID number was about to leave; nothing was sent | A fault of ours: tell the dev lead with the question's id |
 | `time` | The provider is slow | Nothing; the person saw what had been found |
 | The answer comes all at once, with no progress lines | A proxy holds `text/event-stream` back | The answer is still right; check the proxy's buffering |
@@ -338,6 +346,8 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_OUT=<a folder> mvn test -Dtest=AskRealQuestionsTest
 ```
 
-It asks the 60 questions of `OwnerQuestions` on five made-up businesses (about two US cents on `claude-haiku-5-5`) and writes every answer. **Read
+It asks the 85 questions of `OwnerQuestions` on made-up businesses (about three US cents on `claude-haiku-5-5`) and writes every answer. **Read
 them all**, against what each question wants: the test cannot judge an answer. `BMS_ASK_ONLY=1,7,20` asks some, `BMS_AI_EVAL_MODEL` and
-`BMS_ASK_EFFORT` change the model and how much it thinks.
+`BMS_ASK_EFFORT` change the model and how much it thinks. The choices the model made in the last run that was read are kept in
+`backend/src/test/resources/ask/owner-answers.json` with every answer; `AskReplayTest` plays them again in CI at no cost. A change of a
+sentence changes the file: run the class with `BMS_ASK_REWRITE=true`, then read what changed.

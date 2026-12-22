@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 
-/** The bodies of {@code /api/v1/lending/advisor/ask} (chapter 7 section 7.11.24, issue #1393, ADR-216). */
+/** The bodies of {@code /api/v1/lending/advisor/ask} (chapter 7 section 7.11.24, issue #1393, ADR-219). */
 final class AskApi {
 
     private AskApi() {}

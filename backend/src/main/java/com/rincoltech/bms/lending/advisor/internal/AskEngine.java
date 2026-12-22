@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * One question from the cleaned words to the lines that answer it (ADR-216). The model asks for lookups, our code runs them as the
+ * One question from the cleaned words to the lines that answer it (ADR-219). The model asks for lookups, our code runs them as the
  * signed-in person, and the model's final answer names lines by number. A number it was not given, or an answer of another shape,
  * is refused and asked for once more; after that, or when a limit is reached, the person reads the first line of each lookup.
  */
@@ -161,6 +161,7 @@ final class AskEngine {
             // Tells the person what is being read, and stops here when they have left.
             progress.accept(AskPrompt.progress(c.name()));
             try {
+                AskPrompt.refuseUnused(c.name(), c.input());
                 Args args = args(c.input());
                 String had = answered.get(c.name() + args);
                 if (had != null) {
@@ -261,6 +262,10 @@ final class AskEngine {
         if (id == null) {
             throw new AskLookups.Unusable("There is no " + field + " with that code in this conversation.");
         }
+        if (kind == 'B' && !lookups.reach().branches().containsKey(id)) {
+            // Empty for them is not empty: nothing may be said of a branch they cannot see.
+            throw new AskLookups.Unusable("This person may not see that branch.");
+        }
         return id;
     }
 
@@ -356,7 +361,8 @@ final class AskEngine {
                             : l.after().endsWith("_")
                                     ? previous.line().about().startsWith(l.after())
                                     : previous.line().about().equals(l.after()));
-            out.add(brief ? l.shortened() : l);
+            boolean covered = goesOn && previous.line().cover().equals(l.cover());
+            out.add(brief ? l.shortened() : covered ? l.covered() : l);
             named |= !brief && l.names();
             previous = p;
         }

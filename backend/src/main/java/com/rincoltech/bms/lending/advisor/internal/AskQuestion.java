@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
+import com.rincoltech.bms.core.ai.TypedNumbers;
 import com.rincoltech.bms.lending.insights.LoanRecords.Directory;
 import com.rincoltech.bms.lending.insights.LoanRecords.Named;
 import java.io.IOException;
@@ -22,15 +23,16 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Makes a typed question fit to leave (ADR-216 decision 4). What goes out holds nothing but words of our own list of everyday
+ * Makes a typed question fit to leave (ADR-219 decision 4). What goes out holds nothing but words of our own list of everyday
  * words, codes, and short numbers or amounts:
  *
  * <ul>
  *   <li>a name of the business's own (a member, a member of staff, a branch) or a loan number becomes its code, matched here
  *       first, also when it is a little misspelt; when it fits several, the person chooses and nothing is sent;
- *   <li>a misspelt everyday word goes as the word it is nearest to, never as it was typed;
- *   <li>any other word becomes {@value #UNKNOWN}, since it may be somebody's name; the person alone is told which;
- *   <li>phone numbers, ID numbers, emails and long numbers are taken out.
+ *   <li>a misspelt word of lending goes as that word, never as it was typed, and the person is told how it was read;
+ *   <li>any other word becomes {@value #UNKNOWN}, since it may be somebody's name ("rita" is not "rota"); the person alone is told
+ *       which, and is asked for the name as it is in BMS when the question is about it;
+ *   <li>phone, ID and account numbers, however they are split, and emails are taken out; sums of money stay.
  * </ul>
  *
  * <p>The one thing this cannot see is a name that is also an everyday word and not one of the business's own: "May" goes as "may".
@@ -51,9 +53,17 @@ final class AskQuestion {
     /**
      * @param sent the question as it may leave; null when there is a choice to make or the language is not one we read
      * @param unknown the words left out, for the person alone
+     * @param read misspelt words and how each was read, for the person alone
+     * @param number a number was taken out
      * @param foreign most of the words are none we know: most likely another language
      */
-    record Cleaned(String sent, Choice choice, List<String> unknown, boolean foreign) {
+    record Cleaned(
+            String sent,
+            Choice choice,
+            List<String> unknown,
+            Map<String, String> read,
+            boolean number,
+            boolean foreign) {
 
         @Override
         public String toString() {
@@ -63,7 +73,6 @@ final class AskQuestion {
 
     private static final Set<String> EVERYDAY = words("/ask/everyday-words.txt");
     private static final Set<String> GIVEN_NAMES = words("/ask/given-names.txt");
-    private static final Map<String, List<String>> BY_LENGTH_AND_FIRST = near();
 
     /** How people shorten words on a phone. */
     private static final Map<String, String> SHORT = short_("""
@@ -104,9 +113,17 @@ final class AskQuestion {
     private static final Pattern LINK = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     private static final Pattern ID_NUMBER = Pattern.compile("(?i)(?<![\\p{L}0-9])C[MF][A-Z0-9]{10,14}(?![\\p{L}0-9])");
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)(?:\\+?256|0)" + SEP + "*[2-7](?:" + SEP
-            + "*\\d){8}(?!\\d)|(?<![\\d,])7\\d{8}(?!\\d)|\\+\\d(?:" + SEP + "*\\d){7,14}(?!\\d)");
-    private static final Pattern PLAIN_NUMBER = Pattern.compile("(?<![\\d,.])\\d{4,}(?![\\d,]*\\d)");
-    private static final Pattern LONG_NUMBER = Pattern.compile("\\d(?:[\\s,.\\-/]?\\d){9,}");
+            + "*\\d){8}(?!\\d)|\\+\\d(?:" + SEP + "*\\d){7,14}(?!\\d)");
+
+    /** Uganda's numbers without their first 0, split in any way: nine digits from 2 to 7 on. Sums of money are set aside first. */
+    private static final Pattern NINE =
+            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d]{0,3}\\d){8}(?![^\\p{L}\\d]{0,3}\\d)");
+
+    /** A number standing alone that may be a sum of money, {@code 5,000,000} or {@code 5000000}. */
+    private static final Pattern SUM =
+            Pattern.compile("(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{4,12})"
+                    + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
+
     private static final Pattern TOKEN = Pattern.compile(
             "[\\p{L}\\p{M}][\\p{L}\\p{M}']*|\\d+(?:,\\d{3})*(?:\\.\\d+)?[a-zA-Z]*|\\[number taken out\\]|[?.!,%:;]");
     private static final Pattern AMOUNT = Pattern.compile("\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:k|K|m|M|bn|st|nd|rd|th)?");
@@ -132,13 +149,6 @@ final class AskQuestion {
         return Map.copyOf(out);
     }
 
-    private static Map<String, List<String>> near() {
-        return EVERYDAY.stream()
-                .filter(w -> w.length() >= 4)
-                .sorted()
-                .collect(Collectors.groupingBy(w -> w.substring(0, 1)));
-    }
-
     /** NFKC, invisible characters removed, every decimal digit as its ASCII digit, one kind of apostrophe. */
     static String normalise(String raw) {
         String s = FORMAT_CHARS
@@ -159,6 +169,52 @@ final class AskQuestion {
         return String.format(Locale.ROOT, "%,d", Long.parseLong(digits));
     }
 
+    /** Whether a number standing alone is written as people write money: a long one is, only when it is round. */
+    private static boolean money(String number) {
+        String digits = number.replace(",", "");
+        if (digits.startsWith("0") || TypedNumbers.isYear(number)) {
+            return false;
+        }
+        return digits.length() <= 6
+                || digits.length() == 7 && number.contains(",")
+                || digits.length() <= 8 && digits.endsWith("000")
+                || digits.length() <= 12 && digits.endsWith("00000");
+    }
+
+    /** The text without any number that could be a phone, ID or account number; sums of money come out grouped. */
+    static String numbers(String text) {
+        List<String> sums = new ArrayList<>();
+        // A private character, which is neither a word nor a digit to what reads the rest.
+        String t = SUM.matcher(ID_NUMBER.matcher(text).replaceAll(" " + TAKEN_OUT + " "))
+                .replaceAll(m -> {
+                    if (!money(m.group(1))) {
+                        return Matcher.quoteReplacement(m.group());
+                    }
+                    sums.add(grouped(m.group(1).replace(",", "")));
+                    return "\uE000";
+                });
+        t = PHONE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
+        t = NINE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
+        for (String found = TypedNumbers.longNumber(t); found != null; found = TypedNumbers.longNumber(t)) {
+            String before = t;
+            for (String word : TypedNumbers.wordsOf(found)) {
+                t = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}])")
+                        .matcher(t)
+                        .replaceFirst(" " + TAKEN_OUT + " ");
+            }
+            if (t.equals(before)) {
+                t = t.replaceAll("\\d", " ");
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        int next = 0;
+        for (char c : t.replaceAll("(?:\\s*\\[number taken out\\][\\s.,/_+()-]*)+", " " + TAKEN_OUT + " ")
+                .toCharArray()) {
+            out.append(c == '\uE000' && next < sums.size() ? sums.get(next++) : String.valueOf(c));
+        }
+        return out.toString();
+    }
+
     /** One word of the question, or an end mark. */
     private record Piece(String text, String lower, boolean first) {}
 
@@ -167,7 +223,7 @@ final class AskQuestion {
      * @param chosen what the person chose for a word that fitted several, lower case word to id
      */
     static Cleaned clean(String raw, Directory directory, AskCodes codes, Map<String, UUID> chosen) {
-        String s = normalise(raw);
+        String s = normalise(raw).replace('\uE000', ' ');
         s = LINK.matcher(s).replaceAll(" ");
         s = EMAIL.matcher(s).replaceAll(" " + TAKEN_OUT + " ");
         // A loan number is the business's own code, which often looks like one of the shapes below.
@@ -187,6 +243,7 @@ final class AskQuestion {
         }
         StringBuilder out = new StringBuilder();
         List<String> unknown = new ArrayList<>();
+        Map<String, String> read = new LinkedHashMap<>();
         int words = 0;
         int strange = 0;
         String[] parts = kept.toString().split("\u0001");
@@ -195,19 +252,14 @@ final class AskQuestion {
                 out.append(' ').append(loans.get(Integer.parseInt(parts[i])));
                 continue;
             }
-            String t = ID_NUMBER.matcher(parts[i]).replaceAll(" " + TAKEN_OUT + " ");
-            t = PHONE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
-            t = LONG_NUMBER.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
-            t = PLAIN_NUMBER
-                    .matcher(t)
-                    .replaceAll(m -> m.group().matches("20[0-9]{2}") ? m.group() : grouped(m.group()));
-            List<Piece> pieces = pieces(t);
+            List<Piece> pieces = pieces(numbers(parts[i]));
             Names names = new Names(directory);
             for (int p = 0; p < pieces.size(); ) {
                 Piece piece = pieces.get(p);
                 if (!Character.isLetter(piece.lower().codePointAt(0))) {
                     boolean plain = piece.text().equals(TAKEN_OUT)
                             || AMOUNT.matcher(piece.text()).matches()
+                                    && (!piece.text().matches("\\d{4,}") || TypedNumbers.isYear(piece.text()))
                             || piece.text().length() == 1;
                     out.append(plain && piece.text().matches("[?.!,%:;]") ? "" : " ")
                             .append(plain ? piece.text() : TAKEN_OUT);
@@ -224,7 +276,7 @@ final class AskQuestion {
                         fits = fits.stream().filter(c -> c.id().equals(pick)).toList();
                     }
                     if (fits.size() != 1) {
-                        return new Cleaned(null, new Choice(said, run.fits()), List.of(), false);
+                        return new Cleaned(null, new Choice(said, run.fits()), List.of(), Map.of(), false, false);
                     }
                     Candidate c = fits.getFirst();
                     out.append(' ').append(codes.of(c.kind(), c.id()));
@@ -240,13 +292,16 @@ final class AskQuestion {
                     }
                 } else {
                     out.append(' ').append(known);
+                    if (!known.equals(piece.lower()) && !SHORT.containsKey(piece.lower())) {
+                        read.put(piece.text(), known);
+                    }
                 }
                 p++;
             }
         }
         boolean foreign = strange >= 2 && strange * 2 >= words;
         String sent = out.toString().replaceAll("\\s+", " ").strip();
-        return new Cleaned(foreign ? null : sent, null, List.copyOf(unknown), foreign);
+        return new Cleaned(foreign ? null : sent, null, List.copyOf(unknown), read, sent.contains(TAKEN_OUT), foreign);
     }
 
     private static List<Piece> pieces(String text) {
@@ -265,7 +320,10 @@ final class AskQuestion {
         return out;
     }
 
-    /** The everyday word a typed one is, or is nearest to; null when it may be a name. */
+    /**
+     * The everyday word a typed one is, or the word of lending it is nearest to; null when it may be a name. Only words of lending
+     * are put right: near any everyday word at all, "juma" would be read as "jump" and nobody would be asked who Juma is.
+     */
     static String everyday(Piece piece) {
         String w = piece.lower();
         if (SHORT.containsKey(w)) {
@@ -296,10 +354,10 @@ final class AskQuestion {
         int allowed = w.length() >= 8 ? 2 : 1;
         String best = null;
         int least = allowed + 1;
-        for (String e : BY_LENGTH_AND_FIRST.getOrDefault(w.substring(0, 1), List.of())) {
+        for (String e : LENDING_BY_FIRST.getOrDefault(w.substring(0, 1), List.of())) {
             if (Math.abs(e.length() - w.length()) <= allowed) {
                 int d = distance(w, e, least);
-                if (d < least || (d == least && best != null && LENDING.contains(e) && !LENDING.contains(best))) {
+                if (d < least) {
                     least = d;
                     best = e;
                 }
@@ -313,65 +371,24 @@ final class AskQuestion {
         return EVERYDAY.contains(word) || word.equals(everyday(new Piece(word, word, true)));
     }
 
-    /** Preferred when a misspelling is as near to one word as to another. */
-    private static final Set<String> LENDING = Set.of(
-            "loan",
-            "loans",
-            "late",
-            "paid",
-            "pays",
-            "owes",
-            "owed",
-            "owing",
-            "money",
-            "month",
-            "months",
-            "week",
-            "weeks",
-            "borrower",
-            "borrowers",
-            "customer",
-            "customers",
-            "officer",
-            "officers",
-            "branch",
-            "branches",
-            "business",
-            "income",
-            "expenses",
-            "savings",
-            "investors",
-            "today",
-            "tomorrow",
-            "yesterday",
-            "collect",
-            "collected",
-            "payment",
-            "payments",
-            "profit",
-            "balance",
-            "overdue",
-            "defaulters",
-            "doing",
-            "which",
-            "should",
-            "much",
-            "many",
-            "most",
-            "worst",
-            "best",
-            "everyone",
-            "people",
-            "lend",
-            "lent",
-            "call",
-            "calls",
-            "arrears",
-            "interest",
-            "whose",
-            "this",
-            "last",
-            "next");
+    /** The words a misspelling may be read as: those questions about a lending business are made of. */
+    private static final Map<String, List<String>> LENDING_BY_FIRST =
+            Arrays.stream("""
+            loan loans late lately paid pays paying payment payments owes owed owing money amount amounts month months week weeks
+            year years today tomorrow yesterday daily weekly monthly borrower borrowers customer customers client clients member
+            members people person officer officers staff branch branches business income expense expenses profit profits loss
+            losses savings investor investors investment investments interest balance balances cash bank penalty penalties fees
+            overdue arrears default defaulters defaulting collect collected collecting collection collections received receive
+            lend lending lent borrow borrowed given repay repaid repayment repayments instalment instalments installment
+            installments promise promised promises application applications approve approved waiting finish finished completed
+            guarantor guarantors principal total totals doing going coming growing performing performance which where when what
+            whose should could would much many most more worst worse best better everyone everybody nobody someone call calls
+            this that these those last next first highest lowest biggest largest longest compare compared between because about
+            after before again another other give show list tell expect expected happen happened change changed increase
+            increased decrease decreased reduce reduced problem problems worry worried afford spend spent spending salary
+            salaries earn earned earning since still have does will with from january february march april june july august
+            september october november december monday tuesday wednesday thursday friday saturday
+            """.strip().split("\\s+")).collect(Collectors.groupingBy(w -> w.substring(0, 1)));
 
     /** Edits between two words, a swap of neighbours counting once; stops early past {@code most}. */
     static int distance(String a, String b, int most) {

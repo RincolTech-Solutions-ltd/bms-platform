@@ -80,6 +80,12 @@ class AskQuestionTest {
         for (String name : List.of("mary", "john", "nakato", "grace", "okello", "Rose")) {
             assertThat(clean("does " + name + " owe me").sent()).isEqualTo("does " + AskQuestion.UNKNOWN + " owe me");
         }
+        // Near an everyday word, but nobody of ours: never read as that word.
+        for (String name : List.of("rita", "mark", "juma", "walter", "owen", "logan", "lata", "monty", "tendo")) {
+            Cleaned near = clean("does " + name + " owe me");
+            assertThat(near.sent()).as(name).isEqualTo("does " + AskQuestion.UNKNOWN + " owe me");
+            assertThat(near.unknown()).containsExactly(name);
+        }
     }
 
     @Test
@@ -92,7 +98,9 @@ class AskQuestionTest {
     void frAia18_aMisspeltWordGoesAsTheWordItIsNearest() {
         assertThat(clean("hw is biz").sent()).isEqualTo("how is business");
         assertThat(clean("how much is comming in tomorow").sent()).isEqualTo("how much is coming in tomorrow");
-        assertThat(clean("wich custmers r late").sent()).isEqualTo("which customers are late");
+        Cleaned c = clean("wich borowers r late");
+        assertThat(c.sent()).isEqualTo("which borrowers are late");
+        assertThat(c.read()).containsEntry("wich", "which").containsEntry("borowers", "borrowers");
     }
 
     @Test
@@ -106,6 +114,17 @@ class AskQuestionTest {
                 "CMTEST0000001A",
                 "a.b@example.com",
                 "4000 1234 5678 9010",
+                "772 123 456",
+                "772-123-456",
+                "392123456",
+                "392,123,456",
+                "77 21 23 456",
+                "772.123.456",
+                "772 / 123 / 456",
+                "0772 12 34 56",
+                "(772) 123456",
+                "7 7 2 1 2 3 4 5 6",
+                "seven seven two one two three four five six",
                 "\u0660\u0667\u0667\u0660\u0660\u0660\u0660\u0660\u0660\u0661",
                 "07\u200B70000001")) {
             assertThat(clean("who is " + shape + " and what do they owe").sent())
@@ -118,8 +137,45 @@ class AskQuestionTest {
     @Test
     void frAia18_anAmountStaysAndIsGrouped() {
         assertThat(clean("can I lend 5000000 today").sent()).isEqualTo("can i lend 5,000,000 today");
+        assertThat(clean("call tel772123456 now").sent()).doesNotContainPattern("\\d");
         assertThat(clean("can I lend 5 million").sent()).isEqualTo("can i lend 5 million");
         assertThat(clean("can I lend 500k in 2026?").sent()).isEqualTo("can i lend 500k in 2026?");
+        assertThat(clean("can I lend 5,000,000 to 3 people in 14 days").sent())
+                .isEqualTo("can i lend 5,000,000 to 3 people in 14 days");
+        assertThat(clean("what came in from 1 to 23 december 2026").sent())
+                .isEqualTo("what came in from 1 to 23 december 2026");
+        assertThat(clean("what came in on 5/12/2026").sent()).isEqualTo("what came in on 5 12 2026");
+    }
+
+    /** Any Uganda number, however its digits are grouped and with or without its first 0, never leaves whole or in large part. */
+    @Test
+    void frAia18_noPhoneNumberLeavesInAnyGrouping() {
+        java.util.Random r = new java.util.Random(1393);
+        String[] marks = {" ", "-", ".", "/", ",", "  ", " - ", ") ", "_"};
+        String[] before = {"call ", "who is ", "", "number ", "send to ", "tel:"};
+        String[] after = {" about the loan", "", "?", " today", " owes me", ", is he late"};
+        for (int i = 0; i < 100_000; i++) {
+            StringBuilder digits = new StringBuilder(r.nextBoolean() ? "" : "0").append(2 + r.nextInt(6));
+            for (int k = 0; k < 8; k++) {
+                digits.append(r.nextInt(10));
+            }
+            boolean money = digits.toString().endsWith("00000");
+            StringBuilder typed = new StringBuilder();
+            for (int k = 0; k < digits.length(); k++) {
+                typed.append(digits.charAt(k));
+                if (k < digits.length() - 1 && r.nextInt(3) == 0) {
+                    typed.append(marks[r.nextInt(marks.length)]);
+                }
+            }
+            String text = before[r.nextInt(before.length)] + typed + after[r.nextInt(after.length)];
+            Cleaned c = clean(text);
+            assertThat(c.sent() == null
+                            || money
+                            || c.sent().replaceAll("\\D", "").length() <= 2)
+                    .as(text + " -> " + c.sent())
+                    .isTrue();
+            assertThat(money || c.number()).as(text).isTrue();
+        }
     }
 
     @Test
@@ -152,7 +208,7 @@ class AskQuestionTest {
                         .as(raw + " -> " + c.sent() + " : " + word)
                         .isTrue();
             }
-            assertThat(c.sent()).doesNotContainPattern("\\d{6}");
+            assertThat(c.sent()).doesNotContainPattern("\\d{5}");
         }
     }
 }

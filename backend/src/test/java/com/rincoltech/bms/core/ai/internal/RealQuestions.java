@@ -37,6 +37,7 @@ public final class RealQuestions {
         private final long start = System.nanoTime();
         public final List<Usage> usage = new ArrayList<>();
         public final List<Request> requests = new ArrayList<>();
+        public final List<Reply> replies = new ArrayList<>();
 
         public Asked(AssistantModel model) {
             this.model = model;
@@ -67,6 +68,7 @@ public final class RealQuestions {
             try {
                 Reply reply = model.turn(request, (int) Math.min(left, AssistantQuestionsService.TURN_SECONDS));
                 usage.add(reply.usage());
+                replies.add(reply);
                 if (reply.cutShort()) {
                     throw new Stopped("cut_short");
                 }
