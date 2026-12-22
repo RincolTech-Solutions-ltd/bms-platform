@@ -643,8 +643,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (those are C2 to C5). Runbook: `docs/runbooks/ai-assistant.md`.
 - **Built (the AI request follows the endpoint, failing calls are announced, a rejected brief is made again, issue #1363,
   ADR-209):** migration `V191` (UPDATE on the content columns of `lending_ai_briefs`, `retail_ai_briefs` and
-  `lending_watch_notes`, held by a trigger to rows whose reason is `bad_request` or `auth_error`); it sits above `V190` (#1359,
-  pull request #1362). No route, permission or screen change. A base URL on Anthropic's host gets no `temperature` and only a strict `json_schema`;
+  `lending_watch_notes`, held by a trigger to rows whose reason is `bad_request` or `auth_error`); it sits above `V190` (#1359).
+  No route, permission or screen change. A base URL on Anthropic's host gets no `temperature` and only a strict `json_schema`;
   every other provider's body is unchanged and pinned by a test. **A new caller of `AiGateway` passes the schema of its answer**
   (`LlmClient.Request`, checked by `AnswerSchemas` in a test). `BMS_AI_THINKING_TOKENS` is added to each call's limit;
   `cut_short` is a failure; `Reason.rejected()` calls hold nothing and settle nothing; `AiFailureAlert` tells the operators.

@@ -303,7 +303,7 @@ class AiGatewayService implements AiGateway {
                         purpose,
                         reason.code(),
                         e.httpStatus());
-                failures.failed(reason);
+                failures.failed(purpose, reason);
                 return AiResult.fallback(reason, id);
             } catch (RuntimeException e) {
                 // A bug of ours in the adapter says nothing about the provider's health, so like every failure of ours
@@ -339,25 +339,33 @@ class AiGatewayService implements AiGateway {
             Instant end = clock.now();
             int in = Math.max(0, result.inputTokens());
             int out = Math.max(0, result.outputTokens());
-            if (CUT_SHORT.equals(result.finishReason())) {
-                // Stopped at the token limit (issue #1363): half an answer, or none, is not an answer. It was billed.
+            // Stopped at the token limit, or without a word (issue #1363): neither is an answer, and both were billed.
+            Reason unusable = CUT_SHORT.equals(result.finishReason())
+                    ? Reason.CUT_SHORT
+                    : result.text() == null || result.text().isBlank() ? Reason.BAD_RESPONSE : null;
+            if (unusable != null) {
                 quietly(
                         "fail",
                         () -> callLog.fail(
                                 id,
                                 end,
-                                Reason.CUT_SHORT,
+                                unusable,
                                 200,
                                 result.attempts(),
                                 millis(start, end),
                                 in,
                                 out,
                                 properties::costMicro));
-                log.warn("ai call cut short tenant={} purpose={} outputTokens={}", tenantId, purpose, out);
-                failures.failed(Reason.CUT_SHORT);
-                return AiResult.fallback(Reason.CUT_SHORT, id);
+                log.warn(
+                        "ai call unusable tenant={} purpose={} reason={} outputTokens={}",
+                        tenantId,
+                        purpose,
+                        unusable.code(),
+                        out);
+                failures.failed(purpose, unusable);
+                return AiResult.fallback(unusable, id);
             }
-            failures.answered();
+            failures.answered(purpose);
             quietly(
                     "succeed",
                     () -> callLog.succeed(

@@ -94,10 +94,11 @@ because a timeout or an unusable answer is still billed; a call that never left 
 (`bad_request`, `auth_error`: not billed) hold nothing. So a flapping
 provider spends the cap and then stops, instead of probing round it every minute.
 
-**The operators are told by themselves (ADR-209).** After three calls in a row, over every business, that end in `bad_request`,
-`auth_error` or `cut_short`, the operators' Telegram chat gets "BMS AI assistant is failing", at most once a day per reason, until
-a call is answered. The API log has `ai assistant failing on every call`, and the management port says so too:
-`assistant.failing` in `/actuator/info`. The image has no curl, so read it from inside the API container with bash:
+**The operators are told by themselves (ADR-209).** After three calls in a row of one purpose, over every business, that end in `bad_request`,
+`auth_error` or `cut_short`, the operators' Telegram chat gets "BMS AI assistant is failing" with the purpose, at most once a day per
+reason, until a call of that purpose is answered. Each purpose is counted alone, so one failing use shows while others work; a
+second purpose failing for the same reason that day sends no second notice, so read `uses` below for all of them. The API log has `ai assistant failing on every call`, and the management port says so too:
+`assistant.failing` and `assistant.uses` in `/actuator/info`. The image has no curl, so read it from inside the API container with bash:
 `exec 3<>/dev/tcp/127.0.0.1/8081; printf 'GET /actuator/info HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; cat <&3`. The count starts again
 at a restart.
 
@@ -111,7 +112,7 @@ the platform ceiling; and a pending row older than a few minutes (the nightly jo
 |---|---|---|
 | `auth_error` rows, breaker opening every minute | Key wrong, expired or revoked | Put the new key in `.env`, restart; revoke the old one at the provider; confirm the next call logs `ok` |
 | `provider_error` or `timeout` rows, then `breaker_open` refusals | Provider outage or slowness | Nothing to do: pages show the automatic summary. If it lasts, stop it (section 7, step 3) so the probes stop; check the provider's status page; start it again afterwards |
-| `bad_request` rows (HTTP 400) | The provider refuses our request: a new model or endpoint takes other parameters | Nothing is billed or held. Compare section 6 with the provider's documentation; go back to the last model that worked, or report it to the dev lead. After the fix nothing needs doing: today's brief and this week's note are made again within 15 to 30 minutes, also those already stored with this reason |
+| `bad_request` rows (HTTP 400) | The provider refuses our request: a new model or endpoint takes other parameters; or its billing stops us: no credit (HTTP 402) or the account's spend limit is reached, which Anthropic also answers with 400 | Nothing is billed or held. Look at the credit and the spend limit in the provider's console first. Then compare section 6 with the provider's documentation; go back to the last model that worked, or report it to the dev lead. After the fix nothing needs doing: today's brief and this week's note are made again within 15 to 30 minutes, also those already stored with this reason |
 | `cut_short` rows | The answer stopped at the token limit, often because the model used it to think | Raise `BMS_AI_THINKING_TOKENS` (for example to 4000), restart. The call was paid for, so that day keeps its automatic summary |
 | `rate_limited` rows | Over the provider's rate limit | Lower the per call or platform caps, or raise the limit with the provider |
 | `input_refused` rows | A caller built a prompt with digits, an email, a phone or an ID shape | A bug in the slice that builds prompts: nothing was sent; report it to the dev lead with the purpose and time (never the text, which is not stored) |

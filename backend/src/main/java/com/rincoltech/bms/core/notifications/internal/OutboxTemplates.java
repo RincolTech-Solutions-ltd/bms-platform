@@ -924,9 +924,10 @@ class OutboxTemplates {
             "ai.provider_alert",
             new Template(
                     null,
-                    "BMS AI assistant is failing on {day}: {reason} on every call, so businesses see the automatic text."
-                            + " bad_request: the provider refuses our request. auth_error: check the key. cut_short:"
-                            + " raise BMS_AI_THINKING_TOKENS. See section 5a of the AI assistant runbook."),
+                    "BMS AI assistant is failing on {day}: {reason} on every call of {purpose}, so businesses see the"
+                            + " automatic text. bad_request: the provider refuses our request, or its billing or spend limit"
+                            + " stops us. auth_error: check the key. cut_short: raise BMS_AI_THINKING_TOKENS."
+                            + " See section 5a of the AI assistant runbook."),
             "sms.cap_alert",
             new Template(
                     null,

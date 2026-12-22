@@ -736,8 +736,8 @@ class AiGatewayIT extends IntegrationTest {
 
     /**
      * Issue #1363: a request or key the provider turns down was not billed, so it holds nothing against the caps and uses up
-     * no call of its purpose; the third in a row tells the operators' chat, once a day, and an answer starts the count
-     * again.
+     * no call of its purpose; the third in a row of one purpose tells the operators' chat, once a day, whatever the other
+     * purposes get, and an answer of that purpose starts its count again.
      */
     @Test
     void aRejectedCallHoldsNothingAndTheOperatorsAreToldOnceWhenItKeepsHappening() {
@@ -755,6 +755,9 @@ class AiGatewayIT extends IntegrationTest {
             assertThat(row(r.callId())).containsEntry("tokens_counted", 0).containsEntry("cost_counted_micro", 0L);
         }
         assertThat(as(t, ai::status).tokensUsedToday()).isEqualTo(used);
+        // Another use is answered in between: it says nothing about this one.
+        assertThat(as(t, () -> gateway.complete("brief", null, small(100))).answered())
+                .isTrue();
         assertThat(alerts(day)).as("two in a row is not yet a pattern").isEmpty();
         assertThat(assistantInfo()).containsEntry("failing", false);
 
@@ -764,14 +767,16 @@ class AiGatewayIT extends IntegrationTest {
                         .reason())
                 .isEqualTo(Reason.BAD_REQUEST);
         assertThat(alerts(day)).containsExactly("bad_request");
-        assertThat(assistantInfo()).containsEntry("failing", true).containsEntry("reason", "bad_request");
+        assertThat(assistantInfo())
+                .containsEntry("failing", true)
+                .containsEntry("uses", Map.of("loan_watch", "bad_request"));
 
         recording.thenFail(new LlmException(Kind.BAD_REQUEST, 400, 1));
-        as(t, () -> gateway.complete("brief", null, small(100)));
+        as(t, () -> gateway.complete("loan_watch", null, small(100)));
         assertThat(alerts(day)).as("once a day, not once a call").containsExactly("bad_request");
 
         // An answer clears it, so one rejected key afterwards is not an alert; three are.
-        assertThat(as(t, () -> gateway.complete("brief", null, small(100))).answered())
+        assertThat(as(t, () -> gateway.complete("loan_watch", null, small(100))).answered())
                 .isTrue();
         assertThat(assistantInfo()).containsEntry("failing", false);
         for (int i = 0; i < 3; i++) {
@@ -799,6 +804,29 @@ class AiGatewayIT extends IntegrationTest {
                 .containsEntry("tokens_counted", 300);
         assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
         as(t, () -> gateway.complete("brief", null, small(100)));
+    }
+
+    /** An answer with no text is billed and logged as unusable, and does not clear the count of its purpose. */
+    @Test
+    void anEmptyAnswerIsNotAnAnswerAndDoesNotClearTheCount() {
+        TestDatabase.Fixture t = enabledTenant();
+        for (int i = 0; i < 2; i++) {
+            recording.thenFail(new LlmException(Kind.BAD_REQUEST, 400, 1));
+            as(t, () -> gateway.complete("leakage", null, small(100)));
+        }
+        recording.thenAnswer(new LlmClient.Result(" ", 100, 5, "stop"));
+        AiResult r = as(t, () -> gateway.complete("leakage", null, small(100)));
+        assertThat(r.reason()).isEqualTo(Reason.BAD_RESPONSE);
+        assertThat(row(r.callId()))
+                .containsEntry("outcome", "failed")
+                .containsEntry("reason", "bad_response")
+                .containsEntry("tokens_counted", 105);
+        assertThat(assistantInfo()).containsEntry("failing", false);
+        recording.thenFail(new LlmException(Kind.BAD_REQUEST, 400, 1));
+        as(t, () -> gateway.complete("leakage", null, small(100)));
+        assertThat(assistantInfo()).containsEntry("uses", Map.of("leakage", "bad_request"));
+        as(t, () -> gateway.complete("leakage", null, small(100)));
+        assertThat(assistantInfo()).containsEntry("failing", false);
     }
 
     static List<String> alerts(String day) {

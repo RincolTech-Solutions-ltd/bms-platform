@@ -38,7 +38,7 @@ From Anthropic's published documentation (read on 2026-12-22), for that endpoint
    against the daily caps like the rest; what was not used is given back when the call finishes. Unset, it is 2,000 on
    that endpoint and 0 anywhere else. The callers' own limits (300 to 700) stay the size of the answer.
 4. **An answer cut short is not an answer.** `finish_reason` `length` is logged as failed with the reason `cut_short` and its
-   real tokens, and the caller gets its fallback. It was paid for, so the day or week it was for is settled.
+   real tokens, and the caller gets its fallback. An answer with no text is `bad_response` the same way. It was paid for, so the day or week it was for is settled.
 5. **A rejected call costs nothing and settles nothing.** `bad_request` and `auth_error` mean that no answer was made and
    nothing was billed: the call holds nothing against the caps, does not use up a purpose's calls of the day, and no brief or
    note is stored for it, so the next run (15 or 30 minutes later) asks again.
@@ -46,10 +46,11 @@ From Anthropic's published documentation (read on 2026-12-22), for that endpoint
    insert replaces it. V191 gives the application UPDATE on the content columns of the three tables, with a trigger that
    allows it only while the stored reason is `bad_request` or `auth_error`. Only today's brief and this week's note are made
    again: past days keep the automatic summary, since the jobs only ever make the current one.
-7. **The operators are told.** After three calls in a row, over every business, that end in `bad_request`, `auth_error` or
+7. **The operators are told.** After three calls in a row of one purpose, over every business, that end in `bad_request`, `auth_error` or
    `cut_short`, one Telegram notice goes to the operators' chat through the outbox (`ai.provider_alert`), at most one a day
-   per reason, until a call is answered. It holds a day and a reason. Each failure past the third is also an error in the API
-   log, `/actuator/info` on the management port shows `assistant.failing`, and the start log names the model, the request shape
+   per reason, until a call of that purpose is answered. Each purpose has its own count, so one failing use is noticed while
+   others are answered. The notice holds a day, the purpose and a reason, and names billing as a possible cause. Each failure past the third is also an error in the API
+   log, `/actuator/info` on the management port shows `assistant.failing` and the failing uses, and the start log names the model, the request shape
    and the thinking tokens. Readiness is not affected: the pages do not depend on the assistant.
 
 **The larger option, not taken now: a native adapter.** A second `LlmClient` for Anthropic's own Messages API would let us turn
