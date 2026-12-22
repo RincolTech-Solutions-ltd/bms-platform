@@ -424,7 +424,7 @@ last minute), then by due time, and locks the best twenty candidates in that ord
 - `sms_deliveries` (tenant, row-level security; `SELECT, INSERT, UPDATE` for `bms_app`): `id`, `tenant_id`, `created_at`,
   `updated_at`, `outbox_id` (unique per tenant; no foreign key, the outbox is purged earlier), `template_key`, `category`,
   `subject_type`, `subject_id`, `recipient_masked` (`+256*****1234`), `recipient_hash` (HMAC-SHA256 under a key derived from
-  the application data key), `provider` [`africastalking`, `sink`, `fake`], `provider_message_id`, `segments` (counted by us),
+  the application data key), `provider` [`africastalking`, `egosms` (`V189`, ADR-207), `sink`, `fake`], `provider_message_id`, `segments` (counted by us),
   `provider_segments`, `cost_minor`, `currency`, `cost_raw`, `status` [`queued`, `sent`, `delivered`, `undelivered`,
   `failed`, `rejected`, `blocked_optout`, `sunk`, `unknown`], `failure_reason`, `attempts`. The message text and the number
   are in no column. Indexes on `(tenant_id, provider_message_id)`, `(tenant_id, created_at)` and `(created_at)`. Kept 13

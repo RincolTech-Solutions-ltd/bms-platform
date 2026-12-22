@@ -99,6 +99,10 @@ class SmsConfiguration {
                         ? new AfricasTalkingSmsProvider(
                                 settings.baseUrl(), settings.username(), settings.apiKey(), mapper)
                         : null;
+            case EGOSMS ->
+                settings.providerConfigured()
+                        ? new EgoSmsProvider(settings.baseUrl(), settings.username(), settings.apiKey(), mapper)
+                        : null;
         };
     }
 }

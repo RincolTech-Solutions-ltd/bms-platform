@@ -29,7 +29,7 @@ packages.
 | First run signs the invitee in; guided tours are data with per-user progress on the server | ADR-025 (proposed) |
 | Mobile money and card collections through Pesapal v3: hosted orders, notification as a hint, status query as the truth | ADR-035 (proposed) |
 | Credit scoring model beyond the rules-based default | pending ADR-012 |
-| SMS as a channel of the notification outbox, Africa's Talking first, tenant delivery log, sink outside production | ADR-036 (channel core built, #212; tenant settings, sender id allow-list, opt-out screens and wording built, #218) |
+| SMS as a channel of the notification outbox, Africa's Talking first, tenant delivery log, sink outside production | ADR-036 (channel core built, #212; tenant settings, sender id allow-list, opt-out screens and wording built, #218); EgoSMS as a second provider by configuration, ADR-207 |
 | USSD aggregator | pending ADR-013 |
 | AI portfolio monitoring: advisory, aggregates and aliases only, numbers validated in code, off by default | ADR-037 (proposed) |
 | The reports pack: async runs over one snapshot, PDF through the shared templates, streamed Excel | ADR-038 (proposed) |
@@ -48,7 +48,7 @@ packages.
 | PostgreSQL 16 | Database | System of record for all tenants (chapter 6), and the job store (`scheduled_tasks`, ADR-008) |
 | Object storage | Cloudflare R2 (S3 API) | Generated PDFs, uploads, encrypted database backups |
 
-External systems: the SMS provider (Africa's Talking, ADR-036; USSD pending ADR-013), the payment gateway (Pesapal, ADR-035)
+External systems: the SMS provider (Africa's Talking, ADR-036, or EgoSMS, ADR-207; USSD pending ADR-013), the payment gateway (Pesapal, ADR-035)
 connecting to mobile money operators, a language model provider (ADR-037, off by default), transactional email provider.
 
 Deployment: one virtual machine per environment (staging, production), all containers

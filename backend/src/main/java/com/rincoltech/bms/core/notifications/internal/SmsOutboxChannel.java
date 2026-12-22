@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -56,6 +57,10 @@ final class SmsOutboxChannel implements OutboxChannel {
     private static final Logger log = LoggerFactory.getLogger(SmsOutboxChannel.class);
     private static final ZoneId ZONE = BusinessClock.DEFAULT_ZONE;
     private static final String COUNTED = "'queued', 'sent', 'delivered', 'undelivered', 'unknown', 'sunk'";
+
+    /** The failures an operator can fix at the provider; {@code provider_refused} may be either of the other two. */
+    private static final Set<String> PROVIDER_ALERTS =
+            Set.of("provider_auth_failed", "provider_insufficient_balance", "provider_refused");
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
@@ -561,11 +566,11 @@ final class SmsOutboxChannel implements OutboxChannel {
     }
 
     /**
-     * The provider refused our key or has no credit (spec 4.14): the operator hears once a day through the
-     * Telegram operator chat. Nothing else about the message goes in it.
+     * The provider refused our key, has no credit (spec 4.14) or refused in words we do not know (ADR-207): the
+     * operator hears once a day through the Telegram operator chat. Nothing else about the message goes in it.
      */
     private void providerAlert(String reason) {
-        if (!"provider_auth_failed".equals(reason) && !"provider_insufficient_balance".equals(reason)) {
+        if (!PROVIDER_ALERTS.contains(reason)) {
             return;
         }
         String day = clock.now().atZone(ZONE).toLocalDate().toString();

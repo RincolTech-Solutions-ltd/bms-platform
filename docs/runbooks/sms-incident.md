@@ -1,4 +1,4 @@
-# Runbook: an SMS incident (ADR-036)
+# Runbook: an SMS incident (ADR-036, ADR-207)
 
 Who: the platform operator on call. Use this when messages are not arriving, an operator alert says a cap is
 reached, the outbox lists `unknown_outcome` rows, or sending must be stopped. Setup is in
@@ -22,8 +22,9 @@ listed?), and the failed rows with tenant, category, masked recipient and `last_
 | `last_error` | Meaning | What to do |
 |---|---|---|
 | `unknown_outcome` | The request reached the provider and no usable answer came back (a timeout, a broken connection, an SSL error while reading, an HTTP 500, 502 or 504). The message may or may not have been sent. Never retried by the machine, because a retry could text twice | Look at the provider's dashboard for the number and the time. If it was not sent, a staff member may resend by hand (the operator "send again" is a deliberate duplicate risk, and only works while the row has not expired). The delivery log row says `unknown` |
-| `provider_auth_failed` | The key was refused (the operator also gets one Telegram alert a day) | Check `BMS_SMS_AT_API_KEY` and the account; rotate if needed. Rows are retried, then fail |
+| `provider_auth_failed` | The key was refused (the operator also gets one Telegram alert a day) | Check the key of the provider in use (`BMS_SMS_AT_API_KEY`, or `BMS_SMS_EGOSMS_API_KEY` and `BMS_SMS_EGOSMS_USERNAME`) and the account; rotate if needed. Rows are retried, then fail |
 | `provider_insufficient_balance` | The provider account has no credit (one Telegram alert a day) | Top up; rows are retried, then fail. Receipts expire after an hour, so some are lost |
+| `provider_refused` | EgoSMS said `Failed` with words we do not recognise (one Telegram alert a day). Nothing was sent. We do not keep its words | Look at the message in the EgoSMS dashboard: credit, account, sender id or number. Rows are retried after 1 and 5 minutes, then fail; once the cause is fixed, "send again" works until the message expires. If the words mean no credit, tell the developers |
 | `provider_403`, `provider_406`, `provider_dnd` and similar (`provider_<code>`; `provider_dnd` is Do Not Disturb) | The provider refused this message for good (invalid or blocked number, unsupported number type, unregistered sender) | Not retried. Fix the number or the sender; the delivery row is `rejected` |
 | `invalid_phone` | The number is not one we read without guessing | Fix the member's number |
 | `tenant_inactive` | The tenant was suspended or closed after the row was queued | Nothing; resume the tenant if it was a mistake |
@@ -68,6 +69,9 @@ Timeouts are `unknown` and are not retried. Each message is cut off after 15 sec
 sender stops after 4 minutes, so an outage cannot hold the sender for long. If the outage is long, set
 `BMS_SMS_MODE=off` (above); receipts queued meanwhile will have expired, which is intended.
 
+If the other provider's account is ready, moving to it is one variable and a restart, and keeps the queued rows: follow
+"Switch the provider" in `docs/runbooks/sms-setup.md`, and the same steps back when the outage is over.
+
 ## A cap alert
 
 A Telegram alert names the scope (`platform` or `tenant <id>`), the day and the cap. At 80 percent: look at the
@@ -89,8 +93,8 @@ Messages stay `sent` and never become `delivered`, or a counter jumps. As `bms_o
 | `unknown_id` | No row has that id: another environment's message, a report that beat the sender's own write, or a forged id | A few are normal. Many with no `moved`: check the callback URL in the provider's dashboard is this environment's |
 | `bad_token` | A request with the wrong token (404) | A burst: someone is guessing, or the dashboard has an old token after a rotation. Check the dashboard; if it is right, add the edge rate limit and the source allow-list (chapter 9) |
 | `throttled` | Over the application's limit per address or overall (429). Since issue #808 only the first throttled requests of each minute are counted (a tenth of the limit per address), so the figure is a floor, not the number refused | The provider retries. If real reports are being throttled, raise `bms.sms.callback-ip-per-minute` and `bms.sms.callback-global-per-minute` |
-| `no_length` | A body sent without a length (chunked), refused with 411 before it is read (issue #808) | If real reports land here, the provider changed how it sends: tell the developers |
-| `malformed`, `unknown_status`, `oversized` | A body that is not a report, a status word this build does not know, a body over 16 KB | `unknown_status` after a provider change: tell the developers, the reader maps each word on purpose |
+| `no_length` | An Africa's Talking form sent without a length (chunked), refused with 411 before it is read (issue #808) | If real reports land here, the provider changed how it sends: tell the developers |
+| `malformed`, `unknown_status`, `oversized` | A body that is not a report, a status word this build does not know, a body over 16 KB | `unknown_status` after a provider change: tell the developers, the reader maps each word on purpose. With EgoSMS expect it: only `Success` is documented, and a failed delivery is counted here until its word is mapped |
 | `store_failed` | The database could not record it (500); the provider retries | Check the API log for the error class and the database health |
 
 No counter at all: `BMS_SMS_CALLBACK_TOKEN` is unset (the address answers 404 and counts nothing) or the callback host

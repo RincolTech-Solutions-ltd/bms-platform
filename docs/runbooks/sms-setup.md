@@ -1,4 +1,4 @@
-# Runbook: set up SMS (ADR-036)
+# Runbook: set up SMS (ADR-036, ADR-207)
 
 Who: the platform operator, with access to the host's `/opt/bms/.env`. When: before the first tenant
 gets receipts by SMS, when a provider account or key changes, and when a tenant is switched on.
@@ -8,17 +8,22 @@ SMS is a channel of the notification outbox. Nothing is sent unless **three** th
 environment's mode sends, the provider is configured, and the tenant has been switched on by the
 operator. Every one defaults to off.
 
+There are two providers, Africa's Talking (`africastalking`) and EgoSMS (`egosms`). `BMS_SMS_PROVIDER` chooses the one that
+sends; the values of both may stay in `.env`. The steps below name Africa's Talking first and EgoSMS where it differs;
+moving between them is "Switch the provider".
+
 ## What each environment may do
 
 | `BMS_ENVIRONMENT` | `BMS_SMS_MODE` unset means | Allowed modes | Provider URL and account |
 |---|---|---|---|
-| `staging` (and anything that is not `production`, including unset) | `sink` | `off`, `sink`, `allowlist` | Only the Africa's Talking **sandbox**: `https://api.sandbox.africastalking.com` and the account `sandbox`. Anything else stops the application from starting, in every mode, even `off` |
+| `staging` (and anything that is not `production`, including unset) | `sink` | `off`, `sink`, `allowlist` | Only the Africa's Talking **sandbox**: `https://api.sandbox.africastalking.com` and the account `sandbox`, and only the EgoSMS **sandbox** `https://comms-test.pahappa.net`, whichever is chosen. Anything else stops the application from starting, in every mode, even `off` |
 | `production` | `off` | `off`, `allowlist` (a pilot check), `live` | The live host; the sandbox host or account is refused when the mode can send. `sink` and the fake provider are refused |
 
 The modes: `off` leaves every row `pending`; `sink` writes the delivery row as `sunk` and sends nothing
 (the only way staging runs the channel); `allowlist` sends only to the numbers in `BMS_SMS_ALLOWLIST`
 and sinks the rest; `live` sends to everyone (production only). The startup guard is in
-`SmsSettings.resolve` and has a test for each refusal (`SmsSettingsTest`).
+`SmsSettings.resolve` and has a test for each refusal (`SmsSettingsTest`). It cannot tell an EgoSMS sandbox account from a live
+one, only the host, so never put the live EgoSMS key on staging.
 
 ## Staging
 
@@ -32,12 +37,18 @@ and sinks the rest; `live` sends to everyone (production only). The startup guar
    `BMS_SMS_AT_API_KEY=<the sandbox key>`, `BMS_SMS_MODE=allowlist` and `BMS_SMS_ALLOWLIST=<your test numbers>`.
    The sandbox does not deliver to real phones. Restart the API; the log line `SMS channel: environment=staging mode=allowlist ...`
    confirms what was read (it never prints the key).
+4. For EgoSMS, with an account made on its sandbox: `BMS_SMS_PROVIDER=egosms`,
+   `BMS_SMS_EGOSMS_BASE_URL=https://comms-test.pahappa.net` (the host only, without `/api/v1/json/`),
+   `BMS_SMS_EGOSMS_USERNAME=<the API username>`, `BMS_SMS_EGOSMS_API_KEY=<the API key>`, `BMS_SMS_MODE=allowlist` and
+   `BMS_SMS_ALLOWLIST=<your own test numbers>`. The provider does not say whether its sandbox reaches real phones, so list only
+   phones of people who expect it. Restart the API.
 
 ## Production
 
 1. Create the provider account and API key with Africa's Talking. Put `BMS_SMS_PROVIDER=africastalking`,
    `BMS_SMS_AT_USERNAME`, `BMS_SMS_AT_API_KEY` in `/opt/bms/.env` (mode 600). Leave `BMS_SMS_AT_BASE_URL` empty:
-   production defaults to the live host.
+   production defaults to the live host. For EgoSMS: `BMS_SMS_PROVIDER=egosms`, `BMS_SMS_EGOSMS_USERNAME`,
+   `BMS_SMS_EGOSMS_API_KEY` (its dashboard, Settings, API Settings), and `BMS_SMS_EGOSMS_BASE_URL` empty.
 2. Pilot check first: `BMS_SMS_MODE=allowlist` with `BMS_SMS_ALLOWLIST=` the numbers of the people running the
    check. Switch one tenant on, make a deposit, confirm exactly those numbers receive it and the delivery row
    shows `sent` with a cost.
@@ -48,6 +59,31 @@ and sinks the rest; `live` sends to everyone (production only). The startup guar
 5. Sender name: an alphanumeric sender id needs registration with the provider and the networks and takes
    weeks; until then the provider's shared sender is used. Once registered, approve it for the tenant (next
    section, "Approve a sender id").
+
+## Switch the provider
+
+Both ways are the same: one variable and a restart. No code and no database step. Queued rows wait
+through the restart; a message being sent at that moment is recorded `unknown` and never sent again by the machine.
+
+From Africa's Talking to EgoSMS:
+
+1. Check that `BMS_SMS_EGOSMS_USERNAME` and `BMS_SMS_EGOSMS_API_KEY` are in `/opt/bms/.env` and the account has credit.
+2. Check the sender ids. A tenant's approved sender id is sent to whichever provider is in use, so it must be registered with
+   EgoSMS too (3 to 11 letters and digits). If it is not, withdraw it first ("Approve a sender id"): messages then go from the
+   provider's default sender.
+3. Set the EgoSMS delivery report address in its dashboard ("Delivery reports" below).
+4. Set `BMS_SMS_PROVIDER=egosms`. Leave `BMS_SMS_MODE` as it is: going through `off` or `sink` would drop the queued rows.
+5. Restart the API. The log line reads `SMS channel: environment=production mode=live provider=egosms credentials=set`.
+   `credentials=unset` means a value is missing: the channel is off and rows wait.
+6. Check the next message: `SELECT created_at, provider, status, failure_reason, cost_raw FROM sms_deliveries ORDER BY
+   created_at DESC LIMIT 5;` as `bms_owner` shows `egosms`, `sent` and a cost, and later `delivered`.
+
+Back to Africa's Talking: the same steps with `BMS_SMS_PROVIDER=africastalking`, its `BMS_SMS_AT_USERNAME` and
+`BMS_SMS_AT_API_KEY`, and the sender ids registered there. The log line then reads `provider=africastalking`.
+
+After a switch, rows that were waiting go through the new provider. Leave the old provider's delivery report address set for a
+few days: reports for the messages it sent still arrive and are still read, whichever provider sends now. A row left `unknown` by
+the old provider is looked up in the old provider's dashboard.
 
 ## Switch a tenant on, and set its cap (operator only)
 
@@ -83,7 +119,7 @@ GET    /api/v1/platform/tenants/{tenant_id}/sms/sender-ids               (platfo
 
 Both changes are in the platform audit log (`platform.sms.sender_id_approved`, `platform.sms.sender_id_withdrawn`).
 Withdrawing takes effect on the next message: it goes from the shared sender, the tenant's settings keep the name and
-show it as withdrawn, and nothing needs editing. Nothing about the name reaches the provider except the `from` of the
+show it as withdrawn, and nothing needs editing. Nothing about the name reaches the provider except the `from` (EgoSMS: `senderid`) of the
 message, and only while the id is approved.
 
 ## What a tenant admin can change
@@ -180,19 +216,22 @@ is set up every sent message stays `sent` in the log; nothing else depends on it
    `BMS_SMS_CALLBACK_TOKEN=<token>` (mode 600, never in git or a ticket) and restart the API. Unset, the address answers 404.
 2. The address is `https://<BMS_CALLBACK_HOST>/api/v1/channels/sms/africastalking/delivery-reports/<token>`. The Caddyfile
    already forwards `/api/v1/channels/*` on the callback host; on staging the tunnel must expose the callback host.
+   For EgoSMS it is `https://<BMS_CALLBACK_HOST>/api/v1/channels/sms/egosms/delivery-reports/<token>`, with the same token.
+   Both addresses work at the same time, whichever provider sends.
 3. In the Africa's Talking dashboard (sandbox account on staging, the live account in production), set the SMS delivery
-   reports callback URL to that address and save (the menu's exact name is the provider's; confirm it on the sandbox first).
+   reports callback URL to that address and save (the menu's exact name is the provider's; confirm it on the sandbox first). For EgoSMS, set the webhook URL in its dashboard to the EgoSMS address.
 4. Check: send one message (a test message on staging, or the pilot check in `allowlist` mode in production), wait a minute,
    then as `bms_owner`:
    `SELECT status, failure_reason, updated_at FROM sms_deliveries ORDER BY created_at DESC LIMIT 5;` shows `delivered` or
    `undelivered`, and `SELECT day, outcome, hits FROM sms_report_counters ORDER BY day DESC, outcome;` shows `moved`.
    The sandbox simulator may report only some statuses; `unknown_id` there means the report named a message this
-   environment never sent.
+   environment never sent. EgoSMS documents only the word `Success`: any other word is counted `unknown_status` and leaves the
+   row `sent`; tell the developers, with the word from the provider's dashboard, so it can be mapped.
 5. Edge rules (chapter 9 section 9.13): add the provider's published source addresses to the proxy allow-list for this
    path where it publishes them, and keep the path token out of the proxy access log.
 
-Rotate the token yearly, on staff change and after any exposure: make a new one, update the dashboard first, then
-`/opt/bms/.env`, then restart. Reports sent with the old token in between are refused (404, counted `bad_token`) and
+Rotate the token yearly, on staff change and after any exposure: make a new one, update the dashboard of every provider that has
+the address first, then `/opt/bms/.env`, then restart. Reports sent with the old token in between are refused (404, counted `bad_token`) and
 leave those rows `sent`; that is harmless.
 
 The month's use per business is the report **SMS use** (`core.sms_usage`) in the business's Reports, for anyone holding
@@ -202,6 +241,6 @@ offered to a business with SMS on or with SMS history.
 ## Key rotation
 
 Yearly, on staff change, and after any suspected exposure: create a new key with the provider, replace
-`BMS_SMS_AT_API_KEY` in `/opt/bms/.env`, restart the API (the adapter reads it at start), send one test message
+`BMS_SMS_AT_API_KEY` (EgoSMS: `BMS_SMS_EGOSMS_API_KEY`) in `/opt/bms/.env`, restart the API (the adapter reads it at start), send one test message
 in `allowlist` mode, then revoke the old key. A rotated-out key shows as `provider_auth_failed` in the outbox
 (clean failures, retried, then `failed`).

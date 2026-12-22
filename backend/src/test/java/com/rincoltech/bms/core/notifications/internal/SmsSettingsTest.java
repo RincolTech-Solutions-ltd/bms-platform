@@ -26,7 +26,12 @@ class SmsSettingsTest {
 
     static SmsProperties props(String provider, String mode, String baseUrl, String username, String allowlist) {
         return new SmsProperties(
-                provider, mode, allowlist, null, new SmsProperties.AfricasTalking(baseUrl, username, "test-api-key"));
+                provider,
+                mode,
+                allowlist,
+                null,
+                new SmsProperties.AfricasTalking(baseUrl, username, "test-api-key"),
+                null);
     }
 
     /** Acceptance: staging refuses the live provider URL in allowlist mode, and in every other mode too. */
@@ -156,9 +161,7 @@ class SmsSettingsTest {
                         "staging", props(null, "allowlist", null, null, "+256700000001, 0712345678901")))
                 .hasMessageContaining("entry 2")
                 .hasMessageNotContaining("0712345678901");
-        assertThatThrownBy(() -> SmsSettings.resolve(
-                        "staging",
-                        new SmsProperties(null, null, null, -1, new SmsProperties.AfricasTalking(null, null, null))))
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", new SmsProperties(null, null, null, -1, null, null)))
                 .hasMessageContaining("BMS_SMS_PLATFORM_DAILY_CAP");
     }
 
@@ -168,6 +171,112 @@ class SmsSettingsTest {
         assertThat(p.toString()).doesNotContain("test-api-key");
         assertThat(p.africasTalking().toString()).doesNotContain("test-api-key");
         assertThat(SmsSettings.resolve("staging", p).toString()).doesNotContain("test-api-key");
+    }
+
+    // ---- EgoSMS (issue #1357, ADR-207) --------------------------------------------------------------
+
+    static final String EGOSMS_SANDBOX = "https://comms-test.pahappa.net";
+    static final String EGOSMS_LIVE = "https://comms.egosms.co";
+
+    /** Both providers' credentials set together, as a host that can switch has them. */
+    static SmsProperties both(String provider, String mode, String atUser, String egoSmsBase) {
+        return new SmsProperties(
+                provider,
+                mode,
+                null,
+                null,
+                new SmsProperties.AfricasTalking(null, atUser, "test-api-key"),
+                new SmsProperties.EgoSms(egoSmsBase, "acme-ego", "test-ego-key"));
+    }
+
+    @Test
+    void theChosenProvidersValuesAreUsedWithBothSet() {
+        SmsSettings ego = SmsSettings.resolve("production", both("egosms", "live", "acme", null));
+        assertThat(ego.provider()).isEqualTo(SmsSettings.Kind.EGOSMS);
+        assertThat(ego.baseUrl()).hasToString(EGOSMS_LIVE);
+        assertThat(ego.username()).isEqualTo("acme-ego");
+        assertThat(ego.apiKey()).isEqualTo("test-ego-key");
+        assertThat(ego.providerConfigured()).isTrue();
+        SmsSettings at = SmsSettings.resolve("production", both("africastalking", "live", "acme", null));
+        assertThat(at.baseUrl()).hasToString(LIVE);
+        assertThat(at.username()).isEqualTo("acme");
+        assertThat(at.apiKey()).isEqualTo("test-api-key");
+        // Only the chosen provider's credentials are required, and the other's do not stand in for them.
+        SmsSettings missing = SmsSettings.resolve("production", props("egosms", "live", null, "acme", null));
+        assertThat(missing.providerConfigured()).isFalse();
+        // The other provider's leftover sandbox account does not stop a production that does not use it.
+        assertThat(SmsSettings.resolve("production", both("egosms", "live", "sandbox", null))
+                        .providerConfigured())
+                .isTrue();
+    }
+
+    /** The staging guard holds for the EgoSMS URL in every mode, chosen or not. */
+    @ParameterizedTest
+    @ValueSource(strings = {"off", "sink", "allowlist", "live", ""})
+    void stagingRefusesTheLiveEgoSmsUrlInEveryModeWhicheverProviderIsChosen(String mode) {
+        for (String provider : new String[] {"egosms", "africastalking", ""}) {
+            assertThatThrownBy(() -> SmsSettings.resolve("staging", both(provider, mode, null, EGOSMS_LIVE)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("BMS_SMS_EGOSMS_BASE_URL")
+                    .hasMessageNotContaining(EGOSMS_LIVE);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://comms-test.pahappa.net.evil.test",
+                "https://comms-test.pahappa.net@evil.test",
+                "http://comms-test.pahappa.net",
+                "https://comms-test.pahappa.net:8443",
+                "https://comms-test.pahappa.net/api/v1/json/",
+                "not a url"
+            })
+    void anEgoSmsUrlThatIsNotExactlyTheSandboxHostIsRefusedOnStaging(String url) {
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", both("egosms", "allowlist", null, url)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("BMS_SMS_EGOSMS_BASE_URL");
+    }
+
+    @Test
+    void egoSmsDefaultsToTheSandboxOutsideProductionAndProductionRefusesTheSandbox() {
+        assertThat(SmsSettings.resolve("staging", both("egosms", "allowlist", null, null))
+                        .baseUrl())
+                .hasToString(EGOSMS_SANDBOX);
+        assertThat(SmsSettings.resolve("staging", both("egosms", "allowlist", null, EGOSMS_SANDBOX + "/"))
+                        .baseUrl())
+                .hasToString(EGOSMS_SANDBOX);
+        assertThatThrownBy(() -> SmsSettings.resolve("staging", both("egosms", "live", null, null)))
+                .hasMessageContaining("live");
+        assertThatThrownBy(() -> SmsSettings.resolve("production", both("egosms", "live", null, EGOSMS_SANDBOX)))
+                .hasMessageContaining("EgoSMS sandbox");
+    }
+
+    @Test
+    void theEgoSmsKeyIsNeverPrinted() {
+        SmsProperties p = both("egosms", "allowlist", null, null);
+        assertThat(p.toString() + p.egosms() + SmsSettings.resolve("staging", p))
+                .doesNotContain("test-ego-key");
+    }
+
+    /** The real property names bind, and switching is the provider's name alone. */
+    @ParameterizedTest
+    @ValueSource(strings = {"africastalking", "egosms"})
+    void aProductionContextWithBothProvidersStartsWithTheChosenOne(String provider) {
+        runner().withPropertyValues(
+                        "bms.environment=production",
+                        "bms.sms.mode=live",
+                        "bms.sms.provider=" + provider,
+                        "bms.sms.africas-talking.username=acme",
+                        "bms.sms.africas-talking.api-key=test-api-key",
+                        "bms.sms.egosms.username=acme-ego",
+                        "bms.sms.egosms.api-key=test-ego-key")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    SmsSettings settings = context.getBean(SmsSettings.class);
+                    assertThat(settings.providerConfigured()).isTrue();
+                    assertThat(settings.username()).isEqualTo(provider.equals("egosms") ? "acme-ego" : "acme");
+                });
     }
 
     // ---- The same refusal, through Spring's property binding ----------------------------------

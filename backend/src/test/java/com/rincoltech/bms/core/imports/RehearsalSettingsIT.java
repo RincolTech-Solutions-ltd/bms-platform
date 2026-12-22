@@ -90,6 +90,9 @@ class RehearsalSettingsIT {
                 production ? "https://api.africastalking.com" : "https://api.sandbox.africastalking.com");
         host.put("BMS_SMS_AT_USERNAME", production ? "fabricated-account" : "sandbox");
         host.put("BMS_SMS_AT_API_KEY", LIVE_ONLY + "-sms-key");
+        host.put("BMS_SMS_EGOSMS_BASE_URL", production ? "https://comms.egosms.co" : "https://comms-test.pahappa.net");
+        host.put("BMS_SMS_EGOSMS_USERNAME", "fabricated-account");
+        host.put("BMS_SMS_EGOSMS_API_KEY", LIVE_ONLY + "-egosms-key");
         host.put("BMS_SMS_CALLBACK_TOKEN", LIVE_ONLY + "-sms-callback-token-0123456789");
         host.put("BMS_PUSH_VAPID_PUBLIC_KEY", LIVE_ONLY + "-vapid-public");
         host.put("BMS_PUSH_VAPID_PRIVATE_KEY", LIVE_ONLY + "-vapid-private");

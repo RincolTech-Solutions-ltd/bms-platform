@@ -1,23 +1,12 @@
 package com.rincoltech.bms.core.notifications.internal;
 
-import java.io.IOException;
-import java.net.ConnectException;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.UnknownHostException;
-import java.net.http.HttpClient;
-import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
-import javax.net.ssl.SSLHandshakeException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,17 +25,14 @@ import tools.jackson.databind.ObjectMapper;
  *       recorded unknown and never retried by the machine.
  * </ul>
  *
- * The total time per message, connection and answer together, is {@link #TOTAL_TIMEOUT}, a test
- * keeps it under a quarter of the outbox lease so a slow provider cannot hand a second sender the
- * same row. The API key, the recipient and the text never appear in a log line or an exception.
+ * The total time per message, connection and answer together, is {@link SmsHttp#TOTAL_TIMEOUT}. The API
+ * key, the recipient and the text never appear in a log line or an exception.
  * Provider facts here come from its public reference and are confirmed against the sandbox by the
  * manual contract job (spec section 8).
  */
 final class AfricasTalkingSmsProvider implements SmsProvider {
 
     static final String NAME = "africastalking";
-    static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(15);
-    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Pattern MESSAGE_ID = Pattern.compile("^[A-Za-z0-9_.:-]{1,100}$");
     /** A delivery report's failure reason is a word of the provider's ({@code DeliveryFailure}); anything else is "other". */
     private static final Pattern REASON = Pattern.compile("^[A-Za-z]{1,60}$");
@@ -55,13 +41,10 @@ final class AfricasTalkingSmsProvider implements SmsProvider {
     private final String username;
     private final String apiKey;
     private final ObjectMapper mapper;
-    private final HttpClient http =
-            HttpClient.newBuilder().connectTimeout(CONNECT_TIMEOUT).build();
-
-    private final Duration total;
+    private final SmsHttp http;
 
     AfricasTalkingSmsProvider(URI base, String username, String apiKey, ObjectMapper mapper) {
-        this(base, username, apiKey, mapper, TOTAL_TIMEOUT);
+        this(base, username, apiKey, mapper, SmsHttp.TOTAL_TIMEOUT);
     }
 
     /** The total time is a parameter only so a test can cut a slow server off in a fraction of a second. */
@@ -70,7 +53,7 @@ final class AfricasTalkingSmsProvider implements SmsProvider {
         this.username = username;
         this.apiKey = apiKey;
         this.mapper = mapper;
-        this.total = total;
+        this.http = new SmsHttp(total);
     }
 
     @Override
@@ -90,56 +73,16 @@ final class AfricasTalkingSmsProvider implements SmsProvider {
         if (senderId != null && !senderId.isBlank()) {
             form.append("&from=").append(enc(senderId));
         }
-        HttpRequest request = HttpRequest.newBuilder(endpoint)
-                .timeout(total)
+        HttpResponse<String> response = http.send(HttpRequest.newBuilder(endpoint)
                 .header("apiKey", apiKey)
                 .header("Accept", "application/json")
                 .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8))
-                .build();
-        CompletableFuture<HttpResponse<String>> call = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
-        HttpResponse<String> response;
-        try {
-            // The request timeout covers the answer's headers; this bounds connection, answer and body together.
-            response = call.get(total.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (TimeoutException e) {
-            call.cancel(true);
-            throw new Ambiguous("provider_timeout");
-        } catch (InterruptedException e) {
-            call.cancel(true);
-            Thread.currentThread().interrupt();
-            throw new Ambiguous("provider_interrupted");
-        } catch (ExecutionException e) {
-            return classify(e.getCause());
-        }
+                .POST(HttpRequest.BodyPublishers.ofString(form.toString(), StandardCharsets.UTF_8)));
         return read(response.statusCode(), response.body());
     }
 
-    /** A failure before the request could have been written is clean; any other may have reached the provider. */
-    static Outcome classify(Throwable cause) throws Transient, Ambiguous {
-        if (cause instanceof ConnectException
-                || cause instanceof HttpConnectTimeoutException
-                || cause instanceof UnknownHostException
-                || cause instanceof UnresolvedAddressException
-                // Only a failed handshake is certainly before the request was written; an SSL error while
-                // reading the answer may follow a message the provider already took.
-                || cause instanceof SSLHandshakeException) {
-            throw new Transient("provider_unreachable");
-        }
-        throw new Ambiguous(cause instanceof IOException ? "provider_io_error" : "provider_error");
-    }
-
     Outcome read(int http, String body) throws Transient, Ambiguous {
-        if (http == 401 || http == 403) {
-            throw new Transient("provider_auth_failed");
-        }
-        if (http == 429 || http == 503) {
-            throw new Transient("provider_http_" + http);
-        }
-        // 500 comes after the request was written: the provider may have queued the message first.
-        if (http == 500 || http == 502 || http == 504) {
-            throw new Ambiguous("provider_http_" + http);
-        }
+        SmsHttp.refuseFailure(http);
         if (http == 400) {
             return rejected("provider_http_400");
         }

@@ -2,10 +2,10 @@ package com.rincoltech.bms.core.notifications.internal;
 
 /**
  * The SMS provider port (chapter 12 section 12.3.1, ADR-036 decision 1). One call: send one message
- * to one E.164 number. Africa's Talking is the first adapter; the recording fake serves tests; the
- * sink records that a message would have gone and sends nothing. A provider's delivery report is read by
- * that provider's adapter into a {@link DeliveryReport} (Africa's Talking:
- * {@code AfricasTalkingSmsProvider.readDeliveryReport}, issue #215); the endpoint that receives it is the provider's.
+ * to one E.164 number. Africa's Talking (ADR-036) and EgoSMS (ADR-207) are the adapters; the recording
+ * fake serves tests; the sink records that a message would have gone and sends nothing. A provider's delivery report is read by
+ * that provider's adapter into a {@link DeliveryReport} ({@code readDeliveryReport}, issue #215); the endpoint
+ * that receives it is the provider's.
  *
  * <p>An adapter never logs or puts into an exception the number, the text or a key. It answers with
  * an {@link Outcome}, or throws one of two exceptions that decide the retry: {@link Transient}
@@ -14,7 +14,7 @@ package com.rincoltech.bms.core.notifications.internal;
  */
 interface SmsProvider {
 
-    /** The name written to the delivery log: {@code africastalking}, {@code sink} or {@code fake}. */
+    /** The name written to the delivery log: {@code africastalking}, {@code egosms}, {@code sink} or {@code fake}. */
     String name();
 
     /**

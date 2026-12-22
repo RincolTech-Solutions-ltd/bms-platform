@@ -23,7 +23,7 @@
 
 | Integration | Direction | Decision | Adapter interface |
 |---|---|---|---|
-| SMS | Outbound (built, #212), plus delivery report callbacks (built, #215) | ADR-036: Africa's Talking first, as a channel of the notification outbox | `SmsProvider` |
+| SMS | Outbound (built, #212), plus delivery report callbacks (built, #215) | ADR-036: Africa's Talking first, as a channel of the notification outbox; ADR-207: EgoSMS as a second provider, chosen by `BMS_SMS_PROVIDER` | `SmsProvider` |
 | USSD | Inbound session callbacks | Pending ADR-013, later phase | `UssdProvider` |
 | Payment gateway (mobile money, cards) | Outbound collection requests, inbound callbacks, status queries, settlement reports | ADR-035 (proposed): Pesapal v3 | `PaymentGateway` |
 | Object storage | Outbound | Cloudflare R2 over the S3 API (product plan) | `ObjectStorage` |
@@ -53,6 +53,13 @@ sink for the rest) and `RecordingSmsProvider` (the fake). The configuration pick
 (`SmsConfiguration`) and the startup guard (`SmsSettings.resolve`) refuses every combination that could text a real phone from
 outside production.
 
+`EgoSmsProvider` (issue #1357, ADR-207) is the second provider: one JSON POST with the account, the key and the message in the
+body, the number without its plus. It shares the time cap and the clean or ambiguous split with the first through `SmsHttp`. The
+answer is HTTP 200 for a refusal too: `Status` `OK` is accepted (the cost stored as `UGX <amount>`, no segments); `Failed` is
+always a clean failure, with `provider_auth_failed`, `provider_insufficient_balance` or `provider_refused` in place of the
+provider's free text; anything else is ambiguous. `BMS_SMS_PROVIDER` chooses between the two, and both sets of credentials may
+be present.
+
 `client_ref` is the `notifications.id`, so a retried send that the provider already
 accepted can be recognised.
 
@@ -73,6 +80,9 @@ accepted can be recognised.
    move). The platform-only definer function `sms_delivery_report_apply` moves a `sent` row once and never back, and every
    outcome is counted per Kampala day in `sms_report_counters`. A report that arrives before the sender has recorded the
    message id finds no row and is counted `unknown_id`; the row stays `sent` (accepted: nothing money-related reads it).
+   EgoSMS reports (#1357, ADR-207) are JSON at the same address with `egosms` as the provider, read by
+   `EgoSmsProvider.readDeliveryReport`: only `Success` is known (`delivered`), any other word is counted `unknown_status`.
+   The address picks the reader and the row's provider, so reports still land after a switch.
 
 ### 12.3.3 What ADR-036 settles and what stays pending ADR-013
 
