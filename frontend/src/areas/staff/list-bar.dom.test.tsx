@@ -103,6 +103,8 @@ describe('the one-row bar of a phone list', () => {
     fireEvent.click(account);
     fireEvent.click(within(panel).getByRole('button', { name: 'Sales waiting on phones' }));
     expect(document.querySelector('dialog.sync-sheet')?.hasAttribute('open')).toBe(true);
+    // The row is out of sight by now: the browser gives the focus back to what had it before the dialog, the menu's own button.
+    expect(document.activeElement).toBe(account);
   });
 
   it('shows the sync sign only when something is wrong or waiting', () => {

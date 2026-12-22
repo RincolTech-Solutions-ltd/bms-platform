@@ -30,8 +30,8 @@ const FIGURES: { value: Figure; label: string; profit?: boolean; stock?: boolean
   { value: 'profit', label: 'Profit after damage', profit: true },
   { value: 'net', label: 'Net profit (shop totals)', profit: true },
   { value: 'stock', label: 'In stock', stock: true },
-  { value: 'atCost', label: 'Stock at cost', profit: true, stock: true },
-  { value: 'atPrice', label: 'Stock at selling price', profit: true, stock: true },
+  { value: 'atCost', label: 'You paid for the stock', profit: true, stock: true },
+  { value: 'atPrice', label: 'You can sell the stock for', profit: true, stock: true },
 ];
 
 const TOPS = [20, 50, 100, 200, 500].map((n) => ({ value: n, label: `Top ${n} items` }));
@@ -56,8 +56,8 @@ export function cellLines(c: ItemByShopCell | undefined, unit: string | undefine
     { key: 'net', label: 'Expenses', text: c.expenses_minor !== undefined ? money(c.expenses_minor) : null },
     { key: 'net', label: 'Net profit', text: amount(c.net_profit_minor) },
     { key: 'stock', label: 'In stock', text: c.qty_in_stock !== undefined ? qtyWords(c.qty_in_stock, unit) : null },
-    { key: 'atCost', label: 'Stock at cost', text: c.stock_at_cost_minor !== undefined ? money(c.stock_at_cost_minor) : null },
-    { key: 'atPrice', label: 'Stock at selling price', text: c.stock_at_price_minor !== undefined ? money(c.stock_at_price_minor) : null },
+    { key: 'atCost', label: 'You paid for the stock', text: c.stock_at_cost_minor !== undefined ? money(c.stock_at_cost_minor) : null },
+    { key: 'atPrice', label: 'You can sell the stock for', text: c.stock_at_price_minor !== undefined ? money(c.stock_at_price_minor) : null },
   ];
   return all.filter((l): l is { key: Figure; label: string; text: string } => l.text !== null && (figure === 'all' || l.key === figure));
 }

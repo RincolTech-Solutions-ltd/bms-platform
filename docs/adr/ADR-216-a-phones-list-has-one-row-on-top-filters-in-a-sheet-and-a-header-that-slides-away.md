@@ -25,8 +25,10 @@ rather than an icon that has to be learned.
 2. **One search with a Filter button in it** (`ListFilter`). It opens the kit's `Sheet` over the lower 60% of the screen, over a
    page dimmed only a little; each choice applies at once and the closing button says how many items are left. The button carries
    the word Filter and how many filters are on; where there is no room the word goes and its name stays.
-3. **One row of chips** (`ListChips`): each choice of the sheet that is on, a tap from off, then Low stock and Out of stock. The
-   number on Filter is the number of chips that are on. Stock left out because its shop is closed is said by a chip that brings it in.
+3. **One row of chips** (`ListChips`): each filter that is on, a tap from off, then Low stock and Out of stock. The number on
+   Filter is the number of chips that are on, and a category's chip counts the lines shown. Flat or Grouped and Show value change how
+   the list is seen, not what is in it: they are in the sheet but are no chips, are not counted, and Clear all leaves them. A filter
+   chosen far down takes the person to the top of what it found. Stock left out because its shop is closed is said by a chip that brings it in.
 4. **On the way down the bar and the chips slide away**, and the search, the shop's name and the column headings stay, at most
    100px. On the way up all of it is back. `ListHeader` makes the rows sticky one under the other and shifts them with
    `transform` alone, switched by one attribute on the root, so nothing is laid out again and React draws nothing while a person
@@ -37,10 +39,15 @@ rather than an icon that has to be learned.
    shop's name and the headings stay.
 7. **A line per item, as on Prices and stock** (`item-lines.tsx`, shared by both). A tap opens what the card held: the category,
    each shop's quantity, Open the item and Correct. Where the item is when none is here stays on the line itself.
-8. **No back arrow on such a list**, because it is a tab of its own, except where a link opened it for one item. The phone's Back
+   With one shop's list on screen, choosing another shop never shows the last one's lines under the new name.
+8. **The flat list on a phone has no category groups.** The table's Group by category, its subtotals, Expand all and Collapse all
+   stay on a laptop. On a phone Grouped, in the Filter sheet, does that job, with the server's own totals (issue #1397), and the
+   Category filter shows one category's lines. Grouped keeps its own heading, which names the shops covered and the two amounts: it
+   sticks under the header at `--under-the-bars` and moves with it.
+9. **No back arrow on such a list**, because it is a tab of its own, except where a link opened it for one item. The phone's Back
    and swipe-back take the same one step as before, and a grouped list keeps the arrow of its own trail.
-9. **My stock first.** The bar is a shared part, switched on per screen by `LIST_SCREENS`, so no other screen changes here. Items,
-   Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
+10. **My stock first.** The bar is a shared part, switched on per screen by `LIST_SCREENS`, so no other screen changes here. Items,
+    Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
 
 ## Consequences
 

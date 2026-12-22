@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -393,10 +393,13 @@ function useItemFromAddress(item: string | undefined) {
   return { item, product };
 }
 
-/** The shop a grouped list was opened into, read off its open path; the header then names it, not All branches. */
-export function shopInView(open: ReadonlyMap<string, string>): string | undefined {
-  return [...open].find(([key]) => /(^|\/)branch:[^/]*$/.test(key) && !key.endsWith(`:${ALL_KEY}`))?.[1];
+/** The shop or the category a grouped list was opened into, read off its open path; the header then names it, not All branches. */
+export function openedAt(open: ReadonlyMap<string, string>, level: 'branch' | 'category'): string | undefined {
+  return [...open].find(([key]) => key.split('/').at(-1)?.startsWith(`${level}:`) && !key.endsWith(`:${ALL_KEY}`))?.[1];
 }
+
+/** A list changed by a filter is read from its top, never from the middle the last one was left at. */
+const toTop = () => window.scrollTo(0, 0);
 
 /** The line over the headings while the top bar is away: the shop on screen, and what the bar would say is wrong. */
 function ShopNow({ name }: { name: string }) {
@@ -447,6 +450,14 @@ export function StockPage() {
   // Typing a search leaves the one item from the link, so the box always does what it says (review of #797).
   const typed = search.term !== '';
   const { go } = address;
+  // On a phone the search stays in reach far down the list; what it finds is read from the top.
+  const { term } = search;
+  const sought = useRef(term);
+  useEffect(() => {
+    if (sought.current === term) return;
+    sought.current = term;
+    if (phone) toTop();
+  }, [term, phone]);
   useEffect(() => {
     if (typed && oneItem) go('/staff/retail/stock', {}, true);
   }, [typed, oneItem, go]);
@@ -454,7 +465,8 @@ export function StockPage() {
     queryKey: ['retail', 'stock', branchId, query, categoryId, negativeOnly, level, showInactive],
     queryFn: ({ signal }) => retail.listStock({ branchId: branchId ?? '', query, categoryId, negativeOnly, level: level || undefined, includeInactive: showInactive, signal }),
     enabled: !all && branchId !== null && !grouped && !quiet && chipReady,
-    placeholderData: keepPreviousData,
+    // Another filter keeps the last answer until its own comes; another shop never does, or its name would stand over the last shop's lines.
+    placeholderData: (last, asked) => (asked?.queryKey[2] === branchId ? last : undefined),
   });
   const many = useQuery({
     queryKey: allBranchesKey({ query, categoryId, negativeOnly, level, includeClosed: showClosed, includeInactive: showInactive }),
@@ -528,31 +540,32 @@ export function StockPage() {
   );
   const category = (categories.data ?? []).find((c) => c.id === categoryId);
   const levelChip = (value: 'low' | 'out', label: string): ListChip => ({ key: value, label, on: showing === value, onTap: () => setLevel(showing === value ? '' : value) });
-  // Every choice of the sheet that is on is a chip that takes it off, so the number on Filter is the number of dark chips.
-  const chips: ListChip[] = [
-    ...(category ? [{ key: 'category', label: category.name ?? '', count: category.product_count, on: true, onTap: () => setCategoryId('') }] : []),
+  const counted = grouped || quiet || finding ? undefined : shown;
+  const items = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
+  // Every filter that is on is a chip that takes it off, so the number on Filter is the number of dark chips. Grouped and Show
+  // value change how the list is seen, not what is in it, so they are neither chips nor counted, and Clear all leaves them.
+  const chips: ListChip[] = ([
+    ...(category ? [{ key: 'category', label: category.name ?? '', count: counted, on: true, onTap: () => setCategoryId('') }] : []),
     ...(quiet ? [{ key: 'quiet', label: 'Not selling', on: true, onTap: () => setLevel('') }] : []),
     ...(!quiet && negativeOnly ? [{ key: 'negative', label: 'Negative only', on: true, onTap: () => setNegativeOnly(false) }] : []),
     ...(!quiet && inactiveChosen ? [{ key: 'inactive', label: 'With inactive', on: true, onTap: () => setShowInactive(false) }] : []),
     ...(!quiet && all && showClosed ? [{ key: 'closed', label: 'With closed shops', on: true, onTap: () => setShowClosed(false) }] : []),
-    ...(!quiet && all && !grouped && canProfit && showValue ? [{ key: 'value', label: 'Value', on: true, onTap: () => setShowValue(false) }] : []),
-    ...(!quiet && grouped ? [{ key: 'grouped', label: 'Grouped', on: true, onTap: () => list.setView('flat') }] : []),
     levelChip('low', 'Low stock'),
     levelChip('out', 'Out of stock'),
     // Stock the list leaves out is said where it is seen, and one tap brings it in.
     ...(closedHidden > 0 ? [{ key: 'closed-hidden', label: `${closedHidden} closed ${closedHidden === 1 ? 'shop' : 'shops'} hidden`, on: false, onTap: () => setShowClosed(true) }] : []),
-  ];
+  ] as ListChip[]).map((c) => ({ ...c, onTap: () => { c.onTap(); toTop(); } }));
+  const shopNow = (grouped ? openedAt(list.open, 'branch') : undefined) ?? (all ? 'All branches' : branchName);
+  // The groups have a heading of their own that stays and names the shop; over the items under them the shop and the category are said.
+  const where = !grouped ? shopNow : heads ? [shopNow, openedAt(list.open, 'category')].filter(Boolean).join(', ') : '';
   const clearAll = () => {
     setCategoryId('');
     setLevel('');
     setNegativeOnly(false);
     setShowInactive(false);
     setShowClosed(false);
-    setShowValue(false);
-    if (grouped) list.setView('flat');
+    toTop();
   };
-  const counted = grouped || quiet || finding ? undefined : shown;
-  const items = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
   return (
     <Gate screen="stock" title="Stock" quietTitle={phone}>
       {phone ? (
@@ -565,22 +578,22 @@ export function StockPage() {
                 id="stock-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={shown}
                 placeholder={counted ? `Search ${items(counted)}` : 'Search items'}
                 trailing={
-                  <ListFilter on={chips.filter((c) => c.on).length} done={counted === undefined ? 'Show the list' : `Show ${items(counted)}`} onClear={clearAll}>
+                  <ListFilter on={chips.filter((c) => c.on).length} said={counted === undefined || search.term !== '' ? undefined : items(counted)} done={counted === undefined ? 'Show the list' : `Show ${items(counted)}`} onClear={clearAll}>
                     <div>
                       <h3>Category</h3>
-                      <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
+                      <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={(id) => { setCategoryId(id); toTop(); }} />
                     </div>
                     <div>
                       <h3>Stock level</h3>
-                      <StockLevelFilter level={showing} onChange={setLevel} />
+                      <StockLevelFilter level={showing} onChange={(next) => { setLevel(next); toTop(); }} />
                     </div>
                     {!quiet && (
                       <div>
                         <h3>List</h3>
-                        <ViewSwitch view={list.view} onChange={list.setView} />
+                        <ViewSwitch view={list.view} onChange={(next) => { list.setView(next); toTop(); }} />
                       </div>
                     )}
-                    <div className="rt-checks">{checks}</div>
+                    <div onChange={toTop}>{checks}</div>
                     <PriceTips cost={canProfit} />
                   </ListFilter>
                 }
@@ -588,7 +601,7 @@ export function StockPage() {
             }
             chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
             tools={<ReportToolsSlot />}
-            where={<ShopNow name={(grouped ? shopInView(list.open) : undefined) ?? (all ? 'All branches' : branchName)} />}
+            where={<ShopNow name={where} />}
             heads={!quiet && heads && <PhoneHeadings columns={heads} all={heads.all} tip={false} />}
           />
         </>
@@ -626,7 +639,9 @@ export function StockPage() {
           </div>
         </>
       )}
-      {!quiet && !grouped && result.isPending && (all || branchId !== null) && <SkeletonList label="Loading stock" />}
+      {!quiet && !grouped && result.isPending && (all || branchId !== null) && (result.fetchStatus === 'paused'
+        ? <p className="empty-state" role="status">This list is not on this phone yet. It shows when you are online.</p>
+        : <SkeletonList label="Loading stock" />)}
       {!quiet && !grouped && <Problem error={result.error} />}
       {!quiet && !grouped && shown === 0 && search.term && !looking && (
         <NoItem

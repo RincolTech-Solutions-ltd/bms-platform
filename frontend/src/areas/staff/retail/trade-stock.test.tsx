@@ -102,7 +102,7 @@ describe('stock by store and shop', () => {
     expect(html).toContain('On the way');
     expect(html).toContain('Combined');
     expect(html).toContain('22 roll');
-    expect(html).toContain('Value at cost');
+    expect(html).toContain('At buying price');
   });
 
   it('draws a phone card with the combined total, the roles and what is on the way', () => {
@@ -122,7 +122,7 @@ describe('stock by store and shop', () => {
       totals: { by_branch: [], by_role: [] },
     };
     expect(page(mockMe('sales'), <LocationTotals report={withoutCost} />)).toBe('');
-    expect(page(mockMe('sales'), <LocationTable report={withoutCost} />)).not.toMatch(/Value at cost/);
+    expect(page(mockMe('sales'), <LocationTable report={withoutCost} />)).not.toMatch(/buying price/);
   });
 });
 
@@ -177,7 +177,7 @@ describe('transfer statuses', () => {
     const admin = page(mockMe('admin'), <TransferSummary transfer={received} />);
     expect(admin).toContain('Stock received');
     expect(admin).toContain('4 sent, 3 received');
-    expect(admin).toContain('Lost on the way, at cost: UGX 3,500');
+    expect(admin).toContain('Lost on the way, at buying price: UGX 3,500');
     const seller = page(mockMe('sales'), <TransferSummary transfer={{ ...received, shortage_cost_minor: undefined, cost_total_minor: undefined }} />);
     expect(seller).toContain('4 sent, 3 received');
     expect(seller).not.toMatch(/cost|Lost on the way/);
@@ -199,7 +199,7 @@ describe('stock on its way', () => {
     expect(html).toContain('Take this back');
     expect(html).not.toContain('Mark as received');
     expect(html).not.toContain('btn-primary');
-    expect(html).toContain('Value at cost: UGX 14,000');
+    expect(html).toContain('Worth, at buying price: UGX 14,000');
     expect(html).toContain('The books agree with this list.');
   });
 

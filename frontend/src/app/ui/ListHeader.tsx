@@ -48,7 +48,7 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
     const rows = [document.querySelector('.staff-bar'), searchRow.current, chipsRow.current, headsRow.current, whereLine.current];
     const measure = () => rows.forEach((row, i) => {
       const height = row?.getBoundingClientRect().height ?? 0;
-      if (row && (height > 0 || i === 3)) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
+      if (row && (height > 0 || i >= 3)) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
     });
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -75,7 +75,9 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
       // A phone bounces past the end of the page: that is not a scroll up.
       const y = Math.min(window.scrollY, Math.max(0, root().scrollHeight - window.innerHeight));
       const stays = [searchRow, headsRow, whereLine].reduce((sum, row) => sum + (row.current?.offsetHeight ?? 0), 0);
-      const past = end.current.getBoundingClientRect().top <= stays;
+      // A list with a heading of its own that stays in view (the groups of My stock) starts at that heading.
+      const start = document.querySelector('[data-list-start]') ?? end.current;
+      const past = start.getBoundingClientRect().top <= stays;
       if (still?.matches) show({ small: past, turn: y });
       else if (touring.current || keyboardIn(bar) || keyboardIn(chipsRow.current) || bar?.querySelector('[aria-expanded="true"]')) show({ small: false, turn: y });
       else show(nextHeader(state.current, y, past));
@@ -168,8 +170,19 @@ export function ListChips({ chips, found }: { chips: ListChip[]; found?: string 
  * The Filter button inside the search field and the sheet it opens from the bottom, half the screen, so the list it changes stays
  * in sight. `on` is how many filters are on; `done` the words of the button that closes the sheet ("Show 13 items").
  */
-export function ListFilter({ on, done, onClear, children }: { on: number; done: string; onClear: () => void; children: ReactNode }) {
+export function ListFilter({ on, done, said, onClear, children }: { on: number; done: string; /** How many lines there are now, for a screen reader; undefined while that is not known. */ said?: string; onClear: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  // What a filter left is said once the page can be heard again: an open sheet hides it, and the change with it.
+  const heard = useRef<string>();
+  const [told, setTold] = useState('');
+  useEffect(() => {
+    if (open || said === undefined || said === heard.current) return;
+    const first = heard.current === undefined;
+    heard.current = said;
+    if (first) return;
+    const timer = window.setTimeout(() => setTold(said), 300);
+    return () => window.clearTimeout(timer);
+  }, [open, said]);
   return (
     <>
       <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also="list-view" onClick={() => setOpen(true)}>
@@ -177,6 +190,7 @@ export function ListFilter({ on, done, onClear, children }: { on: number; done: 
         <span className="lh-filter-word">Filter</span>
         {on > 0 && <span className="lh-filter-count num">{on}</span>}
       </button>
+      <span role="status" className="visually-hidden">{told}</span>
       <Sheet
         open={open}
         onClose={() => setOpen(false)}

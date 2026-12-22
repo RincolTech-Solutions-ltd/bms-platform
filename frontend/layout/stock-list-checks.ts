@@ -7,7 +7,7 @@ import { openLayout, settle } from './open';
 
 export async function open(browser: Browser, size: { width: number; height: number }, params = '', more: BrowserContextOptions = {}): Promise<Page> {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, ...more, viewport: size });
-  await openLayout(page, `layout/stock-list.html?${params}`, page.locator('.ps-line, .rt-drill-list .list-row'));
+  await openLayout(page, `layout/stock-list.html?${params}`, page.locator('.ps-line, .sw-line'));
   await settle(page.locator('.lh-heads'));
   return page;
 }

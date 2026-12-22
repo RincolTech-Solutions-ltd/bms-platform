@@ -1005,6 +1005,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   shop's stock with the lines of Prices and stock (`retail/item-lines.tsx`); `StockTable` and `AllBranchesTable` are the laptop's.
   Tests: `stock-phone.dom.test.tsx`, `list-bar.dom.test.tsx`, `list-header-state.test.ts`, `layout/stock-list.layout.test.ts` and
   its WebKit twin.
+- **Built (Stock grouped says what it cost and what it sells for, issue #1397, FR-RET-143):** no route, permission or migration;
+  `GET /retail/stock/summary` counts only balances above zero, as Business evaluation (ADR-197), and gains `no_buying_price_count` and
+  `no_selling_price_count` in a group, `total` and `inactive_items` on the first page, and `closed_branches`. `retail/stock-grouped.tsx` draws its own rows through `TreeKind.draw` (`list-chain.tsx`; the other lists
+  keep theirs) in the lines of Prices and stock (`.ps-*`, `.sw-*`): the sticky heading names the shops covered, then You paid and
+  You can sell it for (`WORDS.youPaid`, `WORDS.youCanSellItFor`; the glossary guard retires "stock at cost" and "stock at price").
+  `STOCK_ORDER` is category, then shop. The heading sticks at `--under-the-bars` (`retail/under-the-bars.ts`), the one place to change
+  when the bars above it move. Tests: `list-grouped.dom.test.tsx`, `stock-grouped.layout.test.ts`,
+  `RetailGroupedStockPurchasesIT`.
 - **Built (Prices and stock, issue #1384, FR-RET-142):** no new route, permission or migration;
   `GET /retail/stock/all-branches` gains `reserved_qty` in each shop's balance (`StockRepository.kept`), so what is free is said
   for every shop as on My stock (`keptWords`). The app map gains `needs_any` (ADR-189 as amended).

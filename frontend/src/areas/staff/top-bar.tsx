@@ -118,9 +118,9 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
         {page && (
           <div
             className="top-menu-page"
-            onClick={(event) => {
-              // A link or a control that opens a sheet leaves the menu, and the sheet hands the focus back to its button; Refresh
-              // stays, to say how it went.
+            onClickCapture={(event) => {
+              // A link or a control that opens a sheet leaves the menu. The focus goes to the menu's button first, before the control's
+              // own click, so the sheet or dialog hands it back there. Refresh stays, to say how it went.
               if (!open || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
               if (!event.target.closest('a, [aria-haspopup="dialog"]')) return;
               button.current?.focus();

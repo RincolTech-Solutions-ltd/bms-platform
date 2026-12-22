@@ -186,7 +186,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
             </tbody>
           </table></div>
         )}
-        {shrinkCost && <Hint>Cost is used and damaged stock plus what counts found missing, less what they found extra, at cost.</Hint>}
+        {shrinkCost && <Hint>Cost is used and damaged stock plus what counts found missing, less what they found extra, at buying price.</Hint>}
       </Section>
     </>
   );

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -50,7 +50,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { StockPage, shopInView } = await import('./stock');
+const { StockPage, openedAt } = await import('./stock');
 
 const admin = mockMe('admin');
 const sales = mockMe('sales');
@@ -165,18 +165,63 @@ describe('the header of My stock on a phone', () => {
     await waitFor(() => expect(document.activeElement).toBe(filter));
   });
 
-  it('groups the list from the sheet, says so on a chip, and goes back to the flat list by it', async () => {
+  // Grouped changes how the list is seen, not what is in it (review of #1400).
+  it('groups the list from the sheet, not counted as a filter, and Clear all leaves it', async () => {
     show();
     openFilter();
     fireEvent.click(within(sheet()).getByRole('radio', { name: 'Grouped' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Show the list' }));
     await waitFor(() => expect(stockSummary).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(chips()[0]).toBe('+Grouped');
+    expect(chips()).toEqual(['Low stock', 'Out of stock']);
+    expect(filterName()).toBe('Filter');
     // Group by stands at the end of the chips, not in a row of its own.
     expect(document.querySelector('.lh-chips [data-tour="list-group-by"]')).not.toBeNull();
-    fireEvent.click(chip(/^Grouped/));
+    fireEvent.click(chip(/^Low stock/));
+    openFilter();
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Clear all' }));
+    expect(within(sheet()).getByRole('radio', { name: 'Grouped' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(sheet()).getByRole('radio', { name: 'Flat list' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: /^Show/ }));
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
+  });
+
+  it('counts on the category chip the lines shown, not the whole category', async () => {
+    show();
+    await screen.findByText('Test bulb 9W');
+    openFilter();
+    listStock.mockResolvedValue(rows.slice(0, 1));
+    fireEvent.click(await within(sheet()).findByRole('button', { name: /^Test Cables/ }));
+    fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 1 item' }));
+    await waitFor(() => expect(chips()[0]).toBe('+Test Cables 1'));
+  });
+
+  it('goes to the top of the list and says how many items are left once a filter is chosen', async () => {
+    show();
+    await screen.findByText('Test bulb 9W');
+    const top = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    listStock.mockResolvedValue(rows.slice(0, 1));
+    openFilter();
+    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
+    expect(top).toHaveBeenCalledWith(0, 0);
+    fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 1 item' }));
+    await waitFor(() => expect([...document.querySelectorAll('.lh-search [role="status"]')].map((s) => s.textContent)).toContain('1 item'));
+    top.mockRestore();
+  });
+
+  it('never shows the last shop\'s lines under the name of the new one', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = (branch: string) => <QueryClientProvider client={client}><StaffContext.Provider value={{ me: admin, branch }}><StockPage /></StaffContext.Provider></QueryClientProvider>;
+    const { rerender } = render(at(hq));
+    await screen.findByText('Test bulb 9W');
+    let answer: (r: StockRow[]) => void = () => undefined;
+    listStock.mockImplementation(() => new Promise((done) => { answer = done; }));
+    rerender(at(admin.branches?.[1]?.id ?? ''));
+    expect(screen.queryByText('Test bulb 9W')).toBeNull();
+    expect(document.querySelector('.lh-where')?.textContent).toBe('Test Branch B (BR2)');
+    expect(screen.getByText('Loading stock')).toBeTruthy();
+    await act(async () => answer(rows.slice(0, 1)));
+    expect(await screen.findByText('Test cable 2.5mm')).toBeTruthy();
   });
 
   it('says how many items a search found', async () => {
@@ -228,7 +273,7 @@ describe('every shop, on a phone', () => {
     openFilter();
     fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show value' }));
     await waitFor(() => expect(document.querySelector('.ps-line')?.textContent).toContain('worth UGX 4,000, cost UGX 3,200'));
-    expect(filterName()).toBe('Filter, 1 on');
+    expect(filterName()).toBe('Filter');
   });
 
   it('says stock in closed shops is left out, and brings it in by the chip', async () => {
@@ -247,9 +292,9 @@ describe('every shop, on a phone', () => {
     show();
     expect(document.querySelector('.lh-where')?.textContent).toBe('Test Branch A (BR1)');
     // A grouped list opened into one shop is that shop's, whatever the picker says.
-    expect(shopInView(new Map([['/branch:s1', 'Test Shop One'], ['/branch:s1/category:c1', 'Test Cables']]))).toBe('Test Shop One');
-    expect(shopInView(new Map([['/category:c1', 'Test Cables']]))).toBeUndefined();
-    expect(shopInView(new Map([['/branch:\u0000all', 'All shops']]))).toBeUndefined();
+    expect(openedAt(new Map([['/branch:s1', 'Test Shop One'], ['/branch:s1/category:c1', 'Test Cables']]), 'branch')).toBe('Test Shop One');
+    expect(openedAt(new Map([['/category:c1', 'Test Cables']]), 'branch')).toBeUndefined();
+    expect(openedAt(new Map([['/branch:\u0000all', 'All shops']]), 'branch')).toBeUndefined();
   });
 });
 

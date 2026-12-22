@@ -124,6 +124,11 @@
     background: var(--color-bg);
   }
 
+  /* Nothing to name: no edge of its own over the list's own heading. */
+  .lh-heads:not(:has(> .ps-headings)) {
+    border-bottom: 0;
+  }
+
   .lh-heads:has(> .ps-headings) {
     padding-block: var(--space-1) 3px;
   }
@@ -151,6 +156,38 @@
     opacity: 1;
   }
 
+  .lh-where:empty {
+    padding: 0;
+  }
+
+  /* The groups of My stock under this header (issue #1397): their heading sticks under it at --under-the-bars (under-the-bars.ts) and
+     keeps to one line, so what stays is still at most 100px. What it says is cut first, then the shop, then the category. */
+  .lh-end ~ * .sw-head {
+    padding-block: 2px 3px;
+  }
+
+  .lh-end ~ * .sw-title {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .lh-end ~ * .sw-covers {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .lh-end ~ * .sw-title > :last-child {
+    flex: 0 1000 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Over the items of a group the header's own columns and shop stay, and this title leaves with the page. */
+  .lh-heads:has(> .ps-headings) ~ * .sw-head {
+    position: static;
+  }
+
   /* A row or a button the keyboard moves to stops clear of the header and of the bottom tabs. */
   .lh-end ~ [data-tour],
   .lh-end ~ * :is(a, button, input, select, textarea) {
@@ -163,7 +200,8 @@
   .staff-bar-list,
   .lh-search,
   .lh-chips,
-  .lh-heads {
+  .lh-heads,
+  .lh-end ~ * .sw-head {
     transition: transform var(--motion) var(--ease-out);
   }
 
@@ -180,7 +218,7 @@
     transform: translateY(calc(-1 * (var(--lh-bar, 60px) + var(--lh-chips, 56px))));
   }
 
-  [data-list-header='small'] .lh-heads {
+  [data-list-header='small'] :is(.lh-heads, .lh-heads:not(:has(> .ps-headings)) ~ * .sw-head) {
     transform: translateY(calc(var(--lh-where, 18px) - var(--lh-bar, 60px) - var(--lh-chips, 56px)));
   }
 }
