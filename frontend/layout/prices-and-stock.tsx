@@ -31,7 +31,8 @@ onlineManager.setEventListener(() => undefined);
 onlineManager.setOnline(false);
 
 const role = query.get('role') === 'sales' ? 'sales' : 'admin';
-const me = { ...mockMe(role), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
+// ?lists=1: price lists are on, which adds a line over the list.
+const me = { ...mockMe(role), ...(query.get('lists') === '1' ? { module_capabilities: { retail: ['price_lists'] } } : {}), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const all = query.get('all') === '1';
 const branch = all ? ALL_BRANCHES : (me.branches?.[0]?.id ?? '');
 
@@ -40,8 +41,8 @@ const hard: Partial<StockRow>[] = [
   { description: 'Test inverter 5 kVA', qty: '4.000', sell_minor: 1250000, cost_minor: 1100000 },
   { description: 'Test extension cable 4 way with switches, heavy duty, 5 metres, white', qty: '1127.000', sell_minor: 18000, cost_minor: 12500 },
   { description: 'Test LED bulb 9W', qty: '0.000', sell_minor: 4500, cost_minor: 3200 },
-  { description: 'Test wall bracket', qty: '12.000', sell_minor: 0, cost_minor: 0 },
-  { description: 'Test tube light 4 ft', qty: '8.000', sell_minor: 9000, cost_minor: 11000 },
+  { description: 'Test wall bracket', qty: '127.000', sell_minor: 0, cost_minor: 0, standard_pack: { unit: 'Carton', factor: '24.000' } },
+  { description: 'Test tube light 4 ft', qty: '8.000', sell_minor: 9000, cost_minor: 11000, reserved_qty: '5.000' },
   { description: 'Test solar panel 400W', qty: '3.000', sell_minor: 8500000, cost_minor: 7250000 },
   { description: 'Test cable', qty: '2.500', unit: 'metre', sell_minor: 3000, cost_minor: 2100 },
   { description: 'Test socket', qty: '-2.000', sell_minor: 7000, cost_minor: 5000 },
@@ -60,7 +61,7 @@ const shops = [
 const everywhere: AllBranchesStock = {
   branches: shops,
   closed_branches: 0,
-  items: rows.map(({ qty, ...r }) => ({ ...r, total_qty: qty, balances: [{ branch_id: 's1', qty, negative: r.negative }, { branch_id: 's2', qty: '0.000', negative: false }] })),
+  items: rows.map(({ qty, reserved_qty, ...r }) => ({ ...r, total_qty: qty, balances: [{ branch_id: 's1', qty, negative: r.negative, reserved_qty }, { branch_id: 's2', qty: '0.000', negative: false }] })),
 };
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });

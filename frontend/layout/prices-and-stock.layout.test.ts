@@ -62,10 +62,13 @@ const measure = (page: Page) =>
   });
 
 describe.each([412, 360])('Prices and stock at %ipx', (width) => {
-  it.each([['owner', '', 3], ['seller', 'role=sales', 2]])('shows the %s at least 6 items on the first screen, every figure under its heading', async (who, params, columns) => {
+  it.each([
+    ['owner', '', 3], ['seller', 'role=sales', 2], ['owner-price-lists', 'lists=1', 3], ['owner-all-shops', 'all=1', 3], ['owner-all-shops-price-lists', 'all=1&lists=1', 3],
+  ])('shows the %s at least 6 items on the first screen, every figure under its heading', async (who, params, columns) => {
     const page = await open(width, params);
     await shot(page, `${who}-${width}`);
     const m = await measure(page);
+    console.log(`Prices and stock, ${who} at ${width}px: ${m.lines.length} whole items, ${Math.round(m.barBottom)} to ${Math.round(m.tabsTop)}\n  ${m.lines.map((l) => `${Math.round(l.height)}px ${l.text}`).join('\n  ')}`);
     expect(m.page, 'page width').toBeLessThanOrEqual(width);
     expect(m.lines.length, `whole items from ${m.barBottom} to ${m.tabsTop}: ${m.lines.map((l) => l.height).join(' ')}`).toBeGreaterThanOrEqual(6);
     expect(m.heads).toHaveLength(columns);
@@ -97,7 +100,6 @@ describe.each([412, 360])('Prices and stock at %ipx', (width) => {
 
   it('opens the quantity of each shop with every shop chosen', async () => {
     const page = await open(width, 'all=1');
-    expect((await measure(page)).lines.length).toBeGreaterThanOrEqual(5);
     await page.locator('.ps-line').first().click();
     expect(await page.locator('.ps-shops li').allTextContents()).toEqual(['Test Shop One (TS1)4 pieces', 'Another shop with a rather long name on the main road (TS2)0 pieces']);
     await shot(page, `all-shops-${width}`);

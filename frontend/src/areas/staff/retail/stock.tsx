@@ -452,7 +452,7 @@ export function StockPage() {
   return (
     <Gate screen="stock" title="Stock">
       {/* Issue #1384: the quick look at quantity and prices first; issue #690: then Items and Categories, one tap from My stock. */}
-      <nav className="find-entries" aria-label="Items and categories">
+      <nav className="find-entries" aria-label="Prices, items and categories">
         <ScreenLink screen="pricesAndStock" to="/staff/retail/prices-and-stock">{PRICES_AND_STOCK}</ScreenLink>
         <ScreenLink screen="products" to="/staff/retail/catalogue/products">Items</ScreenLink>
         <ScreenLink screen="categories" to="/staff/retail/catalogue/categories">Categories</ScreenLink>

@@ -83,7 +83,7 @@ describe('one shop', () => {
   it('shows the quantity, the buying price and the selling price, and a tap opens the item', async () => {
     show();
     const l = await line('Test Lamp A');
-    expect(l.textContent).toBe('Test Lamp AIn stock 8 piecesBuying price UGX 7,000Selling price UGX 12,000');
+    expect(l.textContent).toBe('Test Lamp A In stock 8 piecesBuying price UGX 7,000Selling price UGX 12,000');
     expect(l.getAttribute('href')).toBe('/staff/retail/items/A');
     expect(screen.getAllByRole('button', { name: 'More about Average buying price' })).toHaveLength(1);
   });
@@ -91,7 +91,7 @@ describe('one shop', () => {
   it('draws no buying price, heading, tip or warning for a seller, whose answer carries none', async () => {
     listStock.mockResolvedValue([noCost(row('A', { sell_minor: 5000 }))]);
     show(seller);
-    expect((await line('Test Lamp A')).textContent).toBe('Test Lamp AIn stock 8 piecesSelling price UGX 5,000');
+    expect((await line('Test Lamp A')).textContent).toBe('Test Lamp A In stock 8 piecesSelling price UGX 5,000');
     expect(document.querySelector('main')?.textContent).not.toMatch(/buying price|cost/i);
     expect(document.querySelector('.ps-headings')?.getAttribute('data-columns')).toBe('2');
     expect(screen.queryByRole('button', { name: /More about/ })).toBeNull();
@@ -120,6 +120,37 @@ describe('one shop', () => {
     expect((await line('Test Lamp Part')).textContent).toContain('2.5 k');
   });
 
+  it('says what is free and what is kept for orders, and the quantity in packs, in the words of My stock', async () => {
+    listStock.mockResolvedValue([row('Kept', { reserved_qty: '5.000' }), row('Packed', { qty: '127.000', standard_pack: { unit: 'Carton', factor: '24.000' } }), row('Loose', { qty: '7.000', standard_pack: { unit: 'Carton', factor: '24.000' } })]);
+    show();
+    expect((await line('Test Lamp Kept')).textContent).toContain('3 free, 5 kept for orders');
+    const packed = (await line('Test Lamp Packed')).textContent;
+    expect(packed).toContain('5 cartons and 7 pieces');
+    expect(packed).toContain('In stock 127 pieces');
+    expect((await line('Test Lamp Loose')).textContent).toBe('Test Lamp Loose In stock 7 piecesBuying price UGX 7,000Selling price UGX 12,000');
+    cleanup();
+    phone = false;
+    show();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('3 free, 5 kept for orders')).toBeTruthy();
+    expect(within(table).getByText('5 cartons and 7 pieces')).toBeTruthy();
+  });
+
+  it('tells a person who may not buy stock that the owner adds items', async () => {
+    listStock.mockResolvedValue([]);
+    show(seller);
+    expect(await screen.findByText(/Items show here once the owner adds them\./)).toBeTruthy();
+    cleanup();
+    show();
+    expect(await screen.findByText(/Buy stock to add items\./)).toBeTruthy();
+  });
+
+  it('says so when the phone has no list and no network, instead of loading for ever', async () => {
+    onlineManager.setOnline(false);
+    show();
+    expect(await screen.findByText('This list is not on this phone yet. It shows when you are online.')).toBeTruthy();
+  });
+
   it('is a table on a laptop, the name opening the item', async () => {
     phone = false;
     show();
@@ -135,7 +166,7 @@ describe('one shop', () => {
     cleanup();
     show({ ...owner, module_capabilities: { retail: ['price_lists'] } } as Me);
     await items();
-    expect(screen.getByText('Customers on a price list may pay another price.')).toBeTruthy();
+    expect(screen.getByText('Price list customers may pay another price.')).toBeTruthy();
   });
 });
 
@@ -195,15 +226,50 @@ describe('every shop chosen', () => {
     listStockAllBranches.mockResolvedValue(everywhere(true));
     show(owner, ALL_BRANCHES);
     const l = await line('Test Lamp A');
-    expect(l.textContent).toContain('In stock 5 pieces');
+    expect(l.textContent).toContain('In all shops 5 pieces');
     expect(l.textContent).toContain('Stock is below zero in a shop');
-    expect(screen.getByText(/1 closed shop with stock not counted/)).toBeTruthy();
+    expect(screen.getByText('1 closed shop with stock is not counted.')).toBeTruthy();
     expect(l.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(l);
     expect(l.getAttribute('aria-expanded')).toBe('true');
     const shops = screen.getByRole('list', { name: 'Test Lamp A in each shop' });
     expect(within(shops).getAllByRole('listitem').map((s) => s.textContent)).toEqual(['Test Shop One7 pieces', 'Test Shop Two-2 pieces, below zero']);
     expect(screen.getByRole('link', { name: 'Open Test Lamp A' }).getAttribute('href')).toBe('/staff/retail/items/A');
+  });
+
+  /** One item with these quantities, kept for orders after the slash: '7/5' is 7 in the shop with 5 kept. */
+  const held = (...shops: string[]): AllBranchesStock => {
+    const { qty: _qty, ...r } = row('A');
+    const balances = shops.map((s, i) => {
+      const [qty = '0', reserved] = s.split('/');
+      return { branch_id: `s${i + 1}`, qty: `${qty}.000`, negative: qty.startsWith('-'), ...(reserved ? { reserved_qty: `${reserved}.000` } : {}) };
+    });
+    return { branches: shops.map((_, i) => ({ id: `s${i + 1}`, name: `Test Shop ${i + 1}` })), items: [{ ...r, total_qty: `${shops.reduce((sum, s) => sum + Number(s.split('/')[0]), 0)}.000`, negative: false, balances }], closed_branches: 0 };
+  };
+
+  it('is out of stock only when no shop has any: 4 in one and 4 below zero in another is a total of 0', async () => {
+    listStockAllBranches.mockResolvedValue(held('4', '-4'));
+    show(owner, ALL_BRANCHES);
+    const l = await line('Test Lamp A');
+    expect(l.textContent).toContain('In all shops 0 pieces');
+    expect(l.textContent).toContain('Stock is below zero in a shop');
+    expect(l.textContent).not.toContain('Out of stock');
+    cleanup();
+    listStockAllBranches.mockResolvedValue(held('0', '0'));
+    show(owner, ALL_BRANCHES);
+    expect((await line('Test Lamp A')).textContent).toContain('In all shops Out of stock');
+  });
+
+  it('says what is kept for orders in all and in each shop, a shop below zero taking nothing from what another has free', async () => {
+    listStockAllBranches.mockResolvedValue(held('8/5', '6', '-2'));
+    show(owner, ALL_BRANCHES);
+    const l = await line('Test Lamp A');
+    expect(l.textContent).toContain('In all shops 12 pieces');
+    expect(l.textContent).toContain('9 free, 5 kept for orders');
+    fireEvent.click(l);
+    expect(within(screen.getByRole('list', { name: 'Test Lamp A in each shop' })).getAllByRole('listitem').map((s) => s.textContent)).toEqual([
+      'Test Shop 18 pieces3 free, 5 kept for orders', 'Test Shop 26 pieces', 'Test Shop 3-2 pieces, below zero',
+    ]);
   });
 
   it('has no buying price when the server left it out for want of the right at every shop', async () => {

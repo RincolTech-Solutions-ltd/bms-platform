@@ -99,7 +99,7 @@ afterEach(() => {
 describe('My stock', () => {
   it('puts Prices and stock (issue #1384), then Items and Categories first, one tap each', async () => {
     show(<StockPage />);
-    const entries = screen.getByRole('navigation', { name: 'Items and categories' });
+    const entries = screen.getByRole('navigation', { name: 'Prices, items and categories' });
     expect(within(entries).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/staff/retail/prices-and-stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/categories']);
   });
 

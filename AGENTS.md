@@ -988,7 +988,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
-- **Built (Prices and stock, issue #1384, FR-RET-142):** PWA only, no API change, permission or migration.
+- **Built (Prices and stock, issue #1384, FR-RET-142):** no new route, permission or migration;
+  `GET /retail/stock/all-branches` gains `reserved_qty` in each shop's balance (`StockRepository.kept`), so what is free is said
+  for every shop as on My stock (`keptWords`). The app map gains `needs_any` (ADR-189 as amended).
   `/staff/retail/prices-and-stock` (`retail/prices-and-stock.tsx`): a line per item with the quantity, the buying price (the
   average `cost_minor` of the stock list, a column only when the server sent it) and the selling price, under one search box. It
   reads `retail.listStock` and `listStockAllBranches` under My stock's own keys, so both share one answer and one offline copy;

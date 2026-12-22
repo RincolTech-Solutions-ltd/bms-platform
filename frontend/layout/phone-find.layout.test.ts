@@ -44,6 +44,9 @@ describe.each([360, 390, 412])('Items find bar at %ipx wide', (width) => {
     it('makes every chip a 48px target and every item row at least 56px', async () => {
       const page = await open(width, font);
       // My stock's Items and Categories entries: 48px targets that fit the width.
+      const tops = await page.locator('.find-entries .link-row').evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(tops).toHaveLength(3);
+      if (width === 412 && font === 1) expect(new Set(tops).size, 'the three links on one row').toBe(1);
       for (const entry of await page.locator('.find-entries .link-row').all()) {
         const b = (await entry.boundingBox()) as Box;
         expect(b.height).toBeGreaterThanOrEqual(48);

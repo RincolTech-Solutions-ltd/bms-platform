@@ -41,6 +41,20 @@ class AppMapTest {
                 .isEmpty();
     }
 
+    /** Issue #1384: Prices and stock opens with a stock read and any one permission that shows selling prices. */
+    @Test
+    void aScreenAnyOfSeveralPermissionsOpensIsFoundByWhoeverHoldsOne() {
+        for (String price : List.of("retail.profit.read", "retail.sale.create", "retail.price.edit")) {
+            Set<String> held = Set.of("retail.stock.read", price);
+            assertThat(MAP.search("cost price of my items", null, held, SHOP, Map.of(), 3))
+                    .extracting(m -> m.screen().path())
+                    .contains("/staff/retail/prices-and-stock");
+        }
+        assertThat(MAP.search("cost price of my items", null, Set.of("retail.stock.read"), SHOP, Map.of(), 3))
+                .extracting(m -> m.screen().path())
+                .doesNotContain("/staff/retail/prices-and-stock");
+    }
+
     /** A word of the question that only starts with a screen's word ("cashier" on "Cash") counts less than a whole one. */
     @Test
     void aWholeWordOfTheNameComesBeforeAWordThatOnlyBeginsWithOne() {

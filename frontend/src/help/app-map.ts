@@ -8,8 +8,8 @@ import { SCREEN_CAPABILITY } from '../areas/staff/retail/permissions';
 // `words` build context) to answer an Ask BMS question that no article answers. The server must never suggest a screen the
 // person cannot open, so each screen carries what opens it: the permissions, modules and capabilities of a smallest session that
 // still lists it in feature search, found by taking away one at a time from a session that holds everything and keeping only
-// what it cannot lose. That rule may be stricter than the app's (a screen opened by any one of several permissions keeps the
-// first it found), never looser. app-map.test.ts fails while the file is not what this makes; `npm run help:app-map` writes it.
+// what it cannot lose. A permission of that session another one can stand in for goes to `needs_any` with those others (issue
+// #1384), for the first such permission; that rule may be stricter than the app's, never looser. app-map.test.ts fails while the file is not what this makes; `npm run help:app-map` writes it.
 
 export interface AppMapScreen {
   /** The address with its search and section, as feature search opens it: `/staff/retail/stock`, `/staff/setup#your-data`. */
@@ -20,6 +20,8 @@ export interface AppMapScreen {
   words: string[];
   /** Every one needed. */
   needs: string[];
+  /** One of these at least, when any one of several permissions opens it; none of them is in `needs` (issue #1384). */
+  needs_any?: string[];
   /** The modules the business must have on. */
   modules: string[];
   /** The capabilities the business must have on, as `module:capability`. */
@@ -155,12 +157,24 @@ export function buildAppMap(): AppMap {
         if (!keysOf(s).has(key)) s[part].add(item);
       }
     }
+    // The first permission that another can stand in for, with every other one that can, each tried alone in its place.
+    let any: string[] = [];
+    for (const p of [...s.permissions].sort()) {
+      s.permissions.delete(p);
+      const others = [...all.permissions].filter((o) => o !== p && !s.permissions.has(o) && keysOf({ ...s, permissions: new Set([...s.permissions, o]) }).has(key));
+      if (others.length > 0) {
+        any = [p, ...others].sort();
+        break;
+      }
+      s.permissions.add(p);
+    }
     screens.push({
       path: key,
       label: f.label,
       hint: f.hint ?? '',
       words: [...f.synonyms],
       needs: [...s.permissions].sort(),
+      ...(any.length > 0 ? { needs_any: any } : {}),
       modules: [...s.modules].sort(),
       capabilities: [...s.capabilities].sort(),
     });

@@ -12,13 +12,14 @@ import { branchLabel } from '../../../auth/branch';
 import { icons } from '../../../components/icons';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { milliOf, showQty } from './maths';
+import { milliOf, qtyString, showQty } from './maths';
+import { keptWords } from './orders-state';
 import { PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, needsOf } from './permissions';
 import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
 import { BranchRequired, Gate, NoStockHere, Problem, money, useBranchView, useIsPhone } from './ui';
-import { qtyWords } from './units-state';
+import { packsAndPieces, packsAndPiecesParts, qtyWords, type PackSize } from './units-state';
 
 // Prices and stock (issue #1384, FR-RET-142): one line per item with the quantity, the buying price and the selling price, and
 // nothing but a search over it. The figures are the stock list's own reads (the same answers and the same keys as My stock with no
@@ -34,31 +35,43 @@ export interface PriceLine {
   category: string;
   qty: string;
   unit?: string;
+  pack?: PackSize;
+  /** What open customer orders keep aside, in Stock's words ("3 free, 5 kept for orders"); null when they keep nothing. */
+  kept: string | null;
   sell?: number;
   cost?: number;
   /** The quantity in each shop, when every shop is chosen. */
-  shops?: { id: string; name: string; qty: string }[];
+  shops?: { id: string; name: string; qty: string; kept: string | null }[];
 }
 
 type Read = StockRow[] | AllBranchesStock;
 
 /** The lines of one shop's stock list or of every shop's. */
 export function linesOf(read: Read): PriceLine[] {
-  if (Array.isArray(read)) return read.map((r) => ({ ...basics(r), qty: r.qty ?? '0' }));
+  if (Array.isArray(read)) return read.map((r) => ({ ...basics(r), qty: r.qty ?? '0', kept: keptWords(r.qty, r.reserved_qty) }));
   const names = new Map(read.branches.map((b) => [b.id, branchLabel(b)]));
   return read.items.map((r) => ({
     ...basics(r),
     qty: r.total_qty ?? '0',
-    shops: (r.balances ?? []).map((b) => ({ id: b.branch_id ?? '', name: names.get(b.branch_id) ?? '', qty: b.qty ?? '0' })),
+    kept: keptEverywhere(r.balances ?? []),
+    shops: (r.balances ?? []).map((b) => ({ id: b.branch_id ?? '', name: names.get(b.branch_id) ?? '', qty: b.qty ?? '0', kept: keptWords(b.qty, b.reserved_qty) })),
   }));
 }
 
-const basics = (r: Pick<StockRow, 'product_id' | 'description' | 'code' | 'category' | 'unit' | 'sell_minor' | 'cost_minor'>) => ({
+/** The shops' own words added up: what is free is counted shop by shop, so one below zero never takes from what another has free. */
+function keptEverywhere(shops: { qty?: string; reserved_qty?: string }[]): string | null {
+  const reserved = shops.reduce((sum, s) => sum + milliOf(s.reserved_qty ?? '0'), 0);
+  const free = shops.reduce((sum, s) => sum + Math.max(0, milliOf(s.qty ?? '0') - milliOf(s.reserved_qty ?? '0')), 0);
+  return keptWords(qtyString(free + reserved), qtyString(reserved));
+}
+
+const basics = (r: Pick<StockRow, 'product_id' | 'description' | 'code' | 'category' | 'unit' | 'standard_pack' | 'sell_minor' | 'cost_minor'>) => ({
   id: r.product_id ?? '',
   name: r.description ?? '',
   code: r.code ?? '',
   category: r.category ?? '',
   unit: r.unit,
+  pack: r.standard_pack,
   sell: r.sell_minor,
   cost: r.cost_minor,
 });
@@ -75,10 +88,17 @@ export function warningsOf(l: Pick<PriceLine, 'qty' | 'sell' | 'cost' | 'shops'>
 /** Which price columns there are: those the server sent. */
 interface Columns { cost: boolean; sell: boolean }
 
-function Quantity({ qty, unit }: { qty: string; unit?: string }) {
-  if (milliOf(qty) === 0) return <span className="ps-word">Out of stock</span>;
+/** Out of stock is said only when no shop has any: 4 in one shop and 4 below zero in another add up to 0, and there are 4 on a shelf. */
+function Quantity({ line: { qty, unit, shops } }: { line: PriceLine }) {
+  if (milliOf(qty) === 0 && !shops?.some((s) => milliOf(s.qty) > 0)) return <span className="ps-word">Out of stock</span>;
   const number = showQty(qty);
   return <><span className="num">{number}</span><small>{qtyWords(qty, unit).slice(number.length)}</small></>;
+}
+
+/** The same quantity in cartons and pieces, for an item that holds at least one whole pack; its prices are for one piece. */
+function inPacks(l: PriceLine): string | null {
+  const parts = packsAndPiecesParts(l.qty, l.unit, l.pack);
+  return parts.total ? parts.inPacks : null;
 }
 
 function Price({ minor }: { minor: number | undefined }) {
@@ -100,15 +120,21 @@ function Figure({ name, children }: { name: string; children: ReactNode }) {
 
 const IN_STOCK = 'In stock';
 
+const IN_ALL = 'In all shops';
+
 function LineBody({ line, columns, chevron }: { line: PriceLine; columns: Columns; chevron: ReactNode }) {
   return (
     <>
-      <span className="ps-name"><span>{line.name}</span>{chevron}</span>
+      <span className="ps-name">
+        <span className="ps-title"><span>{line.name} </span>{inPacks(line) && <span className="ps-note">{inPacks(line)}</span>}</span>
+        {chevron}
+      </span>
       <span className="ps-figures">
-        <Figure name={IN_STOCK}><Quantity qty={line.qty} unit={line.unit} /></Figure>
+        <Figure name={line.shops ? IN_ALL : IN_STOCK}><Quantity line={line} /></Figure>
         {columns.cost && <Figure name={WORDS.buyingPrice}><Price minor={line.cost} /></Figure>}
         {columns.sell && <Figure name={WORDS.sellingPrice}><Price minor={line.sell} /></Figure>}
       </span>
+      {line.kept && <span className="ps-note">{line.kept}</span>}
       <Warnings line={line} />
     </>
   );
@@ -120,7 +146,10 @@ function EachShop({ line, id }: { line: PriceLine; id: string }) {
     <div id={id} className="ps-shops">
       <ul aria-label={`${line.name} in each shop`}>
         {(line.shops ?? []).map((s) => (
-          <li key={s.id}><span>{s.name}</span><span className="num">{qtyWords(s.qty, line.unit)}{milliOf(s.qty) < 0 && ', below zero'}</span></li>
+          <li key={s.id}>
+            <span>{s.name}</span>
+            <span className="num">{packsAndPieces(s.qty, line.unit, line.pack)}{milliOf(s.qty) < 0 && ', below zero'}{s.kept && <span className="ps-note">{s.kept}</span>}</span>
+          </li>
         ))}
       </ul>
       <Link className="link-row" to="/staff/retail/items/$productId" params={{ productId: line.id }} aria-label={`Open ${line.name}`}>Open the item<RowChevron /></Link>
@@ -161,7 +190,7 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
       <thead>
         <tr>
           <th>Item</th>
-          <th className="num">{IN_STOCK}</th>
+          <th className="num">{lines[0]?.shops ? IN_ALL : IN_STOCK}</th>
           {columns.cost && <th className="num" aria-label={WORDS.buyingPrice}>{WORDS.buyingPrice} <HelpTip tip="averageBuyingPrice" /></th>}
           {columns.sell && <th className="num">{WORDS.sellingPrice}</th>}
         </tr>
@@ -172,7 +201,9 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
             <tr>
               <td><ItemLink productId={l.id}>{l.name}</ItemLink><Warnings line={l} /></td>
               <td className="num">
-                <Quantity qty={l.qty} unit={l.unit} />
+                <Quantity line={l} />
+                {inPacks(l) && <div className="hint">{inPacks(l)}</div>}
+                {l.kept && <div className="hint">{l.kept}</div>}
                 {l.shops && <div><button type="button" className="btn-sm" aria-expanded={open.has(l.id)} aria-controls={open.has(l.id) ? `${base}-${l.id}` : undefined} aria-label={`Each shop: ${l.name}`} onClick={() => onToggle(l.id)}>Each shop</button></div>}
               </td>
               {columns.cost && <td className="num"><Price minor={l.cost} /></td>}
@@ -187,10 +218,10 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
 });
 
 /** The headings of a phone's figures, in the sticky search bar, so they stay in view while the list scrolls. */
-function PhoneHeadings({ columns }: { columns: Columns }) {
+function PhoneHeadings({ columns, all }: { columns: Columns; all: boolean }) {
   return (
     <div className="ps-headings" data-columns={1 + Number(columns.cost) + Number(columns.sell)}>
-      <span aria-hidden="true">{IN_STOCK}</span>
+      <span aria-hidden="true">{all ? IN_ALL : IN_STOCK}</span>
       {columns.cost && <span><HelpTip tip="averageBuyingPrice" /><span aria-hidden="true">{WORDS.buyingPrice}</span></span>}
       {columns.sell && <span aria-hidden="true">{WORDS.sellingPrice}</span>}
     </div>
@@ -258,14 +289,16 @@ export function PricesAndStockPage() {
         <div className="ps">
           <FindBar tour="prices-stock-search">
             <SearchBox id="prices-stock-search" label="Search by name, code or barcode" search={search} fetching={list.searching} count={lines?.length} />
-            {phone && some && <PhoneHeadings columns={columns} />}
+            {phone && some && <PhoneHeadings columns={columns} all={all} />}
           </FindBar>
           {branchId !== null && <NoStockHere branchId={branchId} />}
-          {all && some && <p className="hint">{list.closed > 0 ? `The total of your open shops. ${list.closed} closed ${list.closed === 1 ? 'shop' : 'shops'} with stock not counted.` : 'The total of your shops. Tap for each shop.'}</p>}
-          {sell && capabilityOn(me, 'retail', PRICE_LISTS) && <p className="hint">Customers on a price list may pay another price.</p>}
-          {list.first.isPending && <SkeletonList label="Loading prices and stock" />}
+          {all && some && list.closed > 0 && <p className="hint">{list.closed === 1 ? '1 closed shop with stock is not counted.' : `${list.closed} closed shops with stock are not counted.`}</p>}
+          {sell && capabilityOn(me, 'retail', PRICE_LISTS) && <p className="hint">Price list customers may pay another price.</p>}
+          {list.first.isPending && (list.first.fetchStatus === 'paused'
+            ? <p className="empty-state" role="status">This list is not on this phone yet. It shows when you are online.</p>
+            : <SkeletonList label="Loading prices and stock" />)}
           <Problem error={list.error} />
-          {none && search.term === '' && <EmptyState title="No items yet.">Buy stock to add items.</EmptyState>}
+          {none && search.term === '' && <EmptyState title="No items yet.">{canUse(me, 'restock') ? 'Buy stock to add items.' : 'Items show here once the owner adds them.'}</EmptyState>}
           {none && search.term !== '' && list.answered && <NoItem term={search.term} onClear={search.clear} />}
           {none && list.offline && <p className="empty-state" role="status">Not in the list kept on this phone. Search again when you are online.</p>}
           <div data-tour="prices-stock-list">
