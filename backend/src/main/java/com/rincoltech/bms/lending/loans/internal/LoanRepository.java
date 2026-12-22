@@ -1,13 +1,18 @@
 package com.rincoltech.bms.lending.loans.internal;
 
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanListItem;
+import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanTotals;
+import com.rincoltech.bms.lending.loans.internal.LoanApi.MemberPosition;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.StatusChange;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -494,9 +500,101 @@ class LoanRepository {
             UUID afterId,
             int limit,
             List<UUID> onlyIds) {
+        return page(
+                branchIds,
+                statuses,
+                memberId,
+                officerId,
+                productId,
+                q,
+                memberBranches,
+                afterRank,
+                afterCreated,
+                afterId,
+                limit,
+                onlyIds,
+                false,
+                null);
+    }
+
+    /**
+     * A loan's place in the order a collector works down (issue #1404), every part ascending: the group (0 running, 1
+     * an application, 2 ended), the days late below zero, the day due, how recent below zero, the id. {@link #of} works
+     * it out from a listed row exactly as {@link #COLLECT_COLUMNS} does in SQL.
+     */
+    record CollectPlace(int group, int late, LocalDate due, long recent, UUID id) {
+
+        private static final LocalDate NO_DAY = LocalDate.of(9999, 12, 31);
+
+        /** Before every loan: the first page. */
+        static final CollectPlace START = new CollectPlace(-1, 0, LocalDate.of(1, 1, 1), 0, new UUID(0, 0));
+
+        static CollectPlace of(LoanListItem l) {
+            boolean running = l.status().equals("active");
+            return new CollectPlace(
+                    running ? 0 : APPLICATION.contains(l.status()) ? 1 : 2,
+                    running ? -l.daysPastDue() : 0,
+                    running && l.nextDueDate() != null ? l.nextDueDate() : NO_DAY,
+                    -ChronoUnit.MICROS.between(Instant.EPOCH, l.createdAt()),
+                    l.id());
+        }
+
+        String encoded() {
+            return group + "," + late + "," + due + "," + recent + "|" + id;
+        }
+
+        static CollectPlace parse(String key, UUID id) {
+            String[] parts = key.split(",", -1);
+            try {
+                if (parts.length == 4) {
+                    return new CollectPlace(
+                            Integer.parseInt(parts[0]),
+                            Integer.parseInt(parts[1]),
+                            LocalDate.parse(parts[2]),
+                            Long.parseLong(parts[3]),
+                            id);
+                }
+            } catch (NumberFormatException | DateTimeParseException e) {
+                // Falls through: a cursor of another order, or one made by hand.
+            }
+            throw new ApiException(HttpStatus.BAD_REQUEST, "malformed_request", "Malformed request", "Invalid cursor.");
+        }
+    }
+
+    /** Loans not paid out yet and not turned down. */
+    private static final Set<String> APPLICATION = Set.of("approved", "appraised", "submitted", "draft");
+
+    private static final String COLLECT_COLUMNS = """
+            , CASE WHEN l.status = 'active' THEN 0
+                   WHEN l.status IN ('approved', 'appraised', 'submitted', 'draft') THEN 1 ELSE 2 END AS place_group,
+              CASE WHEN l.status = 'active' THEN -l.days_past_due ELSE 0 END AS place_late,
+              CASE WHEN l.status = 'active' THEN coalesce(l.next_due_date, DATE '9999-12-31')
+                   ELSE DATE '9999-12-31' END AS place_due,
+              -(extract(epoch FROM l.created_at) * 1000000)::bigint AS place_recent""";
+
+    /**
+     * As above, only running loans that are late when {@code late}, and in the collector's order after {@code place} when
+     * it is not null (issue #1404).
+     */
+    List<Search.Ranked<LoanListItem>> page(
+            List<UUID> branchIds,
+            List<String> statuses,
+            UUID memberId,
+            UUID officerId,
+            UUID productId,
+            Search.Query q,
+            List<UUID> memberBranches,
+            int afterRank,
+            Instant afterCreated,
+            UUID afterId,
+            int limit,
+            List<UUID> onlyIds,
+            boolean late,
+            CollectPlace place) {
         Search.Match match = q == null ? null : q.match(searchFields(memberBranches));
         StringBuilder sql = new StringBuilder("SELECT l.*, m.member_no, m.full_name"
                 + (match == null ? "" : ", " + match.rank() + " AS search_rank")
+                + (place == null ? "" : COLLECT_COLUMNS)
                 + " FROM lending_loans l JOIN lending_members m ON m.id = l.member_id WHERE true");
         Map<String, Object> p = new LinkedHashMap<>();
         if (match != null) {
@@ -536,11 +634,33 @@ class LoanRepository {
                     " AND l.product_version_id IN (SELECT id FROM lending_loan_product_versions WHERE product_id = :productId)");
             p.put("productId", productId);
         }
+        if (late) {
+            sql.append(" AND l.status = 'active' AND l.days_past_due > 0");
+        }
         if (match != null) {
             sql.append(" AND ").append(match.where());
         }
         String statement;
-        if (match == null) {
+        if (place != null) {
+            String order = "place_group, place_late, place_due, place_recent, id";
+            String after = ":afterGroup, :afterLate, :afterDue, :afterRecent, :afterId";
+            boolean first = place == CollectPlace.START;
+            if (!first) {
+                p.put("afterGroup", place.group());
+                p.put("afterLate", place.late());
+                p.put("afterDue", place.due());
+                p.put("afterRecent", place.recent());
+                p.put("afterId", place.id());
+            }
+            if (match != null) {
+                order = "search_rank, " + order;
+                after = ":afterRank, " + after;
+                if (!first) {
+                    p.put("afterRank", afterRank);
+                }
+            }
+            statement = Search.page(sql.toString(), first ? null : "(" + order + ") > (" + after + ")", order);
+        } else if (match == null) {
             if (afterCreated != null) {
                 sql.append(" AND (l.created_at, l.id) > (:afterCreated, :afterId)");
                 p.put("afterCreated", Timestamp.from(afterCreated));
@@ -584,6 +704,55 @@ class LoanRepository {
                                 rs.getObject("next_due_date", LocalDate.class),
                                 instant(rs.getTimestamp("created_at"))),
                         match != null))
+                .list();
+    }
+
+    /** Issue #1404: the running loans of {@code branchIds} (null for every branch), summed per currency. */
+    List<LoanTotals> runningTotals(List<UUID> branchIds) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        var sql = jdbc.sql("""
+                SELECT currency, count(*) AS loans,
+                       sum(principal_outstanding_minor + interest_outstanding_minor + fees_outstanding_minor
+                           + penalties_outstanding_minor) AS owed,
+                       count(*) FILTER (WHERE days_past_due > 0) AS late_loans,
+                       coalesce(sum(arrears_minor) FILTER (WHERE days_past_due > 0), 0) AS late_minor
+                  FROM lending_loans
+                 WHERE status = 'active'%s
+                 GROUP BY currency ORDER BY currency
+                """.formatted(branchIds == null ? "" : " AND branch_id IN (:branchIds)"));
+        return (branchIds == null ? sql : sql.param("branchIds", branchIds))
+                .query((rs, n) -> new LoanTotals(
+                        rs.getString("currency"),
+                        rs.getInt("loans"),
+                        rs.getLong("owed"),
+                        rs.getInt("late_loans"),
+                        rs.getLong("late_minor")))
+                .list();
+    }
+
+    /** Issue #1404: the running loans of these members in {@code branchIds} (null for every branch), per member and currency. */
+    List<MemberPosition> positions(List<UUID> memberIds, List<UUID> branchIds) {
+        if (memberIds.isEmpty() || (branchIds != null && branchIds.isEmpty())) {
+            return List.of();
+        }
+        var sql = jdbc.sql("""
+                SELECT member_id, currency, count(*) AS loans, max(days_past_due) AS days_past_due,
+                       sum(principal_outstanding_minor + interest_outstanding_minor + fees_outstanding_minor
+                           + penalties_outstanding_minor) AS owed
+                  FROM lending_loans
+                 WHERE status = 'active' AND member_id IN (:memberIds)%s
+                 GROUP BY member_id, currency ORDER BY member_id, currency
+                """.formatted(branchIds == null ? "" : " AND branch_id IN (:branchIds)"))
+                .param("memberIds", memberIds);
+        return (branchIds == null ? sql : sql.param("branchIds", branchIds))
+                .query((rs, n) -> new MemberPosition(
+                        rs.getObject("member_id", UUID.class),
+                        rs.getString("currency"),
+                        rs.getInt("loans"),
+                        rs.getLong("owed"),
+                        rs.getInt("days_past_due")))
                 .list();
     }
 

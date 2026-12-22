@@ -33,7 +33,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { StockTable } = await import('./stock');
+const { StockLines, StockTable } = await import('./stock');
 const { useStockElsewhere } = await import('./stock-elsewhere');
 const { OtherShopsSetting } = await import('./settings');
 
@@ -81,7 +81,11 @@ const row = (id: string, here: string, there: string, withShops = true): StockRo
 
 describe('My stock lists every shop (issue #807)', () => {
   it('shows a seller at one shop the count in every shop, here first, with no Switch button', () => {
-    const choose = show(<StockTable rows={[row('L-1', '0.000', '1.000')]} showCost={false} />);
+    const choose = show(<StockLines data={[row('L-1', '0.000', '1.000')]} showCost={false} />);
+    // Issue #1395: closed, the line says where it is; opened, it lists every shop.
+    const line = screen.getByRole('button', { name: /Test Lamp L-1/ });
+    expect(line.textContent).toContain('0 here. 1 at Another Shop');
+    fireEvent.click(line);
     const list = screen.getByTestId('shops-L-1');
     const lines = within(list).getAllByRole('listitem').map((li) => li.textContent);
     expect(lines).toEqual(['In stock here: 0 pieces', 'Another Shop: 1 piece']);
@@ -91,25 +95,29 @@ describe('My stock lists every shop (issue #807)', () => {
   });
 
   it('shows a shop with none as 0 and one below zero with its minus sign and in words', () => {
-    show(<StockTable rows={[row('L-2', '0.000', '0.000'), row('L-3', '4.000', '-2.000')]} showCost={false} />);
+    show(<StockLines data={[row('L-2', '0.000', '0.000'), row('L-3', '4.000', '-2.000')]} showCost={false} />);
+    expect(screen.getByRole('button', { name: /Test Lamp L-3/ }).textContent).toContain('Below zero at Another Shop');
+    for (const line of screen.getAllByRole('button', { name: /Test Lamp/ })) fireEvent.click(line);
     expect(within(screen.getByTestId('shops-L-2')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['In stock here: 0 pieces', 'Another Shop: 0 pieces']);
     const below = within(screen.getByTestId('shops-L-3')).getAllByRole('listitem')[1];
     expect(below?.textContent).toBe('Another Shop: -2 pieces Below zero');
   });
 
   it('shows the selling price as before and no buying price for a role without it', () => {
-    show(<StockTable rows={[row('L-4', '3.000', '1.000')]} showCost={false} />);
-    const card = screen.getByTestId('shops-L-4').closest('li.stock-card') as HTMLElement;
-    expect(card.textContent).toContain('Selling price');
-    expect(card.textContent).not.toMatch(/buying price/i);
+    show(<StockLines data={[row('L-4', '3.000', '1.000')]} showCost={false} />);
+    const line = screen.getByRole('button', { name: /Test Lamp L-4/ });
+    expect(line.textContent).toContain('Selling price');
+    expect(line.textContent).not.toMatch(/buying price/i);
   });
 
   it('keeps the row\'s own quantity and Negative flag when the list holds no entry for this shop (review of #809)', () => {
     const odd: StockRow = { ...row('L-8', '-3.000', '2.000'), shops: shops('-3.000', '2.000').filter((s) => !s.here) };
-    show(<StockTable rows={[odd]} showCost={false} />);
+    show(<StockLines data={[odd]} showCost={false} />);
+    const line = screen.getByRole('button', { name: /Test Lamp L-8/ });
+    fireEvent.click(line);
     expect(screen.queryByTestId('shops-L-8')).toBeNull();
-    expect(screen.getByText('In stock:', { exact: false }).textContent).toContain('-3 pieces');
-    expect(screen.getByText('Negative')).toBeTruthy();
+    expect(line.textContent).toContain('-3 pieces');
+    expect(line.textContent).toContain('Stock is below zero');
   });
 
   it('lists every shop on a wide screen too', () => {
@@ -131,10 +139,12 @@ describe('My stock lists every shop (issue #807)', () => {
 describe('with the owner switch off (issue #807)', () => {
   it('keeps the old view of this shop alone, minus the Switch button', () => {
     const elsewhere = new Map([['L-7', { branchId: other, name: 'Another Shop', qty: '3.000' }]]);
-    show(<StockTable rows={[row('L-7', '0.000', '3.000', false)]} showCost={false} elsewhere={elsewhere} />, owner);
+    show(<StockLines data={[row('L-7', '0.000', '3.000', false)]} showCost={false} elsewhere={elsewhere} />, owner);
+    const line = screen.getByRole('button', { name: /Test Lamp L-7/ });
+    fireEvent.click(line);
     expect(screen.queryByTestId('shops-L-7')).toBeNull();
-    expect(screen.getByText('In stock:', { exact: false }).textContent).toContain('0 pieces');
-    expect(within(screen.getByTestId('elsewhere-L-7')).getByText('0 here. 3 at Another Shop')).toBeTruthy();
+    expect(line.textContent).toContain('Out of stock');
+    expect(line.textContent).toContain('0 here. 3 at Another Shop');
     expect(screen.queryByRole('button', { name: /Switch to/ })).toBeNull();
   });
 

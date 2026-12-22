@@ -281,7 +281,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/savings/new` | Add savings | `page-savings-add` v1 | meets: one form (#1142) | meets: the saved summary's branch opens the branch page | meets |
 | `/staff/retail/settings` | Retail settings | `page-retail-settings` v5 | meets: sections | meets | meets |
 | `/staff/retail/prices-and-stock` | Prices and stock | `page-prices-and-stock` v1 | meets: one line per item (name, in stock, buying price, selling price) under one search box and nothing else; each shop's quantity opens on a tap with All branches (#1384) | meets: a line opens the item; first link on Stock, a menu row under Stock, search finds it by "cost price" and "price list" | meets: an unset price, no stock, stock below zero and a price below the buying price are said in words |
-| `/staff/retail/stock` | Stock | `page-stock` v6 | meets: grouped by category; Grouped says You paid and You can sell it for under a heading that stays and names the shop (#1397) | meets: Open the item on each row; `?item=` and `?branch=` | meets |
+| `/staff/retail/stock` | Stock | `page-stock` v7 | meets: grouped by category; Grouped says You paid and You can sell it for under a heading that stays and names the shop (#1397); on a phone the list is on the first screen, under one row on top, one search with Filter in it and one row of chips (#1395, ADR-216) | meets: Open the item on each row (on a phone in the opened line); `?item=` and `?branch=` | meets |
 | `/staff/retail/stock-by-location` | Stores and shops | `page-stock-by-location` v1 | meets: branches behind Show branches on a phone | meets: each item and each branch open (this change) | meets |
 | `/staff/retail/stock-health` | Stock health | `page-stock-health` v4 | meets: top lists, grouped by shop | meets: items and shops open their page; counts open the rows (#798, #863) | meets |
 | `/staff/retail/stocktake` | Count stock | `page-stocktake` v8 | meets: one sheet | meets | meets |
@@ -430,3 +430,13 @@ From the phone audit of 23 Dec 2026 and a walkthrough filmed on the demo lender 
 4. An application marked appraised said "No appraisal is on record." It was the fabricated seed's; the page now says what is
    missing and what to do.
 5. Rules touched: name first, no table wider than the screen, one date format, status in words as well as colour, 48px targets.
+
+## A lender's tabs and lists on a phone (issues #1404 and #1418, ADR-219)
+
+1. Loans and Members were rows inside More. They are tabs now, one tap from any lending screen.
+2. Loans opened on one closed loan. It opens on the loans to collect, the most days late first, with the days late on the row and
+   the total still to pay with its branch; Late, Applications and Ended are chips.
+3. Members said nothing of what a person owes. The row says it, to whoever may read those loans.
+4. How my lending is doing jumped to the top of the page on every period opened, and its chart was black. What was opened stays in
+   view, down and back, and the chart has the colours of Insights on any screen.
+5. Rules touched: content on the first screen, one row on top, name first, a total says what it covers, 48px targets.

@@ -9,7 +9,9 @@
  * reads under 3:1 on white, so every chart carries its values in a table and on hover.
  */
 
-.iv {
+/* On the page and on each chart, so a chart drawn on another screen (How my lending is doing, issue #1418) has its colours. */
+.iv,
+.iv-chart {
   --viz-1: var(--viz-1-value);
   --viz-2: var(--viz-2-value);
   --viz-3: var(--viz-3-value);

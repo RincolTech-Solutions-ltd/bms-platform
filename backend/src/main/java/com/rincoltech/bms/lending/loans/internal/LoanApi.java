@@ -174,8 +174,46 @@ final class LoanApi {
             LocalDate nextDueDate,
             Instant createdAt) {}
 
+    @Schema(
+            name = "LoanTotals",
+            description = "Issue #1404: the running loans of the branches listed, in one currency, whatever the other"
+                    + " filters; the sums of the same rows' total_outstanding_minor and arrears")
+    record LoanTotals(
+            String currency,
+
+            @Schema(description = "Active loans") int loans,
+
+            @Schema(description = "Principal, interest, fees and penalties still owed on them")
+            long owedMinor,
+
+            @Schema(description = "Of those, the loans with a payment past its day")
+            int lateLoans,
+
+            @Schema(description = "What is past its day on them")
+            long lateMinor) {}
+
     @Schema(name = "LoanPage")
-    record LoanPage(List<LoanListItem> items, String nextCursor) {}
+    record LoanPage(
+            List<LoanListItem> items,
+            String nextCursor,
+
+            @Schema(
+                    description = "Issue #1404: on the first page of order=collect without a search, one per currency;"
+                            + " absent otherwise")
+            List<LoanTotals> totals) {}
+
+    @Schema(name = "MemberLoanPosition", description = "Issue #1404: what one member owes on their running loans")
+    record MemberPosition(
+            UUID memberId,
+            String currency,
+            int loans,
+            long owedMinor,
+
+            @Schema(description = "The most days any of them is late; 0 when none is")
+            int daysPastDue) {}
+
+    @Schema(name = "MemberLoanPositions")
+    record MemberPositions(List<MemberPosition> items) {}
 
     @Schema(
             name = "LoanHomeSummary",

@@ -1,7 +1,7 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
+import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useMembersApi } from '../../../api/lending-context';
 import type { MemberListItem } from '../../../api/members';
@@ -10,14 +10,18 @@ import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { words } from './loan-state';
-import { mayCreateMember } from './member-permissions';
-import { kycBadge, kycWords } from './member-state';
+import { holds, mayCreateMember, showMembers } from './member-permissions';
+import { Amount, LenderList, RowBody, Rows } from './lender-list';
+import { LOANS_READ } from './permissions';
+import { lending, type MemberLoanPosition } from '../../../api/lending';
+import { kycWords } from './member-state';
 import { CustomerNav, MembersGate } from './member-ui';
 import { ExportButton } from '../../../app/ui/ExportButton';
 
 // Members (FR-MEM-11): find a member as you type by number, name, phone or national ID (the words never go in the address),
 // filter by status, open one, or add a new one. The list follows the branch chosen at the top and pages with the server's
-// cursor ("Load more"). Phone and ID show masked, as the server sends them.
+// cursor ("Load more"). A row says whether the details are complete, what the member owes and how late it is (issue #1404), the last
+// two only for a person who may read the loans of the member's branch. The phone and the ID are on the member's own page.
 
 const STATUS = [
   { value: '', label: 'All' },
@@ -26,25 +30,60 @@ const STATUS = [
   { value: 'exited', label: 'Left' },
 ];
 
+const HEADS = ['Details', 'Owes', 'Late'];
+
+/** What each member owes on running loans, by member; undefined while it is not known (still loading, or it failed). */
+export function useOwed(items: MemberListItem[], may: boolean): ReadonlyMap<string, MemberLoanPosition[]> | undefined {
+  const ids = items.map((m) => m.id ?? '').filter((id) => id !== '');
+  // Asked a page at a time, so a longer list asks only for the members it added.
+  const pages = useQueries({
+    queries: Array.from({ length: may ? Math.ceil(ids.length / PAGE) : 0 }, (_, i) => ids.slice(i * PAGE, (i + 1) * PAGE)).map((page) => ({
+      queryKey: ['lending', 'loans', 'positions', page], queryFn: () => lending.memberPositions(page),
+    })),
+  });
+  if (!may || pages.some((p) => p.data === undefined)) return undefined;
+  const by = new Map<string, MemberLoanPosition[]>(ids.map((id) => [id, []]));
+  for (const p of pages.flatMap((q) => q.data ?? [])) by.get(p.member_id ?? '')?.push(p);
+  return by;
+}
+const PAGE = 25;
+
 export function MemberRows({ items, term = '' }: { items: MemberListItem[]; term?: string }) {
+  const { me } = useStaff();
+  const may = holds(me, LOANS_READ);
+  const owed = useOwed(items, may);
+  const heads = may ? HEADS : HEADS.slice(0, 1);
   return (
-    <ul className="ln-list" data-tour="members-list">
-      {items.map((m) => (
-        <li key={m.id}>
-          <Link className="ln-item" to="/staff/lending/members/$memberId" params={{ memberId: m.id ?? '' }}>
-            <span className="ln-item-head">
-              <strong><Highlight text={m.full_name ?? ''} term={term} /></strong>
-              <span className={kycBadge(m.kyc_status)}>{kycWords(m.kyc_status)}</span>
-            </span>
-            <span><Highlight text={m.member_no ?? ''} term={term} />{m.status && m.status !== 'active' ? `, ${words(m.status).toLowerCase()}` : ''}{m.is_blacklisted ? ', blacklisted' : ''}</span>
-            <span className="ln-item-facts">
-              <span>Phone {m.phone_e164_masked}</span>
-              {m.national_id_masked && <span>ID {m.national_id_masked}</span>}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <Rows heads={heads} label="Members" tour="members-list">
+      {items.map((m) => {
+        const loans = owed?.get(m.id ?? '');
+        const late = Math.max(0, ...(loans ?? []).map((l) => l.days_past_due ?? 0));
+        const status = [m.status && m.status !== 'active' ? words(m.status) : '', m.is_blacklisted ? 'Blacklisted' : ''].filter(Boolean).join(', ');
+        // A member of a branch whose loans this person may not read says nothing of loans, never that they owe nothing.
+        const known = holds(me, LOANS_READ, m.branch_id);
+        return (
+          <li key={m.id}>
+            <Link className="ps-line ln-item" to="/staff/lending/members/$memberId" params={{ memberId: m.id ?? '' }}>
+              <RowBody
+                heads={heads}
+                row={{
+                  name: <Highlight text={m.full_name ?? ''} term={term} />,
+                  no: <Highlight text={m.member_no ?? ''} term={term} />,
+                  figures: [
+                    kycWords(m.kyc_status),
+                    ...(may ? [
+                      !known || loans === undefined ? '' : loans.length === 0 ? 'Nothing' : loans.map((l) => <Amount key={l.currency} minor={l.owed_minor} currency={l.currency} />),
+                      !known || loans === undefined ? '' : late > 0 ? <span className="rt-flag">{late === 1 ? '1 day' : `${late} days`}</span> : 'No',
+                    ] : []),
+                  ],
+                  note: status || undefined,
+                }}
+              />
+            </Link>
+          </li>
+        );
+      })}
+    </Rows>
   );
 }
 
@@ -64,19 +103,26 @@ export function Members() {
   const items = (pages.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
   const add = mayCreateMember(me);
+  if (!showMembers(me)) return <MembersGate title="Members">{null}</MembersGate>;
 
   return (
-    <MembersGate title="Members">
-      <CustomerNav />
-      {add && <Link to="/staff/lending/members/new" className="btn rt-primary btn-block" data-tour="member-add">Add a member</Link>}
-      <form role="search" className="ln-search" data-tour="member-search" onSubmit={(e) => { e.preventDefault(); search.flush(); }}>
-        <SearchBox id="member-q" label="Member number, name, phone or national ID" search={search} fetching={fetching} count={pages.data ? items.length : undefined} more={pages.hasNextPage} />
-        <label htmlFor="member-status">Status</label>
-        <select id="member-status" data-tour="member-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </select>
-      </form>
-      <ExportButton exportKey="lending.export.members" what="the members on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status, q: search.term }} />
+    <LenderList
+      id="member-q" title="Members" label="Member number, name, phone or national ID" placeholder="Search members" tour="member-search" filterTour="member-status"
+      search={search} fetching={fetching} shown={pages.data ? items.length : undefined} more={pages.hasNextPage}
+      chips={STATUS.filter((s) => s.value !== '').map((s) => ({ key: s.value, label: s.label, on: status === s.value, onTap: () => setStatus(status === s.value ? '' : s.value) }))}
+      onClear={() => setStatus('')} heads={holds(me, LOANS_READ) ? HEADS : HEADS.slice(0, 1)}
+      filters={(
+        <>
+          <label htmlFor="member-status">Status</label>
+          <select id="member-status" data-tour="member-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </select>
+        </>
+      )}
+      nav={<CustomerNav />}
+      add={add ? { to: '/staff/lending/members/new', label: 'Add a member', tour: 'member-add' } : undefined}
+      exporter={<ExportButton exportKey="lending.export.members" what="the members on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status, q: search.term }} />}
+    >
       {pages.isPending && branch !== null && <p className="loading">Loading members</p>}
       <Problem error={pages.error} />
       {pages.data && (
@@ -97,7 +143,7 @@ export function Members() {
           {pages.isFetchingNextPage ? 'Loading' : 'Load more'}
         </button>
       )}
-    </MembersGate>
+    </LenderList>
   );
 }
 

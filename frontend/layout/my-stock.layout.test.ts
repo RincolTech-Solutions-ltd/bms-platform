@@ -4,9 +4,9 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
-// My stock on a phone 412 wide (issue #680), at the default and a large font size: a card per item inside the page, the quantity
-// larger than the prices, the money in tabular figures, Correct and the shop label full 48px targets, no stripe on a card, and no
-// sideways scroll. Switching shop from the label shows the dark toast inside the screen. With LAYOUT_SHOTS=1 it saves the pictures
+// The lines of My stock on a phone 412 wide (issues #680 and #1395), at the default and a large font size: what a line opens, with
+// Correct and the shop label of the other pages full 48px targets, and no sideways scroll. The whole screen with its header is
+// measured in stock-list.layout.test.ts. Switching shop from the label shows the dark toast inside the screen. With LAYOUT_SHOTS=1 it saves the pictures
 // of the pull request in docs/ui/shop-owner-clarity-680.
 
 let browser: Browser;
@@ -25,53 +25,25 @@ const WIDTH = 412;
 
 async function open(font: number, theme = 'light'): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-  return openLayout(page, `layout/my-stock.html?font=${font}&theme=${theme}`, page.locator('.stock-card'));
+  return openLayout(page, `layout/my-stock.html?font=${font}&theme=${theme}`, page.locator('.ps-line'));
 }
 
 describe.each([1, 2])('My stock at 412px, font scale %i', (font) => {
-  it('draws a card per item inside the phone, the quantity large and the prices small in tabular figures', async () => {
+  it('opens a line onto its category, its item and Correct, each a full target inside the phone', async () => {
     const page = await open(font);
-    if (SHOTS && font === 1) await page.screenshot({ path: `${SHOTS}/01-my-stock-cards-412.png`, fullPage: true });
-    if (SHOTS && font === 2) await page.screenshot({ path: `${SHOTS}/03-my-stock-cards-large-font-412.png`, fullPage: true });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
-    expect(await page.locator('table').count()).toBe(0);
-    expect(await page.getByText('Extensions').first().isVisible()).toBe(true);
-    expect(await page.getByText('1 item, 8 pieces, worth UGX 64,000 at selling price').isVisible()).toBe(true);
-    const cards = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.stock-card')].map((card) => {
-        const box = card.getBoundingClientRect();
-        const style = getComputedStyle(card);
-        const qty = card.querySelector<HTMLElement>('.stock-card-qty');
-        const money = [...card.querySelectorAll<HTMLElement>('.hint .num')];
-        const correct = card.querySelector<HTMLElement>('button');
-        return {
-          text: card.textContent ?? '',
-          left: box.left,
-          right: box.right,
-          edges: [style.borderLeftWidth, style.borderRightWidth, style.borderTopWidth, style.borderBottomWidth],
-          edgeColours: new Set([style.borderLeftColor, style.borderRightColor, style.borderTopColor, style.borderBottomColor]).size,
-          qtySize: qty ? parseFloat(getComputedStyle(qty).fontSize) : 0,
-          priceSize: money[0] ? parseFloat(getComputedStyle(money[0]).fontSize) : 0,
-          tabular: money.length > 0 && money.every((m) => getComputedStyle(m).fontVariantNumeric.includes('tabular-nums')),
-          qtyTabular: qty ? getComputedStyle(qty).fontVariantNumeric.includes('tabular-nums') : false,
-          correctHeight: correct?.getBoundingClientRect().height ?? 0,
-          over: [...card.querySelectorAll<HTMLElement>('*')].filter((e) => e.getBoundingClientRect().right > box.right + 0.5).map((e) => e.className),
-        };
-      }),
-    );
-    expect(cards).toHaveLength(3);
-    expect(cards.some((c) => c.text.includes('In stock: 8 pieces') && c.text.includes('Buying price UGX 6,000 · Selling price UGX 8,000'))).toBe(true);
-    for (const c of cards) {
-      expect(c.left, c.text).toBeGreaterThanOrEqual(0);
-      expect(c.right, c.text).toBeLessThanOrEqual(WIDTH);
-      expect(c.over, c.text).toEqual([]);
-      // No coloured stripe: one hairline width and one colour on every edge.
-      expect(new Set(c.edges).size, c.text).toBe(1);
-      expect(c.edgeColours, c.text).toBe(1);
-      expect(c.qtySize, c.text).toBeGreaterThan(c.priceSize);
-      expect(c.tabular && c.qtyTabular, c.text).toBe(true);
-      expect(c.correctHeight, c.text).toBeGreaterThanOrEqual(48);
+    if (SHOTS && font === 1) await page.screenshot({ path: `${SHOTS}/01-my-stock-lines-412.png`, fullPage: true });
+    expect(await page.locator('table, .rt-card').count()).toBe(0);
+    await page.locator('.ps-line').first().click();
+    const detail = page.locator('.ps-detail');
+    expect(await detail.getByText('Extensions').isVisible()).toBe(true);
+    for (const target of [detail.getByRole('link', { name: 'Open Test extension cable 4 way' }), detail.getByRole('button', { name: 'Correct Test extension cable 4 way' })]) {
+      const box = await target.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+      expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(WIDTH);
     }
+    await detail.getByRole('button', { name: /^Correct/ }).click();
+    await page.getByTestId('correct-item').waitFor();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     await page.close();
   });
 
@@ -116,7 +88,7 @@ describe.each([1, 2])('My stock at 412px, font scale %i', (font) => {
 
 it('shows one toast at a time: the switch replaces a toast of the screen', async () => {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-  await openLayout(page, 'layout/my-stock.html?screenToast=1', page.locator('.stock-card'));
+  await openLayout(page, 'layout/my-stock.html?screenToast=1', page.locator('.ps-line'));
   expect(await page.locator('.toast:visible').allTextContents()).toEqual(['Stock corrected.']);
   await page.getByRole('combobox', { name: /Switch shop/ }).selectOption({ label: 'Test Branch B (BR2)' });
   await page.locator('.shop-here-name', { hasText: 'Test Branch B (BR2)' }).waitFor();
@@ -125,26 +97,25 @@ it('shows one toast at a time: the switch replaces a toast of the screen', async
 });
 
 // JUSTIFICATION-A3: the 412px layout case issue #807 asks for; a new test, not a mechanism.
-// Issue #807: every shop's quantity on each card, this shop first and larger, inside the phone at both font sizes, the
+// Issue #807: every shop's quantity in each opened line, this shop first and larger, inside the phone at both font sizes, the
 // quantities in tabular figures, no stripe and no Switch button.
 describe.each([1, 2])('My stock with every shop at 412px, font scale %i', (font) => {
-  it('lists each shop inside its card with no Switch button', async () => {
+  it('says in the line what another shop holds, and lists each shop inside the opened line with no Switch button', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/my-stock.html?font=${font}&shops=1`, page.locator('.shop-qtys'));
+    await openLayout(page, `layout/my-stock.html?font=${font}&shops=1`, page.locator('.ps-line'));
+    for (const line of await page.locator('.ps-line').all()) await line.click();
+    await page.locator('.shop-qtys').first().waitFor();
     if (SHOTS && font === 1) await page.screenshot({ path: `${SHOTS}/05-my-stock-every-shop-412.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     expect(await page.getByRole('button', { name: /Switch to/ }).count()).toBe(0);
     const lists = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.stock-card')].map((card) => {
-        const box = card.getBoundingClientRect();
-        const lines = [...card.querySelectorAll<HTMLElement>('.shop-qtys li')];
-        const style = getComputedStyle(card);
+      [...document.querySelectorAll<HTMLElement>('.shop-qtys')].map((list) => {
+        const lines = [...list.querySelectorAll<HTMLElement>('li')];
         return {
           text: lines.map((l) => l.textContent ?? ''),
-          inside: lines.every((l) => l.getBoundingClientRect().right <= box.right + 0.5 && l.getBoundingClientRect().left >= box.left - 0.5),
-          tabular: [...card.querySelectorAll<HTMLElement>('.shop-qtys .num')].every((n) => getComputedStyle(n).fontVariantNumeric.includes('tabular-nums')),
+          inside: lines.every((l) => l.getBoundingClientRect().right <= window.innerWidth && l.getBoundingClientRect().left >= 0),
+          tabular: [...list.querySelectorAll<HTMLElement>('.num')].every((n) => getComputedStyle(n).fontVariantNumeric.includes('tabular-nums')),
           hereLarger: lines[0] !== undefined && lines[1] !== undefined && parseFloat(getComputedStyle(lines[0]).fontSize) > parseFloat(getComputedStyle(lines[1]).fontSize),
-          edges: new Set([style.borderLeftColor, style.borderRightColor, style.borderTopColor, style.borderBottomColor]).size,
         };
       }),
     );
@@ -155,19 +126,10 @@ describe.each([1, 2])('My stock with every shop at 412px, font scale %i', (font)
       expect(l.inside, l.text.join(' / ')).toBe(true);
       expect(l.tabular, l.text.join(' / ')).toBe(true);
       expect(l.hereLarger, l.text.join(' / ')).toBe(true);
-      expect(l.edges).toBe(1);
     }
     const lines = lists.flatMap((l) => l.text);
     expect(lines).toContain('Another shop with a rather long name on the main road: 0 pieces');
     expect(lines).toContain('Third Test Shop: -1 piece Below zero');
-    // Issue #813: each card opens its item page with a full size target inside the card.
-    const opens = await page.locator('.stock-card .item-page-link').all();
-    expect(opens).toHaveLength(3);
-    for (const open of opens) {
-      const box = await open.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(48);
-      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(WIDTH);
-    }
     await page.close();
   });
 });

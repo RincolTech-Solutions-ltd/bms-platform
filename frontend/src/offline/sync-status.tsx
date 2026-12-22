@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
@@ -48,7 +48,11 @@ function when(iso: string): string {
 
 const METHOD_WORDS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', credit: 'Credit' };
 
-export function SyncStatus() {
+/**
+ * `quiet` (the one-row bar of a phone's list, issue #1395): nothing while all is well, for a manager too, whose way to the sheet is
+ * then `opener`, a row of the account menu.
+ */
+export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?: MutableRefObject<(() => void) | null> } = {}) {
   const offline = useOffline();
   const online = useOnline();
   const outbox = useOutbox();
@@ -64,6 +68,11 @@ export function SyncStatus() {
     setShown(false);
   };
   useBackCloses(shown, hide);
+  useEffect(() => {
+    if (!opener) return;
+    opener.current = show;
+    return () => { opener.current = null; };
+  });
   if (!offline) return null;
   const list = waiting(outbox.items, outbox.formHeld);
   const failed = failedCount(outbox.items);
@@ -72,7 +81,7 @@ export function SyncStatus() {
   // Online with nothing waiting draws no dot for a seller (issue #526): the bar stays quiet until the dot has news. A manager
   // (retail.offline.resolve) always has it, since its sheet is where other phones' refused sales and the clashes are settled.
   // The sheet stays mounted, so one open while the last sale is sent stays open and says nothing is waiting.
-  const news = offline.manager || state !== 'online' || list.length > 0 || failed > 0;
+  const news = (offline.manager && !quiet) || outbox.needsSignIn || state !== 'online' || list.length > 0 || failed > 0;
   return (
     <div className="sync-status">
       {news && (

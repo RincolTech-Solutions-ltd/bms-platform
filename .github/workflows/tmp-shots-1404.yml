@@ -1,7 +1,7 @@
-name: Pictures for 1405 (temporary)
+name: Pictures for 1404 (temporary)
 on:
   pull_request:
-    paths: ['frontend/layout/loan-pages*', '.github/workflows/tmp-shots-1405.yml']
+    paths: ['frontend/layout/lender-lists*', '.github/workflows/tmp-shots-1404.yml']
 permissions:
   contents: read
 jobs:
@@ -22,10 +22,10 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install chromium
-      - run: LAYOUT_SHOTS=1 npx vitest run --config layout/vitest.config.ts layout/loan-pages.layout.test.ts
+      - run: LAYOUT_SHOTS=1 npx vitest run --config layout/vitest.config.ts layout/lender-lists.layout.test.ts
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: shots-1405
+          name: shots-1404
           path: frontend/layout-shots/
           retention-days: 3

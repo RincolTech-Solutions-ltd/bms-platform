@@ -504,10 +504,25 @@ export function lendingServer(book = createBook()) {
     const items = book.loans
       .filter((l) => inBranches(q, l.branch_id) && (statuses.length === 0 || statuses.includes(l.status)) && (!member || l.member_id === member))
       .filter((l) => matches(term, l.loan_no, l.member_name, l.member_no, book.member(l.member_id)?.phone_e164))
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map((l) => loanListItem(book, l));
-    return { items };
+      .map((l) => loanListItem(book, l))
+      .filter((l) => q.get('late') !== 'true' || (l.status === 'active' && l.days_past_due > 0));
+    if (q.get('order') !== 'collect') return { items: items.sort((a, b) => b.created_at.localeCompare(a.created_at)) };
+    // The server's own order (issue #1404): running loans first, the most days late first, then applications, then ended loans.
+    const group = (l) => (l.status === 'active' ? 0 : ['approved', 'appraised', 'submitted', 'draft'].includes(l.status) ? 1 : 2);
+    const lateDays = (l) => (l.status === 'active' ? l.days_past_due : 0);
+    items.sort((a, b) => group(a) - group(b) || lateDays(b) - lateDays(a) || (group(a) === 0 ? (a.next_due_date ?? '9').localeCompare(b.next_due_date ?? '9') : 0) || b.created_at.localeCompare(a.created_at));
+    const running = book.loans.filter((l) => l.status === 'active' && inBranches(q, l.branch_id)).map((l) => balancesOf(l, book.today));
+    const late = running.filter((b) => b.days_past_due > 0);
+    const sum = (list, key) => list.reduce((total, b) => total + b[key], 0);
+    return { items, totals: term ? undefined : [{ currency: 'UGX', loans: running.length, owed_minor: sum(running, 'total_outstanding_minor'), late_loans: late.length, late_minor: sum(late, 'arrears_minor') }] };
   });
+  on('GET', /^\/api\/v1\/lending\/loans\/positions$/, ({ q }) => ({
+    items: q.getAll('member_id').flatMap((id) => {
+      const running = book.loans.filter((l) => l.status === 'active' && l.member_id === id).map((l) => balancesOf(l, book.today));
+      if (running.length === 0) return [];
+      return [{ member_id: id, currency: 'UGX', loans: running.length, owed_minor: running.reduce((t, b) => t + b.total_outstanding_minor, 0), days_past_due: Math.max(...running.map((b) => b.days_past_due)) }];
+    }),
+  }));
   on('GET', /^\/api\/v1\/lending\/loans\/summary$/, ({ q }) => {
     const active = book.loans.filter((l) => l.status === 'active' && inBranches(q, l.branch_id));
     const dueToday = active.filter((l) => l.items.some((it) => it.due_date === book.today && itemLeft(it) > 0));
@@ -523,7 +538,7 @@ export function lendingServer(book = createBook()) {
     if (!loan) throw new Refusal(404, 'not_found', 'No such loan.');
     return loan;
   };
-  on('GET', /^\/api\/v1\/lending\/loans\/(?!summary$)([^/]+)$/, ({ m }) => loanJson(book, loanOf(m[1])));
+  on('GET', /^\/api\/v1\/lending\/loans\/(?!summary$|positions$)([^/]+)$/, ({ m }) => loanJson(book, loanOf(m[1])));
   on('GET', /^\/api\/v1\/lending\/loans\/([^/]+)\/schedule$/, ({ m }) => {
     const loan = loanOf(m[1]);
     const items = (loan.items ?? []).map((it) => scheduleRow(it, book.today));

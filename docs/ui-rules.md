@@ -168,7 +168,8 @@ back to what opened it.
     sit closer, the Online dot is the dot and the number waiting alone in every state (its name keeps the words, "Offline, 3
     waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
-    shows only on More and the settings pages, and the page colour fills the viewport.
+    shows only on More and the settings pages, and the page colour fills the viewport. On a phone, a list drawn under `ListHeader`
+    has the one-row bar of rule 52 instead.
 20. A phone shows one crumb, a back chevron and "Back to" the parent, with no slash, only where the header has no back arrow
     (Home; issue #1075: the arrow is the one Back elsewhere, rule 45); a screen never adds a second Back to
     link under its title, nor a "Branch: X" line, since the top bar and the shop label the staff layout draws above every page
@@ -524,6 +525,17 @@ back to what opened it.
     figure, and a report page carries no explainer of its own (rule 49). `cash-why.dom.test.tsx` and
     `layout/cash-why.layout.test.ts`.
 
+## A list on a phone (issue #1395)
+
+52. A phone's list starts high (ADR-216): one row on top (the menu, the shop as the only picker, the account), one search with a
+    Filter button in it, one row of chips, then the column headings and the lines, all from `ListHeader`
+    (`frontend/src/app/ui/ListHeader.tsx`). At 412 by 915 and 393 by 760 at least 7 whole items show when it opens and 9 after a
+    scroll, with at most 100px fixed then, headings included. Filters go in the sheet, never in rows over the list; each one that is
+    on is a chip that takes it off, and the button says how many are on. Scrolled, the shop on screen is still named. The header
+    moves by `transform` alone, never for a person who asks for reduced motion, and no gap opens over the list. Every other page's
+    way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock
+    has it; `layout/stock-list.layout.test.ts` measures it, and a list that moves to it adds the same measures.
+
 ## Tables on a phone (issue #1405)
 
 53. No page of a loan, a statement, an investment or a credit note has a table wider than a phone. Under 720px on a screen the
@@ -533,3 +545,11 @@ back to what opened it.
     The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
     (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
+
+## A lender's lists and tabs (issue #1404)
+
+54. A business that only lends has the tabs Home, Loans, Members, Savings and More (ADR-219), from the one list in
+    `frontend/src/areas/staff/lender.ts`. Its lists are drawn by `LenderList` (`lending/lender-list.tsx`) over the header of rule 52:
+    the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
+    screens beside a list stand under it on a phone, and its one action is the round button. A total over a list names the branch it
+    covers. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.

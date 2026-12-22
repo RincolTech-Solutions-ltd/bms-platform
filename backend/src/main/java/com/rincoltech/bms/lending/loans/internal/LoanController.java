@@ -7,11 +7,13 @@ import com.rincoltech.bms.lending.loans.internal.LoanApi.GuarantorsRequest;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.HomeSummary;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanPage;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanResponse;
+import com.rincoltech.bms.lending.loans.internal.LoanApi.MemberPositions;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.NoteRequest;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.PledgesRequest;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.StatusHistory;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.UpdateLoanRequest;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -78,10 +80,37 @@ class LoanController {
             @RequestParam(name = "officer_user_id", required = false) UUID officerId,
             @RequestParam(name = "product_id", required = false) UUID productId,
             @RequestParam(name = "q", required = false) String q,
+            @Parameter(
+                            description =
+                                    "created (the default), or collect: running loans first, the most days late first among"
+                                            + " them, then applications, then ended loans; the first page carries totals")
+                    @RequestParam(name = "order", required = false)
+                    String order,
+            @Parameter(description = "Only running loans with a payment past its day (issue #1404)")
+                    @RequestParam(name = "late", required = false)
+                    Boolean late,
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "cursor", required = false) String cursor) {
         return service.list(
-                branchIds, statuses == null ? List.of() : statuses, memberId, officerId, productId, q, limit, cursor);
+                branchIds,
+                statuses == null ? List.of() : statuses,
+                memberId,
+                officerId,
+                productId,
+                q,
+                order,
+                Boolean.TRUE.equals(late),
+                limit,
+                cursor);
+    }
+
+    @GetMapping("/positions")
+    @RequiresPermission("lending.loans.read")
+    @Operation(
+            summary = "What each of these members owes on running loans in the caller's branch scope (issue #1404)",
+            operationId = "listMemberLoanPositions")
+    MemberPositions positions(@RequestParam(name = "member_id") List<UUID> memberIds) {
+        return service.positions(memberIds);
     }
 
     @GetMapping("/summary")

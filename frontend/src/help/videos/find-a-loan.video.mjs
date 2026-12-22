@@ -35,7 +35,7 @@ export default {
       say: 'Each loan shows what is still owed and whether it is late. This one is 18 days past due.',
       async run(d) {
         const row = loanRow(d.page, 'LN000202');
-        await d.see(row.getByText('18 days past due'), 'the loan shows 18 days past due');
+        await d.see(row.getByText('18 days'), 'the loan shows 18 days past due');
         await d.show(row);
       },
     },

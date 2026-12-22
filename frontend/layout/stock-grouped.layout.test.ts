@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
+import { scrollTo } from './stock-list-checks';
 
 // Stock, Grouped, on a phone 412 and 360 wide (issue #1397, FR-RET-143): two totals side by side under their headings, UGX 999,999,999
 // whole on one line, the heading that names the shops still in view after a scroll at each level, and no sideways scroll.
@@ -27,7 +28,7 @@ const measure = (page: Page) =>
     const box = (s: string) => document.querySelector(s)?.getBoundingClientRect();
     return {
       page: document.documentElement.scrollWidth,
-      barBottom: box('.find-bar')?.bottom ?? 0,
+      barBottom: Math.max(box('.lh-search')?.bottom ?? 0, box('.lh-heads')?.bottom ?? 0),
       headTop: box('.sw-head')?.top ?? 0,
       headBottom: box('.sw-head')?.bottom ?? 0,
       title: document.querySelector('.sw-title')?.textContent ?? '',
@@ -67,7 +68,7 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
 
   it('keeps the heading in view while the categories, then the shops, scroll', async () => {
     const page = await open(width);
-    await page.evaluate(() => window.scrollTo(0, 1500));
+    await scrollTo(page, 1500);
     await settle(page.locator('.sw-head'));
     const down = await measure(page);
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
@@ -80,6 +81,41 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
     expect(shops.title).toContain('All shops, Test extension cables');
     expect(shops.page).toBeLessThanOrEqual(width);
     await page.close();
+  });
+
+  // Issue #1395 (review of #1400): the header over it slides, so the heading goes with it, both ways.
+  it('keeps the two names of the amounts in view, clear of the search, while the header slides away and back', async () => {
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true, reducedMotion });
+      await openLayout(page, 'layout/stock-grouped.html?', page.locator('.sw-line'));
+      const seen = () => page.evaluate(() => {
+        const search = document.querySelector('.lh-search')?.getBoundingClientRect().bottom ?? 0;
+        const head = document.querySelector('.sw-head')?.getBoundingClientRect();
+        // What a finger would touch in the middle of each name: the name itself, never a bar drawn over it.
+        const names = [...document.querySelectorAll<HTMLElement>('.sw-head .ps-headings > span')].map((n) => {
+          const r = n.getBoundingClientRect();
+          const top = document.elementFromPoint(r.right - 4, r.top + r.height / 2);
+          return { text: n.textContent ?? '', shown: top !== null && (n.contains(top) || top.contains(n)) && top.closest('.sw-head') !== null };
+        });
+        return { search, headTop: head?.top ?? 0, headBottom: head?.bottom ?? 0, names, lines: [...document.querySelectorAll('.sw-line')].filter((l) => { const r = l.getBoundingClientRect(); return r.top >= (head?.bottom ?? 0) - 1 && r.bottom <= (document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? 0) + 1; }).length };
+      });
+      const both = [{ text: 'You paid', shown: true }, { text: 'You can sell it for', shown: true }];
+      for (const y of [60, 140, 220, 300, 420, 1500]) {
+        await scrollTo(page, y);
+        const m = await seen();
+        expect(m.names, `${reducedMotion} at ${y}px`).toEqual(both);
+        expect(m.headTop, `${reducedMotion} at ${y}px, under the search`).toBeGreaterThanOrEqual(m.search - 2);
+      }
+      const down = await seen();
+      console.log(`Grouped, ${reducedMotion} at ${width}px: ${Math.round(down.headBottom)}px fixed, ${down.lines} whole groups`);
+      expect(down.headBottom, 'what stays fixed, headings included').toBeLessThanOrEqual(100);
+      expect(down.lines).toBeGreaterThanOrEqual(9);
+      await scrollTo(page, 1400);
+      const back = await seen();
+      expect(back.names).toEqual(both);
+      expect(back.headTop).toBeGreaterThanOrEqual(back.search - 2);
+      await page.close();
+    }
   });
 
   it('cuts a long shop name in the heading before the category opened', async () => {
@@ -110,7 +146,7 @@ describe.each([412, 360])('Stock grouped at %ipx', (width) => {
     expect(shop.title).toMatch(/: what your stock is worth$/);
     expect(shop.title).not.toContain('All shops');
     for (const l of shop.lines) expect(l.figures, l.text).toHaveLength(2);
-    await one.evaluate(() => window.scrollTo(0, 1500));
+    await scrollTo(one, 1500);
     await settle(one.locator('.sw-head'));
     const down = await measure(one);
     expect(Math.abs(down.headTop - down.barBottom)).toBeLessThanOrEqual(3);

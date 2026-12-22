@@ -53,6 +53,15 @@ class LoansExport implements ScreenExport {
     static final List<String> STATUSES = List.of(
             "approved", "active", "closed", "written_off", "submitted", "appraised", "draft", "rejected", "cancelled");
 
+    /** Issue #1404: the groups the screen shows, as its own filter names them; a single status goes in {@link #STATUS}. */
+    static final String SHOW = "show";
+
+    static final Map<String, List<String>> SHOWS = Map.of(
+            "live", List.of("active", "approved", "appraised", "submitted", "draft"),
+            "late", List.of("active"),
+            "applications", List.of("approved", "appraised", "submitted", "draft"),
+            "ended", List.of("closed", "written_off", "rejected", "cancelled", "restructured"));
+
     static final int PAGE = 500;
 
     /** The most records one search may freeze (bms.exports.search-matches); a wider search is refused. */
@@ -111,6 +120,12 @@ class LoansExport implements ScreenExport {
                 false,
                 List.of(
                         new Param(STATUS, "enum", false, "The status chosen on screen.", STATUSES),
+                        new Param(
+                                SHOW,
+                                "enum",
+                                false,
+                                "The group of loans on screen, when no one status is chosen.",
+                                List.of("live", "late", "applications", "ended")),
                         new Param(SEARCH, "text", false, "The search on screen.")));
     }
 
@@ -139,6 +154,10 @@ class LoansExport implements ScreenExport {
         if (status != null) {
             normal.put(STATUS, status);
         }
+        String show = status != null ? null : ReportParams.choice(params, SHOW, List.copyOf(SHOWS.keySet()), null);
+        if (show != null) {
+            normal.put(SHOW, show);
+        }
         String q = search(params);
         if (q != null) {
             // Never the raw text: a search by phone or national ID is stored with all but its last four masked.
@@ -156,8 +175,7 @@ class LoansExport implements ScreenExport {
         if (q != null) {
             scope.put(
                     "matches",
-                    ids(matches(
-                            filter, status == null ? List.of() : List.of(status), Search.parse(q), memberBranches)));
+                    ids(matches(filter, statuses(status, show), "late".equals(show), Search.parse(q), memberBranches)));
         }
         return new Prepared(normal, scope, today);
     }
@@ -179,14 +197,27 @@ class LoansExport implements ScreenExport {
 
     /** The loans a search finds, in the list's order, as the caller would page through them now. */
     private List<UUID> matches(
-            List<UUID> filter, List<String> statuses, Search.Query search, List<UUID> memberBranches) {
+            List<UUID> filter, List<String> statuses, boolean late, Search.Query search, List<UUID> memberBranches) {
         List<UUID> found = new ArrayList<>();
         int rank = 0;
         Instant afterCreated = null;
         UUID afterId = null;
         while (true) {
             List<Search.Ranked<LoanListItem>> rows = repo.page(
-                    filter, statuses, null, null, null, search, memberBranches, rank, afterCreated, afterId, page);
+                    filter,
+                    statuses,
+                    null,
+                    null,
+                    null,
+                    search,
+                    memberBranches,
+                    rank,
+                    afterCreated,
+                    afterId,
+                    page,
+                    null,
+                    late,
+                    null);
             for (Search.Ranked<LoanListItem> ranked : rows) {
                 found.add(ranked.row().id());
             }
@@ -207,6 +238,10 @@ class LoansExport implements ScreenExport {
         }
     }
 
+    private static List<String> statuses(String status, String show) {
+        return status != null ? List.of(status) : show != null ? SHOWS.get(show) : List.of();
+    }
+
     @Override
     public boolean stillAllowed(Prepared run) {
         Principal principal = CurrentPrincipal.require();
@@ -220,7 +255,8 @@ class LoansExport implements ScreenExport {
         List<UUID> filter = uuids(run, "branches");
         List<UUID> memberBranches = uuids(run, "member_branches");
         String status = (String) run.params().get(STATUS);
-        List<String> statuses = status == null ? List.of() : List.of(status);
+        String show = (String) run.params().get(SHOW);
+        List<String> statuses = statuses(status, show);
         // A search was run at the request; here the frozen loans are read without it and kept in the order it found
         // them.
         List<UUID> matches = uuids(run, "matches");
@@ -287,7 +323,9 @@ class LoansExport implements ScreenExport {
                     afterCreated,
                     afterId,
                     page,
-                    matches);
+                    matches,
+                    "late".equals(show),
+                    null);
             for (Search.Ranked<LoanListItem> ranked : rows) {
                 if (matches == null) {
                     emit.accept(ranked.row());

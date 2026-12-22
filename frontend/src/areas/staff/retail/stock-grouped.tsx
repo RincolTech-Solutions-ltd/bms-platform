@@ -79,6 +79,9 @@ interface Covers { shop: string; category?: string }
 function Heading({ covers: { shop, category }, about, columns }: { covers: Covers; about: string; columns: Columns }) {
   useUnderTheBars();
   return (
+    <>
+    {/* Where the heading stands in the page: a phone's list header gets small only once it is there (ListHeader, issue #1395). */}
+    <div data-list-start="" />
     <div className="sw-head">
       <h2 className="sw-title"><span className="sw-covers">{category ? <><span className="sw-shop">{shop},</span> <span className="sw-category">{category}:</span></> : <span className="sw-shop">{shop}:</span>}</span> <span>{about}</span></h2>
       {count(columns) > 0 && (
@@ -88,6 +91,7 @@ function Heading({ covers: { shop, category }, about, columns }: { covers: Cover
         </div>
       )}
     </div>
+    </>
   );
 }
 

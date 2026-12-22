@@ -8401,6 +8401,13 @@
           },
           "next_cursor" : {
             "type" : "string"
+          },
+          "totals" : {
+            "description" : "Issue #1404: on the first page of order=collect without a search, one per currency; absent otherwise",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanTotals"
+            },
+            "type" : "array"
           }
         }
       },
@@ -9320,6 +9327,34 @@
           }
         }
       },
+      "LoanTotals" : {
+        "description" : "Issue #1404: the running loans of the branches listed, in one currency, whatever the other filters; the sums of the same rows' total_outstanding_minor and arrears",
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "late_loans" : {
+            "description" : "Of those, the loans with a payment past its day",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "late_minor" : {
+            "description" : "What is past its day on them",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "loans" : {
+            "description" : "Active loans",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "owed_minor" : {
+            "description" : "Principal, interest, fees and penalties still owed on them",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "LoanTransaction" : {
         "properties" : {
           "allocations" : {
@@ -9800,6 +9835,41 @@
           },
           "status" : {
             "type" : "string"
+          }
+        }
+      },
+      "MemberLoanPosition" : {
+        "description" : "Issue #1404: what one member owes on their running loans",
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "days_past_due" : {
+            "description" : "The most days any of them is late; 0 when none is",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "loans" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "member_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "MemberLoanPositions" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/MemberLoanPosition"
+            },
+            "type" : "array"
           }
         }
       },
@@ -38605,6 +38675,22 @@
             "type" : "string"
           }
         }, {
+          "description" : "created (the default), or collect: running loans first, the most days late first among them, then applications, then ended loans; the first page carries totals",
+          "in" : "query",
+          "name" : "order",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only running loans with a payment past its day (issue #1404)",
+          "in" : "query",
+          "name" : "late",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
           "in" : "query",
           "name" : "limit",
           "required" : false,
@@ -38660,6 +38746,37 @@
           }
         },
         "summary" : "Create a draft application (FR-ORG-01)",
+        "tags" : [ "lending-loans" ]
+      }
+    },
+    "/api/v1/lending/loans/positions" : {
+      "get" : {
+        "operationId" : "listMemberLoanPositions",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "member_id",
+          "required" : true,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberLoanPositions"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "What each of these members owes on running loans in the caller's branch scope (issue #1404)",
         "tags" : [ "lending-loans" ]
       }
     },

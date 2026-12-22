@@ -3,7 +3,7 @@
 // which really taps and types in the app while they are said; `d.see` checks what must show. Ssemakula Peter's approved business
 // loan of 3,000,000, LN000206, is the made-up lending-group seed (lending-book.mjs); lending-applications.mjs pays it out.
 
-import { LENDINGDEMO_SKIP, balance, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
+import { chooseStatus, LENDINGDEMO_SKIP, balance, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
 
 export default {
   article: 'disburse-a-loan',
@@ -19,7 +19,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Loans');
-        await d.choose(d.page.getByLabel('Status', { exact: true }), 'Approved');
+        await chooseStatus(d, 'Approved');
         await d.see(loanRow(d.page, 'LN000206'), 'the approved loan of Ssemakula Peter is listed');
       },
     },

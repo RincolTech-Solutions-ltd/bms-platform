@@ -1,4 +1,5 @@
 import type { Me } from '../api/client';
+import { lenderOnly, lenderTabs } from '../areas/staff/lender';
 import { showSavings } from '../areas/staff/lending/savings-permissions';
 import { showReceivePayments } from '../areas/staff/payments/state';
 import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
@@ -52,7 +53,7 @@ const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. The installed app has no reload button.',
+  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On My stock on a phone it is in your menu at the top right. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -98,7 +99,7 @@ const loanSearch: TourStep = {
   module: 'lending',
   needs: [LOANS],
   title: 'Find a loan',
-  body: 'Type the loan number, the member number or a name, then tap Search.',
+  body: 'The list opens on the loans to collect, the most days late first. Type a loan number, a member number or a name to find any loan, an old one too.',
 };
 
 const loanApplications: TourStep = {
@@ -107,8 +108,8 @@ const loanApplications: TourStep = {
   target: 'loan-status',
   module: 'lending',
   needs: [LOANS],
-  title: 'Applications',
-  body: 'Pick Submitted or Appraised to see applications waiting for a decision. Pick Approved to see loans ready to pay out.',
+  title: 'Late loans and applications',
+  body: 'Late, Applications and Ended are one tap here. Filter shows one status alone, such as Appraised for those waiting for a decision, or Approved for those ready to pay out.',
 };
 
 // Feature search (issue #551): the Search button in the staff bar finds any screen by what you want to do. Everyone signed in has it.
@@ -116,7 +117,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More.',
+  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. On My stock on a phone it is in your menu at the top right.',
 };
 
 /**
@@ -126,6 +127,8 @@ const search: TourStep = {
  * Retail (issue #1026, in Buy's old place) shows for anyone who may use any retail screen at all.
  */
 export function tabNamesFor(me: Me): string[] {
+  // A business that only lends has its own (issue #1404), from the one list the bar draws.
+  if (lenderOnly(me)) return lenderTabs(me).map((t) => t.label);
   const retail = showRetail(me);
   const money = (retail && MONEY_SCREENS.some((screen) => canUse(me, screen))) || showSavings(me) || showReceivePayments(me);
   const names: (string | false)[] = [
@@ -391,7 +394,7 @@ export const adminWelcome: Tour = {
       needs: STOCKTAKE,
       optional: true,
       title: 'Fix a wrong quantity',
-      body: 'On Stock, tap Correct on an item. Give the right quantity and the reason: an entry mistake or a miscount. The old figure stays in its history and does not count as lost or damaged stock. If you may change items, you can fix the category there too.',
+      body: 'On Stock, tap Correct on an item. On a phone, tap the item first. Give the right quantity and the reason: an entry mistake or a miscount. The old figure stays in its history and does not count as lost or damaged stock. If you may change items, you can fix the category there too.',
     },
     {
       id: 'void-restock',
@@ -599,7 +602,7 @@ export const retailSales: Tour = {
       needs: STOCKTAKE,
       optional: true,
       title: 'Fix a mistake',
-      body: 'Typed a wrong quantity? Tap Correct on the item. Give the right quantity and the reason. The old figure stays in its history.',
+      body: 'Typed a wrong quantity? Tap Correct on the item. On a phone, tap the item first. Give the right quantity and the reason. The old figure stays in its history.',
     },
     {
       id: 'restock',
@@ -738,13 +741,15 @@ export const stockPage: Tour = {
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
   // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
   // Version 6: categories first, with what was paid and what it can be sold for (issue #1397).
-  version: 6,
+  // Version 7: on a phone the filters and Grouped are in the sheet of the Filter button in the search (issue #1395).
+  version: 7,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
+    { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. Grouped is there too. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
     groupedViewStep('what you paid for each category and what you can sell it for', 'product category and shop'),
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
@@ -861,10 +866,10 @@ export const setupPage: Tour = {
   ],
 };
 
-// Version 2 adds New loan application (issue #280 slice 3).
+// Version 2 adds New loan application (issue #280 slice 3). Version 3 opens on the loans to collect (issue #1404).
 export const loansPage: Tour = {
   id: 'page-loans',
-  version: 2,
+  version: 3,
   title: 'This page: loans',
   audience: (me) => held(me, LOANS),
   autoStart: false,
@@ -1248,6 +1253,8 @@ export const moneyPage: Tour = {
       body: 'Money is one of the tabs at the bottom.',
       bodyFor: (me) => {
         const jobs = tabNamesFor(me).filter((n) => n !== 'Money');
+        // A lender's tabs have no Money (issue #1404); the page is still found by its address and by Search.
+        if (lenderOnly(me)) return `Tap ${jobs.slice(0, -1).join(', ')}${jobs.length > 1 ? ' or ' : ''}${jobs[jobs.length - 1]} at the bottom to get back to the daily jobs.`;
         const back = jobs.length > 1 ? `${jobs.slice(0, -1).join(', ')} or ${jobs[jobs.length - 1]}` : jobs[0];
         return back ? `Money is one of the tabs at the bottom. Tap ${back} to get back to the daily jobs.` : 'Money is one of the tabs at the bottom. More has everything else.';
       },

@@ -4,7 +4,7 @@
 // Namubiru Florence's application for a second sewing machine, LN000208, is the made-up lending-group seed (lending-book.mjs);
 // lending-applications.mjs scores the appraisal.
 
-import { LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
+import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
 
 export default {
   article: 'appraise-a-loan-application',
@@ -20,7 +20,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Loans');
-        await d.choose(d.page.getByLabel('Status', { exact: true }), 'Submitted');
+        await chooseStatus(d, 'Submitted');
         await d.see(loanRow(d.page, 'LN000208'), 'the application of Namubiru Florence is waiting');
       },
     },
