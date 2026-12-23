@@ -66,7 +66,7 @@ afterEach(() => {
 describe('the Cash summary drill-down (issue #1164)', () => {
   // Issue #1162 (ADR-169 decision 6): the first crumb reads All on every list; the Cash summary opens on the newest month's
   // days as Expenses does (cash-totals.dom.test.tsx).
-  it('opens on the newest month\'s days, each day row with its closing, cash in, cash out and a shortfall in words', () => {
+  it('opens on the newest month\'s days, each day row with its closing, cash in, cash out, expected and a shortfall in words', () => {
     draw();
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'October 2026']);
     // No day's lines until a day is chosen, and no Show every line anywhere.
@@ -74,9 +74,7 @@ describe('the Cash summary drill-down (issue #1164)', () => {
     expect(screen.queryByRole('button', { name: 'Show every line' })).toBeNull();
     const seventh = head(/^Wednesday 7 October 2026/);
     expect(seventh.querySelector('.list-row-amount')?.textContent).toBe('Closing UGX 6,000');
-    for (const figure of ['In UGX 10,000', 'Out UGX 8,000', 'Shortfall: UGX 2,000 less than expected']) expect(seventh.textContent).toContain(figure);
-    // Issue #1410: one main figure a day; the cash expected is in the day's card.
-    expect(seventh.textContent).not.toContain('Expected');
+    for (const figure of ['In UGX 10,000', 'Out UGX 8,000', 'Expected UGX 8,000', 'Shortfall: UGX 2,000 less than expected']) expect(seventh.textContent).toContain(figure);
     // A day that matches says nothing about banking.
     expect(head(/^Monday 5 October 2026/).textContent).not.toMatch(/Shortfall|Surplus/);
     // The All row of the month: its two days added up, closing on its last day.

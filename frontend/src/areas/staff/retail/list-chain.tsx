@@ -204,7 +204,8 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
    * in place of a request; `fetch` is then never called.
    */
   local?: (level: L, sel: ListSelection) => G[];
-  title: (level: L, group: G) => string;
+  /** `sel` is what was opened above the level, for a name that need not repeat it. */
+  title: (level: L, group: G, sel: ListSelection) => string;
   figures: (level: L, group: G, sel: ListSelection) => RowFigures;
   /** Issue #1397: draws a level's rows in place of the shared ones (stock has two amounts a row, under headings), and an empty level. */
   draw?: (level: LevelDrawn<L, G>) => ReactNode;
@@ -402,7 +403,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   hideAll?: boolean;
 }) {
   const search = useLiveSearch();
-  const title = (g: G) => kind.title(level, g);
+  const title = (g: G) => kind.title(level, g, sel);
   const shown = filterByTitle(items, title, search.term);
   // Issue #1410: the only year there is says the same as All, so it is said once. Every level under either is the same.
   const all = !hideAll && !(level === 'year' && items.length === 1 && !query.hasNextPage);

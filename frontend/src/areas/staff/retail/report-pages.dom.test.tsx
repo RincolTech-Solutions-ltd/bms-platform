@@ -10,6 +10,7 @@ import { retailControls } from '../../../api/retail-controls';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
+import { CashDays, CashSummary, shortDay } from './cash-summary';
 import { ControlsPage } from './controls';
 import { EveningReportView } from './evening-report';
 import { EVENING_SAMPLE } from './evening-test-data';
@@ -95,6 +96,35 @@ describe('a report on a phone', () => {
     expect(screen.queryByText(one?.name ?? '')).toBeNull();
     expect(screen.getByText('Banked').parentElement?.textContent).toContain('UGX 40,000');
     expect(container.textContent).not.toMatch(/UGX 0(?!\d)/);
+  });
+
+  it('Cash summary names the days it asked for, and gives a day one line: its short name, the closing cash and what needs a look', async () => {
+    // As the server answers: the days asked for, both ends counted.
+    const asked: { from?: string; to?: string }[] = [];
+    vi.spyOn(retail, 'cashDaily').mockImplementation(async (q) => {
+      asked.push(q);
+      const day = (business_date: string, over: object) => ({
+        branch_id: shop, business_date, ledger_basis: true, opening_minor: 0, closing_minor: 7000, cash_takings_minor: 9000, repayments_in_minor: 0, withdrawals_in_minor: 0, expense_voids_minor: 0, advance_voids_minor: 0,
+        savings_voids_minor: 0, banking_voids_minor: 0, cash_sale_voids_minor: 0, expenses_minor: 2000, advances_out_minor: 0, cash_purchases_minor: 0, savings_minor: 0, banked_minor: 0, repayment_voids_minor: 0,
+        withdrawal_voids_minor: 0, other_movements_minor: 0, cash_expected_minor: 7000, expected_to_bank_minor: 7000, ...over,
+      });
+      return { from: q.from, to: q.to, items: [day('2026-10-19', { banking_flag: 'not_banked' }), day('2026-10-18', { banking_flag: 'ok' })] } as never;
+    });
+    window.history.replaceState(null, '', '/?day=2026-10-19');
+    const page = show(<CashSummary />);
+    expect(await screen.findByRole('button', { name: 'Days: 19 Oct' })).toBeTruthy();
+    expect(asked[0]).toMatchObject({ from: '2026-10-19', to: '2026-10-19' });
+    await waitFor(() => expect(document.querySelector('.covers')?.textContent).toBe('19 Oct 2026'));
+    page.unmount();
+    window.history.replaceState(null, '', '/');
+    show(<CashDays rows={(await retail.cashDaily({ from: '2026-10-12', to: '2026-10-19' })).items ?? []} range={{ from: '2026-10-12', to: '2026-10-19' }} />);
+    const row = await screen.findByRole('button', { name: /^Mon 19 Oct/ });
+    expect(row.textContent).toBe('Mon 19 Oct Not banked yet Closing UGX 7,000');
+    expect(screen.getByRole('button', { name: /^Sun 18 Oct/ }).textContent).toBe('Sun 18 Oct Closing UGX 7,000');
+    fireEvent.click(row);
+    const card = document.querySelector('.rt-card')?.textContent ?? '';
+    for (const line of ['Cash inUGX 9,000', 'Cash outUGX 2,000', 'Cash expectedUGX 7,000']) expect(card).toContain(line);
+    expect(shortDay('2025-12-31', { from: '2025-12-30', to: '2026-01-02' })).toBe('Wed 31 Dec 2025');
   });
 
   it('All sales says a single year once, and both All and the years when there are two', async () => {
