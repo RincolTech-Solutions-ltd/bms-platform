@@ -271,7 +271,7 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(listed(items, memberId), next, null);
+        return new LoanPage(listed(items, memberId), next, null, null, null);
     }
 
     /** The rows as they are answered; in a list of one member's loans, with the days late as of now (issue #1405). */
@@ -334,7 +334,12 @@ class LoanService {
                         Cursor.encode(CollectPlace.of(items.getLast().row()).encoded()))
                 : null;
         boolean first = after == null && search == null && memberId == null && officerId == null && productId == null;
-        return new LoanPage(listed(items, memberId), next, first ? repo.runningTotals(scope) : null);
+        return new LoanPage(
+                listed(items, memberId),
+                next,
+                first ? repo.runningTotals(scope) : null,
+                first ? today() : null,
+                first ? places.cover(scope) : null);
     }
 
     /** The most members {@link #positions} answers for at once: one page of the member list. */

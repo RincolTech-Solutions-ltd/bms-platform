@@ -8639,6 +8639,14 @@
       },
       "LoanPage" : {
         "properties" : {
+          "as_of" : {
+            "description" : "With totals: the business date they are for",
+            "format" : "date",
+            "type" : "string"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "items" : {
             "items" : {
               "$ref" : "#/components/schemas/LoanListItem"

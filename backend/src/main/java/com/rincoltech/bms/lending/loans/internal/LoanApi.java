@@ -233,7 +233,13 @@ final class LoanApi {
             @Schema(
                     description = "Issue #1404: on the first page of order=collect without a search, one per currency;"
                             + " absent otherwise")
-            List<LoanTotals> totals) {}
+            List<LoanTotals> totals,
+
+            @Schema(description = "With totals: the business date they are for")
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            LocalDate asOf,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "MemberLoanPosition", description = "Issue #1404: what one member owes on their running loans")
     record MemberPosition(

@@ -8,13 +8,15 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { lending, type LoanListItem, type LoanTotals } from '../../../api/lending';
 import { branchFilter } from '../../../auth/branch';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
+import { asOf, type FiguresCover } from '../covers-words';
 import { Problem } from '../retail/ui';
 import { loanStatusWords, money, words } from './loan-state';
 import { canBringIn } from './existing-loans-state';
-import { LOANS_READ, mayApply, showLending } from './permissions';
+import { mayApply, showLending } from './permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
-import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch, useWhere, type LenderRow } from './lender-list';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch, type LenderRow } from './lender-list';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
 // status, and open it. The search runs as you type (useLiveSearch, #241). The list follows the branch
@@ -86,25 +88,24 @@ export function LoanRows({ items, term = '', headed }: { items: LoanListItem[]; 
   );
 }
 
-/** What is still owed on the running loans, and which branch the sum covers: one line per currency. */
-export function StillToCollect({ totals, where }: { totals: LoanTotals[]; where: string }) {
+/** What is still owed on the running loans, one line per currency, under the branches and the day the answer says they are of. */
+export function StillToCollect({ totals, covers, day }: { totals: LoanTotals[]; covers?: FiguresCover; day?: string }) {
   const loans = (n: number | undefined) => (n === 1 ? '1 loan' : `${n ?? 0} loans`);
   return (
-    <>
+    <div className="ll-total" data-testid="still-to-collect"><Covers of={covers} days={asOf(day)} />
       {totals.map((t) => (
-        <p key={t.currency} className="ll-total" data-testid="still-to-collect">
-          <strong className="num">{money(t.owed_minor, t.currency)}</strong> still to pay on {loans(t.loans)}{where ? `, ${where}` : ''}
+        <p key={t.currency}>
+          <strong className="num">{money(t.owed_minor, t.currency)}</strong> still to pay on {loans(t.loans)}
           {(t.late_loans ?? 0) > 0 && <>. <span className="rt-flag">{money(t.late_minor, t.currency)} is late on {t.late_loans}</span></>}
         </p>
       ))}
-    </>
+    </div>
   );
 }
 
 export function Loans() {
   const { branch, me } = useStaff();
   const search = useLiveSearch();
-  const where = useWhere(LOANS_READ);
   // Null until a filter is chosen. A search then looks through every loan, so an old one is found by its borrower's name, and the
   // Filter sheet says so; choosing Running loans and applications while a name is typed searches those alone.
   const [chosen, setShow] = useState<string | null>(null);
@@ -120,7 +121,8 @@ export function Loans() {
     placeholderData: sameBranch(branch, 2),
   });
   const items = joined(pages.data?.pages);
-  const totals = pages.data?.pages[0]?.totals ?? [];
+  const first = pages.data?.pages[0];
+  const totals = first?.totals ?? [];
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
   if (!showLending(me)) return <LendingGate title="Loans">{null}</LendingGate>;
 
@@ -146,7 +148,7 @@ export function Loans() {
       nav={canBringIn(me) ? <p><Link to="/staff/lending/existing-loans">Bring in existing loans from a paper register</Link></p> : undefined}
       add={mayApply(me) ? { to: '/staff/lending/applications/new', label: 'New loan application', tour: 'loan-apply' } : undefined}
       exporter={<ExportButton exportKey="lending.export.loans" what="the loans of this filter, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), ...exportOf(asked.value), q: search.term }} />}
-      summary={search.term === '' && totals.length > 0 && <StillToCollect totals={totals} where={where} />}
+      summary={search.term === '' && totals.length > 0 && <StillToCollect totals={totals} covers={first?.covers} day={first?.as_of} />}
     >
       {branch !== null && <ListLoading read={pages} what="loans" />}
       <Problem error={pages.error} />

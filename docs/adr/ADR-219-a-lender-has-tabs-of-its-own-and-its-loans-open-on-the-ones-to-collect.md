@@ -28,7 +28,8 @@ live ones and none of the first 25 was a loan to collect. Members did not say wh
    applications. Late, Applications and Ended are chips, one status is in the
    Filter sheet, and a search looks through every loan, so an old one is found by name, until a filter is chosen for it. The Export takes the same groups (`show`).
 4. **The total.** The first page of `order=collect` without a search carries `totals`: the running loans of the branches listed,
-   one line per currency, the sum of the rows' own amounts, under the rows' permission. It says which branch it covers. It counts
+   one line per currency, the sum of the rows' own amounts, under the rows' permission. The same answer says which branches it covers and
+   its day (`covers`, `as_of`), and the screen prints that beside the total and works out neither (ui-rules rule 54). It counts
    fees and penalties, so it is said as "still to pay" and never "Still to collect", which How my lending is doing uses for the
    principal and interest alone.
 5. **What a member owes** comes from the loans side, `GET /lending/loans/positions`, behind `lending.loans.read` in the loan's

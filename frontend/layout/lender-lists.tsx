@@ -8,6 +8,7 @@ import type { Investment } from '../src/api/investments';
 import type { LoanListItem } from '../src/api/lending';
 import { lendingPerformance, performanceKeys, type IncomePeriod } from '../src/api/lending-performance';
 import type { MemberListItem } from '../src/api/members';
+import { businessToday } from '../src/api/retail';
 import type { SavingsAccount } from '../src/api/savings';
 import { mockMe } from '../src/api/retail-mock';
 import { ALL_BRANCHES } from '../src/auth/branch';
@@ -73,7 +74,8 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, stal
 const once = (of: object) => ({ pages: [of], pageParams: [undefined] });
 client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
 client.setQueryData(['branding'], { display_name: 'Test Lender', logo_url: null });
-client.setQueryData(['lending', 'loans', ALL_BRANCHES, '', 'live'], once({ items: loans, next_cursor: 'more', totals: [{ currency: 'UGX', loans: 240, owed_minor: 388_056_000, late_loans: 12, late_minor: 111_744_000 }] }));
+client.setQueryData(['lending', 'loans', ALL_BRANCHES, '', 'live'], once({ items: loans, next_cursor: 'more', totals: [{ currency: 'UGX', loans: 240, owed_minor: 388_056_000, late_loans: 12, late_minor: 111_744_000 }],
+  as_of: businessToday(), covers: { count: 2, of: 2, every: true, open_only: false, branch_closed: false, people: 'everyone' } }));
 client.setQueryData(['members', 'list', ALL_BRANCHES, '', ''], once({ items: members }));
 client.setQueryData(['lending', 'loans', 'positions', members.slice(0, 25).map((m) => m.id)], members.slice(0, 20).map((m, i) => ({ member_id: m.id, currency: 'UGX', loans: 1, owed_minor: 38_805_600, days_past_due: i < 5 ? 132 : 0 })));
 client.setQueryData(['lending', 'loans', 'positions', members.slice(25).map((m) => m.id)], []);

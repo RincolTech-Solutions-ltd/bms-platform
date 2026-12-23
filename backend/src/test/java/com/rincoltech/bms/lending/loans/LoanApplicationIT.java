@@ -670,7 +670,7 @@ class LoanApplicationIT extends LoanFixtures {
     }
 
     /**
-     * Issue #1404 (FR-UXN-21): the collector's order over pages of two. Running loans first, the most days late first and
+     * Issue #1404 (FR-UXN-22): the collector's order over pages of two. Running loans first, the most days late first and
      * then the earliest day due, then applications, then ended loans; every loan once; the totals of the running loans on
      * the first page alone; late only the late ones; and the positions of the members, all in the caller's branches.
      */
@@ -707,8 +707,14 @@ class LoanApplicationIT extends LoanFixtures {
                 assertThat(totals.get(0).get("owed_minor").asLong()).isEqualTo(760_000);
                 assertThat(totals.get(0).get("late_loans").asInt()).isEqualTo(3);
                 assertThat(totals.get(0).get("late_minor").asLong()).isEqualTo(130_000);
+                // What they cover, from the branches they were summed over (issue #1401).
+                assertThat(page.get("covers").get("every").asBoolean()).isTrue();
+                assertThat(page.get("covers").get("people").asString()).isEqualTo("everyone");
+                assertThat(page.get("as_of").asString()).matches("\\d{4}-\\d{2}-\\d{2}");
             } else {
                 assertThat(totals == null || totals.isNull()).isTrue();
+                assertThat(page.get("covers")).isNull();
+                assertThat(page.get("as_of")).isNull();
             }
             JsonNode next = page.get("next_cursor");
             cursor = next == null || next.isNull() ? null : next.asString();
@@ -740,6 +746,7 @@ class LoanApplicationIT extends LoanFixtures {
                 send(HttpMethod.GET, LOANS + "?order=collect", elsewhere, null).getBody();
         assertThat(none.get("items")).isEmpty();
         assertThat(none.get("totals")).isEmpty();
+        assertThat(none.get("covers").get("every").asBoolean()).isFalse();
         assertThat(send(HttpMethod.GET, LOANS + "/positions?member_id=" + a, elsewhere, null)
                         .getBody()
                         .get("items"))

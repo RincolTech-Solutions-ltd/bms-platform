@@ -6,6 +6,7 @@ import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { lending, type LoanListItem } from '../../../api/lending';
+import { businessToday } from '../../../api/retail';
 import { LendingApiContext } from '../../../api/lending-context';
 import { createCollateralMock, createMembersMock } from '../../../api/members-mock';
 import { mockMe } from '../../../api/retail-mock';
@@ -21,7 +22,7 @@ import { Loans } from './loans';
 import { Accounts } from './savings';
 import { Members } from './members';
 
-// A lender's lists on a phone (issue #1404, FR-UXN-21): Loans asks the server for its own order and opens on the loans that are
+// A lender's lists on a phone (issue #1404, FR-UXN-22): Loans asks the server for its own order and opens on the loans that are
 // not finished, late ones first, with a total that names the branches it covers; ended loans are a filter; and Members says what
 // each person owes only to someone who may read the loans of that member's branch. Every name and amount is invented.
 
@@ -90,9 +91,10 @@ describe('Loans on a phone', () => {
     const list = vi.spyOn(lending, 'listLoans').mockResolvedValue({
       items: [loan({ days_past_due: 12 }), loan({ id: 'l2', loan_no: 'LN000002', member_name: 'Test Borrower 02' }), loan({ id: 'l3', loan_no: 'LN000003', status: 'appraised', requested_principal_minor: 900_000 })],
       totals: [{ currency: 'UGX', loans: 2, owed_minor: 900_000, late_loans: 1, late_minor: 60_000 }],
+      as_of: businessToday(), covers: { count: 2, of: 2, every: true, open_only: false, branch_closed: false, people: 'everyone' },
     });
     show(<Loans />, ['lending.loans.read', 'lending.loans.create', 'lending.members.read']);
-    expect((await screen.findByTestId('still-to-collect')).textContent).toBe('UGX 900,000 still to pay on 2 loans, All branches. UGX 60,000 is late on 1');
+    expect((await screen.findByTestId('still-to-collect')).textContent).toBe('All branches, as of todayUGX 900,000 still to pay on 2 loans. UGX 60,000 is late on 1');
     expect(list.mock.calls[0]?.[0]).toMatchObject({ collect: true, statuses: LIVE, late: undefined });
     expect(rows('Loans')).toEqual([
       'Test Borrower 01 LN000001 Still to pay UGX 450,000 Due 1 Dec 2026 Late 12 days',
@@ -102,10 +104,12 @@ describe('Loans on a phone', () => {
     expect(screen.getByRole('link', { name: 'New loan application' }).getAttribute('href')).toBe('/staff/lending/applications/new');
   });
 
-  it('never says All branches of a total that covers fewer', async () => {
-    vi.spyOn(lending, 'listLoans').mockResolvedValue({ items: [loan({})], totals: [{ currency: 'UGX', loans: 1, owed_minor: 450_000, late_loans: 0, late_minor: 0 }] });
-    show(<Loans />, ['lending.loans.read'], { 'lending.loans.read': { all_branches: false, branch_ids: [HERE] } } as Me['permission_scopes']);
-    expect((await screen.findByTestId('still-to-collect')).textContent).toBe('UGX 450,000 still to pay on 1 loan, the branches you can see');
+  it('says the branches and the day of the answer, never what the page would guess', async () => {
+    vi.spyOn(lending, 'listLoans').mockResolvedValue({ items: [loan({})], totals: [{ currency: 'UGX', loans: 1, owed_minor: 450_000, late_loans: 0, late_minor: 0 }],
+      as_of: '2026-12-01', covers: { count: 2, of: 3, every: false, open_only: false, branch_closed: false, people: 'everyone' } });
+    // The person's own rights say every branch; the answer, saved on the phone on another day, says two of three.
+    show(<Loans />, ['lending.loans.read']);
+    expect((await screen.findByTestId('still-to-collect')).textContent).toBe('2 of 3 branches, as of 1 Dec 2026UGX 450,000 still to pay on 1 loan');
   });
 
   it('shows ended and late loans as filters, each a chip that comes off, and one status in the Filter sheet', async () => {
@@ -154,10 +158,11 @@ describe('Loans on a phone', () => {
 describe('a change of branch (review of #1419)', () => {
   it('takes the old branch\'s total and borrowers away at once, and with no connection says the list is not here', async () => {
     vi.spyOn(lending, 'listLoans').mockImplementation((q) => (q.branchIds?.[0] === HERE
-      ? Promise.resolve({ items: [loan({})], totals: [{ currency: 'UGX', loans: 240, owed_minor: 388_056_000, late_loans: 0, late_minor: 0 }] })
+      ? Promise.resolve({ items: [loan({})], totals: [{ currency: 'UGX', loans: 240, owed_minor: 388_056_000, late_loans: 0, late_minor: 0 }],
+        covers: { count: 1, of: 2, every: false, open_only: false, branch: 'Test Branch A', branch_closed: false, people: 'everyone' } })
       : new Promise(() => undefined)));
     showWithPicker(<Loans />, ['lending.loans.read']);
-    expect((await screen.findByTestId('still-to-collect')).textContent).toContain('240 loans, Test Branch A');
+    expect((await screen.findByTestId('still-to-collect')).textContent).toContain('Test Branch AUGX 388,056,000');
     fireEvent.click(screen.getByRole('button', { name: 'To branch B' }));
     expect(screen.queryByTestId('still-to-collect')).toBeNull();
     expect(screen.queryByText('Test Borrower 01')).toBeNull();

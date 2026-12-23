@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 import { measure, scrollTo } from './stock-list-checks';
 
-// A lender's lists and tabs on a phone (issue #1404, FR-UXN-21, ADR-219), under the shared list header of ADR-216: at least 7 rows
+// A lender's lists and tabs on a phone (issue #1404, FR-UXN-22, ADR-219), under the shared list header of ADR-216: at least 7 rows
 // on the first screen, at most 100px fixed after a scroll with the branch still named, the days late on the row, no amount over two
 // lines, and five tabs of 48px that fit at 360px. Then How my lending is doing (issue #1418).
 
@@ -51,7 +51,7 @@ describe.each([
     const p = await open('loans', width, height);
     expect(await p.locator('.ps-line').first().textContent()).toContain('132 days');
     const total = p.getByTestId('still-to-collect');
-    expect(await total.textContent()).toBe('UGX 388,056,000 still to pay on 240 loans, All branches. UGX 111,744,000 is late on 12');
+    expect(await total.textContent()).toBe('All branches, as of todayUGX 388,056,000 still to pay on 240 loans. UGX 111,744,000 is late on 12');
     await p.close();
   });
 

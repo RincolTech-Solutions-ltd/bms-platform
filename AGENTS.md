@@ -2271,9 +2271,9 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
-- **Built (a lender's tabs, and lists that start with live loans, issue #1404, ADR-219, FR-UXN-21; the lending performance page's
+- **Built (a lender's tabs, and lists that start with live loans, issue #1404, ADR-219, FR-UXN-22; the lending performance page's
   jump and chart colours, issue #1418):** no migration, no new permission; additive API. `GET /lending/loans` takes `order=collect`
-  (keyset over `LoanRepository.CollectPlace`; `totals` on the first page) and `late`; `GET /lending/loans/positions` says what
+  (keyset over `LoanRepository.CollectPlace`; `totals` on the first page, with their `covers` and `as_of`) and `late`; `GET /lending/loans/positions` says what
   members owe; the loans Export takes `show`. `areas/staff/lender.ts` is the one list of a lender's tabs (`tabs.tsx`, the tours);
   `lending/lender-list.tsx` draws Loans, Members, Savings, Investments and Collateral over `ListHeader` (ADR-216). Tests:
   `LoanApplicationIT`, `ScreenExportsSlice3IT`, `lender-lists.dom.test.tsx`, `tabs.dom.test.tsx`,

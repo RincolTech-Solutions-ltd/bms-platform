@@ -14419,6 +14419,12 @@ export interface components {
             reason: string;
         };
         LoanPage: {
+            /**
+             * Format: date
+             * @description With totals: the business date they are for
+             */
+            as_of?: string;
+            covers?: components["schemas"]["FiguresCover"];
             items?: components["schemas"]["LoanListItem"][];
             next_cursor?: string;
             /** @description Issue #1404: on the first page of order=collect without a search, one per currency; absent otherwise */

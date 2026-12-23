@@ -737,11 +737,17 @@
   font-size: var(--text-sm);
 }
 
+/* What it covers takes a line of its own, so the lines sit close and the rows still start high. */
 .ll-total {
   margin: 0;
-  padding: var(--space-2) var(--ps-inset, 0);
+  padding: var(--space-1) var(--ps-inset, 0);
   border-bottom: 1px solid var(--color-border);
   font-size: var(--text-sm);
+  line-height: 1.25;
+}
+
+.ll-total p {
+  margin: 0;
 }
 
 .ll-total strong {

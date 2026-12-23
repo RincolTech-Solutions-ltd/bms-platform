@@ -7,6 +7,7 @@ import type { LiveSearch } from '../../../app/ui/useLiveSearch';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
+import { allOf, placesWord } from '../covers-words';
 import { RoundAdd } from '../retail/screen-link';
 import { money } from './loan-state';
 
@@ -16,11 +17,10 @@ import { money } from './loan-state';
 // filters and the links stand over the list as before. A row is the person's name first, then figures in columns under headings,
 // with the loan or account number small; the same lines as My stock (.ps-line).
 
-/** The branch the list covers, in words, for the header and a total; `permission` is what the total is read under, which may reach fewer branches than the person has. */
-export function useWhere(permission?: string): string {
+/** The branch chosen at the top, in words, for the header. What a total covers is its own answer's to say (Covers, ui-rules rule 54). */
+function useWhere(): string {
   const { me, branch } = useStaff();
-  const scope = permission ? me.permission_scopes?.[permission] : undefined;
-  if (branch === ALL_BRANCHES) return scope && !scope.all_branches ? 'the branches you can see' : 'All branches';
+  if (branch === ALL_BRANCHES) return allOf(placesWord(me));
   const at = (me.branches ?? []).find((b) => b.id === branch);
   return at ? branchLabel(at) : '';
 }
