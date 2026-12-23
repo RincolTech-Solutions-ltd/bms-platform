@@ -57,7 +57,7 @@ export function SupplierBillsPage() {
       <Gate screen="supplierBills" title="Supplier invoices" quietTitle>
         <RecordHeader
           id="search-bills" label="Search by our number, the supplier's invoice number or the supplier" nouns={['invoice', 'invoices']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
-          chips={chipsFor([{ value: 'open', label: 'Still owed' }], openOnly ? 'open' : '', '', (v) => setOpenOnly(v === 'open'))} where="All your branches" heads={heads} tour="bills-search"
+          chips={chipsFor([{ value: 'open', label: 'Still owed' }], openOnly ? 'open' : '', '', (v) => setOpenOnly(v === 'open'))} heads={heads} tour="bills-search"
         />
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}

@@ -57,12 +57,16 @@ class CashReportsService {
     private final DailyProfits profits;
     private final RetailBranchContext branchContext;
 
+    private final Branches places;
+
     CashReportsService(
             CashbookRepository repo,
             CashbookSupport support,
             CashFigures figures,
             DailyProfits profits,
-            RetailBranchContext branchContext) {
+            RetailBranchContext branchContext,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.support = support;
         this.figures = figures;
@@ -173,7 +177,7 @@ class CashReportsService {
             }
         }
         rows.sort(Comparator.comparing(CashDay::businessDate).reversed().thenComparing(CashDay::branchId));
-        return new CashDailyReport(range[0], range[1], support.currency(), rows);
+        return new CashDailyReport(range[0], range[1], support.currency(), rows, places.cover(branchIds));
     }
 
     // ----------------------------------------------------------------------------------- banking
@@ -257,7 +261,8 @@ class CashReportsService {
                 count,
                 groups.stream()
                         .map(g -> new ExpenseGroup(g.key(), g.label(), g.branchId(), g.total(), g.count()))
-                        .toList());
+                        .toList(),
+                places.cover(filter));
     }
 
     // ------------------------------------------------------------------------------------ savings
@@ -318,7 +323,8 @@ class CashReportsService {
                         : spending.stream()
                                 .mapToLong(SavingsSpending::amountMinor)
                                 .sum(),
-                balance);
+                balance,
+                places.cover(profitBranches));
     }
 
     // ----------------------------------------------------------------------------------- advances
@@ -345,6 +351,8 @@ class CashReportsService {
         return new AdvanceReport(
                 support.currency(),
                 items.stream().mapToLong(AdvanceParty::balanceMinor).sum(),
-                items);
+                items,
+                places.cover(filter(branchIds)),
+                support.today());
     }
 }

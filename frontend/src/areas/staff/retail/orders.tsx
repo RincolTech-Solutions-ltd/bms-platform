@@ -457,7 +457,7 @@ export function OrdersPage() {
             {store}
             <RecordHeader
               id="search-orders" label="Order number, name or phone" nouns={['order', 'orders']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
-              chips={chips} where={all ? 'All branches' : single.branchName} heads={heads} tour="orders-board" holds="orders-help"
+              chips={chips} where={all ? undefined : single.branchName} heads={heads} tour="orders-board" holds="orders-help"
               filter={{ onClear: () => { pickSource(''); pickView('open'); }, children: <div>{showing}{b && <p className="hint">Delivered today: {b.delivered_today}</p>}</div> }}
             />
             {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}

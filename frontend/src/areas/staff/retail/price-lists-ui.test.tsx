@@ -219,7 +219,7 @@ describe('a price in a list', () => {
 describe('a customer group', () => {
   it('names its list and its buyers and is switched off, not deleted', () => {
     const html = renderToString(
-      <GroupCard group={{ id: 'g1', name: 'Contractors', price_list_id: 'l1', price_list: 'Wholesale', active: true, customer_count: 4, version: 1 }} lists={[list]} onSave={() => undefined} />,
+      <GroupCard group={{ id: 'g1', name: 'Contractors', price_list_id: 'l1', price_list: 'Wholesale', active: true, customer_count: 4, version: 1 }} lists={[list]} onSave={async () => ({ as: 'saved' })} />,
     );
     expect(html).toContain('Priced from the list Wholesale');
     expect(html).toContain('4 customers');
@@ -227,7 +227,7 @@ describe('a customer group', () => {
   });
 
   it('says a group without a list pays the retail price', () => {
-    const html = renderToString(<GroupCard group={{ id: 'g2', name: 'Walk-ins', active: true, customer_count: 0, version: 1 }} lists={[]} onSave={() => undefined} />);
+    const html = renderToString(<GroupCard group={{ id: 'g2', name: 'Walk-ins', active: true, customer_count: 0, version: 1 }} lists={[]} onSave={async () => ({ as: 'saved' })} />);
     expect(html).toContain('pay the retail price');
   });
 });
@@ -256,7 +256,7 @@ describe('a credit buyer', () => {
   });
 
   it('is the old buyer row when nothing is passed in', () => {
-    const html = renderToString(<PersonRow row={buyer} onSave={() => undefined} />);
+    const html = renderToString(<PersonRow row={buyer} onSave={async () => ({ as: 'saved' })} />);
     expect(html).not.toContain('Group');
   });
 });

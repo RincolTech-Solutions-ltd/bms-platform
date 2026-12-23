@@ -8,6 +8,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
 import { sayDone } from '../retail/toast';
 import { deadlineWords } from './state';
+import { useUnsavedWork } from '../../../app/unsaved-work';
 
 // Turn on your own two-step sign-in from inside the app (issue #348; ADR-046 decision 7). Until now only the first run of an invited
 // user and a forced enrolment could do it. Same three moves as the first run: start (a QR code and a key), type the first code, save the
@@ -21,6 +22,9 @@ export function OwnTwoStep({ blocking = false }: { blocking?: boolean }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<Step>({ kind: 'start' });
+  // The set-up secret and the recovery codes are only on this page: coming back from the
+  // authenticator app must find them, so the app never reloads itself here (#1429).
+  useUnsavedWork(step.kind !== 'start');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);

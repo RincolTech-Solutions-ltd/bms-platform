@@ -69,7 +69,7 @@ export function PurchaseOrdersPage() {
       <Gate screen="purchaseOrders" title="Purchase orders" quietTitle>
         <RecordHeader
           id="search-orders" label="Search by order number or supplier" nouns={['order', 'orders']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
-          chips={chipsFor(STATUSES.filter((o) => o.value !== ''), status, '', setStatus)} where="All your branches" heads={heads}
+          chips={chipsFor(STATUSES.filter((o) => o.value !== ''), status, '', setStatus)} heads={heads}
         />
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}

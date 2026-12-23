@@ -3,7 +3,7 @@
 // the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. Achieng
 // Lillian's appraised application for her hair salon, LN000207, is the made-up lending-group seed (lending-book.mjs).
 
-import { LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
+import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
 
 export default {
   article: 'decide-a-loan-application',
@@ -19,7 +19,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Loans');
-        await d.choose(d.page.getByLabel('Status', { exact: true }), 'Appraised');
+        await chooseStatus(d, 'Appraised');
         await d.tap(loanRow(d.page, 'LN000207'));
         await d.see(d.page.getByText('Appraised. Waiting for a decision.'), 'the application waits for a decision');
       },

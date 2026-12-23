@@ -1,6 +1,7 @@
 package com.rincoltech.bms.lending.insights.internal;
 
 import com.rincoltech.bms.core.identity.StaffDirectory;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -52,12 +53,16 @@ class PerformanceService implements LendingPerformance {
     private final BusinessClock clock;
     private final StaffDirectory staff;
 
+    private final Branches places;
+
     PerformanceService(
             Positions positions,
             PerformanceQueries queries,
             CurrentTenant tenant,
             BusinessClock clock,
-            StaffDirectory staff) {
+            StaffDirectory staff,
+            Branches places) {
+        this.places = places;
         this.positions = positions;
         this.queries = queries;
         this.tenant = tenant;
@@ -159,7 +164,8 @@ class PerformanceService implements LendingPerformance {
         LocalDate today = today();
         String label = everyBranch ? "all" : "yours";
         if (none(branchIds)) {
-            return new Cards(today, currency(), List.of(), new Tally().card(null, null, 0), label);
+            return new Cards(
+                    today, currency(), List.of(), new Tally().card(null, null, 0), label, places.cover(branchIds));
         }
         Map<UUID, Tally> byBranch = new LinkedHashMap<>();
         Tally together = new Tally();
@@ -183,7 +189,7 @@ class PerformanceService implements LendingPerformance {
         }
         // A member with loans in two branches is one borrower of the business.
         Card all = together.card(null, null, together.borrowers.size());
-        return new Cards(today, currency(), cards.size() > 1 ? cards : List.of(), all, label);
+        return new Cards(today, currency(), cards.size() > 1 ? cards : List.of(), all, label, places.cover(branchIds));
     }
 
     // ---- Periods ----------------------------------------------------------------------------
@@ -334,7 +340,7 @@ class PerformanceService implements LendingPerformance {
                 }
             }
         }
-        return new Statement(w[0], w[1], currency(), figures, kinds, arrears, arrearsLoans);
+        return new Statement(w[0], w[1], currency(), figures, kinds, arrears, arrearsLoans, places.cover(branchIds));
     }
 
     // ---- Facts for the explainer --------------------------------------------------------------
@@ -362,6 +368,23 @@ class PerformanceService implements LendingPerformance {
         }
         long days = ChronoUnit.DAYS.between(from, to) + 1;
         return new LocalDate[] {from.minusDays(days), from.minusDays(1)};
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<MonthFigures> months(int count, List<UUID> branchIds) {
+        LocalDate today = today();
+        LocalDate first = today.withDayOfMonth(1).minusMonths(Math.clamp(count, 1, MOST_MONTHS) - 1L);
+        Map<LocalDate, long[]> found = none(branchIds) ? Map.of() : queries.periods("month", first, today, branchIds);
+        List<MonthFigures> out = new ArrayList<>();
+        for (LocalDate m = first; !m.isAfter(today); m = m.plusMonths(1)) {
+            LocalDate last = m.with(TemporalAdjusters.lastDayOfMonth());
+            out.add(new MonthFigures(
+                    m,
+                    last.isAfter(today) ? today : last,
+                    figures(found.getOrDefault(m, new long[PerformanceQueries.PARTS]))));
+        }
+        return out;
     }
 
     private static Figures figures(long[] a) {

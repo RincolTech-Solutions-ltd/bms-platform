@@ -44,7 +44,7 @@ describe('the shop under the page title (issue #680)', () => {
     render(<Harness choose={choose} />);
     expect(shown()).toBe('Test Shop One (HQ)');
     const select = screen.getByRole('combobox', { name: 'Shop: Test Shop One (HQ). Switch shop' });
-    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All branches', 'Test Shop One (HQ)', 'Test Shop Two (SHOP2)']);
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['All shops', 'Test Shop One (HQ)', 'Test Shop Two (SHOP2)']);
     fireEvent.change(select, { target: { value: 'b-two' } });
     expect(choose).toHaveBeenCalledWith('b-two');
   });
@@ -55,7 +55,7 @@ describe('the shop under the page title (issue #680)', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
     cleanup();
     render(<Harness branch={ALL_BRANCHES} choose={() => true} />);
-    expect(shown()).toBe('All branches');
+    expect(shown()).toBe('All shops');
   });
 
 });
@@ -110,7 +110,7 @@ describe('the toast on a change of shop (issue #680)', () => {
   });
 
   it('words All branches as a view, not a place', () => {
-    expect(switchedTo(me, ALL_BRANCHES)).toBe('You now see all branches.');
+    expect(switchedTo(me, ALL_BRANCHES)).toBe('You now see all shops.');
     expect(switchedTo(me, 'b-two')).toBe('You are now in Test Shop Two (SHOP2).');
   });
 });

@@ -35,7 +35,7 @@ export default {
       say: 'Each loan shows what is still owed and whether it is late. This one is 18 days past due.',
       async run(d) {
         const row = loanRow(d.page, 'LN000202');
-        await d.see(row.getByText('18 days past due'), 'the loan shows 18 days past due');
+        await d.see(row.getByText('18 days'), 'the loan shows 18 days past due');
         await d.show(row);
       },
     },
@@ -52,7 +52,7 @@ export default {
       caption: 'The weeks that were missed',
       say: 'Under Schedule, every instalment. The three weeks he missed are marked Overdue.',
       async run(d) {
-        const overdue = d.page.getByRole('region', { name: 'Schedule' }).getByText('Overdue');
+        const overdue = d.page.getByRole('list', { name: 'Payments' }).getByText('Late');
         await d.see(overdue.first(), 'the missed weeks are overdue');
         await d.scrollTo(overdue.first());
         await d.show(overdue.first());

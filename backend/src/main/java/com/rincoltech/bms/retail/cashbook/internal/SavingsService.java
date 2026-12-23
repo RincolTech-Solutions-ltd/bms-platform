@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -76,6 +77,8 @@ class SavingsService {
     private final RetailBranchContext branchContext;
     private final AuditLog audit;
 
+    private final Branches places;
+
     SavingsService(
             CashbookRepository repo,
             CashbookSupport support,
@@ -84,7 +87,9 @@ class SavingsService {
             RetailBooks books,
             Idempotency idempotency,
             RetailBranchContext branchContext,
-            AuditLog audit) {
+            AuditLog audit,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.support = support;
         this.figures = figures;
@@ -629,7 +634,7 @@ class SavingsService {
                     return new SavingsShop(s.getKey(), sum(years, SavingsYear::totalMinor), years);
                 })
                 .toList();
-        return new SavingsGroups(sum(shops, SavingsShop::totalMinor), shops);
+        return new SavingsGroups(sum(shops, SavingsShop::totalMinor), shops, places.cover(filter));
     }
 
     private static <K> Map<K, List<SavingsRow>> group(List<SavingsRow> rows, Function<SavingsRow, K> key) {

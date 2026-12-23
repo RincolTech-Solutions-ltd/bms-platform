@@ -574,6 +574,7 @@ final class MorningBrief {
         return switch (c) {
             case EVERYTHING -> "";
             case SOME_BRANCHES -> " It covers the branches you can see.";
+            case CHOSEN_BRANCHES -> " It covers only the branch chosen.";
             case OWN_LOANS -> " It covers the loans you are the officer for.";
         };
     }

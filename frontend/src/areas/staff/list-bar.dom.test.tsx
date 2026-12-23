@@ -67,6 +67,21 @@ const STOCK = '/staff/retail/stock';
 const inBar = () => [...document.querySelectorAll('.staff-bar-top > *')].filter((el) => el.matches('button, a') || el.querySelector(':scope > :is(button, select)')).map((el) => el.className.split(' ').find((c) => /^(menu-button|top-title|sync-status|top-menu|back-arrow|refresh|find-open|ask-open)$/.test(c)));
 
 describe('the one-row bar of a phone list', () => {
+  // JUSTIFICATION-A3: review of #1419, a list that is no tab had no way back in its bar.
+  it('has the back arrow on a list that is not one of the person\'s tabs, and none on one that is (issue #1404)', () => {
+    const lender = (modules: string[]) => ({ ...me, modules, permissions: ['lending.loans.read', 'lending.members.read', 'lending.savings.read', 'lending.investments.read', 'lending.collateral.read'] }) as unknown as Me;
+    const arrow = (path: string, who: Me) => {
+      show(path, { who });
+      const has = inBar().includes('back-arrow');
+      cleanup();
+      return has;
+    };
+    expect(['/staff/lending', '/staff/lending/members', '/staff/lending/savings'].map((p) => arrow(p, lender(['lending'])))).toEqual([false, false, false]);
+    expect(['/staff/lending/investments', '/staff/lending/collateral'].map((p) => arrow(p, lender(['lending'])))).toEqual([true, true]);
+    // With a shop too, the tabs are the shop's, so every lending list was opened from More.
+    expect(arrow('/staff/lending', lender(['retail', 'lending']))).toBe(true);
+  });
+
   it('holds the menu, the shop and the account, and the shop is there once', () => {
     const { onBranch } = show(STOCK);
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
@@ -118,9 +133,14 @@ describe('the one-row bar of a phone list', () => {
     expect(inBar()[0]).toBe('back-arrow');
   });
 
-  it.each(['/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers'])('has the back arrow on %s, a list that is no tab of the session', (path) => {
-    show(path);
+  it('has the back arrow on Items and Customers who owe, no tabs of the session, and says All shops where the page counts them all', () => {
+    show('/staff/retail/catalogue/products');
     expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+    cleanup();
+    show('/staff/retail/catalogue/buyers');
+    // This page never follows the chosen shop (issue #1401), so there is nothing to choose.
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-menu']);
+    expect(document.querySelector('.top-title-name')?.textContent).toBe('All shops');
   });
 
   it('leaves every other screen, and a laptop, their own bar', () => {

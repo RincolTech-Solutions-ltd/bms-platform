@@ -58,7 +58,7 @@ describe('the title of the top bar', () => {
     title('b-one', me, onChoose);
     expect(document.querySelector('.top-title-branch')?.textContent).toBe('Test Shop One (HQ)');
     const select = screen.getByRole('combobox', { name: 'Branch' }) as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(['All branches', 'Test Shop One (HQ)', 'Test Shop Two (KLA)']);
+    expect([...select.options].map((o) => o.textContent)).toEqual(['All shops', 'Test Shop One (HQ)', 'Test Shop Two (KLA)']);
     fireEvent.change(select, { target: { value: 'b-two' } });
     expect(onChoose).toHaveBeenCalledWith('b-two');
   });
@@ -82,7 +82,7 @@ describe('the title of the top bar', () => {
     expect(screen.queryByRole('img')).toBeNull();
     cleanup();
     title(ALL_BRANCHES);
-    expect(document.querySelector('.top-title-branch')?.textContent).toBe('All branches');
+    expect(document.querySelector('.top-title-branch')?.textContent).toBe('All shops');
     expect(screen.queryByRole('img')).toBeNull();
   });
 });
@@ -159,7 +159,7 @@ describe('Refresh in the top bar (issue #631)', () => {
   it.each([
     ['Sell', '/staff/retail/sale', 390],
     ['Prices and stock', '/staff/retail/prices-and-stock', 390],
-    ['Loans', '/staff/lending', 390],
+    ['one loan', '/staff/lending/loans/l1', 390],
     ['Sell on a laptop', '/staff/retail/sale', 1280],
   ])('is a visible button named Refresh beside Search on %s, and not in the menu', (_screen, path, width) => {
     widthIs(width);

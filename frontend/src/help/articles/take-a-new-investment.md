@@ -9,7 +9,7 @@ words: investment, fixed deposit, deposit, invest, new investment, fund, funding
 ---
 A member's investment is opened first, then funded when the money comes in. The return is worked out for you.
 
-1. Tap **More** at the bottom, then **Investments**, then **New investment**.
+1. Tap **More** at the bottom, then **Investments**, then **New investment** (under the list on a phone).
 2. Type part of the member's name or number, and tap the member.
 3. Choose the **Product**, type the amount and choose the **Term**. Under **At maturity**, choose what the member wants, or **Decide later**.
 4. Check the **Agreed return** and the **Value at maturity**, then tap **Open the investment**. It opens as **Pending funding**.

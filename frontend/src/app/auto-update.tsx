@@ -15,6 +15,9 @@ import { appKnownOffline } from '../offline/connectivity';
 //    never applied at a move between screens any more: that used to reload mid-tap and is why #1031 was raised.
 // 3. is made to: an API answer 426 app_too_old (BMS_MIN_CLIENT_BUILD on the server) covers the app with "A new version of the app
 //    is ready. Updating…" and loads the new app as "Load the page again" does (#543).
+// A browser with no service worker for the app (Chrome on an iPhone, #1425) has nothing that takes over: there the checks of step 1 ask
+// the web server for its build (without-worker.ts), and another build is the "ready" of step 2. The reload then needs the network,
+// so the server is asked again before the toast shows, and any touch, key or scroll since the safe moment calls it off.
 // The #543 guards hold throughout: one reload a minute at most, none offline, and the worker is never unregistered (push notices).
 
 /** This app's build (the server's sha tag, injected by the web image's build); empty in development, where nothing is compared. */
@@ -37,6 +40,7 @@ export const UPDATING_TOAST = 'Updating the app…';
 /** The third safe moment (#1031): no touch, key or scroll for this long, with nothing unsaved, typed or on its way. */
 export const IDLE_MS = 3 * 60_000;
 export const NOTICE_WORDS = 'A new version is ready. It starts when you are not busy.';
+const UPDATE_NOW = 'Update now';
 export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
 /** Shown briefly over a notice when its one button does nothing, so it never reads as broken (review of #1031). */
 export const NOTICE_BUSY_HINT = 'Finish what you are doing first.';
@@ -44,7 +48,18 @@ export const NOTICE_LATER_HINT = 'It will start in a moment.';
 export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
 const HINT_MS = 3_000;
 
+/** Sale or entry waiting to be sent, or no answer with the new page: why a reload with no service worker waits (#1425). */
+export type PageAnswer = 'ready' | 'waiting' | 'unreachable';
+export const NOTICE_WAITING_HINT = 'Something is still being sent. The new version starts after that.';
+export const NOTICE_UNREACHABLE_HINT = 'The new version did not load. Try again in a minute.';
+/** A new version found this soon after the person came back, with nothing touched since, still applies as they come back. */
+export const RETURN_MS = 12_000;
+
 export interface UpdaterDeps {
+  /** With no service worker (#1425): asks the server for the new page before anything shows; null where a worker has it already. */
+  ask?: () => Promise<PageAnswer> | null;
+  /** With no service worker: this tab was reloaded for this build before and still runs the old one; only Update now tries again. */
+  tried?: () => boolean;
   /** This app's build; empty turns the comparison off. */
   build: string;
   /** Asks the browser for a newer worker (registration.update()). */
@@ -61,7 +76,7 @@ export interface UpdaterDeps {
   /** Shows the toast, then runs `then` a moment later. */
   announce: (then: () => void) => void;
   /** Takes the toast away again when the reload is called off: the notice stays, since the update still waits for a safe moment. */
-  hide: () => void;
+  hide: (why: 'busy' | 'later' | PageAnswer) => void;
   now: () => number;
   /** Shows the persistent "a new version is ready" notice, the moment a new worker has taken over. */
   notify: () => void;
@@ -80,6 +95,11 @@ export function createUpdater(deps: UpdaterDeps) {
   // The claim failed although the peek allowed it (a storage that forgets, or refuses a write when full): reloads cannot be
   // counted on this page, so it never tries again, and never shows the toast again.
   let claimBroken = false;
+  // Without a worker only (#1425): each touch, key or scroll counts, and each new safe moment replaces a question still unanswered.
+  let touches = 0;
+  let attempt = 0;
+  let asking = false;
+  let cameBack: { at: number; touches: number } | null = null;
 
   const check = () => {
     const now = deps.now();
@@ -99,14 +119,34 @@ export function createUpdater(deps: UpdaterDeps) {
    * the next safe moment.
    */
   const apply = (): boolean => {
-    if (applying) return true;
+    if (applying && !asking) return true;
     if (!deps.online() || claimBroken) return false;
     if (deps.claimState() !== 'free') return false;
     applying = true;
-    deps.announce(() => {
-      if (safe() && deps.online() && deps.claim()) return deps.reload();
+    const asked = deps.ask?.() ?? null;
+    if (!asked) {
+      announce(() => true);
+      return true;
+    }
+    const mine = ++attempt;
+    const since = touches;
+    const untouched = () => touches === since;
+    asking = true;
+    void asked.then((answer) => {
+      if (mine !== attempt) return;
+      asking = false;
+      if (answer === 'ready' && untouched() && safe() && deps.online() && deps.claimState() === 'free') return announce(untouched);
       applying = false;
-      deps.hide();
+      deps.hide(answer !== 'ready' ? answer : untouched() && safe() ? 'later' : 'busy');
+      deps.armIdleTimer(trySoon, IDLE_MS);
+    });
+    return true;
+  };
+  const announce = (untouched: () => boolean) => {
+    deps.announce(() => {
+      if (untouched() && safe() && deps.online() && deps.claim()) return deps.reload();
+      applying = false;
+      deps.hide(untouched() && safe() ? 'later' : 'busy');
       // Called off (a save or typing started during the toast's second, or a reload elsewhere took the minute): re-armed
       // the same as any other unsafe moment, since nothing else would wake a held update that was this close (review of
       // #1031). A refused claim here never retries itself blindly a minute later any more (review of #1031): that was a
@@ -115,9 +155,8 @@ export function createUpdater(deps: UpdaterDeps) {
       deps.armIdleTimer(trySoon, IDLE_MS);
       // A claim refused here with the minute already free again means reloads cannot be counted at all on this page
       // (a storage that forgets what it is given, or refuses a write when full): never try to claim again this session.
-      if (safe() && deps.online() && deps.claimState() !== 'wait') claimBroken = true;
+      if (untouched() && safe() && deps.online() && deps.claimState() !== 'wait') claimBroken = true;
     });
-    return true;
   };
   /**
    * Tried at every safe moment: the tab hidden or shown again, the idle clock, and the notice's Update now button, all
@@ -128,8 +167,12 @@ export function createUpdater(deps: UpdaterDeps) {
    * the person to finish a sale they do not have would be wrong. Either way the idle clock is re-armed, since nothing
    * else would look again until the next touch, key or scroll, the next hide or reopen, or another Update now tap.
    */
-  const trySoon = (): 'applied' | 'busy' | 'later' => {
+  const trySoon = (tapped?: boolean): 'applied' | 'busy' | 'later' => {
     if (!ready) return 'later';
+    if (tapped !== true && deps.tried?.()) {
+      deps.armIdleTimer(trySoon, IDLE_MS);
+      return 'later';
+    }
     if (!safe()) {
       deps.armIdleTimer(trySoon, IDLE_MS);
       return 'busy';
@@ -147,14 +190,25 @@ export function createUpdater(deps: UpdaterDeps) {
       if (deps.build && build && build !== 'unknown' && build !== deps.build) check();
     },
     /** The new worker now controls the page: the old JavaScript is all that is left to replace, at the next safe moment. */
-    workerChanged() {
+    workerChanged(withoutWorker = false) {
       if (ready) return;
       ready = true;
       deps.notify();
       deps.armIdleTimer(trySoon, IDLE_MS);
+      // Found by the very check the return made (#1425): coming back is the safe moment, while nothing was touched since.
+      if (withoutWorker && cameBack && cameBack.touches === touches && deps.now() - cameBack.at <= RETURN_MS) trySoon();
+    },
+    /** The tab is shown again after `away` ms: a check, and a safe moment. */
+    shownAgain(away: number) {
+      cameBack = { at: deps.now(), touches };
+      // The 15-minute check of a phone that just woke may have run with no network yet: it does not count.
+      if (away >= CHECK_QUIET_MS) lastCheck = Number.NEGATIVE_INFINITY;
+      check();
+      trySoon();
     },
     /** A touch, a key or a scroll: the idle clock starts over, since the person is still there. */
     activity() {
+      touches++;
       if (ready) deps.armIdleTimer(trySoon, IDLE_MS);
     },
     writeStarted() {
@@ -226,11 +280,30 @@ const isOnline = () => (typeof navigator === 'undefined' || navigator.onLine !==
 let registration: ServiceWorkerRegistration | undefined;
 let idleHandle: ReturnType<typeof setTimeout> | undefined;
 
+/** What without-worker.ts gives the updater for a browser with no service worker (#1425). */
+export interface WithoutWorker {
+  look: () => Promise<void>;
+  ask: () => Promise<PageAnswer> | null;
+  tried: () => boolean;
+  /** The reload is about to run: its build is remembered in this tab. */
+  trying: () => void;
+}
+let withoutWorker: WithoutWorker | undefined;
+export const setWithoutWorker = (own: WithoutWorker): void => void (withoutWorker = own);
+/** Update now was tapped and has not been answered yet: whatever comes of it is said. */
+let tapped = false;
+const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_LATER_HINT, waiting: NOTICE_WAITING_HINT, unreachable: NOTICE_UNREACHABLE_HINT };
+
 /** The app's one updater. */
 export const updater = createUpdater({
   build: CLIENT_BUILD,
-  update: async () => registration?.update(),
-  reload: () => location.reload(),
+  update: async () => (registration ? registration.update() : withoutWorker?.look()),
+  ask: () => withoutWorker?.ask() ?? null,
+  tried: () => withoutWorker?.tried() ?? false,
+  reload: () => {
+    withoutWorker?.trying();
+    location.reload();
+  },
   claim: () => claimReload(),
   claimState: () => reloadClaimState(),
   online: isOnline,
@@ -239,7 +312,11 @@ export const updater = createUpdater({
     show({ kind: 'toast' });
     setTimeout(then, TOAST_LEAD_MS);
   },
-  hide: () => shown.kind === 'toast' && show({ kind: 'notice' }),
+  hide: (why) => {
+    if (shown.kind === 'toast') show({ kind: 'notice' });
+    if (tapped) flashHint('notice', HINTS[why]);
+    tapped = false;
+  },
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
@@ -289,8 +366,10 @@ export function setWorkerRegistration(reg: ServiceWorkerRegistration | undefined
  * move between screens never becomes a reload. */
 export function startAutoUpdate(): void {
   // Either way counts as a safe moment (#1031): the person left, or came back.
+  let hiddenAt = Date.now();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') updater.check();
+    if (document.visibilityState === 'visible') return updater.shownAgain(Date.now() - hiddenAt);
+    hiddenAt = Date.now();
     updater.trySoon();
   });
   window.addEventListener('online', () => {
@@ -299,7 +378,12 @@ export function startAutoUpdate(): void {
     if (shown.kind === 'forced' && shown.state === 'offline') forceUpdate();
   });
   setInterval(updater.check, CHECK_EVERY_MS);
-  const onActivity = () => updater.activity();
+  const onActivity = (event: Event) => {
+    // A second tap on the notice itself is no work to protect: it must not call off the update it asks for (#1425).
+    const pill = event.target instanceof Element ? event.target.closest('.toast') : null;
+    if (shown.kind === 'notice' && pill?.querySelector('.toast-action')?.textContent === UPDATE_NOW) return;
+    updater.activity();
+  };
   for (const type of ['touchstart', 'keydown', 'scroll', 'pointerdown', 'mousedown'] as const) {
     document.addEventListener(type, onActivity, { passive: true, capture: true });
   }
@@ -321,9 +405,13 @@ export function AutoUpdateLayer() {
         message={now.hint ?? NOTICE_WORDS}
         tone="info"
         action={{
-          label: 'Update now',
+          label: UPDATE_NOW,
           run: () => {
-            const result = updater.trySoon();
+            tapped = true;
+            const result = updater.trySoon(true);
+            // Without a worker the server is asked first (#1425): said at once, and what came of it by `hide`.
+            if (result === 'applied') return flashHint('notice', NOTICE_LATER_HINT);
+            tapped = false;
             if (result === 'busy') flashHint('notice', NOTICE_BUSY_HINT);
             else if (result === 'later') flashHint('notice', NOTICE_LATER_HINT);
           },

@@ -505,13 +505,13 @@ describe('the bottom tabs step', () => {
   it('words the step for the tabs the person has', () => {
     expect(wordsOf('admin-welcome', mockMe('admin'))).toBe('On a phone, the bar at the bottom holds Sell, My stock, Retail and Money. More has everything else, and Sign out.');
     expect(wordsOf('retail-sales', mockMe('sales'))).toBe('On a phone, the bar at the bottom holds Sell, My stock, Retail and Money. More has everything else, and Sign out.');
-    expect(wordsOf('staff-welcome', lending(['lending.loans.read', 'lending.savings.read']))).toBe('On a phone, the bar at the bottom holds Money. More has everything else, and Sign out.');
-    expect(wordsOf('staff-welcome', lending(['lending.loans.read']))).toBe('On a phone, the bar at the bottom holds More: every page your role allows, and Sign out.');
+    expect(wordsOf('staff-welcome', lending(['lending.loans.read', 'lending.savings.read']))).toBe('On a phone, the bar at the bottom holds Home, Loans and Savings. More has everything else, and Sign out.');
+    expect(wordsOf('staff-welcome', lending(['lending.loans.read']))).toBe('On a phone, the bar at the bottom holds Home and Loans. More has everything else, and Sign out.');
   });
 
   it('on the Money page names the other tabs to go back to, and none a lending-only session lacks', () => {
     expect(wordsOf('page-money', mockMe('admin'))).toBe('Money is one of the tabs at the bottom. Tap Sell, My stock or Retail to get back to the daily jobs.');
-    expect(wordsOf('page-money', lending(['lending.savings.read']))).toBe('Money is one of the tabs at the bottom. More has everything else.');
+    expect(wordsOf('page-money', lending(['lending.savings.read']))).toBe('Tap Home or Savings at the bottom to get back to the daily jobs.');
   });
 
   // tabNamesFor has no branch roles read (it runs before the staff area loads), so a session that may record a sale is

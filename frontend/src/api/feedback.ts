@@ -1,5 +1,5 @@
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
-import { api, problemOf } from './client';
+import { api, problemOf, whileSending } from './client';
 import type { components } from './schema';
 import { clientBuildFields } from '../app/about';
 
@@ -56,8 +56,10 @@ export async function sendFeedback(body: FeedbackSend): Promise<FeedbackItem> {
   };
   let response: Response;
   try {
-    response = await once();
-    if (response.status === 401 && (await refreshSession())) response = await once();
+    response = await whileSending(async () => {
+      const first = await once();
+      return first.status === 401 && (await refreshSession()) ? once() : first;
+    });
   } catch {
     throw new FeedbackError(SEND_FAILED, 0, 'network');
   }

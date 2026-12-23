@@ -3355,3 +3355,8 @@ main:has(.add-fab) {
   padding-block: var(--space-3);
   cursor: pointer;
 }
+
+/* A supplier's statement (issue #1405): no amount breaks between UGX and its figure. */
+.supplier-statement .num {
+  white-space: nowrap;
+}

@@ -5,6 +5,8 @@ import { Problem } from '../retail/ui';
 import { instructionWords, investmentTxnWords, payoutWords, percent } from './investment-state';
 import { InvestmentsGate } from './investments';
 import { money } from './loan-state';
+import { showDate } from '../../../app/ui/DateField';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 
 // The investment certificate and statement (FR-INV-10), laid out to print from the phone's
 // browser: the certificate's terms and the statement of every money event with the balances after
@@ -31,9 +33,9 @@ export function CertificateCard({ c }: { c: InvestmentCertificate }) {
         <dt>Term</dt>
         <dd>{c.term_months} months</dd>
         <dt>Start date</dt>
-        <dd>{c.start_date}</dd>
+        <dd>{showDate(c.start_date)}</dd>
         <dt>Maturity date</dt>
-        <dd>{c.maturity_date}</dd>
+        <dd>{showDate(c.maturity_date)}</dd>
         <dt>Agreed return</dt>
         <dd>{money(c.agreed_return_minor, cur)}</dd>
         <dt className="ln-strong">Value at maturity</dt>
@@ -47,7 +49,7 @@ export function CertificateCard({ c }: { c: InvestmentCertificate }) {
             : 'not allowed'}
         </dd>
       </dl>
-      <p className="ln-muted">Issued {c.issued_on}.</p>
+      <p className="ln-muted">Issued {showDate(c.issued_on)}.</p>
     </section>
   );
 }
@@ -58,7 +60,7 @@ export function StatementTable({ statement }: { statement: InvestmentStatement }
   return (
     <section aria-labelledby="iv-stmt" className="iv-print">
       <h2 id="iv-stmt">Statement</h2>
-      <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="iv-stmt">
+      <div className="table-wrap has-phone-rows" tabIndex={0} role="region" aria-labelledby="iv-stmt">
         <table>
           <thead>
             <tr>
@@ -72,7 +74,7 @@ export function StatementTable({ statement }: { statement: InvestmentStatement }
           <tbody>
             {lines.map((l) => (
               <tr key={l.transaction?.id}>
-                <td>{l.transaction?.value_date}</td>
+                <td className="nowrap">{showDate(l.transaction?.value_date)}</td>
                 <td>
                   {investmentTxnWords(l.transaction?.txn_type)}
                   {l.transaction?.receipt_no ? ` ${l.transaction.receipt_no}` : ''}
@@ -85,6 +87,13 @@ export function StatementTable({ statement }: { statement: InvestmentStatement }
           </tbody>
         </table>
       </div>
+      <PhoneRows label="Statement" rows={lines.map((l) => ({
+        key: l.transaction?.id ?? '',
+        title: investmentTxnWords(l.transaction?.txn_type),
+        note: `${showDate(l.transaction?.value_date)}${l.transaction?.receipt_no ? `, ${l.transaction.receipt_no}` : ''}`,
+        amount: money(l.transaction?.amount_minor, cur),
+        parts: [['Principal after', money(l.principal_balance_minor, cur)], ['Return payable after', money(l.return_payable_minor, cur)]],
+      }))} />
     </section>
   );
 }

@@ -58,7 +58,7 @@ export function SupplierPaymentsPage() {
       <Gate screen="supplierPayments" title="Supplier payments" quietTitle>
         <RecordHeader
           id="search-payments" label="Search by payment number, reference or supplier" nouns={['payment', 'payments']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
-          chips={chipsFor([{ value: 'posted', label: 'Paid' }, { value: 'reversed', label: 'Reversed' }], status, '', setStatus)} where="All your branches" heads={heads} tour="payments-search"
+          chips={chipsFor([{ value: 'posted', label: 'Paid' }, { value: 'reversed', label: 'Reversed' }], status, '', setStatus)} heads={heads} tour="payments-search"
         />
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}

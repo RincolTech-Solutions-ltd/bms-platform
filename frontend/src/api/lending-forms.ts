@@ -1,4 +1,4 @@
-import { problemOf } from './client';
+import { problemOf, whileSending } from './client';
 import { LendingError, lendingMessage } from './lending';
 import type { RetailProblem } from './retail-errors';
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
@@ -207,7 +207,7 @@ export function postFile<T>(
       if (file) form.append('file', file, fileName);
       xhr.send(form);
     });
-  return (async () => {
+  return whileSending(async () => {
     let r = await once();
     if (r.status === 401 && (await refreshSession())) r = await once();
     if (r.status >= 200 && r.status < 300) {
@@ -216,7 +216,7 @@ export function postFile<T>(
     }
     const problem = (r.body ?? {}) as RetailProblem;
     throw new FormError(formMessage(problem, r.status), r.status, problem.code, fieldMessages(problem), problem.detail);
-  })();
+  });
 }
 
 /**

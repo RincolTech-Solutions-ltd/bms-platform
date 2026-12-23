@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { lending, type Loan, type LoanSchedule, type LoanScheduleRow, type LoanTransaction, type RepaymentResult } from '../../../api/lending';
+import { businessToday } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useStaff } from '../context';
@@ -12,16 +13,20 @@ import { DisburseForm, PayoffQuotePanel, RepaymentForm, RepaymentReceipt, Revers
 import { LendingGate } from './loans';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { loanStatusWords, methodWords, money, statusBadge, txnWords, words } from './loan-state';
+import { MemberLink } from './member-ui';
 import { RenewPanel } from './renew';
 import { actionsFor, canReverse, mayDo, mayWaiveItem, type LoanAction } from './permissions';
 import { HeldFeePanel, handBackDue, heldFee } from './held-fee';
 import { showSavings } from './savings-permissions';
 import { WaiveItemSheet } from './waive-item';
+import { CallButton, StillOwed, borrowerOf } from './loan-top';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { waivable } from './waive-state';
 
 // One loan (FR-DIS-04, FR-REP): its status and balances, the schedule with its totals row, and
 // its money events. The actions the session may take on a loan in this status sit under the
-// header; each opens its form in place. The server checks every action again.
+// header; each opens its form in place. The server checks every action again. The page is headed by the borrower's name, then what
+// is still owed, what is late and the next payment (issue #1405); on a phone each payment is one row that opens to its parts.
 
 const ACTION_LABELS: Record<LoanAction, string> = {
   disburse: 'Disburse',
@@ -35,14 +40,16 @@ const ACTION_LABELS: Record<LoanAction, string> = {
 
 const MEMBERS_READ = 'lending.members.read';
 
-export function LoanHeader({ loan, memberName }: { loan: Loan; memberName?: string }) {
+export function LoanHeader({ loan, memberName, phone, schedule }: { loan: Loan; memberName?: string; phone?: string; schedule?: LoanSchedule }) {
   const { me } = useStaff();
   return (
     <section aria-label="Loan" className="rt-card ln-head">
       <p className="ln-item-head">
-        <strong>{loan.loan_no}</strong>
+        <span>Loan {loan.loan_no}, member <MemberLink memberId={loan.member_id ?? ''}>{loan.member_no}</MemberLink></span>
         <span className={statusBadge(loan.status)}>{loanStatusWords(loan.status)}</span>
       </p>
+      <StillOwed loan={loan} schedule={schedule} />
+      <CallButton phone={phone} name={memberName ?? 'the borrower'} />
       {loan.renewal?.renewed_from_loan_id && (
         <p>
           Renewal {loan.renewal.renewal_no} of loan{' '}
@@ -55,9 +62,6 @@ export function LoanHeader({ loan, memberName }: { loan: Loan; memberName?: stri
           <Link to="/staff/lending/loans/$loanId" params={{ loanId: loan.renewal.renewed_to_loan_id }}>{loan.renewal.renewed_to_loan_no}</Link>
         </p>
       )}
-      <p>
-        {memberName ? `${memberName} (${loan.member_no ?? ''})` : `Member ${loan.member_no ?? ''}`}
-      </p>
       {showSavings(me) && loan.member_id && (
         <p>
           <Link to="/staff/lending/members/$memberId/savings" params={{ memberId: loan.member_id }}>
@@ -66,13 +70,13 @@ export function LoanHeader({ loan, memberName }: { loan: Loan; memberName?: stri
         </p>
       )}
       <p className="ln-muted">
-        Product {loan.product_code}, principal {money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}
+        Product {loan.product_code}, principal <span className="num">{money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}</span>
       </p>
     </section>
   );
 }
 
-const date = (d: string | undefined) => d ?? 'None';
+const date = (d: string | undefined) => (d ? showDate(d) : 'None');
 
 export function BalancesCard({ loan }: { loan: Loan }) {
   const b = loan.balances;
@@ -110,13 +114,13 @@ export function BalancesCard({ loan }: { loan: Loan }) {
         {b.closed_on && (
           <>
             <dt>Closed on</dt>
-            <dd>{b.closed_on}</dd>
+            <dd>{showDate(b.closed_on)}</dd>
           </>
         )}
         {b.written_off_on && (
           <>
             <dt>Written off on</dt>
-            <dd>{b.written_off_on}</dd>
+            <dd>{showDate(b.written_off_on)}</dd>
           </>
         )}
       </dl>
@@ -130,14 +134,14 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
   const rows = schedule.items ?? [];
   const t = schedule.totals;
   if (rows.length === 0) return <p className="empty-state">No schedule yet.</p>;
+  const carried = (rows[0]?.carried_arrears_minor ?? 0) > 0 && (
+    <>Not collected when the old loan was renewed, noted here and never added to what is due: {money(rows[0]?.carried_arrears_minor, c)}.</>
+  );
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="ln-schedule">
+    <>
+    <div className="table-wrap has-phone-rows" tabIndex={0} role="region" aria-labelledby="ln-schedule">
       <table>
-        {(rows[0]?.carried_arrears_minor ?? 0) > 0 && (
-          <caption className="ln-muted">
-            Not collected when the old loan was renewed, noted here and never added to what is due: {money(rows[0]?.carried_arrears_minor, c)}.
-          </caption>
-        )}
+        {carried && <caption className="ln-muted">{carried}</caption>}
         <thead>
           <tr>
             <th className="num">No</th>
@@ -156,7 +160,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
           {rows.map((r) => (
             <tr key={r.no}>
               <td className="num">{r.no}</td>
-              <td>{r.due_date}</td>
+              <td className="nowrap">{showDate(r.due_date)}</td>
               {onWaive && (
                 <td>
                   {waivable(r) && (
@@ -172,7 +176,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
               <td className="num">{money(r.total_due_minor, c)}</td>
               <td className="num">{money(r.total_paid_minor, c)}</td>
               <td className="num">{money(r.outstanding_minor, c)}</td>
-              <td>{r.status === 'overdue' ? <span className="rt-flag">Overdue</span> : r.status === 'restructured' ? 'Moved to the renewal' : words(r.status)}</td>
+              <td>{isLate(r) ? <span className="rt-flag">Overdue</span> : itemWords(r)}</td>
             </tr>
           ))}
         </tbody>
@@ -192,8 +196,39 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
         )}
       </table>
     </div>
+    {carried && <p className="ln-muted phone-only">{carried}</p>}
+    <PhoneRows label="Payments" rows={rows.map((r) => ({
+      key: r.no ?? 0,
+      title: showDate(r.due_date),
+      // Whenever that is not the whole payment: some was paid, waived, or moved to a renewal.
+      note: (r.outstanding_minor ?? 0) > 0 && (r.outstanding_minor ?? 0) < (r.total_due_minor ?? 0) ? <>{money(r.outstanding_minor, c)} left</> : undefined,
+      amount: money(r.total_due_minor, c),
+      state: isLate(r) ? <span className="rt-flag">Late</span> : itemWords(r),
+      parts: [
+        ['Payment', `Number ${r.no ?? ''}`],
+        ['Principal', money(r.principal_due_minor, c)],
+        ['Interest', money(r.interest_due_minor, c)],
+        ['Fees', money(r.fees_due_minor, c)],
+        ...((r.penalties_due_minor ?? 0) > 0 ? [['Penalties', money(r.penalties_due_minor, c)] as [string, string]] : []),
+        ['Paid', money(r.total_paid_minor, c)],
+        ['Still to pay', money(r.outstanding_minor, c)],
+      ],
+      action: onWaive && waivable(r) ? (
+        <button type="button" onClick={() => onWaive(r)} aria-label={`Waive fee or interest on item ${r.no ?? ''}`}>Waive fee or interest</button>
+      ) : undefined,
+    }))}
+      total={t && { key: 'total', title: 'All payments', note: `Paid ${money(t.total_paid_minor, c)}`, amount: money(t.total_due_minor, c), state: `${money(t.outstanding_minor, c)} left` }} />
+    </>
   );
 }
+
+/** Due and not touched yet: the server moves these two on at night, so today's date says which it is, not the stored word. */
+const waits = (r: LoanScheduleRow): boolean => r.status === 'pending' || r.status === 'due';
+const isLate = (r: LoanScheduleRow): boolean => r.status === 'overdue' || (waits(r) && (r.due_date ?? '') < businessToday());
+
+/** A payment's state in words. */
+const itemWords = (r: LoanScheduleRow): string =>
+  r.status === 'restructured' ? 'Moved to the renewal' : waits(r) ? (r.due_date === businessToday() ? 'Due today' : 'Not due yet') : words(r.status);
 
 export function TransactionList({ loan, items }: { loan: Loan; items: LoanTransaction[] }) {
   const { me } = useStaff();
@@ -208,7 +243,7 @@ export function TransactionList({ loan, items }: { loan: Loan; items: LoanTransa
             <span className="num">{money(t.amount_minor, t.currency ?? loan.currency)}</span>
           </p>
           <p className="ln-muted">
-            {t.value_date}
+            {showDate(t.value_date)}
             {t.receipt_no && `, ${t.receipt_no}`}
             {t.payment_method_key && `, ${methodWords(t.payment_method_key)}`}
             {t.external_reference && `, ref ${t.external_reference}`}
@@ -235,20 +270,20 @@ export function TransactionList({ loan, items }: { loan: Loan; items: LoanTransa
  * a loan that was paid out shows its balances, schedule and transactions. Two components, so a loan that moves from one to the
  * other keeps the rules of hooks.
  */
-export function LoanView({ loan, memberName }: { loan: Loan; memberName?: string }) {
+export function LoanView({ loan, memberName, phone }: { loan: Loan; memberName?: string; phone?: string }) {
   if (APPLICATION_STATUSES.includes(loan.status ?? '')) {
     return (
       <>
-        <LoanHeader loan={loan} memberName={memberName} />
+        <LoanHeader loan={loan} memberName={memberName} phone={phone} />
         <ApplicationPanel loan={loan} />
       </>
     );
   }
-  return <ServicingView loan={loan} memberName={memberName} />;
+  return <ServicingView loan={loan} memberName={memberName} phone={phone} />;
 }
 
 /** A loan approved or paid out: its actions, balances, schedule and transactions. */
-function ServicingView({ loan, memberName }: { loan: Loan; memberName?: string }) {
+function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: string; phone?: string }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const [open, setOpen] = useState<LoanAction | null>(null);
@@ -266,7 +301,7 @@ function ServicingView({ loan, memberName }: { loan: Loan; memberName?: string }
 
   return (
     <>
-      <LoanHeader loan={loan} memberName={memberName} />
+      <LoanHeader loan={loan} memberName={memberName} phone={phone} schedule={schedule.data} />
       {actions.length > 0 && (
         <div className="ln-actions" role="group" aria-label="Actions" data-tour="loan-actions">
           {actions.map((a) => (
@@ -326,17 +361,17 @@ function LoanPage() {
   const loan = useQuery({ queryKey: ['lending', 'loan', loanId], queryFn: () => lending.getLoan(loanId) });
   const memberId = loan.data?.member_id;
   const member = useQuery({
-    queryKey: ['lending', 'member-name', memberId],
-    queryFn: () => lending.getMemberName(memberId ?? ''),
+    queryKey: ['lending', 'borrower', memberId],
+    queryFn: () => lending.getBorrower(memberId ?? ''),
     enabled: !!memberId && (me.permissions ?? []).includes(MEMBERS_READ),
   });
   useCrumbLabel(loan.data?.loan_no);
   return (
-    <LendingGate title="Loan">
-      <Link to="/staff/lending" className="btn btn-ghost">Back to loans</Link>
+    <LendingGate title={borrowerOf(loan.data, 'Loan')}>
       {loan.isPending && <p className="loading">Loading the loan</p>}
       <Problem error={loan.error} />
-      {loan.data && <LoanView loan={loan.data} memberName={member.data} />}
+      {loan.data && <LoanView loan={loan.data} memberName={loan.data.member_name ?? member.data?.name} phone={member.data?.phone} />}
+      <p><Link to="/staff/lending" className="btn btn-ghost">Back to loans</Link></p>
     </LendingGate>
   );
 }

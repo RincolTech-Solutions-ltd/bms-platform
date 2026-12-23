@@ -245,6 +245,8 @@ Every API answer carries `Bms-Build` (the `git_sha` of `/version`). A phone whos
 build fetches the new one in the background and reloads by itself at a safe moment, with a short
 "Updating the app…" toast; a cart on Sell or a form with typed changes holds the reload until the
 next move between screens. Nothing to do for a normal deploy.
+Chrome on an iPhone has no service worker: it asks the web server for `/app-build.json` instead (issue #1425). To see which build
+the web server serves, `curl -s https://<tenant host>/app-build.json` names the same id as the `bms-build` mark in the page.
 
 **`BMS_MIN_CLIENT_BUILD`** (API, `.env`, empty by default) makes it immediate: an app built before
 it is answered 426 `app_too_old` and shows "A new version of the app is ready. Updating…" until the

@@ -34,6 +34,9 @@ public interface InvestmentMetrics {
      */
     Ended ended(LocalDate asOf, List<UUID> branchIds);
 
+    /** Owed on investments that have ended or end by {@code until}, which is at most 90 days after {@code asOf}. */
+    long owedBy(LocalDate asOf, LocalDate until, List<UUID> branchIds);
+
     record Ended(int count, long totalMinor, LocalDate firstOn) {}
 
     /** The largest investors and the products by principal held now, with their share in basis points. */

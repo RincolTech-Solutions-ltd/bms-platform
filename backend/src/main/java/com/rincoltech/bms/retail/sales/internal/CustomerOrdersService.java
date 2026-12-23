@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
@@ -108,6 +109,8 @@ class CustomerOrdersService {
     private final ApplicationEventPublisher events;
     private final ChangeReasons reasons;
 
+    private final Branches places;
+
     CustomerOrdersService(
             CustomerOrdersRepository repo,
             SalesRepository salesRepo,
@@ -123,7 +126,9 @@ class CustomerOrdersService {
             BusinessClock clock,
             AuditLog audit,
             ApplicationEventPublisher events,
-            ChangeReasons reasons) {
+            ChangeReasons reasons,
+            Branches places) {
+        this.places = places;
         this.reasons = reasons;
         this.repo = repo;
         this.salesRepo = salesRepo;
@@ -1071,7 +1076,8 @@ class CustomerOrdersService {
                 rows.stream().mapToLong(ReportRow::orders).sum(),
                 rows.stream().mapToLong(ReportRow::itemsMinor).reduce(0, Math::addExact),
                 rows.stream().mapToLong(ReportRow::feesMinor).reduce(0, Math::addExact),
-                rows);
+                rows,
+                places.cover(filter));
     }
 
     /**
@@ -1104,7 +1110,8 @@ class CustomerOrdersService {
                 bySource.stream().mapToLong(ReportRow::orders).sum(),
                 bySource.stream().mapToLong(ReportRow::itemsMinor).reduce(0, Math::addExact),
                 bySource,
-                repo.cancelled(filter, range[0], range[1], 500));
+                repo.cancelled(filter, range[0], range[1], 500),
+                places.cover(filter));
     }
 
     private LocalDate[] range(LocalDate from, LocalDate to) {

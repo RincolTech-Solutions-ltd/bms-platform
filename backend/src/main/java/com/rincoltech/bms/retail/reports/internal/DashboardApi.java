@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -264,5 +265,9 @@ final class DashboardApi {
             LocalDate creditRecognitionStartsOn,
 
             @Schema(description = "Only when a period or dates were asked for (issue #428)")
-            Range range) {}
+            Range range,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover stockCovers) {}
 }

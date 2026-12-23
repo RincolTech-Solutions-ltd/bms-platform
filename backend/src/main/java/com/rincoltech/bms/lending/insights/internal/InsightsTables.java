@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -25,7 +27,9 @@ import org.springframework.stereotype.Component;
  * The drill-down tables: the rows that make up each number on the insights page, and the CSV
  * export of any of them. Each table carries only the columns its metric needs: a member is
  * identified by member number; a name appears only in the action lists (arrears, the due
- * forecast, dormant members), and never a phone number or an ID number (chapter 8, ADR-030).
+ * forecast, dormant members), and never an ID number (chapter 8, ADR-030). The one phone number is
+ * {@link #withPhones}: the late loans as read on the screen, for a caller who may call borrowers
+ * (issue #1405); the CSV export is made without it.
  */
 @Component
 class InsightsTables {
@@ -52,6 +56,9 @@ class InsightsTables {
 
     /** The kind of a column that holds a record id: not drawn, not exported (issue #863). */
     static final String ID = "id";
+
+    /** The kind of the borrower's phone number: the screen draws a call button from it (issue #1405). */
+    static final String PHONE = "phone";
 
     private final JdbcClient jdbc;
     private final Positions positions;
@@ -562,6 +569,44 @@ class InsightsTables {
                 columns,
                 shown.stream().map(render).toList(),
                 truncated);
+    }
+
+    /**
+     * The arrears table with each borrower's phone number as a last column of kind {@link #PHONE}, whole where
+     * {@code mayCall} allows the loan's branch and empty elsewhere; unchanged when it allows none (issue #1405, the
+     * collection lists' rule of ADR-064). Only for an answer to the screen, never for an export.
+     */
+    TableResponse withPhones(TableResponse t, Predicate<UUID> mayCall) {
+        int loanAt = t.columns().indexOf(LOAN_ID);
+        if (!t.key().equals("arrears") || loanAt < 0 || t.rows().isEmpty()) {
+            return t;
+        }
+        List<UUID> loans =
+                t.rows().stream().map(r -> UUID.fromString(r.get(loanAt))).toList();
+        Map<String, String> phones = new HashMap<>();
+        jdbc.sql(
+                        "SELECT l.id, l.branch_id, m.phone_e164 FROM lending_loans l JOIN lending_members m ON m.id = l.member_id"
+                                + " WHERE l.id IN (:loans)")
+                .param("loans", loans)
+                .query((ResultSet rs) -> {
+                    if (mayCall.test(rs.getObject("branch_id", UUID.class))) {
+                        phones.put(rs.getObject("id", UUID.class).toString(), rs.getString("phone_e164"));
+                    }
+                });
+        if (phones.isEmpty()) {
+            return t;
+        }
+        List<Column> columns = new ArrayList<>(t.columns());
+        columns.add(col("phone", "Phone", PHONE));
+        List<List<String>> rows = t.rows().stream()
+                .map(r -> {
+                    List<String> row = new ArrayList<>(r);
+                    String phone = phones.get(r.get(loanAt));
+                    row.add(phone == null ? "" : phone);
+                    return List.copyOf(row);
+                })
+                .toList();
+        return new TableResponse(t.key(), t.title(), t.currency(), List.copyOf(columns), rows, t.truncated());
     }
 
     static String groupValue(Positions.Position p, String group) {

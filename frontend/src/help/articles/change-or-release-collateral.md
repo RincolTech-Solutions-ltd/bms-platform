@@ -9,7 +9,7 @@ words: release collateral, give back, return title, return logbook, collateral p
 ---
 An item's page shows who holds it and its history. From there you change its details, record a move, or ask to give it back.
 
-1. Tap **More**, then **Members**, then **Collateral** at the top, and tap the item.
+1. Tap **More**, then **Members**, then **Collateral** (under the list on a phone), and tap the item.
 2. Tap **Change details** to correct the description, the number or the value, **Add a valuation** for a valuer's figure, or **Record a change** when the item moves.
 3. When the loan is paid, tap **Ask to give it back**, type **Who is collecting it** and a note, and tap **Send the request**.
 

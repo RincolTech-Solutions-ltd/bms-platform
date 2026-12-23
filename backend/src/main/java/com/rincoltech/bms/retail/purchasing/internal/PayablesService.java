@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -43,8 +44,15 @@ class PayablesService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
+    private final Branches places;
+
     PayablesService(
-            PaymentsRepository repo, PurchasingRepository suppliers, CurrentTenant tenant, BusinessClock clock) {
+            PaymentsRepository repo,
+            PurchasingRepository suppliers,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.suppliers = suppliers;
         this.tenant = tenant;
@@ -112,7 +120,7 @@ class PayablesService {
                         .thenComparing(s -> s.id))
                 .map(Sums::row)
                 .toList();
-        return new Payables(today, tenant.profile().currency(), all.row(), rows);
+        return new Payables(today, tenant.profile().currency(), all.row(), rows, places.cover(filter));
     }
 
     /**
@@ -188,6 +196,7 @@ class PayablesService {
                 to,
                 opening,
                 List.copyOf(lines),
-                running);
+                running,
+                places.cover(filter));
     }
 }

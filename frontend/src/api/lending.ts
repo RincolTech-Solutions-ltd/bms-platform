@@ -12,6 +12,8 @@ type S = components['schemas'];
 
 export type LoanListItem = S['LoanListItem'];
 export type LoanPage = S['LoanPage'];
+export type LoanTotals = S['LoanTotals'];
+export type MemberLoanPosition = S['MemberLoanPosition'];
 export type Loan = S['Loan'];
 export type LoanBalances = S['LoanBalances'];
 export type LoanSchedule = S['LoanSchedule'];
@@ -113,15 +115,20 @@ function executed(outcome: LoanActionOutcome, status: number): boolean {
 const key = (k: string) => ({ 'Idempotency-Key': k });
 
 export const lending = {
-  async listLoans(q: { q?: string; status?: string; memberId?: string; branchIds?: string[]; cursor?: string; signal?: AbortSignal }): Promise<LoanPage> {
+  async listLoans(q: { q?: string; statuses?: string[]; late?: boolean; collect?: boolean; memberId?: string; branchIds?: string[]; cursor?: string; signal?: AbortSignal }): Promise<LoanPage> {
     return unwrap(
       await api.GET('/api/v1/lending/loans', {
         params: {
-          query: { q: q.q || undefined, status: q.status ? [q.status] : undefined, member_id: q.memberId, branch_id: q.branchIds, limit: 25, cursor: q.cursor },
+          query: { q: q.q || undefined, status: q.statuses?.length ? q.statuses : undefined, late: q.late || undefined, order: q.collect ? 'collect' : undefined, member_id: q.memberId, branch_id: q.branchIds, limit: 25, cursor: q.cursor },
         },
         signal: q.signal,
       }),
     );
+  },
+
+  /** What each of these members owes on running loans, in the branches whose loans the person may read (issue #1404). */
+  async memberPositions(memberIds: string[]): Promise<MemberLoanPosition[]> {
+    return unwrap(await api.GET('/api/v1/lending/loans/positions', { params: { query: { member_id: memberIds } } })).items ?? [];
   },
 
   /** Home's Lending card (issue #471): loans due today and in arrears in the caller's scope, read live from the schedule. */
@@ -142,9 +149,10 @@ export const lending = {
     return list.items ?? [];
   },
 
-  async getMemberName(memberId: string): Promise<string | undefined> {
+  /** The borrower as the member page shows them, for the name and the call button on the loan (issue #1405). */
+  async getBorrower(memberId: string): Promise<{ name?: string; phone?: string }> {
     const member = unwrap(await api.GET('/api/v1/lending/members/{member_id}', { params: { path: { member_id: memberId } } }));
-    return member.full_name;
+    return { name: member.full_name, phone: member.phone_e164 };
   },
 
   async repay(id: string, body: RepaymentRequest, idempotencyKey: string): Promise<RepaymentResult> {

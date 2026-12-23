@@ -1,7 +1,9 @@
 package com.rincoltech.bms.lending.loans.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -21,11 +23,13 @@ import com.rincoltech.bms.lending.loans.internal.LoanApi.HomeSummary;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanListItem;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanPage;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.LoanResponse;
+import com.rincoltech.bms.lending.loans.internal.LoanApi.MemberPositions;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.Pledge;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.PledgeInput;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.ScheduleItem;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.StatusHistory;
 import com.rincoltech.bms.lending.loans.internal.LoanApi.UpdateLoanRequest;
+import com.rincoltech.bms.lending.loans.internal.LoanRepository.CollectPlace;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.GuarantorRow;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.Loan;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.PledgeRow;
@@ -41,6 +45,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -72,6 +77,8 @@ class LoanService {
     private final ServicingRepository servicing;
     private final RenewalRepository renewals;
 
+    private final Branches places;
+
     LoanService(
             LoanRepository repo,
             MemberLookup members,
@@ -83,7 +90,9 @@ class LoanService {
             AuditLog audit,
             BusinessClock clock,
             ServicingRepository servicing,
-            RenewalRepository renewals) {
+            RenewalRepository renewals,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.renewals = renewals;
         this.members = members;
@@ -181,18 +190,26 @@ class LoanService {
         Principal principal = CurrentPrincipal.require();
         CurrentTenant.Profile profile = currentTenant.profile();
         LocalDate today = clock.today(profile.timezone());
-        LoanRepository.HomeFigures f = repo.homeFigures(
-                principal.branchFilter("lending.loans.read", branchIds),
-                CollectionsService.officerFor(principal, null),
-                today,
-                profile.currency());
+        List<UUID> filter = principal.branchFilter("lending.loans.read", branchIds);
+        CollectionsRepository.Officers officers = CollectionsService.officerFor(principal, null);
+        LoanRepository.HomeFigures f = repo.homeFigures(filter, officers, today, profile.currency());
         return new HomeSummary(
                 today,
                 profile.currency(),
                 f.dueTodayCount(),
                 f.dueTodayMinor(),
                 f.inArrearsCount(),
-                f.inArrearsMinor());
+                f.inArrearsMinor(),
+                places.cover(filter).people(whose(filter, officers.wholeBranches())));
+    }
+
+    /** Whose loans a list of {@code filter} counts for a caller who sees every loan only in {@code whole} (null for every branch). */
+    static String whose(List<UUID> filter, List<UUID> whole) {
+        if (whole == null || (filter != null && whole.containsAll(filter))) {
+            return FiguresCover.EVERYONE;
+        }
+        boolean none = filter == null ? whole.isEmpty() : filter.stream().noneMatch(whole::contains);
+        return none ? FiguresCover.OWN : FiguresCover.SOME;
     }
 
     @Transactional(readOnly = true)
@@ -209,9 +226,17 @@ class LoanService {
             UUID officerId,
             UUID productId,
             String q,
+            String order,
+            boolean late,
             Integer limit,
             String cursor) {
+        if (order != null && !order.equals("created") && !order.equals("collect")) {
+            throw ApiException.rule("invalid_order", "The order is created or collect.");
+        }
         Principal principal = CurrentPrincipal.require();
+        if ("collect".equals(order)) {
+            return toCollect(principal, branchIds, statuses, memberId, officerId, productId, q, late, limit, cursor);
+        }
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         Search.Query search = Search.parse(q);
         Search.After position = Search.unwrap(search, cursor);
@@ -233,7 +258,10 @@ class LoanService {
                 position.rank(),
                 afterCreated,
                 afterId,
-                size + 1);
+                size + 1,
+                null,
+                late,
+                null);
         boolean more = rows.size() > size;
         List<Search.Ranked<LoanListItem>> items = more ? rows.subList(0, size) : rows;
         String next = more
@@ -243,7 +271,88 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(items.stream().map(Search.Ranked::row).toList(), next);
+        return new LoanPage(listed(items, memberId), next, null, null, null);
+    }
+
+    /** The rows as they are answered; in a list of one member's loans, with the days late as of now (issue #1405). */
+    private List<LoanListItem> listed(List<Search.Ranked<LoanListItem>> items, UUID memberId) {
+        List<LoanListItem> rows = items.stream().map(Search.Ranked::row).toList();
+        if (memberId == null) {
+            return rows;
+        }
+        Map<UUID, Integer> late =
+                repo.daysLate(rows.stream().map(LoanListItem::id).toList(), today());
+        return rows.stream()
+                .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                .toList();
+    }
+
+    /**
+     * Issue #1404: the list a collector works down. Running loans come first, the most days late first and then the
+     * earliest day due; applications after them and ended loans last, the newest first. The cursor carries the last
+     * row's whole place in that order, so a page starts right after it whatever was added since.
+     */
+    private LoanPage toCollect(
+            Principal principal,
+            List<UUID> branchIds,
+            List<String> statuses,
+            UUID memberId,
+            UUID officerId,
+            UUID productId,
+            String q,
+            boolean late,
+            Integer limit,
+            String cursor) {
+        int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
+        Search.Query search = Search.parse(q);
+        Search.After position = Search.unwrap(search, cursor);
+        CollectPlace after = Cursor.decodeKey(position.cursor())
+                .map(k -> CollectPlace.parse(k.sortKey(), k.id()))
+                .orElse(null);
+        List<UUID> scope = principal.branchFilter("lending.loans.read", branchIds);
+        List<Search.Ranked<LoanListItem>> rows = repo.page(
+                scope,
+                statuses,
+                memberId,
+                officerId,
+                productId,
+                search,
+                principal.branchFilter("lending.members.read", null),
+                position.rank(),
+                null,
+                null,
+                size + 1,
+                null,
+                late,
+                after == null ? CollectPlace.START : after);
+        boolean more = rows.size() > size;
+        List<Search.Ranked<LoanListItem>> items = more ? rows.subList(0, size) : rows;
+        String next = more
+                ? Search.wrap(
+                        search,
+                        items.getLast().rank(),
+                        Cursor.encode(CollectPlace.of(items.getLast().row()).encoded()))
+                : null;
+        boolean first = after == null && search == null && memberId == null && officerId == null && productId == null;
+        return new LoanPage(
+                listed(items, memberId),
+                next,
+                first ? repo.runningTotals(scope) : null,
+                first ? today() : null,
+                first ? places.cover(scope) : null);
+    }
+
+    /** The most members {@link #positions} answers for at once: one page of the member list. */
+    static final int MAX_POSITIONS = 200;
+
+    /** Issue #1404: what each member owes on running loans, in the caller's lending.loans.read scope. */
+    @Transactional(readOnly = true)
+    MemberPositions positions(List<UUID> memberIds) {
+        if (memberIds.size() > MAX_POSITIONS) {
+            throw ApiException.rule("too_many_members", "At most " + MAX_POSITIONS + " members at once.");
+        }
+        return new MemberPositions(
+                repo.positions(memberIds, CurrentPrincipal.require().branchFilter("lending.loans.read", null)));
     }
 
     /** Draft only; omitted fields are unchanged; the new terms are checked against the loan's product version. */
@@ -561,8 +670,7 @@ class LoanService {
 
     private LoanResponse respond(Loan l) {
         ProductTerms product = versionOf(l);
-        String memberNo =
-                members.find(l.memberId()).map(MemberSummary::memberNo).orElse(null);
+        Optional<MemberSummary> member = members.find(l.memberId());
         List<Guarantor> guarantors = repo.guarantors(l.id()).stream()
                 .map(g -> new Guarantor(
                         g.memberId(),
@@ -588,7 +696,8 @@ class LoanService {
                 l.loanNo(),
                 l.branchId(),
                 l.memberId(),
-                memberNo,
+                member.map(MemberSummary::memberNo).orElse(null),
+                member.map(MemberSummary::fullName).orElse(null),
                 product.productId(),
                 product.productCode(),
                 l.productVersionId(),

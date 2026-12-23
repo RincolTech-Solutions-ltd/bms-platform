@@ -5,6 +5,8 @@ import type { Loan } from '../../../api/lending';
 import { asFormError } from '../../../api/lending-forms';
 import { useApplicationsApi } from '../../../api/lending-context';
 import type { LoanAppraisal, LoanStatusChange } from '../../../api/loan-applications';
+import { showDate } from '../../../app/ui/DateField';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { HelpTip } from '../../../app/ui/HelpTip';
@@ -14,6 +16,7 @@ import { sayDone } from '../retail/toast';
 import { exposureOf, flagWords, purposeWords, rateWords, recommendationWords, scoreParts, termWords } from './application-state';
 import { typeWords } from './collateral-state';
 import { TextField, useFormErrors } from './form-fields';
+import { NoAppraisalFound } from './loan-top';
 import { money, words } from './loan-state';
 import { holds, COLLATERAL_READ, MEMBERS_READ } from './member-permissions';
 import { applicationSteps, type ApplicationStep } from './permissions';
@@ -25,7 +28,7 @@ import { applicationSteps, type ApplicationStep } from './permissions';
 /** Statuses in which a loan is still an application (nothing paid out). */
 export const APPLICATION_STATUSES = ['draft', 'submitted', 'appraised', 'rejected', 'cancelled'];
 
-const day = (iso: string | undefined) => (iso ? iso.slice(0, 10) : '');
+const day = (iso: string | undefined) => (iso ? showDate(iso.slice(0, 10)) : '');
 
 function statusLine(l: Loan, sentBack: LoanStatusChange | undefined): string {
   const c = l.currency;
@@ -66,7 +69,7 @@ export function ApplicationFacts({ loan: l }: { loan: Loan }) {
       <dt>For</dt>
       <dd>{purposeWords(l.purpose_category)}{l.purpose_text ? `: ${l.purpose_text}` : ''}</dd>
       <dt>Money wanted on</dt>
-      <dd>{l.proposed_disbursement_date ?? 'The day it is sent'}</dd>
+      <dd>{l.proposed_disbursement_date ? showDate(l.proposed_disbursement_date) : 'The day it is sent'}</dd>
     </dl>
   );
 }
@@ -179,7 +182,7 @@ function ProvisionalSchedule({ loan: l }: { loan: Loan }) {
     <>
       <h2 id="ap-schedule" data-tour="application-schedule">Payments it would mean</h2>
       <p className="ln-muted">Worked out from the {l.approved_principal_minor != null ? 'approved' : 'asked'} amount and time. The real schedule is set when the loan is paid out.</p>
-      <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="ap-schedule">
+      <div className="table-wrap has-phone-rows" tabIndex={0} role="region" aria-labelledby="ap-schedule">
         <table>
           <thead>
             <tr>
@@ -195,7 +198,7 @@ function ProvisionalSchedule({ loan: l }: { loan: Loan }) {
             {rows.map((r) => (
               <tr key={r.no}>
                 <td className="num">{r.no}</td>
-                <td>{r.due_date}</td>
+                <td className="nowrap">{showDate(r.due_date)}</td>
                 <td className="num">{money(r.principal_minor, c)}</td>
                 <td className="num">{money(r.interest_minor, c)}</td>
                 <td className="num">{money(r.fee_minor, c)}</td>
@@ -205,6 +208,12 @@ function ProvisionalSchedule({ loan: l }: { loan: Loan }) {
           </tbody>
         </table>
       </div>
+      <PhoneRows label="Payments it would mean" rows={rows.map((r) => ({
+        key: r.no ?? 0,
+        title: showDate(r.due_date),
+        amount: money(r.total_minor, c),
+        parts: [['Principal', money(r.principal_minor, c)], ['Interest', money(r.interest_minor, c)], ['Fees', money(r.fee_minor, c)]],
+      }))} />
     </>
   );
 }
@@ -316,6 +325,7 @@ export function ApplicationPanel({ loan: l }: { loan: Loan }) {
       )}
       <Problem error={failure ? new Error(failure) : null} />
       <Problem error={appraisals.error} />
+      {l.status === 'appraised' && appraisals.data?.length === 0 && <NoAppraisalFound />}
       {appraisals.data?.[0] && <AppraisalCard appraisal={appraisals.data[0]} currency={l.currency} earlier={l.status === 'submitted'} />}
       <Parties loan={l} />
       <ProvisionalSchedule loan={l} />

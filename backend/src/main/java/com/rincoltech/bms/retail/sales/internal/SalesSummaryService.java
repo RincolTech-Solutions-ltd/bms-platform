@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.sales.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
@@ -45,7 +47,10 @@ class SalesSummaryService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    SalesSummaryService(SalesSummaryRepository repo, CurrentTenant tenant, BusinessClock clock) {
+    private final Branches places;
+
+    SalesSummaryService(SalesSummaryRepository repo, CurrentTenant tenant, BusinessClock clock, Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
         this.clock = clock;
@@ -115,7 +120,17 @@ class SalesSummaryService {
         int at = chain.indexOf(level);
         String next = at + 1 < chain.size() ? chain.get(at + 1) : null;
         if (filter != null && filter.isEmpty()) {
-            return new Summary(level, chain, next, available, currency, List.of(), false, null, null);
+            return new Summary(
+                    level,
+                    chain,
+                    next,
+                    available,
+                    currency,
+                    List.of(),
+                    false,
+                    null,
+                    null,
+                    places.cover(filter).people(own == null ? FiguresCover.EVERYONE : FiguresCover.OWN));
         }
         boolean time = SalesSummaryRepository.TIME_LEVELS.contains(level);
         int size = switch (level) {
@@ -149,7 +164,17 @@ class SalesSummaryService {
         List<Group> items = more ? rows.subList(0, size) : rows;
         LocalDate nextTo = more && time ? items.getLast().from().minusDays(1) : null;
         Integer nextOffset = more && !time ? offset + size : null;
-        return new Summary(level, chain, next, available, currency, items, more, nextTo, nextOffset);
+        return new Summary(
+                level,
+                chain,
+                next,
+                available,
+                currency,
+                items,
+                more,
+                nextTo,
+                nextOffset,
+                places.cover(filter).people(own == null ? FiguresCover.EVERYONE : FiguresCover.OWN));
     }
 
     /** The chain of {@code group_by}: known levels only, each once, in the order given. */

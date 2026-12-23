@@ -388,7 +388,7 @@ export function QuotationsPage() {
             <RecordHeader
               id="search-quotations" label="Number or buyer" nouns={['quotation', 'quotations']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
               chips={chipsFor<Status>([{ value: 'open', label: 'Open' }, { value: 'converted', label: 'Made into a sale' }, { value: 'cancelled', label: 'Cancelled' }], status, 'all', setStatus)}
-              where={all ? 'All branches' : single.branchName} heads={heads} tour="quotations-list"
+              where={all ? undefined : single.branchName} heads={heads} tour="quotations-list"
             />
             {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error} />

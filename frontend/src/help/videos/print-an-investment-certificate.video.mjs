@@ -51,7 +51,7 @@ export default {
       caption: 'The statement under it',
       say: 'Under it, the statement: the money he put in and every return earned and paid, with the balance after each.',
       async run(d) {
-        const table = d.page.getByRole('region', { name: 'Statement' }).last();
+        const table = d.page.getByRole('list', { name: 'Statement' });
         await d.scrollTo(table);
         await d.see(table.getByText('Return paid').first(), 'the returns paid are on the statement');
         await d.show(table);

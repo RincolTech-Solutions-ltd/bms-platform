@@ -270,7 +270,8 @@ const COMPONENTS: Record<string, string> = {
 
 /** The score's parts as "Past loans 20 of 30", in the server's order. */
 export function scoreParts(a: LoanAppraisal): { label: string; points: number; max: number }[] {
-  return Object.entries(a.components ?? {}).map(([key, v]) => {
+  // Only a part that has its points: anything else kept with an appraisal is not a figure to show beside a decision (issue #1405).
+  return Object.entries(a.components ?? {}).filter(([, v]) => typeof (v as { max?: unknown } | null)?.max === 'number').map(([key, v]) => {
     const part = v as { points?: number; max?: number };
     return { label: COMPONENTS[key] ?? words(key), points: Number(part.points ?? 0), max: Number(part.max ?? 0) };
   });

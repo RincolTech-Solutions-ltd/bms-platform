@@ -58,7 +58,7 @@ export function GoodsReceivedPage() {
       <Gate screen="goodsReceived" title="Goods received" quietTitle>
         <RecordHeader
           id="search-receipts" label="Search by receipt, order, delivery note or supplier" nouns={['delivery', 'deliveries']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
-          chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} where="All your branches" heads={heads} tour="receipts-search"
+          chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} heads={heads} tour="receipts-search"
         />
         {exporting}
         {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}

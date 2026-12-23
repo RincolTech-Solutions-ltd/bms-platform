@@ -234,7 +234,12 @@ final class UserApi {
             @Schema(
                     description =
                             "True only while the Owner asks for a reason when something changes (default false; ADR-148, issue #1042): otherwise the PWA shows a reason as an optional note")
-            boolean requireChangeReasons) {}
+            boolean requireChangeReasons,
+
+            @Schema(
+                    description =
+                            "Closed branches the user may still read: their money is in every total read over every branch, though no picker lists them (issue #1401)")
+            int closedBranches) {}
 
     @Schema(name = "PlatformMe")
     record PlatformMeResponse(UUID userId, String kind, String fullName, String email, List<String> permissions) {}

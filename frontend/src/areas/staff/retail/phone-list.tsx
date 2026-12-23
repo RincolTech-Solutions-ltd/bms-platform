@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -7,6 +7,9 @@ import { SearchBox } from '../../../app/ui/SearchBox';
 import type { LiveSearch } from '../../../app/ui/useLiveSearch';
 import { waiting } from '../../../offline/outbox';
 import { useOnline, useOutbox } from '../../../offline/offline-context';
+import { useStaff } from '../context';
+import { allOf, placesWord } from '../covers-words';
+import { alwaysCovers } from '../page-scope';
 import { Price } from './item-lines';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
@@ -55,13 +58,16 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
   more: boolean;
   chips: ListChip[];
   filter?: { children: ReactNode; onClear: () => void };
-  /** The shops the list covers, for the line that stays while the top bar is away. */
-  where: string;
+  /** The chosen shop, for the line that stays while the top bar is away; none when every shop is chosen, or the page always counts them all. */
+  where?: string;
   heads: [string, string, string];
   tour?: string;
   holds?: string;
 }) {
   useTopOnSearch(search.term, true);
+  const { me } = useStaff();
+  // A page that never follows the chosen shop says so here in the words of the bar (issue #1401).
+  const always = alwaysCovers(me, useRouterState({ select: (state) => state.location.pathname }));
   const known = more || fetching ? undefined : count;
   const words = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
   return (
@@ -71,7 +77,7 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
         <SearchBox
           id={id} label={label} search={search} fetching={fetching} count={count} more={more} placeholder={known ? `Search ${words(known)}` : `Search ${many}`}
           trailing={filter && (
-            <ListFilter holds={holds} on={chips.filter((c) => c.on).length} done={known === undefined ? 'Show the list' : `Show ${words(known)}`} said={known === undefined || search.term !== '' ? undefined : words(known)} onClear={() => { filter.onClear(); toTop(); }}>
+            <ListFilter tour={holds} on={chips.filter((c) => c.on).length} done={known === undefined ? 'Show the list' : `Show ${words(known)}`} said={known === undefined || search.term !== '' ? undefined : words(known)} onClear={() => { filter.onClear(); toTop(); }}>
               {filter.children}
             </ListFilter>
           )}
@@ -79,7 +85,7 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
       }
       chips={<ListChips chips={chips} found={search.term !== '' && known !== undefined ? `${known} found` : undefined} />}
       tools={<ReportToolsSlot />}
-      where={<ShopNow name={where} />}
+      where={<ShopNow name={always ?? where ?? allOf(placesWord(me))} />}
       heads={(count ?? 0) > 0 && (
         <div className="ps-headings record-columns" aria-hidden="true">
           <span className="ps-first">{heads[0]}</span>

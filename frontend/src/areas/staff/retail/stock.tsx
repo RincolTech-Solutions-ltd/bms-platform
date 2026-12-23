@@ -18,6 +18,7 @@ import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem
 import { CorrectItem, mayCorrect } from './stock-correct';
 import { useStaff } from '../context';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
+import { allOf, placesWord } from '../covers-words';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
@@ -430,7 +431,7 @@ export function StockPage() {
   const [inactiveChosen, setShowInactive] = useState(false);
   const showInactive = inactiveChosen || oneItem;
   const categories = useQuery({ queryKey: ['retail', 'categories'], queryFn: () => retail.listCategories() });
-  const [chipCategory, setCategoryId, chipLoaded] = useChosenChip('stock', categories.data, categories.isError);
+  const [chipCategory, setCategoryId, chipLoaded] = useChosenChip('stock', categories.data, categories.isError || categories.fetchStatus === 'paused');
   // One item from the address ignores the remembered category chip, and the list waits until its code is known.
   const categoryId = oneItem ? '' : chipCategory;
   const chipReady = chipLoaded && (!oneItem || fromAddress.product.data !== undefined);
@@ -536,7 +537,7 @@ export function StockPage() {
     // Stock the list leaves out is said where it is seen, and one tap brings it in.
     ...(closedHidden > 0 ? [{ key: 'closed-hidden', label: `${closedHidden} closed ${closedHidden === 1 ? 'shop' : 'shops'} hidden`, on: false, onTap: () => setShowClosed(true) }] : []),
   ] as ListChip[]).map((c) => ({ ...c, onTap: () => { c.onTap(); toTop(); } }));
-  const shopNow = (grouped ? openedAt(list.open, 'branch') : undefined) ?? (all ? 'All branches' : branchName);
+  const shopNow = (grouped ? openedAt(list.open, 'branch') : undefined) ?? (all ? allOf(placesWord(me)) : branchName);
   // The groups have a heading of their own that stays, names the shop and says what is wrong; over the items under them the shop and the category are said.
   const where = !grouped ? shopNow : heads ? [shopNow, openedAt(list.open, 'category')].filter(Boolean).join(', ') : '';
   const clearAll = () => {

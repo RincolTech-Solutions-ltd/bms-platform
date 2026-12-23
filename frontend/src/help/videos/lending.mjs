@@ -238,6 +238,13 @@ export async function openFromMore(d, label) {
   await d.tap(d.page.locator('main').getByRole('link', { name: new RegExp(`^${escaped}\\b`) }).first());
 }
 
+/** On a lender's list, opens Filter, chooses `label` under Status and goes back to the list (issue #1404). */
+export async function chooseStatus(d, label) {
+  await d.tap(d.page.getByRole('button', { name: /^Filter/ }), { scroll: false });
+  await d.choose(d.page.getByRole('dialog').getByLabel('Status', { exact: true }), label);
+  await d.tap(d.page.getByRole('button', { name: 'Show the list' }), { scroll: false });
+}
+
 /** The row of a loan on the Loans list, by its number. */
 export const loanRow = (page, loanNo) => page.locator('main a.ln-item').filter({ hasText: loanNo }).first();
 

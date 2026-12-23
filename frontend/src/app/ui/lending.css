@@ -326,6 +326,17 @@
   padding-bottom: var(--space-3);
 }
 
+.mf-savebar-note:has(> button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.mf-savebar-note > button {
+  flex: none;
+}
+
 .mf-savebar-note {
   margin: 0 0 var(--space-2);
   font-size: var(--text-sm);
@@ -595,4 +606,169 @@
   min-height: var(--tap);
   padding-block: var(--space-3);
   cursor: pointer;
+}
+
+/* The top of the loan pages (issue #1405): the amount and the time under the borrower's name, what they owe, then the decision,
+   on the first screen of a phone. */
+.ln-asked {
+  margin-block: 0;
+}
+
+/* Small lines, their amounts still bold: every sentence there can be fits over the choices on the first screen. */
+.ln-owes,
+.ln-asked > p:not(.ln-asked-amount) {
+  font-size: var(--text-sm);
+}
+
+.dc-choices + .alert {
+  margin-top: var(--space-3);
+}
+
+/* Brought to the top when Approve is chosen, clear of the bars that stay there. */
+.ln-approve-warnings {
+  scroll-margin-top: 9rem;
+}
+
+.ln-approve-warnings ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mf > .ln-asked + .mf-group {
+  margin-top: 0;
+}
+
+.ln-asked + .mf-group > .fields-needed {
+  margin-bottom: var(--space-2);
+}
+
+.ln-asked p {
+  margin: 0 0 var(--space-1);
+}
+
+.ln-asked-amount {
+  font-size: var(--text-lg);
+}
+
+.ln-asked .num,
+.ln-still .num,
+.ln-still dd {
+  white-space: nowrap;
+}
+
+/* What it is for, on one line here; the form's end has all of it. */
+.ln-asked-for {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-choices {
+  margin-top: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tap-gap);
+}
+
+.dc-choices > .mf-check {
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.ln-still {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.ln-still .key-figure-value {
+  font-size: var(--text-3xl);
+  text-align: left;
+}
+
+.ln-head .num {
+  white-space: nowrap;
+}
+
+/* The lender's lists (issue #1404, lender-list.tsx): the lines of My stock with the person's name first and the number small. */
+.ll-list > li > .ln-item {
+  display: block;
+  min-height: var(--tap);
+  padding: 5px var(--ps-inset, 0);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ll-list > li > .ln-item:hover {
+  background: var(--color-hover);
+}
+
+.ll-name {
+  font-weight: var(--weight-semibold);
+}
+
+.ll-no {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+
+.ll-list .ps-figure {
+  font-size: var(--text-sm);
+}
+
+.ll-amount {
+  white-space: nowrap;
+}
+
+/* The quiet line keeps to one line, so a long owner's name never costs the next row its place. */
+.ll-list .ps-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ll-words {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* What it covers takes a line of its own, so the lines sit close and the rows still start high. */
+.ll-total {
+  margin: 0;
+  padding: var(--space-1) var(--ps-inset, 0);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  line-height: 1.25;
+}
+
+.ll-total p {
+  margin: 0;
+}
+
+.ll-total strong {
+  font-size: var(--text-base);
+  white-space: nowrap;
+}
+
+.ll-filters {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Under a phone's list: the screens beside it, clear of the round button. */
+.ll-nav {
+  margin-top: var(--space-5);
+  padding-bottom: calc(var(--tap) + var(--space-6));
+}
+
+/* How my lending is doing (issue #1418): a level just opened starts under the bar that stays at the top. */
+.lp-made {
+  scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-2));
+  /* The trail that appears over the chart must not push the page on: the browser would hide this part's heading to hold the rest still. */
+  overflow-anchor: none;
 }

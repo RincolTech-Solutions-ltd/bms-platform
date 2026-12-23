@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
+import { businessToday } from '../../api/retail';
 import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { StaffContext } from './context';
@@ -495,6 +496,48 @@ describe('the shop summary cards (issue #485)', () => {
     const takings = await screen.findByRole('article', { name: 'Takings today' });
     expect(await within(takings).findByText('Could not load')).toBeTruthy();
     expect(text('Credit owed')).toContain('Could not load');
+  });
+});
+
+describe('what the cards of Home cover (issue #1401)', () => {
+  const lendingOwner = { ...lender, permissions: [...LENDING, 'lending.advisor.use', 'lending.insights.read'] } as unknown as Me;
+  const every = { count: 3, of: 3, every: true, open_only: false, branch_closed: false, people: 'everyone' };
+  const town = { ...every, count: 1, every: false, branch: 'Town Shop' };
+  const loans = { date: businessToday(), currency: 'UGX', due_today_count: 0, due_today_minor: 0, in_arrears_count: 1, in_arrears_minor: 420_000 };
+  const brief = { label: 'Your morning brief', as_of: new Date().toISOString(), summary: '', points: [{ code: 'late', happening: 'UGX 420,000 is late on 1 loan.', why: 'Test why.', action: 'Call them', link: null }], note: 'Test note.' };
+  const covers = (name: string) => [...screen.getByRole('article', { name }).querySelectorAll('.covers')].map((c) => c.textContent);
+
+  it('asks for the late total of the brief and of the Lending card over the same branches', async () => {
+    calls.brief.mockResolvedValue(brief);
+    calls.summary.mockResolvedValue({ ...loans, covers: every });
+    calls.approvals.mockResolvedValue({ items: [] });
+    const one = lendingOwner.branches?.[1]?.id ?? '';
+    show(lendingOwner, one);
+    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(calls.brief).toHaveBeenLastCalledWith([one]);
+    expect(calls.summary).toHaveBeenLastCalledWith([one]);
+    cleanup();
+    show(lendingOwner, 'all');
+    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(calls.brief).toHaveBeenLastCalledWith(undefined);
+    expect(calls.summary).toHaveBeenLastCalledWith(undefined);
+    await waitFor(() => expect(covers('Lending')).toEqual(['All branches, as of today', 'Requests you made or may decide']));
+  });
+
+  it('tells a loan officer the loans on the card are their own', async () => {
+    calls.summary.mockResolvedValue({ ...loans, covers: { ...every, people: 'own' } });
+    calls.approvals.mockResolvedValue({ items: [] });
+    show(lender, 'all');
+    await waitFor(() => expect(covers('Lending')).toEqual(['Your own loans, all branches, as of today', 'Requests you made or may decide']));
+  });
+
+  it('gives a supervisor of one shop the money of that shop by name, and their stock count its own shops', async () => {
+    calls.home.mockResolvedValue({ ...HOME, covers: town, stock_covers: every, orders_covers: every });
+    show(both, 'all');
+    await waitFor(() => expect(covers('Shop')).toContain('Town Shop'));
+    expect(covers('Shop')).toEqual(['as of 23 Oct 2026', 'Town Shop', 'All shops', 'All shops']);
+    // A copy saved on the phone names its own day, never today.
+    for (const name of ['Takings today', 'Credit owed', 'Top items']) expect(covers(name)).toEqual(['Town Shop, as of 23 Oct 2026']);
   });
 });
 

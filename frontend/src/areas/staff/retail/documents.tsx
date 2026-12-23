@@ -70,7 +70,7 @@ export function DocumentsPage() {
       <Gate screen="documents" title="Documents" quietTitle>
         <RecordHeader
           id="search-documents" label="Number or buyer" nouns={['document', 'documents']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
-          chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? 'All branches' : branchName} heads={heads} tour="documents-list"
+          chips={chipsFor<DocumentType | ''>(TYPES.map((t) => ({ value: t, label: `${TYPE_LABEL[t]}s` })), type, '', setType)} where={all ? undefined : branchName} heads={heads} tour="documents-list"
         />
         {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
         {problem}

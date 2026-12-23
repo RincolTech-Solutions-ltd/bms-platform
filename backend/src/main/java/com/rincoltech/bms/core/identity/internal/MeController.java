@@ -128,7 +128,10 @@ class MeController {
                 tenant.profile().currency(),
                 user.isOwner(),
                 settings.salespeopleSeeSavingsAmount(),
-                changeReasons.required());
+                changeReasons.required(),
+                (int) branches.all().stream()
+                        .filter(b -> !b.active() && principal.canSeeBranch(b.id()))
+                        .count());
     }
 
     /**

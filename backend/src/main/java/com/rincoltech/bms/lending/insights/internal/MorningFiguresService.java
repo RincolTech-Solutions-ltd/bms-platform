@@ -2,6 +2,7 @@ package com.rincoltech.bms.lending.insights.internal;
 
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
@@ -63,9 +64,9 @@ class MorningFiguresService implements MorningFigures {
 
     @Override
     @Transactional(readOnly = true)
-    public Morning forCaller() {
+    public Morning forCaller(List<UUID> branchIds) {
         Principal principal = CurrentPrincipal.require();
-        PortfolioScope asked = figures.scope(null, null, null, null, null);
+        PortfolioScope asked = figures.scope(null, null, branchIds, null, null);
         LocalDate today = asked.today();
         ZoneId zone = tenant.profile().timezone();
         Scope s = new Scope(
@@ -96,7 +97,7 @@ class MorningFiguresService implements MorningFigures {
             }
         };
 
-        Coverage coverage = coverage(asked);
+        Coverage coverage = coverage(asked, branchIds != null);
         LocalDate complete = coverage == Coverage.OWN_LOANS ? null : completeSince(s, zone);
         LocalDate monthAgo = today.minusMonths(1);
         boolean arrearsThen =
@@ -134,13 +135,21 @@ class MorningFiguresService implements MorningFigures {
                 sameDays(s, loans, complete));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public FiguresCover covers(List<UUID> branchIds) {
+        PortfolioScope asked = figures.scope(null, null, branchIds, null, null);
+        return branches.cover(asked.branchIds())
+                .people(asked.officerId() == null ? FiguresCover.EVERYONE : FiguresCover.OWN);
+    }
+
     private static String name(Principal principal, UUID branchId, String[] member) {
         String name = member == null ? null : member[1];
         return name == null || name.isBlank() || !principal.may(MEMBERS_READ, branchId) ? null : name.strip();
     }
 
     /** A person kept to branches that are every open branch of the business sees everything. */
-    private Coverage coverage(PortfolioScope asked) {
+    private Coverage coverage(PortfolioScope asked, boolean chosen) {
         if (asked.officerId() != null) {
             return Coverage.OWN_LOANS;
         }
@@ -151,7 +160,10 @@ class MorningFiguresService implements MorningFigures {
                 .filter(Branches.Branch::active)
                 .map(Branches.Branch::id)
                 .collect(Collectors.toSet());
-        return asked.branchIds().containsAll(open) ? Coverage.EVERYTHING : Coverage.SOME_BRANCHES;
+        if (asked.branchIds().containsAll(open)) {
+            return Coverage.EVERYTHING;
+        }
+        return chosen ? Coverage.CHOSEN_BRANCHES : Coverage.SOME_BRANCHES;
     }
 
     /** The active loans. */

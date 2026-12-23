@@ -6,8 +6,9 @@ import { retailOrders, type CancelledOrder } from '../../../api/retail-orders';
 import { showDate } from './maths';
 import { sourceLabel } from './orders-state';
 import { BuyerLink } from './screen-link';
+import { Covers } from '../covers';
 import { Gate, Problem, money, useBranchName, useBranchView } from './ui';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { RowChevron } from '../../../app/ui/ListRow';
 
 // The reports of customer orders (issue #385, ADR-052): delivery fees taken on the orders delivered, by day, by where the orders
@@ -55,7 +56,7 @@ export function OrdersReportPage() {
         <Problem error={fees.error} />
         {fees.data && (
           <>
-            <p className="rt-total">{fees.data.orders} delivered, items {money(fees.data.items_minor ?? 0)}, delivery fees {money(fees.data.fees_minor ?? 0)}</p>
+            <p className="rt-total"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />{fees.data.orders} delivered, items {money(fees.data.items_minor ?? 0)}, delivery fees {money(fees.data.fees_minor ?? 0)}</p>
             {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th><th>Orders</th><th>Items</th><th>Delivery fees</th></tr></thead>
@@ -75,7 +76,7 @@ export function OrdersReportPage() {
         <Problem error={cancelled.error} />
         {cancelled.data && (
           <>
-            <p className="rt-total">{cancelled.data.orders} cancelled, worth {money(cancelled.data.items_minor ?? 0)}</p>
+            <p className="rt-total"><Covers of={cancelled.data.covers} days={showRange(cancelled.data.from ?? '', cancelled.data.to ?? '')} />{cancelled.data.orders} cancelled, worth {money(cancelled.data.items_minor ?? 0)}</p>
             {(cancelled.data.by_source ?? []).length > 0 && (
               <p className="hint">{(cancelled.data.by_source ?? []).map((r) => `${r.label}: ${r.orders}`).join(', ')}</p>
             )}

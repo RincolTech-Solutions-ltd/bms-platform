@@ -98,7 +98,8 @@ describe('the lines of an order, a credit note and a quotation open their item (
   it('a credit note', () => {
     const note = as<SaleReturn>({ id: 'r1', credit_note_no: 'CN-0001', sale_id: SALE_2, sale_no: 'S-900002', returned_on: '2026-10-01', lines: [{ id: 'rl1', product_id: ITEM_3, description: 'Test bulb', qty: '1.000', line_total_minor: 1500 }] });
     show(<CreditNoteView note={note} nameOf={nameOf} />);
-    expect(hrefs(/Test bulb/)).toEqual([ITEM_PAGE]);
+    // Once in a laptop's table and once in a phone's rows (issue #1405); a screen shows one of the two.
+    expect(hrefs(/Test bulb/)).toEqual([ITEM_PAGE, ITEM_PAGE]);
   });
 
   it('a quotation, and its branch', () => {

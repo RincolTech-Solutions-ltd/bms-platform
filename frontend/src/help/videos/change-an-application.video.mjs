@@ -3,7 +3,7 @@
 // words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. Mugisha Brian's
 // draft school fees loan, LN000209, is the made-up lending-group seed (lending-book.mjs); lending-applications.mjs answers the form.
 
-import { LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
+import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } from './lending.mjs';
 
 export default {
   article: 'change-an-application',
@@ -19,7 +19,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Loans');
-        await d.choose(d.page.getByLabel('Status', { exact: true }), 'Draft');
+        await chooseStatus(d, 'Draft');
         await d.see(loanRow(d.page, 'LN000209'), 'the draft of Mugisha Brian is listed');
       },
     },
@@ -38,7 +38,8 @@ export default {
       say: 'He came back to say he needs less, over a longer time. Tap Change the application.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Change the application' }));
-        await d.see(d.page.getByRole('heading', { name: 'Change the application', level: 1 }), 'the form opens with what he asked');
+        // The page is headed by the borrower's name (issue #1405); the form is named for what it does.
+        await d.see(d.page.getByRole('form', { name: 'Change the application' }), 'the form opens with what he asked');
       },
     },
     {
