@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskWork } from '../../../api/ask-business';
+import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus } from '../../../api/ask-business';
+import { businessToday, businessZone } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
 import { icons } from '../../../components/icons';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -14,12 +15,13 @@ import { useOptionalStaff } from '../context';
 // with the loan or screen it speaks of one tap away. The server writes every sentence from the records; the AI only chooses among
 // them. The answers follow the branch chosen at the top, and say what they are about.
 //
-// Answers and the conversation stay in the app's memory while the person opens a loan and comes back (ADR-159). They are never
-// written to the phone, and signing out clears them. Leaving the page while an answer is coming closes the request, and the server
+// Answers and the conversation stay in the app's memory while the person opens a loan and comes back (ADR-159), each with the time
+// it was given, until the end of the business day or a tap on Clear. They are never written to the phone, belong to the person who
+// asked, and go when the session ends or somebody else signs in (session.ts). Leaving the page while an answer is coming closes the request, and the server
 // stops.
 
 export const ASK_STATUS_KEY = ['advisor', 'ask'] as const;
-const TURNS_KEY = ['advisor', 'ask-answers'] as const;
+const KEPT_KEY = 'ask-answers';
 
 /** Whether this phone has seen the assistant offered: with no answer from the server it is all we know, and it holds nothing else. */
 const OFFERED = 'bms.ask.offered';
@@ -45,6 +47,10 @@ export function useAskStatus(enabled = true) {
       return s;
     },
     staleTime: 5 * 60_000,
+    // A new day opens the box again though the app stayed open all night.
+    refetchInterval: 10 * 60_000,
+    // Another branch at the top changes what the answers are about, not whether one may ask: the box stays meanwhile.
+    placeholderData: keepPreviousData,
     retry: false,
     enabled,
   });
@@ -170,12 +176,15 @@ function Wrong({ questionId }: { questionId: string }) {
 const sentence = (question: string) => question.charAt(0).toUpperCase() + question.slice(1);
 
 /** One answer as it is drawn; apart from the box so it can be rendered with a fixed answer. */
-export function AskAnswerView({ question, answer, onChoose, onAgain }: { question: string; answer: AskAnswer; onChoose?: (word: string, id: string) => void; onAgain?: () => void }) {
+export function AskAnswerView({ question, answer, at, onChoose, onAgain }: { question: string; answer: AskAnswer; at?: string; onChoose?: (word: string, id: string) => void; onAgain?: () => void }) {
   const lines = answer.lines;
   const failed = answer.kind === 'failed' || (answer.kind === 'refused' && answer.reason === 'unavailable');
   return (
     <article className="ask-answer" aria-label={`Answer to: ${question}`}>
-      <h3 className="ask-question" tabIndex={-1}>{sentence(question)}{answer.covers && <span className="ask-covers">{answer.covers}</span>}</h3>
+      <h3 className="ask-question" tabIndex={-1}>
+        {sentence(question)}
+        {(answer.covers || at) && <span className="ask-covers">{[answer.covers, at && `asked at ${at}`].filter(Boolean).join(', ')}</span>}
+      </h3>
       {answer.figure && <Figure text={answer.figure} />}
       {answer.before && <p>{answer.before}</p>}
       {answer.before && <Go link={answer.link} />}
@@ -204,20 +213,22 @@ export function AskAnswerView({ question, answer, onChoose, onAgain }: { questio
   );
 }
 
-/** What is being looked at: each piece that is done stays with a tick, the one going on stands last. */
-export function AskWorkView({ work, onStop }: { work: AskWork[]; onStop?: () => void }) {
-  const now = work.at(-1);
+/** What has been looked at, each with a tick, and what goes on now. */
+export interface AskWorkDone {
+  now: string;
+  done: string[];
+}
+
+export function AskWorkView({ work, onStop }: { work: AskWorkDone; onStop?: () => void }) {
   return (
     <div className="ask-work">
       <ul>
-        {work.map((w, i) => (
-          <li key={`${i} ${w.text}`} className={i < work.length - 1 ? 'ask-work-done' : undefined}>
-            <span className="ask-work-mark" aria-hidden="true">{i < work.length - 1 ? icons.check : <span className="busy-spinner" />}</span>
-            {i < work.length - 1 ? w.done : `${w.text}...`}
-          </li>
+        {work.done.map((text) => (
+          <li key={text} className="ask-work-done"><span className="ask-work-mark" aria-hidden="true">{icons.check}</span>{text}</li>
         ))}
+        <li><span className="ask-work-mark" aria-hidden="true"><span className="busy-spinner" /></span>{`${work.now}...`}</li>
       </ul>
-      <p className="visually-hidden" role="status">{now ? now.text : ''}</p>
+      <p className="visually-hidden" role="status">{work.now}</p>
       {onStop && <button type="button" className="btn-ghost btn-sm" onClick={onStop}>Stop</button>}
     </div>
   );
@@ -234,15 +245,28 @@ function Tap({ questions, label, onAsk }: { questions: string[]; label: string; 
 }
 
 interface Turn {
+  /** When it was answered, in milliseconds */
   key: number;
+  /** The business day it was answered on */
+  day: string;
   question: string;
   answer: AskAnswer;
 }
 
+interface Kept {
+  turns: Turn[];
+  /** A question typed, or sent and not answered, when the person left the page */
+  draft: string;
+}
+
+const NOTHING: Kept = { turns: [], draft: '' };
+
+const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: businessZone() });
+
 /** Answers kept on the screen; older ones have been read. */
 const KEPT = 5;
 
-const START: AskWork = { text: 'Sending your question', done: 'Sent your question' };
+const START: AskWorkDone = { now: 'Sending your question', done: [] };
 
 /**
  * The box; draws nothing where the business may not use it.
@@ -262,17 +286,33 @@ function HomePlace({ children }: { children: ReactNode }) {
 function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   const client = useQueryClient();
   const { status, branchId } = useAskStatus();
-  // In memory only, and still there when the person comes back from the loan they opened.
-  const kept = useQuery<Turn[]>({ queryKey: TURNS_KEY, queryFn: () => client.getQueryData<Turn[]>(TURNS_KEY) ?? [], initialData: [], enabled: false, staleTime: Infinity, gcTime: Infinity });
-  const turns = kept.data;
-  const [text, setText] = useState('');
+  const statusKey = [...ASK_STATUS_KEY, branchId ?? 'all'];
+  // In memory only, of this person alone, and still there when they come back from the loan they opened.
+  const person = useOptionalStaff()?.me?.user_id ?? 'nobody';
+  const keptKey = ['advisor', KEPT_KEY, person];
+  const kept = useQuery<Kept>({ queryKey: keptKey, queryFn: () => client.getQueryData<Kept>(keptKey) ?? NOTHING, initialData: NOTHING, enabled: false, staleTime: Infinity, gcTime: Infinity });
+  const keep = (change: (before: Kept) => Kept) => client.setQueryData<Kept>(keptKey, (before) => change(before ?? NOTHING));
+  // "From your records now" was said of that day.
+  const today = businessToday();
+  const turns = kept.data.turns.filter((t) => t.day === today);
+  const [text, setText] = useState(kept.data.draft);
   const [tried, setTried] = useState(false);
   const [opened, setOpened] = useState(place !== 'home');
-  const [work, setWork] = useState<AskWork[]>([]);
+  const [work, setWork] = useState<AskWorkDone>(START);
   const running = useRef<AbortController | null>(null);
   const answers = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLFormElement>(null);
-  useEffect(() => () => running.current?.abort(), []);
+  // What to put back in the box if the person leaves now: the question on its way, else what is typed.
+  const asking = useRef<string | null>(null);
+  const draft = useRef(text);
+  draft.current = asking.current ?? text;
+  const leave = useRef(() => {});
+  leave.current = () => {
+    running.current?.abort();
+    const left = draft.current;
+    if (left !== (client.getQueryData<Kept>(keptKey) ?? NOTHING).draft) keep((before) => ({ ...before, draft: left }));
+  };
+  useEffect(() => () => leave.current(), []);
 
   // toast-exempt: saves nothing: a question only reads, and the answer shows under the box
   const ask = useMutation({
@@ -280,12 +320,16 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(ASK_OFFLINE);
       const abort = new AbortController();
       running.current = abort;
-      setWork([START]);
-      return askBusiness.ask(body, (w) => setWork((before) => [...before, w]), abort.signal);
+      setWork(START);
+      asking.current = body.question;
+      return askBusiness.ask(body, (w) => setWork((before) => ({ now: w.text ?? before.now, done: w.done && !before.done.includes(w.done) ? [...before.done, w.done] : before.done })), abort.signal);
     },
     onSuccess: (answer, body) => {
-      client.setQueryData<Turn[]>(TURNS_KEY, (before) =>
-        [{ key: Date.now(), question: body.question, answer }, ...(before ?? []).filter((t) => !t.answer.choice)].slice(0, KEPT));
+      asking.current = null;
+      const at = Date.now();
+      keep((before) => ({ draft: '', turns: [{ key: at, day: businessToday(), question: body.question, answer }, ...before.turns.filter((t) => t.day === businessToday() && !t.answer.choice)].slice(0, KEPT) }));
+      // How many are left, and whether the day is used up, are the server's to say: this answer's word until it is asked again.
+      client.setQueryData<AskStatus>(statusKey, (now) => (now ? { ...now, left: answer.left, ...(answer.kind === 'refused' && answer.reason === 'daily_limit' ? { on: false, reason: 'daily_limit', text: answer.before } : {}) } : now));
       // To the answer, for the eye and for a screen reader, unless the person is typing the next question already.
       setTimeout(() => {
         if (box.current?.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
@@ -295,7 +339,10 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
       });
     },
     // The question goes back into the box, unless something else has been typed there since.
-    onError: (_, body) => setText((now) => now || body.question),
+    onError: (_, body) => {
+      asking.current = null;
+      setText((now) => now || body.question);
+    },
   });
 
   const s = status.data;
@@ -323,10 +370,8 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   }
   if (!s.on && s.reason === 'off') return null;
 
-  const last = turns[0]?.answer;
-  // The day's last question may just have been asked: the answers stay, and the box says why it is closed.
-  const closed = !s.on ? s.text : last?.kind === 'refused' && last.reason === 'daily_limit' ? last.before : null;
-  const left = last ? Math.min(s.left, last.left) : s.left;
+  const closed = s.on ? null : s.text;
+  const left = s.left;
   const failure = ask.isError && !(ask.error instanceof AskStopped) ? (ask.error instanceof Error ? ask.error.message : null) : null;
   const error = text.trim().length < 2 ? 'Type your question, in your own words.' : null;
   const idle = !ask.isPending && !closed;
@@ -354,7 +399,7 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
           >
             <Field
               label={turns.length > 0 ? 'Ask a follow-up, or something new' : place === 'home' ? 'Ask your business' : 'Your question'}
-              hint={s.covers ? `Answers are about: ${s.covers}` : undefined}
+              hint={s.covers && !status.isPlaceholderData ? `Answers are about: ${s.covers}` : undefined}
               value={text}
               maxLength={300}
               autoComplete="off"
@@ -373,10 +418,11 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
           {ask.isPending && <AskWorkView work={work} onStop={() => running.current?.abort()} />}
           {turns.map((t, i) => (
             <div key={t.key}>
-              <AskAnswerView question={t.question} answer={t.answer} onChoose={(word, id) => send(t.question, { word, id })} onAgain={i === 0 ? () => send(t.question) : undefined} />
+              <AskAnswerView question={t.question} answer={t.answer} at={clock(t.key)} onChoose={(word, id) => send(t.question, { word, id })} onAgain={i === 0 ? () => send(t.question) : undefined} />
               {i === 0 && idle && (t.answer.next ?? []).length > 0 && <Tap questions={t.answer.next ?? []} label="Go on with" onAsk={send} />}
             </div>
           ))}
+          {turns.length > 0 && !ask.isPending && <button type="button" className="btn-ghost btn-sm" onClick={() => keep(() => NOTHING)}>Clear the answers</button>}
         </div>
       </section>
     </OnInsights.Provider>

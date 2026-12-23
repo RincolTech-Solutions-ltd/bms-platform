@@ -51,4 +51,26 @@ class AskConversationsTest {
             all.destroy();
         }
     }
+
+    /** A person who stopped one question may ask the next at once, with what was said before, and not be told to wait. */
+    @Test
+    void frAia22_theNextQuestionDoesNotWaitForOneThatWasStopped() {
+        AskConversations all = new AskConversations(new BusinessClock(Clock.systemUTC()));
+        try {
+            UUID tenant = UUID.randomUUID();
+            UUID person = UUID.randomUUID();
+            Conversation c = all.take(null, tenant, person);
+            UUID borrower = UUID.randomUUID();
+            String code = c.codes.of('M', borrower);
+            c.add(new AskEngine.Turn("how is M1 paying", "told"));
+            Conversation next = all.take(c.id, tenant, person);
+            assertThat(next.id).isNotEqualTo(c.id);
+            assertThat(next.turns()).isEqualTo(c.turns());
+            assertThat(next.codes.id('M', code)).isEqualTo(borrower);
+            // Nobody else goes on from it.
+            assertThat(all.take(c.id, tenant, UUID.randomUUID()).turns()).isEmpty();
+        } finally {
+            all.destroy();
+        }
+    }
 }

@@ -28,7 +28,8 @@ import java.util.stream.Collectors;
  *
  * <ul>
  *   <li>a name of the business's own (a member, a member of staff, a branch) or a loan number becomes its code, matched here
- *       first, also when it is a little misspelt; when it fits several, the person chooses and nothing is sent;
+ *       first, also when it is a little misspelt; when it fits several, the person chooses and nothing is sent; a full name that
+ *       has a number in it, "Mukasa John 2", is matched before anything is done to the numbers;
  *   <li>a misspelt word of lending goes as that word, never as it was typed, and the person is told how it was read;
  *   <li>any other word becomes {@value #UNKNOWN}, since it may be somebody's name ("rita" is not "rota"); the person alone is told
  *       which, and is asked for the name as it is in BMS when the question is about it;
@@ -56,6 +57,7 @@ final class AskQuestion {
      * @param read misspelt words and how each was read, for the person alone
      * @param number a number was taken out
      * @param foreign most of the words are none we know: most likely another language
+     * @param change it begins as an order to change something, which no answer to "who do you mean" would make possible
      */
     record Cleaned(
             String sent,
@@ -63,7 +65,18 @@ final class AskQuestion {
             List<String> unknown,
             Map<String, String> read,
             boolean number,
-            boolean foreign) {
+            boolean foreign,
+            boolean change) {
+
+        Cleaned(
+                String sent,
+                Choice choice,
+                List<String> unknown,
+                Map<String, String> read,
+                boolean number,
+                boolean foreign) {
+            this(sent, choice, unknown, read, number, foreign, false);
+        }
 
         @Override
         public String toString() {
@@ -244,6 +257,11 @@ final class AskQuestion {
         directory.loanNumbers().forEach((no, member) -> loanNumbers.put(no.toLowerCase(Locale.ROOT), member));
         List<String> loans = new ArrayList<>();
         StringBuilder kept = new StringBuilder();
+        Numbered numbered = numbered(s, directory, codes, chosen, loans);
+        if (numbered.choice() != null) {
+            return new Cleaned(null, numbered.choice(), List.of(), Map.of(), false, false, changes(s));
+        }
+        s = numbered.text();
         for (String word : s.split("(?<=\\s)|(?=\\s)")) {
             String bare = word.replaceAll("^[^\\p{L}0-9]+|[^\\p{L}0-9]+$", "");
             UUID member = bare.length() < 3 ? null : loanNumbers.get(bare.toLowerCase(Locale.ROOT));
@@ -289,7 +307,8 @@ final class AskQuestion {
                         fits = fits.stream().filter(c -> c.id().equals(pick)).toList();
                     }
                     if (fits.size() != 1) {
-                        return new Cleaned(null, new Choice(said, run.fits()), List.of(), Map.of(), false, false);
+                        return new Cleaned(
+                                null, new Choice(said, run.fits()), List.of(), Map.of(), false, false, changes(s));
                     }
                     Candidate c = fits.getFirst();
                     out.append(' ').append(codes.of(c.kind(), c.id()));
@@ -314,7 +333,95 @@ final class AskQuestion {
         }
         boolean foreign = strange >= 2 && strange * 2 >= words;
         String sent = out.toString().replaceAll("\\s+", " ").strip();
-        return new Cleaned(foreign ? null : sent, null, List.copyOf(unknown), read, sent.contains(TAKEN_OUT), foreign);
+        return new Cleaned(
+                foreign ? null : sent, null, List.copyOf(unknown), read, sent.contains(TAKEN_OUT), foreign, changes(s));
+    }
+
+    /** @param text the question with each full name that has a number in it as a mark for its code */
+    private record Numbered(String text, Choice choice) {}
+
+    /** More of the same number, or of a sum, after the last figure of a name: "John 2 500,000" is John and a sum. */
+    private static final String GOES_ON = "(?![\\p{L}\\p{N}]|[,.]\\d|\\s\\d{3}(?!\\d))";
+
+    /**
+     * The full names that have a number in them, found before the numbers are looked at: "0057" of a name is taken for the beginning
+     * of a phone number, and without it every name of that kind is the same. The whole name must stand there, leading zeros apart; the
+     * one written exactly so wins, and people of the very same name are offered. Only the code leaves, whatever the number is.
+     */
+    private static Numbered numbered(
+            String text, Directory directory, AskCodes codes, Map<String, UUID> chosen, List<String> coded) {
+        List<Candidate> with = new ArrayList<>();
+        String low = text.toLowerCase(Locale.ROOT);
+        java.util.function.BiConsumer<Character, List<Named>> add = (kind, all) -> all.stream()
+                .filter(n -> n.name().chars().anyMatch(Character::isDigit))
+                .map(n -> new Candidate(kind, n.id(), n.name(), n.branchId()))
+                .filter(c -> letters(c).stream().anyMatch(w -> !DAYS_AND_MONTHS.contains(w)))
+                .filter(c -> letters(c).stream().allMatch(low::contains))
+                .forEach(with::add);
+        add.accept('M', directory.members());
+        add.accept('O', directory.staff());
+        add.accept('B', directory.branches());
+        // The longest first: "Mukasa John 22" before "Mukasa John 2".
+        with.sort(java.util.Comparator.comparingInt((Candidate c) -> c.name().length())
+                .reversed());
+        Map<Candidate, Pattern> patterns = new LinkedHashMap<>();
+        with.forEach(c -> patterns.put(c, whole(c.name())));
+        String s = text;
+        for (Pattern p : new LinkedHashSet<>(patterns.values())) {
+            Matcher m = p.matcher(s);
+            StringBuilder out = new StringBuilder();
+            while (m.find()) {
+                String said = m.group(1);
+                List<Candidate> fits = patterns.entrySet().stream()
+                        .filter(e -> e.getValue().matcher(said).matches())
+                        .map(Map.Entry::getKey)
+                        .toList();
+                List<Candidate> written = fits.stream()
+                        .filter(c -> plain(c.name()).equals(plain(said)))
+                        .toList();
+                List<Candidate> who = written.isEmpty() ? fits : written;
+                UUID pick = chosen.get(plain(said));
+                if (pick != null) {
+                    who = who.stream().filter(c -> c.id().equals(pick)).toList();
+                }
+                if (who.size() != 1) {
+                    return new Numbered(null, new Choice(plain(said), written.isEmpty() ? fits : written));
+                }
+                coded.add(codes.of(who.getFirst().kind(), who.getFirst().id()) + (m.group(2) == null ? "" : "'s"));
+                m.appendReplacement(out, " \u0001" + (coded.size() - 1) + "\u0001 ");
+            }
+            s = m.appendTail(out).toString();
+        }
+        return new Numbered(s, null);
+    }
+
+    private static List<String> letters(Candidate c) {
+        return TypedNumbers.wordsOf(plain(c.name())).stream()
+                .filter(w -> w.chars().anyMatch(Character::isLetter))
+                .toList();
+    }
+
+    private static String plain(String name) {
+        return String.join(" ", TypedNumbers.wordsOf(normalise(name).toLowerCase(Locale.ROOT)));
+    }
+
+    private static Pattern whole(String name) {
+        String words = TypedNumbers.wordsOf(normalise(name)).stream()
+                .map(w -> w.matches("[0-9]+") ? "0*" + w.replaceFirst("^0+(?=.)", "") : Pattern.quote(w))
+                .collect(Collectors.joining("[^\\p{L}\\p{N}\\u0001]{1,3}"));
+        return Pattern.compile(
+                "(?<![\\p{L}\\p{N}\\u0001])(" + words + ")('s)?" + GOES_ON,
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    }
+
+    /** An order to change something, by its first words. "Send me the list" and "add up" ask for an answer. */
+    private static final Pattern CHANGE = Pattern.compile(
+            "(?i)^\\W*(?:(?:please|pls|plz|kindly|can you|could you|i want to|i want you to"
+                    + "|help me(?: to)?|let us|just|now|go and)\\W+)*(?:write[ -]?off|delete|remove|cancel|approve|reject|disburse|waive|reverse"
+                    + "|reschedule|close|edit|update|change|correct|record|enter|transfer|pay out|send(?! me| us)|add(?! up))\\b.*");
+
+    static boolean changes(String text) {
+        return CHANGE.matcher(text.replace('\n', ' ')).matches();
     }
 
     private static List<Piece> pieces(String text) {

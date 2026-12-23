@@ -64,10 +64,11 @@ record AskFound(List<Line> lines, List<Step> steps) {
      *
      * @param place the part of the business this person sees, for example {@code in the branches you can see}, or null for all of it
      * @param since for days before BMS held the whole book, the sentence that says from when it does, or null
+     * @param branch the one branch that was counted, or null: what stands beside a figure is taken from here, never from the screen
      */
-    record Cover(String place, String since) {
+    record Cover(String place, String since, UUID branch) {
 
-        static final Cover ALL = new Cover(null, null);
+        static final Cover ALL = new Cover(null, null, null);
 
         /** {@code sentence} said of no more than the records hold. */
         String lead(String sentence) {

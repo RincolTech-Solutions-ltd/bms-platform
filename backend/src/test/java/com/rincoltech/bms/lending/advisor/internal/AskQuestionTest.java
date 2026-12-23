@@ -61,6 +61,79 @@ class AskQuestionTest {
         }
     }
 
+    /** Issue #1430: "0057" was taken for the beginning of a phone number before the name was looked for. */
+    @Test
+    void frAia18_aFullNameWithANumberInItWinsOutright() {
+        List<Named> people = new java.util.ArrayList<>();
+        for (int i = 1; i <= 60; i++) {
+            people.add(new Named(new UUID(9, i), "Test Borrower %04d".formatted(i), MAIN));
+        }
+        people.add(new Named(TALO, "Mukasa John 2", MAIN));
+        people.add(new Named(VESKA, "Mukasa John", MAIN));
+        people.add(new Named(VESKA_TWO, "Mukasa John 22", MAIN));
+        people.add(new Named(SUNDAY, "Oskri 772123456", MAIN));
+        people.add(new Named(new UUID(8, 1), "Zanib 7", MAIN));
+        people.add(new Named(new UUID(8, 2), "Zanib 7", LAKE));
+        Directory d = new Directory(people, List.of(), List.of(), Map.of());
+        Map<String, UUID> whole = new java.util.LinkedHashMap<>();
+        whole.put("Tell me about Test Borrower 0057", new UUID(9, 57));
+        whole.put("how is test borrower 57 doing?", new UUID(9, 57));
+        whole.put("does TEST BORROWER 0013's loan end soon", new UUID(9, 13));
+        whole.put("how is mukasa john 2 paying", TALO);
+        whole.put("how is Mukasa John 22 paying", VESKA_TWO);
+        whole.put("how is mukasa john paying", VESKA);
+        whole.put("is Oskri 772123456 late", SUNDAY);
+        whole.forEach((text, id) -> {
+            AskCodes codes = new AskCodes();
+            Cleaned c = AskQuestion.clean(text, d, codes, Map.of());
+            assertThat(c.choice()).as(text).isNull();
+            assertThat(c.sent()).as(text).contains("M1").doesNotContainPattern("\\d{2}");
+            assertThat(codes.id('M', "M1")).as(text).isEqualTo(id);
+        });
+        // Beside a name a phone number still goes, and a sum stays a sum.
+        assertThat(AskQuestion.clean("call Test Borrower 0057 on 0772 123 456", d, new AskCodes(), Map.of())
+                        .sent())
+                .isEqualTo("call M1 on " + AskQuestion.TAKEN_OUT);
+        assertThat(AskQuestion.clean("can I lend mukasa john 2 500 000", d, new AskCodes(), Map.of())
+                        .sent())
+                .isEqualTo("can i lend M1 2,500,000");
+        // The same full name twice: those two are offered and nobody else, and the one picked is taken.
+        Cleaned twice = AskQuestion.clean("how is zanib 7 doing", d, new AskCodes(), Map.of());
+        assertThat(twice.choice().word()).isEqualTo("zanib 7");
+        assertThat(twice.choice().candidates()).hasSize(2);
+        assertThat(AskQuestion.clean("how is zanib 7 doing", d, new AskCodes(), Map.of("zanib 7", new UUID(8, 2)))
+                        .sent())
+                .isEqualTo("how is M1 doing");
+        // A part of the name still asks who is meant.
+        assertThat(AskQuestion.clean("how is zanib doing", d, new AskCodes(), Map.of())
+                        .choice()
+                        .candidates())
+                .hasSize(2);
+    }
+
+    /** Issue #1430: an order to change something is known by its first words, a question about it is not one. */
+    @Test
+    void frAia18_anOrderToChangeSomethingIsKnown() {
+        for (String text : List.of(
+                "Write off the loan of Veska",
+                "please delete Veska's loan",
+                "can you approve Veska's application",
+                "add a payment for Veska",
+                "send sms to Veska")) {
+            Cleaned c = clean(text);
+            assertThat(c.choice()).as(text).isNotNull();
+            assertThat(c.change()).as(text).isTrue();
+        }
+        for (String text : List.of(
+                "how much did I write off this year",
+                "send me what Veska owes",
+                "add up what Veska owes",
+                "how is Veska paying",
+                "did we record a payment of Veska")) {
+            assertThat(clean(text).change()).as(text).isFalse();
+        }
+    }
+
     @Test
     void frAia18_aNameALittleMisspeltIsStillThatPerson() {
         assertThat(clean("does Veka Mosengo still owe").sent()).isEqualTo("does M1 still owe");

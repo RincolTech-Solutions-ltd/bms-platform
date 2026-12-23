@@ -75,7 +75,7 @@ class AskBusinessController {
     void ask(@Valid @RequestBody AskRequest request, HttpServletResponse response) {
         try {
             AnswerView answer = service.ask(
-                    request, text -> send(response, "progress", new ProgressView(text, AskPrompt.done(text))));
+                    request, work -> send(response, "progress", new ProgressView(work.text(), work.done())));
             send(response, "answer", answer);
         } catch (Left e) {
             // Nobody is reading: there is nothing to say and nothing went wrong.

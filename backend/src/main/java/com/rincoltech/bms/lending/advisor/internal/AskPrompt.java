@@ -390,7 +390,8 @@ final class AskPrompt {
     }
 
     static final String READING = "Reading your question";
-    static final String CHOOSING = "Putting your answer together";
+    /** After the lookups: true whether the answer comes next or another look. */
+    static final String WEIGHING = "Going through what was found";
 
     /** What stays on the screen of a piece of work once it is done. */
     static String done(String progress) {
@@ -400,8 +401,7 @@ final class AskPrompt {
             {"Comparing", "Compared"},
             {"Adding up", "Added up"},
             {"Reading", "Read"},
-            {"Setting", "Set"},
-            {"Putting", "Put"}
+            {"Setting", "Set"}
         }) {
             if (progress.startsWith(w[0])) {
                 return w[1] + progress.substring(w[0].length());

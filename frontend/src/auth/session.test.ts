@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
-import { getAccessToken, refreshFailedOffline, refreshSession, setAccessToken, signedInUser } from './session';
+import { getAccessToken, onPersonLeft, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, showsFor, signedInUser, signedOutOnPurpose, subscribe } from './session';
 
 // #112 item 7: a reload starts with no access token in memory; the staff layout calls refreshSession,
 // which must sign the user back in from the HttpOnly refresh cookie while that is valid (used at least
@@ -153,6 +153,46 @@ describe('session restore on reload', () => {
     vi.stubGlobal('fetch', vi.fn(() => answer(401, { code: 'unauthenticated' })));
     expect(await refreshSession()).toBe(false);
     expect(refreshFailedOffline()).toBe(false);
+  });
+});
+
+describe('what was read for one person is dropped before the next (issue #1393)', () => {
+  const part = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const tokenOf = (sub: string, n = 0) => `${part({ alg: 'none' })}.${part({ sub, n })}.sig`;
+
+  it('drops it when a session ends by itself and when somebody else signs in, never while one person goes on', () => {
+    signedOutOnPurpose();
+    const drop = vi.fn();
+    const off = onPersonLeft(drop);
+    // The same person, a new token every few minutes.
+    setAccessToken(tokenOf('person-a'));
+    setAccessToken(tokenOf('person-a', 1));
+    expect(drop).not.toHaveBeenCalled();
+    // The session ended though nobody pressed Sign out.
+    setAccessToken(null);
+    sentToSignIn({ to: '/staff', search: {} });
+    expect(drop).toHaveBeenCalledTimes(1);
+    setAccessToken(tokenOf('person-b'));
+    expect(drop).toHaveBeenCalledTimes(1);
+    // Another person's sign-in arrives with no end of the session in between, as from another tab: dropped before any screen hears of it.
+    const seen: number[] = [];
+    const unsubscribe = subscribe(() => seen.push(drop.mock.calls.length));
+    setAccessToken(tokenOf('person-c'));
+    expect(seen).toEqual([2]);
+    unsubscribe();
+    off();
+  });
+
+  it('drops the saved profile\'s figures, shown with no network, when somebody else signs in', () => {
+    signedOutOnPurpose();
+    const drop = vi.fn();
+    const off = onPersonLeft(drop);
+    showsFor('person-a');
+    setAccessToken(tokenOf('person-a'));
+    expect(drop).not.toHaveBeenCalled();
+    setAccessToken(tokenOf('person-b'));
+    expect(drop).toHaveBeenCalledTimes(1);
+    off();
   });
 });
 

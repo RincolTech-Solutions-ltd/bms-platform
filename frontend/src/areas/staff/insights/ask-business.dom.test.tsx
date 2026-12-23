@@ -10,7 +10,7 @@ import { readEvents, type AskAnswer, type AskQuestion, type AskStatus, type AskW
 // server is a mock; names and amounts are invented.
 
 const server = vi.hoisted(() => ({ status: vi.fn(), ask: vi.fn(), wrong: vi.fn() }));
-const staff = vi.hoisted(() => ({ branch: 'all' as string | null }));
+const staff = vi.hoisted(() => ({ branch: 'all' as string | null, me: { user_id: 'u-1' } }));
 
 vi.mock('../../../api/ask-business', async (original) => {
   const real = await original<typeof import('../../../api/ask-business')>();
@@ -87,6 +87,7 @@ function later() {
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   staff.branch = 'all';
+  staff.me = { user_id: 'u-1' };
   localStorage.clear();
   server.status.mockResolvedValue(on);
   server.ask.mockResolvedValue(answer());
@@ -116,16 +117,23 @@ describe('Ask your business', () => {
     expect(screen.getByRole('list', { name: 'Questions to begin with' })).toBeTruthy();
   });
 
-  it('keeps each finished lookup with a tick while it works, then shows the figure over the lines', async () => {
+  it('ticks each lookup that is finished, once, and shows the figure over the lines', async () => {
     const one = later();
     show();
     await type('who is late');
-    await one.work({ text: 'Looking at late loans', done: 'Looked at late loans' });
+    await one.work({ text: 'Looking at late loans' });
     expect(screen.getByText('Looking at late loans...')).toBeTruthy();
-    await one.work({ text: 'Putting your answer together', done: 'Put your answer together' });
+    expect(screen.queryByText('Looked at late loans')).toBeNull();
+    await one.work({ done: 'Looked at late loans' });
     expect(screen.getByText('Looked at late loans').className).toBe('ask-work-done');
+    // Another that could not be read is said while it is tried, and gets no tick.
+    await one.work({ text: 'Comparing the months' });
+    await one.work({ text: 'Going through what was found' });
+    await one.work({ done: 'Looked at late loans' });
+    expect(document.querySelectorAll('.ask-work-done')).toHaveLength(1);
+    expect(screen.queryByText(/months/)).toBeNull();
     // One announcement at a time, of what goes on now.
-    expect(screen.getAllByRole('status')[0]?.textContent).toBe('Putting your answer together');
+    expect(screen.getAllByRole('status')[0]?.textContent).toBe('Going through what was found');
     await one.give(answer());
     const shown = within(await screen.findByRole('article', { name: 'Answer to: who is late' }));
     expect(shown.getByText('910,000')).toBeTruthy();
@@ -147,9 +155,88 @@ describe('Ask your business', () => {
     await screen.findByRole('article', { name: 'Answer to: what should I tell him' });
     expect(server.ask.mock.calls[1]?.[0]).toMatchObject({ question: 'what should I tell him', conversation_id: 'c-1' });
     expect(screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'))).toEqual(['Answer to: what should I tell him', 'Answer to: who is late']);
+    // Each says when it was asked.
+    expect(screen.getAllByText(/^All your branches, asked at \d\d:\d\d$/)).toHaveLength(2);
     // In memory alone, and gone with the sign out that clears it.
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('late');
     act(() => client.clear());
+  });
+
+  it('shows nobody the answers of another person', async () => {
+    const first = show();
+    await type('who is late');
+    await screen.findByRole('article', { name: 'Answer to: who is late' });
+    first.unmount();
+    // Another person at the same phone, the app not loaded again.
+    staff.me = { user_id: 'u-2' };
+    show();
+    await screen.findByRole('textbox');
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(document.body.textContent).not.toContain('Test Borrower');
+    await type('what is due');
+    expect(server.ask.mock.calls[1]?.[0]).toMatchObject({ conversation_id: undefined });
+  });
+
+  it('drops the answers of an earlier day, and clears those of today on request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T18:00:00Z') });
+    const evening = show();
+    await type('who is late');
+    await screen.findByRole('article', { name: 'Answer to: who is late' });
+    evening.unmount();
+    vi.setSystemTime(new Date('2026-12-24T06:00:00Z'));
+    show();
+    await screen.findByRole('textbox');
+    expect(screen.queryByRole('article')).toBeNull();
+    await type('what is due');
+    await screen.findByRole('article', { name: 'Answer to: what is due' });
+    // A new day is a new conversation.
+    expect(server.ask.mock.calls[1]?.[0]).toMatchObject({ conversation_id: undefined });
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear the answers' }));
+    await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+    vi.useRealTimers();
+  });
+
+  it('opens again as soon as the server says so, whatever the last answer was', async () => {
+    server.ask.mockResolvedValueOnce(answer({ kind: 'refused', reason: 'daily_limit', question_id: null, figure: null, before: 'Your business has used all its questions for today.', lines: [], step: null, notes: [], next: [], left: 0 }));
+    const late = show();
+    await type('who is late');
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    late.unmount();
+    // The next morning the server has 40 left.
+    await act(async () => void (await client.invalidateQueries({ queryKey: ['advisor', 'ask'] })));
+    show();
+    expect(await screen.findByRole('textbox')).toBeTruthy();
+    expect(screen.queryByText(/questions? left today/)).toBeNull();
+  });
+
+  it('puts the question back when the person left before it was answered', async () => {
+    const one = later();
+    const page = show();
+    await type('who is late in Lakeside');
+    await waitFor(() => expect(one.signal()).toBeDefined());
+    page.unmount();
+    expect(one.signal()?.aborted).toBe(true);
+    show();
+    await screen.findByRole('textbox');
+    expect(box().value).toBe('who is late in Lakeside');
+  });
+
+  it('keeps the box and the answer on its way while the branch at the top changes', async () => {
+    const one = later();
+    const page = show();
+    await type('who is late');
+    let settle: (s: AskStatus) => void = () => {};
+    server.status.mockReturnValue(new Promise<AskStatus>((resolve) => { settle = resolve; }));
+    staff.branch = 'b-2';
+    page.rerender(<QueryClientProvider client={client}><AskBusiness place="insights" /></QueryClientProvider>);
+    await waitFor(() => expect(server.status).toHaveBeenCalledWith('b-2'));
+    expect(screen.getByRole('textbox')).toBeTruthy();
+    // Not known yet for the new branch, so not said.
+    expect(screen.queryByText(/^Answers are about/)).toBeNull();
+    await one.give(answer());
+    expect(await screen.findByRole('article', { name: 'Answer to: who is late' })).toBeTruthy();
+    await act(async () => settle({ ...on, covers: 'Lakeside Trellin' }));
+    expect(await screen.findByText('Answers are about: Lakeside Trellin')).toBeTruthy();
   });
 
   it('follows the branch chosen at the top and says what the answers are about', async () => {
@@ -162,7 +249,7 @@ describe('Ask your business', () => {
     await type('who is late');
     const shown = within(await screen.findByRole('article', { name: 'Answer to: who is late' }));
     expect(server.ask.mock.calls[0]?.[0]).toMatchObject({ branch_id: 'b-2' });
-    expect(shown.getByText('Lakeside Trellin')).toBeTruthy();
+    expect(shown.getByText(/^Lakeside Trellin, asked at/)).toBeTruthy();
     // The list opens on the loans that were counted.
     expect(new URL(shown.getByRole('link', { name: /1 of your 4/ }).getAttribute('href') as string, 'https://x.test').searchParams.get('rows')).toContain('"branchIds":["b-2"]');
   });

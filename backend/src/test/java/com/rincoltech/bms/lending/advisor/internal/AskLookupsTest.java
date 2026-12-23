@@ -477,24 +477,26 @@ class AskLookupsTest {
                                 .orElseThrow()
                         == count(m.group(3)));
         shape(
-                "You could say to " + M + ": \"Good day\\. " + U
-                        + " on your loans? is late, and the first of it was due on " + DAY
-                        + "\\. Which day this week can you pay, and how much\\?\"",
+                "You could say to " + M + ": \"Good day\\. (?:" + U
+                        + " on your (loans?) is late, and the first of it was due on " + DAY
+                        + "|You are late with a loan payment)\\. Which day this week can you pay, and how much\\?\"",
                 m -> {
-                    // The lookup may be of one branch or officer: the amount is of the loans of this member in it.
-                    List<Loan> mine = lateOnes(null, null).stream()
+                    // It tells a borrower what they owe: all of it, of every officer and branch, or no sum at all.
+                    List<Loan> theirs = lateOnes(null, null).stream()
                             .filter(l -> l.member().toString().equals(m.group(1)))
                             .toList();
-                    return anyPart(
-                            mine,
-                            part -> sum(part, AskLookupsTest::late) == money(m.group(2))
-                                    && ChronoUnit.DAYS.between(day(m.group(3)), TODAY)
-                                            == part.stream()
-                                                    .mapToInt(AskLookupsTest::days)
-                                                    .max()
-                                                    .orElse(-1));
+                    if (m.group(2) == null) {
+                        return !now[0].reach().everything() && !theirs.isEmpty();
+                    }
+                    return now[0].reach().everything()
+                            && sum(theirs, AskLookupsTest::late) == money(m.group(2))
+                            && m.group(3).equals(theirs.size() > 1 ? "loans" : "loan")
+                            && ChronoUnit.DAYS.between(day(m.group(4)), TODAY)
+                                    == theirs.stream()
+                                            .mapToInt(AskLookupsTest::days)
+                                            .max()
+                                            .orElse(-1);
                 });
-        // What is owed
         shape("(\\d+) borrowers?" + AT + " owes? you " + U + "(?: in all,)? on (\\d+) loans?\\.", m -> {
             List<Loan> all = running(m.group(2), m.group(3));
             return by(all, AskLookupsTest::owed).size() == count(m.group(1))
@@ -1401,10 +1403,14 @@ class AskLookupsTest {
         for (Line l : found.lines()) {
             if (l.figure() != null) {
                 // What stands large over the sentence is an amount of that sentence.
-                Matcher f =
-                        java.util.regex.Pattern.compile("^" + U + " [a-z ]+$").matcher(l.figure());
+                Matcher f = java.util.regex.Pattern.compile(
+                                "^" + U + " [a-z ]+(?:, all of it late|, " + U + " of it late)?$")
+                        .matcher(l.figure());
                 assertThat(f.matches()).as(l.figure()).isTrue();
                 assertThat(l.text()).contains("UGX " + f.group(1));
+                if (f.group(2) != null) {
+                    assertThat(l.text()).contains("UGX " + f.group(2) + " of it is late");
+                }
             }
             if (l.brief() != null) {
                 // The short form leaves out who and when; every figure, share and day it keeps is one of the whole
@@ -1452,8 +1458,9 @@ class AskLookupsTest {
             world = of_;
             place = where;
             Matcher late = java.util.regex.Pattern.compile("^" + M + ": " + U
-                            + " late(?: on (\\d+) loans)?, the oldest by (\\d+) days?(, nothing paid on (?:it|them) yet|, paid some today|, last paid on "
-                            + DAY + ")?$")
+                            + " late(?: on (\\d+) loans)?, the oldest by (\\d+) days?(, nothing paid on (?:it|them) yet|, paid some today|, last paid(?: on (?:it|them))? on "
+                            + DAY + ")?(; paid some today on another loan|; last paid on " + DAY
+                            + " on another loan)?$")
                     .matcher(t);
             Matcher age = java.util.regex.Pattern.compile(
                             "^(1 to 30|31 to 90|More than 90) days late: (\\d+) loans?, with " + U
@@ -1478,10 +1485,21 @@ class AskLookupsTest {
                         .map(MadeUpBook.Paid::on)
                         .max(Comparator.naturalOrder())
                         .orElse(null);
-                LocalDate said_ = late.group(6) != null
+                Matcher by = java.util.regex.Pattern.compile(" with " + O).matcher(said);
+                LocalDate onThese =
+                        lateOnes(named.reset().find() ? named.group(1) : null, by.find() ? by.group(1) : null).stream()
+                                .filter(x -> x.member().toString().equals(late.group(1)))
+                                .flatMap(x -> x.lent().paid().stream())
+                                .map(MadeUpBook.Paid::on)
+                                .max(Comparator.naturalOrder())
+                                .orElse(null);
+                LocalDate first = late.group(6) != null
                         ? day(late.group(6))
                         : late.group(5).contains("today") ? TODAY : null;
-                assertThat(said_).as(now[0].name + ": " + t).isEqualTo(last);
+                assertThat(first).as(now[0].name + ": " + t).isEqualTo(onThese);
+                // A later payment on another loan is told as that, and never left out.
+                LocalDate other = late.group(8) != null ? day(late.group(8)) : late.group(7) != null ? TODAY : null;
+                assertThat(other).as(now[0].name + ": " + t).isEqualTo(eq(last, onThese) ? null : last);
             }
             if (late.matches()) {
                 List<Loan> of = lateOnes(null, null).stream()
@@ -1577,12 +1595,21 @@ class AskLookupsTest {
         assertThat(h.matches()).isTrue();
         LocalDate[] w = when(h.group(4));
         Matcher m = java.util.regex.Pattern.compile(
-                        "^" + M + ": " + U + " unpaid from (?:those days|that day)(?:, after paying " + U + " today)?$")
+                        "^" + M + ": " + U + " unpaid from (?:those days|that day)(?:, paid on another loan on " + DAY
+                                + ")?(?:, after paying " + U + " today)?$")
                 .matcher(row);
         assertThat(m.matches()).as(row).isTrue();
         List<Loan> of = silent(heading).get(UUID.fromString(m.group(1)));
         assertThat(sum(of, l -> due(l, w[0], w[1]))).as(row).isEqualTo(money(m.group(2)));
-        assertThat(sum(of, l -> paid(l, TODAY, TODAY))).as(row).isEqualTo(m.group(3) == null ? 0 : money(m.group(3)));
+        assertThat(sum(of, l -> paid(l, TODAY, TODAY))).as(row).isEqualTo(m.group(4) == null ? 0 : money(m.group(4)));
+        LocalDate other = everOf(m.group(1)).stream()
+                .filter(l -> !of.contains(l))
+                .flatMap(l -> l.lent().paid().stream())
+                .map(MadeUpBook.Paid::on)
+                .filter(d -> !d.isBefore(w[0]) && !d.isAfter(w[1]))
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+        assertThat(m.group(3) == null ? null : day(m.group(3))).as(row).isEqualTo(other);
     }
 
     private int everything(MadeUpLender b) {

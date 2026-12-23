@@ -292,15 +292,23 @@ dialog h2 {
   font-size: var(--text-sm);
 }
 
+/* The amount never breaks (issue #1409): it gets smaller on a narrow phone, and the words beside it go to the next line. */
 .ask-answer .ask-figure {
   margin-bottom: var(--space-2);
-  font-size: var(--text-3xl);
+  font-size: min(var(--text-3xl), 8vw);
   font-weight: var(--weight-semibold);
   line-height: 1.15;
+  overflow-wrap: normal;
 }
 
 .ask-figure strong {
   font-weight: inherit;
+  white-space: nowrap;
+}
+
+.ask-answers > button {
+  min-height: var(--tap);
+  margin-top: var(--space-4);
 }
 
 .ask-figure .ask-figure-small {

@@ -34,6 +34,8 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
           card: { left: c.left, right: c.right },
           targets: [...card.querySelectorAll('a, button')].map(of),
           words: [...card.querySelectorAll('p:not(.visually-hidden), h3, li')].map(of),
+          // An amount broken over two lines reads as a smaller one.
+          amounts: [...card.querySelectorAll('.ask-figure strong')].map((e) => e.getClientRects().length),
           boxTop: card.querySelector('input')?.getBoundingClientRect().top ?? null,
         };
       }));
@@ -43,6 +45,7 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
     expect(seen[0]?.targets.length).toBeGreaterThanOrEqual(11);
     expect(seen[1]?.targets.map((t) => t.words)).toEqual(['Stop']);
     expect(seen[0]?.boxTop ?? 9999, 'the box on the first screen').toBeLessThan(300);
+    expect(seen[0]?.amounts, 'the amount on one line').toEqual([1]);
     for (const { card, targets, words } of seen) {
       for (const t of targets) expect(t.height, t.words).toBeGreaterThanOrEqual(48);
       for (const t of [...targets, ...words]) {

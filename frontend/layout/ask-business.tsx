@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import type { AskAnswer, AskStatus } from '../src/api/ask-business';
+import { businessToday } from '../src/api/retail';
 import { AskBusiness, AskWorkView } from '../src/areas/staff/insights/ask-business';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -22,7 +23,7 @@ const answer: AskAnswer = {
   kind: 'answered',
   question_id: LOAN,
   conversation_id: LOAN,
-  figure: 'UGX 1,234,567,890 late',
+  figure: 'UGX 1,234,567,890,000 owed, UGX 450,000,000 of it late',
   covers: 'Zorvex Main Branch',
   next: ['Who has not paid this month?', 'How much should come in this week?'],
   lines: [
@@ -57,10 +58,11 @@ const choice: AskAnswer = {
 const status: AskStatus = { on: true, left: 3, examples: ['How is my business doing?'], covers: 'Zorvex Main Branch' };
 const client = new QueryClient();
 client.setQueryData(['advisor', 'ask', 'all'], status);
-client.setQueryData(['advisor', 'ask-answers'], [
-  { key: 2, question: 'how much is Namukasabukirwa late with and what do I tell her', answer },
-  { key: 1, question: 'namukasabukirwa', answer: choice },
-]);
+const day = businessToday();
+client.setQueryData(['advisor', 'ask-answers', 'nobody'], { draft: '', turns: [
+  { key: 2, day, question: 'how much is Namukasabukirwa late with and what do I tell her', answer },
+  { key: 1, day, question: 'namukasabukirwa', answer: choice },
+] });
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff')}>
@@ -71,11 +73,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <div className="home-advisor">
             <section className="card ask" data-testid="ask-work">
               <AskWorkView
-                work={[
-                  { text: 'Sending your question', done: 'Sent your question' },
-                  { text: 'Looking at payments that came in', done: 'Looked at payments that came in' },
-                  { text: 'Putting your answer together', done: 'Put your answer together' },
-                ]}
+                work={{ now: 'Going through what was found', done: ['Looked at payments that came in', 'Compared the loan officers'] }}
                 onStop={() => {}}
               />
             </section>

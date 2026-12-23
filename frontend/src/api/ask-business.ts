@@ -53,7 +53,7 @@ export interface AskAnswer {
   choice?: { word: string; options: AskOption[] } | null;
   /** Questions that go on from this answer */
   next?: string[];
-  /** What the answer is about: a branch, all of them, or what this person may see */
+  /** What the first line counted: a branch, all of them, or what this person may see */
   covers?: string | null;
   left: number;
 }
@@ -75,10 +75,10 @@ export interface AskQuestion {
   branch_id?: string;
 }
 
-/** A piece of the work: what it says while it goes on, and once it is done. */
+/** One step of the work: what goes on now, or a lookup that has just been finished, told once. */
 export interface AskWork {
-  text: string;
-  done: string;
+  text?: string | null;
+  done?: string | null;
 }
 
 export const ASK_OFFLINE = 'You are offline. Your question is still here: ask again when you are connected.';

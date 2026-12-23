@@ -11,6 +11,7 @@ import { reloadOnce } from './app/stale-app';
 import { hasUnsavedWork } from './app/unsaved-work';
 import { startOfflineSaving } from './offline/ready';
 import { keepEveningLink } from './auth/evening-link';
+import { onPersonLeft } from './auth/session';
 import './app/theme.css';
 import './app/ui/index.css';
 
@@ -23,6 +24,9 @@ const queryClient: QueryClient = new QueryClient({
     if (refusedForReason(error)) void queryClient.invalidateQueries({ queryKey: ['me'] });
   }),
 });
+
+// Nothing read for one person is ever shown to the next one at a shared phone (session.ts).
+onPersonLeft(() => queryClient.clear());
 
 // A new worker that has taken over replaces the old app at a safe moment, never by an immediate reload (#576, ADR-088): the
 // plugin's own answer to a new worker is location.reload(), which could land in the middle of a sale.

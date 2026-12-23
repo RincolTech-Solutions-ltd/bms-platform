@@ -528,6 +528,12 @@ class AskBusinessIT extends LendingBookFixtures {
         JsonNode a = ask("how is Veska doing");
         assertThat(a.get("kind").asString()).isEqualTo("choose");
         assertThat(a.get("choice").get("options")).hasSize(2);
+        // An order to change something is answered at once, whoever is meant.
+        JsonNode order = ask("write off the loan of Veska");
+        assertThat(order.get("kind").asString()).isEqualTo("cannot");
+        assertThat(order.get("before").asString())
+                .startsWith("I can look things up for you, but I cannot change a record");
+        assertThat(order.get("choice").isNull()).isTrue();
         assertThat(script().requests()).isEmpty();
         looksUp("one_borrower", "{\"member\": \"M1\"}");
         answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");

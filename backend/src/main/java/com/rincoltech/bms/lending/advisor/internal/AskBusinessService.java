@@ -100,6 +100,20 @@ class AskBusinessService {
         };
     }
 
+    /** What the figure over an answer counted: taken from the line it stands over, whatever branch is on the screen. */
+    static String counted(Reach reach, Line first) {
+        return covers(reach, first.cover().branch());
+    }
+
+    private AskNext.Known known(Reach reach, Principal me) {
+        List<Running> running = records.running(null);
+        return new AskNext.Known(
+                running.stream().anyMatch(l -> l.lateMinor() > 0),
+                !reach.ownLoans() && AskNext.comparable(running),
+                !reach.ownLoans() && reach.branches().size() > 1,
+                me.hasPermission(LendingPerformance.PERMISSION));
+    }
+
     /** What the answers are about: said beside the box, so a figure of every branch is never read as one of the branch chosen. */
     static String covers(Reach reach, UUID chosen) {
         if (reach.ownLoans()) {
@@ -159,17 +173,13 @@ class AskBusinessService {
      * @param progress told what is being looked at; it throws {@link Left} when the person has gone, and then nothing more is read or
      *     asked
      */
-    AnswerView ask(AskRequest request, Consumer<String> progress) {
+    AnswerView ask(AskRequest request, Consumer<AskEngine.Work> progress) {
         String refusal = questions.refusal();
         if (refusal != null) {
             return refused(refusal, request.conversationId());
         }
         Principal me = CurrentPrincipal.require();
         Conversation c = conversations.take(request.conversationId(), TenantContext.require(), me.userId());
-        if (c == null) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT, "ask_busy", "Still answering", "Your last question is still being answered.");
-        }
         try {
             return ask(request, me, c, progress);
         } catch (ApiException e) {
@@ -182,13 +192,17 @@ class AskBusinessService {
         }
     }
 
-    private AnswerView ask(AskRequest request, Principal me, Conversation c, Consumer<String> progress) {
+    private AnswerView ask(AskRequest request, Principal me, Conversation c, Consumer<AskEngine.Work> progress) {
         AskLookups lookups =
                 new AskLookups(records, performance, watch, me::hasPermission, c.codes::type, request.branchId());
         Map<String, UUID> chosen = request.chosen() == null || request.chosen().id() == null
                 ? Map.of()
                 : Map.of(request.chosen().word(), request.chosen().id());
         AskQuestion.Cleaned cleaned = AskQuestion.clean(request.question(), records.directory(), c.codes, chosen);
+        if (cleaned.choice() != null && cleaned.change()) {
+            // Whoever is meant, it cannot be done here: asking "who do you mean" first would promise that it can.
+            return simple("cannot", null, c, AskPrompt.Cannot.CHANGE.text, "loans");
+        }
         if (cleaned.choice() != null) {
             return choose(cleaned.choice(), lookups.reach(), c);
         }
@@ -203,7 +217,7 @@ class AskBusinessService {
         Outcome o;
         try {
             // The first word to the person may already find them gone: from here on the question is always closed.
-            progress.accept(AskPrompt.READING);
+            progress.accept(AskEngine.Work.now(AskPrompt.READING));
             o = engine.ask(question, cleaned.sent(), c.turns());
         } catch (Left e) {
             question.close("stopped", null, engine.ran(), List.of());
@@ -248,8 +262,8 @@ class AskBusinessService {
                         : new RowView(shown.step().text(), link(shown.step().link(), me)),
                 shown.notes(),
                 null,
-                AskNext.of(o, lookups.reach(), me::hasPermission),
-                covers(lookups.reach(), request.branchId()),
+                questions.left() < 1 ? List.of() : AskNext.of(o, known(lookups.reach(), me)),
+                o.lines().isEmpty() ? null : counted(lookups.reach(), o.lines().getFirst()),
                 questions.left());
     }
 

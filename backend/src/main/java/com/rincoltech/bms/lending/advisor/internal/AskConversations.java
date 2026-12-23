@@ -30,7 +30,7 @@ class AskConversations implements DisposableBean {
 
     static final class Conversation {
         final UUID id = UUID.randomUUID();
-        final AskCodes codes = new AskCodes();
+        final AskCodes codes;
         private final UUID tenantId;
         private final UUID userId;
         private final List<Turn> turns = new ArrayList<>();
@@ -40,6 +40,15 @@ class AskConversations implements DisposableBean {
         private Conversation(UUID tenantId, UUID userId) {
             this.tenantId = tenantId;
             this.userId = userId;
+            this.codes = new AskCodes();
+        }
+
+        /** Goes on from another of the same person that is still busy. */
+        private Conversation(Conversation from) {
+            this.tenantId = from.tenantId;
+            this.userId = from.userId;
+            this.codes = new AskCodes(from.codes);
+            this.turns.addAll(from.turns);
         }
 
         List<Turn> turns() {
@@ -84,7 +93,8 @@ class AskConversations implements DisposableBean {
 
     /**
      * Takes the person's conversation for one question, or begins one: an id that is over, or another person's or business's, is
-     * nobody's. Null when that conversation is still answering another question.
+     * nobody's. One that is still
+     * answering another question is gone on from in a copy with an id of its own.
      */
     synchronized Conversation take(UUID id, UUID tenantId, UUID userId) {
         Instant now = clock.now();
@@ -100,7 +110,11 @@ class AskConversations implements DisposableBean {
                 }
             }
         } else if (found.busy) {
-            return null;
+            // The person stopped the last question, and the model's turn takes a while to end: the next one goes on
+            // from what was
+            // said before it. The day's allowance holds how many can run.
+            found = new Conversation(found);
+            all.put(found.id, found);
         }
         found.used = now;
         found.busy = true;

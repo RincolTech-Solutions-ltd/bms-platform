@@ -187,6 +187,7 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
         return switch (which) {
             case "market" -> market();
             case "tiny" -> tiny();
+            case "numbered" -> numbered();
             case "salary" -> salary();
             case "new" -> fresh();
             case "trouble" -> trouble();
@@ -302,6 +303,27 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
             UUID m = b.member(person(i + 90), b.places.getLast());
             MadeUpBook.Lent l = MadeUpBook.loan(200 + i, 400_000, 250, Pattern.WEEKLY, 10, TODAY.minusDays(40 + i));
             b.lend(m, elsewhere, pays(l, i == 0 ? 2 : 0, new Random(i), TODAY));
+        }
+        return b;
+    }
+
+    /** Borrowers told apart by a number alone; the seventh paid off one loan on 1 October and has paid nothing on the next. */
+    private static MadeUpLender numbered() {
+        MadeUpLender b = new MadeUpLender("numbered");
+        UUID place = b.branch("Main Branch");
+        UUID me = b.officer("Dorvik Amsel");
+        for (int i = 1; i <= 9; i++) {
+            UUID m = b.member("Test Borrower %04d".formatted(i), place);
+            if (i == 7) {
+                b.lend(
+                        m,
+                        me,
+                        MadeUpBook.loan(i, 400_000, 0, Pattern.WEEKLY, 1, LocalDate.of(2026, 9, 24))
+                                .and(LocalDate.of(2026, 10, 1), 400_000));
+            }
+            MadeUpBook.Lent l =
+                    MadeUpBook.loan(i, 100_000L * (3 + i), 1000, Pattern.MONTHLY, 4, LocalDate.of(2026, 10, 9));
+            b.lend(m, me, pays(l, i % 3 == 1 ? 3 : 0, new Random(i), TODAY));
         }
         return b;
     }

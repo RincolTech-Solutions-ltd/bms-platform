@@ -152,12 +152,13 @@ final class AskApi {
         }
     }
 
-    /** One step of the work, while it goes on. */
+    /** One step of the work: what goes on now, or what is finished. */
     @Schema(name = "AskBusinessProgress")
     record ProgressView(
+            @Schema(description = "What goes on now, or null")
             String text,
 
-            @Schema(description = "The same once it is done")
+            @Schema(description = "A lookup that has just been finished, or null; each is told once")
             String done) {}
 
     @Schema(name = "AskBusinessWrong")
