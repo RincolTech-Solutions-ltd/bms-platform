@@ -2927,15 +2927,15 @@ Accepted (this list is the ADR index):
   made-up businesses, on Home and Insights; the platform's own staff left out of notes about loan officers
 - ADR-216 A phone's list has one row on top, filters in a sheet, and a header that slides away (Accepted, #1395; amends ADR-159
   for these lists): `ListHeader`, My stock first, the other lists one by one
-- ADR-220 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
-  ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
-  (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
-  named business, marked as made up, until the product owner approves the notice
 - ADR-218 Loan pages are headed by the borrower, and a late loan can be called (Accepted, #1405; amends ADR-030, extends
   ADR-064): `member_name` on the loan, what the borrower owes before a decision, `phone` on the arrears table only with
   `lending.members.contact`, `PhoneRows` for wide tables on a phone
 - ADR-219 A lender has tabs of its own, and its loans open on the ones to collect (Accepted, #1404; amends ADR-159): Home, Loans,
   Members, Savings and More; `order=collect` with its own cursor; totals and members' positions under `lending.loans.read`
+- ADR-220 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
+  ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
+  (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
+  named business, marked as made up, until the product owner approves the notice
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 
