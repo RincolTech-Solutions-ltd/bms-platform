@@ -22,9 +22,8 @@
   font-size: min(var(--text-display), 8cqi);
 }
 
-/* So do the other big figures: a card of figures, the total on Record a sale, the sales on Home and My sales. Ten digits and a minus
-   fit the box, whatever the size of the text. */
-.an-stat,
+/* So do the other big figures: the total on Record a sale, the sales on Home and My sales. Ten digits and a minus fit the box,
+   whatever the size of the text. */
 .rc-headline,
 .rt-total-hero,
 .ev-card,
@@ -32,8 +31,19 @@
   container-type: inline-size;
 }
 
-.an-stat-value {
-  font-size: min(var(--text-lg), 10cqi);
+/* Figures in cards beside each other keep their size, which follows the person's own text size: a card whose figure does not fit
+   beside another takes the row. */
+.an-stats,
+div.iv-grid:not(.iv-grid-brief) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.an-stats > *,
+div.iv-grid:not(.iv-grid-brief) > * {
+  flex: 1 1 10rem;
+  min-width: min-content;
+  max-width: 100%;
 }
 
 .rc-total,
@@ -136,18 +146,25 @@
   text-align: start;
 }
 
-/* The figure of an Insights card gives way in size inside its card, as the main figure does. */
-.iv-card {
-  container-type: inline-size;
-}
-
+/* The figure of an Insights card keeps its size; the large one of the brief, alone in its row on a phone, gives way to its card, and
+   is never smaller than the text beside it. */
 .iv-card-value {
-  font-size: min(var(--text-xl), 10cqi);
   white-space: nowrap;
 }
 
+.iv-card-hero {
+  container-type: inline-size;
+}
+
 .iv-card-hero .iv-card-value {
-  font-size: min(var(--text-2xl), 10cqi);
+  font-size: clamp(var(--text-base), 10cqi, var(--text-2xl));
+}
+
+/* On a laptop the last card of the figures does not run across the page. */
+@media (min-width: 720px) {
+  div.iv-grid:not(.iv-grid-brief) > * {
+    max-width: 20rem;
+  }
 }
 
 /* The packs of an item: a little less space between the two columns on a phone, so a price of eight digits is whole in a wide font too. */

@@ -14,7 +14,7 @@ describe('an amount on a screen', () => {
   it('is drawn by Amounts or Money, so it never breaks over two lines', () => {
     const reader = new AmountText();
     const found = Object.fromEntries(
-      [...sourceFiles(`${SRC}areas/staff`), ...sourceFiles(`${SRC}offline`)].filter((p) => p.endsWith('.tsx')).flatMap((path) => {
+      [...sourceFiles(`${SRC}areas/staff`), ...sourceFiles(`${SRC}offline`), ...sourceFiles(`${SRC}app/ui`)].filter((p) => p.endsWith('.tsx')).flatMap((path) => {
         const bare = reader.bare(path);
         return bare.length > 0 ? [[relative(SRC, path), bare.map((b) => b.text)]] : [];
       }),
