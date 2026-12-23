@@ -11043,6 +11043,11 @@ export interface components {
             reason?: string;
             step?: components["schemas"]["AskBusinessRow"];
         };
+        /** @description The borrower of a row to call; null without lending.members.contact in the loan's branch */
+        AskBusinessCall: {
+            name?: string;
+            phone?: string;
+        };
         /** @description A name in the question fits several: the person picks one and asks again */
         AskBusinessChoice: {
             options?: components["schemas"]["AskBusinessOption"][];
@@ -11101,6 +11106,7 @@ export interface components {
         };
         /** @description One thing to do next, or null */
         AskBusinessRow: {
+            call?: components["schemas"]["AskBusinessCall"];
             link?: components["schemas"]["AskBusinessLink"];
             text?: string;
         };

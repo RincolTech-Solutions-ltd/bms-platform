@@ -29,8 +29,9 @@ final class AskPrompt {
         - "lines": 1 to 5 line numbers, for example ["a1", "a4"]. The first must answer the question directly. Then only what \
         helps the owner understand it or act on it. Leave out a line that tells again what another line tells, and a line about \
         something the owner did not ask. A question about one thing needs 1 to 3 lines; only a broad one, such as how the \
-        business is doing, needs 4 or 5.
-        - Put the lines of one lookup next to each other.
+        business is doing, needs 3 or 4.
+        - Put the lines of one lookup next to each other. To compare two periods, look up the income of each and choose the first \
+        line of both: they are shown side by side.
         - "step": the number of one thing to do that fits the question and these lines, or "". Leave it out when the owner asked \
         for a plain fact.
         - "cannot": "none" when the lines answer the question. When the records cannot answer it, or can answer only part, the \

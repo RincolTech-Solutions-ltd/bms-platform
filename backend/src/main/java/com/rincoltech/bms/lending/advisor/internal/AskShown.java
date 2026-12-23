@@ -114,6 +114,12 @@ final class AskShown {
         if (q.number()) {
             notes.add("I left out a number, as it could be a phone or ID number.");
         }
+        // What figures leave out is said once, however many lines it is true of.
+        o.lines().stream()
+                .map(Line::note)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .forEach(notes::add);
         if (!lines.isEmpty()) {
             notes.add("From your records now. Penalties are not counted in what is owed. Check before you act.");
         }

@@ -18,9 +18,11 @@ export interface AskLink {
 export interface AskRow {
   text: string;
   link?: AskLink | null;
+  /** The borrower to call; absent for a person who may not see the number */
+  call?: { name: string; phone: string } | null;
 }
 
-export interface AskLine extends AskRow {
+export interface AskLine extends Omit<AskRow, 'call'> {
   rows: AskRow[];
   /** Words the person may copy and send */
   copy?: string | null;

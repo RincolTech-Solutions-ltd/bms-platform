@@ -57,6 +57,11 @@ passed. The issue asked how strict the wording can be while an answer still read
    - An input a lookup does not take (an officer, for applications) is refused, never ignored.
    - **How it is held.** The made-up businesses of `AskLookupsTest` also have loans that were left on paper, and people who see one branch or
      only their own loans. A sentence without a cover is read against the whole truth, so one that forgets its cover fails.
+   - **A past day is worked out, never read from what was recorded then** (issue #1435). On the live demo lender the late money "is UGX
+     23,286,254 less than on 23 November", and it had risen: payments made by that day had been typed in a month later, and the nightly
+     snapshot still held those loans as late. A real lender records payments days late all the time. `Positions.lateOn` takes the schedules
+     and the payments by the day they were made, leaves out a payment that was reversed and a loan whose bring-in was undone, and answers nothing for a day on which BMS did not
+     hold the whole book. The morning brief and Explain this use it too.
 4. **Lookups are thin and run as the person.** `LoanRecords` (`lending.insights`), `LendingPerformance` and `LoanWatchFindings`
    resolve the caller's own scope on every call, as the screens do, in short read-only transactions under row-level security. An input
    is checked: a code must be one this conversation gave, a day a day. Savings and investments also need `lending.savings.read` and
@@ -64,9 +69,12 @@ passed. The issue asked how strict the wording can be while an answer still read
 5. **Nothing personal leaves.** A question is rebuilt from our own list of 4,600 everyday words, codes and amounts (`AskQuestion`). Names of
    members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A full name with a
    number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
-   outright; where a number stands after a name that others have with a number, who is meant is asked. The figures of the whole question
+   outright; where a number stands after a name that others have with a number, who is meant is asked. A number nobody has is asked about
+   too, also when one person alone has the rest of the name: "what should I say to Okot 45" gave a message with the debt of Okot 77. Now it
+   asks "Do you mean Okot 77?" first, and the answer says that "Okot 45" was read as "Okot 77". A date, a sum, a share or a count after
+   a name ("5 december", "3 worst loans") is no part of it. The figures of the whole question
    count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. Round sums, up to
-   two whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
+   three whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
    a question made of nothing else is no phone number. A name that fits
    several is chosen by the person before anything is sent; where two names do, each is asked about once, and the picks are kept in the
    conversation until the question is understood. "Veska Kranz" is not taken for the Veska we have. A misspelt word
@@ -108,7 +116,18 @@ passed. The issue asked how strict the wording can be while an answer still read
    stands large over an answer is set by our code beside the first sentence and must be one of that sentence; the branch named beside it is
    the one that line counted, never the one on the screen. The two questions offered under an answer are ours (`AskNext`), and only where
    something is known to answer them, as each uses one of the day's. A lookup gets its tick when it has returned, once. A message ready to
-   copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans.
+   copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans, and always has the
+   borrower's name in it, but for a person who may not read the name.
+   - **Short, for a phone in the street.** A general question gets four lines at most, each one fact of about 20 words or fewer, with the
+     rest behind its arrow. Two periods are told in rows, earned, spent and left over, both amounts in each; when the model looks up two
+     periods one by one, `AskEngine` sets them side by side. A month or year that still runs stands beside the same days of the earlier
+     one, "1 to 23 November" beside "1 to 23 December"; when whole ones are asked for, a last row says which is not over. Over two
+     branches side by side stand both their names. What figures leave out (costs of no branch) is said once, in the small print.
+   - **Calling.** A person in the call list has a Call button when the one who asks holds `lending.members.contact` in the loan's branch
+     (ADR-064, as the late loans do since ADR-218). The number is read after the model is done, for the screen alone: it is in no prompt, no
+     conversation and no log.
+   - **The help article** is shown only where the phone has seen the box offered, and Ask BMS leaves it out, so no business reads of it before
+     it may use it.
    - **What stays, and for whom.** Answers live in the app's memory, with the time, so that Back from a loan finds them (ADR-159): of the
      person who asked, until the end of the business day or Clear. Nothing is written to the phone but whether the box was offered
      before, so that being offline can be said.

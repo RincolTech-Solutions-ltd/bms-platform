@@ -517,7 +517,8 @@ Notes:
   table as CSV, audited as `lending.insights.exported`; a member name in an export is reduced to
   initials unless the user holds `lending.members.read`, and no insights table carries an ID number.
   The late loans read on the screen carry the borrower's phone, for a call button, only with
-  `lending.members.contact` in the loan's branch, and no export or other table does (ADR-218). The daily digest settings need `core.settings.manage`.
+  `lending.members.contact` in the loan's branch, and no export or other table does (ADR-218). An answer of Ask your business carries the
+  number of a person to call by the same rule; it is never sent to the model, kept in the conversation or logged (ADR-220). The daily digest settings need `core.settings.manage`.
 - Client extras (issue #210): the permissions `lending.advisor.use` and `lending.advisor.configure` are in the matrix above (migration `V55`, issue #226); `core.payments.manage` is not yet (its migration adds the row, with #224). The grants: `core.payments.manage`
   to the tenant admin and accountant, `lending.advisor.use` to the tenant admin, branch manager, accountant and auditor,
   `lending.advisor.configure` to the tenant admin. `core.payments.collect` starts a gateway collection (the loan page offers "Collect by mobile money or card" to a holder of it together with `lending.loans.read`, on an active loan; slice #216, and the savings account page offers it with `lending.savings.read` on an active or dormant account; slice #219), and in the intent's branch also texts an open payment link to the payer once per intent, at most 3 a member an hour (`POST /payments/intents/{id}/sms`, slice #231; no new permission), and `core.payments.manage` uploads the
