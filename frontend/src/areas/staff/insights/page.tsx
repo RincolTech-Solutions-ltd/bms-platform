@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import {
+import { type InsightsDigestSettings,
   insights,
   type InsightsBrief,
   type InsightsFilter,
@@ -13,6 +13,7 @@ import {
 import { businessToday } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
@@ -658,32 +659,64 @@ function DrillPanel({ target, filter, exportable, onClose }: {
   );
 }
 
+interface DigestDraft { enabled: boolean; emails: string; chat: string; hour: number }
+const digestDraftOf = (s: InsightsDigestSettings): DigestDraft => ({ enabled: s.enabled ?? false, emails: (s.email_recipients ?? []).join(', '), chat: s.telegram_chat_id ?? '', hour: s.send_hour ?? 7 });
+/** What a digest setting means: the addresses as a set, however they are written. */
+const addresses = (text: string) => [...new Set(text.split(/[,\s]+/).filter(Boolean))].sort();
+const digestValue = (key: string, d: DigestDraft): unknown => (key === 'emails' ? addresses(d.emails) : key === 'chat' ? d.chat.trim() : key === 'hour' ? d.hour : d.enabled);
+const hourWords = (h: number) => `${String(h).padStart(2, '0')}:00`;
+
 /** The owner's daily digest (off by default): recipients, hour, and a preview of today's text. */
-function DigestSettings() {
+export function DigestSettings() {
   const queryClient = useQueryClient();
   const settings = useQuery({ queryKey: ['insights', 'digest'], queryFn: insights.digestSettings });
   const preview = useQuery({ queryKey: ['insights', 'digest', 'preview'], queryFn: insights.digestPreview, enabled: false });
-  const [draft, setDraft] = useState<{ enabled: boolean; emails: string; chat: string; hour: number } | null>(null);
+  const [draft, setTyped] = useState<DigestDraft | null>(null);
+  // The settings as they were at the first edit (issue #1436): the server takes them all together, so an untouched one goes as it was
+  // then, with that version, and an address someone else added meanwhile is never dropped.
+  const edit = useEditForm<InsightsDigestSettings>();
+  const [unchanged, setUnchanged] = useState(false);
+  const setDraft = (next: DigestDraft) => {
+    setUnchanged(false);
+    if (!edit.from && settings.data) edit.open(settings.data);
+    setTyped(next);
+  };
   const save = useMutation({
-    mutationFn: () =>
-      insights.updateDigest(
-        {
-          enabled: draft?.enabled ?? false,
-          email_recipients: (draft?.emails ?? '').split(/[,\s]+/).map((e) => e.trim()).filter(Boolean),
-          telegram_chat_id: draft?.chat.trim() || undefined,
-          send_hour: draft?.hour ?? 7,
-        },
-        settings.data?.version ?? 0,
-      ),
+    mutationFn: async () => {
+      const from = edit.from ?? settings.data;
+      if (!from) throw new Error('The settings are not loaded yet.');
+      const was = digestDraftOf(from);
+      const now = draft ?? was;
+      return edit.save({
+        send: (version) => insights.updateDigest(
+          { enabled: now.enabled, email_recipients: now.emails.split(/[,\s]+/).map((e) => e.trim()).filter(Boolean), telegram_chat_id: now.chat.trim() || undefined, send_hour: now.hour },
+          version,
+        ),
+        read: insights.digestSettings,
+        fields: digestDraftOf,
+        already: (s) => alreadyIn(was, now, digestDraftOf(s), digestValue),
+      }, inWords(
+        now.enabled !== was.enabled && (now.enabled ? 'sent every day' : 'not sent'),
+        addresses(now.emails).join() !== addresses(was.emails).join() && (now.emails.trim() ? `email addresses ${now.emails.trim()}` : 'no email address'),
+        now.chat !== was.chat && (now.chat.trim() ? `Telegram chat id ${now.chat.trim()}` : 'no Telegram chat id'),
+        now.hour !== was.hour && `sent at or after ${hourWords(now.hour)}`,
+      ));
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(['insights', 'digest'], data);
-      setDraft(null);
+      edit.close();
+      setTyped(null);
+    },
+    onError: (error) => {
+      if (!(error instanceof ChangedByOther)) return;
+      if (error.now) setTyped(null);
+      void queryClient.invalidateQueries({ queryKey: ['insights', 'digest'], exact: true });
     },
     meta: { success: 'Digest settings saved' },
   });
   const s = settings.data;
   if (!s) return <>{settings.error ? <Problem error={settings.error} /> : <p className="loading">Loading</p>}</>;
-  const d = draft ?? { enabled: s.enabled ?? false, emails: (s.email_recipients ?? []).join(', '), chat: s.telegram_chat_id ?? '', hour: s.send_hour ?? 7 };
+  const d = draft ?? digestDraftOf(edit.from ?? s);
   return (
     <section aria-label="Daily digest" className="rt-card">
       <h2>Daily digest</h2>
@@ -695,9 +728,14 @@ function DigestSettings() {
         className="iv-digest"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate();
+          // Nothing put in, or not put in again after a refused save: nothing is sent, and it never says that it was saved.
+          const was = digestDraftOf(edit.from ?? s);
+          const changed = (Object.keys(was) as (keyof DigestDraft)[]).some((key) => JSON.stringify(digestValue(key, d)) !== JSON.stringify(digestValue(key, was)));
+          setUnchanged(!changed && !edit.nothingToSave());
+          if (changed) save.mutate();
         }}
       >
+        <ChangedMeanwhile name="the daily digest" refused={edit.refused} />
         <label className="iv-check">
           <input type="checkbox" checked={d.enabled} onChange={(e) => setDraft({ ...d, enabled: e.target.checked })} />
           Send the daily digest
@@ -714,11 +752,12 @@ function DigestSettings() {
           Send at or after
           <select value={d.hour} onChange={(e) => setDraft({ ...d, hour: Number(e.target.value) })}>
             {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>{`${String(h).padStart(2, '0')}:00`}</option>
+              <option key={h} value={h}>{hourWords(h)}</option>
             ))}
           </select>
         </label>
-        <Problem error={save.error} />
+        <Problem error={isStale(save.error) ? null : save.error} />
+        {unchanged && <p role="status">Nothing to save.</p>}
         <div className="rt-row">
           <BusyButton type="submit" busy={save.isPending}>Save</BusyButton>
           <button type="button" className="btn-ghost" onClick={() => void preview.refetch()}>Preview today&apos;s text</button>

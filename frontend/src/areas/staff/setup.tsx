@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, useState } from 'react';
 import { api, fetchSettings, problemOf, type Me, type TenantSettings } from '../../api/client';
 import { BRANDING_QUERY, appTitle, brandOf, useShellBrand } from '../../app/branding';
 import { checkColour, colourMessage, suggestColour } from '../../app/contrast';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { ChangedByOther, ChangedMeanwhile, inWords, useEditForm } from '../../app/ui/edit-form';
 import { AboutApp } from '../../app/about';
 import { Tile, TileGrid } from '../../app/ui/Tile';
 import { icons } from '../../components/icons';
@@ -82,6 +83,10 @@ function YourData({ me }: { me: Me }) {
   );
 }
 
+interface BusinessFields { name: string; footer: string; colour: string }
+/** What the form of the business shows of the settings. */
+const fieldsOf = (s: TenantSettings | undefined): BusinessFields => ({ name: s?.display_name ?? '', footer: s?.receipt_footer ?? '', colour: s?.theme_primary ?? '' });
+
 export function Setup() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
@@ -101,26 +106,27 @@ export function Setup() {
     queryFn: async () => (await api.GET('/api/v1/users', { params: { query: { limit: 2 } } })).data?.items?.length ?? 0,
   });
 
-  const [name, setName] = useState('');
-  const [footer, setFooter] = useState('');
-  const [colour, setColour] = useState('');
+  // The settings as they were at the first edit (issue #1436): what is sent is told against those, with their version, so what another
+  // administrator saved meanwhile is never put back. Until that edit the form shows the saved settings and follows them.
+  const edit = useEditForm<TenantSettings>();
+  const [typed, setTyped] = useState<Partial<BusinessFields>>({});
   const [suggested, setSuggested] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // A saved logo or colour changes the installed app's icon (ADR-066), so the admin is told how it reaches a phone (issue #453).
   const [iconSaved, setIconSaved] = useState(false);
 
-  // The form is filled once from the saved settings and then belongs to the admin: a logo upload,
-  // removal or dismissal changes the settings version but must not wipe what has been typed.
+  // A logo upload, a removal or a switch changes the settings version but not these fields, so it neither wipes what has been typed
+  // nor stops its save.
   const loaded = settings.data;
-  const seeded = useRef(false);
-  useEffect(() => {
-    if (!loaded || seeded.current) return;
-    seeded.current = true;
-    setName(loaded.display_name ?? '');
-    setFooter(loaded.receipt_footer ?? '');
-    setColour(loaded.theme_primary ?? '');
-  }, [loaded]);
+  const { name, footer, colour } = { ...fieldsOf(edit.from ?? loaded), ...typed };
+  const change = (next: Partial<BusinessFields>) => {
+    if (!edit.from && loaded) edit.open(loaded);
+    setTyped((was) => ({ ...was, ...next }));
+  };
+  const setName = (next: string) => change({ name: next });
+  const setFooter = (next: string) => change({ footer: next });
+  const setColour = (next: string) => change({ colour: next });
   // A link to a section (the Reports page's switch them on goes to #reports, issue #783) lands on it once the settings load.
   useHashSection(loaded !== undefined || !readsSettings);
 
@@ -161,6 +167,12 @@ export function Setup() {
       const done = await action();
       if (done) sayDone(done);
     } catch (error) {
+      if (error instanceof ChangedByOther) {
+        // The notice over the form says it. With the newest settings read, the form starts again from them.
+        if (error.now) setTyped({});
+        await queryClient.invalidateQueries({ queryKey: ['settings'] });
+        return;
+      }
       setMessage(error instanceof Error ? error.message : (problemOf(error).detail ?? 'Something went wrong. Try again.'));
     } finally {
       setBusy(false);
@@ -169,28 +181,38 @@ export function Setup() {
 
   function save() {
     void run(async () => {
+      const was = fieldsOf(edit.from ?? current);
       const body: Record<string, string> = {};
-      if (name.trim() !== (current.display_name ?? '')) body.display_name = name.trim();
-      if (footer !== (current.receipt_footer ?? '')) body.receipt_footer = footer;
-      if (colour.toUpperCase() !== (current.theme_primary ?? '')) body.theme_primary = colour;
+      if (name.trim() !== was.name) body.display_name = name.trim();
+      if (footer !== was.footer) body.receipt_footer = footer;
+      if (colour.toUpperCase() !== was.colour) body.theme_primary = colour;
       if (Object.keys(body).length === 0) {
-        setMessage('Nothing to save.');
+        if (!edit.nothingToSave()) setMessage('Nothing to save.');
         return null;
       }
-      const { error } = await api.PATCH('/api/v1/settings', {
-        params: { header: { 'If-Match': `"${current.version}"` } },
-        body,
-      });
-      if (error) {
-        const problem = problemOf(error);
-        throw new Error(problem.errors?.[0]?.message ?? problem.detail ?? 'Could not save.');
-      }
+      await edit.save({
+        send: async (version) => {
+          const { error } = await api.PATCH('/api/v1/settings', { params: { header: { 'If-Match': `"${version}"` } }, body });
+          if (!error) return;
+          const problem = problemOf(error);
+          throw Object.assign(new Error(problem.errors?.[0]?.message ?? problem.detail ?? 'Could not save.'), { code: problem.code });
+        },
+        read: fetchSettings,
+        fields: fieldsOf,
+        already: (s) => Object.entries(body).every(([key, value]) => ((s as Record<string, unknown>)[key] ?? '') === (key === 'theme_primary' ? value.toUpperCase() : value)),
+      }, inWords(
+        body.display_name !== undefined && (body.display_name ? `business name ${body.display_name}` : 'no business name'),
+        body.receipt_footer !== undefined && (body.receipt_footer.trim() ? `receipt footer ${body.receipt_footer.trim()}` : 'no receipt footer'),
+        body.theme_primary !== undefined && (body.theme_primary ? `theme colour ${body.theme_primary}` : 'the platform colour'),
+      ));
       if (body.theme_primary === undefined) {
         await refresh();
       } else {
         await refreshIcon();
         setIconSaved(true);
       }
+      edit.close();
+      setTyped({});
       return colour === '' ? 'Saved, platform colour used' : 'Settings saved';
     });
   }
@@ -351,6 +373,7 @@ export function Setup() {
       )}
 
       <h2>Business</h2>
+      <ChangedMeanwhile name="the business settings" refused={edit.refused} />
       <div style={{ display: 'grid', gap: 12, maxWidth: 480 }}>
         <div data-tour="setup-name">
           <label>

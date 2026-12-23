@@ -12,7 +12,7 @@ describe('a customer group being edited', () => {
 
   it('says the price lists could not be loaded, with Try again, when their read failed', () => {
     const refetch = vi.fn();
-    render(<GroupCard group={group} lists={[]} listsLoad={{ isError: true, refetch }} onSave={() => undefined} />);
+    render(<GroupCard group={group} lists={[]} listsLoad={{ isError: true, refetch }} onSave={async () => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Test Group 01' }));
     expect(screen.getByRole('alert').textContent).toBe('This list could not be loaded. Check the connection.');
     expect(screen.queryByText('No price lists yet.')).toBeNull();
@@ -21,10 +21,10 @@ describe('a customer group being edited', () => {
   });
 
   it('keeps the select while the price lists are on their way, and says there are none once they answer empty', () => {
-    const { rerender } = render(<GroupCard group={group} lists={[]} listsLoad={{ isError: false, refetch: () => undefined }} onSave={() => undefined} />);
+    const { rerender } = render(<GroupCard group={group} lists={[]} listsLoad={{ isError: false, refetch: () => undefined }} onSave={async () => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Test Group 01' }));
     expect(screen.queryByText('No price lists yet.')).toBeNull();
-    rerender(<GroupCard group={group} lists={[]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={() => undefined} />);
+    rerender(<GroupCard group={group} lists={[]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={async () => undefined} />);
     expect(screen.getByText('No price lists yet. Ask the owner to add a price list first.')).toBeTruthy();
   });
 });

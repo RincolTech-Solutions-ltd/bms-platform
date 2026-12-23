@@ -35,6 +35,9 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
      and Send waits for the choice, so no amount, term or guarantee goes for appraisal that the person did not choose. What they left alone
      and someone else changed is named there with both values. Sent by someone else meanwhile, the form says so and names what was
      typed here and not saved.
+   - A buyer's credit limit, the approval rules and who must use two-step sign-in decide money or permission too (step 3, `useClash` in
+     `app/ui/clash.tsx`): what was typed stays, what someone else changed elsewhere is named, and the save waits for the same choice.
+   Every form of step 3 takes an own save whose answer was lost as saved when the newest record already holds it (`already`).
 4. **Roles go over a version, on the server.** `PUT /users/{user_id}/roles` needs `If-Match` (428 `precondition_required` without it, 409
    `version_conflict` over an older one) and moves the person's version. The person's row is locked first, so of two changes at once
    one is refused. The rules on who may change whom come before the version, so a refusal tells it to nobody else.
@@ -58,4 +61,8 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
 
 - `fields` in a form must name everything the form shows of the record. One left out would let a clash there go unseen by the second try,
   although an untouched field is still never sent.
-- The forms not moved yet are the later steps of #1436; until then their files are in the guard's list.
+- A page that is always open (approval rules, two-step sign-in, the business settings, the daily digest, the name of an expense) follows the
+  newest record until the first edit, and remembers it from then on. Before, the two-step page offered to save the old choice back with
+  nothing touched.
+- The settings for text messages and their wording, the evening report, minimum profit, purchasing and the assistant's limit start again
+  when the record changes (a key on its version). That undoes nothing, but what was typed is gone without a word.

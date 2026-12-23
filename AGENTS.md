@@ -328,14 +328,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
-- **Built (a form saves over the record it opened on, issue #1436 steps 1 and 2, ADR-221):** no migration. `useEditForm`
+- **Built (a form saves over the record it opened on, issue #1436, ADR-221):** no migration. `useEditForm`
   (`frontend/src/app/ui/edit-form.tsx`) keeps the record as the form opened on it, sends only what was changed with that version, saves once
   more over the newest version when nothing the form shows has changed, and otherwise starts the form again with `ChangedMeanwhile`.
-  Used by suppliers, customers and their prices, items, prices, items with sizes, a person's contact and roles, next of kin and savings
-  products; `keepMine` for the long member and collateral forms,
-  which merge instead of starting again, and `mergeApplication` for the loan application, where Send waits until a field both changed is chosen. `PUT /users/{user_id}/roles` needs `If-Match` and
+  Used by suppliers, customers and their prices, items, prices, items with sizes, a person's contact and roles, next of kin, savings
+  products, a buyer's credit limit and terms, customer groups, names of categories, units and expense lists, approval rules, two-step
+  sign-in, the business settings and the daily digest; `keepMine` for the long member and collateral forms, which merge instead of
+  starting again. Where money or permission is decided (the loan application with `mergeApplication`; credit limit, approval rules and
+  two-step sign-in with `useClash`, `app/ui/clash.tsx`) what was typed stays and the save waits until a value both changed is chosen.
+  `already` takes an own save whose answer was lost as saved. `PUT /users/{user_id}/roles` needs `If-Match` and
   moves the person's version. **Every new edit form uses it**; `edit-form-guard.test.ts` fails one that does not. Tests:
-  `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `lending/edit-forms.dom.test.tsx`, `TenantOwnerIT`.
+  `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `lending/edit-forms.dom.test.tsx`,
+  `staff/edit-forms-settings.dom.test.tsx`, `TenantOwnerIT`.
 - **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.
   Offline the button goes to the build saved whole on the phone when it is another than the page's (`otherBuildSaved`), else the
   notice says the phone is offline. A worker whose first install failed is registered again, once an hour at most, and the tab is told of new

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { retail, type CustomerGroup, type PriceList } from '../../../api/retail';
 import { AddPanel } from './catalogue';
@@ -15,7 +16,9 @@ import { useOptionalStaff, useStaff } from '../context';
 // the group; a buyer is put in a group on the Credit buyers page. A group is switched off, never deleted. Each group
 // names the list its buyers are priced from, or none.
 
-export function GroupCard({ group, lists, listsLoad, busy, onSave, extra }: {
+type GroupBody = { name: string; price_list_id?: string; active: boolean };
+
+export function GroupCard({ group, lists, listsLoad, busy, onSave, onRead, extra }: {
   group: CustomerGroup;
   /** More under the group's line, such as links to its buyers and its price list. */
   extra?: ReactNode;
@@ -23,17 +26,47 @@ export function GroupCard({ group, lists, listsLoad, busy, onSave, extra }: {
   /** The read of the price lists: a failed one is said with Try again, never as "No price lists yet." */
   listsLoad?: { isError: boolean; refetch: () => unknown; data?: PriceList[] };
   busy?: boolean;
-  onSave: (body: { name: string; price_list_id?: string; active: boolean }) => void;
+  /** Saves the whole group over this version, and throws when it was not saved; the page says any other failure than a stale one. */
+  onSave: (body: GroupBody, version: number) => Promise<unknown>;
+  /** The group as it is now, read after a save was refused. */
+  onRead?: () => Promise<CustomerGroup | undefined>;
 }) {
   // A card drawn outside the staff layout (a test) offers no way to the Price lists screen.
   const me = useOptionalStaff()?.me;
   const choosable = lists.filter((l) => l.active || l.id === group.price_list_id);
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(group.name ?? '');
-  const [listId, setListId] = useState(group.price_list_id ?? '');
+  // Over the group as it was when the form opened (issue #1436): the server takes its name, list and switch together.
+  const edit = useEditForm<CustomerGroup>();
+  const { from } = edit;
+  const [name, setName] = useState('');
+  const [listId, setListId] = useState('');
+  const [filled, setFilled] = useState(0);
+  if (from && filled !== edit.round) {
+    setFilled(edit.round);
+    setName(from.name ?? '');
+    setListId(from.price_list_id ?? '');
+  }
+  const editing = from !== null;
   const off = group.active === false;
-  const save = (active: boolean, nextName = group.name ?? '', nextList = group.price_list_id ?? '') =>
-    onSave({ name: nextName, ...(nextList ? { price_list_id: nextList } : {}), active });
+  const bodyOf = (of: CustomerGroup, active: boolean, nextName = of.name ?? '', nextList = of.price_list_id ?? ''): GroupBody => ({ name: nextName, ...(nextList ? { price_list_id: nextList } : {}), active });
+  const save = async () => {
+    if (!from) return;
+    const named = name.trim() !== from.name;
+    const listed = listId !== (from.price_list_id ?? '');
+    if (!named && !listed) {
+      if (!edit.nothingToSave()) edit.close();
+      return;
+    }
+    try {
+      await edit.save({ send: (version) => onSave(bodyOf(from, from.active !== false, name.trim(), listId), version), read: async () => onRead?.(), fields: (g) => [g.name, g.price_list_id ?? '', g.active !== false],
+        already: (g) => (!named || g.name === name.trim()) && (!listed || (g.price_list_id ?? '') === listId) },
+        inWords(named && `name ${name.trim()}`, listed && (listId ? `price list ${lists.find((l) => l.id === listId)?.name ?? ''}` : 'no price list')));
+      edit.close();
+    } catch {
+      // A stale save is said over the form, any other failure by the page.
+    }
+  };
+  /** One tap on the group as it is on screen. */
+  const toggle = () => void onSave(bodyOf(group, off), group.version ?? 0).catch(() => undefined);
   return (
     <li className="rt-card" data-testid="customer-group-card">
       <p>
@@ -45,6 +78,7 @@ export function GroupCard({ group, lists, listsLoad, busy, onSave, extra }: {
       {extra}
       {editing ? (
         <div className="stack">
+          <ChangedMeanwhile name={group.name ?? 'this group'} refused={edit.refused} />
           <label htmlFor={`group-name-${group.id}`}>Name</label>
           <input id={`group-name-${group.id}`} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
           {!(listsLoad ? showsEmptyChoice(listsLoad, listsLoad.data && choosable) : choosable.length === 0) ? (
@@ -60,14 +94,14 @@ export function GroupCard({ group, lists, listsLoad, busy, onSave, extra }: {
               add={me ? addOn(me, 'priceLists', 'Add a price list', '/staff/retail/price-lists') : null} />
           )}
           <p className="cluster">
-            <BusyButton busy={busy ?? false} type="button" disabled={name.trim() === ''} onClick={() => { save(group.active !== false, name.trim(), listId); setEditing(false); }}>Save</BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => { setName(group.name ?? ''); setListId(group.price_list_id ?? ''); setEditing(false); }}>Cancel</button>
+            <BusyButton busy={busy ?? false} type="button" disabled={name.trim() === ''} onClick={() => void save()}>Save</BusyButton>
+            <button type="button" className="btn-ghost" onClick={edit.close}>Cancel</button>
           </p>
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Edit ${group.name}`}>Edit</button>
-          <BusyButton busy={busy ?? false} type="button" className="btn-sm" onClick={() => save(off)} aria-label={`${off ? 'Switch on' : 'Switch off'} ${group.name}`}>{off ? 'Switch on' : 'Switch off'}</BusyButton>
+          <button type="button" className="btn-sm" onClick={() => edit.open(group)} aria-label={`Edit ${group.name}`}>Edit</button>
+          <BusyButton busy={busy ?? false} type="button" className="btn-sm" onClick={toggle} aria-label={`${off ? 'Switch on' : 'Switch off'} ${group.name}`}>{off ? 'Switch on' : 'Switch off'}</BusyButton>
         </p>
       )}
     </li>
@@ -89,10 +123,13 @@ export function CustomerGroups() {
     meta: { success: () => `Customer group ${name.trim()} added` },
   });
   const change = useMutation({
-    mutationFn: (v: { group: CustomerGroup; body: { name: string; price_list_id?: string; active: boolean } }) => retail.updateCustomerGroup(v.group.id ?? '', requireVersion(v.group.version), v.body),
+    mutationFn: (v: { group: CustomerGroup; body: GroupBody; version: number }) => retail.updateCustomerGroup(v.group.id ?? '', v.version, v.body),
     onMutate: () => setFailure(null),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['retail'] }),
-    onError: (error) => setFailure(changeFailureText(error, queryClient)),
+    onError: (error) => {
+      const words = changeFailureText(error, queryClient);
+      if (!isStale(error)) setFailure(words);
+    },
     meta: {
       success: (_: unknown, v: { group: CustomerGroup; body: { name: string; active: boolean } }) =>
         `Customer group ${v.body.name} ${v.body.active === (v.group.active !== false) ? 'saved' : v.body.active ? 'switched on' : 'switched off'}`,
@@ -136,7 +173,16 @@ export function CustomerGroups() {
             lists={lists.data ?? []}
             listsLoad={lists}
             busy={change.isPending}
-            onSave={(body) => change.mutate({ group: g, body })}
+            onSave={async (body, version) => {
+              try {
+                return await change.mutateAsync({ group: g, body, version });
+              } catch (error) {
+                // Said over the open form; a switch, which has none, says it here.
+                if (isStale(error) && body.active !== (g.active !== false)) setFailure(changeFailureText(error));
+                throw error;
+              }
+            }}
+            onRead={async () => (await retail.listCustomerGroups()).find((x) => x.id === g.id)}
             extra={(
               <p className="cluster">
                 <ScreenLink screen="buyers" to="/staff/retail/catalogue/buyers" label={`See the customers who owe in ${g.name}`}>{WORDS.customersWhoOwe}</ScreenLink>
