@@ -535,9 +535,19 @@ table.ask-sides-lines tr > :first-child {
   width: auto;
 }
 
+/* A long branch name beside a long amount in large type was 37px more than the card holds: the amount then goes under it, on the
+   right, and a name longer than the card breaks. */
+table.ask-sides-lines tbody td {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .ask-sides-lines td::before {
   content: attr(data-of);
+  min-width: 0;
+  margin-right: auto;
   color: var(--color-text-muted);
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
