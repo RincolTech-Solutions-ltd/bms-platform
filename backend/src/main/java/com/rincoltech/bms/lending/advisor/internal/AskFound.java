@@ -111,6 +111,8 @@ record AskFound(List<Line> lines, List<Step> steps) {
      * @param after what the short form leans on, so that the order a model picks can never make it say something else: {@link
      *     #NAMED} (a line of the same lookup, shown just before with nothing between, gave the person or the days in full), or the
      *     {@code about} of the line that must stand straight before it, a whole family when it ends in an underscore
+     * @param note what the figures of the line leave out, said once in the small print under the whole answer, or null
+     * @param sums what a period made, on the line that tells it, so that two periods can stand side by side; else null
      */
     record Line(
             String about,
@@ -121,10 +123,29 @@ record AskFound(List<Line> lines, List<Step> steps) {
             String after,
             List<Row> rows,
             Link link,
-            String figure) {
+            String figure,
+            String note,
+            Sums sums) {
 
         Line {
             rows = List.copyOf(rows);
+        }
+
+        Line(
+                String about,
+                String text,
+                String bare,
+                Cover cover,
+                String brief,
+                String after,
+                List<Row> rows,
+                Link link,
+                String figure) {
+            this(about, text, bare, cover, brief, after, rows, link, figure, null, null);
+        }
+
+        private Line with(String about, String figure, String note, Sums sums) {
+            return new Line(about, text, bare, cover, brief, after, rows, link, figure, note, sums);
         }
 
         /** Its whole text gives the person or the days that a short form after it leaves out. */
@@ -152,7 +173,23 @@ record AskFound(List<Line> lines, List<Step> steps) {
                     null,
                     rows,
                     link,
-                    figure);
+                    figure,
+                    note,
+                    sums);
+        }
+    }
+
+    /**
+     * What was earned and spent in some days.
+     *
+     * @param when the days in a few words, {@code 2025} or {@code this month so far}; {@code where} the branch as a token, or ""
+     * @param otherMinor got back on written off loans, less what was written off
+     */
+    record Sums(
+            java.time.LocalDate from, String when, String where, long earnedMinor, long spentMinor, long otherMinor) {
+
+        long leftMinor() {
+            return earnedMinor - spentMinor + otherMinor;
         }
     }
 
@@ -213,8 +250,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
 
         /** A line of another lookup as it stands, with its own cover. */
         Builder take(String about, Line l) {
-            lines.add(new Line(
-                    about, l.text(), l.bare(), l.cover(), l.brief(), l.after(), l.rows(), l.link(), l.figure()));
+            lines.add(l.with(about, l.figure(), l.note(), l.sums()));
             return this;
         }
 
@@ -232,8 +268,20 @@ record AskFound(List<Line> lines, List<Step> steps) {
         /** The figure of the line just added. */
         Builder figure(String figure) {
             Line l = lines.removeLast();
-            lines.add(new Line(
-                    l.about(), l.text(), l.bare(), l.cover(), l.brief(), l.after(), l.rows(), l.link(), figure));
+            lines.add(l.with(l.about(), figure, l.note(), l.sums()));
+            return this;
+        }
+
+        /** What the line just added leaves out: one sentence, or null for nothing. */
+        Builder note(String note) {
+            Line l = lines.removeLast();
+            lines.add(l.with(l.about(), l.figure(), note, l.sums()));
+            return this;
+        }
+
+        Builder sums(Sums sums) {
+            Line l = lines.removeLast();
+            lines.add(l.with(l.about(), l.figure(), l.note(), sums));
             return this;
         }
 

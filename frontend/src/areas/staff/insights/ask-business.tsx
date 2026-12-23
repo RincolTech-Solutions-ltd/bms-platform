@@ -11,6 +11,7 @@ import { Field } from '../../../app/ui/Field';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { useOptionalStaff } from '../context';
 import { CallButton } from '../lending/loan-top';
+import { useUnderTheBars } from '../retail/under-the-bars';
 
 // Ask your business (issue #1393, ADR-220), at the top of Home and on the Insights page of a lender: a box, a few questions this
 // business's own records can answer now, and the answers under it, the newest first: the main figure large, then short lines, each
@@ -279,6 +280,8 @@ function HomePlace({ children }: { children: ReactNode }) {
 function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   const client = useQueryClient();
   const { status, branchId } = useAskStatus();
+  // An answer stops under the top bar, however tall the bar is on this phone.
+  useUnderTheBars();
   const statusKey = [...ASK_STATUS_KEY, branchId ?? 'all'];
   // In memory only, of this person alone, and still there when they come back from the loan they opened.
   const person = useOptionalStaff()?.me?.user_id ?? 'nobody';
@@ -368,7 +371,7 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   const closed = s.on ? null : s.text;
   const left = s.left;
   const failure = ask.isError && !(ask.error instanceof AskStopped) ? (ask.error instanceof Error ? ask.error.message : null) : null;
-  const error = text.trim().length < 2 ? 'Type your question, in your own words.' : null;
+  const empty = text.trim().length < 2;
   const idle = !ask.isPending && !closed;
   return (
     <OnInsights.Provider value={place === 'insights'}>
@@ -388,7 +391,7 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
             onFocus={() => setOpened(true)}
             onSubmit={(e) => {
               e.preventDefault();
-              if (error) setTried(true);
+              if (empty) setTried(true);
               else send(text.trim());
             }}
           >
@@ -399,9 +402,13 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
               maxLength={300}
               autoComplete="off"
               enterKeyHint="send"
-              error={error}
+              // Said only when Ask is tapped with nothing typed: sending empties the field and takes the focus from it.
+              error={tried && empty ? 'Type your question, in your own words.' : null}
               showError={tried}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                setTried(false);
+              }}
             />
             <BusyButton type="submit" className="rt-primary" busy={ask.isPending}>Ask</BusyButton>
           </form>

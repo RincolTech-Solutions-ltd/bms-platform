@@ -5,6 +5,7 @@ import static com.rincoltech.bms.lending.advisor.internal.AskFound.token;
 import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Builder;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Cover;
+import com.rincoltech.bms.lending.advisor.internal.AskFound.Line;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Link;
 import com.rincoltech.bms.lending.advisor.internal.AskFound.Row;
 import com.rincoltech.bms.lending.insights.LendingPerformance;
@@ -692,6 +693,11 @@ final class AskLookups {
     // ---- What falls due ---------------------------------------------------------------------------------------------
 
     AskFound due(Args a) {
+        return due(a, false);
+    }
+
+    /** @param brief one fact a sentence: what is paid already of these days is left out */
+    private AskFound due(Args a, boolean brief) {
         AskWhen w =
                 AskWhen.ahead(a.when() == null && a.from() == null ? "next_7_days" : a.when(), a.from(), a.to(), today);
         if (w == null) {
@@ -730,7 +736,7 @@ final class AskLookups {
                     money(minor) + (paid > 0 ? " is still to come" : " is due") + " from borrowers" + at + " "
                             + w.words()
                             + ", on " + loans(loans.size()) + "."
-                            + (paid > 0 ? " " + money(paid) + " due then is already paid." : ""),
+                            + (paid > 0 && !brief ? " " + money(paid) + " due then is already paid." : ""),
                     Link.to("insights"));
             out.figure(money(minor) + (paid > 0 ? " still to come" : " due"));
             Map<UUID, Person> by = new LinkedHashMap<>();
@@ -1815,7 +1821,7 @@ final class AskLookups {
     }
 
     /** Rent and wages are often recorded for no branch, so what one branch made is told as that and not as the business's part. */
-    private static final String LEFT_OUT = " Costs recorded for no branch are not counted.";
+    static final String LEFT_OUT = "Costs recorded for no branch are not counted.";
 
     /** The points of How my lending is doing ({@link ExplainMenu}, ADR-212), each with the reasons that moved it. */
     AskFound income(Args a) {
@@ -1840,29 +1846,28 @@ final class AskLookups {
                 nothing
                         ? "No income and no expense" + at + " is recorded " + w.words() + "."
                         : (now.netMinor() == now.grossMinor() && now.expensesMinor() == 0 && now.recoveredMinor() == 0
-                                        ? "You made " + money(now.netMinor()) + at + " " + w.words()
-                                                + ", from interest, fees and penalties, with no expenses recorded"
-                                                + there + "."
-                                        : (now.netMinor() < 0
-                                                        ? "You made a loss of " + money(-now.netMinor())
-                                                        : "You made " + money(now.netMinor())
-                                                                + (now.expensesMinor() == 0 ? "" : " after expenses"))
-                                                + at + " " + w.words() + ": " + money(now.grossMinor())
-                                                + " from interest, fees and penalties"
-                                                + (now.recoveredMinor() == 0
-                                                        ? ""
-                                                        : ", plus " + money(now.recoveredMinor())
-                                                                + " got back on written off loans")
-                                                + (now.expensesMinor() == 0
-                                                        ? ", with no expenses recorded" + there
-                                                        : ", less " + money(now.expensesMinor()) + " of expenses")
-                                                + (now.writtenOffMinor() == 0
-                                                        ? ""
-                                                        : " and less " + money(now.writtenOffMinor())
-                                                                + " of loans written off")
-                                                + ".")
-                                + (scope == null ? "" : LEFT_OUT),
+                                ? "You made " + money(now.netMinor()) + at + " " + w.words()
+                                        + ", from interest, fees and penalties, with no expenses recorded"
+                                        + there + "."
+                                : (now.netMinor() < 0
+                                                ? "You made a loss of " + money(-now.netMinor())
+                                                : "You made " + money(now.netMinor())
+                                                        + (now.expensesMinor() == 0 ? "" : " after expenses"))
+                                        + at + " " + w.words() + ": " + money(now.grossMinor())
+                                        + " from interest, fees and penalties"
+                                        + (now.recoveredMinor() == 0
+                                                ? ""
+                                                : ", plus " + money(now.recoveredMinor())
+                                                        + " got back on written off loans")
+                                        + (now.expensesMinor() == 0
+                                                ? ", with no expenses recorded" + there
+                                                : ", less " + money(now.expensesMinor()) + " of expenses")
+                                        + (now.writtenOffMinor() == 0
+                                                ? ""
+                                                : " and less " + money(now.writtenOffMinor()) + " of loans written off")
+                                        + "."),
                 link);
+        out.note(scope == null ? null : LEFT_OUT).sums(sums(w, a, now));
         if (!nothing) {
             out.figure(made(now.netMinor()));
         }
@@ -1872,7 +1877,7 @@ final class AskLookups {
         } else if (!comparable(f.beforeFrom())) {
             tooEarly(out, "change", new LocalDate[] {f.beforeFrom(), f.beforeTo()});
         } else {
-            changes(out, f, w, against, at, scope == null ? "" : LEFT_OUT, link);
+            changes(out, f, w, against, at, scope == null ? null : LEFT_OUT, link);
         }
         List<LendingPerformance.ExpenseKind> kinds =
                 f.expenseKinds().stream().filter(k -> k.amountMinor() > 0).toList();
@@ -1926,6 +1931,11 @@ final class AskLookups {
             if (p.officer() != null || p.code().equals("arrears")) {
                 continue;
             }
+            if (p.code().equals(ExplainMenu.OPENS)) {
+                sideBySide(out, f, w, against, at, p, link);
+                out.note(leftOut).figure(made(f.now().netMinor()));
+                continue;
+            }
             ExplainMenu.Pick pick = new ExplainMenu.Pick(
                     p.code(),
                     p.reasons().stream()
@@ -1942,15 +1952,111 @@ final class AskLookups {
                 said = said.replace(
                         "The largest kind was " + top + ",", "The largest kind was " + typed.apply(top) + ",");
             }
-            if (p.code().equals(ExplainMenu.OPENS) || p.code().equals("expenses")) {
-                said += leftOut;
-            }
             String change = Character.toLowerCase(said.charAt(0)) + said.substring(1);
             out.say("change_" + p.code(), days + change, said, "change_", link);
-            if (p.code().equals(ExplainMenu.OPENS)) {
-                out.figure(made(f.now().netMinor()));
+            if (p.code().equals("expenses")) {
+                out.note(leftOut);
             }
         }
+    }
+
+    /** Two periods as a person compares them: earned, spent and left over, both amounts in each row, and what moved it most. */
+    private void sideBySide(
+            Builder out, PeriodFacts f, AskWhen w, String against, String at, ExplainMenu.Point p, Link link) {
+        Figures now = f.now();
+        Figures was = f.before();
+        List<Row> rows = new ArrayList<>();
+        rows.add(new Row("Earned: " + pair(now.grossMinor(), was.grossMinor()), null));
+        rows.add(new Row("Spent: " + pair(now.expensesMinor(), was.expensesMinor()), null));
+        if (now.writtenOffMinor() != 0 || was.writtenOffMinor() != 0) {
+            rows.add(new Row("Loans written off: " + pair(now.writtenOffMinor(), was.writtenOffMinor()), null));
+        }
+        if (now.recoveredMinor() != 0 || was.recoveredMinor() != 0) {
+            rows.add(new Row(
+                    "Got back on written off loans: " + pair(now.recoveredMinor(), was.recoveredMinor()), null));
+        }
+        rows.add(new Row("Left over: " + pair(now.netMinor(), was.netMinor()), link));
+        if (!p.reasons().isEmpty()) {
+            rows.add(new Row("Main reason: " + p.reasons().getFirst().words(), null));
+        }
+        out.list("change_net_income", AskWhen.span(w.from(), w.to(), today) + ", against " + against + at + ":", rows);
+    }
+
+    private String pair(long now, long was) {
+        return result(now) + ", against " + result(was);
+    }
+
+    private AskFound.Sums sums(AskWhen w, Args a, Figures f) {
+        return new AskFound.Sums(
+                w.from(),
+                w.label(today),
+                a.branch() == null ? "" : token('B', a.branch()),
+                f.grossMinor(),
+                f.expensesMinor(),
+                f.recoveredMinor() - f.writtenOffMinor());
+    }
+
+    /**
+     * What two or three periods, or branches, made, told of each apart ("compare 2025 with 2026"): the same figures in rows, one
+     * amount beside the other. Null when they are not alike enough for that.
+     */
+    static Line together(List<Line> each, String currency) {
+        boolean when = each.stream().map(l -> l.sums().when()).distinct().count() == each.size();
+        boolean where = each.stream().map(l -> l.sums().where()).distinct().count() == each.size();
+        if (each.size() > 3
+                || !(when || where)
+                || each.stream().map(l -> l.cover().place()).distinct().count() > 1) {
+            return null;
+        }
+        List<Line> of = each.stream()
+                .sorted(Comparator.comparing((Line l) -> l.sums().from()))
+                .toList();
+        boolean samePlace = of.stream().map(l -> l.sums().where()).distinct().count() == 1;
+        Function<AskFound.Sums, String> name = x -> when
+                ? x.when() + (samePlace || x.where().isEmpty() ? "" : " at " + x.where())
+                : x.where().isEmpty() ? "all your branches" : x.where();
+        String common = when
+                ? samePlace && !of.getFirst().sums().where().isEmpty()
+                        ? " at " + of.getFirst().sums().where()
+                        : ""
+                : ", " + of.getFirst().sums().when();
+        List<Row> rows = new ArrayList<>();
+        java.util.function.BiConsumer<String, ToLongFunction<AskFound.Sums>> row = (label, amount) -> rows.add(new Row(
+                label + ": "
+                        + of.stream()
+                                .map(l -> {
+                                    long v = amount.applyAsLong(l.sums());
+                                    return (v < 0 ? "a loss of " : "") + Money.display(Math.abs(v), currency) + " ("
+                                            + name.apply(l.sums()) + ")";
+                                })
+                                .collect(Collectors.joining(", ")),
+                null));
+        row.accept("Earned", AskFound.Sums::earnedMinor);
+        row.accept("Spent", AskFound.Sums::spentMinor);
+        if (of.stream().anyMatch(l -> l.sums().otherMinor() != 0)) {
+            row.accept("Written off loans, less what came back", x -> -x.otherMinor());
+        }
+        row.accept("Left over", AskFound.Sums::leftMinor);
+        rows.set(rows.size() - 1, new Row(rows.getLast().text(), Link.to("performance")));
+        Cover cover = of.stream()
+                .map(Line::cover)
+                .filter(c -> c.since() != null)
+                .findFirst()
+                .orElse(of.getFirst().cover());
+        String heading = Character.toUpperCase(name.apply(of.getFirst().sums()).charAt(0))
+                + list(of.stream().map(l -> name.apply(l.sums())).toList()).substring(1) + common + ":";
+        return new Line(
+                "net",
+                cover.whole(heading, true),
+                heading,
+                cover,
+                null,
+                null,
+                rows,
+                null,
+                null,
+                of.stream().map(Line::note).filter(Objects::nonNull).findFirst().orElse(null),
+                null);
     }
 
     private static final Map<String, String> MEASURES = Map.of(
@@ -1978,7 +2084,8 @@ final class AskLookups {
         };
         List<UUID> scope = scopeOf(a);
         String place = place(scope, a);
-        String leftOut = scope != null && (measure.equals("net_income") || measure.equals("expenses")) ? LEFT_OUT : "";
+        String leftOut =
+                scope != null && (measure.equals("net_income") || measure.equals("expenses")) ? LEFT_OUT : null;
         Builder out = new Builder(new Cover(place, null, counted(scope, a)));
         Link link = Link.to("performance");
         String at = a.branch() == null ? "" : " at " + token('B', a.branch());
@@ -2003,10 +2110,8 @@ final class AskLookups {
                     + AskWhen.month(full.getFirst().from()) + " to "
                     + AskWhen.month(full.getLast().from()) + ", ";
             if (most == least) {
-                out.say(
-                        "months_most",
-                        span + name + at + " was the same in each, " + result(most) + "." + leftOut,
-                        link);
+                out.say("months_most", span + name + at + " was the same in each, " + result(most) + ".", link);
+                out.note(leftOut);
             } else {
                 thirds(out, name + at, full, of, leftOut, link);
                 extreme(out, "months_most", span, name + at, "highest", full, of, most, leftOut, link);
@@ -2023,8 +2128,7 @@ final class AskLookups {
         Builder each = new Builder(since(held.getFirst().from(), place, counted(scope, a)));
         each.list(
                 "months_all",
-                Character.toUpperCase(name.charAt(0)) + name.substring(1) + at + ", month by month"
-                        + (leftOut.isEmpty() ? "" : " (costs recorded for no branch are not counted)") + ":",
+                Character.toUpperCase(name.charAt(0)) + name.substring(1) + at + ", month by month:",
                 held.stream()
                         .map(m -> new Row(
                                 AskWhen.month(m.from())
@@ -2032,6 +2136,7 @@ final class AskLookups {
                                         + result(of.applyAsLong(m.figures())),
                                 null))
                         .toList());
+        each.note(leftOut);
         each.done().lines().forEach(l -> out.take(l.about(), l));
         return out.done();
     }
@@ -2064,9 +2169,9 @@ final class AskLookups {
                         + (now == was
                                 ? "the same as in " + earlier + "."
                                 : money(Math.abs(now - was)) + (now > was ? " more" : " less") + " than in " + earlier
-                                        + " (" + result(was) + ").")
-                        + leftOut,
+                                        + " (" + result(was) + ")."),
                 link);
+        out.note(leftOut);
     }
 
     private void extreme(
@@ -2084,10 +2189,8 @@ final class AskLookups {
                 .filter(m -> of.applyAsLong(m.figures()) == value)
                 .map(m -> AskWhen.month(m.from()))
                 .toList();
-        out.say(
-                about,
-                span + name + " was " + word + " in " + list(which) + ", " + result(value) + "." + leftOut,
-                link);
+        out.say(about, span + name + " was " + word + " in " + list(which) + ", " + result(value) + ".", link);
+        out.note(leftOut);
     }
 
     // ---- The whole business -----------------------------------------------------------------------------------------
@@ -2110,18 +2213,13 @@ final class AskLookups {
         }
         AskFound late = late(here);
         take(out, late, "late", "late_change", "late_most", "late_call");
-        take(out, received(here), "paid");
-        if (holds.test(LendingPerformance.PERMISSION)) {
-            // The comparison tells what was made too, and the fall or rise that may be the news of the month.
-            AskFound income = income(here);
-            boolean compared = income.lines().stream().anyMatch(l -> l.about().equals("change_net_income"));
-            take(out, income, compared ? "change_net_income" : "net");
-        }
-        take(out, given(here), "lent");
-        due(new Args("today", null, null, a.branch(), null, null, null, 3, null, null, null, null)).lines().stream()
+        month(here, at).done().lines().forEach(l -> out.take(l.about(), l));
+        due(new Args("today", null, null, a.branch(), null, null, null, 3, null, null, null, null), true)
+                .lines()
+                .stream()
                 .filter(l -> l.about().equals("due"))
                 .forEach(l -> out.take("due_today", l));
-        take(out, due(here), "due");
+        take(out, due(here, true), "due");
         take(out, applications(here), "waiting");
         Others o = reach.ownLoans() || a.branch() != null ? null : records.others(today, today);
         if (o != null && o.ended() > 0) {
@@ -2132,6 +2230,65 @@ final class AskLookups {
         }
         late.steps().forEach(s -> out.step(s.text(), s.link()));
         return out.done();
+    }
+
+    /** This month in one short sentence each: paid to the business, made and lent out, against the same days of the month before. */
+    private Builder month(Args here, String at) {
+        AskWhen w = past(here, "this_month");
+        LocalDate[] b = before(w.from(), w.to());
+        boolean compare = !w.from().equals(today) && comparable(b[0]);
+        String so = " " + w.brief();
+        String then = " from " + AskWhen.span(b[0], b[1], today) + ".";
+        Link link = Link.to("performance");
+        Builder out = new Builder(since(w.from(), place(here), counted(here)));
+        long paid = sum(paid(w.from(), w.to(), here), Paid::minor);
+        long paidThen = compare ? sum(paid(b[0], b[1], here), Paid::minor) : 0;
+        out.say(
+                "paid",
+                (paid == 0
+                                ? "No payment from borrowers" + at + " is recorded" + so
+                                : "Borrowers" + at + " paid you " + money(paid) + so)
+                        + (compare ? against(paid, paidThen, then) : "."),
+                link);
+        if (paid > 0) {
+            out.figure(money(paid) + " paid to you");
+        }
+        if (holds.test(LendingPerformance.PERMISSION)) {
+            List<UUID> scope = scopeOf(here);
+            PeriodFacts f = performance.facts(w.from(), w.to(), scope);
+            long made = f.now().netMinor();
+            Builder net = new Builder(since(w.from(), place(scope, here), counted(scope, here)));
+            net.say(
+                    compare ? "change_net_income" : "net",
+                    "You made " + result(made) + (f.now().expensesMinor() == 0 ? "" : " after expenses") + at + so
+                            + (f.now().expensesMinor() == 0 ? ", with no expenses recorded" : "")
+                            + (compare ? ", against " + result(f.before().netMinor()) + then : "."),
+                    link);
+            net.note(scope == null ? null : LEFT_OUT).figure(made(made));
+            net.done().lines().forEach(l -> out.take(l.about(), l));
+        }
+        long lent = sum(lent(w.from(), w.to(), here), Lent::minor);
+        long lentThen = compare ? sum(lent(b[0], b[1], here), Lent::minor) : 0;
+        out.say(
+                "lent",
+                (lent == 0 ? "No loan" + at + " was given out" + so : "You lent out " + money(lent) + at + so)
+                        + (compare ? against(lent, lentThen, then) : "."),
+                link);
+        if (lent > 0) {
+            out.figure(money(lent) + " lent out");
+        }
+        return out;
+    }
+
+    /** ", X more than from 1 to 23 November." */
+    private String against(long now, long was, String then) {
+        return now == was
+                ? ", the same as" + then
+                : now == 0
+                        ? ", after " + money(was) + then
+                        : was == 0
+                                ? ", after nothing" + then
+                                : ", " + money(Math.abs(now - was)) + (now > was ? " more" : " less") + " than" + then;
     }
 
     /** The first line about each of the things wanted, as it stands. */

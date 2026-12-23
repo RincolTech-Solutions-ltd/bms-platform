@@ -612,6 +612,43 @@ class AskBusinessIT extends LendingBookFixtures {
         });
     }
 
+    /**
+     * Issue #1435: payments typed in weeks after they were made. The snapshot of that night still holds the loan as late, and set
+     * against today it said that late money had fallen when it had risen.
+     */
+    @Test
+    void frAia19_lateMoneyOfAPastDayCountsPaymentsRecordedLater() {
+        build(book(), t.headOffice());
+        // Made on 21 November, the day before anybody looked, and recorded a month later.
+        ok(send(
+                HttpMethod.POST,
+                LOANS + "/" + runningLoanOf(2) + "/repayments",
+                keyed(cashier, permissionsOf("cashier")),
+                Map.of("amount_minor", 180_000, "value_date", "2026-11-21", "payment_method_key", "cash")));
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT sum(arrears_minor) FROM lending_loan_daily_snapshots"
+                                + " WHERE tenant_id = ? AND business_date = '2026-11-23'")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .as("what had been recorded that night")
+                .isEqualTo(180_000);
+        looksUp("late_loans", "{}");
+        script().then(r -> {
+            String change = found(r).getFirst()
+                    .lines()
+                    .filter(l -> l.contains("Late money is"))
+                    .findFirst()
+                    .orElseThrow();
+            return reply(
+                    List.of(),
+                    "{\"lines\": [\"" + change.substring(0, change.indexOf(':'))
+                            + "\"], \"step\": \"\", \"cannot\": \"none\"}");
+        });
+        assertThat(lines(ask("is late money growing")))
+                .containsExactly("Late money is UGX 540,000 today, UGX 540,000 more than on 23 November.");
+    }
+
     private UUID runningLoanOf(int borrower) {
         return TestDatabase.owner()
                 .sql("SELECT l.id FROM lending_loans l JOIN lending_members m ON m.id = l.member_id"

@@ -476,9 +476,93 @@ class AskEngineTest {
             assertThat(f.lines())
                     .filteredOn(l -> l.about().matches("net|change_net_income|change_expenses|months_.*"))
                     .isNotEmpty()
-                    .allMatch(l -> l.text().contains("osts recorded for no branch are not counted"));
+                    .allMatch(l -> AskLookups.LEFT_OUT.equals(l.note()))
+                    .noneMatch(l -> l.text().contains("for no branch"));
         }
-        assertThat(texts(lookups(b).income(Args.NONE))).noneMatch(t -> t.contains("for no branch"));
+        assertThat(lookups(b).income(Args.NONE).lines()).allMatch(l -> l.note() == null);
+        // Once in the small print, however many lines it is true of.
+        String code = codes.of('B', b.places.get(1));
+        Shown s = shown(
+                b,
+                ask(
+                        b,
+                        new Scripted()
+                                .looks(
+                                        "income",
+                                        "{\"branch\": \"" + code + "\"}",
+                                        "months",
+                                        "{\"branch\": \"" + code + "\"}")
+                                .says(answer("\"a1\", \"b1\", \"b2\"", "none"))));
+        assertThat(s.notes()).containsOnlyOnce(AskLookups.LEFT_OUT);
+        assertThat(s.lines()).noneMatch(l -> l.text().contains("for no branch"));
+    }
+
+    /** Issue #1435: a general question is read on a phone in the street: at most four lines, each one short fact. */
+    @Test
+    void frAia23_aGeneralQuestionGetsFourShortLinesAtMost() {
+        for (String name : List.of("market", "tiny", "salary", "new", "market@manager", "market@officer")) {
+            MadeUpLender b = MadeUpLender.business(name);
+            for (Line l : lookups(b).overview(Args.NONE).lines()) {
+                if (l.rows().isEmpty()) {
+                    assertThat(l.text().split(" ").length).as(l.text()).isLessThanOrEqualTo(26);
+                    // Short of what a person sees in part, or of days before the records, it is under about 20.
+                    assertThat(l.bare().split(" ").length).as(l.bare()).isLessThanOrEqualTo(21);
+                    assertThat(l.bare().replaceAll("[\\d,]+", "")).as(l.bare()).doesNotContain(". ");
+                }
+            }
+        }
+        MadeUpLender market = MadeUpLender.business("market");
+        Outcome o = ask(
+                market,
+                new Scripted()
+                        .looks("business_overview", "{}")
+                        .says(answer("\"a1\", \"a2\", \"a3\", \"a6\", \"a7\"", "none")));
+        assertThat(o.lines()).hasSize(4);
+    }
+
+    /** Issue #1435: two periods stand side by side in short rows, whichever way the model looked them up. */
+    @Test
+    void frAia23_periodsAreComparedInRows() {
+        MadeUpLender b = MadeUpLender.business("market");
+        Outcome two = ask(
+                b,
+                new Scripted()
+                        .looks("income", "{\"when\": \"last_month\"}", "income", "{\"when\": \"this_month\"}")
+                        .says(answer("\"b1\", \"a1\"", "none")));
+        assertThat(two.lines()).hasSize(1);
+        Line l = two.lines().getFirst();
+        assertThat(l.text()).isEqualTo("November 2026 and 1 to 23 December:");
+        assertThat(l.rows()).hasSizeLessThanOrEqualTo(4);
+        var november = b.figures(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), null);
+        var december = b.figures(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 23), null);
+        assertThat(l.rows().getFirst().text())
+                .isEqualTo("Earned: " + ugx(november.grossMinor()) + " (November 2026), " + ugx(december.grossMinor())
+                        + " (1 to 23 December)");
+        assertThat(l.rows().get(1).text())
+                .isEqualTo("Spent: " + ugx(november.expensesMinor()) + " (November 2026), "
+                        + ugx(december.expensesMinor()) + " (1 to 23 December)");
+        assertThat(l.rows().getLast().text())
+                .isEqualTo("Left over: " + ugx(november.netMinor()) + " (November 2026), " + ugx(december.netMinor())
+                        + " (1 to 23 December)");
+        // One lookup that compares by itself: the rows, and not the same figures in a sentence before them.
+        Outcome one = ask(b, new Scripted().looks("income", "{}").says(answer("\"a1\", \"a2\"", "none")));
+        assertThat(one.lines()).extracting(Line::about).containsExactly("change_net_income");
+        assertThat(one.lines().getFirst().rows().getFirst().text()).startsWith("Earned: UGX ");
+        // The same days twice are no comparison.
+        Outcome same = ask(
+                b,
+                new Scripted()
+                        .looks(
+                                "income",
+                                "{\"when\": \"last_month\"}",
+                                "income",
+                                "{\"from\": \"2026-11-01\", \"to\": \"2026-11-30\"}")
+                        .says(answer("\"a1\", \"b1\"", "none")));
+        assertThat(same.lines()).allMatch(x -> x.rows().isEmpty());
+    }
+
+    private static String ugx(long minor) {
+        return (minor < 0 ? "a loss of " : "") + com.rincoltech.bms.kernel.Money.display(Math.abs(minor), "UGX");
     }
 
     /** FR-AIA-19: after a question about one officer, a call list of theirs names them, whichever lines are chosen. */

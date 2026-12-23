@@ -57,6 +57,11 @@ passed. The issue asked how strict the wording can be while an answer still read
    - An input a lookup does not take (an officer, for applications) is refused, never ignored.
    - **How it is held.** The made-up businesses of `AskLookupsTest` also have loans that were left on paper, and people who see one branch or
      only their own loans. A sentence without a cover is read against the whole truth, so one that forgets its cover fails.
+   - **A past day is worked out, never read from what was recorded then** (issue #1435). On the live demo lender the late money "is UGX
+     23,286,254 less than on 23 November", and it had risen: payments made by that day had been typed in a month later, and the nightly
+     snapshot still held those loans as late. A real lender records payments days late all the time. `Positions.lateOn` takes the schedules
+     and the payments by the day they were made, leaves out a payment that was reversed, and answers nothing for a day on which BMS did not
+     hold the whole book. The morning brief and Explain this use it too.
 4. **Lookups are thin and run as the person.** `LoanRecords` (`lending.insights`), `LendingPerformance` and `LoanWatchFindings`
    resolve the caller's own scope on every call, as the screens do, in short read-only transactions under row-level security. An input
    is checked: a code must be one this conversation gave, a day a day. Savings and investments also need `lending.savings.read` and
@@ -113,6 +118,9 @@ passed. The issue asked how strict the wording can be while an answer still read
    something is known to answer them, as each uses one of the day's. A lookup gets its tick when it has returned, once. A message ready to
    copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans, and always has the
    borrower's name in it, but for a person who may not read the name.
+   - **Short, for a phone in the street.** A general question gets four lines at most, each one fact of about 20 words or fewer, with the
+     rest behind its arrow. Two periods are told in rows, earned, spent and left over, both amounts in each; when the model looks up two
+     periods one by one, `AskEngine` sets them side by side. What figures leave out (costs of no branch) is said once, in the small print.
    - **Calling.** A person in the call list has a Call button when the one who asks holds `lending.members.contact` in the loan's branch
      (ADR-064, as the late loans do since ADR-218). The number is read after the model is done, for the screen alone: it is in no prompt, no
      conversation and no log.

@@ -135,6 +135,83 @@ class Positions {
     }
 
     /**
+     * What was late at the start of a past day, from the schedule and the payments by the day they were made (issue #1435). The
+     * snapshot of that night holds what had been recorded by then, and payments are often typed in days later: set against today it
+     * told a lender that late money had fallen when it had risen. A reversed payment counts on no day, and what was waived later
+     * was owed then. Payments go to the oldest instalments first, so a loan is late by what fell due less what was paid.
+     *
+     * @return null when it cannot be known: BMS did not hold the whole book of the scope on that day
+     */
+    Long lateOn(Scope s, LocalDate date, java.time.ZoneId zone) {
+        if (s.empty()) {
+            return null;
+        }
+        LocalDate complete = completeSince(s, zone);
+        if (complete == null || complete.isAfter(date)) {
+            return null;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("d", Date.valueOf(date));
+        String sql = """
+                WITH book AS (
+                    SELECT l.id FROM lending_loans l
+                     WHERE l.disbursed_on <= :d AND (l.written_off_on IS NULL OR l.written_off_on > :d)
+                       AND (l.restructured_on IS NULL OR l.restructured_on > :d)""" + s.loanFilter("l", p) + """
+
+                ), due AS (
+                    SELECT si.loan_id,
+                           sum(si.principal_due_minor + si.interest_due_minor - si.interest_waived_minor
+                               + si.fees_due_minor - si.fees_waived_minor) AS minor
+                      FROM lending_schedule_items si JOIN book b ON b.id = si.loan_id
+                     WHERE si.due_date < :d GROUP BY si.loan_id
+                ), later AS (
+                    SELECT x.loan_id, sum(x.minor) AS minor FROM (
+                        SELECT w.loan_id, w.amount_minor AS minor
+                          FROM lending_item_waivers w
+                          JOIN lending_schedule_items si ON si.id = w.schedule_item_id
+                         WHERE w.business_date > :d AND si.due_date < :d
+                        UNION ALL
+                        SELECT t.loan_id, al.amount_minor
+                          FROM lending_repayment_allocations al
+                          JOIN lending_loan_transactions t ON t.id = al.applies_to_txn_id
+                          JOIN lending_schedule_items si ON si.id = al.schedule_item_id
+                         WHERE al.component = 'interest_rebate' AND t.value_date > :d AND si.due_date < :d
+                    ) x JOIN book b ON b.id = x.loan_id GROUP BY x.loan_id
+                ), paid AS (
+                    SELECT t.loan_id, sum(al.amount_minor) AS minor
+                      FROM lending_repayment_allocations al
+                      JOIN lending_loan_transactions t ON t.id = al.applies_to_txn_id
+                      JOIN book b ON b.id = t.loan_id
+                     WHERE al.component IN ('principal', 'interest', 'fee') AND t.value_date <= :d
+                     GROUP BY t.loan_id
+                )
+                SELECT coalesce(sum(greatest(0, d.minor + coalesce(r.minor, 0) - coalesce(p.minor, 0))), 0)::bigint
+                  FROM due d LEFT JOIN later r ON r.loan_id = d.loan_id LEFT JOIN paid p ON p.loan_id = d.loan_id
+                """;
+        return jdbc.sql(sql).params(p).query(Long.class).single();
+    }
+
+    /**
+     * The first day from which BMS holds the whole book: the day the first loan was entered, or the last day loans were brought
+     * in from a paper register, whichever is later. Before it, a comparison would show the move to BMS, not the business.
+     */
+    LocalDate completeSince(Scope s, java.time.ZoneId zone) {
+        if (s.empty()) {
+            return null;
+        }
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("zone", zone.getId());
+        String sql = """
+                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date, max(l.brought_in_on)) AS since
+                  FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
+        Date since = jdbc.sql(sql)
+                .params(p)
+                .query((rs, n) -> new Date[] {rs.getDate("since")})
+                .single()[0];
+        return since == null ? null : since.toLocalDate();
+    }
+
+    /**
      * Writes the snapshot of {@code date} from {@link #AS_OF} in one statement, replacing any rows
      * the date already has (a rerun upserts, FR-ARR-02). Returns the number of loans written.
      */

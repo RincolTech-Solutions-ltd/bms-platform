@@ -42,6 +42,11 @@ final class AskEngine {
     static final int TURNS = 6;
 
     static final int LINES = 5;
+
+    /** Fewer for a general question, read on a phone in the street: each line one fact, the rest behind its arrow. */
+    static final int GENERAL_LINES = 4;
+
+    private static final String GENERAL = "business_overview";
     static final int MAX_TOKENS = 3000;
 
     /** What an earlier question of the conversation asked and what was told, in codes. */
@@ -383,9 +388,36 @@ final class AskEngine {
         if (picked.isEmpty() && cannot == null) {
             return "nothing_chosen";
         }
-        List<Line> out = told(picked.subList(0, Math.min(LINES, picked.size())));
+        compare(picked);
+        boolean general = picked.stream().anyMatch(k -> GENERAL.equals(ran.get(k.lookup() - 'a')));
+        List<Line> out = told(picked.subList(0, Math.min(general ? GENERAL_LINES : LINES, picked.size())));
         Step step = steps.get(root.path("step").asString("").strip());
         return new Outcome(cannot == null ? "answered" : "cannot", out, step, cannot, null, List.copyOf(ran), found());
+    }
+
+    /**
+     * What several periods made stands side by side, and not as a paragraph for each; and beside the rows that set one period against
+     * another, the sentence with the same figures is left out.
+     */
+    private void compare(List<Picked> picked) {
+        Set<Character> compared = new HashSet<>();
+        picked.stream()
+                .filter(k -> k.line().about().equals("change_net_income")
+                        && k.line().sums() == null
+                        && !k.line().rows().isEmpty())
+                .forEach(k -> compared.add(k.lookup()));
+        picked.removeIf(k -> k.line().sums() != null && compared.contains(k.lookup()));
+        List<Picked> each = picked.stream().filter(k -> k.line().sums() != null).toList();
+        if (each.size() < 2) {
+            return;
+        }
+        Line all = AskLookups.together(
+                each.stream().map(Picked::line).toList(), lookups.reach().currency());
+        if (all != null) {
+            picked.set(
+                    picked.indexOf(each.getFirst()), new Picked(each.getFirst().lookup(), all));
+            picked.removeAll(each.subList(1, each.size()));
+        }
     }
 
     /** A line and the letter of the lookup it came from. */
