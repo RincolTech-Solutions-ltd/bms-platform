@@ -45,25 +45,23 @@ class LateLoanPhonesIT extends IntegrationTest {
     void theNumbersOfOneBranchAlone() {
         TestDatabase.Fixture t = TestDatabase.tenant("late-phones", true);
         seeder.seed(t.slug());
-        LocalDate today = clock.today(BusinessClock.DEFAULT_ZONE);
+        // Read ten years on, when every running loan is late: a schedule's own days never change (a trigger holds
+        // them).
+        LocalDate then = clock.today(BusinessClock.DEFAULT_ZONE).plusYears(10);
         List<UUID> late = TestDatabase.owner()
                 .sql("SELECT id FROM lending_loans WHERE tenant_id = ? AND status = 'active' ORDER BY id")
                 .param(t.tenantId())
                 .query(UUID.class)
                 .list();
         assertThat(late).hasSizeGreaterThan(1);
-        // Every running loan late, the first in the second branch and the others in the head office.
-        TestDatabase.owner()
-                .sql("UPDATE lending_schedule_items SET due_date = due_date - 3650 WHERE tenant_id = ?")
-                .param(t.tenantId())
-                .update();
+        // The first in the second branch and the others in the head office.
         TestDatabase.owner()
                 .sql("UPDATE lending_loans SET branch_id = CASE WHEN id = ? THEN ?::uuid ELSE ?::uuid END"
                         + " WHERE tenant_id = ? AND status = 'active'")
                 .params(late.getFirst(), t.secondBranch(), t.headOffice(), t.tenantId())
                 .update();
 
-        TableResponse shown = read(t, today, t.secondBranch());
+        TableResponse shown = read(t, then, t.secondBranch());
         int loan = at(shown, "loan_id");
         int phone = at(shown, "phone");
         Set<String> with = new HashSet<>();
@@ -77,7 +75,7 @@ class LateLoanPhonesIT extends IntegrationTest {
         assertThat(with).containsExactly(late.getFirst().toString());
 
         // No branch allowed: no column at all.
-        assertThat(read(t, today, UUID.randomUUID()).columns())
+        assertThat(read(t, then, UUID.randomUUID()).columns())
                 .extracting(InsightsApi.Column::key)
                 .doesNotContain("phone");
     }
