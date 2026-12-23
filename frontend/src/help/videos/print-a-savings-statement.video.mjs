@@ -27,7 +27,7 @@ export default {
       say: 'Tap Statement. It shows the last three months.',
       async run(d) {
         await d.tap(d.page.getByRole('link', { name: 'Statement', exact: true }));
-        await d.see(d.page.getByRole('region', { name: 'Statement lines' }), 'the statement opens');
+        await d.see(d.page.getByRole('list', { name: 'Statement lines' }), 'the statement opens');
       },
     },
     {
@@ -41,7 +41,7 @@ export default {
       caption: 'Every movement and the balance',
       say: 'It starts with the opening balance. Then every deposit and interest payment, with the receipt number and the balance after it.',
       async run(d) {
-        const opening = d.page.getByRole('region', { name: 'Statement lines' }).getByText('Opening balance');
+        const opening = d.page.getByRole('list', { name: 'Statement lines' }).getByText('Opening balance');
         await d.scrollTo(opening);
         await d.show(opening);
       },
@@ -50,10 +50,10 @@ export default {
       caption: 'The closing balance',
       say: 'At the bottom, the money in and out, and the closing balance. To give him a paper copy, print this page from your phone or computer.',
       async run(d) {
-        const total = d.page.getByRole('region', { name: 'Statement lines' }).getByText('Totals and closing balance');
+        const total = d.page.getByRole('list', { name: 'Statement lines' }).getByText('Closing balance');
         await d.scrollTo(total);
         await d.see(total, 'the totals and closing balance show');
-        await d.show(total.locator('xpath=ancestor::tr[1]'));
+        await d.show(total.locator('xpath=ancestor::li[1]'));
       },
     },
   ],

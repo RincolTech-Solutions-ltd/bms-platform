@@ -8,7 +8,7 @@ words: waive, waiver, forgive interest, cancel fee, reduce interest, relief, har
 ---
 Interest or fees of one instalment can be waived, in part or in full, when the business agrees. Principal is never waived.
 
-1. Open the loan. Under **Schedule**, tap **Waive** on the instalment.
+1. Open the loan. Under **Schedule**, tap **Waive** on the instalment. On a phone, tap the payment first, then **Waive fee or interest**.
 2. Choose interest or fees, type the **Amount to waive** and say why.
 3. Tap **Check the waiver**, read it, and tap **Send waiver**.
 

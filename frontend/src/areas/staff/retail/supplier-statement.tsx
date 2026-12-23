@@ -19,12 +19,13 @@ import { Gate, Problem, Money } from './ui';
 // reversal with the balance after it, and what is owed at the end. Like a customer statement it can be sent: Share uses the
 // phone's own share options with the statement as text, and falls back to WhatsApp where the phone has none. Nothing is stored.
 
-/** The statement itself: the opening balance, a card for each line with the running balance, the closing balance. */
+/** The statement itself: what is owed at the end first, then the opening balance and a card for each line with the running balance. */
 export function SupplierStatementView({ statement }: { statement: SupplierStatement }) {
   const lines = statement.lines ?? [];
   return (
-    <section aria-label="The statement" data-testid="supplier-statement" data-tour="supplier-statement-lines">
-      <p>Owed at the start of {showDate(statement.from)}: <strong data-testid="statement-opening"><Money minor={statement.opening_minor ?? 0} /></strong></p>
+    <section aria-label="The statement" className="supplier-statement" data-testid="supplier-statement" data-tour="supplier-statement-lines">
+      <p className="rt-total"><span>Owed at the end of <span className="nowrap">{showDate(statement.to)}</span>: </span><span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
+      <p>Owed at the start of <span className="nowrap">{showDate(statement.from)}</span>: <strong data-testid="statement-opening"><Money minor={statement.opening_minor ?? 0} /></strong></p>
       {lines.length === 0 ? (
         <p className="empty-state">Nothing happened with this supplier between these dates.</p>
       ) : (
@@ -40,7 +41,6 @@ export function SupplierStatementView({ statement }: { statement: SupplierStatem
           ))}
         </ul>
       )}
-      <p className="rt-total">Owed at the end of {showDate(statement.to)}: <span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
     </section>
   );
 }

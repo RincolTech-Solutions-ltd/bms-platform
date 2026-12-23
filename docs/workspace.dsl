@@ -196,7 +196,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.lendingSeed -> bms.api.audit "Records the lending.seed.fabricated marker"
         bms.api.lendingSeed -> bms.db "Fabricated members, products and applications"
         bms.api.lendingSeed -> bms.api.insights "Backfills a year of snapshots for the insights demo"
-        bms.web -> bms.api.insights "Staff Insights page: polls every 60 seconds, drills down, exports CSV" "JSON/HTTPS"
+        bms.web -> bms.api.insights "Staff Insights page: polls every 60 seconds, drills down, exports CSV; the late loans with a call button for whoever may call that branch's borrowers (ADR-218)" "JSON/HTTPS"
         bms.api.insights -> bms.db "Reads loans, schedules, transactions, allocations, members and journal lines under RLS; writes snapshots and digest settings"
         bms.api.insights -> bms.api.notifications "Queues the owner's daily digest in the outbox"
         bms.api.insights -> bms.api.jobs "Runs the nightly snapshot and the digest check per tenant"

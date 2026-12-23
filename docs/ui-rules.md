@@ -535,3 +535,13 @@ back to what opened it.
     moves by `transform` alone, never for a person who asks for reduced motion, and no gap opens over the list. Every other page's
     way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock
     has it; `layout/stock-list.layout.test.ts` measures it, and a list that moves to it adds the same measures.
+
+## Tables on a phone (issue #1405)
+
+53. No page of a loan, a statement, an investment or a credit note has a table wider than a phone. Under 720px on a screen the
+    table gives way to `PhoneRows` (`frontend/src/app/ui/PhoneRows.tsx`), placed straight after a `.table-wrap` with the class
+    `has-phone-rows`: one line per row, what it is and its day on the left, the amount and its state on the right, neither ever
+    over two lines. The other columns open in place under the row (a native `details`, a 48px line), with any action of that row.
+    The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
+    (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
+    `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.

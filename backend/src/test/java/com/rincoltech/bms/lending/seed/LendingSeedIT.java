@@ -58,6 +58,11 @@ class LendingSeedIT extends IntegrationTest {
                 .list();
         assertThat(statuses)
                 .contains("draft", "submitted", "appraised", "approved", "rejected", "cancelled", "active", "closed");
+        // Issue #1405: every application that was appraised has the appraisal the decision page reads.
+        assertThat(count(t.tenantId(), """
+                        SELECT count(*) FROM lending_loans l WHERE l.tenant_id = ? AND l.appraised_by IS NOT NULL
+                           AND NOT EXISTS (SELECT 1 FROM lending_loan_appraisals a WHERE a.loan_id = l.id)
+                        """)).isZero();
         // The bullet loan was paid off with 25,000 over: a closed loan holding the member's credit.
         assertThat(
                         count(

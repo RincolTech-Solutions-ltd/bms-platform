@@ -2264,6 +2264,15 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
+- **Built (loan pages headed by the borrower, tables that fit a phone, a call button on late loans, issue #1405, ADR-218,
+  FR-UXN-20):** no migration, no new permission; additive API. `member_name` on `GET /lending/loans/{loan_id}`; the `arrears`
+  drill-down answers a `phone` column (kind `phone`) only with `lending.members.contact` in the loan's branch, never in the CSV
+  (`InsightsTables.withPhones`, called by the screen's read alone). `lending/loan-top.tsx` holds the shared top of the loan pages
+  (`AskedFor`, `AlreadyOwes`, `AppraisalInShort`, `StillOwed`, `CallButton`); `app/ui/PhoneRows.tsx` is what a wide table becomes
+  under 720px on a screen (`.has-phone-rows`), never on paper; `insights/late-loans.tsx` the late loans on a phone. The base seed
+  now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
+  `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
+
 - **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue
   #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
   same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
@@ -2910,6 +2919,9 @@ Accepted (this list is the ADR index):
   made-up businesses, on Home and Insights; the platform's own staff left out of notes about loan officers
 - ADR-216 A phone's list has one row on top, filters in a sheet, and a header that slides away (Accepted, #1395; amends ADR-159
   for these lists): `ListHeader`, My stock first, the other lists one by one
+- ADR-218 Loan pages are headed by the borrower, and a late loan can be called (Accepted, #1405; amends ADR-030, extends
+  ADR-064): `member_name` on the loan, what the borrower owes before a decision, `phone` on the arrears table only with
+  `lending.members.contact`, `PhoneRows` for wide tables on a phone
 - ADR-220 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
   ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one

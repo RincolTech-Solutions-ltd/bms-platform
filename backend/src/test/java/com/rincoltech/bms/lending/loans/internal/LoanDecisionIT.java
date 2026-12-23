@@ -104,6 +104,9 @@ class LoanDecisionIT extends LoanFixtures {
         assertThat(l.get("approved_term_count").asInt()).isEqualTo(2);
         assertThat(l.get("requested_principal_minor").asLong()).isEqualTo(500_000);
         assertThat(l.get("version").asInt()).isEqualTo(4);
+        // Issue #1405: whoever reads the loan sees whose it is, as on the list; never the phone number.
+        assertThat(l.get("member_name").asString()).isEqualTo("Test Borrower 31");
+        assertThat(l.toString()).doesNotContain("+256700000031");
         JsonNode schedule = l.get("provisional_schedule");
         assertThat(schedule).hasSize(1);
         assertThat(schedule.get(0).get("due_date").asString()).isEqualTo("2030-05-16");

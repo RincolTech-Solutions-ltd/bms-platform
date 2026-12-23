@@ -13080,7 +13080,7 @@ export interface components {
         };
         InsightsColumn: {
             key?: string;
-            /** @description text, money, count, date, days, basis_points, or id: a record id (loan_id, member_id) for a link, not drawn as a column and left out of the CSV (issue #863) */
+            /** @description text, money, count, date, days, basis_points, or id: a record id (loan_id, member_id) for a link, not drawn as a column and left out of the CSV (issue #863), or phone: the borrower's number on the arrears table, only with lending.members.contact in the loan's branch and never in the CSV (issue #1405) */
             kind?: string;
             label?: string;
         };
@@ -14066,6 +14066,8 @@ export interface components {
             loan_no?: string;
             /** Format: uuid */
             member_id?: string;
+            /** @description Issue #1405: the borrower's name, as the loan list shows it to the same reader */
+            member_name?: string;
             member_no?: string;
             /** Format: uuid */
             officer_user_id?: string;
@@ -14330,6 +14332,11 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
             currency?: string;
+            /**
+             * Format: int32
+             * @description Issue #1405: the days late worked out from the schedule as it is read, only in a list of one member's loans (member_id); absent otherwise. days_past_due is the stored figure
+             */
+            days_late_now?: number;
             /** Format: int32 */
             days_past_due?: number;
             /** Format: date */

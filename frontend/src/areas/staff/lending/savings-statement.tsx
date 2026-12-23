@@ -6,7 +6,8 @@ import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
 import { isIsoDate, money } from './loan-state';
 import { SavingsGate } from './savings';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodPicker, showDate } from '../../../app/ui/PeriodPicker';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 
 // The account statement (FR-SAV-04): opening balance, every movement in the range by value date
 // with its running balance, and the closing balance. Three months to today unless changed.
@@ -34,11 +35,11 @@ export function StatementTable({ s }: { s: SavingsStatement }) {
         <dt>Product</dt>
         <dd>{s.product_name}</dd>
         <dt>From</dt>
-        <dd>{s.from}</dd>
+        <dd>{showDate(s.from)}</dd>
         <dt>To</dt>
-        <dd>{s.to}</dd>
+        <dd>{showDate(s.to)}</dd>
       </dl>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Statement lines">
+      <div className="table-wrap has-phone-rows" tabIndex={0} role="region" aria-label="Statement lines">
         <table>
           <thead>
             <tr>
@@ -51,7 +52,7 @@ export function StatementTable({ s }: { s: SavingsStatement }) {
           </thead>
           <tbody>
             <tr>
-              <td>{s.from}</td>
+              <td className="nowrap">{showDate(s.from)}</td>
               <td>Opening balance</td>
               <td />
               <td />
@@ -59,7 +60,7 @@ export function StatementTable({ s }: { s: SavingsStatement }) {
             </tr>
             {lines.map((l) => (
               <tr key={l.seq}>
-                <td>{l.value_date}</td>
+                <td className="nowrap">{showDate(l.value_date)}</td>
                 <td>
                   {l.description}
                   {l.receipt_no ? ` ${l.receipt_no}` : ''}
@@ -80,6 +81,19 @@ export function StatementTable({ s }: { s: SavingsStatement }) {
           </tfoot>
         </table>
       </div>
+      {/* On a phone: what happened and when, the money in or out, and the balance after it. */}
+      <PhoneRows label="Statement lines" rows={[
+        { key: 'opening', title: 'Opening balance', note: showDate(s.from), amount: money(s.opening_balance_minor, c) },
+        ...lines.map((l) => ({
+          key: l.seq ?? 0,
+          title: l.description,
+          note: `${showDate(l.value_date)}${l.receipt_no ? `, ${l.receipt_no}` : ''}`,
+          amount: l.credit_minor ? `${money(l.credit_minor, c)} in` : l.debit_minor ? `${money(l.debit_minor, c)} out` : '',
+          state: `Balance ${money(l.balance_minor, c)}`,
+        })),
+        { key: 'in', title: 'All money in', amount: money(s.total_credits_minor, c) },
+        { key: 'out', title: 'All money out', amount: money(s.total_debits_minor, c) },
+      ]} total={{ key: 'closing', title: 'Closing balance', note: showDate(s.to), amount: money(s.closing_balance_minor, c) }} />
       {lines.length === 0 && <p className="empty-state">No movements in this range.</p>}
     </>
   );

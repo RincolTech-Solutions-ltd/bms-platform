@@ -28,6 +28,8 @@ export interface ApplicationsApi {
   get(id: string): Promise<Loan>;
   /** The member's drafts: what the screen looks at after a create whose answer was lost. */
   drafts(memberId: string): Promise<LoanListItem[]>;
+  /** The member's running, approved and written off loans, every page: what they already owe before a decision (issue #1405). */
+  owing(memberId: string): Promise<LoanListItem[]>;
   /** Every status move, oldest first: a send-back carries its note here. */
   history(id: string): Promise<LoanStatusChange[]>;
   create(body: CreateLoanBody): Promise<Loan>;
@@ -62,6 +64,17 @@ const rawApplications: ApplicationsApi = {
 
   async drafts(memberId) {
     return unwrapForm(await api.GET('/api/v1/lending/loans', { params: { query: { member_id: memberId, status: ['draft'], limit: 25 } } })).items ?? [];
+  },
+
+  async owing(memberId) {
+    const items: LoanListItem[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = unwrapForm(await api.GET('/api/v1/lending/loans', { params: { query: { member_id: memberId, status: ['active', 'approved', 'written_off'], limit: 200, cursor } } }));
+      items.push(...(page.items ?? []));
+      cursor = page.next_cursor || undefined;
+    } while (cursor);
+    return items;
   },
 
   async history(id) {

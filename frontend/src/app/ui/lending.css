@@ -596,3 +596,85 @@
   padding-block: var(--space-3);
   cursor: pointer;
 }
+
+/* The top of the loan pages (issue #1405): the amount and the time under the borrower's name, what they owe, then the decision,
+   on the first screen of a phone. */
+.ln-asked {
+  margin-block: 0;
+}
+
+/* Small lines, their amounts still bold: every sentence there can be fits over the choices on the first screen. */
+.ln-owes,
+.ln-asked > p:not(.ln-asked-amount) {
+  font-size: var(--text-sm);
+}
+
+.dc-choices + .alert {
+  margin-top: var(--space-3);
+}
+
+/* Brought to the top when Approve is chosen, clear of the bars that stay there. */
+.ln-approve-warnings {
+  scroll-margin-top: 9rem;
+}
+
+.ln-approve-warnings ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mf > .ln-asked + .mf-group {
+  margin-top: 0;
+}
+
+.ln-asked + .mf-group > .fields-needed {
+  margin-bottom: var(--space-2);
+}
+
+.ln-asked p {
+  margin: 0 0 var(--space-1);
+}
+
+.ln-asked-amount {
+  font-size: var(--text-lg);
+}
+
+.ln-asked .num,
+.ln-still .num,
+.ln-still dd {
+  white-space: nowrap;
+}
+
+/* What it is for, on one line here; the form's end has all of it. */
+.ln-asked-for {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-choices {
+  margin-top: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tap-gap);
+}
+
+.dc-choices > .mf-check {
+  margin: 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.ln-still {
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.ln-still .key-figure-value {
+  font-size: var(--text-3xl);
+  text-align: left;
+}
+
+.ln-head .num {
+  white-space: nowrap;
+}
