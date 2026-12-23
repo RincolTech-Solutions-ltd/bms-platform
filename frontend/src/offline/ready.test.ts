@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { offlineReadiness, readyWords } from './ready';
+import { readyWords } from './ready';
+import { offlineReadiness } from './readiness';
 
 // Ready for offline (issue #1053, ADR-150, NFR-OFF-01): the line on More reads the same caches a cold start with no network
 // would, so it says no once the phone cleared them, or while the build now precached is not fully saved yet.

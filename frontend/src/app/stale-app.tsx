@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
-import { otherBuildSaved } from '../offline/ready';
+import { otherBuildSaved } from '../offline/readiness';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -68,6 +68,9 @@ export function reloadClaimState(now = Date.now(), storage: Storage | null = ses
 const UPDATE_LIMIT_MS = 45_000;
 /** How long asking the server for a newer worker may take; a hung request must not hold the page for the full limit. */
 const CHECK_LIMIT_MS = 5_000;
+
+/** The Load the page again button's own, on a tap: loads the newest app, or offline the build saved whole on the phone. */
+export const loadOnTap = () => loadFreshApp(undefined, undefined, true);
 
 export const OFFLINE_MESSAGE = 'You are offline. The app will update when you are back online.';
 
@@ -144,7 +147,7 @@ export function ScreenNotSaved() {
         className="btn btn-primary"
         onClick={() => {
           setGetting(true);
-          void loadFreshApp().then(() => setGetting(false));
+          void loadOnTap().then(() => setGetting(false));
         }}
       >
         Load the page again
@@ -228,15 +231,16 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * registered, so the app still opens offline and the phone keeps its push notices sign-up (ADR-050); the server
  * keeps the old app files for a phone that is still behind (#525). Offline it reloads nothing and returns 'offline':
  * a reload without network would not get a newer app. Only when the worker holds another build whole than this page's (an old page
- * whose files are gone) does it reload offline: every screen of that build opens from the phone.
+ * whose files are gone) does a tap reload offline: every screen of that build opens from the phone.
  */
 export async function loadFreshApp(
   reload: () => void = () => location.reload(),
   limitMs = UPDATE_LIMIT_MS,
+  tapped = false,
 ): Promise<'reloaded' | 'offline'> {
   if (isOffline()) {
-    // The one reload that needs no network: the worker answers it with its own build, saved whole.
-    if (!(await otherBuildSaved())) return 'offline';
+    // The one reload that needs no network, and only on a tap: the worker answers it with its own build, saved whole.
+    if (!tapped || !(await otherBuildSaved())) return 'offline';
     reload();
     return 'reloaded';
   }
@@ -278,7 +282,7 @@ export function RouteError({ error }: ErrorComponentProps) {
   const [getting, setGetting] = useState(false);
   const load = () => {
     setGetting(true);
-    void loadFreshApp().then((r) => {
+    void loadOnTap().then((r) => {
       setOffline(r === 'offline');
       setGetting(false);
     });

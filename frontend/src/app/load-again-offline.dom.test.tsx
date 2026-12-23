@@ -65,7 +65,29 @@ it.each(PLACES)('a file that %s: nothing reloads when the phone holds this very 
     none();
     await show(where);
     expect(reload).not.toHaveBeenCalled();
-    if (where === 'with a cart') expect(screen.getByText('You are offline. The app will update when you are back online.')).toBeTruthy();
+    if (where === 'with a cart') expect(screen.getByText('You are offline. Try again when you are back online.')).toBeTruthy();
     cleanup();
   }
+});
+
+it('the notice\'s button says it is working while the saved files are looked at', async () => {
+  phoneHolds(SAVED);
+  let found: () => void = () => undefined;
+  const real = caches.match.bind(caches);
+  vi.stubGlobal('caches', { ...caches, match: async (path: string) => { await new Promise<void>((done) => (found = done)); return real(path); } });
+  await show('with a cart');
+  expect(screen.getByRole('button', { name: /Load the page again/ }).getAttribute('aria-busy')).toBe('true');
+  expect(reload).not.toHaveBeenCalled();
+  found();
+});
+
+it('nothing opens the saved build by itself: the network coming back while the app still counts as offline changes nothing', async () => {
+  phoneHolds(SAVED);
+  const { RouteError } = await import('./stale-app');
+  render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+  await act(async () => {
+    window.dispatchEvent(new Event('online'));
+    await new Promise((done) => setTimeout(done, 20));
+  });
+  expect(reload).not.toHaveBeenCalled();
 });

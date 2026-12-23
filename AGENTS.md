@@ -330,7 +330,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
 - **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.
   Offline the button goes to the build saved whole on the phone when it is another than the page's (`otherBuildSaved`), else the
-  notice says the phone is offline. A registration with no worker left in it is asked to install again and the tab is told of new
+  notice says the phone is offline. A worker whose first install failed is registered again, once an hour at most, and the tab is told of new
   versions like a browser with none (`hasWorker`). Tests: `load-again-offline.dom.test.tsx`, `without-worker.dom.test.tsx`,
   `offline/offline-sw.test.ts` (the worker's own file: a release taken back reaches the phone).
 - **Built (a browser with no service worker is told of a new version, issue #1425, ADR-088 decision 5, NFR-OFF-06):** PWA only,

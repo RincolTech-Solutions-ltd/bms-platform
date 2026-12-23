@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
-import { claimReload, loadFreshApp, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
+import { claimReload, loadFreshApp, loadOnTap, OFFLINE_MESSAGE, reloadClaimState, reloadOnce } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 
@@ -46,6 +46,8 @@ export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
 export const NOTICE_BUSY_HINT = 'Finish what you are doing first.';
 export const NOTICE_LATER_HINT = 'It will start in a moment.';
 export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
+/** With work in progress nothing updates by itself, so OFFLINE_MESSAGE would promise too much here. */
+export const PRELOAD_OFFLINE_HINT = 'You are offline. Try again when you are back online.';
 const HINT_MS = 3_000;
 
 /** Sale or entry waiting to be sent, or no answer with the new page: why a reload with no service worker waits (#1425). */
@@ -240,7 +242,7 @@ type Shown =
   | { kind: 'notice'; hint?: string }
   | { kind: 'toast' }
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck' }
-  | { kind: 'preload-error'; hint?: string };
+  | { kind: 'preload-error'; hint?: string; busy?: boolean };
 let shown: Shown = { kind: 'none' };
 const watchers = new Set<() => void>();
 const show = (next: Shown) => {
@@ -396,7 +398,9 @@ export function startAutoUpdate(): void {
 function loadAgain(): void {
   if (reloadOnce()) return;
   if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
-  void loadFreshApp().then((r) => r === 'offline' && flashHint('preload-error', OFFLINE_MESSAGE));
+  // Every saved file is looked at first, a moment on a slow phone: the button says it is working.
+  show({ kind: 'preload-error', busy: true });
+  void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
 }
 
 /** The notice, the toast and the full screen of the update. Drawn once, beside the router. */
@@ -436,7 +440,7 @@ export function AutoUpdateLayer() {
       <Toast
         message={now.hint ?? PRELOAD_ERROR_WORDS}
         tone="info"
-        action={{ label: 'Load the page again', run: loadAgain }}
+        action={{ label: 'Load the page again', run: loadAgain, busy: now.busy }}
       />
     );
   }

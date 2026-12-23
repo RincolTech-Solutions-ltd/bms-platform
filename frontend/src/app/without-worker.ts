@@ -1,6 +1,6 @@
-import { pageBuild } from '../offline/ready';
+import { pageBuild } from '../offline/readiness';
 import { deviceStore } from '../offline/store';
-import { hasWorker, setWithoutWorker, updater, type PageAnswer } from './auto-update';
+import { hasWorker, setWithoutWorker, setWorkerRegistration, updater, type PageAnswer } from './auto-update';
 
 // A browser with no service worker for the app (#1425): Chrome on an iPhone has none, and in some browsers it never registers. The
 // updater learned of a new version only from the worker that takes over, so such a tab kept the old app for as long as it stayed
@@ -65,18 +65,37 @@ function trying(): void {
   }
 }
 
-/** The updater's check while it has no registration. */
+/** A failed install is tried again no more often than this: a phone with no room left for the app would fail for ever. */
+export const INSTALL_AGAIN_MS = 60 * 60_000;
+/** The page's own start registers the worker, so the first try again is counted from there. */
+let installTriedAt = Date.now();
+
+/**
+ * The browser drops a registration whose first install failed, and nothing registers it again before the next page load: until then
+ * the phone has no copy of the app to open offline. The address and scope are the ones vite-plugin-pwa registers.
+ */
+async function installAgain(sw: ServiceWorkerContainer): Promise<void> {
+  if (Date.now() - installTriedAt < INSTALL_AGAIN_MS) return;
+  installTriedAt = Date.now();
+  const registration = await sw.register('/sw.js', { scope: '/' }).catch(() => undefined);
+  if (!registration) return;
+  // The plugin watches only the registration it made: a later worker that takes over from this one is announced here.
+  registration.addEventListener('updatefound', () => {
+    const next = registration.installing;
+    if (sw.controller) next?.addEventListener('statechange', () => next.state === 'activated' && updater.workerChanged());
+  });
+  setWorkerRegistration(registration);
+}
+
+/** The updater's check while it has no worker to ask. */
 async function look(): Promise<void> {
   if (!pageBuild()) return;
   const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined;
   const registration = await sw?.getRegistration().catch(() => undefined);
-  // It has a worker after all, not handed to the updater yet: the worker's own way. A registration whose first install failed has
-  // none in it: it is asked to try again, and the server is asked as where there never was one.
-  if (registration) {
-    await registration.update().catch(() => undefined);
-    if (hasWorker(registration)) return;
-  }
+  // It has a worker after all, not handed to the updater yet: the worker's own way.
+  if (hasWorker(registration)) return void (await registration?.update());
   if (sw?.controller) return;
+  if (sw) void installAgain(sw);
   let build: string | null;
   try {
     build = await otherBuild();

@@ -95,7 +95,7 @@ afterEach(() => {
 describe.each(['none', 'never registers'])('a browser where the service worker is: %s', (kind) => {
   beforeEach(() => {
     if (kind === 'none') return;
-    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: null, getRegistration: async () => undefined } });
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: null, getRegistration: async () => undefined, register: async () => Promise.reject(new TypeError('refused')) } });
   });
 
   it('a tab from last night gets the new version as the person comes back to it', async () => {
@@ -347,7 +347,7 @@ describe('nothing is said that is not so', () => {
 
   it('a browser that does have a worker is asked for its update, and its server is asked nothing', async () => {
     const update = vi.fn(async () => undefined);
-    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: {}, getRegistration: async () => ({ update }) } });
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: {}, getRegistration: async () => ({ active: { state: 'activated' }, update }) } });
     await start();
     deploy();
     await pass(15 * MINUTE);
@@ -356,15 +356,60 @@ describe('nothing is said that is not so', () => {
   });
 });
 
-describe('a registration with no worker left in it', () => {
-  it.each([['never had one, its first install failed', {}], ['had one that was removed', { active: { state: 'redundant' } }]])('%s: the tab is told all the same, and the install is tried again', async (_what, left) => {
-    const update = vi.fn(async () => Promise.reject(new TypeError('no worker')));
-    const registration = { ...left, update } as unknown as ServiceWorkerRegistration;
-    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: null, getRegistration: async () => registration } });
-    const { setWorkerRegistration } = await import('./auto-update');
-    setWorkerRegistration(registration);
+describe('a worker whose first install failed', () => {
+  // As the standard has it: the browser drops the registration, so there is none to find, and update() on the one the page holds is refused.
+  function dropped(register: () => Promise<unknown>) {
+    const held = { update: async () => Promise.reject(new DOMException('no worker', 'InvalidStateError')) } as unknown as ServiceWorkerRegistration;
+    const sw = { controller: null as unknown, getRegistration: async (): Promise<unknown> => undefined, register: vi.fn(register) };
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
+    return { held, sw };
+  }
+
+  it('the tab is told of a new version, and the worker is registered again once an hour at most while it keeps failing', async () => {
+    const { held, sw } = dropped(async () => Promise.reject(new TypeError('no room')));
+    (await import('./auto-update')).setWorkerRegistration(held);
     await told();
-    expect(update).toHaveBeenCalled();
+    expect(sw.register).not.toHaveBeenCalled();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await pass(46 * MINUTE);
+    expect(sw.register).toHaveBeenCalledTimes(1);
+    expect(sw.register).toHaveBeenCalledWith('/sw.js', { scope: '/' });
+    for (let i = 0; i < 5; i++) {
+      see('hidden');
+      see('visible');
+      await pass(2 * MINUTE);
+    }
+    expect(sw.register).toHaveBeenCalledTimes(1);
+    await pass(61 * MINUTE);
+    expect(sw.register).toHaveBeenCalledTimes(2);
+  });
+
+  it('back in after the second try, its later updates are announced as any worker\'s', async () => {
+    const worker = () => Object.assign(new EventTarget(), { state: 'installing' });
+    const registration = Object.assign(new EventTarget(), { installing: worker() as ReturnType<typeof worker> | null, active: null as unknown, update: vi.fn(async () => undefined) });
+    const { held, sw } = dropped(async () => registration);
+    (await import('./auto-update')).setWorkerRegistration(held);
+    await start();
+    await pass(75 * MINUTE);
+    expect(sw.register).toHaveBeenCalledTimes(1);
+    // The first install ends and takes charge: nothing to announce. The next release's worker takes over from it.
+    const first = registration.installing!;
+    registration.dispatchEvent(new Event('updatefound'));
+    first.state = 'activated';
+    first.dispatchEvent(new Event('statechange'));
+    Object.assign(registration, { active: first, installing: null });
+    sw.controller = first;
+    expect(notice()).toBeNull();
+    await pass(16 * MINUTE);
+    expect(registration.update).toHaveBeenCalled();
+    const next = worker();
+    registration.installing = next;
+    act(() => {
+      registration.dispatchEvent(new Event('updatefound'));
+      next.state = 'activated';
+      next.dispatchEvent(new Event('statechange'));
+    });
+    expect(notice()).toBeTruthy();
   });
 
   it('one still installing is left to its own way', async () => {
