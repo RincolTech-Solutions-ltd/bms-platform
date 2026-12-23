@@ -192,7 +192,7 @@ describe('editing a member', () => {
     mount(<MemberForm member={existing} />, mock.api);
     type(/^Work or business/, 'Test trader');
     fireEvent.click(save());
-    expect(await screen.findByText(/Someone else changed this member/)).toBeTruthy();
+    expect(await screen.findByText(/someone else changed this member/)).toBeTruthy();
     expect((screen.getByLabelText(/^Work or business/) as HTMLInputElement).value).toBe('Test trader');
   });
 

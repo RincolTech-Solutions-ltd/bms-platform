@@ -78,5 +78,9 @@ describe('use their changes and keep mine', () => {
   it('says a clash in the form\'s own words, an emptied field too', () => {
     expect(clashWords({ name: ' B ', phone: '', place: 'q', list: [3] }, ['name', 'phone', 'list'], { name: 'full name', phone: 'phone number', list: 'other guarantors' })).toBe('full name B, no phone number, other guarantors');
     expect(theirWords({ name: 'C', phone: '' }, ['name', 'phone'], { name: 'full name', phone: 'phone number' })).toBe('C for full name, nothing for phone number');
+    // One chosen from a list is said as the list says it, never by its stored code.
+    const choices = { status: [{ value: 'exited', label: 'Left the business' }] };
+    expect(theirWords({ status: 'exited' }, ['status'], { status: 'status' }, choices)).toBe('Left the business for status');
+    expect(clashWords({ status: 'exited' }, ['status'], { status: 'status' }, choices)).toBe('status Left the business');
   });
 });

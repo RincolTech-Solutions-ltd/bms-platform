@@ -11,10 +11,10 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { businessToday } from '../../../api/retail';
 import { currencyOf, tenantCurrency } from './loan-state';
-import { exponentOf } from '../../../components/money';
+import { exponentOf, parseMinor } from '../../../components/money';
 import { MembersGate } from './member-ui';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { mayCreateMember, mayEditMember, memberBranches } from './member-permissions';
@@ -103,7 +103,17 @@ export function DuplicateList({ candidates, hold, confirmed, onConfirm, phoneSha
 /** The form's own words for a member's fields, for one that two people changed. */
 const MEMBER_LABELS = {
   fullName: 'full name', phone: 'phone number', altPhone: 'another phone number', idType: 'kind of ID', nationalId: 'national ID number', otherIdNumber: 'ID number', dateOfBirth: 'date of birth', gender: 'gender',
-  maritalStatus: 'marital status', district: 'district', village: 'village or town', location: 'place', occupation: 'work or business', monthlyIncome: 'income a month', status: 'status',
+  maritalStatus: 'marital status', district: 'district', village: 'village or town', location: 'street or landmark', occupation: 'work or business', monthlyIncome: 'income a month', status: 'status',
+};
+
+const MEMBER_CHOICES = { idType: ID_TYPES, gender: GENDERS, maritalStatus: MARITAL, status: STATUSES };
+/** What a field means, however it is written. */
+const memberValue = (currency: string) => (key: keyof MemberDraft | 'status', d: MemberDraft & { status: string }): unknown => {
+  if (key === 'phone' || key === 'altPhone') return normaliseUganda(d[key]) ?? d[key].trim();
+  if (key === 'nationalId') return normaliseNin(d.nationalId) ?? d.nationalId.trim();
+  if (key === 'monthlyIncome') return parseMinor(d.monthlyIncome, currency) ?? d.monthlyIncome.trim();
+  const value = d[key];
+  return typeof value === 'string' ? value.trim() : value;
 };
 
 export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
@@ -125,6 +135,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const onScreen = useOnScreen();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
@@ -133,10 +144,10 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
     if (!member) return;
     try {
       const latest = await api.get(member.id ?? '');
-      const { draft: next, clashes } = keepMine({ ...draftOf(member), status: member.status ?? 'active' }, { ...draft, status }, { ...draftOf(latest), status: latest.status ?? 'active' });
+      const { draft: next, clashes } = keepMine({ ...draftOf(member), status: member.status ?? 'active' }, { ...draft, status }, { ...draftOf(latest), status: latest.status ?? 'active' }, memberValue(currencyOf(latest.currency)));
       const mine = { ...draft, status };
       const { status: nextStatus, ...fields } = { ...next, ...Object.fromEntries(clashes.map((key) => [key, mine[key]])) };
-      setBoth(theirWords({ ...draftOf(latest), status: latest.status ?? 'active' }, clashes, MEMBER_LABELS));
+      setBoth(theirWords({ ...draftOf(latest), status: latest.status ?? 'active' }, clashes, MEMBER_LABELS, MEMBER_CHOICES));
       setDraft({ ...fields, confirmedNotDuplicate: draft.confirmedNotDuplicate });
       setStatus(nextStatus);
       setBase(latest);
@@ -224,8 +235,11 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       setPhotosFor(created);
       if (idFront.waiting + idBack.waiting === 0 || (await sendPhotos(created.id ?? ''))) finish(created);
     } catch (raw) {
-      // Said over the form, with Use their changes and keep mine.
-      if (isStale(raw)) return setStale(true);
+      // Said right above Save, with Use their changes and keep mine.
+      if (isStale(raw)) {
+        setRefusals((n) => n + 1);
+        return setStale(true);
+      }
       const error = asFormError(raw);
       form.refuse(error.fields, ORDER);
       if (error.code === 'duplicate_phone') setServerPhone(true);
@@ -267,13 +281,6 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       {form.count(ORDER) > 0 && (
         <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>
       )}
-      {stale && (
-        <div role="alert" className="alert alert-warning">
-          <p>Someone else changed this member since you opened it. What you typed is kept.</p>
-          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
-        </div>
-      )}
-      {!stale && <TheirsReplaced theirs={both} />}
       <SaveGuardNotice guard={guard} what="member" found={(c) => <Link to="/staff/lending/members/$memberId" params={{ memberId: c.id ?? '' }}>Open {c.member_no}</Link>} />
       <Group title="Who is the member" tourId="member-who">
         {editing ? (
@@ -326,6 +333,13 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
         </Group>
       )}
       <Problem error={failure ? new Error(failure) : null} />
+      {stale && (
+        <BesideSave key={refusals}>
+          <p>Not saved: someone else changed this member since you opened it. What you typed is kept.</p>
+          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
+        </BesideSave>
+      )}
+      {!stale && <TheirsReplaced theirs={both} />}
       <SaveBar label={editing ? 'Save changes' : 'Save member'} busy={busy} blocked={blocked}
         cancel={<Link to={editing ? '/staff/lending/members/$memberId' : '/staff/lending/members'} params={editing ? { memberId: member?.id ?? '' } : undefined as never} className="btn btn-ghost">Cancel</Link>}
         tourId="member-save" />

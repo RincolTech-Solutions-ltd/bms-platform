@@ -12,14 +12,14 @@ import { blankCollateral, collateralProblems, createBody, CUSTODY, draftOf, OWNE
 import { CollateralGate } from './member-ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { currencyOf, tenantCurrency } from './loan-state';
-import { exponentOf } from '../../../components/money';
+import { exponentOf, parseMinor } from '../../../components/money';
 
 // Register or change a collateral item (issue #280, FR-COL-01, FR-COL-05): the member it belongs to (found by searching), the
 // kind, a description, the title, logbook or plate number, who owns it, what it is worth, whether the owner keeps it or we
@@ -52,6 +52,7 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const [failure, setFailure] = useState<string | null>(null);
   const guard = useSaveGuard<CollateralItem>();
   const [stale, setStale] = useState(false);
+  const [refusals, setRefusals] = useState(0);
   const onScreen = useOnScreen();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
@@ -61,8 +62,8 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     try {
       const latest = (await api.get(item.id ?? '')).item;
       if (!latest) throw new Error('No item in the answer.');
-      const { draft: next, clashes } = keepMine(draftOf(item), draft, draftOf(latest));
-      setBoth(theirWords(draftOf(latest), clashes, COLLATERAL_LABELS));
+      const { draft: next, clashes } = keepMine(draftOf(item), draft, draftOf(latest), (key, d) => (key === 'value' ? (parseMinor(d.value, currencyOf(latest.currency)) ?? d.value.trim()) : typeof d[key] === 'string' ? d[key].trim() : d[key]));
+      setBoth(theirWords(draftOf(latest), clashes, COLLATERAL_LABELS, { ownerRelationship: OWNERS }));
       setDraft({ ...next, ...Object.fromEntries(clashes.map((key) => [key, draft[key]])) });
       setBase(latest);
       setFailure(null);
@@ -115,8 +116,11 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
       if (photos.waiting === 0) done(created);
       else if ((await photos.sendAll(sender(created.id ?? ''))).failed === 0) done(created);
     } catch (raw) {
-      // Said over the form, with Use their changes and keep mine.
-      if (isStale(raw)) return setStale(true);
+      // Said right above Save, with Use their changes and keep mine.
+      if (isStale(raw)) {
+        setRefusals((n) => n + 1);
+        return setStale(true);
+      }
       const error = asFormError(raw);
       form.refuse(error.fields, ORDER);
       setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
@@ -143,13 +147,6 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change collateral' : 'Register collateral'} data-tour="collateral-form">
       <FieldsNeededNote />
       {form.count(ORDER) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
-      {stale && (
-        <div role="alert" className="alert alert-warning">
-          <p>Someone else changed this item since you opened it. What you typed is kept.</p>
-          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
-        </div>
-      )}
-      {!stale && <TheirsReplaced theirs={both} />}
       <SaveGuardNotice guard={guard} what="item" canRelease found={(c) => <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>Open it</Link>} />
       <Group title="The item" tourId="collateral-item">
         {!editing && <MemberPicker id={form.idOf('member_id')} chosen={shown} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}
@@ -179,6 +176,13 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
         </Group>
       )}
       <Problem error={failure ? new Error(failure) : null} />
+      {stale && (
+        <BesideSave key={refusals}>
+          <p>Not saved: someone else changed this item since you opened it. What you typed is kept.</p>
+          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
+        </BesideSave>
+      )}
+      {!stale && <TheirsReplaced theirs={both} />}
       <SaveBar label={editing ? 'Save changes' : 'Register collateral'} busy={busy} blocked={guard.blocked ? 'Wait for the check above before saving again.' : photos.busy ? 'Wait for the photo to be ready.' : undefined}
         cancel={editing ? <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending/collateral" className="btn btn-ghost">Cancel</Link>} tourId="collateral-save" />
     </form>

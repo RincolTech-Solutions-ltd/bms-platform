@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollateralApi, CollateralItem } from '../../../api/collateral';
@@ -25,12 +25,16 @@ vi.setConfig({ testTimeout: 20000 });
 type Row = Record<string, unknown> & { version: number };
 let kept: Row;
 let slowRead: () => Promise<void> = async () => undefined;
+/** What the server says a moment after it took a save: its answer is lost on the way. */
+let loseAnswer: ((body: Record<string, unknown>) => boolean) | null = null;
 let sent: { version: number; body: Record<string, unknown> }[] = [];
 const save = async (version: number, body: Record<string, unknown>) => {
   sent.push({ version, body });
   if (version !== kept.version) throw new FormError('Someone else changed this since you opened it.', 409, 'version_conflict');
   kept = { ...kept, ...body, version: kept.version + 1 };
-  return { ...kept };
+  const answer = { ...kept };
+  if (loseAnswer?.(body)) throw new TypeError('Failed to fetch');
+  return answer;
 };
 
 vi.mock('../../../api/savings', async (original) => {
@@ -58,7 +62,7 @@ function mount(node: ReactElement) {
   const applications = {
     products: async () => [], product: async () => ({ id: 'p1', code: 'TEST-M', name: 'Test monthly', status: 'active', versions: [{ ...TERMS, id: 'v1' }], current_version: { ...TERMS, id: 'v1' } }),
     drafts: async () => [], owing: async () => [], history: async () => [], get: async () => ({ ...kept }),
-    update: (_id: string, v: number, body: object) => save(v, body as Row), submit: (_id: string, v: number) => save(v, { status: 'submitted' }),
+    update: (_id: string, v: number, body: object) => save(v, body as Row), submit: (_id: string, v: number) => save(v, { status: 'submitted', submitted_by: 'u1' }),
     setGuarantors: (_id: string, v: number, guarantors: object[]) => save(v, { guarantors }), setCollateral: (_id: string, v: number, collateral_: object[]) => save(v, { collateral: collateral_ }),
   } as unknown as ApplicationsApi;
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/lending'] }) });
@@ -92,6 +96,7 @@ const MINE = /^Use their changes and keep mine/;
 beforeEach(() => {
   sent = [];
   slowRead = async () => undefined;
+  loseAnswer = null;
 });
 afterEach(() => {
   cleanup();
@@ -168,6 +173,29 @@ describe('a member', () => {
     await waitFor(() => expect(kept.occupation).toBe('Trader'));
   });
 
+  it('a refused Save is said right above the Save button, with the focus, and a status in the words of the form', async () => {
+    open();
+    fireEvent.change(screen.getByLabelText(/^Member status/), { target: { value: 'inactive' } });
+    await colleague({ status: 'exited' });
+    press(/^Save changes/);
+    const box = (await screen.findByText(/^Not saved: someone else changed this member/)).parentElement as HTMLElement;
+    expect(document.activeElement).toBe(box);
+    expect(box.nextElementSibling?.className).toContain('mf-savebar');
+    press(MINE);
+    expect(await screen.findByText(/^They had put in Left the business for status\./)).toBeTruthy();
+  });
+
+  it('the same phone written another way is no clash', async () => {
+    open();
+    type(/^Phone number/, '0700 000 077');
+    type(/^Work or business/, 'Trader');
+    await colleague({ phone_e164: '+256700000077' });
+    press(/^Save changes/);
+    fireEvent.click(await screen.findByRole('button', { name: MINE }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: MINE })).toBeNull());
+    expect(screen.queryByText(/^They had put in/)).toBeNull();
+  });
+
   it('a check of the member\'s papers by a colleague does not stop the save', async () => {
     open();
     type(/^Work or business/, 'Trader');
@@ -226,6 +254,9 @@ describe('a loan application', () => {
     await colleague({ requested_principal_minor: 700_000, guarantors: [{ member_id: 'm2', member_no: 'M000002', guaranteed_amount_minor: 500_000 }] });
     press(/^Send for appraisal/);
     await waitFor(() => expect(valueOf(/^Amount asked for/)).toMatch(/700/));
+    // Never without a word: what they saved, and what stood there, is said beside Send.
+    expect(screen.getByText(/^Amount asked for: UGX\s700,000 \(it was: UGX\s1,000,000\)$/)).toBeTruthy();
+    expect(screen.getByText(/^Guarantors: Member M000002, UGX\s500,000 \(it was: Member M000002, UGX\s300,000\)$/)).toBeTruthy();
     expect(valueOf(/^More about what it is for/)).toBe('Test stock for the shop');
     await settle();
     press(/^Send for appraisal/);
@@ -233,5 +264,99 @@ describe('a loan application', () => {
     expect(kept.requested_principal_minor).toBe(700_000);
     expect((kept.guarantors as { guaranteed_amount_minor: number }[])[0]?.guaranteed_amount_minor).toBe(500_000);
     expect(kept.purpose_text).toBe('Test stock for the shop');
+  });
+
+  const start = async () => {
+    kept = { ...loan };
+    mount(<ApplicationForm loan={{ ...loan } as unknown as Loan} />);
+    await settle();
+  };
+  const sendButton = () => screen.getByRole('button', { name: /^Send for appraisal/ }) as HTMLButtonElement;
+  const inGroup = (group: string, name: string) => within(screen.getByRole('group', { name: `Choose what to send: ${group}` })).getByRole('button', { name });
+
+  it('an amount and a term both changed stay as typed, both are shown beside Send, and Send waits for the choice', async () => {
+    await start();
+    type(/^Amount asked for/, '1,500,000');
+    type(/^How long/, '9');
+    await colleague({ requested_principal_minor: 700_000, requested_term_count: 3 });
+    press(/^Send for appraisal/);
+    const words = await screen.findByText(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/);
+    expect(screen.getByText('You: 9 months. Saved by someone else: 3 months.')).toBeTruthy();
+    const box = words.closest('[role="alert"]') as HTMLElement;
+    expect(document.activeElement).toBe(box);
+    expect(box.nextElementSibling?.className).toContain('mf-savebar');
+    expect(valueOf(/^Amount asked for/)).toBe('1,500,000');
+    expect(sendButton().disabled).toBe(true);
+    fireEvent.submit(screen.getByRole('form', { name: 'Change the application' }));
+    await settle();
+    expect(kept).toMatchObject({ status: 'draft', requested_principal_minor: 700_000 });
+    fireEvent.click(inGroup('Amount asked for', 'Keep mine'));
+    expect(sendButton().disabled).toBe(true);
+    fireEvent.click(inGroup('How long', 'Use theirs'));
+    expect(valueOf(/^How long/)).toBe('3');
+    press(/^Send for appraisal/);
+    await waitFor(() => expect(kept.status).toBe('submitted'));
+    expect(kept).toMatchObject({ requested_principal_minor: 1_500_000, requested_term_count: 3 });
+  });
+
+  it('a guarantor saved with its answer lost is blamed on nobody, and goes on the next press', async () => {
+    await start();
+    type(/^Amount they guarantee/, '450000');
+    loseAnswer = (body) => 'guarantors' in body;
+    press(/^Send for appraisal/);
+    await waitFor(() => expect(kept.guarantors).toMatchObject([{ guaranteed_amount_minor: 450_000 }]));
+    await settle();
+    expect(screen.queryByText(/Someone else/i)).toBeNull();
+    loseAnswer = null;
+    press(/^Send for appraisal/);
+    await waitFor(() => expect(kept.status).toBe('submitted'));
+  });
+
+  it('a real clash over the guarantors names each person and amount', async () => {
+    await start();
+    type(/^Amount they guarantee/, '450000');
+    await colleague({ guarantors: [{ member_id: 'm2', member_no: 'M000002', guaranteed_amount_minor: 200_000 }, { member_id: 'm3', member_no: 'M000003', guaranteed_amount_minor: 100_000 }] });
+    press(/^Send for appraisal/);
+    expect(await screen.findByText(/^You: Member M000002, UGX\s450,000\. Saved by someone else: Member M000002, UGX\s200,000; Member M000003, UGX\s100,000\.$/)).toBeTruthy();
+    fireEvent.click(inGroup('Guarantors', 'Keep mine'));
+    press(/^Send for appraisal/);
+    await waitFor(() => expect(kept.status).toBe('submitted'));
+    expect(kept.guarantors).toMatchObject([{ member_id: 'm2', guaranteed_amount_minor: 450_000 }]);
+  });
+
+  it('an amount this form saved itself, then changed by someone else before the submit, is a clash too', async () => {
+    await start();
+    type(/^Amount asked for/, '1,500,000');
+    // Our own update goes through; the colleague saves before our submit.
+    loseAnswer = (body) => {
+      if ('requested_principal_minor' in body) kept = { ...kept, requested_principal_minor: 700_000, version: kept.version + 1 };
+      return false;
+    };
+    press(/^Send for appraisal/);
+    expect(await screen.findByText(/^You: UGX\s1,500,000\. Saved by someone else: UGX\s700,000\.$/)).toBeTruthy();
+    expect(sendButton().disabled).toBe(true);
+    expect(kept.status).toBe('draft');
+  });
+
+  it('sent by a colleague meanwhile: says so, and what was typed here and is not in it', async () => {
+    await start();
+    type(/^Amount asked for/, '1,500,000');
+    type(/^More about what it is for/, 'Test stock for the shop');
+    await colleague({ status: 'submitted', submitted_by: 'u2' });
+    press(/^Send for appraisal/);
+    expect(await screen.findByText(/^Someone else already sent LN000001 for appraisal\. This form did not send it\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Amount asked for: UGX\s1,500,000$/)).toBeTruthy();
+    expect(screen.getByText('More about what it is for: Test stock for the shop')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the application' })).toBeTruthy();
+    expect(kept.requested_principal_minor).toBe(1_000_000);
+  });
+
+  it('its own Send whose answer was lost opens the application, as before', async () => {
+    await start();
+    loseAnswer = (body) => body.status === 'submitted';
+    press(/^Send for appraisal/);
+    await waitFor(() => expect(kept.status).toBe('submitted'));
+    await settle();
+    expect(screen.queryByText(/already sent/)).toBeNull();
   });
 });

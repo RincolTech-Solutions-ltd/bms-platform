@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Every form that changes a saved record goes through this (issue #1436). The app reads records again by itself, as when the person comes
 // back to it, so a form that compares its fields with the newest record, or saves over the newest version, puts back what was there
@@ -151,44 +151,55 @@ export const inWords = (...parts: (string | false | null | undefined)[]): string
 /**
  * "Use their changes and keep mine", for a long form where starting again would cost the person their typing: a field only they changed
  * keeps their text, one they left alone takes the newest, so nothing of a colleague's is undone, and one both changed takes the newest
- * too and is named in `clashes`, to be said with `yours`.
+ * too and is named in `clashes`, to be said with `yours`. `value` is what a field means, so two ways to write one value are the same.
  */
-export function keepMine<D extends object>(before: D, mine: D, now: D): { draft: D; clashes: (keyof D)[] } {
-  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export function keepMine<D extends object>(before: D, mine: D, now: D, value: (key: keyof D, draft: D) => unknown = (key, draft) => draft[key]): { draft: D; clashes: (keyof D)[] } {
+  const same = (key: keyof D, a: D, b: D) => JSON.stringify(value(key, a)) === JSON.stringify(value(key, b));
   const draft = { ...now };
   const clashes: (keyof D)[] = [];
   for (const key of Object.keys(now) as (keyof D)[]) {
-    if (same(mine[key], before[key]) || same(mine[key], now[key])) continue;
-    if (same(now[key], before[key])) draft[key] = mine[key];
+    if (same(key, mine, before) || same(key, mine, now)) continue;
+    if (same(key, now, before)) draft[key] = mine[key];
     else clashes.push(key);
   }
   return { draft, clashes };
 }
 
-/** The fields both people changed, with what this one had put in, in words: `labels` names a field in the form's own words. */
-export const clashWords = <D extends object>(mine: D, clashes: (keyof D)[], labels: Partial<Record<keyof D, string>>): string =>
-  inWords(...clashes.map((key) => {
-    const value = mine[key];
-    const label = labels[key];
-    if (!label) return false;
-    return typeof value === 'string' && value.trim() !== '' ? `${label} ${value.trim()}` : typeof value === 'string' ? `no ${label}` : label;
-  }));
-
-/** Over a long form that took the newest of a field both changed: what this person had put in, in the words of `ChangedMeanwhile`. */
-export function BothChanged({ yours }: { yours: string }) {
-  if (yours === '') return null;
-  return <p role="alert" className="alert alert-warning">{`The form now shows what they saved. You had chosen: ${yours}. Put it in again if it is still right, then Save.`}</p>;
+type Labels<D> = Partial<Record<keyof D, string>>;
+/** The choices of the fields that are chosen from a list, whose stored code is never shown. */
+type Choices<D> = Partial<Record<keyof D, readonly { value: string; label: string }[]>>;
+/** A field's value as the form shows it; null for an empty one or a list. */
+function shownValue<D extends object>(draft: D, key: keyof D, choices: Choices<D>): string | null {
+  const value = draft[key];
+  if (typeof value !== 'string') return null;
+  return choices[key]?.find((c) => c.value === value)?.label ?? (value.trim() || null);
 }
 
-/** What the other person had put in the fields both changed: "Teacher for work or business". */
-export const theirWords = <D extends object>(theirs: D, clashes: (keyof D)[], labels: Partial<Record<keyof D, string>>): string =>
-  inWords(...clashes.map((key) => {
-    const value = theirs[key];
-    return labels[key] && `${typeof value === 'string' && value.trim() !== '' ? value.trim() : 'nothing'} for ${labels[key]}`;
+/** What a person had put in some fields, in words: `labels` names a field in the form's own words. */
+export const clashWords = <D extends object>(mine: D, keys: (keyof D)[], labels: Labels<D>, choices: Choices<D> = {}): string =>
+  inWords(...keys.map((key) => {
+    const label = labels[key];
+    if (!label) return false;
+    const shown = shownValue(mine, key, choices);
+    return shown !== null ? `${label} ${shown}` : typeof mine[key] === 'string' ? `no ${label}` : label;
   }));
+
+/** What the other person had put in the fields both changed: "Teacher for work or business". */
+export const theirWords = <D extends object>(theirs: D, clashes: (keyof D)[], labels: Labels<D>, choices: Choices<D> = {}): string =>
+  inWords(...clashes.map((key) => labels[key] && `${shownValue(theirs, key, choices) ?? 'nothing'} for ${labels[key]}`));
+
+/** A refused save, told right above the Save bar of a long form and brought into view with the focus, so Save never seems to do nothing. */
+export function BesideSave({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView?.({ block: 'center' });
+    box.current?.focus({ preventScroll: true });
+  }, []);
+  return <div ref={box} role="alert" tabIndex={-1} className="alert alert-warning stack">{children}</div>;
+}
 
 /** After "Use their changes and keep mine" was tapped: what they had put in a field both changed, which Save would replace. */
 export function TheirsReplaced({ theirs }: { theirs: string }) {
   if (theirs === '') return null;
-  return <p role="alert" className="alert alert-warning">{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</p>;
+  return <BesideSave><p>{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</p></BesideSave>;
 }

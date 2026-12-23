@@ -5,16 +5,17 @@ import { asFormError, unknownOutcome, type FormError } from '../../../api/lendin
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { Loan, LoanListItem } from '../../../api/lending';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BothChanged, clashWords, keepMine } from '../../../app/ui/edit-form';
+import { isStale } from '../../../app/ui/edit-form';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { exponentOf } from '../../../components/money';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import {
-  applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, partiesChanged, pledgeable, pledgesBody,
-  PURPOSES, rateWords, termsOf, termWords, updateBody, type ApplicationDraft, type ChosenMember, type GuarantorDraft,
+  applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
+  PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
 } from './application-state';
+import { AlreadySent, ClashChoice, type Gone, type Moved } from './application-clash';
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
@@ -40,9 +41,6 @@ interface Props {
   memberId?: string;
 }
 
-/** The form's own words for an application's fields, for one that two people changed. */
-const APPLICATION_LABELS = { amount: 'amount asked for', term: 'how long', purpose: 'what the loan is for', purposeText: 'more about what it is for', date: 'when the member wants the money', guarantors: 'other guarantors', pledges: 'other collateral' };
-
 export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const { me } = useStaff();
   const api = useApplicationsApi();
@@ -59,9 +57,12 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   // The summary line shows once Send was pressed, never on a form nobody has tried to send yet.
   const [tried, setTried] = useState(false);
   const guard = useSaveGuard<LoanListItem>();
-  // Someone else changed this draft while it was open here (issue #1436), and what was typed in a field they changed too.
-  const [theirs, setTheirs] = useState(false);
-  const [both, setBoth] = useState('');
+  // Someone else changed this draft while it was open here (issue #1455): what they saved, the fields already chosen, and the
+  // application as this person found it, to tell what was typed here. `gone`: it was sent before this form sent it.
+  const [moved, setMoved] = useState<Moved | null>(null);
+  const [chose, setChose] = useState<readonly ApplicationField[]>([]);
+  const [opened, setOpened] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));
+  const [gone, setGone] = useState<Gone | null>(null);
   const today = businessToday();
   const editing = base !== undefined;
   // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
@@ -104,7 +105,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   // and not yet answered, Send is held and the save bar says why, so a second draft is never made unseen on a slow phone and
   // Continue that draft is the one primary action. A failed look does not hold it.
   const asking = !editing && draft.memberId !== '' && startNew !== draft.memberId && (drafts.isPending || open !== undefined);
-  const held = guard.blocked ? 'Wait for the check above before sending again.'
+  const clashes = (moved?.clashes ?? []).filter((key) => moved && !chose.includes(key) && !sameSent(key, draft, moved.now, currency));
+  const held = clashes.length > 0 ? 'Someone else changed this too. Choose what to send first.' : guard.blocked ? 'Wait for the check above before sending again.'
     : asking ? (open ? 'Choose one first: continue that draft, or start a new one.' : 'Looking for this member\'s other drafts.') : undefined;
   // When a draft is found after the person has started (a slow phone), its question is brought into view (review of #711):
   // Send is held until it is answered, so the two choices must never be off screen.
@@ -127,8 +129,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
     e.preventDefault();
     if (busy || held) return;
     setFailure(null);
-    setTheirs(false);
-    setBoth('');
+    setMoved(null);
+    setChose([]);
     setTried(true);
     if (!form.attempt(order)) return;
     setBusy(true);
@@ -163,19 +165,24 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
       // The draft may have moved on (a lost answer, someone else's change): read it again so the next press sends its version.
       else if (saved && (unknownOutcome(error) || error.code === 'version_conflict')) {
         const fresh = await api.get(saved.id ?? '').catch(() => undefined);
-        if (fresh && fresh.status !== 'draft') {
-          // The lost answer was a submit that went through: the application is no longer a draft, so open it.
+        if (!fresh) return;
+        const merged = mergeApplication(opened, draftOf(saved), draft, draftOf(fresh), currency);
+        if (fresh.status !== 'draft') {
           void queryClient.invalidateQueries({ queryKey: ['lending'] });
-          void navigate({ to: '/staff/lending/loans/$loanId', params: { loanId: fresh.id ?? '' } });
-        } else if (fresh) {
-          // The newest draft under what was typed (issue #1436), so a field, the guarantors or the collateral left alone are never sent
-          // back as they were. After a lost answer that did go through, both are the same and nothing clashes.
-          const { draft: next, clashes } = keepMine(draftOf(saved), draft, draftOf(fresh));
-          setBoth(clashWords(draft, clashes, APPLICATION_LABELS));
-          setTheirs(error.code === 'version_conflict');
-          setDraft(next);
-          setBase(fresh);
+          // This form's own Send went through and only its answer was lost: open the application. Sent by anybody else, or with
+          // something typed here that is not in it, it is said.
+          const own = fresh.submitted_by ? fresh.submitted_by === me.user_id : unknownOutcome(error);
+          if (own && merged.lost.length === 0) void navigate({ to: '/staff/lending/loans/$loanId', params: { loanId: fresh.id ?? '' } });
+          else setGone({ loan: fresh, byOther: !own, draft, lost: merged.lost });
+          return;
         }
+        setDraft(merged.draft);
+        setOpened(merged.opened);
+        setBase(fresh);
+        setMoved({ opened, now: merged.now, clashes: merged.clashes, taken: merged.taken });
+        // Said beside Send with both values, or, when what was saved is the same as what stands here, blamed on nobody.
+        if (merged.clashes.length + merged.taken.length > 0) setFailure(null);
+        else if (isStale(error)) setFailure('The application was not sent for appraisal. What you typed is kept. Press Send for appraisal again.');
       }
     } finally {
       setBusy(false);
@@ -206,6 +213,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
     );
   }
 
+  if (gone) return <AlreadySent gone={gone} unit={{ currency, termUnit: terms?.term_unit ?? base?.term_unit }} />;
+
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">
       {open && (
@@ -218,8 +227,6 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
       {loaded && <AskedFor loan={loaded} page="Change" />}
       <FieldsNeededNote />
       {tried && form.count(order) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
-      {theirs && both === '' && <p role="alert" className="alert alert-warning">Someone else changed this application since you opened it. What you typed is kept.</p>}
-      <BothChanged yours={both} />
       <SaveGuardNotice guard={guard} what="application" found={(l) => <Link to="/staff/lending/loans/$loanId" params={{ loanId: l.id ?? '' }}>Open draft {l.loan_no}</Link>} />
       <Group title="The loan" tourId="application-loan">
         {editing ? (
@@ -324,6 +331,13 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         )}
       </Group>
       <Problem error={failure ? new Error(failure) : null} />
+      {moved && (
+        <ClashChoice key={base?.version} moved={moved} open={clashes} draft={draft} unit={{ currency, termUnit: terms?.term_unit ?? base?.term_unit }}
+          onChoose={(key, theirs) => {
+            setChose((c) => [...c, key]);
+            if (theirs) setDraft((d) => ({ ...d, [key]: moved.now[key] }));
+          }} />
+      )}
       <SaveBar label="Send for appraisal" busy={busy} blocked={held} tourId="application-send"
         cancel={editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
     </form>

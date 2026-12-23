@@ -222,6 +222,52 @@ export function partiesChanged(before: Loan | undefined, d: ApplicationDraft, cu
   };
 }
 
+/** What an application's form can change. The member and the product of a draft are fixed. */
+const FIELDS = ['amount', 'term', 'purpose', 'purposeText', 'date', 'guarantors', 'pledges'] as const;
+export type ApplicationField = (typeof FIELDS)[number];
+
+/** A field as it is sent, so "450000" and "450,000", or a guarantor by name and by number, are the same. */
+export function sentOf(key: ApplicationField, d: ApplicationDraft, currency: string): unknown {
+  switch (key) {
+    case 'amount': return minor(d.amount, currency) ?? d.amount.trim();
+    case 'term': return count(d.term) ?? d.term.trim();
+    case 'guarantors': return guarantorsBody(d, currency);
+    case 'pledges': return pledgesBody(d, currency);
+    default: return d[key].trim();
+  }
+}
+export const sameSent = (key: ApplicationField, a: ApplicationDraft, b: ApplicationDraft, currency: string): boolean => JSON.stringify(sentOf(key, a, currency)) === JSON.stringify(sentOf(key, b, currency));
+
+/**
+ * The newest draft (`now`) under what was typed (issue #1455). `opened` is the application as the person found it, `saved` the last one
+ * this form knows the server had. A field left alone takes the newest (`taken`). A typed one always stays as typed, and is a clash when
+ * someone else saved another value for it since: the person chooses. The same value on both sides is neither, as after an own save
+ * whose answer was lost.
+ */
+export function mergeApplication(opened: ApplicationDraft, saved: ApplicationDraft, mine: ApplicationDraft, latest: ApplicationDraft, currency: string) {
+  // The loan names a guarantor by number and an item by kind: the words this form already has for them stay.
+  const names = new Map([...opened.guarantors, ...mine.guarantors].map((g) => [g.memberId, g.name]));
+  const labels = new Map([...opened.pledges, ...mine.pledges].map((p) => [p.collateralId, p.label]));
+  const now: ApplicationDraft = {
+    ...latest,
+    guarantors: latest.guarantors.map((g) => ({ ...g, name: names.get(g.memberId) ?? g.name })),
+    pledges: latest.pledges.map((p) => ({ ...p, label: labels.get(p.collateralId) ?? p.label })),
+  };
+  const same = (key: ApplicationField, a: ApplicationDraft, b: ApplicationDraft) => sameSent(key, a, b, currency);
+  const typed = FIELDS.filter((key) => !same(key, mine, opened));
+  const differs = FIELDS.filter((key) => !same(key, mine, now));
+  const lost = differs.filter((key) => typed.includes(key));
+  const pick = (keys: readonly ApplicationField[], from: ApplicationDraft) => Object.fromEntries(keys.map((key) => [key, from[key]]));
+  return {
+    now,
+    draft: { ...now, ...pick(lost, mine) } as ApplicationDraft,
+    opened: { ...now, ...pick(typed, opened) } as ApplicationDraft,
+    clashes: lost.filter((key) => !same(key, now, saved)),
+    taken: differs.filter((key) => !typed.includes(key)),
+    lost,
+  };
+}
+
 // --- Appraisal (FR-ORG-04, FR-ORG-05) -------------------------------------------------------------------
 
 export interface AppraisalDraft {

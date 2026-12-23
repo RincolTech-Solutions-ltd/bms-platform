@@ -139,6 +139,11 @@ const LABELS: Partial<Record<keyof ProductDraft, string>> = {
   maxWithdrawal: 'most one withdrawal may take', maxPerMonth: 'withdrawals allowed a month', dormancyDays: 'days without activity before dormant', calc: 'interest', posting: 'when interest is added',
 };
 
+const CHOICES = {
+  calc: [{ value: 'none', label: 'No interest' }, { value: 'daily_balance', label: 'On each day\'s closing balance' }, { value: 'minimum_monthly_balance', label: 'On the lowest balance of each month' }],
+  posting: [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'yearly', label: 'Yearly' }],
+};
+
 /** Adds a product, or changes one over the terms as they were when the form opened (issue #1436): the server takes them all together. */
 export function ProductForm(props: ProductFormProps) {
   const edit = useEditForm<SavingsProduct>(props.product ?? null);
@@ -165,7 +170,7 @@ function ProductFields({ product, currency, onDone, edit }: ProductFormProps & {
         send: (version) => savings.updateProduct(product.id ?? '', version, terms, archived ? 'archived' : 'active'),
         read: async () => (await savings.listProducts()).find((p) => p.id === product.id),
         fields: (p) => [draftOf(p), p.status],
-      }, inWords(clashWords(d, changed, LABELS), archived !== wasArchived && (archived ? 'archived' : 'not archived')));
+      }, inWords(clashWords(d, changed, LABELS, CHOICES), archived !== wasArchived && (archived ? 'archived' : 'not archived')));
     },
     onError: (error) => {
       if (isStale(error)) void queryClient.invalidateQueries({ queryKey: ['savings', 'products'] });
@@ -194,18 +199,14 @@ function ProductFields({ product, currency, onDone, edit }: ProductFormProps & {
       {locked && <p className="alert alert-info">Accounts use this product, so its interest terms are locked.</p>}
       <label htmlFor="sp-calc">Interest</label>
       <select id="sp-calc" value={d.calc} disabled={locked} onChange={(e) => set({ calc: e.target.value })}>
-        <option value="none">No interest</option>
-        <option value="daily_balance">On each day's closing balance</option>
-        <option value="minimum_monthly_balance">On the lowest balance of each month</option>
+        {CHOICES.calc.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
       {d.calc !== 'none' && (
         <>
           <Field id="sp-rate" label="Rate, percent a year" value={d.rate} disabled={locked} inputMode="decimal" onChange={(v) => set({ rate: v })} />
           <label htmlFor="sp-posting">Interest is added</label>
           <select id="sp-posting" value={d.posting} disabled={locked} onChange={(e) => set({ posting: e.target.value })}>
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="yearly">Yearly</option>
+            {CHOICES.posting.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
           <Field id="sp-min-int" label={`Lowest balance that earns interest (${currency}, optional)`} value={d.minForInterest} disabled={locked}
             inputMode="decimal" onChange={(v) => set({ minForInterest: v })} />
