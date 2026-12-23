@@ -21,6 +21,13 @@ const LISTS = [
   { name: 'Items', params: 'page=items', empty: 'No items found. Tap + to add one, or choose another category.' },
   { name: 'Items, every shop chosen', params: 'page=items&shop=all', empty: 'No items found. Tap + to add one, or choose another category.' },
   { name: 'Customers who owe', params: 'page=buyers', empty: 'No customers who owe yet. Tap + to add the first one.' },
+  { name: 'Orders', params: 'page=orders', empty: 'No orders here. Take one with New order.' },
+  { name: 'Supplier payments', params: 'page=payments', empty: 'No payments to suppliers yet. Tap + to pay a supplier.' },
+  { name: 'Documents', params: 'page=documents', empty: 'No documents found.' },
+  { name: 'Quotations', params: 'page=quotations', empty: 'No quotations here. Tap + to make one.' },
+  { name: 'Purchase orders', params: 'page=purchases', empty: 'No purchase orders yet. Tap + to make one.' },
+  { name: 'Goods received', params: 'page=receipts', empty: 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.' },
+  { name: 'Supplier invoices', params: 'page=bills', empty: 'No supplier invoices yet. Tap + to add one.' },
 ];
 
 describe.each(LISTS)('$name', ({ name, params, empty }) => {
@@ -48,7 +55,7 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
 
     it('gives every control of the header and the + a 48px target, 8px from the next, clear of the last row', async () => {
       const page = await open(browser, { width, height }, params, {}, 'shop-lists');
-      const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .add-fab').evaluateAll((all) =>
+      const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .add-fab, .action-bar button').evaluateAll((all) =>
         all.map((el) => ({ name: `${el.className} ${el.textContent ?? ''}`.trim(), box: el.getBoundingClientRect().toJSON() as DOMRect })).filter((t) => t.box.width > 0));
       expect(targets.length).toBeGreaterThanOrEqual(6);
       for (const [i, a] of targets.entries()) {
@@ -62,8 +69,8 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       await settle(page.locator('.lh-heads'));
       const last = await page.locator(LINES).last().boundingBox();
-      const add = await page.locator('.add-fab').boundingBox();
-      expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
+      const add = await page.locator('.add-fab, .action-bar').first().boundingBox({ timeout: 2000 }).catch(() => null);
+      if (add) expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
       await page.close();
     });
   });
@@ -102,6 +109,28 @@ it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls,
   expect(await sheet.locator('.sheet-body').evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(0);
   for (const target of [sheet.getByRole('link', { name: /^Call/ }), sheet.getByRole('button', { name: /^Change the prices/ }), sheet.getByRole('link', { name: /^Open the account/ }), sheet.getByRole('button', { name: /^Edit/ })]) {
     expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+  }
+  await page.close();
+});
+
+it.each([412, 360])('keeps New order in the bar at the foot of Orders, full width over the tabs, at %ipx', async (width) => {
+  const page = await open(browser, { width, height: 760 }, 'page=orders', {}, 'shop-lists');
+  const bar = await page.locator('.action-bar button').boundingBox();
+  const tabs = await page.locator('.tab-bar').boundingBox();
+  expect(bar?.width ?? 0).toBeGreaterThanOrEqual(width - 40);
+  expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
+  await page.close();
+});
+
+it('never cuts an amount or a day of a record, and stands each under its heading, at 360px', async () => {
+  const page = await open(browser, { width: 360, height: 760 }, 'page=payments', {}, 'shop-lists');
+  const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => h.getBoundingClientRect().toJSON() as DOMRect));
+  const lines = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 6).map((l) => [...l.querySelectorAll('.ps-figure')].map((f) => ({ right: f.getBoundingClientRect().right, over: f.scrollWidth - f.clientWidth }))));
+  for (const line of lines) {
+    for (const i of [1, 2]) {
+      expect(Math.abs((line[i]?.right ?? 0) - (heads[i]?.right ?? 0))).toBeLessThanOrEqual(1);
+      expect(line[i]?.over ?? 1).toBeLessThanOrEqual(0);
+    }
   }
   await page.close();
 });

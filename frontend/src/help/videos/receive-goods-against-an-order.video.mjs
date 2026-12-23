@@ -20,7 +20,7 @@ export default {
       async run(d) {
         await d.pause(900);
         await menu(d, 'Purchase orders');
-        await d.tap(d.page.getByRole('link', { name: 'Open order POMD-000001' }));
+        await d.tap(d.page.locator('main').getByRole('link', { name: /POMD-000001/ }).first());
       },
     },
     {
@@ -58,7 +58,7 @@ export default {
       },
       async after(d) {
         await d.go('/staff/retail/purchase-orders');
-        await d.page.getByRole('link', { name: 'Open order POMD-000001' }).click();
+        await d.page.locator('main').getByRole('link', { name: /POMD-000001/ }).first().click();
         await d.page.waitForLoadState('networkidle');
         await d.pause(600);
       },

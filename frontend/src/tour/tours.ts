@@ -2051,7 +2051,8 @@ export const documentsCapability: Tour = {
 
 export const documentsPage: Tour = {
   id: 'page-documents',
-  version: 1,
+  // Version 2: on a phone a tap on a document opens it (issue #1402).
+  version: 2,
   title: 'This page: documents',
   audience: (me) => held(me, 'retail.document.issue') && capable(me, 'documents'),
   autoStart: false,
@@ -2062,7 +2063,7 @@ export const documentsPage: Tour = {
       target: 'documents-list',
       module: 'retail',
       title: 'Every document, newest first',
-      body: 'Type a number or a buyer\'s name to find one. Tap Open PDF to see it. A document stays as it was issued; a cancelled sale shows its documents as void.',
+      body: 'Type a number or a buyer\'s name to find one. On a phone, tap it first. Tap Open PDF to see it. A document stays as it was issued; a cancelled sale shows its documents as void.',
     },
     {
       id: 'help',
@@ -2076,7 +2077,8 @@ export const documentsPage: Tour = {
 
 export const quotationsPage: Tour = {
   id: 'page-quotations',
-  version: 1,
+  // Version 2: on a phone the + makes one and a tap opens one (issue #1402).
+  version: 2,
   title: 'This page: quotations',
   audience: (me) => held(me, 'retail.document.issue') && capable(me, 'documents'),
   autoStart: false,
@@ -2087,14 +2089,14 @@ export const quotationsPage: Tour = {
       target: 'quotation-new',
       module: 'retail',
       title: 'Offer prices until a date',
-      body: 'Choose one branch, tap New quotation, pick the buyer, the last day and the items. Nothing is taken out of stock.',
+      body: 'Choose one branch, tap New quotation (the + on a phone), pick the buyer, the last day and the items. Nothing is taken out of stock.',
     },
     {
       id: 'list',
       target: 'quotations-list',
       module: 'retail',
       title: 'When the buyer says yes',
-      body: 'Tap Make it a sale on an open quotation. You can keep the quoted prices and make the invoice at the same time. A quotation can be made into a sale once.',
+      body: 'On a phone, tap the quotation first. Tap Make it a sale on an open quotation. You can keep the quoted prices and make the invoice at the same time. A quotation can be made into a sale once.',
     },
   ],
 };
@@ -2158,7 +2160,8 @@ export const purchasingCapability: Tour = {
 
 export const purchasingPage: Tour = {
   id: 'page-purchase-orders',
-  version: 1,
+  // Version 2: on a phone the statuses are chips (issue #1402).
+  version: 2,
   title: 'This page: purchase orders',
   audience: (me) => held(me, 'retail.purchase.create') && capable(me, 'purchasing'),
   autoStart: false,

@@ -18,7 +18,10 @@ import { mustSetUp } from './two-step/state';
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
-const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers']);
+const LIST_SCREENS = new Set([
+  '/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/retail/orders', '/staff/retail/supplier-payments',
+  '/staff/retail/documents', '/staff/retail/quotations', '/staff/retail/purchase-orders', '/staff/retail/goods-received', '/staff/retail/supplier-bills',
+]);
 
 /** The list that is a tab of its own, whose tab is the way back to it. */
 const TAB = '/staff/retail/stock';
