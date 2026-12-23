@@ -1,0 +1,81 @@
+/*
+ * Rows of figures, each a shade apart from the one before (issue #1449, docs/ui-rules.md rule 56), so the eye follows a row across to its
+ * amounts: white, then a light tint, and no line between them. The shade follows the rows on screen, whatever filter, search or page
+ * drew them. A hover, a pressed or a chosen row has a background of its own, which wins. On a screen only: paper keeps the lines. Forms, menus, cards and lists of choices have none.
+ */
+@media screen {
+  /* My stock's lines and those drawn like them, the rows a table becomes on a phone, and rows of the kit that end in an amount. */
+  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount)) > :where(li) {
+    background-color: var(--color-surface);
+  }
+
+  .ps-list > li,
+  .phone-rows > li,
+  .row-list:has(> li .list-row-amount) > li + li {
+    border: 0;
+  }
+
+  :where(.ps-list, .phone-rows, .row-list:has(> li .list-row-amount)) > :where(li:nth-child(even)) {
+    background-color: var(--color-row-alt);
+  }
+
+  .phone-rows > li {
+    padding-inline: var(--space-2);
+  }
+
+  /* Tables: seen through, so the soft edge that says there is more to scroll to still shows. A record's own facts (a label and its value) are no list, and a table that turns into cards has none there. */
+  table:not(.facts-table, .facts-table *) > tbody > tr > td {
+    border-bottom: 0;
+  }
+
+  :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even):not(.row-total)) > :where(td) {
+    background-color: var(--color-row-shade);
+  }
+
+  /* What a row opens under itself (`row-detail`) keeps the shade of its row and is not counted. An older browser counts it: only while
+     it is open are the rows below it out of step. */
+  @supports selector(:nth-child(1 of .row-detail)) {
+    :where(table:not(.facts-table, .facts-table *) > tbody > tr) > :where(td) {
+      background-color: transparent;
+    }
+
+    :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even of :not(.row-detail)):not(.row-total)) > :where(td),
+    :where(table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even of :not(.row-detail)) + .row-detail) > :where(td) {
+      background-color: var(--color-row-shade);
+    }
+  }
+
+  /* The total stands apart from both. */
+  .ps-list > .sw-total,
+  .phone-rows > .phone-rows-total,
+  tfoot td,
+  tbody > .row-total > td {
+    background: var(--color-row-total);
+  }
+
+  /* The two columns that stay while the shops scroll under them are solid. */
+  .stock-matrix tbody > tr:nth-child(even):not(:hover) > td:nth-child(-n + 2) {
+    background-color: var(--color-row-alt);
+  }
+}
+
+@media screen and (max-width: 559px) {
+  .table-cards table > tbody > tr > td {
+    background-color: transparent;
+    border-bottom: 1px solid var(--color-neutral-tint);
+  }
+
+  .table-cards table > tbody > tr > td:last-child {
+    border-bottom: 0;
+  }
+}
+
+/* On a phone the lines run from edge to edge under the list's header, so the shade reaches past the words. */
+@media screen and (max-width: 719px) {
+  .lh-end ~ * .ps-list:not(.sw-list),
+  .lh-end ~ .ps-list {
+    --ps-inset: calc(var(--space-4) + var(--space-1));
+
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}

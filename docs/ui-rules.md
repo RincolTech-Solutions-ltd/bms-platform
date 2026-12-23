@@ -583,3 +583,13 @@ back to what opened it.
     the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
     screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
     covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
+
+## Rows of figures, each a shade apart (issue #1449)
+
+56. In a list or a table of figures each row is a shade apart from the one before, white and then a light tint, with no line between
+    them (`frontend/src/app/ui/rows.css`, tokens `--color-row-alt`, `--color-row-shade` and `--color-row-total` for light and dark). It comes with the
+    shared styles (`.ps-list`, `.phone-rows`, a `.row-list` whose rows end in an amount, a table), so a screen adds nothing. What a table
+    row opens under itself is a `tr` with the class `row-detail`, and a total among the rows one with `row-total`, which has a background
+    of its own. A pressed, hovered or chosen row and a heading keep theirs. Not on cards, forms, menus, choices or the facts of one
+    record. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
+    both shades, and that no other stylesheet shades rows.

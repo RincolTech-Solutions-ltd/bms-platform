@@ -72,6 +72,16 @@ describe.each([412, 360])('Stock by category at %ipx', (width) => {
     await page.close();
   });
 
+  it('draws each row a shade apart from the one before, the total apart from both, with no line between them', async () => {
+    const page = await open(width);
+    const rows = await page.locator('.sw-list > li').evaluateAll((all) => all.slice(0, 5).map((l) => { const c = getComputedStyle(l); return { shade: c.backgroundColor, line: c.borderBottomWidth }; }));
+    const [total, one, two, three, four] = rows.map((r) => r.shade);
+    expect(new Set([total, one, two]).size).toBe(3);
+    expect([three, four]).toEqual([one, two]);
+    for (const r of rows) expect(r.line).toBe('0px');
+    await page.close();
+  });
+
   it('opens on about ten categories', async () => {
     const height = width > 400 ? 915 : 760;
     const page = await open(width, '', height);
