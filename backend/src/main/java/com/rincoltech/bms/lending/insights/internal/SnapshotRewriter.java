@@ -60,15 +60,20 @@ class SnapshotRewriter {
     /** One round over every lender with something marked. A business that fails is logged and does not stop the others. */
     void run(String job) {
         List<UUID> due = new ArrayList<>();
-        tenants.forEachActiveTenantWithModule(job, "lending", id -> {
-            if (wholeBooks) {
-                markWholeBook();
-            }
-            if (marked()) {
-                due.add(id);
-            }
-        });
         RuntimeException failed = null;
+        try {
+            tenants.forEachActiveTenantWithModule(job, "lending", id -> {
+                if (wholeBooks) {
+                    markWholeBook();
+                }
+                if (marked()) {
+                    due.add(id);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Thrown after every business was asked, and logged there: those that were found are still worked through.
+            failed = e;
+        }
         for (UUID id : due) {
             try {
                 tenants.callAs(id, () -> work(TURN));
@@ -95,11 +100,15 @@ class SnapshotRewriter {
                         ON CONFLICT DO NOTHING
                         """).update();
         if (begun == 1) {
-            jdbc.sql("""
+            int marks = jdbc.sql("""
                             INSERT INTO lending_snapshot_marks (tenant_id, loan_id, from_date, whole_book)
                             SELECT tenant_id, id, disbursed_on, true FROM lending_loans WHERE disbursed_on IS NOT NULL
                              ORDER BY disbursed_on, id
                             """).update();
+            if (marks == 0) {
+                // No loan was ever paid out: there is nothing to come back for.
+                finishWholeBook();
+            }
         }
     }
 

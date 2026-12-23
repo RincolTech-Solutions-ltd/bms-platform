@@ -438,9 +438,12 @@ class LendingCollectionsReportsIT extends LendingBookSupport {
                 .contains(
                         "Penalties outstanding are not shown: the nightly snapshot the figures were read from does not"
                                 + " hold them.");
+        String later = "a payment recorded or reversed later can change these figures";
+        assertThat(file.get("notes").toString()).contains(later);
         // Today the reversal stands, so LT01 has no last repayment.
         JsonNode today = file(f, user, ALL, run(f, user, ALL, ARREARS, Map.of(), "json"));
         assertThat(rows(table(today, "arrears")).get(1)).contains("\"Test Officer Birch\",68,300000,0,300000,null,");
+        assertThat(today.get("notes").toString()).doesNotContain(later);
     }
 
     @Test
@@ -458,7 +461,8 @@ class LendingCollectionsReportsIT extends LendingBookSupport {
                         "[\"Test Officer Amber\",2,1040000,0,1,1000000,115000,115000,10000,1,1,0]",
                         "[\"Test Officer Birch\",3,850000,3529,1,400000,220000,50000,2273,2,0,1]",
                         "[\"Total\",5,1890000,1587,2,1400000,335000,165000,4925,3,1,1]");
-        assertThat(file.get("notes").toString()).contains("nightly snapshot of 6 Oct 2026");
+        assertThat(file.get("notes").toString())
+                .contains("nightly snapshot of 6 Oct 2026", "recorded or reversed later");
     }
 
     // JUSTIFICATION-A3: review round 2 of #750 asked for the multi-disbursement case and an officer with no user row.

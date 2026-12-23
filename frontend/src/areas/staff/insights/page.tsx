@@ -294,7 +294,7 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
     p.stock_source === 'live'
       ? 'Outstanding, PAR and ageing are live, as at today.'
       : p.stock_source === 'snapshot'
-        ? `Outstanding, PAR and ageing are as at ${p.stock_as_of}, from the nightly snapshot.`
+        ? `Outstanding, PAR and ageing are as at ${p.stock_as_of}. A payment recorded or reversed later can change them.`
         : `There is no nightly snapshot for ${p.stock_as_of} yet, so outstanding and PAR are not shown for that date.`;
   const ageing: BarRow[] = (p.ageing ?? []).map((b) => ({
     key: b.key ?? '',

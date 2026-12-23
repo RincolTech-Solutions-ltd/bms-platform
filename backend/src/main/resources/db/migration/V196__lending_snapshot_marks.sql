@@ -10,11 +10,14 @@
 -- 2. `lending_snapshot_rewrites`: one row for a business whose whole book is worked out again once, with what that changed.
 -- 3. The application role may now update a stored night's amounts, as well as write and delete it.
 --
--- Locks, said plainly: CREATE TRIGGER takes SHARE ROW EXCLUSIVE on its table until the commit, so writes to loans, their
--- transactions and waivers wait for this short migration and reads do not. If a lock is not free in five seconds it fails and is
--- run again.
+-- Locks, said plainly: the foreign key and CREATE TRIGGER take SHARE ROW EXCLUSIVE until the commit, so writes to loans, their
+-- transactions and waivers wait for this short migration and reads do not. All three are taken at once and first, in the order a
+-- payment takes them (its transaction, then the loan): taken as the statements below come to them, a payment half saved and this
+-- file waited for each other and one of the two was thrown out. A lock not free in five seconds ends the file with nothing changed
+-- and the old version still running; the deploy is then started again by hand.
 
 SET LOCAL lock_timeout = '5s';
+LOCK TABLE lending_loan_transactions, lending_item_waivers, lending_loans IN SHARE ROW EXCLUSIVE MODE;
 
 CREATE TABLE lending_snapshot_marks (
     id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

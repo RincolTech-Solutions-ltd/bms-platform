@@ -41,8 +41,8 @@ day from the schedule and the payments' own dates; the stored nights still said 
 ## Consequences
 
 - For a few minutes after a late entry the past nights still show the old figures.
-- A figure of a past date can change after somebody read it, when something is recorded with an earlier date. A report file already made
-  keeps the figures it was made with.
+- A figure of a past date can change after somebody read it, when something is recorded with an earlier date. The reports of the loan book on
+  a past date, Insights and the help say so in one line. A report file already made keeps the figures it was made with.
 - Every payment writes one small row, which the next round takes away.
 - The nights before BMS held the whole book are as incomplete as before.
 - When the arrears job of increment 6 takes the nightly snapshot over it must use the same statement and the same lock.

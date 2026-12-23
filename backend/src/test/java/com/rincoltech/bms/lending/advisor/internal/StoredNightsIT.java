@@ -140,7 +140,7 @@ class StoredNightsIT extends LendingBookFixtures {
     }
 
     @Test
-    void frIns_everyNightFollowsWhatIsRecordedWithAnEarlierDate() {
+    void frArr12_everyNightFollowsWhatIsRecordedWithAnEarlierDate() {
         book();
         UUID monthly = loan(1);
         UUID weekly = loan(2);
@@ -206,7 +206,7 @@ class StoredNightsIT extends LendingBookFixtures {
 
     /** A corrected night keeps the branch it was stored with, and what is recorded for today leaves the stored nights alone. */
     @Test
-    void frIns_aCorrectedNightKeepsItsBranch() {
+    void frArr12_aCorrectedNightKeepsItsBranch() {
         book();
         UUID weekly = loan(2);
         TestDatabase.owner()
@@ -229,7 +229,7 @@ class StoredNightsIT extends LendingBookFixtures {
 
     /** While the nightly job writes, the correction waits for its next round and its marks stay. */
     @Test
-    void frIns_theNightlyJobAndTheCorrectionNeverWriteTogether() throws Exception {
+    void frArr12_theNightlyJobAndTheCorrectionNeverWriteTogether() throws Exception {
         book();
         pay(loan(1), 160_000, LocalDate.of(2026, 10, 12));
         try (Connection held = TestDatabase.ownerDataSource().getConnection()) {
@@ -248,9 +248,31 @@ class StoredNightsIT extends LendingBookFixtures {
         putRight("once the nightly job is done", 60);
     }
 
+    /** One business that fails does not keep the others from being put right, and the job still ends as failed. */
+    @Test
+    void frArr12_aBusinessThatFailsDoesNotStopTheOthers() {
+        book();
+        pay(loan(1), 160_000, LocalDate.of(2026, 10, 12));
+        assertThat(wrong()).isPositive();
+        org.assertj.core.api.Assertions.assertThatIllegalStateException()
+                .isThrownBy(() -> StoredNights.roundWithAFailingBusiness(context, t.tenantId()))
+                .withMessage("another business failed");
+        right();
+    }
+
+    /** A lender that never paid out a loan has nothing to rewrite, and its report is finished at once. */
+    @Test
+    void frArr12_aLenderWithNoLoanIsFinishedAtOnce() {
+        StoredNights.markWholeBook(context, t.tenantId());
+        assertThat(count(
+                        "SELECT count(*) FROM lending_snapshot_rewrites WHERE tenant_id = ? AND finished_at IS NOT NULL"
+                                + " AND loans = 0"))
+                .isEqualTo(1);
+    }
+
     /** Behind its switch, once over a whole book stored before there were marks, with a report of what it changed. */
     @Test
-    void frIns_theWholeBookIsRewrittenOnceWithAReport() {
+    void frArr12_theWholeBookIsRewrittenOnceWithAReport() {
         book();
         int changed = TestDatabase.owner()
                 .sql("UPDATE lending_loan_daily_snapshots SET arrears_minor = arrears_minor + 1"

@@ -18,6 +18,31 @@ public final class StoredNights {
                 .callAs(tenant, () -> context.getBean(SnapshotRewriter.class).work(Duration.ofMinutes(5)));
     }
 
+    /** A round in which another business failed while the marked ones were being looked for; that failure comes out at its end. */
+    public static void roundWithAFailingBusiness(ApplicationContext context, UUID tenant) {
+        TenantJobs real = context.getBean(TenantJobs.class);
+        TenantJobs failing = (TenantJobs) java.lang.reflect.Proxy.newProxyInstance(
+                TenantJobs.class.getClassLoader(), new Class<?>[] {TenantJobs.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("callAs")) {
+                        return real.callAs((UUID) args[0], (java.util.function.Supplier<?>) args[1]);
+                    }
+                    @SuppressWarnings("unchecked")
+                    java.util.function.Consumer<UUID> work = (java.util.function.Consumer<UUID>) args[2];
+                    real.callForTenant(tenant, () -> {
+                        work.accept(tenant);
+                        return null;
+                    });
+                    throw new IllegalStateException("another business failed");
+                });
+        new SnapshotRewriter(
+                        context.getBean(org.springframework.jdbc.core.simple.JdbcClient.class),
+                        context.getBean(Positions.class),
+                        failing,
+                        context.getBean(PlatformTransactionManager.class),
+                        false)
+                .run("test");
+    }
+
     public static void markWholeBook(ApplicationContext context, UUID tenant) {
         context.getBean(TenantJobs.class)
                 .callAs(
