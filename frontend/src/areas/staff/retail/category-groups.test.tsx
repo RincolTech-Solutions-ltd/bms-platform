@@ -5,7 +5,7 @@ import type { AllBranchesStock, StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { OPEN_UP_TO, UNCATEGORISED, defaultOpen, groupByCategory, groupSummary, readGrouped, sameUnitQty, writeGrouped } from './category-groups';
-import { AllBranchesList, AllBranchesTable, StockTable } from './stock';
+import { AllBranchesTable, StockTable } from './stock';
 
 // The grouping of item lists by category: the pure part (order, counts, subtotals, the uncategorised
 // group, when groups start open, the remembered switch) and the markup of the stock lists in both
@@ -177,8 +177,9 @@ describe('the all-branches stock in groups', () => {
     ],
   };
 
-  it('groups the table and the phone cards by category', () => {
-    for (const out of [page(<AllBranchesTable data={data} showCost={false} />), page(<AllBranchesList data={data} showCost={false} />)]) {
+  // On a phone the category filter stands for the groups (issues #690 and #1395).
+  it('groups the table by category', () => {
+    for (const out of [page(<AllBranchesTable data={data} showCost={false} />)]) {
       expect(out.indexOf('Bulbs')).toBeLessThan(out.indexOf('Pipes'));
       expect(out).toContain('1 item, 4 pieces, worth UGX 4,000 at selling price');
       expect(out).toContain('Test item 2');

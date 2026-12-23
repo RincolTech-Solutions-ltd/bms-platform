@@ -5,7 +5,7 @@ import type { Me } from '../src/api/client';
 import type { AllBranchesStock, Product, StockRow } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { StaffContext } from '../src/areas/staff/context';
-import { AllBranchesList, StockTable } from '../src/areas/staff/retail/stock';
+import { StockLines } from '../src/areas/staff/retail/stock';
 import { StocktakePage } from '../src/areas/staff/retail/stocktake';
 import { TransferForm } from '../src/areas/staff/retail/transfer';
 import { Gate } from '../src/areas/staff/retail/ui';
@@ -52,8 +52,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
       <StaffContext.Provider value={{ me, branch }}>
         <div className="app-shell"><div className="app-content"><div className="nav-layout">
           <div className="nav-layout-main">
-            {screen === 'stock' && <Gate screen="stock" title="Stock"><StockTable rows={rows} showCost={false} /></Gate>}
-            {screen === 'all' && <Gate screen="stock" title="Stock"><AllBranchesList data={all} showCost={false} /></Gate>}
+            {screen === 'stock' && <Gate screen="stock" title="Stock"><StockLines data={rows} showCost={false} /></Gate>}
+            {screen === 'all' && <Gate screen="stock" title="Stock"><StockLines data={all} showCost={false} /></Gate>}
             {screen === 'count' && <StocktakePage />}
             {screen === 'move' && <Gate screen="transfer" title="Move stock"><TransferForm fromBranchId={branch} /></Gate>}
           </div>

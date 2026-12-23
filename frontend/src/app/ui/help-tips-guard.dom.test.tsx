@@ -15,7 +15,7 @@ import { AppraisalCard } from '../../areas/staff/lending/application-view';
 import { ScheduleTable } from '../../areas/staff/lending/loan';
 import { MemberCollateral } from '../../areas/staff/lending/member-page';
 import { GroupCard } from '../../areas/staff/retail/customer-groups';
-import { AllBranchesList, AllBranchesTable, StockTable } from '../../areas/staff/retail/stock';
+import { AllBranchesTable, StockPage, StockTable } from '../../areas/staff/retail/stock';
 import { HELP_TIPS, type HelpTipKey } from '../help-tips';
 
 // The help tips guard (issue #707): every label the owner found confusing renders a HelpTip, as many times as it shows. The
@@ -115,15 +115,14 @@ describe('the help tips guard', () => {
     expect(screen.getAllByRole('columnheader', { name: 'Average buying price' })).toHaveLength(2);
   });
 
-  it('draws the same two price tips once above each list of cards on a phone', () => {
+  // Issue #1395: a phone's columns have no room for a 48px tip, so both stand once in My stock's Filter sheet.
+  it('draws the same two price tips once in the Filter sheet of My stock on a phone', () => {
     screenAt(true);
-    show(<><StockTable rows={rows} showCost flat /><AllBranchesList data={everywhere} showCost flat /></>);
-    expect(tips('averageBuyingPrice')).toHaveLength(2);
-    expect(tips('sellingPrice')).toHaveLength(2);
-    // Without the buying price, only Selling price.
-    show(<StockTable rows={rows} showCost={false} flat />);
-    expect(tips('averageBuyingPrice')).toHaveLength(2);
-    expect(tips('sellingPrice')).toHaveLength(3);
+    show(<StockPage />);
+    expect(tips('sellingPrice')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(tips('averageBuyingPrice')).toHaveLength(1);
+    expect(tips('sellingPrice')).toHaveLength(1);
   });
 
   it('draws the tip beside Price list on a customer group being edited', () => {

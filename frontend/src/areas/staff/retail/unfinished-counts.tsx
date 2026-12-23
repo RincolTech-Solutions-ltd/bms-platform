@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
 import { businessZone, retail, type OpenStocktake } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Folded } from '../../../app/ui/Folded';
 import { useStaff } from '../context';
 import { whenSaved } from './count-save-state';
 import { mayCountAt } from './next-steps';
@@ -52,7 +53,7 @@ export function unfinishedWords(count: Pick<OpenStocktake, 'created_at' | 'creat
 }
 
 /** The unfinished counts of `branchId`; `onFinish` opens one on this screen, otherwise Finish it opens Count stock with it. */
-export function UnfinishedCounts({ branchId, onFinish }: { branchId: string; onFinish?: (id: string) => void }) {
+export function UnfinishedCounts({ branchId, onFinish, folded = false }: { branchId: string; onFinish?: (id: string) => void; /** One row that opens, on a phone's My stock (issue #1395). */ folded?: boolean }) {
   const { me } = useStaff();
   // The drafts are a committer's: a count by anyone else waits for the owner instead (issue #1069).
   const may = mayCountAt(me, branchId) && holdsAt(me, COMMIT_COUNT, branchId);
@@ -63,7 +64,9 @@ export function UnfinishedCounts({ branchId, onFinish }: { branchId: string; onF
     <>
       {may && (counts.data ?? []).length > 0 && (
         <section className="stack" aria-label="Counts not saved" data-testid="unfinished-counts">
-          {(counts.data ?? []).map((c) => <UnfinishedCount key={c.id} count={c} branchId={branchId} onFinish={onFinish} onThrown={() => show('The count is thrown away. Your stock did not change.', 'success')} />)}
+          <Folded on={folded} label={counts.data?.length === 1 ? '1 count not finished' : `${counts.data?.length ?? 0} counts not finished`}>
+            {(counts.data ?? []).map((c) => <UnfinishedCount key={c.id} count={c} branchId={branchId} onFinish={onFinish} onThrown={() => show('The count is thrown away. Your stock did not change.', 'success')} />)}
+          </Folded>
         </section>
       )}
       {toast}

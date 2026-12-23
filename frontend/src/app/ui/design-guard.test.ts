@@ -786,6 +786,7 @@ const NOT_TARGETS: Record<string, string> = {
 };
 const BUTTON_CLASSES: Record<string, string> = {
   'find-chip': 'a category filter of My stock and Items, --tap tall',
+  'lh-chip': 'a filter of a phone list header (#1395), --tap tall; the chip drawn in it is lower',
   'rc-chip': 'a range of the shop charts, --tap tall since #825',
   'shop-chip': 'a shop of the sales reports (#975), --tap tall and wide; on a laptop a row of the shop rail, as wide as the rail',
   'sb-clear': 'the Clear of a SearchBox, 48 by 48px since #825',
@@ -821,7 +822,7 @@ const TOKENS = new Map<string, string>();
 for (const [, name, value] of code('app/theme.css').matchAll(/(--[\w-]+):\s*([^;]+);/g)) if (!TOKENS.has(name as string)) TOKENS.set(name as string, (value as string).trim());
 // The classes of targets that are not named as buttons: the staff top bar's Search and Ask, the Hint's info button, the rows
 // and headers that open something, the category picker, the theme menu. A rule ending on one is held to --tap as well.
-const TARGET_CLASSES = ['find-open', 'ask-open', 'hint-more', 'list-row', 'link-row', 'cat-head', 'cp-trigger', 'theme-menu-item'];
+const TARGET_CLASSES = ['find-open', 'ask-open', 'hint-more', 'list-row', 'link-row', 'cat-head', 'cp-trigger', 'theme-menu-item', 'lh-filter'];
 
 /** The px a size stands for (px, rem or em at 16px, zero, a token), 'part' for a percentage, or null when the guard cannot tell. */
 function pxOf(value: string, depth = 0): number | 'part' | null {

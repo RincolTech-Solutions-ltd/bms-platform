@@ -13,7 +13,7 @@ import { Segmented } from '../../app/ui/Segmented';
 import { Sheet } from '../../app/ui/Sheet';
 import { ALL_BRANCHES, branchLabel } from '../../auth/branch';
 import { icons } from '../../components/icons';
-import { useHelpSheet } from '../../tour/host';
+import { useHelpSheet, useTour } from '../../tour/host';
 import { useBackCloses } from '../../app/back';
 import { BranchOptions, ShopLogo } from './branch-picker';
 
@@ -30,20 +30,21 @@ export function BranchTitle({ me, branch, onChoose }: { me: Me; branch: string |
   const brand = useShellBrand();
   const branches = me.branches ?? [];
   const active = branches.find((b) => b.id === branch);
-  const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? 'All branches' : '';
   const choices = branches.length + (me.all_branches ? 1 : 0);
+  const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? 'All branches' : choices > 1 ? 'Choose a shop' : '';
   return (
     <div className="top-title" data-tour="branch-picker">
       {active ? <ShopLogo url={active.logo_url} name={name} /> : null}
       <span className="top-title-text">
         <span className="top-title-business">{brand.name}</span>
         <span className="top-title-branch">
-          {name}
+          <span className="top-title-name">{name}</span>
           {choices > 1 && <span className="top-title-chevron" aria-hidden="true">{icons.chevron}</span>}
         </span>
       </span>
       {choices > 1 && (
         <select className="top-title-select" aria-label="Branch" value={branch ?? ''} onChange={(e) => onChoose(e.target.value)}>
+          {!active && branch !== ALL_BRANCHES && <option value="">Choose a shop</option>}
           <BranchOptions me={me} />
         </select>
       )}
@@ -62,16 +63,21 @@ function ThemeChoices() {
   );
 }
 
+const PAGE_TOURS = ['refresh', 'feature-search', 'how-do-i'];
+
 /**
  * The one menu at the right of the top bar. A disclosure, not a role=menu: it holds a status line and a Segmented as well as
  * buttons. It closes on Escape (focus back to its button) and on a press outside, and keeps its items mounted while closed. Help closes it and opens the Help sheet, which lives outside it.
  */
-export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy, signOut, children }: { me: Me; onSignOut: () => void; onSignOutEverywhere?: () => void; onMyDetails?: () => void; busy: boolean; signOut: boolean; children?: ReactNode }) {
+export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy, signOut, children, page }: { me: Me; onSignOut: () => void; onSignOutEverywhere?: () => void; onMyDetails?: () => void; busy: boolean; signOut: boolean; children?: ReactNode; /** What the bar holds on other pages, first in the menu on a phone's list (issue #1395). */ page?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const help = useHelpSheet(true);
+  // A tour step on a control that is in the menu opens it, as the side menu opens for its links.
+  const { target } = useTour();
+  const shown = open || (page !== undefined && target !== undefined && PAGE_TOURS.includes(target));
   // The open person menu closes on the phone's Back first (issue #1075).
   useBackCloses(open, () => setOpen(false));
 
@@ -100,15 +106,30 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
         type="button"
         className="btn-ghost btn-icon top-menu-button"
         aria-label={`Menu for ${me.full_name ?? 'you'}`}
-        aria-expanded={open}
+        aria-expanded={shown}
         aria-controls={panelId}
         data-tour="top-menu"
         onClick={() => setOpen(!open)}
       >
         <span className="avatar">{icons.user}</span>
       </button>
-      <div id={panelId} className="top-menu-panel" hidden={!open}>
+      <div id={panelId} className="top-menu-panel" hidden={!shown}>
         <p className="top-menu-user">{me.full_name}</p>
+        {page && (
+          <div
+            className="top-menu-page"
+            onClickCapture={(event) => {
+              // A link or a control that opens a sheet leaves the menu. The focus goes to the menu's button first, before the control's
+              // own click, so the sheet or dialog hands it back there. Refresh stays, to say how it went.
+              if (!open || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+              if (!event.target.closest('a, [aria-haspopup="dialog"]')) return;
+              button.current?.focus();
+              setOpen(false);
+            }}
+          >
+            {page}
+          </div>
+        )}
         {onMyDetails && (
           // Issue #883: the signed-in person's name, phone and email, in a sheet.
           <button

@@ -17,7 +17,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
 
-const { StockTable, AllBranchesList } = await import('./stock');
+const { StockTable, StockLines } = await import('./stock');
 
 afterEach(cleanup);
 
@@ -65,10 +65,12 @@ describe('Stock in packs and pieces', () => {
       items: [{ product_id: 'p1', code: 'TS-1', description: 'Test soap', unit: 'Piece', total_qty: '127.000', negative: false, standard_pack: carton,
         balances: [{ branch_id: 'b1', qty: '100.000', negative: false }, { branch_id: 'b2', qty: '27.000', negative: false }] }],
     };
-    screenOf(<AllBranchesList data={data} showCost={false} />);
-    expect(screen.getByText(/Total/).textContent).toContain('5 cartons and 7 pieces (127 pieces)');
-    fireEvent.click(screen.getByRole('button', { name: 'Show branches' }));
-    const branches = [...document.querySelectorAll('.rt-card .rt-row')].slice(1).map((r) => r.textContent);
+    screenOf(<StockLines data={data} showCost={false} />);
+    const line = screen.getByRole('button', { name: /Test soap/ });
+    expect(line.textContent).toContain('5 cartons and 7 pieces');
+    expect(line.textContent).toContain('127 pieces');
+    fireEvent.click(line);
+    const branches = [...document.querySelectorAll('.ps-shops li')].map((r) => r.textContent);
     expect(branches).toEqual(['Test Main (HQ)4 cartons and 4 pieces (100 pieces)', 'Test Two (B2)1 carton and 3 pieces (27 pieces)']);
   });
 });

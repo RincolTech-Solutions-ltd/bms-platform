@@ -9,7 +9,7 @@ import { highlightParts, searchStatus, type LiveSearch } from './useLiveSearch';
  * the answer to the previous term. `count` is how many rows the answer holds so far (undefined until
  * the first answer), `more` that another page is available.
  */
-export function SearchBox({ id, label, search, fetching, count, more, minLength = 1, hint, required }: {
+export function SearchBox({ id, label, search, fetching, count, more, minLength = 1, hint, required, placeholder, trailing }: {
   id: string;
   label: string;
   search: LiveSearch;
@@ -20,6 +20,10 @@ export function SearchBox({ id, label, search, fetching, count, more, minLength 
   hint?: string;
   /** The search picks something the form needs: the label carries the star and the input aria-required. */
   required?: boolean;
+  /** In a phone's list header (issue #1395): the words in the empty field. The label is then for a screen reader only. */
+  placeholder?: string;
+  /** A control at the end of the field: the list's Filter button. */
+  trailing?: ReactNode;
 }) {
   const status = searchStatus({
     term: search.term,
@@ -32,18 +36,19 @@ export function SearchBox({ id, label, search, fetching, count, more, minLength 
   const searching = status === 'Searching';
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="sb">
-      <label htmlFor={id}>{label}{required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
+    <div className={placeholder === undefined ? 'sb' : 'sb sb-one-row'}>
+      <label htmlFor={id} className={placeholder === undefined ? undefined : 'visually-hidden'}>{label}{required ? <span className="field-star" aria-hidden="true"> *</span> : null}</label>
       <div className="sb-field">
-        <input id={id} ref={input} aria-describedby={`${id}-status`} aria-required={required || undefined} {...search.inputProps} />
+        <input id={id} ref={input} aria-describedby={`${id}-status`} aria-required={required || undefined} placeholder={placeholder} {...search.inputProps} />
         {search.text !== '' && (
           <button type="button" className="sb-clear" aria-label="Clear search" onClick={() => { search.clear(); input.current?.focus(); }}>
             Clear
           </button>
         )}
+        {trailing}
       </div>
       {hint && search.text === '' && <p className="hint">{hint}</p>}
-      <p id={`${id}-status`} className={searching ? 'sb-status sb-searching' : 'sb-status'} role="status" aria-live="polite">
+      <p id={`${id}-status`} className={`${searching ? 'sb-status sb-searching' : 'sb-status'}${placeholder === undefined ? '' : ' visually-hidden'}`} role="status" aria-live="polite">
         {status}
       </p>
     </div>

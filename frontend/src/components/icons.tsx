@@ -695,6 +695,12 @@ export const icons = {
       <path d="M14 8l4 4-4 4M18 12H9" />
     </Svg>
   ),
+  // Three lines, each shorter: the Filter button of a phone's list (issue #1395).
+  filter: (
+    <Svg>
+      <path d="M4 6.5h16M7 12h10M10 17.5h4" />
+    </Svg>
+  ),
   // A magnifying glass: the feature search in the staff bar (issue #551).
   search: (
     <Svg>

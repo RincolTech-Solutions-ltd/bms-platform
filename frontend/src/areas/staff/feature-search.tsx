@@ -73,11 +73,13 @@ function FindScreen({ me, onGo, onClose }: { me: Me; onGo: (feature: Feature) =>
  * The Search button and its sheet. In the staff bar (`place` bar) it also listens for the keyboard shortcut and shows its word
  * only from 720px, the icon alone on a phone; on the More page it is a full width button with its word.
  */
-export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | 'more' }) {
+export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | 'more' | 'menu' }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const phone = useIsPhone();
-  const bar = place === 'bar';
+  // In the account menu of a phone's list (issue #1395) it is the bar's own Search with its words.
+  const bar = place !== 'more';
+  const menu = place === 'menu';
 
   useEffect(() => {
     if (!bar) return;
@@ -99,14 +101,14 @@ export function FeatureSearch({ me, place = 'bar' }: { me: Me; place?: 'bar' | '
     <>
       <button
         type="button"
-        className={bar ? 'btn-ghost btn-sm btn-icon find-open' : 'btn-block btn-icon find-open find-open-more'}
+        className={menu ? 'btn-ghost top-menu-item' : bar ? 'btn-ghost btn-sm btn-icon find-open' : 'btn-block btn-icon find-open find-open-more'}
         aria-haspopup="dialog"
         aria-keyshortcuts={bar ? '/ Control+K Meta+K' : undefined}
         data-tour={bar ? 'feature-search' : 'more-search'}
         onClick={() => setOpen(true)}
       >
         {icons.search}
-        <span className={bar && phone ? 'visually-hidden' : undefined}>{bar ? 'Search' : 'Search for what you want to do'}</span>
+        <span className={bar && phone && !menu ? 'visually-hidden' : undefined}>{menu ? 'Find a screen' : bar ? 'Search' : 'Search for what you want to do'}</span>
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Find a screen">
         <FindScreen me={me} onGo={go} onClose={() => setOpen(false)} />

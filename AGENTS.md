@@ -1008,6 +1008,15 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
+  permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so
+  far): the menu, the shop picker, the account; `PageTop` then draws no breadcrumb, help or shop label, and `PageMenu` puts
+  Refresh, Find a screen, the help and the waiting sales first in the account menu. `ListHeader` (`app/ui/ListHeader.tsx`,
+  `list-header-state.ts`, `list-header.css`) holds the search with `ListFilter` in it, `ListChips` and the column headings; it
+  slides by `transform` under `data-list-header` on the root. `StockLines` in `retail/stock.tsx` draws one shop's and every
+  shop's stock with the lines of Prices and stock (`retail/item-lines.tsx`); `StockTable` and `AllBranchesTable` are the laptop's.
+  Tests: `stock-phone.dom.test.tsx`, `list-bar.dom.test.tsx`, `list-header-state.test.ts`, `layout/stock-list.layout.test.ts` and
+  its WebKit twin.
 - **Built (Stock grouped says what it cost and what it sells for, issue #1397, FR-RET-143):** no route, permission or migration;
   `GET /retail/stock/summary` counts only balances above zero, as Business evaluation (ADR-197), and gains `no_buying_price_count` and
   `no_selling_price_count` in a group, `total` and `inactive_items` on the first page, and `closed_branches`. `retail/stock-grouped.tsx` draws its own rows through `TreeKind.draw` (`list-chain.tsx`; the other lists
@@ -1024,7 +1033,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   reads `retail.listStock` and `listStockAllBranches` under My stock's own keys, so both share one answer and one offline copy;
   a search shows the phone's own matches (`filterItems`) until the server's answer, and offline those alone. The headings of a
   phone's figures sit in the sticky `FindBar` (`.ps-*` in `retail.css`). Screen `pricesAndStock`: `retail.stock.read` and any
-  permission that shows selling prices (`RetailCatalogue.maySeePrices`). First link on Stock, a menu row, search words, tour
+  permission that shows selling prices (`RetailCatalogue.maySeePrices`). First link on Stock on a laptop, a menu row, search words, tour
   `page-prices-and-stock`, article `see-prices-and-stock`. Tests: `prices-and-stock.dom.test.tsx`,
   `prices-and-stock.layout.test.ts`, `RetailRolesIT`.
 
@@ -2899,6 +2908,8 @@ Accepted (this list is the ADR index):
 - ADR-215 The lending morning brief is at most three things to do today, ranked and written by our code (Accepted, #1377; amends
   ADR-037, ADR-193, ADR-199, ADR-209 and ADR-211): `MorningBrief` over `MorningFigures`, live, no AI after two trials of twenty
   made-up businesses, on Home and Insights; the platform's own staff left out of notes about loan officers
+- ADR-216 A phone's list has one row on top, filters in a sheet, and a header that slides away (Accepted, #1395; amends ADR-159
+  for these lists): `ListHeader`, My stock first, the other lists one by one
 - ADR-219 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
   ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
