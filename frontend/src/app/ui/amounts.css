@@ -103,3 +103,14 @@
 .iv-card-hero .iv-card-value {
   font-size: min(var(--text-2xl), 11cqi);
 }
+
+/* The packs of an item: a little less space between the two columns on a phone, so a price of eight digits is whole in a wide font too. */
+@media (max-width: 719px) {
+  .pack-table tr > :first-child {
+    padding-right: var(--space-1);
+  }
+
+  .pack-table tr > :last-child {
+    padding-left: var(--space-1);
+  }
+}

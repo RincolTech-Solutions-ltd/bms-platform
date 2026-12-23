@@ -5,7 +5,7 @@ import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
 import { offenders } from './amount-checks';
-import { openLayout } from './open';
+import { openLayout, settle } from './open';
 
 // Issue #1409 (docs/ui-rules.md rule 55): an amount never breaks over two lines. The whole shop runs here on the retail mock, and the
 // test opens every list and report of the router, then one record of each kind those pages link to. On each it writes UGX 999,999,999
@@ -96,6 +96,8 @@ describe.each([[412, 915], [360, 760]])('amounts of the other screens at %s by %
   it.each(['evening', 'collect', 'control', 'evaluation', 'owe', 'oweLate', 'shop', 'home', 'lending', 'margins', 'prices', 'returns', 'statement', 'products'])('%s keeps every amount whole', async (name) => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/totals-scope.html?page=${name}`, page.locator('main .amount, main .num'));
+    // The app's own font, not the wider one drawn while it loads.
+    await settle(page.locator('main'));
     const r = await offenders(page);
     expect(r.seen, 'amounts read').toBeGreaterThan(0);
     expect(r.bad).toEqual([]);
