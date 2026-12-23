@@ -19,7 +19,7 @@ import { mustSetUp } from './two-step/state';
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
-const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral']);
+const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral']);
 
 /** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {

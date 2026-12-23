@@ -24,7 +24,8 @@ const keyboardIn = (box: Element | null) => {
 export function ListHeader({ search, chips, tools, heads, where, tour }: {
   /** The SearchBox, with the Filter button in its field. */
   search: ReactNode;
-  chips: ReactNode;
+  /** None on a list with nothing to filter: the row is then left out. */
+  chips?: ReactNode;
   /** Icon buttons at the right end of the chips, which never scroll away sideways. */
   tools?: ReactNode;
   /** The column headings, when the rows on screen have columns. */
@@ -48,7 +49,7 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
     const rows = [document.querySelector('.staff-bar'), searchRow.current, chipsRow.current, headsRow.current, whereLine.current];
     const measure = () => rows.forEach((row, i) => {
       const height = row?.getBoundingClientRect().height ?? 0;
-      if (row && (height > 0 || i >= 3)) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
+      if ((row && height > 0) || i >= 2) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
     });
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -109,10 +110,12 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
   return (
     <>
       <div ref={searchRow} className="lh-search" data-tour={tour}>{search}</div>
-      <div ref={chipsRow} className="lh-chips">
-        {chips}
-        {tools}
-      </div>
+      {(chips || tools) && (
+        <div ref={chipsRow} className="lh-chips">
+          {chips}
+          {tools}
+        </div>
+      )}
       <div ref={headsRow} className="lh-heads">
         {/* The top bar's picker says it to a screen reader. */}
         <p ref={whereLine} className="lh-where" aria-hidden="true">{where}</p>

@@ -30,18 +30,23 @@ export function ScreenLink({ screen, to, search, children, label, tour, action =
  * screen reader ("Add expense"). Drawn only for a session that may open the form; the page keeps room under its last row
  * (`main:has(.add-fab)`, retail.css) so the button never covers it.
  */
-export function AddButton({ screen, to, label, tour }: { screen: RetailScreen; to: string; label: string; tour?: string }) {
+export function AddButton({ screen, to, label, tour, holds }: { screen: RetailScreen; to: string; label: string; tour?: string; holds?: string }) {
   const { me } = useStaff();
-  return canUse(me, screen) ? <RoundAdd to={to} label={label} tour={tour} /> : null;
+  return canUse(me, screen) ? <RoundAdd to={to} label={label} tour={tour} holds={holds} /> : null;
 }
 
 /** The round button itself, for a page that has already decided the person may add (the lender's lists, issue #1404). */
-export function RoundAdd({ to, label, tour }: { to: string; label: string; tour?: string }) {
+export function RoundAdd({ to, label, tour, holds }: { to: string; label: string; tour?: string; holds?: string }) {
   return (
-    <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour}>
+    <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour} data-tour-also={holds}>
       {icons.plus}
     </Link>
   );
+}
+
+/** The same round + where the form opens on the page itself (issue #1402). `holds` names the other ways in that a tour points at. */
+export function AddHere({ label, onClick, tour, holds }: { label: string; onClick: () => void; tour?: string; holds?: string }) {
+  return <button type="button" className="add-fab" aria-label={label} title={label} data-tour={tour} data-tour-also={holds} onClick={onClick}>{icons.plus}</button>;
 }
 
 /**

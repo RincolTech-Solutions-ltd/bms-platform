@@ -33,7 +33,7 @@ import { QuickAddedNext } from './next-steps';
 import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
-import { Gate, Problem, money, useProfitAccess, useStockingBranch } from './ui';
+import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
@@ -784,6 +784,7 @@ export const BOXES_QUESTION = 'Do you also sell it in boxes or cartons?';
 
 function QuickAddScreen() {
   const { chooseBranch } = useStaff();
+  const phone = useIsPhone();
   const navigate = useNavigate();
   const { name } = useSearch({ strict: false }) as { name?: string };
   // Issue #1153: the shop's first item. Kept once seen, since adding it moves the catalogue on before the next step is drawn.
@@ -796,6 +797,8 @@ function QuickAddScreen() {
     <Gate screen="quickAdd" title={QUICK_ADD}>
       {/* Issue #870: the owner adding stock for a whole shop is sent to the list. */}
       <ScreenLink screen="importer" to="/staff/retail/catalogue/import">Adding many? Add them as a list</ScreenLink>
+      {/* Issue #1402: on a phone the + of Items opens this page, so Add an item is one tap further, here. */}
+      {phone && <ScreenLink screen="products" to="/staff/retail/catalogue/products" search={{ item: 'new' }}>Add an item with more details</ScreenLink>}
       <QuickAddForm
         firstItem={firstItem}
         emptyShop={noItems}

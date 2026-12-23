@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Category, Product } from '../../../api/retail';
-import { chipsOf, itemStock, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip } from './phone-find-state';
+import type { Category } from '../../../api/retail';
+import { chipsOf, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip } from './phone-find-state';
 
 // Issue #690: the category chips of Items and My stock, the chip each page remembers, and the words of an item's row and of a
 // search that finds nothing. Fabricated categories and items.
@@ -91,20 +91,5 @@ describe('a search that finds nothing', () => {
   it('takes 8 to 14 digits as a barcode, and nothing else', () => {
     expect(['12345678', ' 6001234567890 ', '10061234567890'].every(looksLikeBarcode)).toBe(true);
     expect(['1234567', '123456789012345', 'BLB-0001', '60012 34567', 'bulb 9W'].some(looksLikeBarcode)).toBe(false);
-  });
-});
-
-describe('the words', () => {
-
-  const item = (over: Partial<Product>): Product => ({ id: 'p1', description: 'Test bulb', unit: 'pc', ...over });
-
-  it('shows the stock in the standard pack and pieces, with full unit words', () => {
-    const packs = [{ id: 'k1', unit_id: 'u2', unit: 'Carton', factor: '12.000', active: true, standard: true }];
-    expect(itemStock(item({ qty: '27.000', packs }))).toBe('2 cartons and 3 pieces (27 pieces)');
-    expect(itemStock(item({ qty: '1.000' }))).toBe('1 piece');
-  });
-
-  it('shows no stock when no branch was asked for', () => {
-    expect(itemStock(item({}))).toBe('');
   });
 });

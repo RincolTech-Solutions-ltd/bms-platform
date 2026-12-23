@@ -133,6 +133,16 @@ describe('the one-row bar of a phone list', () => {
     expect(inBar()[0]).toBe('back-arrow');
   });
 
+  it('has the back arrow on Items and Customers who owe, no tabs of the session, and says All shops where the page counts them all', () => {
+    show('/staff/retail/catalogue/products');
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+    cleanup();
+    show('/staff/retail/catalogue/buyers');
+    // This page never follows the chosen shop (issue #1401), so there is nothing to choose.
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-menu']);
+    expect(document.querySelector('.top-title-name')?.textContent).toBe('All shops');
+  });
+
   it('leaves every other screen, and a laptop, their own bar', () => {
     show('/staff/retail/prices-and-stock');
     expect(inBar()).toEqual(expect.arrayContaining(['back-arrow', 'sync-status', 'refresh', 'find-open', 'ask-open']));

@@ -21,7 +21,7 @@ import { openLayout } from './open';
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
 //  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, slowed 4 times, on MOUNTS fresh pages:
-//    the best mount under MOUNT_MS and the worst under 2.5 times MOUNT_MS (issues #1166 and #1395).
+//    the best mount under MOUNT_MS and the worst under FREEZE_MS (issues #1166 and #1395).
 //  The frame time to the second animation frame, paint included, is printed with the numbers but not asserted.
 
 let browser: Browser;
@@ -39,14 +39,17 @@ const HEIGHT = 400;
 const UNSLOWED_MS = 100;
 const SLOWED_MS = 100;
 /** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. Issue #1166 (its last comment): one mount of
- *  1065.6ms failed #1162, which did not touch the picker, so the mount is timed on MOUNTS fresh pages. The
- *  median of them failed three pull requests in one night on a busy runner, none of which touched the picker (550, 1055 and 1005ms
- *  on #1400): two of three mounts met other jobs. What this guards is the work the picker does, the same on every page, and a busy
- *  runner only ever adds to it, so the BEST mount is the nearest to that work and is gated under the same MOUNT_MS; the worst must
- *  stay under 2.5 times MOUNT_MS (a freeze guard, as gateKeys). A change that makes the mount dearer makes the best one dearer. */
-const MOUNT_MS = 1000;
+ *  1065.6ms failed #1162, which did not touch the picker, so the mount is timed on MOUNTS fresh pages. The median of them then
+ *  failed three pull requests in one night on a busy runner, none of which touched the picker (550, 1055 and 1005ms on #1400): two
+ *  of three mounts met other jobs. What this guards is the work the picker does, the same on every page, and a busy runner only
+ *  ever adds to it, so the BEST mount is the nearest to that work and is gated under MOUNT_MS. In ten CI runs (20 readings) it was 189 to
+ *  681ms, all but one under 470ms, so when it is over CLOSE_MS three more pages are timed before it is judged (review of #1424). The worst must stay under FREEZE_MS, a freeze guard. */
+const MOUNT_MS = 750;
+const FREEZE_MS = 2500;
 const MOUNTS = 3;
-/** Three slowed mounts of 5,000 items on top of the key passes: this one test gets twice the suite's 60s. */
+/** A best mount over this, 90% of the limit, is timed on MOUNTS more pages; the limit itself never moves. */
+const CLOSE_MS = 675;
+/** Three slowed mounts of 5,000 items, or six, on top of the key passes: this one test gets twice the suite's 60s. */
 const OFFLINE_COPY_TIMEOUT_MS = 120_000;
 const SLOWDOWN = 4;
 const PASSES = 3;
@@ -194,21 +197,21 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.close();
   });
 
-  it('on the sale screen\'s offline copy of 5,000 items: mounts in time (best of 3), lists them, and filters on each key under the same two gates', async () => {
+  it('on the sale screen\'s offline copy of 5,000 items: mounts in time (best of 3, or of 6 when close), lists them, and filters on each key under the same two gates', async () => {
     const mounts: number[] = [];
-    for (let i = 0; i < MOUNTS; i++) {
+    for (let i = 0; i < MOUNTS || (i < 2 * MOUNTS && Math.min(...mounts) > CLOSE_MS); i++) {
       const slowPage = await opened(width, false, true, SLOWDOWN);
       mounts.push(await slowPage.evaluate(() => (window as unknown as { mountMs: number }).mountMs));
       await slowPage.close();
     }
     const sortedMounts = [...mounts].sort((a, b) => a - b);
     const bestMount = sortedMounts[0] as number;
-    const medianMount = sortedMounts[Math.floor(MOUNTS / 2)] as number;
-    const worstMount = sortedMounts[MOUNTS - 1] as number;
+    const medianMount = sortedMounts[Math.floor(mounts.length / 2)] as number;
+    const worstMount = sortedMounts[mounts.length - 1] as number;
     const allMounts = mounts.map((t) => t.toFixed(0)).join(' ');
-    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x, ${MOUNTS} pages: ${allMounts}ms; best ${bestMount.toFixed(0)}ms (limit ${MOUNT_MS}ms), median ${medianMount.toFixed(0)}ms, worst ${worstMount.toFixed(0)}ms (limit ${MOUNT_MS * 2.5}ms)`);
-    expect(bestMount, `best mount of ${MOUNTS}: ${allMounts}`).toBeLessThan(MOUNT_MS);
-    expect(worstMount, `worst mount of ${MOUNTS}: ${allMounts}`).toBeLessThan(MOUNT_MS * 2.5);
+    console.log(`offline copy ${width}px: mount of the page, CPU slowed ${SLOWDOWN}x, ${mounts.length} pages: ${allMounts}ms; best ${bestMount.toFixed(0)}ms (limit ${MOUNT_MS}ms), median ${medianMount.toFixed(0)}ms, worst ${worstMount.toFixed(0)}ms (limit ${FREEZE_MS}ms)`);
+    expect(bestMount, `best mount of ${mounts.length}: ${allMounts}`).toBeLessThan(MOUNT_MS);
+    expect(worstMount, `worst mount of ${mounts.length}: ${allMounts}`).toBeLessThan(FREEZE_MS);
     const page = await opened(width, false, true);
     console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');

@@ -215,13 +215,13 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/cash-summary/why` | Why the cash looks wrong | `page-cash-why` v1 | meets: what looks wrong, then at most five likely causes (#1146) | meets: each cause is one tap to its record | meets |
 | `/staff/retail/cash-summary/momo` | Check mobile money | `page-momo-match` v1 | meets: one paste, then a count and one line per payment read (#1147) | meets: a payment maybe saved as cash opens its sale | meets: one primary, Check; lines not read are one counted row per reason, the line numbers on request |
 | `/staff/retail/catalogue` | Catalogue | `page-catalogue` v4 | meets: tiles | meets: each tile opens its list | meets |
-| `/staff/retail/catalogue/buyers` | Customers who owe | `page-buyers` v2 | meets: paged | meets: Open account | meets |
+| `/staff/retail/catalogue/buyers` | Customers who owe | `page-buyers` v3 | meets: paged; on a phone a row a customer with what they owe, which opens a sheet with every action (#1402) | meets: Open account | meets |
 | `/staff/retail/catalogue/categories` | Categories | `page-categories` v4 | meets: short list | meets: each opens its page and its items | meets |
 | `/staff/retail/catalogue/categories/$categoryId` | Category | `page-category` v2 | meets: one record | meets: each item's Stock | meets |
 | `/staff/retail/catalogue/tidy-names` | Tidy my names | `page-tidy-names` v1 | meets: the suggested changes alone, categories then items, nothing ticked at first; the AI check only on a tap (#1207, ADR-186) | meets: no menu row; the Categories page's link row and search open it | meets |
 | `/staff/retail/catalogue/import` | Import items | `page-import` v5 | meets | meets | meets: one primary after a check |
 | `/staff/retail/catalogue/labels` | Barcode labels | `page-labels` v2 | meets: only the items added | meets | meets: empty says to type an item |
-| `/staff/retail/catalogue/products` | Items | `page-products` v10 | meets: grouped by category | meets: each item's Stock; `?category=` and `?unit=` | meets |
+| `/staff/retail/catalogue/products` | Items | `page-products` v11 | meets: grouped by category; on a phone the items start under one row on top, one search with Filter and the categories as chips; adding is the + (#1402) | meets: each item's Stock; `?category=` and `?unit=` | meets |
 | `/staff/retail/catalogue/products/sizes/$familyId` | Sizes and colours | `page-sizes` v5 | meets: one record | meets: each shop's stock opens the branch (this change) | meets: the photos (up to 8, a photo per colour, a colour chip shows that colour's photo, a tap opens it full screen, #1196) |
 | `/staff/retail/catalogue/products/sizes/join` | Put items together as sizes | `page-sizes-join` v4 | meets: one form | meets | meets |
 | `/staff/retail/catalogue/products/sizes/new` | Add an item with sizes and colours | `page-sizes-new` v4 | meets: one form | meets | meets |
