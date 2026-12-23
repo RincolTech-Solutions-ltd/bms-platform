@@ -328,6 +328,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
+- **Built (a form saves over the record it opened on, issue #1436 step 1, ADR-221):** no migration. `useEditForm`
+  (`frontend/src/app/ui/edit-form.tsx`) keeps the record as the form opened on it, sends only what was changed with that version, saves once
+  more over the newest version when nothing the form shows has changed, and otherwise starts the form again with `ChangedMeanwhile`.
+  Used by suppliers, customers and their prices, items, prices, items with sizes, a person's contact and roles. `PUT /users/{user_id}/roles` needs `If-Match` and
+  moves the person's version. **Every new edit form uses it**; `edit-form-guard.test.ts` fails one that does not. Tests:
+  `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `TenantOwnerIT`.
 - **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.
   Offline the button goes to the build saved whole on the phone when it is another than the page's (`otherBuildSaved`), else the
   notice says the phone is offline. A worker whose first install failed is registered again, once an hour at most, and the tab is told of new
@@ -1043,7 +1049,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
   phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
   `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
-  sales `GroupBy`. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
+  sales `GroupBy`, with the full grouping behind More choices. `filtersOf` names every filter an export carries in its sheet. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
   its shops. Tests: `stock-phone.dom.test.tsx`, `group-pick.test.ts`, `layout/stock-grouped.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
   permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so
@@ -2986,6 +2992,7 @@ Accepted (this list is the ADR index):
   ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
   named business, marked as made up, until the product owner approves the notice
+- ADR-221 A form saves over the record it opened on; a person's roles need the version they were read with
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

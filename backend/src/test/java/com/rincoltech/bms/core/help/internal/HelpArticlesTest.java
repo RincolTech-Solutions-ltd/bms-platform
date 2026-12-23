@@ -33,7 +33,13 @@ class HelpArticlesTest {
         }
         HelpArticles corpus = new HelpArticles();
         assertThat(files).hasSizeGreaterThanOrEqualTo(20);
-        assertThat(corpus.all()).hasSize(files.size());
+        // The one about Ask your business is for the businesses that are offered it: the app shows it, Ask BMS does not
+        // know it.
+        assertThat(corpus.all())
+                .hasSize(files.size() - 1)
+                .extracting(Article::id)
+                .doesNotContain("ask-your-business");
+        assertThat(files).containsKey("ask-your-business.md");
         assertThat(corpus.revision()).isEqualTo(HelpArticles.revisionOf(files)).matches("^[0-9a-f]{16}$");
         assertThat(corpus.all())
                 .extracting(Article::id)

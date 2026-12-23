@@ -256,7 +256,7 @@ describe('a credit buyer', () => {
   });
 
   it('is the old buyer row when nothing is passed in', () => {
-    const html = renderToString(<PersonRow row={buyer} onSave={async () => ({ as: 'saved' })} />);
+    const html = renderToString(<PersonRow row={buyer} onSave={async () => buyer} />);
     expect(html).not.toContain('Group');
   });
 });

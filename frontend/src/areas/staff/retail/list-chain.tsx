@@ -115,6 +115,30 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
   const out = order.filter((l) => !whole.includes(l) && !hidden.includes(l));
   const usual = whole.length === usualOrder.length && whole.every((l, i) => l === usualOrder[i]);
   const now = chain.map((l) => names[l]).join(', ');
+  const full = (
+    <>
+      <p className="rt-groupby-now">{now}</p>
+      <ol className="rt-groupby-list">
+        {chain.map((level, i) => (
+          <li key={level}>
+            <span className="rt-groupby-name">{names[level]}</span>
+            <button type="button" aria-label={`Move ${names[level]} up`} disabled={i === 0} onClick={() => onChange(moveIn(chain, level, -1))}>Up</button>
+            <button type="button" aria-label={`Move ${names[level]} down`} disabled={i === chain.length - 1} onClick={() => onChange(moveIn(chain, level, 1))}>Down</button>
+            <button type="button" aria-label={`Remove ${names[level]}`} disabled={chain.length === 1} onClick={() => onChange(dropFrom(chain, level))}>Remove</button>
+          </li>
+        ))}
+      </ol>
+      {out.length > 0 && (
+        <p className="rt-groupby-add">
+          Not used:{' '}
+          {out.map((level) => (
+            <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order.filter((l) => !hidden.includes(l))))}>{names[level]}</button>
+          ))}
+        </p>
+      )}
+      {!usual && <button type="button" onClick={() => change([...usualOrder])}>Use the usual order</button>}
+    </>
+  );
   return (
     <>
       <ReportTool>
@@ -128,31 +152,10 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
       <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={phone ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
         {levels && phone && (
-          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} />
+          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }}>{full}</GroupPick>
         )}
         {levels && !phone && (
-          <div className="rt-groupby">
-            <p className="rt-groupby-now">{now}</p>
-            <ol className="rt-groupby-list">
-              {chain.map((level, i) => (
-                <li key={level}>
-                  <span className="rt-groupby-name">{names[level]}</span>
-                  <button type="button" aria-label={`Move ${names[level]} up`} disabled={i === 0} onClick={() => onChange(moveIn(chain, level, -1))}>Up</button>
-                  <button type="button" aria-label={`Move ${names[level]} down`} disabled={i === chain.length - 1} onClick={() => onChange(moveIn(chain, level, 1))}>Down</button>
-                  <button type="button" aria-label={`Remove ${names[level]}`} disabled={chain.length === 1} onClick={() => onChange(dropFrom(chain, level))}>Remove</button>
-                </li>
-              ))}
-            </ol>
-            {out.length > 0 && (
-              <p className="rt-groupby-add">
-                Not used:{' '}
-                {out.map((level) => (
-                  <button key={level} type="button" aria-label={`Add ${names[level]}`} onClick={() => onChange(addTo(chain, level, order.filter((l) => !hidden.includes(l))))}>{names[level]}</button>
-                ))}
-              </p>
-            )}
-            {!usual && <button type="button" onClick={() => change([...usualOrder])}>Use the usual order</button>}
-          </div>
+          <div className="rt-groupby">{full}</div>
         )}
       </Sheet>
     </>

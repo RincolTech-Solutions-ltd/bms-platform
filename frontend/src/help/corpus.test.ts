@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { askOffered } from '../api/ask-offered';
 import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { offendingWords } from '../app/glossary';
@@ -81,7 +82,9 @@ const PICTURES_PENDING = ['take-goods-back', 'start-using-bms', 'open-my-invitat
   'take-a-savings-deposit', 'pay-out-a-savings-withdrawal', 'open-a-savings-account', 'print-a-savings-statement', 'freeze-a-savings-account', 'set-up-savings-products',
   'take-a-new-investment', 'pay-an-investment-return', 'roll-over-an-investment', 'print-an-investment-certificate', 'withdraw-an-investment-early', 'set-up-investment-products',
   // Export on every report (issue #1243 slice 2, ADR-196) ships as text first; its walkthrough follows with slice 3.
-  'export-a-report'];
+  'export-a-report',
+  // Ask your business (issue #1393, ADR-220) ships as text first; only a business that is offered it sees the article.
+  'ask-your-business'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.
@@ -214,6 +217,19 @@ describe('who sees which article', () => {
     const opened = { ...owner, module_capabilities: { retail: ['evening_report'] } } as Me;
     expect(ids(articlesFor(opened))).toContain('get-the-evening-report');
     expect(parseArticle('x', '---\ntitle: How do I x?\njob: money\ncapability: evening_report\n---\nIntro.').capability).toBe('evening_report');
+  });
+
+  it('shows the article on Ask your business only where this phone has seen it offered (ADR-220)', () => {
+    const lender = { ...officer, permissions: ['lending.advisor.use', 'lending.insights.read'] } as Me;
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
+    expect(ids(articlesFor(lender))).not.toContain('ask-your-business');
+    askOffered(true);
+    expect(ids(articlesFor(lender))).toContain('ask-your-business');
+    expect(ids(articlesFor(officer))).not.toContain('ask-your-business');
+    const text = articleText(articleById('ask-your-business')!);
+    for (const said of ['It only reads', 'What it can answer', 'What it cannot answer', 'What leaves your business', 'outside Uganda']) expect(text).toContain(said);
+    vi.unstubAllGlobals();
   });
 
   it('shows how to approve only to someone who may decide a request, not to someone who may only read them', () => {

@@ -8,6 +8,7 @@ import { useCanSellAnywhere } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { FirstItemsCard, useFirstStep } from './first-items';
 import { YOUR_DATA } from '../export-notice';
+import { HomeTitle } from '../home-title';
 
 // The Retail landing page (issue #1026): a plain list of every shop screen the session may use, grouped like the shop's own
 // menu (Sell and sales, Stock, Buying, Money, Reports, Controls; HOME_GROUPS), comes first; the owner's dashboard (or a
@@ -36,13 +37,11 @@ export function RetailHome() {
   const yourData = (me.permissions ?? []).includes('core.data_export.run');
   return (
     <main className={dashboard ? 'rt rt-wide' : 'rt'}>
-      <div className="page-header" data-tour="retail-tiles">
-        <h1>Retail</h1>
-      </div>
+      <HomeTitle title="Retail" tour="retail-tiles" />
       <FirstItemsCard sale />
       {all.length === 0 && <NoAccess what="any retail pages" />}
       {screens.length > 0 && (
-        <div>
+        <div data-tour-also="retail-tiles">
           {HOME_GROUPS.map((group) => {
             const rows = screens.filter((s) => homeGroupOf(s.screen) === group.id);
             const dataRow = group.id === 'reports' && yourData;

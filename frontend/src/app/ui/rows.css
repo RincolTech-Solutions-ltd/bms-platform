@@ -1,7 +1,7 @@
 /*
- * Rows of figures, each a shade apart from the one before (issue #1449, docs/ui-rules.md rule 56), so the eye follows a row across to its
+ * Rows of figures, each a shade apart from the one before (issue #1449, docs/ui-rules.md rule 57), so the eye follows a row across to its
  * amounts: white, then a light tint, and no line between them. The shade follows the rows on screen, whatever filter, search or page
- * drew them. A hover, a pressed or a chosen row has a background of its own, which wins. On a screen only: paper keeps the lines. Forms, menus, cards and lists of choices have none.
+ * drew them. A row under the pointer or a finger takes one colour that is seen on both shades, and a chosen row its own. On a screen only: paper keeps the lines. Forms, menus, cards and lists of choices have none.
  */
 @media screen {
   /* My stock's lines and those drawn like them, the rows a table becomes on a phone, and rows of the kit that end in an amount. */
@@ -53,9 +53,53 @@
     background: var(--color-row-total);
   }
 
+  /* A line closes it off as well, since the two tints are near. */
+  .ps-list > .sw-total {
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  tbody > .row-total > td {
+    border-top: 1px solid var(--color-border);
+  }
+
   /* The two columns that stay while the shops scroll under them are solid. */
-  .stock-matrix tbody > tr:nth-child(even):not(:hover) > td:nth-child(-n + 2) {
+  .stock-matrix tbody > tr:nth-child(even) > td:nth-child(-n + 2) {
     background-color: var(--color-row-alt);
+  }
+
+  /* A row that starts with its name as a heading is shaded whole. */
+  table:not(.facts-table, .facts-table *) > tbody > tr > th[scope='row'] {
+    background-color: transparent;
+    border-bottom: 0;
+  }
+
+  table:not(.facts-table, .facts-table *) > tbody > tr:nth-child(even) > th[scope='row'] {
+    background-color: var(--color-row-shade);
+  }
+
+  /* Under a pointer or a finger, which a phone counts as a hover. Links in the row darken with it, so they stay readable. */
+  .ps-line:hover,
+  .ll-list > li > .ln-item:hover,
+  .row-list:has(> li .list-row-amount) > li > .list-row:is(a, button):hover:not(:disabled) {
+    --color-link: var(--color-row-link);
+
+    background: var(--color-row-hover);
+  }
+
+  /* And it dims while it is pressed, as every row of the kit does (#682). */
+  .ps-line:active:not(:disabled),
+  .ll-list > li > .ln-item:active {
+    transform: none;
+    opacity: var(--press-opacity);
+  }
+
+  @media (hover: hover) {
+    table:not(.facts-table, .facts-table *) > tbody > tr:not(.row-total, .row-detail):hover > :is(td, th),
+    .stock-matrix tbody > tr:nth-child(n):hover > td:nth-child(n) {
+      --color-link: var(--color-row-link);
+
+      background-color: var(--color-row-hover);
+    }
   }
 }
 
@@ -63,6 +107,10 @@
   .table-cards table > tbody > tr > td {
     background-color: transparent;
     border-bottom: 1px solid var(--color-neutral-tint);
+  }
+
+  .table-cards table > tbody > tr:nth-child(n):hover > :is(td, th) {
+    background-color: transparent;
   }
 
   .table-cards table > tbody > tr > td:last-child {

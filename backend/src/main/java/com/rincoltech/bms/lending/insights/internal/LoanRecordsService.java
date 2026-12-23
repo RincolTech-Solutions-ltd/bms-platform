@@ -38,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 class LoanRecordsService implements LoanRecords {
 
     private static final String MEMBERS_READ = "lending.members.read";
+    private static final String MEMBERS_CONTACT = "lending.members.contact";
     private static final String SAVINGS_READ = "lending.savings.read";
     private static final String INVESTMENTS_READ = "lending.investments.read";
 
@@ -147,7 +148,8 @@ class LoanRecordsService implements LoanRecords {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("zone", zone.getId());
         String sql = """
-                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date, max(l.brought_in_on)) AS since
+                SELECT greatest((min(l.created_at) AT TIME ZONE :zone)::date,
+                                max(l.brought_in_on) FILTER (WHERE l.status <> 'cancelled')) AS since
                   FROM lending_loans l WHERE l.status <> 'draft'""" + s.loanFilter("l", p);
         return jdbc.sql(sql)
                 .params(p)
@@ -609,6 +611,34 @@ class LoanRecordsService implements LoanRecords {
                 .param("ids", all)
                 .query((rs, n) -> out.put(id(rs, "id"), rs.getString("name")))
                 .list();
+        return out;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Contact> contacts(Collection<UUID> loanIds) {
+        Scope s = scope(null);
+        Map<UUID, Contact> out = new HashMap<>();
+        if (loanIds.isEmpty() || s.empty()) {
+            return out;
+        }
+        Principal me = CurrentPrincipal.require();
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("loans", new ArrayList<>(loanIds));
+        jdbc.sql("""
+                        SELECT l.id, l.branch_id, m.branch_id AS member_branch, m.full_name, m.member_no, m.phone_e164
+                          FROM lending_loans l JOIN lending_members m ON m.id = l.member_id
+                         WHERE l.id IN (:loans) AND coalesce(m.phone_e164, '') <> ''""" + s.loanFilter("l", p)).params(p).query(rs -> {
+            if (!me.may(MEMBERS_CONTACT, id(rs, "branch_id"))) {
+                return;
+            }
+            String name = rs.getString("full_name");
+            boolean named = name != null && !name.isBlank() && me.may(MEMBERS_READ, id(rs, "member_branch"));
+            out.put(
+                    id(rs, "id"),
+                    new Contact(
+                            named ? name.strip() : "Member " + rs.getString("member_no"), rs.getString("phone_e164")));
+        });
         return out;
     }
 }

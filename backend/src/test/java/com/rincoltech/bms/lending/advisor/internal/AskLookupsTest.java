@@ -267,8 +267,7 @@ class AskLookupsTest {
         shapes.add(new Shape(java.util.regex.Pattern.compile("^" + regex + "$"), holds));
     }
 
-    private static final String LEFT_OUT = " Costs recorded for no branch are not counted.";
-
+    /** The line has the note that costs of no branch are not counted. */
     private boolean leftOut;
 
     /** What one branch made is told without the costs of no branch, and says so; of the whole business it never does. */
@@ -278,8 +277,6 @@ class AskLookupsTest {
 
     private void read(String said) {
         String text = covered(said);
-        leftOut = text.endsWith(LEFT_OUT);
-        text = text.replace(LEFT_OUT, "");
         boolean known = false;
         for (Shape s : shapes) {
             Matcher m = s.pattern().matcher(text);
@@ -477,7 +474,7 @@ class AskLookupsTest {
                                 .orElseThrow()
                         == count(m.group(3)));
         shape(
-                "You could say to " + M + ": \"Good day\\. (?:" + U
+                "You could say to " + M + ": \"Good day, \\{M:\\1\\}\\. (?:" + U
                         + " on your (loans?) is late, and the first of it was due on " + DAY
                         + "|You are late with a loan payment)\\. Which day this week can you pay, and how much\\?\"",
                 m -> {
@@ -542,7 +539,7 @@ class AskLookupsTest {
                     long paid = sum(part(m.group(3), m.group(4)), l -> settled(l, w));
                     return in.size() == count(m.group(6))
                             && sum(in, l -> due(l, w[0], w[1])) == money(m.group(1))
-                            && paid == (m.group(7) == null ? 0 : money(m.group(7)))
+                            && (m.group(7) == null || paid == money(m.group(7)))
                             && m.group(2).equals("due") == (paid == 0);
                 });
         shape("Nothing is due from borrowers" + AT + " " + WHEN + "\\.", m -> {
@@ -611,7 +608,9 @@ class AskLookupsTest {
         });
         // In and out
         shape(
-                "(?:No payment from borrowers" + AT + " is recorded|Borrowers" + AT + " paid you " + U + ") " + WHEN
+                "(?:No payment from borrowers" + AT + " is recorded|Borrowers" + AT + " paid you " + U + ") "
+                        + NOT_SHORT
+                        + WHEN
                         + "(?:, on (\\d+) loans?)?\\.((?: That is| There was| It was| It is too early).*)?",
                 m -> {
                     String b = m.group(1) == null ? m.group(3) : m.group(1);
@@ -632,7 +631,7 @@ class AskLookupsTest {
                                     d -> sum(of, l -> paid(l, d[0], d[1])));
                 });
         shape(
-                "(?:No loan" + AT + " was given out|You lent out " + U + AT + ") " + WHEN
+                "(?:No loan" + AT + " was given out|You lent out " + U + AT + ") " + NOT_SHORT + WHEN
                         + "(?:, in (\\d+) loans?)?\\.((?: That is| There was| It was).*)?",
                 m -> {
                     LocalDate[] w = when(m.group(6));
@@ -642,6 +641,39 @@ class AskLookupsTest {
                             && (m.group(7) == null
                                     || of.stream().filter(l -> lent(l, w) > 0).count() == count(m.group(7)))
                             && against(m.group(8) == null ? "" : m.group(8), is, w, d -> sum(of, l -> lent(l, d)));
+                });
+        // The same of this month in one short sentence, for a general question
+        shape(
+                "(?:No payment from borrowers" + AT + " is recorded|Borrowers" + AT + " paid you " + U + ")" + SO_FAR,
+                m -> soFar(
+                        m,
+                        5,
+                        m.group(5) == null ? 0 : money(m.group(5)),
+                        d -> sum(
+                                part(
+                                        m.group(1) == null ? m.group(3) : m.group(1),
+                                        m.group(2) == null ? m.group(4) : m.group(2)),
+                                l -> paid(l, d[0], d[1]))));
+        shape("(?:No loan" + AT + " was given out|You lent out " + U + AT + ")" + SO_FAR, m -> {
+            List<Loan> of = m.group(3) == null ? part(m.group(1), m.group(2)) : part(m.group(4), m.group(5));
+            return soFar(m, 5, m.group(3) == null ? 0 : money(m.group(3)), d -> sum(of, l -> lent(l, d)));
+        });
+        shape(
+                "You made (a loss of )?" + U + "( after expenses)?" + AT
+                        + " this month so far(?:, with no expenses recorded)?(?:, against (a loss of )?"
+                        + U + " from (.+))?\\.",
+                m -> {
+                    LocalDate[] w = {TODAY.withDayOfMonth(1), TODAY};
+                    LocalDate[] b = AskLookups.before(w[0], w[1]);
+                    boolean held = now[0].completeSince != null && !now[0].completeSince.isAfter(b[0]);
+                    return net(figures(m.group(4), w)) == signed(m.group(1), m.group(2))
+                            && costs(m.group(4))
+                            && (figures(m.group(4), w).expensesMinor() == 0) == (m.group(3) == null)
+                            && m.group().contains("with no expenses recorded") == (m.group(3) == null)
+                            && held == (m.group(7) != null)
+                            && (!held
+                                    || eq(List.of(when(m.group(8))), List.of(b))
+                                            && net(figures(m.group(4), b)) == signed(m.group(6), m.group(7)));
                 });
         shape("The average loan given out" + AT + " " + WHEN + " was " + U + "\\.", m -> {
             LocalDate[] w = when(m.group(3));
@@ -1160,6 +1192,80 @@ class AskLookupsTest {
                                 && l.member().toString().equals(m.group(1))));
     }
 
+    /** What the short sentences of this month leave to their longer forms. */
+    private static final String NOT_SHORT = "(?!.*this month so far(?:\\.$|, (?:the same|after|against|UGX)))";
+
+    private static final String SO_FAR = " this month so far(?:, (?:(the same as)|after (nothing)|after " + U + "|" + U
+            + " (more|less) than) from (.+))?\\.";
+
+    /** @param g the last group before {@link #SO_FAR} */
+    private boolean soFar(Matcher m, int g, long is, ToLongFunction<LocalDate[]> of) {
+        LocalDate[] w = {TODAY.withDayOfMonth(1), TODAY};
+        LocalDate[] b = AskLookups.before(w[0], w[1]);
+        boolean held = now[0].completeSince != null && !now[0].completeSince.isAfter(b[0]);
+        if (is != of.applyAsLong(w) || held != (m.group(g + 6) != null)) {
+            return false;
+        }
+        if (!held) {
+            return true;
+        }
+        long was = of.applyAsLong(b);
+        return eq(List.of(when(m.group(g + 6))), List.of(b))
+                && (m.group(g + 1) != null
+                        ? is == was
+                        : m.group(g + 2) != null
+                                ? was == 0 && is > 0
+                                : m.group(g + 3) != null
+                                        ? is == 0 && was == money(m.group(g + 3))
+                                        : Math.abs(is - was) == money(m.group(g + 4))
+                                                && m.group(g + 5).equals(is > was ? "more" : "less"));
+    }
+
+    private static long signed(String loss, String amount) {
+        return (loss == null ? 1 : -1) * money(amount);
+    }
+
+    private static long net(Figures f) {
+        return f.interestMinor() + f.feesMinor() - f.expensesMinor() - f.writtenOffMinor();
+    }
+
+    private static final java.util.regex.Pattern PAIR = java.util.regex.Pattern.compile(
+            "^(Earned|Spent|Loans written off|Left over): (a loss of )?" + U + ", against (a loss of )?" + U + "$");
+
+    /** Two periods side by side: each row is the same figure of both, and nothing that moved the result is missing. */
+    private void sideBySide(String heading, List<Row> rows) {
+        Matcher h = java.util.regex.Pattern.compile("^(.+), against (.+?)" + AT + ":$")
+                .matcher(heading);
+        assertThat(h.matches()).as(heading).isTrue();
+        LocalDate[] w = when(h.group(1));
+        LocalDate[] b = when(h.group(2));
+        assertThat(b).as(heading).containsExactly(AskLookups.before(w[0], w[1]));
+        assertThat(costs(h.group(3))).as(heading).isTrue();
+        Figures now = figures(h.group(3), w);
+        Figures was = figures(h.group(3), b);
+        assertThat(rows.stream().map(r -> r.text().replaceAll(":.*", "")).filter(t -> !t.equals("Main reason")))
+                .containsExactlyElementsOf(
+                        now.writtenOffMinor() + was.writtenOffMinor() == 0
+                                ? List.of("Earned", "Spent", "Left over")
+                                : List.of("Earned", "Spent", "Loans written off", "Left over"));
+        for (Row r : rows) {
+            Matcher m = PAIR.matcher(r.text());
+            if (!m.matches()) {
+                assertThat(r.text()).startsWith("Main reason: ");
+                assertThat(explained(r.text(), now, was)).as(r.text()).isTrue();
+                continue;
+            }
+            ToLongFunction<Figures> of = switch (m.group(1)) {
+                case "Earned" -> f -> f.interestMinor() + f.feesMinor();
+                case "Spent" -> Figures::expensesMinor;
+                case "Loans written off" -> Figures::writtenOffMinor;
+                default -> AskLookupsTest::net;
+            };
+            assertThat(signed(m.group(2), m.group(3))).as(r.text()).isEqualTo(of.applyAsLong(now));
+            assertThat(signed(m.group(4), m.group(5))).as(r.text()).isEqualTo(of.applyAsLong(was));
+        }
+    }
+
     // ---- Sums of the reader's own -----------------------------------------------------------------------------------
 
     private boolean anyPart(List<Loan> loans, Predicate<List<Loan>> holds) {
@@ -1401,13 +1507,16 @@ class AskLookupsTest {
 
     private void readAll(AskFound found) {
         for (Line l : found.lines()) {
+            leftOut = l.note() != null;
+            assertThat(l.note()).isIn(null, AskLookups.LEFT_OUT);
+            String all = l.text() + " " + l.rows().stream().map(Row::text).collect(Collectors.joining(" "));
             if (l.figure() != null) {
                 // What stands large over the sentence is an amount of that sentence.
                 Matcher f = java.util.regex.Pattern.compile(
                                 "^" + U + " [a-z ]+(?:, all of it late|, " + U + " of it late)?$")
                         .matcher(l.figure());
                 assertThat(f.matches()).as(l.figure()).isTrue();
-                assertThat(l.text()).contains("UGX " + f.group(1));
+                assertThat(all).contains("UGX " + f.group(1));
                 if (f.group(2) != null) {
                     assertThat(l.text()).contains("UGX " + f.group(2) + " of it is late");
                 }
@@ -1531,6 +1640,9 @@ class AskLookupsTest {
         }
         if (l.about().equals("late_call")) {
             calls(said, l.rows());
+        }
+        if (l.about().equals("change_net_income")) {
+            sideBySide(said, l.rows());
         }
     }
 

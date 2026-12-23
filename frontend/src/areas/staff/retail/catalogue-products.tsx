@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, inWords, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -47,7 +48,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { allOf, placesWord } from '../covers-words';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
-import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
+import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
@@ -210,7 +211,10 @@ export function namesOf(typed: string, own = ''): string[] {
   });
 }
 
-export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpen }: {
+/** What the item form shows of an item, to tell whether a change by someone else is in it. */
+const itemFields = (p: Product) => [p.description, p.category_id, p.unit_id, p.also_called ?? [], p.variant?.size, p.variant?.colour];
+
+interface ProductFormProps {
   product?: Product;
   /** Issue #493: the category the item is added in; the form then has no category dropdown. */
   category?: Category;
@@ -218,7 +222,16 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   onSaved: (text: string, added?: Product) => void;
   onCancel: () => void;
   onOpen?: (id: string) => void;
-}) {
+}
+
+/** Add an item, or change one: a change is made over the item as it was when the form opened (issue #1436). */
+export function ProductForm(props: ProductFormProps) {
+  const edit = useEditForm<Product>(props.product ?? null);
+  return <ProductFields key={edit.round} {...props} product={edit.from ?? undefined} live={props.product} edit={edit} />;
+}
+
+/** `product` is the item as the form opened on it, `live` as last read: what the parts below save by themselves shows from `live`. */
+function ProductFields({ product, live = product, edit, category: fixed, onSaved, onCancel, onOpen }: ProductFormProps & { live?: Product; edit: EditForm<Product> }) {
   const { me, branch } = useStaff();
   // Issue #1055: offline the form says before anything is typed that saving it needs the internet.
   const online = useOnline();
@@ -244,8 +257,6 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const [categoryId, setCategoryId] = useState(product?.category_id ?? fixed?.id ?? '');
   const [showErrors, setShowErrors] = useState(false);
   const [unitId, setUnitId] = useState(product?.unit_id ?? '');
-  // Issue #830: Delete and Bring back (DeleteItem) change it on their own; Save changes keeps it as it is.
-  const active = product?.active !== false;
   const canManage = (me.permissions ?? []).includes('retail.catalogue.manage');
   // Issue #384: a size or colour of an item takes its name, category and unit from the item; it changes its own size and colour.
   const variant = product?.variant;
@@ -306,13 +317,30 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const nameKey = `${description.trim()}|${unitId}`;
   const nameChanged = !variant && (!product || description.trim() !== product.description || unitId !== product.unit_id);
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
+  // Issue #1436: only what the person changed is sent, told against the item the form opened on.
+  const changes = !product ? {} : variant ? {
+    ...(size.trim() !== (variant.size ?? '') ? { variant_size: size.trim() } : {}),
+    ...(colour.trim() !== (variant.colour ?? '') ? { variant_colour: colour.trim() } : {}),
+  } : {
+    ...(description.trim() !== product.description ? { description: description.trim() } : {}),
+    ...(categoryId !== product.category_id ? { category_id: categoryId } : {}),
+    ...(unitId !== product.unit_id ? { unit_id: unitId } : {}),
+    ...(othersChanged ? { also_called: otherList } : {}),
+  };
+  const yours = inWords(
+    'description' in changes && `name ${changes.description}`,
+    'category_id' in changes && `category ${(categories.data ?? []).find((c) => c.id === categoryId)?.name ?? ''}`,
+    'unit_id' in changes && `single unit ${(units.data ?? []).find((u) => u.id === unitId)?.name ?? ''}`,
+    'also_called' in changes && (otherList.length > 0 ? `also called ${otherList.join(' and ')}` : 'no other names'),
+    'variant_size' in changes && (size.trim() ? `size ${size.trim()}` : 'no size'),
+    'variant_colour' in changes && (colour.trim() ? `colour ${colour.trim()}` : 'no colour'),
+  );
   // A second press before the first request has started must not send another: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   const save = useMutation({
     mutationFn: async (duplicateReason?: string): Promise<{ saved: Product; made?: number; photoNote: string | null; kept?: string }> => {
       const reason = duplicateReason ? { duplicate_reason: duplicateReason } : {};
-      if (product && variant) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { active, variant_size: size.trim(), variant_colour: colour.trim() }), photoNote: null };
-      if (product) return { saved: await retail.updateProduct(product.id ?? '', product.version ?? 1, { description: description.trim(), category_id: categoryId, unit_id: unitId, active, ...reason, ...(othersChanged ? { also_called: otherList } : {}) }), photoNote: null };
+      if (product) return { saved: await edit.save({ send: (version) => retail.updateProduct(product.id ?? '', version, { ...changes, ...reason }), read: () => retail.getProduct(product.id ?? ''), fields: itemFields }, yours), photoNote: null };
       // Issue #699: the level it is usually sold at keeps the price typed for one of it; Buy stock opens on the usual buying level.
       const packs = packages.length > 0 ? { packs: packsToSend(priced, mayPrice, buyPieces !== null ? buyAt.key : null) } : {};
       if (sized) {
@@ -348,6 +376,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
       else onSaved(`${saved.description} added ${made !== undefined ? inSizes(made, options.sizes.length, options.colours.length) : `as ${saved.code}`}${withPackages(packages, units.data ?? [])}.${photoNote ? ` ${photoNote}` : ''}`, saved);
     },
     onError: (error) => {
+      reloadIfStale(error, queryClient);
       const found = existingOf(error);
       if (found) setExists({ ...found, mayAddAnyway: found.mayAddAnyway && canAddAnyway });
     },
@@ -382,6 +411,10 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
       return;
     }
     if (busy || sending.current) return;
+    if (product && Object.keys(changes).length === 0) {
+      if (!edit.nothingToSave()) onCancel();
+      return;
+    }
     // Read at the press (issue #1055): offline a new item is kept on the phone, with no name check (the server checks its name
     // when it is sent); sizes and packages are never kept, so they are refused here, plainly, before anything is sent.
     const noNetwork = !online || (typeof navigator !== 'undefined' && navigator.onLine === false);
@@ -395,6 +428,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
   const forget = () => { setExists(null); setSimilar(null); save.reset(); };
   return (
     <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      {product && <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />}
       <h2>{product ? 'Change this item' : fixed ? `Add an item to ${fixed.name}` : 'Add an item'}</h2>
       {/* Issue #1055: said before anything is typed, never after Save. */}
       {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before">{product ? CHANGE_ITEM_OFFLINE : keeps ? ADD_ITEM_KEPT : ADD_ITEM_OFFLINE}</p>}
@@ -515,17 +549,17 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
       {product ? (
         <>
           {/* Issue #728: none here and some at another shop says where, with a switch there. */}
-          <ItemElsewhere product={product} />
+          <ItemElsewhere product={live ?? product} />
           {/* Issue #617: the photo comes first, under the name, not below the packs, barcodes and stock levels. Issue #1196
               (ADR-184): up to 8 photos in order, the first the main photo; each opens full screen. */}
           {canManage && <PhotoGallery owner="product" id={product.id ?? ''} label={product.description ?? ''} canManage />}
-          {canManage && <DeleteItem product={product} onDone={onSaved} />}
+          {canManage && <DeleteItem product={live ?? product} onDone={onSaved} />}
           <p className="hint">To change the price, use Change price on the list.</p>
           <PacksTurnOn />
-          <PackEditor product={product} />
-          <BarcodeEditor product={product} />
+          <PackEditor product={live ?? product} />
+          <BarcodeEditor product={live ?? product} />
           <StockMinimumEditor productId={product.id ?? ''} unit={product.unit} />
-          <MakeFamilyPanel product={product} />
+          <MakeFamilyPanel product={live ?? product} />
         </>
       ) : (
         <>
@@ -574,7 +608,7 @@ export function ProductForm({ product, category: fixed, onSaved, onCancel, onOpe
           onChangeName={forget}
         />
       )}
-      {!exists && !packError && <Problem error={save.error ?? check.error} />}
+      {!exists && !packError && !isStale(save.error) && <Problem error={save.error ?? check.error} />}
       <BusyButton busy={busy} type="submit" className="rt-primary" disabled={exists !== null || similar !== null}>{product ? 'Save changes' : 'Add item'}</BusyButton>
       <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
     </form>
@@ -591,7 +625,7 @@ export function belowCostHint(sellMinor: number | null, costMinor: number | null
 }
 
 /** A price change as typed, kept with the entry on the phone so Fix opens it again (issue #1055, ADR-152). */
-export interface PriceDraft { sell: string; cost: string; reason: string }
+export interface PriceDraft { sell?: string; cost?: string; reason: string }
 
 /** The draft name Fix puts a refused price change back under, for this person and item. */
 export const priceFixName = (userId: string, productId: string): string => `price-fix:${userId}:${productId}`;
@@ -610,7 +644,15 @@ function takeFixedPrice(name: string): PriceDraft | null {
   }
 }
 
-export function PriceForm({ product, onSaved, onCancel }: { product: Product; onSaved: (text: string) => void; onCancel: () => void }) {
+interface PriceFormProps { product: Product; onSaved: (text: string) => void; onCancel: () => void }
+
+/** Change an item's prices, over the item as it was when the form opened (issue #1436). */
+export function PriceForm(props: PriceFormProps) {
+  const edit = useEditForm<Product>(props.product);
+  return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} />;
+}
+
+function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { edit: EditForm<Product> }) {
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const staff = useOptionalStaff();
@@ -642,13 +684,13 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
     ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}),
     reason: reason.trim(),
   };
-  // Kept offline only with the version the phone read (review of #1057); online the server reads the version as before.
-  const version = product.version ?? 1;
+  // Kept offline only with the version the phone read (review of #1057).
   const keepable = typeof product.version === 'number';
+  const yours = inWords(sellChanged && `selling price ${money(sellMinor ?? 0)}`, costChanged && `last paid ${money(costMinor ?? 0)}`);
   const save = useMutation({
     // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
     // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
-    mutationFn: () => !keepable ? retail.editPrices(product.id ?? '', version, body, key) : entries.save(
+    mutationFn: () => edit.save({ read: () => retail.getProduct(product.id ?? ''), fields: (p) => [p.sell_minor, p.cost_minor], send: (version) => !keepable ? retail.editPrices(product.id ?? '', version, body, key) : entries.save(
       {
         kind: 'price',
         path: `/api/v1/retail/products/${product.id ?? ''}/prices`,
@@ -659,10 +701,12 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         // What changed, as the bar shows it (third review of #1057): the new selling price, else the new buying price.
         detail: `${product.description ?? 'item'}, ${sellChanged ? money(sellMinor ?? 0) : `bought at ${money(costMinor ?? 0)}`}`,
         headers: { 'If-Match': `"${version}"` },
-        fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { sell, cost, reason } satisfies PriceDraft },
+        // Only what was changed goes back into the form (issue #1436): an untouched price of that day would undo a newer one.
+        fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { ...(sellChanged ? { sell } : {}), ...(costChanged ? { cost } : {}), reason } satisfies PriceDraft },
       },
       () => retail.editPrices(product.id ?? '', version, body, key),
-    ),
+    ) }, yours),
+    onError: (error) => reloadIfStale(error, queryClient),
     onSuccess: (saved) => {
       if (isKept(saved)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -675,6 +719,7 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
       <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         {entries.offlineMode && <OfflineFormNote what="price change" />}
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
+        <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />
         <h2>Change the price of {product.description}</h2>
         <p>Now sells at <strong>{money(product.sell_minor ?? 0)}</strong>{profit && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}.</p>
         {profit && (
@@ -688,7 +733,7 @@ export function PriceForm({ product, onSaved, onCancel }: { product: Product; on
         <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
         {hint && <p role="note" className="alert alert-warning">{hint}</p>}
         <ReasonField id="price-reason" label="Why is the price changing?" value={reason} onChange={setReason} asked={reasonsAsked} />
-        <Problem error={save.error} />
+        <Problem error={isStale(save.error) ? null : save.error} />
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
       </form>

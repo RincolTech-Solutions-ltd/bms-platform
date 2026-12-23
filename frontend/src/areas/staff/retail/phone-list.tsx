@@ -10,7 +10,7 @@ import { useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { alwaysCovers } from '../page-scope';
-import { Price } from './item-lines';
+import { money } from './ui';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
 
@@ -90,7 +90,7 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
         <div className="ps-headings record-columns" aria-hidden="true">
           <span className="ps-first">{heads[0]}</span>
           <span>{heads[1]}</span>
-          <span>{heads[2]}</span>
+          <span>{heads[2]}, UGX</span>
         </div>
       )}
     />
@@ -106,13 +106,26 @@ export interface RecordLine {
   /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
   more?: string;
   first: string;
+  /** An amount in the first column in place of `first`, never cut; its heading says UGX. */
+  firstMinor?: number;
   second: string;
   amount?: number;
   /** What needs a look, in a word or two beside the number, so the line stays as low as the others. */
   warning?: string;
 }
 
-/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount. The whole line opens the record. */
+const amount = (minor: number) => money(minor).split(' ')[1];
+
+/** Shuts a record's sheet once the list no longer holds it (cancelled from the sheet, another chip), so it never opens again by itself. */
+export function useShutWhenGone(opened: string, held: boolean, settled: boolean, shut: () => void): void {
+  const gone = opened !== '' && settled && !held;
+  useEffect(() => {
+    if (gone) shut();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount, on two lines whatever they hold: a long name gives way to the number, and UGX is said once in the
+ * headings. The whole line opens the record. */
 export function RecordLines({ label, heads, lines, to, onOpen }: {
   label: string;
   heads: [string, string, string];
@@ -131,8 +144,8 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
           const body = (
             <>
               <span className="ps-name">
-                <span className="ps-title">
-                  <span>{l.name} </span>
+                <span className="ps-title record-title">
+                  <span className="record-name">{l.name} </span>
                   <span className="ps-note record-note">
                     {l.more && <span className="record-more">{l.more} </span>}
                     <span>{l.note} </span>
@@ -142,9 +155,9 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
                 <RowChevron />
               </span>
               <span className="ps-figures record-columns">
-                {figure(heads[0], <span className="ps-category">{l.first}</span>, true)}
+                {figure(heads[0], l.firstMinor === undefined ? <span className="ps-category">{l.first}</span> : <span className="num record-amount">{amount(l.firstMinor)}</span>, true)}
                 {figure(heads[1], <span className="ps-word">{l.second}</span>)}
-                {figure(heads[2], l.amount === undefined ? <span /> : <Price minor={l.amount} />)}
+                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num">{amount(l.amount)}</span>)}
               </span>
             </>
           );

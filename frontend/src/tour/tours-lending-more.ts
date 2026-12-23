@@ -521,7 +521,8 @@ export const staffHomePage: Tour = {
   // Version 5 adds the shop's AI assistant card (issue #422).
   // Version 6 adds a lender's morning brief (issue #1377).
   // Version 7 adds Ask your business, on top (issue #1393).
-  version: 7,
+  // Version 8 says what Home starts with, under the one-row bar of a phone.
+  version: 8,
   title: 'This page: staff home',
   audience: () => true,
   autoStart: false,
@@ -531,7 +532,7 @@ export const staffHomePage: Tour = {
       id: 'header',
       target: 'staff-home-header',
       title: 'Your home page',
-      body: 'This is where you land after you sign in. The badge says whether the system is up.',
+      body: 'This is where you land after you sign in. What needs you today comes first.',
     },
     {
       id: 'areas',

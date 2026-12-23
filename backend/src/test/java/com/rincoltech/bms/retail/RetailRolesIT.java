@@ -407,7 +407,8 @@ class RetailRolesIT extends IntegrationTest {
                 HttpMethod.PUT,
                 "/api/v1/users/" + other + "/roles",
                 List.of(Map.of("role_key", "tenant_admin", "branch_id", t.headOffice())),
-                owner);
+                owner,
+                Map.of("If-Match", String.valueOf(Api.userVersion(other))));
         assertThat(limited.getStatusCode()).as("%s", limited.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThatThrownBy(() -> TestDatabase.owner()
                         .sql("""
@@ -432,7 +433,8 @@ class RetailRolesIT extends IntegrationTest {
                 List.of(
                         Map.of("role_key", "retail_storekeeper", "branch_id", t.headOffice()),
                         Map.of("role_key", "retail_storekeeper", "branch_id", t.secondBranch())),
-                owner);
+                owner,
+                Map.of("If-Match", String.valueOf(Api.userVersion(person))));
         assertThat(set.getStatusCode()).as("%s", set.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(set.getBody().get("roles")).hasSize(2);
 

@@ -77,8 +77,20 @@ final class AskApi {
             @Schema(description = "For late: the loan officer the line was about, or null")
             UUID officerId) {}
 
+    /** Whom to call: only for a person who may see the number, and never written to a log. */
+    @Schema(
+            name = "AskBusinessCall",
+            description = "The borrower of a row to call; null without lending.members.contact in the loan's branch")
+    record CallView(String name, String phone) {
+
+        @Override
+        public String toString() {
+            return "CallView[]";
+        }
+    }
+
     @Schema(name = "AskBusinessRow")
-    record RowView(String text, LinkView link) {}
+    record RowView(String text, LinkView link, CallView call) {}
 
     @Schema(name = "AskBusinessLine")
     record LineView(

@@ -10402,7 +10402,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a user's roles and branch scopes (FR-IAM-01) */
+        /** Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01) */
         put: operations["setUserRoles"];
         post?: never;
         delete?: never;
@@ -11043,6 +11043,11 @@ export interface components {
             reason?: string;
             step?: components["schemas"]["AskBusinessRow"];
         };
+        /** @description The borrower of a row to call; null without lending.members.contact in the loan's branch */
+        AskBusinessCall: {
+            name?: string;
+            phone?: string;
+        };
         /** @description A name in the question fits several: the person picks one and asks again */
         AskBusinessChoice: {
             options?: components["schemas"]["AskBusinessOption"][];
@@ -11101,6 +11106,7 @@ export interface components {
         };
         /** @description One thing to do next, or null */
         AskBusinessRow: {
+            call?: components["schemas"]["AskBusinessCall"];
             link?: components["schemas"]["AskBusinessLink"];
             text?: string;
         };
@@ -45111,7 +45117,9 @@ export interface operations {
     setUserRoles: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string;
+            };
             path: {
                 user_id: string;
             };

@@ -110,11 +110,15 @@ class UserController {
 
     @PutMapping("/{user_id}/roles")
     @RequiresPermission("core.users.manage")
-    @Operation(summary = "Replace a user's roles and branch scopes (FR-IAM-01)", operationId = "setUserRoles")
-    UserResponse setRoles(
+    @Operation(
+            summary = "Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01)",
+            operationId = "setUserRoles")
+    ResponseEntity<UserResponse> setRoles(
             @PathVariable("user_id") UUID userId,
+            @RequestHeader(name = "If-Match", required = false) String ifMatch,
             @RequestBody @Size(min = 1, max = 20) List<@Valid RoleAssignmentRequest> roles) {
-        return service.setRoles(userId, roles);
+        UserResponse user = service.setRoles(userId, ifMatch, roles);
+        return ResponseEntity.ok().eTag(String.valueOf(user.version())).body(user);
     }
 
     @PostMapping("/{user_id}/deactivate")

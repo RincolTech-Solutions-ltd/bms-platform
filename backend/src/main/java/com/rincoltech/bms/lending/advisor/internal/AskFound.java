@@ -65,8 +65,13 @@ record AskFound(List<Line> lines, List<Step> steps) {
      * @param place the part of the business this person sees, for example {@code in the branches you can see}, or null for all of it
      * @param since for days before BMS held the whole book, the sentence that says from when it does, or null
      * @param branch the one branch that was counted, or null: what stands beside a figure is taken from here, never from the screen
+     * @param beside where the sides of a comparison are not of one branch, the branch of each, null for all of them; else empty
      */
-    record Cover(String place, String since, UUID branch) {
+    record Cover(String place, String since, UUID branch, List<UUID> beside) {
+
+        Cover(String place, String since, UUID branch) {
+            this(place, since, branch, List.of());
+        }
 
         static final Cover ALL = new Cover(null, null, null);
 
@@ -111,6 +116,8 @@ record AskFound(List<Line> lines, List<Step> steps) {
      * @param after what the short form leans on, so that the order a model picks can never make it say something else: {@link
      *     #NAMED} (a line of the same lookup, shown just before with nothing between, gave the person or the days in full), or the
      *     {@code about} of the line that must stand straight before it, a whole family when it ends in an underscore
+     * @param note what the figures of the line leave out, said once in the small print under the whole answer, or null
+     * @param sums what a period made, on the line that tells it, so that two periods can stand side by side; else null
      */
     record Line(
             String about,
@@ -121,10 +128,29 @@ record AskFound(List<Line> lines, List<Step> steps) {
             String after,
             List<Row> rows,
             Link link,
-            String figure) {
+            String figure,
+            String note,
+            Sums sums) {
 
         Line {
             rows = List.copyOf(rows);
+        }
+
+        Line(
+                String about,
+                String text,
+                String bare,
+                Cover cover,
+                String brief,
+                String after,
+                List<Row> rows,
+                Link link,
+                String figure) {
+            this(about, text, bare, cover, brief, after, rows, link, figure, null, null);
+        }
+
+        private Line with(String about, String figure, String note, Sums sums) {
+            return new Line(about, text, bare, cover, brief, after, rows, link, figure, note, sums);
         }
 
         /** Its whole text gives the person or the days that a short form after it leaves out. */
@@ -152,7 +178,35 @@ record AskFound(List<Line> lines, List<Step> steps) {
                     null,
                     rows,
                     link,
-                    figure);
+                    figure,
+                    note,
+                    sums);
+        }
+    }
+
+    /**
+     * What was earned and spent in some days.
+     *
+     * @param when the days in a few words, {@code November 2026} or {@code 1 to 23 December}
+     * @param branch the branch asked about, or null for all
+     */
+    record Sums(
+            java.time.LocalDate from,
+            java.time.LocalDate to,
+            String when,
+            UUID branch,
+            long earnedMinor,
+            long spentMinor,
+            long lostMinor,
+            long recoveredMinor) {
+
+        /** The branch as a token, or "". */
+        String where() {
+            return branch == null ? "" : token('B', branch);
+        }
+
+        long leftMinor() {
+            return earnedMinor - spentMinor - lostMinor + recoveredMinor;
         }
     }
 
@@ -213,8 +267,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
 
         /** A line of another lookup as it stands, with its own cover. */
         Builder take(String about, Line l) {
-            lines.add(new Line(
-                    about, l.text(), l.bare(), l.cover(), l.brief(), l.after(), l.rows(), l.link(), l.figure()));
+            lines.add(l.with(about, l.figure(), l.note(), l.sums()));
             return this;
         }
 
@@ -232,8 +285,20 @@ record AskFound(List<Line> lines, List<Step> steps) {
         /** The figure of the line just added. */
         Builder figure(String figure) {
             Line l = lines.removeLast();
-            lines.add(new Line(
-                    l.about(), l.text(), l.bare(), l.cover(), l.brief(), l.after(), l.rows(), l.link(), figure));
+            lines.add(l.with(l.about(), figure, l.note(), l.sums()));
+            return this;
+        }
+
+        /** What the line just added leaves out: one sentence, or null for nothing. */
+        Builder note(String note) {
+            Line l = lines.removeLast();
+            lines.add(l.with(l.about(), l.figure(), note, l.sums()));
+            return this;
+        }
+
+        Builder sums(Sums sums) {
+            Line l = lines.removeLast();
+            lines.add(l.with(l.about(), l.figure(), l.note(), sums));
             return this;
         }
 

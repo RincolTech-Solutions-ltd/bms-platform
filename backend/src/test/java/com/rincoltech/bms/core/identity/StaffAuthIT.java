@@ -699,7 +699,8 @@ class StaffAuthIT extends IntegrationTest {
                 org.springframework.http.HttpMethod.PUT,
                 "/api/v1/users/" + admin + "/roles",
                 List.of(Map.of("role_key", "auditor")),
-                adminSession.accessToken());
+                adminSession.accessToken(),
+                Map.of("If-Match", String.valueOf(Api.userVersion(admin))));
         assertThat(demote.getBody().get("code").asString()).isEqualTo("last_tenant_admin");
     }
 

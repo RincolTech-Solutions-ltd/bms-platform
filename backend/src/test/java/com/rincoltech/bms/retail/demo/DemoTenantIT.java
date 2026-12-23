@@ -317,6 +317,7 @@ class DemoTenantIT extends IntegrationTest {
         h.add("X-Dev-User-Id", otherAdmin.toString());
         h.add("X-Dev-Permissions", "core.users.read,core.users.manage");
         h.add("X-Dev-Branch-Ids", "*");
+        h.add("If-Match", String.valueOf(Api.userVersion(otherAdmin)));
         return http.exchange(path, method, new org.springframework.http.HttpEntity<>(body, h), JsonNode.class);
     }
 

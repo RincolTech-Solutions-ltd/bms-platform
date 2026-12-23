@@ -19,6 +19,8 @@ import { Investments } from '../src/areas/staff/lending/investments';
 import { Loans } from '../src/areas/staff/lending/loans';
 import { Members } from '../src/areas/staff/lending/members';
 import { LendingPerformancePage } from '../src/areas/staff/lending/performance';
+import { StaffHome } from '../src/areas/staff/home';
+import { RetailHome } from '../src/areas/staff/retail/home';
 import { Accounts } from '../src/areas/staff/lending/savings';
 import { PageTop } from '../src/areas/staff/page-menu';
 import { StaffBar } from '../src/areas/staff/route';
@@ -37,8 +39,8 @@ const page = new URLSearchParams(window.location.search).get('page') ?? 'loans';
 const base = mockMe('admin');
 const me = {
   ...base,
-  modules: ['lending'],
-  permissions: ['lending.loans.read', 'lending.loans.create', 'lending.members.read', 'lending.members.create', 'lending.savings.read', 'lending.investments.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.reports.portfolio'],
+  modules: page === 'shop' ? ['retail'] : ['lending'],
+  permissions: page === 'shop' ? base.permissions : ['lending.loans.read', 'lending.loans.create', 'lending.members.read', 'lending.members.create', 'lending.savings.read', 'lending.investments.read', 'lending.collateral.read', 'lending.collateral.manage', 'lending.reports.portfolio'],
   permission_scopes: undefined,
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
@@ -90,6 +92,8 @@ const PAGES: Record<string, { at: string; draw: () => ReactElement }> = {
   savings: { at: '/staff/lending/savings', draw: () => <Accounts /> },
   investments: { at: '/staff/lending/investments', draw: () => <Investments /> },
   collateral: { at: '/staff/lending/collateral', draw: () => <CollateralList /> },
+  home: { at: '/staff', draw: () => <StaffHome /> },
+  shop: { at: '/staff/retail', draw: () => <RetailHome /> },
   performance: { at: '/staff/lending/performance', draw: () => <LendingPerformancePage /> },
 };
 const shown = PAGES[page] ?? { at: '/staff', draw: () => <p>No such page</p> };

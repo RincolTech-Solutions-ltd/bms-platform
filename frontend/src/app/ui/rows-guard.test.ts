@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// Rows of figures, each a shade apart (issue #1449, docs/ui-rules.md rule 56): the words read on both shades and on the total, in light
+// Rows of figures, each a shade apart (issue #1449, docs/ui-rules.md rule 57): the words read on both shades and on the total, in light
 // and dark, and the shading is in one place.
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -41,6 +41,15 @@ describe.each([['light', light], ['dark', dark]] as const)('rows of figures in t
 
   it.each(['color-text', 'color-text-muted', 'color-danger', 'color-warning', 'color-success', 'color-link'])('reads %s at 4.5 to 1 on both shades and on the total', (name) => {
     for (const on of [surface, shaded, alt, total]) expect(contrast(hex(token(name, themeOf)), on)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('shows a row under the pointer or a finger on both shades, its words still at 4.5 to 1', () => {
+    const hover = hex(token('color-row-hover', themeOf));
+    for (const on of [surface, shaded, alt]) expect(contrast(hover, on)).toBeGreaterThanOrEqual(1.08);
+    for (const name of ['color-text', 'color-text-muted', 'color-danger', 'color-warning', 'color-success']) expect(contrast(hex(token(name, themeOf)), hover), name).toBeGreaterThanOrEqual(4.5);
+    // A link takes a fifth of the text's colour there.
+    const [link, text] = [hex(token('color-link', themeOf)), hex(token('color-text', themeOf))];
+    expect(contrast(link.map((v, i) => v * 0.8 + (text[i] ?? 0) * 0.2) as Rgb, hover), 'color-row-link').toBeGreaterThanOrEqual(4.5);
   });
 
   it('has a shade that can be told from the row before, and stays light', () => {
