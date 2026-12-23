@@ -48,6 +48,8 @@ rather than an icon that has to be learned.
    and swipe-back take the same one step as before, and a grouped list keeps the arrow of its own trail.
 10. **My stock first.** The bar is a shared part, switched on per screen by `LIST_SCREENS`, so no other screen changes here. Items,
     Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
+11. **The pages of one loan and one member have the same row** (issue #1432, `RECORD_SCREENS`): the loan, Appraise, Decision, Change
+    application and the member page start with the person's name right under it. They always have the back arrow, being no tab.
 
 ## Consequences
 

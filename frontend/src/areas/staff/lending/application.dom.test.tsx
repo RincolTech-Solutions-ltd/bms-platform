@@ -18,6 +18,7 @@ import { router as appRouter } from '../../../app/router';
 import { exportsClient } from '../../../app/ui/ExportButton';
 import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { StaffContext } from '../context';
+import type { FiguresCover } from '../covers-words';
 import { ApplicationForm, EditApplicationBody } from './application-form';
 import { blankApplication } from './application-state';
 import { KEPT_FOR_MS, dropKeptFor, keptKey, writeKept } from './kept-form';
@@ -78,7 +79,9 @@ const appraisal: LoanAppraisal = {
 };
 
 /** An in-memory application client that records each call, the server's version rule included. */
-function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = [], others: LoanListItem[] | (() => Promise<LoanListItem[]>) = [], appraisals: LoanAppraisal[] = [appraisal]) {
+const EVERY: FiguresCover = { count: 3, of: 3, every: true, open_only: false, branch_closed: false, people: 'everyone' };
+
+function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = [], others: LoanListItem[] | (() => Promise<LoanListItem[]>) = [], appraisals: LoanAppraisal[] = [appraisal], covers: FiguresCover | null = EVERY) {
   let current: Loan | undefined = start;
   const calls: { name: string; version?: number; body?: unknown }[] = [];
   let failOnce: { name: string; error: FormError } | null = null;
@@ -109,7 +112,7 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
     },
     async get() { if (!current) throw new FormError('Not found.', 404, 'not_found'); return { ...current }; },
     async drafts() { return drafts; },
-    async owing() { return typeof others === 'function' ? others() : others; },
+    async owing() { return { items: await (typeof others === 'function' ? others() : others), covers: covers ?? undefined }; },
     async history() { return []; },
     async create(body) {
       calls.push({ name: 'create', body });
@@ -130,8 +133,8 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
   return { api, calls, failNext: (name: string, error: FormError) => { failOnce = { name, error }; }, loseNext: (name: string) => { loseOnce = name; } };
 }
 
-function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]>; others?: LoanListItem[] | (() => Promise<LoanListItem[]>); appraisals?: LoanAppraisal[] } = {}) {
-  const applications = createApplicationsMock(opts.loan, opts.tightened, opts.drafts, opts.others, opts.appraisals);
+function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]>; others?: LoanListItem[] | (() => Promise<LoanListItem[]>); appraisals?: LoanAppraisal[]; covers?: FiguresCover | null } = {}) {
+  const applications = createApplicationsMock(opts.loan, opts.tightened, opts.drafts, opts.others, opts.appraisals, opts.covers);
   const members = createMembersMock([borrower, guarantor]);
   const collateral = createCollateralMock(opts.items ?? [plot, unvalued]);
   render(
@@ -535,8 +538,9 @@ describe('deciding', () => {
 
   it('says which branches the sum covers for a person of some branches, and never reads a failed look as owing nothing', async () => {
     const scoped = staff(['lending.loans.approve'], { 'lending.loans.read': { all_branches: false, branch_ids: [BRANCH] }, 'lending.loans.approve': { all_branches: false, branch_ids: [BRANCH] } } as Me['permission_scopes']);
-    mount(<DecideBody loanId="l1" />, { me: scoped, loan: loan('appraised') });
-    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in your branches.');
+    const covers: FiguresCover = { count: 1, of: 3, every: false, open_only: false, branch: 'Town Branch', branch_closed: false, people: 'everyone' };
+    mount(<DecideBody loanId="l1" />, { me: scoped, loan: loan('appraised'), covers });
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in Town Branch.');
     // An older answer without the name still says whose loan it is, by member number.
     expect(screen.getByRole('heading', { level: 1, name: 'Member M000201' })).toBeTruthy();
     cleanup();
@@ -546,6 +550,14 @@ describe('deciding', () => {
     down = false;
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running.');
+    cleanup();
+    // The person's rights reach every branch; the answer counted two of three.
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), covers: { ...covers, count: 2, branch: undefined } });
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in 2 of 3 branches.');
+    cleanup();
+    // An answer that does not say what it covers never reads as every branch (review of #1437).
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), covers: null });
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in the branches you may read.');
   });
 
   it('holds Approve until it is known what they owe, offline too, and never holds Decline (review of #1417)', async () => {
