@@ -88,6 +88,10 @@ public record AiNotice(String version, String shortText, String text) {
                     + " officer collected and has in arrears, with their number of active loans. Officers go as"
                     + " Officer A and Officer B.";
 
+    private static final String LENDING_FIGURES =
+            "Ask about your figures, in Help, for a business that does not have Ask your business: the words of your question and any"
+                    + " small number or amount in words, never a figure from your records.";
+
     private static final String SHOP_BRIEF =
             "Shop morning brief: totals, counts and changes for your sales, profit, stock, credit and"
                     + " orders, and for cancelled sales, returns and changed prices. A credit total goes even when"
@@ -156,7 +160,7 @@ public record AiNotice(String version, String shortText, String text) {
         full.add(WHERE);
         if (loans) {
             brief.add(SHORT_LENDING);
-            full.addAll(List.of(LENDING_QUESTION, LENDING_RECORDS, LENDING_KEPT, LENDING_EXPLAIN));
+            full.addAll(List.of(LENDING_QUESTION, LENDING_RECORDS, LENDING_KEPT, LENDING_EXPLAIN, LENDING_FIGURES));
         }
         if (shop) {
             brief.add(SHORT_SHOP);

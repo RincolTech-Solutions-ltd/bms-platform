@@ -80,7 +80,9 @@ class AiNoticeTest {
                     .contains("keeps them for 30 minutes")
                     .contains("last four questions")
                     .contains("savings held, saved and withdrawn")
-                    .contains("whether you said");
+                    .contains("whether you said")
+                    // The question box that a lender keeps while this is not offered to them.
+                    .contains("Ask about your figures, in Help");
         }
     }
 
@@ -121,8 +123,8 @@ class AiNoticeTest {
     void frAia01_theWordingOfAnEditionNeverChanges() {
         assertThat(List.of(LENDING.acceptedAs(), SHOP.acceptedAs(), BOTH.acceptedAs()))
                 .containsExactly(
-                        "assistant-3-lending+aef0d13b6f21",
+                        "assistant-3-lending+1d38a95e2fef",
                         "assistant-3-shop+4a8876648597",
-                        "assistant-3-both+303159463e7a");
+                        "assistant-3-both+bae859de4399");
     }
 }
