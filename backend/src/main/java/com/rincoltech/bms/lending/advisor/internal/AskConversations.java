@@ -5,6 +5,7 @@ import com.rincoltech.bms.lending.advisor.internal.AskEngine.Turn;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,8 +17,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The conversations going on, in this process's memory only (ADR-220 decision 5): for each its codes and, in codes, the last few
- * questions and what was told. Nothing here is written to the database or a log; it ends {@link #KEEP} after the last question (looked at
- * every minute, whether anybody asks or not), at a restart, or when newer ones need the room, and then a follow-up is read as a new question.
+ * questions and what was told, and while a question has names that fit several, whom the person picked so far. Nothing here is
+ * written to the database or a log; it ends {@link #KEEP} after the last question (looked at every minute, whether anybody asks or not), at a restart, or when newer ones need the room, and then a follow-up is read as a new question.
  */
 @Component
 class AskConversations implements DisposableBean {
@@ -34,6 +35,7 @@ class AskConversations implements DisposableBean {
         private final UUID tenantId;
         private final UUID userId;
         private final List<Turn> turns = new ArrayList<>();
+        private final Map<String, UUID> picked = new HashMap<>();
         private Instant used;
         private boolean busy;
 
@@ -49,6 +51,24 @@ class AskConversations implements DisposableBean {
             this.userId = from.userId;
             this.codes = new AskCodes(from.codes);
             this.turns.addAll(from.turns);
+        }
+
+        /**
+         * Whom the person meant by each name of the question being asked: one with two names that fit several is asked about twice, and
+         * each request brings one choice. A question asked without a choice begins again.
+         */
+        Map<String, UUID> picked(String word, UUID id) {
+            if (word == null || id == null) {
+                picked.clear();
+            } else {
+                picked.put(word, id);
+            }
+            return Map.copyOf(picked);
+        }
+
+        /** The question is understood: a name in the next one is asked about again. */
+        void understood() {
+            picked.clear();
         }
 
         List<Turn> turns() {

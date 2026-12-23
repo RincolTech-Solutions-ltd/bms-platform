@@ -96,6 +96,7 @@ final class AskQuestion {
             pymt payment|pymts payments|im i am|ive i have|id i would|dont do not|doesnt does not|didnt did not|havent have not
             hasnt has not|isnt is not|arent are not|cant cannot|wont will not|gimme give me|wanna want to|gonna going to|thx thanks
             defoulters defaulters|payed paid|payd paid|mo more|hv have|r are|n and|d the|dis this|dat that|de the|da the
+            vs compared with|shs shillings|ush shillings|sh shillings
             """);
 
     private static final Set<String> DAYS_AND_MONTHS = Set.of(
@@ -293,6 +294,117 @@ final class AskQuestion {
                 .sum();
     }
 
+    private static final String UNITS = "(?:days?|weeks?|months?|years?)";
+
+    /**
+     * Every figure of a question, read as what an owner types: a date, a day beside its month or a year after "in", "500k", a count
+     * ("3 people", "10%", "top 5"), a sum of four figures or more, or any other number.
+     */
+    private static final Pattern FIGURE =
+            Pattern.compile("(?i)(?<date>(?<![\\d/.-])(?:0?[1-9]|[12]\\d|3[01])[/.-](?:0?[1-9]|1[0-2])"
+                    + "[/.-]2(?:0\\d{2}|\\d)(?![\\d/.-]*\\d)|" + DAYS_ALONE.pattern() + ")"
+                    + "|(?<place>" + IN_PLACE.pattern() + ")"
+                    + "|(?<short>(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:k|m|bn|mil|thousand|million|billion)\\b)"
+                    + "|(?<count>(?<![.,])(?:" + COUNTS.pattern()
+                    + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}(?:\\.\\d{1,2})?\\s?(?:%|percent\\b|per cent\\b)"
+                    + "|(?<![\\p{N}\\p{L}.,])[1-9]\\d{0,2}\\s+(?:new\\s+|late\\s+|more\\s+|other\\s+)?(?:people|persons?|loans?|borrowers?|customers?"
+                    + "|clients?|members?|officers?|staff|branch(?:es)?|payments?|instal?lments?|times|investors?|applications?)\\b"
+                    + "|\\b(?:top|first|last|next|best|worst|biggest|largest)\\s+[1-9]\\d?(?![\\p{N}\\p{L}.,/]|[^\\p{L}\\d]{1,5}\\d)))"
+                    + "|(?<sum>(?<![\\d.,])(?:\\d{1,3}(?:,\\d{3})+(?!,?\\d)|\\d{1,3}(?: \\d{3})+(?! ?\\d)|\\d{4,12}(?!,?\\d)))"
+                    + "|(?<other>\\d+(?:\\.\\d{1,2}(?!\\d))?)");
+
+    private static final Pattern PHONE_LONG = Pattern.compile("(?:256)?[2-7]\\d{8}");
+
+    /**
+     * The question with its sums grouped when every figure in it is of an everyday kind, else null, and then {@link #numbers} judges
+     * it (review of PR #1423). "Compare 2025 with 2026" and "between 100000 and 500000" hold as many figures as a phone number and are
+     * none: round sums, whole years, dates and counts, with next to nothing beside them. No number may begin with 0 or +, and figures
+     * that are together as many as a phone number has pass only as round sums and counts with words between them.
+     */
+    private static String everydayFigures(String text) {
+        if (text.contains(TAKEN_OUT)
+                || ID_NUMBER.matcher(text).find()
+                || text.matches("(?s).*\\+[^\\p{L}\\d]{0,5}\\d.*")) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder();
+        StringBuilder all = new StringBuilder();
+        StringBuilder words = new StringBuilder();
+        int years = 0;
+        int dates = 0;
+        int other = 0;
+        int notRound = 0;
+        boolean odd = false;
+        boolean apart = true;
+        boolean touching = false;
+        int end = -1;
+        Matcher m = FIGURE.matcher(text);
+        while (m.find()) {
+            words.append(text, Math.max(end, 0), m.start()).append(" ; ");
+            // "500k, 300k": the letter of the first parts them.
+            String gap = end < 0 ? "," : text.substring(end - 1, m.start());
+            boolean word = end < 0 || gap.chars().anyMatch(Character::isLetter);
+            apart &= word;
+            // "10000 20300" is one number in two parts, "10000, 20300" is two.
+            touching |= !word && !gap.contains(",");
+            end = m.end();
+            if (m.group("place") != null) {
+                continue;
+            }
+            if (m.group("date") != null) {
+                dates++;
+                continue;
+            }
+            String digits = m.group().replaceAll("\\D", "");
+            boolean plainCount = m.group("count") != null
+                    && (digits.length() < 3 || digits.endsWith("0") || m.group().matches("(?is).*" + UNITS));
+            all.append(plainCount ? "" : digits);
+            String before = text.substring(0, m.start());
+            if (m.group("sum") != null) {
+                String typed = m.group("sum");
+                if (TypedNumbers.isYear(typed)) {
+                    years++;
+                } else if (money(typed) && digits.endsWith("00")) {
+                    notRound += typed.contains(",") || digits.endsWith("000") ? 0 : 1;
+                    m.appendReplacement(out, grouped(digits));
+                } else {
+                    return null;
+                }
+                if (before.matches("(?s).*\\p{L}") && !before.matches("(?is).*\\b(?:ugx|ush|shs?)")) {
+                    return null;
+                }
+            } else if (m.group("other") != null) {
+                boolean joined = before.matches("(?s).*\\p{L}")
+                        || text.substring(end).matches("(?is)\\p{L}.*")
+                                && !text.substring(end).matches("(?is)(?:st|nd|rd|th)\\b.*");
+                if (joined || digits.startsWith("0") || digits.length() > 2) {
+                    return null;
+                }
+                other += digits.length();
+                odd = true;
+            } else if (digits.length() > 2 && !digits.endsWith("0")) {
+                odd = true;
+            }
+        }
+        if (end < 0) {
+            return null;
+        }
+        int spoken = figures(words.append(text.substring(end)).toString());
+        boolean phone = PHONE_LONG.matcher(all).matches() && (!apart || odd || years > 0 || notRound > 1);
+        if (phone
+                || spoken > 2
+                || other > 0 && !apart
+                || touching && years * 4 != all.length()
+                || other + spoken > 3
+                || years > 2
+                || years * 4 + other + spoken >= 7 && other + spoken > 0
+                || dates > 2
+                || dates > 0 && (!apart || years > 0 || other > 0 || notRound > 0)) {
+            return null;
+        }
+        return m.appendTail(out).toString();
+    }
+
     /** The text without any number that could be a phone, ID or account number; sums of money come out grouped. */
     static String numbers(String text) {
         return numbers(text, 0);
@@ -300,6 +412,10 @@ final class AskQuestion {
 
     /** @param named the figures typed in names that were found, which may be the first of a phone number */
     private static String numbers(String text, int named) {
+        String everyday = everydayFigures(text);
+        if (everyday != null) {
+            return everyday;
+        }
         List<String> sums = new ArrayList<>();
         // All the figures of the question count together, on whichever side of a name or a word they stand.
         boolean many = loose(text) + named >= 7;
@@ -349,6 +465,8 @@ final class AskQuestion {
     static Cleaned clean(String raw, Directory directory, AskCodes codes, Map<String, UUID> chosen) {
         String s = normalise(raw).replaceAll("[\\uE000-\\uF8FF]", " ");
         s = LINK.matcher(s).replaceAll(" ");
+        // "Shs.500,000", as many write it: the full stop is no part of the number.
+        s = s.replaceAll("(?i)\\b(ugx|ush|shs?)\\.(?=\\s*\\d)", "$1 ");
         s = EMAIL.matcher(s).replaceAll(" " + TAKEN_OUT + " ");
         // A loan number is the business's own code, which often looks like one of the shapes below.
         Map<String, UUID> loanNumbers = new HashMap<>();
@@ -440,12 +558,12 @@ final class AskQuestion {
     private record Numbered(String text, Choice choice, int figures) {}
 
     /**
-     * What may stand after the last figure of a name: no more figures, or a sum that can be nothing else. "John 2 500,000" is John 2 and
-     * a sum; "John 772 345678" may be the beginning of a phone number, so no name takes its first figures.
+     * What may stand after the last figure of a name: no more figures, a sum that can be nothing else, or a count of days.
+     * "John 2 500,000" is John 2 and a sum; "John 772 345678" may be the beginning of a phone number, so no name takes its first figures.
      */
     private static final String ENDS =
             "(?![\\p{L}\\p{N}])(?=[^\\p{L}\\p{N}]*(?:$|\\p{L})|\\s{1,2}\\d{1,3}(?:,\\d{3})*,000(?![\\d,]|"
-                    + "[^\\p{L}\\d]{1,5}\\d))";
+                    + "[^\\p{L}\\d]{1,5}\\d)|\\s{1,2}[1-9]\\d{0,2}\\s+" + UNITS + "\\b)";
 
     /** And before it: no figures that the figures of a name could belong to. */
     private static final String GOES_ON = "(?!,\\d{3})(?=[^\\p{L}\\p{N}]{1,5}\\d)";
@@ -523,15 +641,27 @@ final class AskQuestion {
                     .filter(x -> letters(x).equals(letters(c)))
                     .toList();
             UUID pick = chosen.get(said);
-            Candidate picked =
-                    who.stream().filter(x -> x.id().equals(pick)).findFirst().orElse(null);
+            // One person alone has this name, and it stands there whole: there is nothing to ask.
+            Candidate picked = who.size() == 1
+                    ? who.getFirst()
+                    : who.stream().filter(x -> x.id().equals(pick)).findFirst().orElse(null);
             if (picked == null) {
                 return new Numbered(null, new Choice(said, who), 0);
             }
-            // The person is known now; whatever figures were typed after the name are judged like any others.
+            // The person is known now. The number in their name is part of it; figures typed after it are judged like
+            // any.
             int end = m.start();
-            Matcher digit = Pattern.compile("\\d").matcher(m.group());
-            end += digit.find() ? digit.start() : m.group().length();
+            Matcher own = Pattern.compile(
+                            asTyped(picked.name()) + "(?!,\\d{3}|[\\p{L}\\p{N}])",
+                            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                    .matcher(s.substring(m.start()));
+            if (own.lookingAt()) {
+                end += own.end();
+                figures += own.group().replaceAll("\\D", "").length();
+            } else {
+                Matcher digit = Pattern.compile("\\d").matcher(m.group());
+                end += digit.find() ? digit.start() : m.group().length();
+            }
             coded.add(codes.of(picked.kind(), picked.id()));
             s = s.substring(0, m.start()) + (char) (MARK + coded.size() - 1) + " " + s.substring(end);
         }
@@ -833,7 +963,10 @@ final class AskQuestion {
             boolean number = next.equals(TAKEN_OUT) || Character.isDigit(next.charAt(0));
             boolean sum = clearly(next)
                     || next.matches("(?i)[0-9.]+(?:k|m|bn)")
-                    || at + 1 < pieces.size() && pieces.get(at + 1).lower().matches("million|thousand|billion");
+                    || at + 1 < pieces.size()
+                            && (pieces.get(at + 1).lower().matches("million|thousand|billion")
+                                    || next.matches("[1-9]\\d{0,2}")
+                                            && pieces.get(at + 1).lower().matches(UNITS));
             if (!number || sum) {
                 return run.fits();
             }

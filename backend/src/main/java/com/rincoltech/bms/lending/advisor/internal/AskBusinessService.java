@@ -195,9 +195,9 @@ class AskBusinessService {
     private AnswerView ask(AskRequest request, Principal me, Conversation c, Consumer<AskEngine.Work> progress) {
         AskLookups lookups =
                 new AskLookups(records, performance, watch, me::hasPermission, c.codes::type, request.branchId());
-        Map<String, UUID> chosen = request.chosen() == null || request.chosen().id() == null
-                ? Map.of()
-                : Map.of(request.chosen().word(), request.chosen().id());
+        Map<String, UUID> chosen = request.chosen() == null
+                ? c.picked(null, null)
+                : c.picked(request.chosen().word(), request.chosen().id());
         AskQuestion.Cleaned cleaned = AskQuestion.clean(request.question(), records.directory(), c.codes, chosen);
         if (cleaned.choice() != null && cleaned.change()) {
             // Whoever is meant, it cannot be done here: asking "who do you mean" first would promise that it can.
@@ -206,6 +206,7 @@ class AskBusinessService {
         if (cleaned.choice() != null) {
             return choose(cleaned.choice(), lookups.reach(), c);
         }
+        c.understood();
         if (cleaned.foreign()) {
             return simple("language", null, c, LANGUAGE, null);
         }

@@ -546,6 +546,37 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(script().requests()).isEmpty();
     }
 
+    /** Review of PR #1423: the second choice used to forget the first, and the question never ended. */
+    @Test
+    void frAia18_twoNamesThatFitSeveralAreEachChosenOnce() {
+        String one = member("Veska Mosengo", "0700000051", t.headOffice(), true);
+        member("Veska Harrowen", "0700000052", t.headOffice(), true);
+        String two = member("Zanib Oskri", "0700000053", t.headOffice(), true);
+        member("Zanib Trellin", "0700000054", t.headOffice(), true);
+        String question = "who owes more, Veska or Zanib";
+        JsonNode first = ask(question);
+        assertThat(first.get("choice").get("word").asString()).isEqualTo("veska");
+        JsonNode second = ask(Map.of(
+                "question",
+                question,
+                "conversation_id",
+                first.get("conversation_id").asString(),
+                "chosen",
+                Map.of("word", "veska", "id", one)));
+        assertThat(second.get("choice").get("word").asString()).isEqualTo("zanib");
+        assertThat(script().requests()).isEmpty();
+        looksUp("one_borrower", "{\"member\": \"M1\"}");
+        answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");
+        JsonNode answered = ask(Map.of(
+                "question",
+                question,
+                "conversation_id",
+                second.get("conversation_id").asString(),
+                "chosen",
+                Map.of("word", "zanib", "id", two)));
+        assertThat(lines(answered)).containsExactly("Veska Mosengo has no running loan now.");
+    }
+
     @Test
     void frAia22_onlyTheOneWhoAskedMarksAnAnswerWrong() {
         looksUp("late_loans", "{}");

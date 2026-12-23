@@ -65,8 +65,11 @@ passed. The issue asked how strict the wording can be while an answer still read
    members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A full name with a
    number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
    outright; where a number stands after a name that others have with a number, who is meant is asked. The figures of the whole question
-   count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. A name that fits
-   several is chosen by the person before anything is sent. "Veska Kranz" is not taken for the Veska we have. A misspelt word
+   count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. Round sums, up to
+   two whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
+   a question made of nothing else is no phone number. A name that fits
+   several is chosen by the person before anything is sent; where two names do, each is asked about once, and the picks are kept in the
+   conversation until the question is understood. "Veska Kranz" is not taken for the Veska we have. A misspelt word
    of lending ("borowers") goes as that word and the person is told how it was read; any other word is left out and the person is told
    which, and asked for the name when the question is about it. Words were first put right against the whole list, and "juma" went as
    "jump" without a word to anybody. Phone, ID and account numbers are found however they are split or spelled, with the check of issue

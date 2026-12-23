@@ -7,6 +7,7 @@ import com.rincoltech.bms.lending.advisor.internal.AskConversations.Conversation
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,25 @@ class AskConversationsTest {
             now.set(now.get().plusSeconds(1));
             all.forget();
             assertThat(all.going()).isZero();
+        } finally {
+            all.destroy();
+        }
+    }
+
+    /** A question with two names that fit several is asked about twice; both choices count, and none in the next question. */
+    @Test
+    void frAia18_theChoicesOfOneQuestionAreKeptTogether() {
+        AskConversations all = new AskConversations(new BusinessClock(Clock.systemUTC()));
+        try {
+            Conversation c = all.take(null, UUID.randomUUID(), UUID.randomUUID());
+            UUID one = UUID.randomUUID();
+            UUID two = UUID.randomUUID();
+            assertThat(c.picked(null, null)).isEmpty();
+            assertThat(c.picked("talo", one)).isEqualTo(Map.of("talo", one));
+            assertThat(c.picked("veska", two)).isEqualTo(Map.of("talo", one, "veska", two));
+            c.understood();
+            assertThat(c.picked("veska", one)).isEqualTo(Map.of("veska", one));
+            assertThat(c.picked(null, null)).isEmpty();
         } finally {
             all.destroy();
         }

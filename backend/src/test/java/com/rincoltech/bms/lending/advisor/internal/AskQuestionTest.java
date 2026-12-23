@@ -218,6 +218,185 @@ class AskQuestionTest {
         assertThat(clean("what came in between 01/12/26 and 15/12/26").number()).isFalse();
     }
 
+    /** What owners type, and exactly what may leave: each line was read as an owner would mean it (review of PR #1423). */
+    private static final String EVERYDAY = """
+            compare 2025 with 2026 | compare 2025 with 2026
+            is 2026 better than 2025 | is 2026 better than 2025
+            loans between 100000 and 500000 | loans between 100,000 and 500,000
+            if I get 800000 can I lend 600000 | if i get 800,000 can i lend 600,000
+            can I lend 300000 to 2 people and 500000 to 1 | can i lend 300,000 to 2 people and 500,000 to 1
+            UGX 500000 for 90 days or 300000 for 60 days | ugx 500,000 for 90 days or 300,000 for 60 days
+            2025 vs 2026 | 2025 compared with 2026
+            how did we do in 2025 and 2026 | how did we do in 2025 and 2026
+            from 2025 to 2026 how much did we lend | from 2025 to 2026 how much did we lend
+            compare December 2025 with December 2026 | compare december 2025 with december 2026
+            compare 2025 with 2026 for the top 5 borrowers | compare 2025 with 2026 for the top 5 borrowers
+            was 2026 better than 2025 for loans over 500000 | was 2026 better than 2025 for loans over 500,000
+            how much did I lend in 2026 | how much did i lend in 2026
+            who has not paid since 2025 | who has not paid since 2025
+            compare the first 3 months of 2026 with 2025 | compare the first 3 months of 2026 with 2025
+            what is due on 5/12/2026 | what is due on 5 12 2026
+            what came in between 01/12/26 and 15/12/26 | what came in between 01 12 26 and 15 12 26
+            what came in from 1/12 to 15/12 | what came in from 1 12 to 15 12
+            who paid 85000 on 5/12/2026 | who paid 85,000 on 5 12 2026
+            what came in on 24 December | what came in on 24 december
+            what is due from 1 to 15 January 2027 | what is due from 1 to 15 january 2027
+            who paid on the 1st and the 15th | who paid on the 1st and the 15th
+            who is more than 90 days late | who is more than 90 days late
+            how much came in the last 7, 14, 30 and 60 days | how much came in the last 7, 14, 30 and 60 days
+            loans between 30 and 60 days late | loans between 30 and 60 days late
+            how much did 12 people pay in the last 30 days | how much did 12 people pay in the last 30 days
+            is 365 days too long for 500000 | is 365 days too long for 500,000
+            what if 10% do not pay | what if 10% do not pay
+            is 5 percent interest enough | is 5 percent interest enough
+            if I charge 10% on 500000 what do I get | if i charge 10% on 500,000 what do i get
+            if I charge 10% on 300000 and 15% on 500000 which is better | if i charge 10% on 300,000 and 15% on 500,000 which is better
+            what is 2.5% of 4000000 | what is 2.5% of 4,000,000
+            is 1000000 at 5% a month for 12 months better than 800000 at 8% | is 1,000,000 at 5% a month for 12 months better than 800,000 at 8%
+            can I lend 500000 | can i lend 500,000
+            can I lend 1250000 today | can i lend 1,250,000 today
+            can I lend 2 500 000 today | can i lend 2,500,000 today
+            can I lend 5000000 for 6 months | can i lend 5,000,000 for 6 months
+            who owes between 500,000 and 1,000,000 | who owes between 500,000 and 1,000,000
+            can I lend 800,000, 500,000 and 300,000 | can i lend 800,000, 500,000 and 300,000
+            loans of 100000, 200000 and 300000 | loans of 100,000, 200,000 and 300,000
+            who owes less than 50000 | who owes less than 50,000
+            Shs.500,000 or shs 300,000 | shillings 500,000 or shillings 300,000
+            UGX500000 or UGX300000 | ugx 500,000 or ugx 300,000
+            can I lend 500000/= to 2 people | can i lend 500,000 to 2 people
+            can I lend 5m | can i lend 5m
+            can I lend 5M to 3 people | can i lend 5M to 3 people
+            can I lend 500k to 2 people and 300k to 5 | can i lend 500k to 2 people and 300k to 5
+            lend 500k for 30 days or 300k for 60 days | lend 500k for 30 days or 300k for 60 days
+            can I give out 500k, 300k and 200k | can i give out 500k, 300k and 200k
+            can I lend 2.5 million to 10 borrowers | can i lend 2.5 million to 10 borrowers
+            can I spend 200000 and still lend 1000000 | can i spend 200,000 and still lend 1,000,000
+            if 3 people pay 200000 each can I lend 500000 | if 3 people pay 200,000 each can i lend 500,000
+            if I spend 50000 a day for 30 days what is left | if i spend 50,000 a day for 30 days what is left
+            if I charge 2500 on 50000 | if i charge 2,500 on 50,000
+            should the fee be 2500 or 3500 | should the fee be 2,500 or 3,500
+            should the fee be 7,500 or 12,500 | should the fee be 7,500 or 12,500
+            100000 a week for 10 weeks or 250000 a month for 4 months | 100,000 a week for 10 weeks or 250,000 a month for 4 months
+            if I lend 1000000 at 10% for 3 months to 5 people | if i lend 1,000,000 at 10% for 3 months to 5 people
+            how is Mukasa John 2 paying | how is M1 paying
+            is Okot 77 45 days late | is M1 45 days late
+            is Mukasa John 2 30 days late | is M1 30 days late
+            is Mukasa John 45 days late | is M1 45 days late
+            can I lend Okot 77 500000 | can i lend M1 500,000
+            can I lend Talo 500000 for 30 days | can i lend M1 500,000 for 30 days
+            can I lend Talo Brindlow 300000 and Okot 77 500000 | can i lend M2 300,000 and M1 500,000
+            can I lend Mukasa John 2 500,000 | can i lend M1 500,000
+            how much did Talo pay in 2025 and 2026 | how much did M1 pay in 2025 and 2026
+            lend Talo 5m and Okot 77 500k | lend M2 5m and M1 500k
+            did Okot 77 pay 200000 on 5 December | did M1 pay 200,000 on 5 december
+            loans over 500000 in 2025 and 2026 | loans over 500,000 in 2025 and 2026
+            can I lend 800000 on 27/12/2026 | can i lend 800,000 on 27 12 2026
+            """;
+
+    @Test
+    void frAia18_everydayQuestionsLeaveAsTheyWereMeant() {
+        List<Named> people = List.of(
+                new Named(TALO, "Mukasa John 2", MAIN),
+                new Named(VESKA, "Mukasa John", MAIN),
+                new Named(VESKA_TWO, "Okot 77", MAIN),
+                new Named(SUNDAY, "Talo Brindlow", MAIN));
+        Directory d = new Directory(people, List.of(), List.of(), Map.of());
+        List<String> lines = EVERYDAY.lines().toList();
+        assertThat(lines).hasSizeGreaterThanOrEqualTo(60);
+        org.assertj.core.api.SoftAssertions all = new org.assertj.core.api.SoftAssertions();
+        for (String line : lines) {
+            String[] parts = line.split(" \\| ");
+            Cleaned c = AskQuestion.clean(parts[0], d, new AskCodes(), Map.of());
+            all.assertThat(c.sent()).as(parts[0]).isEqualTo(parts[1]);
+        }
+        all.assertAll();
+    }
+
+    /** Round figures and years pass side by side only where they cannot be the parts of one long number. */
+    @Test
+    void frAia18_figuresThatMayBeOneLongNumberDoNotPassAsEveryday() {
+        for (String text : List.of(
+                "account 10000 20300",
+                "0 2025 2026",
+                "+256 2025 and 2026",
+                "0772 and 500000 and 300000",
+                "772 and 100000 and 200000",
+                "7 2500 or 3500 then 1",
+                "seven seven two 100000 and 200000",
+                "772k 123k 456k",
+                "my number is 25677 2100000")) {
+            assertThat(clean(text).sent())
+                    .as(text)
+                    .contains(AskQuestion.TAKEN_OUT)
+                    .doesNotContainPattern("\\d{3}");
+        }
+    }
+
+    /** Once the person is picked, the number in their name goes with it and the sum after it stays; a phone number still does not. */
+    @Test
+    void frAia18_aSumStaysAfterThePersonIsPicked() {
+        Directory d = new Directory(
+                List.of(
+                        new Named(TALO, "Mukasa John 2", MAIN),
+                        new Named(VESKA, "Mukasa John", MAIN),
+                        new Named(VESKA_TWO, "Okot 77", MAIN)),
+                List.of(),
+                List.of(),
+                Map.of());
+        for (String text : List.of("can I lend Mukasa John 2 500000", "can I lend Mukasa John 2 500 000")) {
+            assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of()).choice())
+                    .as(text)
+                    .isNotNull();
+            AskCodes codes = new AskCodes();
+            assertThat(AskQuestion.clean(text, d, codes, Map.of("mukasa john", TALO))
+                            .sent())
+                    .as(text)
+                    .isEqualTo("can i lend M1 500,000");
+            assertThat(codes.id('M', "M1")).isEqualTo(TALO);
+        }
+        // Of Mukasa John, "2 500000" is no sum anybody can be sure of.
+        assertThat(AskQuestion.clean("can I lend Mukasa John 2 500000", d, new AskCodes(), Map.of("mukasa john", VESKA))
+                        .sent())
+                .isEqualTo("can i lend M1 " + AskQuestion.TAKEN_OUT);
+        for (String text : List.of("call Mukasa John 2 345678", "call Mukasa John 2 0772 345 678")) {
+            assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of("mukasa john", TALO))
+                            .sent())
+                    .as(text)
+                    .isEqualTo("call M1 " + AskQuestion.TAKEN_OUT);
+        }
+        // One person alone has the name as it stands there: nothing to ask.
+        assertThat(AskQuestion.clean("is Okot 77 45 days late", d, new AskCodes(), Map.of())
+                        .sent())
+                .isEqualTo("is M1 45 days late");
+        assertThat(AskQuestion.clean("call Okot 77 2 345 678", d, new AskCodes(), Map.of())
+                        .sent())
+                .isEqualTo("call M1 " + AskQuestion.TAKEN_OUT);
+    }
+
+    /** Two names that each fit several: each is asked about once, and both choices together let the question go. */
+    @Test
+    void frAia18_twoNamesThatFitSeveralAreAskedAboutOnceEach() {
+        Directory d = new Directory(
+                List.of(
+                        new Named(TALO, "Talo Brindlow", MAIN),
+                        new Named(SUNDAY, "Talo Oskri", MAIN),
+                        new Named(VESKA, "Veska Mosengo", MAIN),
+                        new Named(VESKA_TWO, "Veska Harrowen", LAKE)),
+                List.of(),
+                List.of(),
+                Map.of());
+        String text = "who pays better, Talo or Veska";
+        assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of()).choice().word())
+                .isEqualTo("talo");
+        assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of("talo", TALO))
+                        .choice()
+                        .word())
+                .isEqualTo("veska");
+        assertThat(AskQuestion.clean(text, d, new AskCodes(), Map.of("talo", TALO, "veska", VESKA_TWO))
+                        .sent())
+                .isEqualTo("who pays better, M1 or M2");
+    }
+
     // How numbers were taken out before #1430, frozen: what goes out now is never more.
 
     private static final Pattern ID_NUMBER = Pattern.compile("(?i)(?<![\\p{L}0-9])C[MF][A-Z0-9]{10,14}(?![\\p{L}0-9])");
