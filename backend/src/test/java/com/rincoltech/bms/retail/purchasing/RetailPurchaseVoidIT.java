@@ -314,7 +314,7 @@ class RetailPurchaseVoidIT extends IntegrationTest {
                 .contains("Test Product PV-1")
                 .contains("added 10")
                 .contains("only 6")
-                .contains("Correct the quantity");
+                .contains("Use Change on the item in My stock");
 
         assertThat(stockAt(hq)).isEqualByComparingTo("6");
         assertThat(product().get("cost_minor").asLong()).isEqualTo(1_200);

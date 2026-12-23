@@ -198,7 +198,7 @@ describe('correcting a restock', () => {
   });
 
   it('says a refusal in the server\'s plain words and lets the person try again', async () => {
-    voidPurchase.mockRejectedValueOnce(refusal('purchase_stock_moved', 'Cable 2.5mm: this restock added 20 roll but only 12 are in stock there now. Use Correct the quantity on the stock list.'));
+    voidPurchase.mockRejectedValueOnce(refusal('purchase_stock_moved', 'Cable 2.5mm: this restock added 20 roll but only 12 are in stock there now. Use Change on the item in My stock.'));
     screenOf(admin, <CorrectPanel purchase={restock} onDone={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(reason(), { target: { value: 'Entered twenty, there were ten' } });
     fireEvent.click(only());

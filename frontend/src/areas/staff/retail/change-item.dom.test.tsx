@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Product, StockMovement } from '../../../api/retail';
@@ -14,7 +14,7 @@ import { StaffContext } from '../context';
 
 vi.setConfig({ testTimeout: 20_000 });
 const { api, itemStock } = vi.hoisted(() => ({
-  api: { getProduct: vi.fn(), similarProducts: vi.fn(), correctStock: vi.fn(), updateProduct: vi.fn(), editPrices: vi.fn(), priceHistory: vi.fn(), stockHistory: vi.fn() },
+  api: { getProduct: vi.fn(), similarProducts: vi.fn(), correctStock: vi.fn(), updateProduct: vi.fn(), editPrices: vi.fn(), listPurchases: vi.fn(), stockHistory: vi.fn() },
   itemStock: vi.fn(),
 }));
 
@@ -34,12 +34,13 @@ const owner = { ...mockMe('admin'), require_change_reasons: false } as Me;
 const [one = '', two = ''] = (owner.branches ?? []).map((b) => b.id ?? '');
 const item: Product = { id: 'p1', code: 'CB-1', description: 'Test Cable', category: 'Test', category_id: 'c1', unit: 'roll', unit_id: 'u1', sell_minor: 5000, cost_minor: 3000, active: true, version: 4 };
 const stock = (qty = '10.000') => ({ product_id: 'p1', shops: [{ branch_id: one, name: 'Test Shop One', qty, avg_cost_minor: 2900 }, { branch_id: two, name: 'Test Shop Two', qty: '0.000' }] });
+const bought = (id: string, day: string, cost: number) => ({ id, status: 'posted', purchased_on: day, lines: [{ product_id: 'other', cost_minor: 1 }, { product_id: 'p1', cost_minor: cost }] });
 
 beforeEach(() => {
   api.getProduct.mockResolvedValue(item);
   itemStock.mockResolvedValue(stock());
   api.similarProducts.mockResolvedValue({ exact: [], similar: [] });
-  api.priceHistory.mockResolvedValue([{ id: 'h1', source: 'purchase', at: '2026-12-03T08:00:00Z', old_sell_minor: 5000, new_sell_minor: 5000, new_cost_minor: 3000 }]);
+  api.listPurchases.mockResolvedValue({ items: [bought('b1', '2026-12-03', 3000)] });
   api.correctStock.mockImplementation((b: { new_qty: string }) => Promise.resolve({ id: 'k1', new_qty: b.new_qty }));
   api.updateProduct.mockImplementation((_id: string, version: number, b: object) => Promise.resolve({ ...item, ...b, version: version + 1 }));
   api.editPrices.mockImplementation((_id: string, version: number, b: { sell_minor: number }) => Promise.resolve({ ...item, sell_minor: b.sell_minor, version: version + 1 }));
@@ -141,7 +142,9 @@ describe('changing an item in one sheet', () => {
     save(s);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(api.updateProduct).toHaveBeenCalledTimes(1);
-    expect(api.editPrices).toHaveBeenLastCalledWith('p1', 5, { sell_minor: 5500, reason: '' }, api.editPrices.mock.calls[0]?.[3]);
+    expect(api.editPrices).toHaveBeenLastCalledWith('p1', 5, { sell_minor: 5500, reason: '' }, expect.any(String));
+    // The first was refused, so this is a new change with a key of its own.
+    expect(api.editPrices.mock.calls[1]?.[3]).not.toBe(api.editPrices.mock.calls[0]?.[3]);
   });
 
   it('never undoes a quantity that moved or a price a colleague set meanwhile', async () => {
@@ -176,6 +179,16 @@ describe('changing an item in one sheet', () => {
     expect(s.getByTestId('approval-waiting').textContent).toMatch(/stays 10 rolls\. Changing it to 1 roll waits for an administrator/);
     expect(await parts(s)).toBe('Saved: Selling price, UGX 5,500.');
     expect(qty(s).value).toBe('10');
+  });
+
+  it('draws no empty box when all there is to say is that it waits', async () => {
+    api.correctStock.mockResolvedValue({ approval_id: 'a1' });
+    const s = await open();
+    type(qty(s), '1');
+    fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+    save(s);
+    await s.findByTestId('approval-waiting');
+    expect(s.queryByTestId('change-parts')).toBeNull();
   });
 
   it('stops before anything is sent when the name is taken', async () => {
@@ -240,6 +253,195 @@ describe('changing an item in one sheet', () => {
     expect(s.getByRole('link', { name: 'Category, unit, other names, sizes and photo' })).toBeTruthy();
     fireEvent.click(s.getByRole('button', { name: 'See its history here' }));
     expect((await s.findByTestId('history-line')).textContent).toMatch(/Quantity corrected: -4 rolls.*Corrected from 10 to 6\. Miscount\..*By you/);
+  });
+});
+
+// The review of #1474: what the sheet says when an answer is lost, a read fails, or a part is not right.
+const lostAnswer = () => new TypeError('Failed to fetch');
+const why = (s: Sheet) => fireEvent.click(s.getByRole('radio', { name: 'I typed it wrongly' }));
+const slower = () => new Promise((r) => setTimeout(r, 20));
+const again = async (s: Sheet) => { await slower(); save(s); };
+
+describe('a change on a weak connection', () => {
+  it('keeps the form, what is saved and what was typed when every later read fails', async () => {
+    api.editPrices.mockRejectedValue(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    type(price(s), '5500');
+    api.getProduct.mockRejectedValue(lostAnswer());
+    itemStock.mockRejectedValue(lostAnswer());
+    save(s);
+    const said = await parts(s);
+    expect(said).toMatch(/Saved: Quantity at .*, 6 rolls\./);
+    expect(said).toContain('Not known yet: Selling price, UGX 5,500.');
+    expect(said).not.toContain('Not saved');
+    expect(price(s).value).toBe('5,500');
+  });
+
+  it('reads the lists again when the sheet closes, not while it is open', async () => {
+    api.editPrices.mockRejectedValue(refused('price_rule', 'That price is not allowed.'));
+    const s = await open();
+    const reads = itemStock.mock.calls.length;
+    type(qty(s), '6');
+    why(s);
+    type(price(s), '5500');
+    const refreshed = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    save(s);
+    await parts(s);
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(itemStock.mock.calls.length).toBe(reads);
+    fireEvent.click(s.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(refreshed).toHaveBeenCalledTimes(1));
+  });
+
+  it('a lost answer to a quantity that is in: asks the server for that very change, and only then says Saved', async () => {
+    api.correctStock.mockRejectedValueOnce(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    itemStock.mockResolvedValue(stock('6.000'));
+    save(s);
+    expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\.$/)).toBeTruthy();
+    expect(api.correctStock).toHaveBeenCalledTimes(2);
+    expect(api.correctStock.mock.calls[1]).toEqual(api.correctStock.mock.calls[0]);
+  });
+
+  it('a lost answer nobody can check is not known yet: the entry stays as it was sent, a note too, and Save checks it', async () => {
+    api.correctStock.mockRejectedValueOnce(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    itemStock.mockRejectedValue(lostAnswer());
+    save(s);
+    expect(await parts(s)).toMatch(/^Not known yet: Quantity at .*, 6 rolls\. The internet dropped before the answer came\. Tap Save to check\.$/);
+    type(qty(s), '7');
+    expect(qty(s).value).toBe('6');
+    await again(s);
+    expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\.$/)).toBeTruthy();
+    expect(api.correctStock.mock.calls[1]).toEqual(api.correctStock.mock.calls[0]);
+  });
+
+  it('a lost answer to a quantity that is not in says so, and sends the same entry under the same key', async () => {
+    api.correctStock.mockRejectedValueOnce(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    save(s);
+    expect(await parts(s)).toMatch(/^Not saved:Quantity at .*, 6 rolls: the internet dropped, and it is still 10 rolls\. Tap Save to send it again\.$/);
+    expect(api.correctStock).toHaveBeenCalledTimes(1);
+    await again(s);
+    await screen.findByText(/^Saved\. Quantity/);
+    expect(api.correctStock.mock.calls[1]).toEqual(api.correctStock.mock.calls[0]);
+  });
+
+  it('says it is 6 now, and blames nobody, when the shelf already holds what was typed', async () => {
+    api.correctStock.mockRejectedValueOnce(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    save(s);
+    await parts(s);
+    // The first one came in late; with another reason this is another change.
+    fireEvent.click(s.getByRole('radio', { name: 'I counted it wrongly' }));
+    api.correctStock.mockRejectedValueOnce(refused('stock_moved', 'The quantity changed', { current_qty: '6.000' }));
+    await again(s);
+    await waitFor(() => expect(s.getByTestId('change-parts').textContent).toMatch(/^Quantity at .*: it is 6 rolls now\.$/));
+    expect(api.correctStock.mock.calls[1]?.[1]).not.toBe(api.correctStock.mock.calls[0]?.[1]);
+    expect(qty(s).value).toBe('6');
+  });
+
+  it('never says someone else made a change that was this person\'s own, late', async () => {
+    api.correctStock.mockRejectedValueOnce(lostAnswer());
+    const s = await open();
+    type(qty(s), '6');
+    why(s);
+    save(s);
+    await parts(s);
+    type(qty(s), '7');
+    api.correctStock.mockRejectedValueOnce(refused('stock_moved', 'The quantity changed', { current_qty: '6.000' }));
+    await again(s);
+    await waitFor(() => expect(s.getByTestId('change-parts').textContent).toMatch(/7 rolls: it is 6 rolls now, as you had put in before/));
+    expect(s.getByTestId('change-parts').textContent).not.toContain('someone else');
+  });
+
+  it('a lost answer to a name is checked against the item', async () => {
+    api.updateProduct.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(refused('version_conflict', 'Changed'));
+    const s = await open();
+    type(name(s), 'Test Cable Two');
+    api.getProduct.mockResolvedValue({ ...item, description: 'Test Cable Two', version: 5 });
+    save(s);
+    expect(await screen.findByText('Saved. Name, Test Cable Two.')).toBeTruthy();
+  });
+
+  it('gives each new change a new key, so 6, back to 10, and 6 again are three changes', async () => {
+    api.editPrices.mockRejectedValue(refused('price_rule', 'That price is not allowed.'));
+    const s = await open();
+    type(price(s), '5500');
+    for (const to of ['6', '10', '6']) {
+      type(qty(s), to);
+      why(s);
+      await again(s);
+      await waitFor(() => expect(api.correctStock).toHaveBeenLastCalledWith(expect.objectContaining({ new_qty: `${to}.000` }), expect.any(String)));
+      await waitFor(() => expect(s.queryByRole('radio')).toBeNull());
+    }
+    expect(api.correctStock).toHaveBeenCalledTimes(3);
+    expect(new Set(api.correctStock.mock.calls.map((c) => c[1])).size).toBe(3);
+  });
+
+  it('keeps the form when the phone goes offline with no copy, and holds Save until it is back', async () => {
+    let online = true;
+    const told = new Set<() => void>();
+    const tell = () => told.forEach((f) => f());
+    const offline = { ...offlineWith({}), connectivity: { online: () => online, subscribe: (f: () => void) => { told.add(f); return () => told.delete(f); } } } as unknown as Offline;
+    const s = await open(owner, one, offline);
+    type(name(s), 'Test Cable Two');
+    online = false;
+    act(() => tell());
+    expect((await s.findByTestId('change-offline')).textContent).toMatch(/What you typed stays here/);
+    expect(name(s).value).toBe('Test Cable Two');
+    save(s);
+    await slower();
+    expect(api.similarProducts).not.toHaveBeenCalled();
+    online = true;
+    act(() => tell());
+    await waitFor(() => expect(s.queryByTestId('change-offline')).toBeNull());
+    expect(name(s).value).toBe('Test Cable Two');
+    await again(s);
+    expect(await screen.findByText('Saved. Name, Test Cable Two.')).toBeTruthy();
+  });
+});
+
+describe('every way to save makes the same checks', () => {
+  const like = { id: 'p3', code: 'CB-3', description: 'Test Cables', category: 'Test', unit: 'roll' };
+  it('sends nothing from the question about a similar name while the quantity has no reason or the price cannot be read', async () => {
+    api.similarProducts.mockResolvedValue({ exact: [], similar: [like] });
+    const s = await open();
+    type(name(s), 'Test Cabel');
+    save(s);
+    const anyway = await s.findByRole('button', { name: /save it/ });
+    type(qty(s), '6');
+    fireEvent.click(anyway);
+    expect(s.getByText('Tap why the quantity changes.')).toBeTruthy();
+    why(s);
+    type(price(s), '');
+    await slower();
+    fireEvent.click(anyway);
+    expect(s.getByText('Type the selling price.')).toBeTruthy();
+    expect(api.updateProduct).not.toHaveBeenCalled();
+    type(price(s), '5000');
+    await slower();
+    fireEvent.click(anyway);
+    expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\. Name, Test Cabel\.$/)).toBeTruthy();
+  });
+});
+
+describe('the last purchase', () => {
+  it('is the latest one that still stands, by its own day, never one that was voided', async () => {
+    api.listPurchases.mockResolvedValue({ items: [bought('b3', '2026-11-20', 2700), bought('b2', '2026-12-01', 2800), bought('b1', '2026-10-05', 3100)] });
+    const s = await open();
+    await waitFor(() => expect(s.getByTestId('change-cost').textContent).toMatch(/Last bought 1 Dec 2026 at UGX 2,800/));
+    expect(api.listPurchases).toHaveBeenCalledWith(expect.objectContaining({ productId: 'p1', status: 'posted' }));
   });
 });
 

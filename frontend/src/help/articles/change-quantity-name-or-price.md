@@ -20,6 +20,8 @@ One button changes all three: how many you have, the name and the selling price.
 
 > A large change of quantity may wait for an administrator. The quantity stays as it was until then, and the app says so.
 
+> Did the internet drop while it was saving? The app checks and tells you. If it says **Not known yet**, tap **Save** again: nothing is counted twice.
+
 > No internet? A new selling price is kept on the phone and sent later. The quantity and the name need the internet.
 
 > The category, the unit and other names are under **More**, with who changed the quantity before and why.

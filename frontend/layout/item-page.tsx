@@ -46,7 +46,7 @@ const all = query.get('all') === '1';
 client.setQueryData(movementsKey('p1', all ? '' : 'b1', '', ''), { pages: [{ items: rows, next_cursor: 'more' }], pageParams: [''] });
 // Change reads the item afresh: stand-ins, with an amount of nine digits.
 const product: Product = { id: 'p1', code: item.code, description: item.description, category: item.category, category_id: 'c1', unit: 'piece', unit_id: 'u1', active: true, version: 3, sell_minor: 999_999_999, ...(cost ? { cost_minor: 125_000_000 } : {}) };
-Object.assign(retail, { getProduct: () => Promise.resolve(product), priceHistory: () => Promise.resolve(cost ? [{ id: 'h1', source: 'purchase', at: '2026-12-03T08:00:00Z', new_sell_minor: 1, new_cost_minor: 125_000_000 }] : []) });
+Object.assign(retail, { getProduct: () => Promise.resolve(product), listPurchases: () => Promise.resolve({ items: [{ id: 'b1', status: 'posted', purchased_on: '2026-12-03', lines: [{ product_id: product.id, cost_minor: 125_000_000 }] }] }) });
 Object.assign(itemPageApi, { item: () => Promise.resolve(item) });
 const router = layoutRouter('/staff/retail/items/p1');
 

@@ -84,8 +84,8 @@ class UsageUndoService {
         if (report.historical()) {
             throw ApiException.rule(
                     "usage_imported",
-                    "This entry was brought in from your old records, so it cannot be undone here. Correct the"
-                            + " quantity on the stock list instead.");
+                    "This entry was brought in from your old records, so it cannot be undone here. Use Change"
+                            + " on the item in My stock instead.");
         }
         String reason = reasons.need(r.reason(), 1, ChangeReasons.Fixed.UNDONE, "reason");
         UUID by = principal.userId();

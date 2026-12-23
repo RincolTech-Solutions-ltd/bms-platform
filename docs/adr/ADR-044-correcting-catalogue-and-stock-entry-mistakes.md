@@ -73,7 +73,8 @@ The owner of a hardware business fixes mistakes today by editing his master spre
 **Amended on 23 December 2026 (issue #1472).** The screen of decision 3 is no longer a Correct panel with four choices. One sheet, Change, holds
 the quantity at the shop, the item's name and its selling price, on My stock, on the item's page and on Change this item. The three routes, their
 permissions, reasons, approvals and histories stay as they are; nothing here is one transaction, so the sheet says which part is saved and which is
-not. The buying price is not a field: it is the average of the purchases (ADR-079), and a change by hand would have to rewrite the value of the stock.
+not. A key belongs to one change: it is used again only while the answer to that change is lost, when the sheet reads the quantity now and asks for the
+same change again, so the server's first answer stands. The buying price is not a field: it is the average of the purchases (ADR-079), and a change by hand would have to rewrite the value of the stock.
 What was paid last can still be changed under More, where it always was, and moves no average.
 
 ## Consequences

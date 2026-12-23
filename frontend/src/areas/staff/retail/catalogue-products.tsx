@@ -792,7 +792,7 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   // Issue #1472: the quantity, the name and the price are one tap from here; the form under it is the rest of the item, and starts again
   // from the item as the sheet left it.
   const [round, setRound] = useState(0);
-  const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /></p>;
+  const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /> <span className="hint">What is saved there starts this form again, so save what you typed below first.</span></p>;
   if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
   if (!shown) return <Problem error={product.error} />;

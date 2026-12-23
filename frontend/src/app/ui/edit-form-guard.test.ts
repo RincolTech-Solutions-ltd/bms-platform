@@ -45,7 +45,7 @@ const USES: Record<string, number> = {
   'staff/retail/settings.tsx': 3,
   'staff/retail/shop-setup-state.ts': 2,
   'staff/retail/slow-movers.tsx': 1,
-  'staff/retail/change-item.tsx': 1,
+  'staff/retail/change-item.tsx': 2,
   'staff/retail/suppliers.tsx': 1,
   'staff/retail/unit-usual-pack.tsx': 1,
   'staff/setup.tsx': 6,
