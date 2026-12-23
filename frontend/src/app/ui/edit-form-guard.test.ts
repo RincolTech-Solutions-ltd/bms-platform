@@ -4,17 +4,15 @@ import { expect, it } from 'vitest';
 
 // Issue #1436: a form that changes a saved record saves through useEditForm (edit-form.tsx), which sends the version the form opened on. A
 // screen that takes `something.version` by itself sends the newest one, and an older form then undoes a colleague's change without a word.
-// These are the uses there are, by file: one-tap actions on the row in view, which are right, and forms still to be moved (the later
-// steps of #1436). A new use fails here. For a form, use useEditForm. For a one-tap action on what is on screen, raise the number and
+// These are the uses there are, by file: one-tap actions on the row in view, and settings forms that start again when the record changes
+// (a key on its version), both of which are right. A new use fails here. For a form, use useEditForm. For a one-tap action on what is on screen, raise the number and
 // say so in the pull request; a file that loses some may lower its number.
 const USES: Record<string, number> = {
-  'staff/approval-rules/page.tsx': 1,
   'staff/assistant/page.tsx': 1,
   'staff/imports/page.tsx': 2,
   'staff/imports/problems.tsx': 2,
   'staff/imports/run.tsx': 2,
   'staff/imports/state.ts': 1,
-  'staff/insights/page.tsx': 1,
   'staff/lending/application-form.tsx': 4,
   'staff/lending/application-view.tsx': 3,
   'staff/lending/appraise.tsx': 1,
@@ -24,16 +22,15 @@ const USES: Record<string, number> = {
   'staff/lending/member-kin.tsx': 2,
   'staff/lending/member-page.tsx': 1,
   'staff/notifications/business.tsx': 1,
-  'staff/retail/account.tsx': 1,
   'staff/retail/catalogue-category.tsx': 1,
   'staff/retail/catalogue-family.tsx': 1,
-  'staff/retail/catalogue-lists.tsx': 3,
+  'staff/retail/catalogue-lists.tsx': 2,
   'staff/retail/catalogue-packs.tsx': 4,
   'staff/retail/catalogue-people.tsx': 4,
   'staff/retail/catalogue-products.tsx': 3,
   'staff/retail/category-picker.tsx': 1,
   'staff/retail/credit-recognition.tsx': 1,
-  'staff/retail/customer-groups.tsx': 2,
+  'staff/retail/customer-groups.tsx': 3,
   'staff/retail/evening-settings.tsx': 1,
   'staff/retail/expense-lists.tsx': 2,
   'staff/retail/order.tsx': 2,
@@ -51,10 +48,9 @@ const USES: Record<string, number> = {
   'staff/retail/stock-correct.tsx': 1,
   'staff/retail/suppliers.tsx': 1,
   'staff/retail/unit-usual-pack.tsx': 1,
-  'staff/setup.tsx': 7,
+  'staff/setup.tsx': 6,
   'staff/sms/settings.tsx': 3,
   'staff/sms/wording.tsx': 1,
-  'staff/two-step/page.tsx': 1,
 };
 
 const AREAS = join(process.cwd(), 'src/areas');

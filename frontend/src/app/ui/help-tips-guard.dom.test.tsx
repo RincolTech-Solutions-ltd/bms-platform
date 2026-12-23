@@ -126,7 +126,7 @@ describe('the help tips guard', () => {
   });
 
   it('draws the tip beside Price list on a customer group being edited', () => {
-    render(<GroupCard group={{ id: 'g1', name: 'Test Group 01', active: true, customer_count: 0, version: 1 }} lists={[{ id: 'l1', name: 'Test list', active: true, version: 1 }]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={() => undefined} />);
+    render(<GroupCard group={{ id: 'g1', name: 'Test Group 01', active: true, customer_count: 0, version: 1 }} lists={[{ id: 'l1', name: 'Test list', active: true, version: 1 }]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={async () => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Test Group 01' }));
     expect(tips('priceList')).toHaveLength(1);
   });
