@@ -2,6 +2,7 @@ import { createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, problemOf } from '../../api/client';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { useUnsavedWork } from '../../app/unsaved-work';
 import type { MfaEnrolment, SignInResponse } from '../../api/onboarding';
 import { normaliseSecondFactor, recoveryCodesText } from '../../auth/codes';
 import { setAccessToken, setSessionScope } from '../../auth/session';
@@ -265,6 +266,8 @@ function OperatorSetup() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // The link's token is out of the address and only here: the app never reloads itself while it waits to be used (#1425).
+  useUnsavedWork(token !== '' && !done);
 
   useEffect(() => {
     const fromLink = /(?:^#|&)token=([A-Za-z0-9_-]{20,128})(?:&|$)/.exec(window.location.hash)?.[1];
