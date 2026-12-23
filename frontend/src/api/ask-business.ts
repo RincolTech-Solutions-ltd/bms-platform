@@ -22,7 +22,16 @@ export interface AskRow {
   call?: { name: string; phone: string } | null;
 }
 
+/** Two or three periods or branches side by side; a loss has a minus before it. */
+export interface AskTable {
+  currency: string;
+  /** What each column is of, said once */
+  heads: string[];
+  rows: { label: string; amounts: string[] }[];
+}
+
 export interface AskLine extends Omit<AskRow, 'call'> {
+  table?: AskTable | null;
   rows: AskRow[];
   /** Words the person may copy and send */
   copy?: string | null;

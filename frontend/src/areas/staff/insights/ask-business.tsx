@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus } from '../../../api/ask-business';
+import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus, type AskTable } from '../../../api/ask-business';
 import { askOffered } from '../../../api/ask-offered';
 import { businessToday, businessZone } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
@@ -116,12 +116,43 @@ function Copy({ words }: { words: string }) {
   );
 }
 
+/** How the table stands on a phone, by its longest amount: the widths each way holds are worked out in surfaces.css. */
+export function sidesClass(table: AskTable): string {
+  const longest = Math.max(0, ...table.rows.flatMap((row) => row.amounts.map((amount) => amount.length)));
+  if (table.heads.length > 2) return longest > 11 ? 'ask-sides ask-sides-lines' : 'ask-sides ask-sides-under ask-sides-three';
+  if (longest <= 11) return 'ask-sides';
+  return longest > 13 ? 'ask-sides ask-sides-under ask-sides-long' : 'ask-sides ask-sides-under';
+}
+
+/** Periods or branches side by side: what a column is of stands once, and its amounts whole and on the right under it. */
+function Sides({ table, title }: { table: AskTable; title: string }) {
+  return (
+    <table className={sidesClass(table)} aria-label={title}>
+      <thead>
+        <tr>
+          <th scope="col">{table.currency}</th>
+          {table.heads.map((head) => <th key={head} scope="col">{head}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((row) => (
+          <tr key={row.label}>
+            <th scope="row">{row.label}</th>
+            {row.amounts.map((amount, i) => <td key={table.heads[i]} data-of={table.heads[i]}>{amount}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** A sentence that speaks of a loan or a screen is itself the way there: the whole line is the target, with its chevron. */
 function Line({ line }: { line: AskLine }) {
   return (
     <div className="ask-line">
-      {line.rows.length === 0 && !line.copy && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
+      {line.rows.length === 0 && !line.copy && !line.table && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
       {line.copy && <Copy words={line.copy} />}
+      {line.table && <Sides table={line.table} title={line.text} />}
       {line.rows.length > 0 && (
         <ul className="ask-rows">
           {line.rows.map((row, i) => (
@@ -133,6 +164,7 @@ function Line({ line }: { line: AskLine }) {
           ))}
         </ul>
       )}
+      {line.table && <Go link={line.link} />}
     </div>
   );
 }

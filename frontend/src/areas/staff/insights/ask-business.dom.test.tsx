@@ -33,7 +33,7 @@ vi.mock('@tanstack/react-router', async (original) => {
   };
 });
 
-const { AskBusiness } = await import('./ask-business');
+const { AskBusiness, sidesClass } = await import('./ask-business');
 
 const LOAN = '55555555-5555-4555-8555-555555555555';
 
@@ -158,6 +158,37 @@ describe('Ask your business', () => {
     } finally {
       notifyManager.setScheduler((run) => setTimeout(run, 0));
     }
+  });
+
+  it('shows two periods as a small table, each named once, with the way to the page under it', async () => {
+    server.ask.mockResolvedValueOnce(answer({
+      figure: 'UGX 700,000 owed to you',
+      lines: [{
+        text: 'This is what you made:',
+        table: { currency: 'UGX', heads: ['2025 up to 23 December', '2026 up to 23 December'], rows: [{ label: 'Earned', amounts: ['872,156', '42,411,145'] }, { label: 'Left over', amounts: ['-127,844', '40,411,145'] }] },
+        rows: [{ text: 'Main reason: interest collected rose by UGX 41,538,989', link: null }],
+        link: { screen: 'performance' },
+      }],
+    }));
+    show();
+    await type('compare 2025 with 2026');
+    const table = within(await screen.findByRole('table', { name: 'This is what you made:' }));
+    expect(table.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['UGX', '2025 up to 23 December', '2026 up to 23 December']);
+    expect(table.getByRole('row', { name: /^Earned/ }).textContent).toBe('Earned872,15642,411,145');
+    expect(table.getAllByText(/up to 23 December/)).toHaveLength(2);
+    expect(screen.getByText(/^Main reason/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open How my lending is doing' }).getAttribute('href')).toBe('/staff/lending/performance');
+    // One fact beside the large amount.
+    expect(document.querySelector('.ask-figure')?.textContent).toBe('UGX 700,000 owed to you');
+  });
+
+  it('lays a table out by its longest amount', () => {
+    const of = (heads: number, ...amounts: string[]) => sidesClass({ currency: 'UGX', heads: Array.from({ length: heads }, (_, i) => `${i}`), rows: [{ label: 'Earned', amounts }] });
+    expect(of(2, '872,156', '-42,411,145')).toBe('ask-sides');
+    expect(of(2, '1', '1,242,411,145')).toBe('ask-sides ask-sides-under');
+    expect(of(2, '1', '-1,242,411,145')).toBe('ask-sides ask-sides-under ask-sides-long');
+    expect(of(3, '1', '842,411,145', '2')).toBe('ask-sides ask-sides-under ask-sides-three');
+    expect(of(3, '1', '-842,411,145', '2')).toBe('ask-sides ask-sides-lines');
   });
 
   it('keeps the answers and the conversation while a loan is open', async () => {
