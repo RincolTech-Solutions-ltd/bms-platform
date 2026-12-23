@@ -18,7 +18,10 @@ import { mustSetUp } from './two-step/state';
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
-const LIST_SCREENS = new Set(['/staff/retail/stock']);
+const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers']);
+
+/** The list that is a tab of its own, whose tab is the way back to it. */
+const TAB = '/staff/retail/stock';
 
 /** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
@@ -28,12 +31,13 @@ export function useListBar(me: Me): boolean {
 }
 
 /**
- * Back on the one-row bar, only where a link opened the list for one item: the list is then a stop on the way, not a tab of its
- * own. Anywhere else on it the phone's own Back and swipe-back take the same one step (ADR-159).
+ * Back on the one-row bar (ADR-159). A list that is a tab of its own has it only where a link opened it for one item, a stop on the
+ * way; every other list was opened from somewhere, and has it always.
  */
 export function ListBack({ me }: { me: Me }) {
   const item = useRouterState({ select: (state) => (state.location.search as { item?: unknown }).item });
-  return item === undefined ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return item === undefined && pathname.replace(/\/+$/, '') === TAB ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
 }
 
 /** The first part of the account menu on such a list. `openSync` opens the sheet of the sync sign, which shows only with news. */

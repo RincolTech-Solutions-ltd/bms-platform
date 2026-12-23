@@ -39,14 +39,15 @@ export const productsPage: Tour = {
   // Version 8: the search and the category chips come first, and on a phone an item is a row that opens it (issue #690).
   // Version 9: the item's unit is its single unit (issue #709, ADR-110).
   // Version 10: the filter says Deleted only and Show deleted too, the old app's words (issue #830).
-  version: 10,
+  // Version 11: on a phone the categories and Show are chips and a sheet, and the + adds (issue #1402).
+  version: 11,
   title: 'This page: items',
   audience: (me) => held(me, CATALOGUE) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/catalogue/products',
   steps: [
-    step({ id: 'search', target: 'product-search', title: 'Find an item', body: 'Type a name, a code, a barcode or a category. The list narrows as you type. Tap a category under the box to see only its items. Nothing found? Tap Add it.' }),
-    step({ id: 'add', target: 'product-add', title: 'Add an item', body: 'Tap here to add something you sell. Pick the category first, then type the name, choose its single unit, such as piece, and type the price. The app gives it the next code of the category, such as BLB-0001: you never type one. Adding from the category\'s own page saves picking the category.' }),
+    step({ id: 'search', target: 'product-search', title: 'Find an item', body: 'Type a name, a code, a barcode or a category. The list narrows as you type. Tap a category under the box to see only its items. On a phone, Filter in the box has the rest. Nothing found? Tap Add it.' }),
+    step({ id: 'add', target: 'product-add', title: 'Add an item', body: 'Tap here to add something you sell. On a phone the other ways to add stand over the form. Pick the category first, then type the name, choose its single unit, such as piece, and type the price. The app gives it the next code of the category, such as BLB-0001: you never type one. Adding from the category\'s own page saves picking the category.' }),
     step({ id: 'sizes', target: 'product-add-sizes', title: 'Sizes and colours', body: 'Sell one design in several sizes or prints? Tap here and type the sizes and the colours once. Each one gets its own price, stock and item code.' }),
     step({ id: 'join', target: 'product-join-sizes', title: 'One item per size?', body: 'If you typed each size as its own item, tap here to join them. Each keeps its stock and history.' }),
     step({ id: 'filters', target: 'product-filters', title: 'Narrow the list', body: 'Choose Deleted only or Show deleted too to see items you no longer sell.' }),
@@ -211,7 +212,8 @@ export const supplierPage: Tour = {
 export const buyersPage: Tour = {
   id: 'page-buyers',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
-  version: 2,
+  // Version 3: on a phone a tap on a customer opens the rest, and the + adds one (issue #1402).
+  version: 3,
   title: 'This page: customers who owe',
   audience: (me) => held(me, CUSTOMER) && held(me, SALE_READ),
   autoStart: false,
@@ -219,7 +221,7 @@ export const buyersPage: Tour = {
   steps: [
     step({ id: 'add', target: 'person-add', optional: true, title: 'Add a customer', body: 'Tap here and type the name and a phone number. A credit sale needs a customer from this list.' }),
     step({ id: 'search', target: 'person-search', title: 'Find a buyer', body: 'Type a name or a phone number. The list narrows as you type.' }),
-    step({ id: 'list', target: 'person-list', title: 'What each buyer owes', body: 'Each card shows what the buyer owes. Tap Edit to fix a name or phone. If customer accounts are on, tap Open account to see their limit, take a payment or read their statement.' }),
+    step({ id: 'list', target: 'person-list', title: 'What each buyer owes', body: 'You see what each buyer owes. On a phone, tap the buyer to call them or to do more. Tap Edit to fix a name or phone. If customer accounts are on, tap Open account to see their limit, take a payment or read their statement.' }),
   ],
 };
 

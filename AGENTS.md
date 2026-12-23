@@ -208,7 +208,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   sets the page's category filter and is remembered per page; My stock starts with Items and Categories; a phone item row
   opens the item; digits that are a known barcode find its item; a search nothing narrowed that finds nothing offers Add it,
   which opens Quick add with the name. Tests `phone-find-state.test.ts`, `phone-find.dom.test.tsx`,
-  `layout/phone-find.layout.test.ts`.
+  `layout/shop-lists.layout.test.ts` (since #1402).
 - **Built (Refresh is a visible button in the top bar again, issue #631, FR-UXN-11):** PWA only, no migration, no API change.
   `RefreshButton` sits in `StaffBar` just before Search on every staff screen, named Refresh, its icon alone below 720px, and
   is gone from the person menu (`TopMenu`). Below 430px the bar's controls touch, each exactly 48px, so the branch name stays
@@ -996,6 +996,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (Items and Customers who owe on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
+  change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list but My stock. `ItemLines` and
+  `ItemHeadings` (`retail/phone-find.tsx`) draw an item with the columns of `retail/item-lines.tsx`; `BuyersPage` draws `ListRow`s that
+  open `PersonRow` (`bare`) in the kit's Sheet. `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
+  `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
+  Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
   permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so
   far): the menu, the shop picker, the account; `PageTop` then draws no breadcrumb, help or shop label, and `PageMenu` puts

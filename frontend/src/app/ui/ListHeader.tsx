@@ -24,7 +24,8 @@ const keyboardIn = (box: Element | null) => {
 export function ListHeader({ search, chips, tools, heads, where, tour }: {
   /** The SearchBox, with the Filter button in its field. */
   search: ReactNode;
-  chips: ReactNode;
+  /** None on a list with nothing to filter: the row is then left out. */
+  chips?: ReactNode;
   /** Icon buttons at the right end of the chips, which never scroll away sideways. */
   tools?: ReactNode;
   /** The column headings, when the rows on screen have columns. */
@@ -48,7 +49,7 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
     const rows = [document.querySelector('.staff-bar'), searchRow.current, chipsRow.current, headsRow.current, whereLine.current];
     const measure = () => rows.forEach((row, i) => {
       const height = row?.getBoundingClientRect().height ?? 0;
-      if (row && (height > 0 || i >= 3)) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
+      if ((row && height > 0) || i >= 2) root().style.setProperty(HEIGHTS[i] as string, `${height}px`);
     });
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -109,10 +110,12 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
   return (
     <>
       <div ref={searchRow} className="lh-search" data-tour={tour}>{search}</div>
-      <div ref={chipsRow} className="lh-chips">
-        {chips}
-        {tools}
-      </div>
+      {(chips || tools) && (
+        <div ref={chipsRow} className="lh-chips">
+          {chips}
+          {tools}
+        </div>
+      )}
       <div ref={headsRow} className="lh-heads">
         {/* The top bar's picker says it to a screen reader. */}
         <p ref={whereLine} className="lh-where" aria-hidden="true">{where}</p>
@@ -170,7 +173,7 @@ export function ListChips({ chips, found }: { chips: ListChip[]; found?: string 
  * The Filter button inside the search field and the sheet it opens from the bottom, half the screen, so the list it changes stays
  * in sight. `on` is how many filters are on; `done` the words of the button that closes the sheet ("Show 13 items").
  */
-export function ListFilter({ on, done, said, onClear, children }: { on: number; done: string; /** How many lines there are now, for a screen reader; undefined while that is not known. */ said?: string; onClear: () => void; children: ReactNode }) {
+export function ListFilter({ on, done, said, onClear, holds = 'list-view', children }: { on: number; done: string; /** How many lines there are now, for a screen reader; undefined while that is not known. */ said?: string; onClear: () => void; /** The laptop's controls a tour points at, which on a phone are in this sheet. */ holds?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // What a filter left is said once the page can be heard again: an open sheet hides it, and the change with it.
   const heard = useRef<string>();
@@ -185,7 +188,7 @@ export function ListFilter({ on, done, said, onClear, children }: { on: number; 
   }, [open, said]);
   return (
     <>
-      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also="list-view" onClick={() => setOpen(true)}>
+      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also={holds} onClick={() => setOpen(true)}>
         {icons.filter}
         <span className="lh-filter-word">Filter</span>
         {on > 0 && <span className="lh-filter-count num">{on}</span>}

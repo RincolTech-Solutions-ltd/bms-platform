@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
@@ -16,9 +16,8 @@ import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { CorrectItem, mayCorrect } from './stock-correct';
-import { waiting } from '../../../offline/outbox';
-import { useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
+import { ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
@@ -398,17 +397,6 @@ export function openedAt(open: ReadonlyMap<string, string>, level: 'branch' | 'c
   return [...open].find(([key]) => key.split('/').at(-1)?.startsWith(`${level}:`) && !key.endsWith(`:${ALL_KEY}`))?.[1];
 }
 
-/** A list changed by a filter is read from its top, never from the middle the last one was left at. */
-const toTop = () => window.scrollTo(0, 0);
-
-/** The line over the headings while the top bar is away: the shop on screen, and what the bar would say is wrong. */
-function ShopNow({ name }: { name: string }) {
-  const online = useOnline();
-  const outbox = useOutbox();
-  const waits = waiting(outbox.items, outbox.formHeld).length;
-  return <>{[name, !online && 'Offline', waits > 0 && `${waits} waiting to sync`].filter(Boolean).join(' · ')}</>;
-}
-
 export function StockPage() {
   const { me } = useStaff();
   const address = useAddress();
@@ -450,14 +438,7 @@ export function StockPage() {
   // Typing a search leaves the one item from the link, so the box always does what it says (review of #797).
   const typed = search.term !== '';
   const { go } = address;
-  // On a phone the search stays in reach far down the list; what it finds is read from the top.
-  const { term } = search;
-  const sought = useRef(term);
-  useEffect(() => {
-    if (sought.current === term) return;
-    sought.current = term;
-    if (phone) toTop();
-  }, [term, phone]);
+  useTopOnSearch(search.term, phone);
   useEffect(() => {
     if (typed && oneItem) go('/staff/retail/stock', {}, true);
   }, [typed, oneItem, go]);

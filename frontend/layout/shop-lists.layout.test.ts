@@ -1,0 +1,107 @@
+import { chromium, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+import { LINES, checkScroll, measure, open, scrollTo } from './stock-list-checks';
+
+// The shop lists on the header of My stock (issue #1402, ADR-216), at the sizes the issue sets, 412 by 915 and 360 by 760: at least 7
+// whole rows on the first screen, the first at most 260px down, at most 100px fixed after a scroll of 1,000px, an empty list said on
+// the first screen, 48px targets 8px apart and no sideways scroll.
+
+let browser: Browser;
+
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+const LISTS = [
+  { name: 'Items', params: 'page=items', empty: 'No items found. Tap + to add one, or choose another category.' },
+  { name: 'Items, every shop chosen', params: 'page=items&shop=all', empty: 'No items found. Tap + to add one, or choose another category.' },
+  { name: 'Customers who owe', params: 'page=buyers', empty: 'No customers who owe yet. Tap + to add the first one.' },
+];
+
+describe.each(LISTS)('$name', ({ name, params, empty }) => {
+  describe.each([[412, 915], [360, 760]])('at %i by %i', (width, height) => {
+    it('shows the list first, and more of it after a scroll', async () => {
+      const page = await open(browser, { width, height }, params, {}, 'shop-lists');
+      const first = (await page.locator(LINES).first().boundingBox())?.y ?? Infinity;
+      const m = await measure(page);
+      console.log(`${name} at ${width} by ${height}: the first row ${Math.round(first)}px down, ${m.items} whole rows`);
+      expect(first, 'how far down the first row is').toBeLessThanOrEqual(260);
+      await checkScroll(page, `${name} at ${width} by ${height}`, { open: 7, scrolled: 8 });
+      await scrollTo(page, 1000);
+      expect((await measure(page)).fixed, 'fixed after 1,000px').toBeLessThanOrEqual(100);
+      await page.close();
+    });
+
+    it('says on the first screen that an empty list is empty', async () => {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+      await openLayout(page, `layout/shop-lists.html?${params}&count=0`, page.getByText(empty));
+      const box = await page.getByText(empty).boundingBox();
+      const tabs = await page.locator('.tab-bar').boundingBox();
+      expect((box?.y ?? Infinity) + (box?.height ?? 0)).toBeLessThanOrEqual(tabs?.y ?? 0);
+      await page.close();
+    });
+
+    it('gives every control of the header and the + a 48px target, 8px from the next, clear of the last row', async () => {
+      const page = await open(browser, { width, height }, params, {}, 'shop-lists');
+      const targets = await page.locator('.staff-bar-top > button, .staff-bar-top .top-menu-button, .staff-bar-top .top-title, .lh-search input, .lh-search button, .lh-chips button, .add-fab').evaluateAll((all) =>
+        all.map((el) => ({ name: `${el.className} ${el.textContent ?? ''}`.trim(), box: el.getBoundingClientRect().toJSON() as DOMRect })).filter((t) => t.box.width > 0));
+      expect(targets.length).toBeGreaterThanOrEqual(6);
+      for (const [i, a] of targets.entries()) {
+        expect(Math.min(a.box.width, a.box.height), a.name).toBeGreaterThanOrEqual(47.5);
+        for (const b of targets.slice(i + 1)) {
+          // The buttons at the end of the search field are part of it.
+          if (a.name === '' && a.box.top === b.box.top) continue;
+          expect(Math.max(b.box.left - a.box.right, a.box.left - b.box.right, b.box.top - a.box.bottom, a.box.top - b.box.bottom), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
+        }
+      }
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await settle(page.locator('.lh-heads'));
+      const last = await page.locator(LINES).last().boundingBox();
+      const add = await page.locator('.add-fab').boundingBox();
+      expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
+      await page.close();
+    });
+  });
+
+  it('fits text twice the size at 360px', async () => {
+    const page = await open(browser, { width: 360, height: 760 }, `${params}&font=2`, {}, 'shop-lists');
+    const m = await measure(page);
+    expect(m.sideways, m.past).toBeLessThanOrEqual(0);
+    await scrollTo(page, 1500);
+    expect((await measure(page)).gap).toBeLessThanOrEqual(1);
+    await page.close();
+  });
+});
+
+it('puts each figure of an item under its heading, the category cut before a number is', async () => {
+  const page = await open(browser, { width: 360, height: 760 }, 'page=items', {}, 'shop-lists');
+  const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => ({ text: h.textContent, left: h.getBoundingClientRect().left, right: h.getBoundingClientRect().right })));
+  expect(heads.map((h) => h.text)).toEqual(['Category', 'In stock', 'Selling price']);
+  const lines = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 5).map((l) => [...l.querySelectorAll('.ps-figure')].map((f) => ({ left: f.getBoundingClientRect().left, right: f.getBoundingClientRect().right, tall: f.getBoundingClientRect().height }))));
+  for (const line of lines) {
+    expect(Math.abs((line[0]?.left ?? 0) - (heads[0]?.left ?? 0))).toBeLessThanOrEqual(1);
+    for (const i of [1, 2]) {
+      expect(Math.abs((line[i]?.right ?? 0) - (heads[i]?.right ?? 0))).toBeLessThanOrEqual(1);
+      expect(line[i]?.tall, 'a figure on two lines').toBeLessThanOrEqual(26);
+    }
+  }
+  await page.close();
+});
+
+it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls, the prices, the account and Edit', async (width) => {
+  const page = await open(browser, { width, height: 760 }, 'page=buyers', {}, 'shop-lists');
+  await page.getByRole('button', { name: /^Test Buyer 02/ }).click();
+  const sheet = page.getByRole('dialog', { name: /^Test Buyer 02/ });
+  await sheet.waitFor();
+  await settle(page.locator('.sheet-panel'));
+  expect(await sheet.locator('.sheet-body').evaluate((s) => s.scrollWidth - s.clientWidth)).toBeLessThanOrEqual(0);
+  for (const target of [sheet.getByRole('link', { name: /^Call/ }), sheet.getByRole('button', { name: /^Change the prices/ }), sheet.getByRole('link', { name: /^Open the account/ }), sheet.getByRole('button', { name: /^Edit/ })]) {
+    expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+  }
+  await page.close();
+});

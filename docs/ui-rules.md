@@ -533,5 +533,8 @@ back to what opened it.
     scroll, with at most 100px fixed then, headings included. Filters go in the sheet, never in rows over the list; each one that is
     on is a chip that takes it off, and the button says how many are on. Scrolled, the shop on screen is still named. The header
     moves by `transform` alone, never for a person who asks for reduced motion, and no gap opens over the list. Every other page's
-    way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock
-    has it; `layout/stock-list.layout.test.ts` measures it, and a list that moves to it adds the same measures.
+    way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock,
+    Items and Customers who owe (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
+    and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
+    own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
+    adding is the round +.

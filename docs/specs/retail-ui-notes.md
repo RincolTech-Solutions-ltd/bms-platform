@@ -1612,7 +1612,9 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 
 ## Find items on a phone (issue #690, FR-UXN-13)
 
-On a phone My stock has moved on from what this section says of it (issue #1395, above); Items is as described.
+On a phone My stock (issue #1395, above) and Items (issue #1402) have moved on from what this section says of them: Items has the
+categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Add an item,
+with the other ways to add in one row over the form. Export is at the end of the chips. Count stock and Buy stock are in the menu.
 
 The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It doesn't feel natural."
 
@@ -1650,7 +1652,7 @@ The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It 
 - **A remembered chip** holds the list query until the categories arrive, so a category that has gone is never asked for;
   it then reads as All and its stored key is removed.
 - **On a phone** the Items list follows the search, Quick add and Add an item; the sizes and colours ways to add come after it.
-- **Layout check.** `layout/phone-find.layout.test.ts` at 360, 390 and 412px, at both font scales.
+- **Layout check.** `layout/shop-lists.layout.test.ts` at 412 and 360px, and at double text size (issue #1402).
 
 ## The item page (issue #813, FR-RET-85, ADR-121)
 
