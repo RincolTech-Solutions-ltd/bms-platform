@@ -55,6 +55,7 @@ export const WORDS = {
    */
   youPaid: 'You paid',
   youCanSellItFor: 'You can sell it for',
+  sellsFor: 'Sells for',
 } as const;
 
 /** "piece" to "pieces", "box" to "boxes": the plural of a unit's name, for the questions below. */

@@ -165,51 +165,6 @@
     padding: 0;
   }
 
-  /* The groups of My stock under this header (issue #1397): their heading sticks under it at --under-the-bars (under-the-bars.ts) and
-     keeps to one line, so what stays is still at most 100px. What it says is cut first, then the shop, then the category. */
-  .lh-end ~ * .sw-head {
-    padding-block: 2px 3px;
-  }
-
-  .lh-end ~ * .sw-title {
-    flex-wrap: nowrap;
-    white-space: nowrap;
-  }
-
-  .lh-end ~ * .sw-covers {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-
-  .lh-end ~ * .sw-title > :nth-child(2) {
-    flex: 0 1000 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .sw-now {
-    /* Only while the top bar that says it is away; at a large font it is cut before it runs off the screen. */
-    display: none;
-    flex: 0 0 auto;
-    max-width: 60%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-left: auto;
-    color: var(--color-text-muted);
-    font-size: var(--text-xs);
-    line-height: inherit;
-  }
-
-  [data-list-header='small'] .sw-now:not(:empty) {
-    display: block;
-  }
-
-  /* Over the items of a group the header's own columns and shop stay, and this title leaves with the page. */
-  .lh-heads:has(> .ps-headings) ~ * .sw-head {
-    position: static;
-  }
-
   /* The first row stands right under the headings, as an item's line does. */
   .lh-end ~ * .row-list.row-list {
     margin-top: 0;
@@ -227,8 +182,7 @@
   .staff-bar-list,
   .lh-search,
   .lh-chips,
-  .lh-heads,
-  .lh-end ~ * .sw-head {
+  .lh-heads {
     transition: transform var(--motion) var(--ease-out);
   }
 
@@ -245,7 +199,7 @@
     transform: translateY(calc(-1 * (var(--lh-bar, 60px) + var(--lh-chips, 56px))));
   }
 
-  [data-list-header='small'] :is(.lh-heads, .lh-heads:not(:has(> .ps-headings)) ~ * .sw-head) {
+  [data-list-header='small'] .lh-heads {
     transform: translateY(calc(var(--lh-where, 18px) - var(--lh-bar, 60px) - var(--lh-chips, 56px)));
   }
 }
@@ -487,4 +441,74 @@
 
 .folded > button[aria-expanded='true'] svg {
   transform: rotate(-90deg);
+}
+
+/* How a list is shown, as a labelled menu at the end of the chips, and the choices it opens: one tap chooses and closes. */
+.pick-menu {
+  flex: none;
+  gap: var(--space-1);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.pick-menu svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+}
+
+.pick-rows {
+  margin: 0 calc(-1 * var(--space-5));
+  padding: 0;
+  list-style: none;
+}
+
+.pick-row,
+.pick-row:hover:not(:disabled) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 3.375rem;
+  padding: var(--space-1) var(--space-5);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  text-align: left;
+}
+
+.pick-row[aria-pressed='true'],
+.pick-row[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-accent-tint);
+}
+
+.pick-more,
+.pick-more:hover:not(:disabled) {
+  width: calc(100% + 2 * var(--space-5));
+  margin-inline: calc(-1 * var(--space-5));
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.pick-row .hint {
+  display: block;
+  margin: 0;
+}
+
+.pick-row svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--color-primary);
 }

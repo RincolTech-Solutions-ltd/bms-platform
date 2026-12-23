@@ -10,7 +10,7 @@ Most reports have a small **Export** button: All sales, the cash summary, expens
 
 1. Open the report and go to what you want: a year, a month, a day, or one shop.
 2. Tap the **Export** icon at the right of the days line, or above the list on a screen without days.
-3. Tap **Excel (.xlsx)** for a sheet, or **PDF** for a page to print or send.
+3. Tap **Excel** for a sheet, or **PDF** for a page to print or send.
 4. A small file downloads by itself. A big one comes with a notice when it is ready; tap the notice and then **Download**.
 
 > With more than one shop, each shop has its own column and a **Total** column comes last. Buying prices and profit are in the file only for people who may see them on the screen.
