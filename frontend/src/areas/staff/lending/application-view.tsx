@@ -310,7 +310,7 @@ export function ApplicationPanel({ loan: l }: { loan: Loan }) {
     <>
       <section className="rt-card stack" aria-labelledby="ap-title" data-tour="application-status">
         <h2 id="ap-title">Application</h2>
-        <p className={l.status === 'rejected' || l.status === 'cancelled' || sentBack ? 'alert alert-warning' : undefined}>{statusLine(l, sentBack)}</p>
+        <p className={l.status === 'rejected' || l.status === 'cancelled' || sentBack ? 'alert alert-warning' : undefined}><Amounts>{statusLine(l, sentBack)}</Amounts></p>
         <ApplicationFacts loan={l} />
       </section>
       {others.length > 0 && (

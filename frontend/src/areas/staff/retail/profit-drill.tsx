@@ -117,7 +117,7 @@ function Line({ tip, minor, strong = false, minus = false, children }: { tip: He
   return (
     <div className={strong ? 'pd-line pd-line-total' : 'pd-line'} data-testid={`pd-${tip}`}>
       <dt>{label} <HelpTip tip={tip} /></dt>
-      <dd className="num">{amount}</dd>
+      <dd className="num"><Amounts>{amount}</Amounts></dd>
       {children}
     </div>
   );
@@ -242,7 +242,7 @@ export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string;
                   if (r) openRow(r.start, r.title);
                 }}
               />
-              {words && <p className="hint" data-testid="pd-best-worst">{words}</p>}
+              {words && <p className="hint" data-testid="pd-best-worst"><Amounts>{words}</Amounts></p>}
               <Card>
                 <RowList label={`${basis === 'net' ? 'Net' : 'Gross'} profit by ${group}`}>
                   {rows.map((r) => (

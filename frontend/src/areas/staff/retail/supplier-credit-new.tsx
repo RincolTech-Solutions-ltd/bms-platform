@@ -83,7 +83,7 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
           <MoneyAmountInput id={`ca-${index}`} value={line.amount} placeholder="0" onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} />
         </>
       )}
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {used && problem === null && <p data-testid={`credit-line-total-${index}`}>Credit <strong><Amounts>{money(lineCredit(line, kind))}</Amounts></strong></p>}
     </li>
   );
@@ -141,7 +141,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       <label htmlFor="credit-note">Note (optional)</label>
       <input id="credit-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-      {problem && form.billId !== '' && used.length > 0 && <p role="alert" className="rt-flag" data-testid="credit-problem">{problem}</p>}
+      {problem && form.billId !== '' && used.length > 0 && <p role="alert" className="rt-flag" data-testid="credit-problem"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="credit-save">Save credit note</BusyButton>
 

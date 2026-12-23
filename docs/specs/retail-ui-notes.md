@@ -1380,7 +1380,7 @@ Left for the follow-up issue #798 (each needs a look at the flow, not only a sen
 |---|---|---|
 | `/staff/lending/existing-loans`, `/existing-loans/import` | After a check, Check and Record are both brand buttons | [x] Once there is something to record, Check is a plain button |
 | `/staff/lending/members/$memberId` | For a checker, Change details and Details are correct are both brand buttons | [x] While the details wait for this checker, Change details is a plain button |
-| `/staff/assistant` | With the assistant off, Switch on and Save the limit are both brand buttons; "Tokens a day" has no help tip | [x] Save the limit is plain while the assistant is off; Tokens a day has a tip |
+| `/staff/assistant` | With the assistant off, Switch on and Save the limit are both brand buttons; the daily limit ("Tokens a day" then) has no help tip | [x] Save the limit is plain while the assistant is off; Tokens a day has a tip |
 | `/staff/payments` | With a key saved but not checked, Test connection and Save are both brand buttons | [x] Save the key and secret is plain while a saved key waits for its test |
 | `/staff/sms`, `/staff/sms/opt-outs` | Two brand buttons in one state (Switch SMS on and Save changes; Add to the list twice) | [x] Save changes is plain while SMS is off; one number's Add is plain once a pasted list is checked |
 | `/staff` | The column heading KYC has no help tip | [x] KYC has a tip |

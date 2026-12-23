@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { offenders } from './amount-checks';
+import { largeTextOffenders, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
 // The reports on a phone (issue #1410, docs/ui-rules.md rule 59), at the sizes the issue sets, 412 by 915 and 360 by 760: under the
@@ -57,7 +57,7 @@ describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, heigh
     expect(await page.locator('.shop-here').count(), 'the shop is named by the bar alone').toBe(0);
     const small = await page.locator('.rh button, .rh-row button').evaluateAll((all) => all.map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent, box: e.getBoundingClientRect() })).filter((e) => e.box.height < 47.5 || e.box.width < 47.5).map((e) => e.name));
     expect(small, 'targets under 48px').toEqual([]);
-    expect((await offenders(page)).bad).toEqual([]);
+    expect([...(await offenders(page)).bad, ...(width === 360 ? await largeTextOffenders(page) : [])]).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });

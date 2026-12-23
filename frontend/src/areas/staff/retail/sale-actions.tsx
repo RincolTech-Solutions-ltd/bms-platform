@@ -60,7 +60,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
       <label htmlFor={`${id}-date`}>Date received</label>
       <input id={`${id}-date`} type="date" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(e) => onChange({ ...form, paidOn: e.target.value })} />
       {todayOnly && <p className="hint" data-testid="pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <p className="cluster">
         <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>{full ? 'Mark as paid' : 'Save payment'}</BusyButton>
@@ -292,7 +292,7 @@ export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onW
     >
       <label htmlFor="write-off-reason">Why will this buyer not pay? (at least {MIN_REASON} characters)</label>
       <input id="write-off-reason" value={reason} maxLength={300} onChange={(e) => onReason(e.target.value)} />
-      <p className="hint" data-testid="write-off-warning">{writeOffWarning(owed, fee)}</p>
+      <p className="hint" data-testid="write-off-warning"><Amounts>{writeOffWarning(owed, fee)}</Amounts></p>
       <p className="hint" data-testid="write-off-checker">{WRITE_OFF_CHECKER}</p>
       <Problem error={error} />
       <p className="cluster">

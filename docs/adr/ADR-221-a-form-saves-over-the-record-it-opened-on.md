@@ -26,6 +26,15 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
    starts again from the newest record, says that someone else changed it, and shows what the person had put in.
 3. **It never looks saved when it is not.** Save tapped again with nothing put in keeps the form and says that nothing is saved.
    An answer that comes after Cancel does not open the form again.
+   A long form does not start again, since that would cost the person their typing (member, collateral, loan application: step 2). A
+   field only this person changed keeps their text, and one they left alone takes the newest. Values are compared, not how they are
+   written, so an own save whose answer was lost is blamed on nobody. The refusal stands right above the Save bar, with the focus.
+   - Member and collateral: "Use their changes and keep mine" keeps the person's text in a field both changed and says what the other had
+     put in before Save replaces it (`keepMine`).
+   - Loan application (`mergeApplication`): for a field both changed, both values stand beside Send with "Keep mine" and "Use theirs",
+     and Send waits for the choice, so no amount, term or guarantee goes for appraisal that the person did not choose. What they left alone
+     and someone else changed is named there with both values. Sent by someone else meanwhile, the form says so and names what was
+     typed here and not saved.
 4. **Roles go over a version, on the server.** `PUT /users/{user_id}/roles` needs `If-Match` (428 `precondition_required` without it, 409
    `version_conflict` over an older one) and moves the person's version. The person's row is locked first, so of two changes at once
    one is refused. The rules on who may change whom come before the version, so a refusal tells it to nobody else.

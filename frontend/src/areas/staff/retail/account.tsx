@@ -66,7 +66,7 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
           </ul>
         </div>
       )}
-      <p data-testid="limit">{limitWords(account, money)}</p>
+      <p data-testid="limit"><Amounts>{limitWords(account, money)}</Amounts></p>
       <p data-testid="terms">{termsWords(account.terms_days)}</p>
       {canManage && !editing && (
         <p><button type="button" className="btn-sm" onClick={() => { setForm(accountFormOf(account)); setEditing(true); }}>Change the limit and terms</button></p>
@@ -84,7 +84,7 @@ export function AccountSummary({ account, canManage, busy, error, onSave }: {
           <label htmlFor="credit-terms">Payment terms in days (leave empty for none)</label>
           <input id="credit-terms" inputMode="numeric" value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} aria-invalid={problem !== null} />
           <Hint full>A credit sale to this buyer is refused above the limit unless someone who may override gives a reason. The terms set the date a sale falls due.</Hint>
-          {problem && <p role="alert" className="rt-flag">{problem}</p>}
+          {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
           <p className="cluster">
             <BusyButton busy={busy ?? false} type="submit" disabled={problem !== null}>Save</BusyButton>
             <button type="button" className="btn-ghost" onClick={() => setEditing(false)}>Cancel</button>
@@ -178,7 +178,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, onChang
               ))}
             </div>
           )}
-          {problem && amountText !== '' && <p role="alert" className="rt-flag">{problem}</p>}
+          {problem && amountText !== '' && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
           <Problem error={error} />
           <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}>Save payment</BusyButton>
         </form>

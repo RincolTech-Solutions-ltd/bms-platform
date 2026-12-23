@@ -4,6 +4,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { salesWord } from './sales-grouped-state';
 import type { ReportView } from './shop-rail';
 import { Money, money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Group by amount on All sales (issue #983), in the shape of the owner's old app: the sales under an opened group of the chain are
 // grouped by the value of one figure per sale, the sale amount in the cash view and the profit in the profit view (issue #975).
@@ -99,7 +100,7 @@ export function AmountGroups({ items, view, more = false, renderSales }: {
             <li key={g.key} className="rt-group rt-amount-group">
               {/* No aria-label: the visible words are the name, so the total and the count are read too. */}
               <button type="button" className="rt-group-head" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpened({ ...opened, [g.key]: !open })}>
-                <span className="rt-group-title">{amountTitle(g)}</span>{' '}
+                <span className="rt-group-title"><Amounts>{amountTitle(g)}</Amounts></span>{' '}
                 {/* The sales with no profit figure have no total to show, never UGX 0 read as a figure. */}
                 {g.minor !== undefined && <><span className="rt-group-total">Total <Money minor={g.totalMinor} /></span>{' '}</>}
                 <span className="rt-group-meta">{amountMeta(g)}</span>

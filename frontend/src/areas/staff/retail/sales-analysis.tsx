@@ -137,7 +137,7 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
     <>
       {phone ? (
         <>
-          <KeyFigure label="Sales" covers={covers} value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>}>
+          <KeyFigure label="Sales" covers={covers} long={money(totals.sales_minor ?? 0).length > 15} value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>}>
             <KeyFigureRow label="Number of sales" value={<ToSales>{totals.sale_count ?? 0}</ToSales>} />
             {profit && <KeyFigureRow label="Profit" value={moneyOrNone(totals.gross_profit_minor)} />}
             {profit && <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />}

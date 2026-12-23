@@ -120,7 +120,7 @@ export function SupplierCreditView({ credit, nameOf, payable }: { credit: Suppli
                 {goods && <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>}
                 {goods && <td className="num">{money(l.unit_credit_minor ?? 0)}</td>}
                 <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                {showCost && <td>{costEffectWords(l)}</td>}
+                {showCost && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
               </tr>
             ))}
           </tbody>

@@ -2103,7 +2103,7 @@
     },
     {
       "key": "tokensADay",
-      "label": "Tokens a day",
+      "label": "the daily limit",
       "text": "Tokens measure how much the assistant reads and writes. It stops for the day when it reaches this limit.",
       "path": "/staff/assistant"
     }

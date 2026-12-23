@@ -97,7 +97,7 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
       <td><ItemLink productId={item.product_id}>{item.description}</ItemLink> <span className="hint">({item.code})</span></td>
       <td>{item.unit}</td>
       <td>{fromQty(item.min_qty)}</td>
-      <td className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts>{flag && <> <span className="badge badge-warning">{flag}</span></>}</td>
+      <td className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts>{flag && <> <span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></>}</td>
       <td>{showDate(item.valid_from)}</td>
       <td>{item.valid_to ? showDate(item.valid_to) : 'No end'}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
@@ -124,7 +124,7 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
         {item.valid_from && <div><dt>First day</dt><dd>{showDate(item.valid_from)}</dd></div>}
         <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${showDate(item.valid_to)}` : ''}</dd></div>
       </dl>
-      {flag && <p><span className="badge badge-warning">{flag}</span></p>}
+      {flag && <p><span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></p>}
       {!item.valid_to && item.status !== 'ended' && (
         <BusyButton type="button" className="btn-sm" busy={ending === true} disabled={busy} onClick={() => onEnd(item)} aria-label={`End the price of ${item.description} in ${item.unit}`}>End</BusyButton>
       )}

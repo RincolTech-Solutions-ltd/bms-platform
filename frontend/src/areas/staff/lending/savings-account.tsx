@@ -116,8 +116,7 @@ export function SavingsTransactions({ account, items }: { account: SavingsAccoun
           <p className="ln-item-head">
             <strong>{txnWords(t.txn_type)}</strong>
             <span className="num">
-              {t.credit ? '+' : '-'}
-              <Amounts>{money(t.amount_minor, t.currency ?? account.currency)}</Amounts>
+              <Amounts>{`${t.credit ? '+' : '-'}${money(t.amount_minor, t.currency ?? account.currency)}`}</Amounts>
             </span>
           </p>
           <p className="ln-muted">

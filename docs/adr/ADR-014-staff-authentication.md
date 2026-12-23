@@ -190,16 +190,17 @@ so this was not a rotation race and not reuse: the write never asked for a refre
    attempt (its body is spent by then), with the same body and the same headers, the `Idempotency-Key` included, and goes
    through the client's own fetch with its deadline (ADR-146). Only once: a second 401 is handed back.
 2. **"Your session has ended" only when the refresh is refused.** A refused refresh clears the token and hands the 401
-   back, and the screens say so as before. A refresh with no answer (no network) hands it back without clearing the token,
-   as ADR-146 decision 1 left it.
+   back, and the screens say so as before. A refresh with no real answer (no network, or the server away) keeps the
+   token, and the request reads as not reached, never as an ended session (ADR-222).
 3. **Single flight.** Concurrent 401s share the one rotation in flight; a 401 that comes back after another request already
    rotated (the token in memory differs from the one it went out with) is sent again with the new token, with no second
    rotation. Two rotations of one refresh cookie would look like reuse and revoke the family.
 4. **A write goes again only under the same person** (issue #852): when the refreshed token is for another subject, or the
    write went out with no token at all, the 401 is handed back and the screen or the outbox decides, as before.
-5. **Sell keeps its rule of issue #769**: a sale refused 401 is never kept on the phone as saved. While a sale's 401 waits on
-   a refresh that has not answered within the sale's 8 second wait (`waitingOnSignIn(key)` in `client.ts`), the form says to
-   sign in, stays locked and Try again sends the same sale under the same key, never twice.
+5. **Sell**: a sale refused 401 whose refresh our server also refused is never kept on the phone as saved: the form says to sign in.
+   While the refresh is still running after the sale's 8 second wait, or got no real answer, nobody ended the session, so the
+   sale stays on the phone under the same key and is recorded once (changed by issue #1456, ADR-222; until then such a sale was
+   taken off the phone).
 6. **Unchanged:** the sign-in paths, `lending-forms.ts` and `feedback.ts` (their own fetch with the same one refresh), and
    the outbox's own refresh in `sync-engine.ts`, which now rarely sees a 401.
 
@@ -216,7 +217,8 @@ refresh, the purchase with the same Idempotency-Key and body; two concurrent wri
 request rotated, no second refresh; a refused refresh shows the sign-in message; one retry only; another person's session
 or no token, not sent again; sign-in paths never refreshed), `areas/staff/retail/supplier-expired-token.dom.test.tsx` (the
 Add a supplier sheet adds and chooses the supplier with no message, and shows the sign-in message only when the refresh is
-refused), `offline/offline-sale.dom.test.tsx` (a 401 with a slow or a failed refresh is never kept and says to sign in).
+refused), `offline/offline-sale.dom.test.tsx` (a 401 with a refused
+refresh is never kept and says to sign in; with a slow refresh, or one with no real answer, the sale is kept and recorded once).
 
 ## Amendment of 2026-12-21 (issue #1348): back to the screen after a sign-in, one rotation at a time across tabs
 
@@ -259,8 +261,8 @@ same person.
    more, never "Your session has ended" while the session lives (review of #1350).
 5. **One copy of a request.** The client takes one copy before sending, shared by the refresh resend and the deploy-gap
    resend, and drops it once the answer shows none is needed; a resend takes a copy of its own only if it may need one.
-6. **Waiting keys are counted**, so a first attempt and its resend under one Idempotency-Key never clear each other's wait
-   (`waitingOnSignIn`).
+6. **Waiting keys are no longer counted.** The count told Sell which sale waited on a refresh; Sell keeps such a sale now, so it
+   went with issue #1456.
 7. **Two unreadable tokens are not the same person**: a write is sent again only when both tokens name the same subject.
 
 **Consequences.** A session that ends mid-work costs a sign-in and nothing else: the screen, its draft and the typed supplier

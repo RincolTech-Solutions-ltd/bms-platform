@@ -39,6 +39,7 @@ import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useAddressJson, useAddressText, useAddressValue } from '../../../app/back';
+import { Amounts } from '../../../components/Amounts';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
 // and member activity, for the branch chosen in the staff bar and the filters here. Numbers are
@@ -669,7 +670,7 @@ export function DrillTable({ table }: { table: InsightsTable }) {
                 const numeric = ['money', 'count', 'days', 'basis_points'].includes(kind);
                 return (
                   <td key={j} className={numeric ? 'num' : undefined}>
-                    {numeric && cell !== '' ? formatValue(Number(cell), kind, cur) : linked(row, c.key, cell)}
+                    <Amounts>{numeric && cell !== '' ? formatValue(Number(cell), kind, cur) : linked(row, c.key, cell)}</Amounts>
                   </td>
                 );
               })}

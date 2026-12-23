@@ -7,6 +7,7 @@ import { useStaff } from '../context';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { money } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // A renewal fee the counter took and no renewal used (issue #918, the Lead's decision on the review of #919): the cashier's
 // task "Hand back (amount) to the member". The money sits in renewal fees held; the loan response says how much
@@ -48,7 +49,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
   });
   return (
     <section aria-label="Hand back the renewal fee" className="rt-card" role="region">
-      <h2>Hand back {amount} to the member</h2>
+      <h2>Hand back <Amounts>{amount}</Amounts> to the member</h2>
       <p>
         The renewal fee was taken for a renewal that did not go ahead. Give it back to the borrower and record it here; it has
         its own receipt.
@@ -61,7 +62,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
       />
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate()}>
-        Hand back {amount}
+        <span>Hand back <Amounts>{amount}</Amounts></span>
       </BusyButton>
     </section>
   );
