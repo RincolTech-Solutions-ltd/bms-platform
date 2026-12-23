@@ -1595,7 +1595,24 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
   is a combobox over the listbox "Categories": Up, Down, Home and End move the highlight (aria-activedescendant), Enter
   chooses it (or the only match), Escape closes, and the focus goes back to the field. The number found is announced.
 
+## My stock on a phone starts with the list (issue #1395, FR-UXN-19, ADR-216)
+
+- **Where each control went.** The shop picker is the title of the top bar, once. Refresh, Find a screen, How do I?, Ask about Stock,
+  Ask BMS and Sales waiting on phones (a manager) are the first rows of the account menu. The categories, the stock level, Flat list
+  or Grouped, negative, inactive, Show value, closed shops and the two price tips are in the Filter sheet. Group by and Export stand
+  at the right end of the chips. Prices and stock, Items and Categories are in the menu under Stock. The back arrow shows only on
+  `?item=`.
+- **Grouped.** Its heading (FR-RET-143) names the shops and the two amounts, sticks under the header and slides with it. The items under a
+  group have the header's columns, with the shop and the category named over them. The flat list has no category groups on a phone.
+- **Notices.** Counts not finished and counts waiting for the owner are one row each over the search, which opens in place. The
+  note of one item, a branch that cannot be opened and a branch with no stock stay in full.
+- **The line and what it opens** are in `docs/ui/design-system.md`. An item a link came for starts open.
+- **Same lines as Prices and stock.** With no filter on, the two screens now show a phone the same thing. Proposed, not decided:
+  keep My stock and let its search words and menu row take the place of Prices and stock.
+
 ## Find items on a phone (issue #690, FR-UXN-13)
+
+On a phone My stock has moved on from what this section says of it (issue #1395, above); Items is as described.
 
 The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It doesn't feel natural."
 

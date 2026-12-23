@@ -10,7 +10,7 @@ words: cost price, buying price, selling price, price list, prices, item price, 
 ---
 **Prices and stock** shows every item on one list: how many you have, the buying price and the selling price.
 
-1. Tap **My stock** at the bottom, then **Prices and stock** at the top. On a laptop it is in the menu under Stock.
+1. Open the menu and tap **Prices and stock**, under Stock. On a phone the menu is the button at the top left.
 2. Type part of the name, the code or the barcode in the search box. The list gets shorter as you type.
 3. Tap an item to open it. You can see its stock in each shop and every movement there.
 4. To see all your shops together, choose **All branches** at the top. The list then shows the total, and a tap on an item shows how many each shop has.

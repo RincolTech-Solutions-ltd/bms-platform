@@ -27,6 +27,8 @@
   align-items: center;
   gap: var(--space-2);
   max-width: 100%;
+  /* As the top bar's title: a long name in the select never widens the page in Safari. */
+  overflow: hidden;
   min-height: var(--tap);
   margin: 0 0 var(--space-4);
   padding: 0 var(--space-3);
@@ -246,11 +248,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A card's Open the item link and its Correct button (#813) stand 8px apart, side by side or one under the other (#825). */
-.stock-card > .item-page-link {
-  margin: 0 var(--tap-gap) var(--tap-gap) 0;
-}
-
 /* Open the item and the Items ways to add sizes and colours are links drawn as buttons: a 48px target wherever they stand, even
    should .btn change (#825). */
 .item-page-link,
@@ -391,7 +388,7 @@
   justify-content: center;
 }
 
-/* Items and Categories, the first two entries of My stock, side by side; one under the other when a large font needs the width. */
+/* Prices and stock, Items and Categories, the first entries of My stock on a laptop, side by side (a phone has them in the menu, issue #1395). */
 .find-entries {
   display: flex;
   flex-wrap: wrap;
@@ -401,20 +398,6 @@
 
 .find-entries > * {
   flex: 1 1 140px;
-}
-
-/* Issue #1384: Prices and stock, Items and Categories fit one row of a 412px phone, so the search under them stays high. */
-@media (max-width: 719px) {
-  .find-entries {
-    gap: var(--space-1);
-  }
-
-  .find-entries > .link-row {
-    flex-basis: auto;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-    font-size: var(--text-sm);
-  }
 }
 
 .find-entries:empty {
@@ -495,7 +478,7 @@
 .ps-list > li {
   border-bottom: 1px solid var(--color-border);
   content-visibility: auto;
-  contain-intrinsic-size: auto 60px;
+  contain-intrinsic-size: auto 54px;
 }
 
 .ps-line {
@@ -603,6 +586,18 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
 
 .ps-shops {
   padding: 0 var(--ps-inset) var(--space-3);
+}
+
+/* What a line of My stock opens (issue #1395): the category, each shop, the item and Correct, 8px apart. */
+.ps-detail {
+  display: grid;
+  gap: var(--tap-gap);
+  justify-items: start;
+  padding-top: var(--tap-gap);
+}
+
+.ps-detail > :is(ul, .link-row, [data-testid='correct-item']) {
+  justify-self: stretch;
 }
 
 .ps-shops ul {

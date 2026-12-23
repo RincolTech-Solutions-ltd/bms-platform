@@ -195,7 +195,7 @@ describe('the help entry (issue #603)', () => {
 describe('the Ask button of the top bar (issue #603, round 2)', () => {
   it.each([
     ['Sell', '/staff/retail/sale'],
-    ['My stock', '/staff/retail/stock'],
+    ['Prices and stock', '/staff/retail/prices-and-stock'],
     ['Loans', '/staff/lending'],
   ])('shows on %s as Ask BMS next to Search, opening /staff/help at the question box, with the New dot', async (_screen, path) => {
     ask.status.mockResolvedValue({ enabled: true, revision: 'r' });
@@ -257,7 +257,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
   });
 
   it('loses its dot and the New in its name once the person has opened /staff/help', async () => {
-    show(bar(), '/staff/retail/stock');
+    show(bar(), '/staff/retail/prices-and-stock');
     const button = await screen.findByRole('link', { name: 'How do I?, New' });
     expect(within(button).queryByTestId('new-dot')).not.toBeNull();
     show(<HowDoIPage />, '/staff/help');
@@ -267,7 +267,7 @@ describe('the Ask button of the top bar (issue #603, round 2)', () => {
 
   it('loses its dot when the person reads an article, which is part of /staff/help', async () => {
     const [article] = articlesFor(admin);
-    show(bar(), '/staff/retail/stock');
+    show(bar(), '/staff/retail/prices-and-stock');
     const button = await screen.findByRole('link', { name: 'How do I?, New' });
     show(<ArticleView articleId={article!.id} />, `/staff/help/${article!.id}`);
     await waitFor(() => expect(within(button).queryByTestId('new-dot')).toBeNull());
