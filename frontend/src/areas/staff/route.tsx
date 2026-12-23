@@ -130,7 +130,11 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
     }
     let live = true;
     void lastProfile().then((saved) => {
-      if (live) setFallback(saved);
+      if (!live) return;
+      // As when the app opens with no network: a different person's sign-in later drops what this profile showed.
+      const signedIn = signedInUser();
+      if (saved && (signedIn === null || signedIn === saved.user_id)) showsFor(saved.user_id ?? null);
+      setFallback(saved);
     });
     return () => {
       live = false;

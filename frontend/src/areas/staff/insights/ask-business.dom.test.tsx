@@ -177,6 +177,14 @@ describe('Ask your business', () => {
     expect(server.ask.mock.calls[1]?.[0]).toMatchObject({ conversation_id: undefined });
   });
 
+  it('writes nothing back once the session has cleared what was kept', async () => {
+    const page = show();
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'how is Test Borrower 01 paying' } });
+    act(() => client.clear());
+    page.unmount();
+    expect(JSON.stringify(client.getQueryCache().getAll().map((q) => q.state.data))).not.toContain('Test Borrower');
+  });
+
   it('drops the answers of an earlier day, and clears those of today on request', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T18:00:00Z') });
     const evening = show();

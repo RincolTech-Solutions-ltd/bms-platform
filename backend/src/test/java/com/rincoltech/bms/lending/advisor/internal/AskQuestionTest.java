@@ -2,12 +2,17 @@ package com.rincoltech.bms.lending.advisor.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.kernel.TypedNumbers;
 import com.rincoltech.bms.lending.advisor.internal.AskQuestion.Cleaned;
 import com.rincoltech.bms.lending.insights.LoanRecords.Directory;
 import com.rincoltech.bms.lending.insights.LoanRecords.Named;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** What a question may hold when it leaves (issue #1393, FR-AIA-18): everyday words, codes and short numbers, never a name. */
@@ -94,9 +99,37 @@ class AskQuestionTest {
         assertThat(AskQuestion.clean("call Test Borrower 0057 on 0772 123 456", d, new AskCodes(), Map.of())
                         .sent())
                 .isEqualTo("call M1 on " + AskQuestion.TAKEN_OUT);
-        assertThat(AskQuestion.clean("can I lend mukasa john 2 500 000", d, new AskCodes(), Map.of())
+        AskCodes sum = new AskCodes();
+        assertThat(AskQuestion.clean("Mukasa John 2 500,000 can he pay", d, sum, Map.of())
+                        .sent())
+                .isEqualTo("M1 500,000 can he pay");
+        assertThat(sum.id('M', "M1")).isEqualTo(TALO);
+        AskCodes larger = new AskCodes();
+        assertThat(AskQuestion.clean("can I lend mukasa john 2,500,000", d, larger, Map.of())
                         .sent())
                 .isEqualTo("can i lend M1 2,500,000");
+        assertThat(larger.id('M', "M1")).isEqualTo(VESKA);
+        AskCodes no = new AskCodes();
+        assertThat(AskQuestion.clean("how is Mukasa John No. 2 paying", d, no, Map.of())
+                        .sent())
+                .isEqualTo("how is M1 paying");
+        assertThat(no.id('M', "M1")).isEqualTo(TALO);
+        // Never answered about somebody else: a number after a name that others share with a number is asked about.
+        for (String text : List.of(
+                "can I lend mukasa john 2 500 000", "how is Mukasa John 3 paying", "Mukasa John 2 345678 can he pay")) {
+            Cleaned asked = AskQuestion.clean(text, d, new AskCodes(), Map.of());
+            assertThat(asked.sent()).as(text).isNull();
+            assertThat(asked.choice().word()).as(text).isEqualTo("mukasa john");
+            assertThat(asked.choice().candidates())
+                    .as(text)
+                    .extracting(AskQuestion.Candidate::id)
+                    .contains(TALO, VESKA, VESKA_TWO);
+            AskCodes picked = new AskCodes();
+            Cleaned then = AskQuestion.clean(text, d, picked, Map.of("mukasa john", TALO));
+            assertThat(then.choice()).as(text).isNull();
+            assertThat(picked.id('M', "M1")).as(text).isEqualTo(TALO);
+        }
+
         // The same full name twice: those two are offered and nobody else, and the one picked is taken.
         Cleaned twice = AskQuestion.clean("how is zanib 7 doing", d, new AskCodes(), Map.of());
         assertThat(twice.choice().word()).isEqualTo("zanib 7");
@@ -109,6 +142,159 @@ class AskQuestionTest {
                         .choice()
                         .candidates())
                 .hasSize(2);
+    }
+
+    /**
+     * Issue #1430, review of PR #1423: a phone number split up, with names that have a number in them before it or between its parts.
+     * Its figures count together wherever they stand, so fewer than seven of them ever go out, and never more than when the question
+     * is judged with no name found in it at all.
+     */
+    @Test
+    void frAia18_noPhoneNumberLeavesRoundANameWithANumber() {
+        List<Named> people = new java.util.ArrayList<>();
+        String[] names = {
+            "Mukasa John 2",
+            "Mukasa John",
+            "Mukasa John 772",
+            "Okot 77",
+            "Okot 7",
+            "Zanib 0392",
+            "Veska Mosengo",
+            "Talo 3 Brindlow"
+        };
+        for (int i = 0; i < names.length; i++) {
+            people.add(new Named(new UUID(7, i), names[i], MAIN));
+        }
+        Directory d = new Directory(people, List.of(), List.of(), Map.of("LN000123", new UUID(7, 0)));
+        java.util.Random r = new java.util.Random(1430);
+        String[] gaps = {" ", " ", " ", "-", ", ", ". ", " and ", " then ", "/", "  "};
+        int sent = 0;
+        for (int i = 0; i < 150_000; i++) {
+            StringBuilder digits =
+                    new StringBuilder(new String[] {"", "0", "256", "+256"}[r.nextInt(4)]).append(3 + r.nextInt(5));
+            for (int k = 0; k < 8; k++) {
+                digits.append(r.nextInt(10));
+            }
+            // Cut in up to four parts, a name before, between or after them.
+            List<String> parts = new java.util.ArrayList<>();
+            String rest = digits.toString();
+            while (rest.length() > 1 && parts.size() < 3) {
+                int n = 1 + r.nextInt(rest.length() - 1);
+                parts.add(rest.substring(0, n));
+                rest = rest.substring(n);
+            }
+            parts.add(rest);
+            String name = r.nextInt(8) == 0 ? "LN000123" : names[r.nextInt(names.length)];
+            parts.add(r.nextInt(parts.size() + 1), name);
+            StringBuilder typed = new StringBuilder(r.nextBoolean() ? "" : "call ");
+            for (String part : parts) {
+                typed.append(part).append(gaps[r.nextInt(gaps.length)]);
+            }
+            String text = typed.append("please").toString();
+            Cleaned c = AskQuestion.clean(text, d, new AskCodes(), Map.of());
+            if (c.sent() == null) {
+                continue;
+            }
+            sent++;
+            assertThat(leaves(c.sent())).as(text + " -> " + c.sent()).isLessThan(7);
+            assertThat(leaves(c.sent())).as(text + " -> " + c.sent()).isLessThanOrEqualTo(leaves(asBefore(text)));
+        }
+        assertThat(sent).isGreaterThan(50_000);
+    }
+
+    /** What an owner types every day is not taken for a phone number. */
+    @Test
+    void frAia18_everydayFiguresStay() {
+        for (String text : List.of(
+                "can i lend 2,500,000 to 3 people in 14 days",
+                "what came in from 1 to 23 december 2026",
+                "how much did 12 people pay in the last 7, 14, 30 and 60 days",
+                "compare november 2026 with november 2025",
+                "how much did 25 borrowers pay from 1 to 15 december 2026 over 50,000",
+                "how is M1 doing in the last 90 days")) {
+            assertThat(clean(text.replace("M1", "Talo Brindlow")).sent()).isEqualTo(text);
+        }
+        assertThat(clean("who paid 85000 on 5/12/2026").sent()).isEqualTo("who paid 85,000 on 5 12 2026");
+        assertThat(clean("what came in between 01/12/26 and 15/12/26").number()).isFalse();
+    }
+
+    // How numbers were taken out before #1430, frozen: what goes out now is never more.
+
+    private static final Pattern ID_NUMBER = Pattern.compile("(?i)(?<![\\p{L}0-9])C[MF][A-Z0-9]{10,14}(?![\\p{L}0-9])");
+    private static final String GAP = "[^\\p{L}\\d\\uE000]{0,3}";
+    private static final Pattern PHONE = Pattern.compile("(?<!\\d)(?:\\+?2" + GAP + "5" + GAP + "6|0)" + GAP
+            + "[2-7](?:" + GAP + "\\d){8}(?!\\d)|\\+" + GAP + "\\d(?:" + GAP + "\\d){7,14}(?!\\d)");
+    private static final Pattern NINE =
+            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d\\uE000]{0,3}\\d){8}(?![^\\p{L}\\d\\uE000]{0,3}\\d)");
+    private static final Pattern SUM = Pattern.compile(
+            "(?<![\\d,.+]|\\d[^\\p{L}\\d]{1,3}|\\+[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
+                    + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
+
+    private static String grouped(String digits) {
+        return String.format(Locale.ROOT, "%,d", Long.parseLong(digits));
+    }
+
+    private static boolean money(String number) {
+        String digits = number.replaceAll("[, ]", "");
+        if (number.contains(" ") && !digits.endsWith("000")) {
+            return false;
+        }
+        // Nine digits or more that begin as a phone number does are one, whatever they end in: 772 100 000, 256 772 100
+        // 000.
+        boolean phone = digits.length() >= 9 && (digits.startsWith("7") || digits.startsWith("256"));
+        if (digits.startsWith("0") || phone || TypedNumbers.isYear(number)) {
+            return false;
+        }
+        return digits.length() <= 6
+                || digits.length() == 7 && number.contains(",")
+                || digits.length() <= 8 && digits.endsWith("000")
+                || digits.length() <= 12 && digits.endsWith("00000");
+    }
+
+    private static String asBefore(String text) {
+        List<String> sums = new ArrayList<>();
+        // A private character, which is neither a word nor a digit to what reads the rest.
+        String t = SUM.matcher(ID_NUMBER.matcher(text).replaceAll(" " + AskQuestion.TAKEN_OUT + " "))
+                .replaceAll(m -> {
+                    if (m.group(1).length() == 2) {
+                        // Part of a name, "Borrower 02", not the beginning of a phone number: nothing stands beside it.
+                        sums.add(m.group(1));
+                        return "\uE000";
+                    }
+                    if (!money(m.group(1))) {
+                        return Matcher.quoteReplacement(m.group());
+                    }
+                    sums.add(grouped(m.group(1).replaceAll("[, ]", "")));
+                    return "\uE000";
+                });
+        t = PHONE.matcher(t).replaceAll(" " + AskQuestion.TAKEN_OUT + " ");
+        t = NINE.matcher(t).replaceAll(" " + AskQuestion.TAKEN_OUT + " ");
+        for (String found = TypedNumbers.longNumber(t); found != null; found = TypedNumbers.longNumber(t)) {
+            String before = t;
+            for (String word : TypedNumbers.wordsOf(found)) {
+                t = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(word) + "(?![\\p{L}\\p{N}])")
+                        .matcher(t)
+                        .replaceFirst(" " + AskQuestion.TAKEN_OUT + " ");
+            }
+            if (t.equals(before)) {
+                t = t.replaceAll("\\d", " ");
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        int next = 0;
+        for (char c : t.replaceAll("(?:\\s*\\[number taken out\\][\\s.,/_+()-]*)+", " " + AskQuestion.TAKEN_OUT + " ")
+                .toCharArray()) {
+            out.append(c == '\uE000' && next < sums.size() ? sums.get(next++) : String.valueOf(c));
+        }
+        return out.toString();
+    }
+
+    /** Figures that go out, but for codes and sums that can be nothing else. */
+    private static int leaves(String sent) {
+        return sent.replaceAll("\\b[MOB]\\d+\\b", "")
+                .replaceAll("\\b\\d{1,3}(?:,\\d{3})*,000\\b", "")
+                .replaceAll("\\D", "")
+                .length();
     }
 
     /** Issue #1430: an order to change something is known by its first words, a question about it is not one. */

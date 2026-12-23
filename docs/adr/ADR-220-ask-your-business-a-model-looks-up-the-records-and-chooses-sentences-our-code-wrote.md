@@ -63,7 +63,9 @@ passed. The issue asked how strict the wording can be while an answer still read
    `lending.investments.read`, as the morning brief asks. Nothing can write.
 5. **Nothing personal leaves.** A question is rebuilt from our own list of 4,600 everyday words, codes and amounts (`AskQuestion`). Names of
    members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A full name with a
-   number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins outright. A name that fits
+   number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
+   outright; where a number stands after a name that others have with a number, who is meant is asked. The figures of the whole question
+   count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. A name that fits
    several is chosen by the person before anything is sent. "Veska Kranz" is not taken for the Veska we have. A misspelt word
    of lending ("borowers") goes as that word and the person is told how it was read; any other word is left out and the person is told
    which, and asked for the name when the question is about it. Words were first put right against the whole list, and "juma" went as

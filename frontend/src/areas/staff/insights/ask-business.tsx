@@ -310,7 +310,9 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   leave.current = () => {
     running.current?.abort();
     const left = draft.current;
-    if (left !== (client.getQueryData<Kept>(keptKey) ?? NOTHING).draft) keep((before) => ({ ...before, draft: left }));
+    const now = client.getQueryData<Kept>(keptKey);
+    // Cleared with the session: nothing of this person is written back.
+    if (now && left !== now.draft) keep((before) => ({ ...before, draft: left }));
   };
   useEffect(() => () => leave.current(), []);
 

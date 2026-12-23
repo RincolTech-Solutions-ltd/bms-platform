@@ -124,23 +124,23 @@ final class AskQuestion {
     private static final Pattern EMAIL = Pattern.compile("[\\p{L}0-9._%+\\-]+@[\\p{L}0-9.\\-]+");
     private static final Pattern LINK = Pattern.compile("(?i)\\b(?:https?://|www\\.)\\S+");
     private static final Pattern ID_NUMBER = Pattern.compile("(?i)(?<![\\p{L}0-9])C[MF][A-Z0-9]{10,14}(?![\\p{L}0-9])");
-    /** Up to three marks or spaces between the digits of one number; never across a sum that was set aside. */
-    private static final String GAP = "[^\\p{L}\\d\\uE000]{0,3}";
+    /** Up to five marks or spaces, a name that was found among them, between the digits of one number; never across a sum that was set aside. */
+    private static final String GAP = "[^\\p{L}\\d\\uE000]{0,5}";
 
     private static final Pattern PHONE = Pattern.compile("(?<!\\d)(?:\\+?2" + GAP + "5" + GAP + "6|0)" + GAP
             + "[2-7](?:" + GAP + "\\d){8}(?!\\d)|\\+" + GAP + "\\d(?:" + GAP + "\\d){7,14}(?!\\d)");
 
     /** Uganda's numbers without their first 0, split in any way: nine digits from 2 to 7 on. Sums of money are set aside first. */
     private static final Pattern NINE =
-            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d\\uE000]{0,3}\\d){8}(?![^\\p{L}\\d\\uE000]{0,3}\\d)");
+            Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d\\uE000]{0,5}\\d){8}(?![^\\p{L}\\d\\uE000]{0,5}\\d)");
 
     /** A number standing alone that may be a sum of money, {@code 5,000,000}, {@code 5 000 000} or {@code 5000000}, or a small one such as {@code 02}. */
     private static final Pattern SUM = Pattern.compile(
-            "(?<![\\d,.+]|\\d[^\\p{L}\\d]{1,3}|\\+[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
-                    + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
+            "(?<![\\d,.+]|\\d[^\\p{L}\\d]{1,5}|\\+[^\\p{L}\\d]{1,5})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
+                    + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,5}\\d)");
 
     private static final Pattern TOKEN = Pattern.compile(
-            "[\\p{L}\\p{M}][\\p{L}\\p{M}']*|\\d+(?:,\\d{3})*(?:\\.\\d+)?[a-zA-Z]*|\\[number taken out\\]|[?.!,%:;]");
+            "[\\uE100-\\uF8FF]|[\\p{L}\\p{M}][\\p{L}\\p{M}']*|\\d+(?:,\\d{3})*(?:\\.\\d+)?[a-zA-Z]*|\\[number taken out\\]|[?.!,%:;]");
     private static final Pattern AMOUNT = Pattern.compile("\\d+(?:,\\d{3})*(?:\\.\\d+)?(?:k|K|m|M|bn|st|nd|rd|th)?");
 
     private AskQuestion() {}
@@ -202,25 +202,122 @@ final class AskQuestion {
                 || digits.length() <= 12 && digits.endsWith("00000");
     }
 
+    /**
+     * A sum that can be nothing else: grouped by commas as typed, and round. Any other number of four to six figures, "345678", may
+     * be a sum or the end of a phone number, and is judged by what else stands in the question.
+     */
+    private static boolean clearly(String typed) {
+        return typed.contains(",") && typed.endsWith("000");
+    }
+
+    /** The first of the characters that stand for a name or a loan number already found, one for each. */
+    private static final char MARK = '\uE100';
+
+    /** The marks among some text that is taken out: what they stand for stays in the question. */
+    private static String marks(String text) {
+        return text.chars()
+                .filter(c -> c >= MARK && c <= '\uF8FF')
+                .mapToObj(c -> " " + (char) c)
+                .collect(Collectors.joining());
+    }
+
+    private static String without(Pattern shape, String text) {
+        return shape.matcher(text).replaceAll(m -> Matcher.quoteReplacement(" " + TAKEN_OUT + marks(m.group()) + " "));
+    }
+
+    /** Figures of the whole question, in figures or in words, that are neither a year in its place nor clearly a sum. */
+    private static int loose(String text) {
+        String rest = SUM.matcher(IN_PLACE.matcher(text).replaceAll(" "))
+                .replaceAll(m -> clearly(m.group(1)) ? " " : Matcher.quoteReplacement(m.group()));
+        return figures(rest);
+    }
+
+    /** Whether a number may still be a sum though many figures stand in the question: it is round, and no other number is long. */
+    private static boolean alone(String text, java.util.regex.MatchResult m) {
+        if (clearly(m.group(1))) {
+            return true;
+        }
+        String rest = text.substring(0, m.start()) + " ; " + text.substring(m.end());
+        return m.group(1).endsWith("000")
+                && loose(rest) < 5
+                && TypedNumbers.wordsOf(SUM.matcher(rest)
+                                .replaceAll(x -> clearly(x.group(1)) ? " " : Matcher.quoteReplacement(x.group())))
+                        .stream()
+                        .noneMatch(w -> w.matches("[0-9]{3,}") && !TypedNumbers.isYear(w));
+    }
+
+    private static final String MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\p{L}*";
+
+    /** Days and years where they stand as such: in a date, beside a month, or a year after a word such as "in". */
+    private static final Pattern IN_PLACE =
+            Pattern.compile("(?i)(?<!\\d)(?:0?[1-9]|[12]\\d|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-]20\\d{2}(?!\\d)"
+                    + "|(?<![\\p{N}\\p{L}])(?:\\d{1,2}(?:\\s+(?:to|and)\\s+\\d{1,2})?\\s+)?" + MONTH
+                    + "(?:\\s+20\\d{2}(?!\\d))?"
+                    + "|\\b(?:in|of|since|during|year|before|after|until)\\s+20\\d{2}(?!\\d)");
+
+    /** Counts of days or months, "the last 7, 14, 30 and 60 days", and days alone, "from 1/12 to 15/12". */
+    private static final Pattern COUNTS = Pattern.compile(
+            "(?i)(?<![\\p{N}\\p{L}])[1-9]\\d{0,2}(?:(?:\\s*,\\s*|\\s+and\\s+|\\s+or\\s+|\\s+to\\s+)[1-9]\\d{0,2}){0,3}"
+                    + "\\s+(?:days?|weeks?|months?|years?)\\b");
+
+    private static final Pattern DAYS_ALONE =
+            Pattern.compile("(?<![\\d/.-])(?:0?[1-9]|[12]\\d|3[01])/(?:0?[1-9]|1[0-2])(?:/2\\d)?(?![\\d/.-])");
+
+    private static final Pattern STAYS =
+            Pattern.compile("(?:" + IN_PLACE.pattern() + ")|(?:" + COUNTS.pattern() + ")|(\\d+)");
+
+    /**
+     * The question once more, as a whole. Where one number was taken out, the others may be more of it; and seven figures or more that
+     * are left, those of the names that were found counted too, may be one that was split up well. Then every figure goes but those
+     * that stand as a date or a count of days: in doubt a number is left out, and the person is told.
+     *
+     * @param named the figures typed in names that were found
+     */
+    private static String doubtful(String text, int named) {
+        String rest = COUNTS.matcher(IN_PLACE.matcher(text).replaceAll(" ")).replaceAll(" ");
+        int left = figures(rest);
+        if (figures(DAYS_ALONE.matcher(rest).replaceAll(" ")) == 0 && named == 0) {
+            left = 0;
+        }
+        return left > 0 && (left + named >= 7 || text.contains(TAKEN_OUT))
+                ? STAYS.matcher(text)
+                        .replaceAll(
+                                m -> Matcher.quoteReplacement(m.group(1) == null ? m.group() : " " + TAKEN_OUT + " "))
+                : text;
+    }
+
+    /** Figures joined to letters, "tel077", and those in words count as well. */
+    private static int figures(String text) {
+        return TypedNumbers.wordsOf(text.replaceAll("(?<=\\p{L})(?=\\d)|(?<=\\d)(?=\\p{L})", " ")).stream()
+                .mapToInt(w -> Math.max(0, TypedNumbers.digits(w)))
+                .sum();
+    }
+
     /** The text without any number that could be a phone, ID or account number; sums of money come out grouped. */
     static String numbers(String text) {
+        return numbers(text, 0);
+    }
+
+    /** @param named the figures typed in names that were found, which may be the first of a phone number */
+    private static String numbers(String text, int named) {
         List<String> sums = new ArrayList<>();
+        // All the figures of the question count together, on whichever side of a name or a word they stand.
+        boolean many = loose(text) + named >= 7;
         // A private character, which is neither a word nor a digit to what reads the rest.
         String t = SUM.matcher(ID_NUMBER.matcher(text).replaceAll(" " + TAKEN_OUT + " "))
                 .replaceAll(m -> {
-                    if (m.group(1).length() == 2) {
+                    if (m.group(1).length() == 2 && !many) {
                         // Part of a name, "Borrower 02", not the beginning of a phone number: nothing stands beside it.
                         sums.add(m.group(1));
                         return "\uE000";
                     }
-                    if (!money(m.group(1))) {
+                    if (!money(m.group(1)) || (many && !alone(text, m))) {
                         return Matcher.quoteReplacement(m.group());
                     }
                     sums.add(grouped(m.group(1).replaceAll("[, ]", "")));
                     return "\uE000";
                 });
-        t = PHONE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
-        t = NINE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");
+        t = without(NINE, without(PHONE, t));
         for (String found = TypedNumbers.longNumber(t); found != null; found = TypedNumbers.longNumber(t)) {
             String before = t;
             for (String word : TypedNumbers.wordsOf(found)) {
@@ -232,6 +329,7 @@ final class AskQuestion {
                 t = t.replaceAll("\\d", " ");
             }
         }
+        t = doubtful(t, named);
         StringBuilder out = new StringBuilder();
         int next = 0;
         for (char c : t.replaceAll("(?:\\s*\\[number taken out\\][\\s.,/_+()-]*)+", " " + TAKEN_OUT + " ")
@@ -249,25 +347,24 @@ final class AskQuestion {
      * @param chosen what the person chose for a word that fitted several, lower case word to id
      */
     static Cleaned clean(String raw, Directory directory, AskCodes codes, Map<String, UUID> chosen) {
-        String s = normalise(raw).replace('\uE000', ' ');
+        String s = normalise(raw).replaceAll("[\\uE000-\\uF8FF]", " ");
         s = LINK.matcher(s).replaceAll(" ");
         s = EMAIL.matcher(s).replaceAll(" " + TAKEN_OUT + " ");
         // A loan number is the business's own code, which often looks like one of the shapes below.
         Map<String, UUID> loanNumbers = new HashMap<>();
         directory.loanNumbers().forEach((no, member) -> loanNumbers.put(no.toLowerCase(Locale.ROOT), member));
-        List<String> loans = new ArrayList<>();
-        StringBuilder kept = new StringBuilder();
-        Numbered numbered = numbered(s, directory, codes, chosen, loans);
+        List<String> coded = new ArrayList<>();
+        Numbered numbered = numbered(s, directory, codes, chosen, coded);
         if (numbered.choice() != null) {
             return new Cleaned(null, numbered.choice(), List.of(), Map.of(), false, false, changes(s));
         }
-        s = numbered.text();
-        for (String word : s.split("(?<=\\s)|(?=\\s)")) {
+        StringBuilder kept = new StringBuilder();
+        for (String word : numbered.text().split("(?<=\\s)|(?=\\s)")) {
             String bare = word.replaceAll("^[^\\p{L}0-9]+|[^\\p{L}0-9]+$", "");
             UUID member = bare.length() < 3 ? null : loanNumbers.get(bare.toLowerCase(Locale.ROOT));
             if (member != null && bare.chars().anyMatch(Character::isDigit)) {
-                loans.add(codes.of('M', member) + "'s loan");
-                kept.append(" \u0001").append(loans.size() - 1).append("\u0001 ");
+                kept.append((char) (MARK + coded.size()));
+                coded.add(codes.of('M', member) + "'s loan");
             } else {
                 kept.append(word);
             }
@@ -277,20 +374,21 @@ final class AskQuestion {
         Map<String, String> read = new LinkedHashMap<>();
         int words = 0;
         int strange = 0;
-        String[] parts = kept.toString().split("\u0001");
-        for (int i = 0; i < parts.length; i++) {
-            if (i % 2 == 1) {
-                out.append(' ').append(loans.get(Integer.parseInt(parts[i])));
-                continue;
-            }
-            List<Piece> pieces = pieces(numbers(parts[i]));
+        {
+            // The whole question at once: judged piece by piece, a phone number split round a name was let through.
+            List<Piece> pieces = pieces(numbers(kept.toString(), numbered.figures()));
             Names names = new Names(directory);
             for (int p = 0; p < pieces.size(); ) {
                 Piece piece = pieces.get(p);
+                if (piece.text().charAt(0) >= MARK && piece.text().charAt(0) <= '\uF8FF') {
+                    out.append(' ').append(coded.get(piece.text().charAt(0) - MARK));
+                    p++;
+                    continue;
+                }
                 if (!Character.isLetter(piece.lower().codePointAt(0))) {
                     boolean plain = piece.text().equals(TAKEN_OUT)
                             || AMOUNT.matcher(piece.text()).matches()
-                                    && (!piece.text().matches("\\d{4,}") || TypedNumbers.isYear(piece.text()))
+                                    && (!piece.text().matches("\\d{4,}\\p{L}*") || TypedNumbers.isYear(piece.text()))
                             || piece.text().length() == 1;
                     out.append(plain && piece.text().matches("[?.!,%:;]") ? "" : " ")
                             .append(plain ? piece.text() : TAKEN_OUT);
@@ -301,14 +399,15 @@ final class AskQuestion {
                 Names.Run run = names.at(pieces, p);
                 if (run != null) {
                     String said = run.said(pieces, p);
-                    List<Candidate> fits = run.fits();
+                    // "Mukasa John 3" is not Mukasa John while there is a Mukasa John 2: who is meant is asked.
+                    List<Candidate> all = names.numbered(run, pieces, p + run.length(), said);
+                    List<Candidate> fits = all;
                     UUID pick = chosen.get(said);
                     if (pick != null) {
                         fits = fits.stream().filter(c -> c.id().equals(pick)).toList();
                     }
                     if (fits.size() != 1) {
-                        return new Cleaned(
-                                null, new Choice(said, run.fits()), List.of(), Map.of(), false, false, changes(s));
+                        return new Cleaned(null, new Choice(said, all), List.of(), Map.of(), false, false, changes(s));
                     }
                     Candidate c = fits.getFirst();
                     out.append(' ').append(codes.of(c.kind(), c.id()));
@@ -338,10 +437,20 @@ final class AskQuestion {
     }
 
     /** @param text the question with each full name that has a number in it as a mark for its code */
-    private record Numbered(String text, Choice choice) {}
+    private record Numbered(String text, Choice choice, int figures) {}
 
-    /** More of the same number, or of a sum, after the last figure of a name: "John 2 500,000" is John and a sum. */
-    private static final String GOES_ON = "(?![\\p{L}\\p{N}]|[,.]\\d|\\s\\d{3}(?!\\d))";
+    /**
+     * What may stand after the last figure of a name: no more figures, or a sum that can be nothing else. "John 2 500,000" is John 2 and
+     * a sum; "John 772 345678" may be the beginning of a phone number, so no name takes its first figures.
+     */
+    private static final String ENDS =
+            "(?![\\p{L}\\p{N}])(?=[^\\p{L}\\p{N}]*(?:$|\\p{L})|\\s{1,2}\\d{1,3}(?:,\\d{3})*,000(?![\\d,]|"
+                    + "[^\\p{L}\\d]{1,5}\\d))";
+
+    /** And before it: no figures that the figures of a name could belong to. */
+    private static final String GOES_ON = "(?!,\\d{3})(?=[^\\p{L}\\p{N}]{1,5}\\d)";
+
+    private static final String BEGINS = "(?<![\\p{L}\\p{N}])(?<!\\d[^\\p{L}\\p{N}]{1,5})";
 
     /**
      * The full names that have a number in them, found before the numbers are looked at: "0057" of a name is taken for the beginning
@@ -367,6 +476,7 @@ final class AskQuestion {
         Map<Candidate, Pattern> patterns = new LinkedHashMap<>();
         with.forEach(c -> patterns.put(c, whole(c.name())));
         String s = text;
+        int figures = 0;
         for (Pattern p : new LinkedHashSet<>(patterns.values())) {
             Matcher m = p.matcher(s);
             StringBuilder out = new StringBuilder();
@@ -385,14 +495,47 @@ final class AskQuestion {
                     who = who.stream().filter(c -> c.id().equals(pick)).toList();
                 }
                 if (who.size() != 1) {
-                    return new Numbered(null, new Choice(plain(said), written.isEmpty() ? fits : written));
+                    return new Numbered(null, new Choice(plain(said), written.isEmpty() ? fits : written), 0);
                 }
                 coded.add(codes.of(who.getFirst().kind(), who.getFirst().id()) + (m.group(2) == null ? "" : "'s"));
-                m.appendReplacement(out, " \u0001" + (coded.size() - 1) + "\u0001 ");
+                figures += said.replaceAll("\\D", "").length();
+                m.appendReplacement(out, String.valueOf((char) (MARK + coded.size() - 1)));
             }
             s = m.appendTail(out).toString();
         }
-        return new Numbered(s, null);
+        // "John 2 500 000" may be John 2 and a sum, or John and a larger one: who is meant is asked, and the figures
+        // stay figures.
+        for (Candidate c : with) {
+            Matcher m = Pattern.compile(
+                            BEGINS + asTyped(c.name()) + GOES_ON, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+                    .matcher(s);
+            if (!m.find()) {
+                continue;
+            }
+            String said = String.join(" ", letters(c));
+            List<Candidate> who = java.util.stream.Stream.concat(
+                            java.util.stream.Stream.concat(
+                                    directory.members().stream()
+                                            .map(n -> new Candidate('M', n.id(), n.name(), n.branchId())),
+                                    directory.staff().stream()
+                                            .map(n -> new Candidate('O', n.id(), n.name(), n.branchId()))),
+                            directory.branches().stream().map(n -> new Candidate('B', n.id(), n.name(), n.branchId())))
+                    .filter(x -> letters(x).equals(letters(c)))
+                    .toList();
+            UUID pick = chosen.get(said);
+            Candidate picked =
+                    who.stream().filter(x -> x.id().equals(pick)).findFirst().orElse(null);
+            if (picked == null) {
+                return new Numbered(null, new Choice(said, who), 0);
+            }
+            // The person is known now; whatever figures were typed after the name are judged like any others.
+            int end = m.start();
+            Matcher digit = Pattern.compile("\\d").matcher(m.group());
+            end += digit.find() ? digit.start() : m.group().length();
+            coded.add(codes.of(picked.kind(), picked.id()));
+            s = s.substring(0, m.start()) + (char) (MARK + coded.size() - 1) + " " + s.substring(end);
+        }
+        return new Numbered(s, null, figures);
     }
 
     private static List<String> letters(Candidate c) {
@@ -405,20 +548,30 @@ final class AskQuestion {
         return String.join(" ", TypedNumbers.wordsOf(normalise(name).toLowerCase(Locale.ROOT)));
     }
 
+    /** The name as it may be typed: any marks between its words, "No. 2" for 2, and leading zeros left out. */
+    private static String asTyped(String name) {
+        StringBuilder words = new StringBuilder();
+        for (String w : TypedNumbers.wordsOf(normalise(name))) {
+            boolean number = w.matches("[0-9]+");
+            if (!words.isEmpty()) {
+                words.append("[^\\p{L}\\p{N}\\uE100-\\uF8FF]{1,3}")
+                        .append(number ? "(?:(?:no|nr|number)[^\\p{L}\\p{N}]{1,3})?" : "");
+            }
+            words.append(number ? "0*" + w.replaceFirst("^0+(?=.)", "") : Pattern.quote(w));
+        }
+        return words.toString();
+    }
+
     private static Pattern whole(String name) {
-        String words = TypedNumbers.wordsOf(normalise(name)).stream()
-                .map(w -> w.matches("[0-9]+") ? "0*" + w.replaceFirst("^0+(?=.)", "") : Pattern.quote(w))
-                .collect(Collectors.joining("[^\\p{L}\\p{N}\\u0001]{1,3}"));
         return Pattern.compile(
-                "(?<![\\p{L}\\p{N}\\u0001])(" + words + ")('s)?" + GOES_ON,
-                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+                BEGINS + "(" + asTyped(name) + ")('s)?" + ENDS, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     /** An order to change something, by its first words. "Send me the list" and "add up" ask for an answer. */
     private static final Pattern CHANGE = Pattern.compile(
             "(?i)^\\W*(?:(?:please|pls|plz|kindly|can you|could you|i want to|i want you to"
                     + "|help me(?: to)?|let us|just|now|go and)\\W+)*(?:write[ -]?off|delete|remove|cancel|approve|reject|disburse|waive|reverse"
-                    + "|reschedule|close|edit|update|change|correct|record|enter|transfer|pay out|send(?! me| us)|add(?! up))\\b.*");
+                    + "|reschedule|close|edit|update|change(?! in\\b| of\\b| from\\b| since\\b)|correct|record (?:a|an|the|this|that|his|her|their|payment|repayment)|enter|transfer|pay out|send(?! me| us)|add(?! up))\\b.*");
 
     static boolean changes(String text) {
         return CHANGE.matcher(text.replace('\n', ' ')).matches();
@@ -660,6 +813,42 @@ final class AskQuestion {
                 }
             }
             return new Run(took, exact.size() == 1 ? exact : List.copyOf(fits));
+        }
+
+        /**
+         * Whom a name may mean when a number stands right after it: also those who have the same name with a number in it. A sum that
+         * can be nothing else is no part of a name.
+         */
+        List<Candidate> numbered(Run run, List<Piece> pieces, int after, String said) {
+            int at = after;
+            while (at < pieces.size()
+                    && Set.of("no", "nr", "number", ".").contains(pieces.get(at).lower())
+                    && at - after < 2) {
+                at++;
+            }
+            if (at >= pieces.size()) {
+                return run.fits();
+            }
+            String next = pieces.get(at).text();
+            boolean number = next.equals(TAKEN_OUT) || Character.isDigit(next.charAt(0));
+            boolean sum = clearly(next)
+                    || next.matches("(?i)[0-9.]+(?:k|m|bn)")
+                    || at + 1 < pieces.size() && pieces.get(at + 1).lower().matches("million|thousand|billion");
+            if (!number || sum) {
+                return run.fits();
+            }
+            List<String> words = List.of(said.split(" "));
+            Set<Candidate> all = new LinkedHashSet<>(run.fits());
+            wordsOf.forEach((c, of) -> {
+                if (of.stream().anyMatch(w -> Character.isDigit(w.charAt(0)))
+                        && of.stream()
+                                .filter(w -> !Character.isDigit(w.charAt(0)))
+                                .toList()
+                                .equals(words)) {
+                    all.add(c);
+                }
+            });
+            return List.copyOf(all);
         }
 
         private static List<String> words(List<Piece> pieces, int at, int length) {
