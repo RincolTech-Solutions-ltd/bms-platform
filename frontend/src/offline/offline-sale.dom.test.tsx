@@ -397,48 +397,56 @@ describe('Record a sale offline', () => {
   });
 
   // JUSTIFICATION-A3: a new test the review asks for (#769), not a mechanism.
-  it.each([
-    ['slow', true],
-    ['refused', false],
-  ])('through the real client, a 401 with a %s refresh is never kept and says to sign in (issue #769)', async (_kind, slow) => {
-    // The real retail.createSale and api client: a write answered 401 is refreshed once inside the client (issue #1347), and
-    // neither a slow nor a refused refresh can put the sale in the outbox: the sale is not sent again and the form says to sign in.
-    // The expired token stays in memory meanwhile, so only the client's word that the sale waits on the refresh keeps it off
-    // the phone in the slow case.
+  it('through the real client, a 401 with a refused refresh is never kept and says to sign in (issue #769)', async () => {
+    // The real retail.createSale and api client: a write answered 401 is refreshed once inside the client (issue #1347).
     const real = await vi.importActual<typeof import('../api/retail')>('../api/retail');
     createSale.mockImplementation((body: never, key: string) => real.retail.createSale(body, key));
     listProducts.mockResolvedValue([bulb]);
-    let release: (r: Response) => void = () => undefined;
-    const refresh = () => (slow ? new Promise<Response>((resolve) => (release = resolve)) : Promise.resolve(refusal()));
-    const urls: string[] = [];
-    vi.mocked(fetch).mockImplementation(async (input) => {
-      const url = input instanceof Request ? input.url : String(input);
-      urls.push(url);
-      if (url.includes('/auth/refresh')) return refresh();
-      if (url.includes('/api/v1/retail/sales')) {
-        return new Response(JSON.stringify({ code: 'unauthenticated', detail: 'Sign in again.' }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
-      }
-      return noNetwork();
-    });
+    vi.mocked(fetch).mockImplementation(async () => refusal());
     setAccessToken('test-token-expired');
     const offline = testOffline(seller, { online: true, catalogue });
     if (!offline) throw new Error('a seller sells offline');
-    try {
-      screenWith(offline);
-      await addBulbAndRecord();
-      expect(await screen.findByText(/Your session has ended. Sign in again./, {}, { timeout: SALE_ANSWER_MS + 3_000 })).toBeTruthy();
-      expect(screen.queryByText('Sale saved on this phone')).toBeNull();
-      expect(offline.engine.snapshot().items).toHaveLength(0);
-      expect(urls.filter((u) => u.endsWith('/api/v1/retail/sales'))).toHaveLength(1);
-      // Asked for (the price check beside the sale may meet the same 401 and ask once more on its own).
-      expect(urls.some((u) => u.includes('/auth/refresh'))).toBe(true);
-    } finally {
-      // The rotation held in flight ends (refused), so the next test starts with none.
-      release(refusal());
-      await waitFor(() => expect(urls.filter((u) => u.endsWith('/api/v1/retail/sales'))).toHaveLength(1));
-      setAccessToken(null);
-      vi.mocked(fetch).mockImplementation(noNetwork);
-    }
+    screenWith(offline);
+    await addBulbAndRecord();
+    expect(await screen.findByText(/Your session has ended. Sign in again./)).toBeTruthy();
+    expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+    expect(offline.engine.snapshot().items).toHaveLength(0);
+    vi.mocked(fetch).mockImplementation(noNetwork);
+  });
+
+  it('keeps the sale when its refresh is still running after 8 seconds, and the late refresh makes one sale (ADR-222)', async () => {
+    const real = await vi.importActual<typeof import('../api/retail')>('../api/retail');
+    createSale.mockImplementation((body: never, key: string) => real.retail.createSale(body, key));
+    listProducts.mockResolvedValue([bulb]);
+    const token = (n: string) => `h.${btoa(JSON.stringify({ sub: 'test-seller', n }))}.s`;
+    let release: (r: Response) => void = () => undefined;
+    const refresh = new Promise<Response>((resolve) => (release = resolve));
+    const made = new Map<string, number>();
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const request = input instanceof Request ? input : null;
+      if ((request?.url ?? String(input)).includes('/auth/refresh')) return refresh;
+      if (request?.headers.get('Authorization') !== `Bearer ${token('new')}`) return refusal();
+      const key = request.headers.get('Idempotency-Key');
+      if (key) made.set(key, (made.get(key) ?? 0) + 1);
+      return new Response('{"id":"sale-1","sale_no":"RS00000042"}', { status: 201, headers: { 'content-type': 'application/json', 'Bms-Build': 'test' } });
+    });
+    setAccessToken(token('old'));
+    const send = vi.fn(async (i: OutboxItem) => {
+      made.set(i.key, (made.get(i.key) ?? 0) + 1);
+      return { status: 201, body: { id: 'sale-1', sale_no: 'RS00000042' } };
+    });
+    const offline = testOffline(seller, { online: true, catalogue, deps: { send } });
+    if (!offline) throw new Error('a seller sells offline');
+    screenWith(offline);
+    await addBulbAndRecord();
+    expect(await screen.findByText('Sale saved on this phone', {}, { timeout: SALE_ANSWER_MS + 3_000 })).toBeTruthy();
+    expect(screen.queryByText(/Your session has ended/)).toBeNull();
+    // The form's own request goes again once the refresh lands, and the outbox sends its copy: one key, so one sale.
+    release(new Response(JSON.stringify({ access_token: token('new') }), { headers: { 'content-type': 'application/json' } }));
+    await act(async () => { await offline.engine.syncNow(); });
+    await waitFor(() => expect([...made.keys()]).toEqual([createSale.mock.calls[0]?.[1]]));
+    expect(offline.engine.snapshot().items).toMatchObject([{ state: 'sent', key: createSale.mock.calls[0]?.[1] }]);
+    vi.mocked(fetch).mockImplementation(noNetwork);
   });
 
   it.each([

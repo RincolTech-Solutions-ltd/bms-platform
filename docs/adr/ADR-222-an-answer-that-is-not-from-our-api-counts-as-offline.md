@@ -20,7 +20,8 @@ Sign in; a 530 on a save was a refusal in the form; and what waited on the phone
    as no answer, so the app opens on the saved profile. A refresh on its way when somebody starts to sign in is stopped and ignored.
 3. **Requests.** Such an answer is the `app_updating` problem of ADR-083, and `droppedConnection` knows it: a sale or an entry is kept
    on the phone under its key, and a kept read stays on the screen. A 401 followed by a refresh with no real answer is read the same
-   way: the 401 proves nothing was saved, and nobody ended the session. The outbox does not count such a try towards giving up,
+   way: the 401 proves nothing was saved, and nobody ended the session. A refresh still running when
+   a form stops waiting has refused nothing either, so Sell keeps the sale as the other forms do. The outbox does not count such a try towards giving up,
    unless our server answers the ping at that moment: then only this record is being stopped on its way (a firewall rule), so it is
    given up on and reported after the usual tries, and what waits behind it goes.
 4. **Connectivity.** Such an answer asks the ping at once, so the app is offline within seconds. A ping answered by a page is offline.
