@@ -1,3 +1,8 @@
+import { useState } from 'react';
+import { Sheet } from '../../../app/ui/Sheet';
+import { icons } from '../../../components/icons';
+import { useIsPhone } from '../../../components/side-menu';
+import { GroupPick } from './group-pick';
 import { LEVEL_NAMES, addLevel, dropLevel, droppedLevels, moveLevel, type ChainLevel } from './sales-chain-state';
 
 // The "Group by" control of All sales and Credit sales (issue #341): the levels the list is grouped by, in order. A
@@ -15,8 +20,24 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   names?: Record<string, string>;
   tour?: string;
 }) {
+  const phone = useIsPhone();
+  const [open, setOpen] = useState(false);
   const out = droppedLevels(chain, levels);
   const usual = chain.length === usualOrder.length && chain.every((l, i) => l === usualOrder[i]);
+  // On a phone one tap chooses (issue #1444); the full order is a laptop's.
+  if (phone) {
+    return (
+      <>
+        <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" data-tour={tour} onClick={() => setOpen(true)}>
+          <span>Group by {chain.map((l) => (names[l] ?? l).toLowerCase()).slice(0, 2).join(', then ')}</span>
+          {icons.chevron}
+        </button>
+        <Sheet open={open} onClose={() => setOpen(false)} title="Group by">
+          <GroupPick chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }} />
+        </Sheet>
+      </>
+    );
+  }
   return (
     <details className="rt-groupby" data-tour={tour}>
       <summary>

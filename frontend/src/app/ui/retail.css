@@ -756,6 +756,82 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   --ps-inset: var(--space-1);
 }
 
+/* A category or a shop on a phone, one line a row from edge to edge: the name gives way, the amounts never (stock-worth.tsx). */
+.sw-list {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+.sw-list > li {
+  contain-intrinsic-size: auto 48px;
+}
+
+.sw-list > .sw-total {
+  background: var(--color-surface);
+  font-weight: var(--weight-bold);
+}
+
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 calc(var(--space-4) + var(--space-1));
+}
+
+.sw-total .sw-row {
+  min-height: 3.25rem;
+}
+
+.sw-name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.sw-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sw-name > :not(.sw-words) {
+  flex: none;
+}
+
+.sw-flag {
+  align-self: center;
+  color: var(--color-warning);
+}
+
+.sw-flag svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.sw-row .ps-figures {
+  flex: none;
+  font-weight: var(--weight-semibold);
+}
+
+.sw-total .ps-figure {
+  font-weight: var(--weight-bold);
+}
+
+.sw-said {
+  margin: var(--space-2) 0 0;
+}
+
+/* Large text: each amount on a line of its own, with its name. */
+@container (max-width: 18.5rem) {
+  .sw-row {
+    display: block;
+    padding-block: var(--space-1);
+  }
+}
+
 .sw-amount {
   white-space: nowrap;
 }

@@ -76,9 +76,7 @@ export function ListHeader({ search, chips, tools, heads, where, tour }: {
       // A phone bounces past the end of the page: that is not a scroll up.
       const y = Math.min(window.scrollY, Math.max(0, root().scrollHeight - window.innerHeight));
       const stays = [searchRow, headsRow, whereLine].reduce((sum, row) => sum + (row.current?.offsetHeight ?? 0), 0);
-      // A list with a heading of its own that stays in view (the groups of My stock) starts at that heading.
-      const start = document.querySelector('[data-list-start]') ?? end.current;
-      const past = start.getBoundingClientRect().top <= stays;
+      const past = end.current.getBoundingClientRect().top <= stays;
       if (still?.matches) show({ small: past, turn: y });
       else if (touring.current || keyboardIn(bar) || keyboardIn(chipsRow.current) || bar?.querySelector('[aria-expanded="true"]')) show({ small: false, turn: y });
       else show(nextHeader(state.current, y, past));
@@ -188,10 +186,11 @@ export function ListFilter({ tour, on, done, said, onClear, children }: { /** Th
   }, [open, said]);
   return (
     <>
-      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also={tour ? `list-view ${tour}` : 'list-view'} onClick={() => setOpen(true)}>
+      <button type="button" className="btn-ghost lh-filter" aria-haspopup="dialog" aria-label={on > 0 ? `Filter, ${on} on` : 'Filter'} data-tour="list-filter" data-tour-also={tour} onClick={() => setOpen(true)}>
         {icons.filter}
         <span className="lh-filter-word">Filter</span>
-        {on > 0 && <span className="lh-filter-count num">{on}</span>}
+        {/* One filter is the one chip already lit beside it: a number is worth its room only from two. */}
+        {on > 1 && <span className="lh-filter-count num">{on}</span>}
       </button>
       <span role="status" className="visually-hidden">{told}</span>
       <Sheet

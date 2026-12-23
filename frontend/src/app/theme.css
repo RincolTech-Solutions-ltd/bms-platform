@@ -254,6 +254,9 @@ body {
   /* Roles added for the theme selector (#429): each has a light and a dark value (docs/ui/design-system.md). */
   --color-neutral-tint: var(--rt-grey-100); /* disabled and pressed controls, skeletons, hairlines inside tables */
   --color-danger-fill: var(--color-danger); /* the destructive button and the tab badge */
+  --color-file-sheet: #1d7a45; /* the XLS file icon of Export, in both themes */
+  --color-file-pdf: #c4372c; /* the PDF one */
+  --color-on-file: #ffffff; /* their letters */
   --color-on-danger: #ffffff; /* text on --color-danger-fill, in both themes */
   --color-inverse: var(--rt-grey-900); /* toasts and chart read-outs, drawn the other way round */
   --color-on-inverse: #ffffff;

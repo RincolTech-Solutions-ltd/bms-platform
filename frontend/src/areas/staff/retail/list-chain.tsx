@@ -5,6 +5,8 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { ReportTool, showRange } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Sheet } from '../../../app/ui/Sheet';
+import { useIsPhone } from '../../../components/side-menu';
+import { GroupPick } from './group-pick';
 import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
@@ -103,6 +105,7 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
   before?: ReactNode; levels?: boolean; label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const phone = useIsPhone();
   const chain = whole.filter((l) => !hidden.includes(l));
   const onChange = (next: L[]) => {
     const merged = [...next];
@@ -122,9 +125,12 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
           {icons.groupBy}
         </button>
       </ReportTool>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={phone ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
-        {levels && (
+        {levels && phone && (
+          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} />
+        )}
+        {levels && !phone && (
           <div className="rt-groupby">
             <p className="rt-groupby-now">{now}</p>
             <ol className="rt-groupby-list">
@@ -210,6 +216,8 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   draw?: (level: LevelDrawn<L, G>) => ReactNode;
   /** The words for a level with nothing in it. */
   nothing: string;
+  /** No search of its own on a long level: the page's search is right above and narrows it (My stock on a phone). */
+  noSearch?: boolean;
   /**
    * The All row's own figures (issue #1019; ADR-140 decision 2): the level just chosen above this one (`above`),
    * the server's own total for everything under it, when there is one (the first screen has none); a group counted
@@ -249,6 +257,8 @@ export interface ListExport<L extends string> {
   key: string;
   /** What is exported, for the sheet: "the expenses on screen". */
   what: string;
+  /** What is in the file, for the sheet, where the screen can say it better than from `what`: "Low stock, by category, Shop One". */
+  about?: (level: L | undefined, sel: ListSelection) => string;
   params: (level: L | undefined, sel: ListSelection) => Record<string, unknown>;
 }
 
@@ -297,7 +307,7 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
   const crumbs = stale ? [] : trailOf(view.open);
   return (
     <div data-tour="list-groups" className="rt-groups">
-      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(here.level, here.sel)} />}
+      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} about={exporting.about?.(here.level, here.sel)} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} />
       <LevelList<L, G> index={0} sel={range} parent="" empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />
     </div>
@@ -409,7 +419,7 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   const openGroup = (g: G) => view.toggle(pathOf(parent, level, g.key ?? ''), title(g));
   return (
     <>
-      <LevelSearch id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />
+      {!kind.noSearch && <LevelSearch id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />}
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {kind.plurals[level]} match &quot;{search.term}&quot;.</p>
       ) : kind.draw ? (

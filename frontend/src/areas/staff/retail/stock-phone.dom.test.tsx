@@ -8,6 +8,7 @@ import type { AllBranchesStock, StockRow, StockSummary } from '../../../api/reta
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
+import { writeChainOf, writeView } from './list-chain-state';
 
 // Issue #1395 (ADR-216): My stock on a phone. The search holds the Filter button, whose sheet has every filter the page had; each
 // one that is on is a chip that takes it off, and the number on Filter is how many are on. The lines are those of Prices and stock,
@@ -174,25 +175,73 @@ describe('the header of My stock on a phone', () => {
     await waitFor(() => expect(document.activeElement).toBe(filter));
   });
 
-  // Grouped changes how the list is seen, not what is in it (review of #1400).
-  it('groups the list from the sheet, not counted as a filter, and Clear all leaves it', async () => {
+  const summary = (over: object = {}) => ({
+    group_by: 'category', levels: ['category'], currency: 'UGX', has_more: false,
+    total: { key: 'all', items_count: 86, cost_minor: 1893000, value_minor: 2972000, no_buying_price_count: 1 },
+    items: [{ key: 'c1', label: 'CABLES AND TV STANDS', items_count: 2, cost_minor: 106000, value_minor: 195000 }, { key: 'c2', label: 'Test Lighting', items_count: 1, cost_minor: 0, value_minor: 0, no_buying_price_count: 1 }],
+    ...over,
+  }) as unknown as StockSummary;
+  const ways = async () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Show stock: / }));
+    return screen.findByRole('dialog', { name: 'Show stock' });
+  };
+  const way = async (name: RegExp) => fireEvent.click(within(await ways()).getByRole('button', { name }));
+
+  // Issue #1444: how the list is seen is one tap on a labelled menu, never a filter.
+  it('shows the stock by category with one tap, a line a category under a total, and back item by item', async () => {
+    stockSummary.mockResolvedValue(summary());
     show();
-    openFilter();
-    fireEvent.click(within(sheet()).getByRole('radio', { name: 'Grouped' }));
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Show the list' }));
-    await waitFor(() => expect(stockSummary).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await way(/^By category/);
+    const list = await screen.findByRole('list', { name: 'Categories' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const lines = within(list).getAllByRole('button').map((b) => b.textContent);
+    expect(lines[0]).toBe('All 86 items You paid, UGX 1,893,000 Sells for, UGX 2,972,000 ');
+    expect(lines[1]).toContain('Cables and TV stands 2 items. ');
+    expect(lines[1]).toContain('106,000');
+    expect(lines[2]).toContain('1 item has no buying price, so you paid more than this');
+    // Said once in words, under the rows.
+    expect(document.querySelector('.sw-said')?.textContent).toBe('1 item has no buying price, so you paid more than this.');
+    expect([...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent)).toEqual(['Worth, UGX', 'You paid', 'Sells for']);
+    expect(document.querySelector('.sw-title')).toBeNull();
     expect(chips()).toEqual(['Low stock', 'Out of stock']);
     expect(filterName()).toBe('Filter');
-    // Group by stands at the end of the chips, not in a row of its own.
-    expect(document.querySelector('.lh-chips [data-tour="list-group-by"]')).not.toBeNull();
-    fireEvent.click(chip(/^Low stock/));
-    openFilter();
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Clear all' }));
-    expect(within(sheet()).getByRole('radio', { name: 'Grouped' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(sheet()).getByRole('radio', { name: 'Flat list' }));
-    fireEvent.click(within(sheet()).getByRole('button', { name: /^Show/ }));
+    await way(/^Item by item/);
     expect(await screen.findByText('Test bulb 9W')).toBeTruthy();
+  });
+
+  it('offers By shop only while every shop is shown, and nothing to order or take out', async () => {
+    show();
+    const one = await ways();
+    expect(within(one).getAllByRole('button').map((b) => b.textContent)).toEqual(['', 'Item by item Each item with its prices', 'By category What each category is worth']);
+    expect(within(one).getByRole('button', { name: /^Item by item/ }).getAttribute('aria-pressed')).toBe('true');
+    cleanup();
+    show(admin, ALL_BRANCHES);
+    await way(/^By shop/);
+    await waitFor(() => expect(last(stockSummary)).toMatchObject({ level: 'branch', chain: ['branch', 'category'] }));
+  });
+
+  it('opens a remembered order by its first level', async () => {
+    const user = admin.user_id ?? '';
+    writeView(user, 'stock', 'grouped');
+    writeChainOf(user, 'stock', ['branch', 'category']);
+    show(admin, ALL_BRANCHES);
+    expect(await screen.findByRole('button', { name: 'Show stock: By shop' })).toBeTruthy();
+    await waitFor(() => expect(last(stockSummary)).toMatchObject({ level: 'branch' }));
+  });
+
+  it('has one search, no number for one filter, and says in the Export sheet what the file holds, with no days', async () => {
+    stockSummary.mockResolvedValue(summary({ items: Array.from({ length: 20 }, (_, i) => ({ key: `k${i}`, label: `Test ${i}`, items_count: 1, cost_minor: 1, value_minor: 1 })) }));
+    show();
+    await way(/^By category/);
+    await screen.findByRole('list', { name: 'Categories' });
+    fireEvent.click(chip(/^Low stock/));
+    expect(document.querySelector('.lh-filter-count')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Search the/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const files = await screen.findByRole('dialog', { name: 'Export this list' });
+    expect(files.querySelector('.export-about')?.textContent).toMatch(/^Low stock, by category, /);
+    expect(files.textContent).not.toMatch(/days/i);
+    expect(within(files).getAllByRole('button').map((b) => b.textContent)).toEqual(['', 'XLSExcel To work with the numbers', 'PDFPDF To print or send']);
   });
 
   it('counts on the category chip the lines shown, not the whole category', async () => {

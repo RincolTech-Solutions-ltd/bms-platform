@@ -35,7 +35,7 @@ vi.mock('../../api/client', async (original) => ({
   api: new Proxy({}, { get: (_t, name: string) => (client as Record<string, unknown>)[name] }),
 }));
 
-const { ExportButton, WAIT_MS, exportParams, stepOf } = await import('./ExportButton');
+const { ExportButton, WAIT_MS, aboutExport, exportParams, stepOf } = await import('./ExportButton');
 
 afterEach(() => {
   cleanup();
@@ -44,15 +44,21 @@ afterEach(() => {
 });
 
 describe('the Export button', () => {
+  it('says in one line what the file holds: the list, the shop and the days, each only where there is one', () => {
+    expect(aboutExport('the items on screen, every one', { q: 'x' }, undefined)).toBe('Items, every one');
+    expect(aboutExport('the sales on screen', { from: '', to: '2026-12-21' }, 'Test Shop One')).toBe('Sales, Test Shop One, Every day up to 21 Dec 2026');
+    expect(aboutExport('the day on screen, every shop and list', { date: '2026-12-21' }, undefined)).toBe('Day, every shop and list, 21 Dec 2026');
+  });
+
   it('sends the level and filters on screen, then downloads the ready file by itself', async () => {
     const assign = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, assign, search: '' }, writable: true });
     render(<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{ level: 'month', branch_id: ['b1'], from: '2026-01-01', to: '2026-12-31', buyer: '' }} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    expect(screen.getByText(/Exports the sales on screen, with the same days, shop and filters/)).toBeTruthy();
+    expect(screen.getByText('Sales, 1 Jan to 31 Dec 2026')).toBeTruthy();
     ready = true;
-    fireEvent.click(screen.getByRole('button', { name: /Excel \(\.xlsx\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Excel/ }));
 
     await waitFor(() => expect(client.POST).toHaveBeenCalledWith('/api/v1/exports', expect.anything()));
     const [, init] = client.POST.mock.calls[0] as unknown as [string, { params: { header: Record<string, string> }; body: Record<string, unknown> }];

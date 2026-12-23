@@ -3,10 +3,10 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
-import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Segmented } from '../../../app/ui/Segmented';
-import { retail, type AllBranchesStock, type StockLevel, type StockRow } from '../../../api/retail';
+import { retail, type AllBranchesStock, type StockChainLevel, type StockLevel, type StockRow } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { GroupControls, GroupedBodies, sameUnitQty, useCategoryGroups } from './category-groups';
@@ -21,6 +21,8 @@ import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { allOf, placesWord } from '../covers-words';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
+import { ordinaryCase } from './naming-rules';
+import { WorthHeadings, type WorthHeads } from './stock-worth';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { STOCK_NAMES, STOCK_ORDER, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { GroupedStock, type StockFilter } from './stock-grouped';
@@ -409,6 +411,7 @@ export function StockPage() {
   const phone = useIsPhone();
   // The columns of the lines on screen, for the phone header over them.
   const [heads, setHeads] = useState<Heads | null>(null);
+  const [worth, setWorth] = useState<WorthHeads | null>(null);
   const list = useListView(listUser(me), 'stock', STOCK_ORDER);
   const search = useLiveSearch();
   // One item from the address is a plain list of that item, never grouped.
@@ -538,8 +541,24 @@ export function StockPage() {
     ...(closedHidden > 0 ? [{ key: 'closed-hidden', label: `${closedHidden} closed ${closedHidden === 1 ? 'shop' : 'shops'} hidden`, on: false, onTap: () => setShowClosed(true) }] : []),
   ] as ListChip[]).map((c) => ({ ...c, onTap: () => { c.onTap(); toTop(); } }));
   const shopNow = (grouped ? openedAt(list.open, 'branch') : undefined) ?? (all ? allOf(placesWord(me)) : branchName);
-  // The groups have a heading of their own that stays, names the shop and says what is wrong; over the items under them the shop and the category are said.
-  const where = !grouped ? shopNow : heads ? [shopNow, openedAt(list.open, 'category')].filter(Boolean).join(', ') : '';
+  const where = [shopNow, grouped && ordinaryCase(openedAt(list.open, 'category') ?? '')].filter(Boolean).join(', ');
+  // On a phone one tap says how the stock is shown (issue #1444); an order made on a laptop, or remembered, is shown by its first level.
+  const drawn = withoutShop(list.chain, shopChosen);
+  const shownAs = grouped ? (drawn[0] ?? 'category') : 'flat';
+  const showAs = (next: 'flat' | StockChainLevel) => {
+    if (next === 'flat') list.setView('flat');
+    else {
+      if (drawn[0] !== next) list.setChain([next, ...STOCK_ORDER.filter((l) => l !== next)]);
+      else if (list.open.size > 0) list.shutAll();
+      list.setView('grouped');
+    }
+    toTop();
+  };
+  const ways = [
+    { value: 'flat' as const, label: 'Item by item', hint: 'Each item with its prices' },
+    { value: 'category' as const, label: 'By category', hint: canProfit ? 'What each category is worth' : 'What each category holds' },
+    ...(all || shownAs === 'branch' ? [{ value: 'branch' as const, label: 'By shop', hint: canProfit ? 'What each shop\'s stock is worth' : 'What each shop holds' }] : []),
+  ];
   const clearAll = () => {
     setCategoryId('');
     setLevel('');
@@ -569,12 +588,6 @@ export function StockPage() {
                       <h3>Stock level</h3>
                       <StockLevelFilter level={showing} onChange={(next) => { setLevel(next); toTop(); }} />
                     </div>
-                    {!quiet && (
-                      <div>
-                        <h3>List</h3>
-                        <ViewSwitch view={list.view} onChange={(next) => { list.setView(next); toTop(); }} />
-                      </div>
-                    )}
                     <div onChange={toTop}>{checks}</div>
                     <PriceTips cost={canProfit} />
                   </ListFilter>
@@ -582,9 +595,9 @@ export function StockPage() {
               />
             }
             chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
-            tools={<ReportToolsSlot />}
-            where={grouped && !heads ? null : <ShopNow name={where} />}
-            heads={!quiet && heads && <PhoneHeadings columns={heads} all={heads.all} tip={false} />}
+            tools={!quiet && !oneItem && <PickMenu title="Show stock" picks={ways} value={shownAs} onPick={showAs} tour="list-view" holds="list-group-by" />}
+            where={<ShopNow name={where} />}
+            heads={!quiet && (heads ? <PhoneHeadings columns={heads} all={heads.all} tip={false} /> : worth && <WorthHeadings {...worth} />)}
           />
         </>
       ) : (
@@ -612,10 +625,11 @@ export function StockPage() {
       {quiet && !all && branchId !== null && <NotSellingList branchId={branchId} />}
       {!quiet && grouped && (all || branchId !== null) && (
         <>
-          <ListGroupBy chain={list.chain} order={STOCK_ORDER} names={STOCK_NAMES} onChange={list.setChain} />
+          {!phone && <ListGroupBy chain={list.chain} order={STOCK_ORDER} names={STOCK_NAMES} onChange={list.setChain} />}
           <div data-tour="stock-list">
             <GroupedStock
-              now={phone && !heads ? <ShopNow name="" /> : undefined}
+              onHeads={phone ? setWorth : undefined}
+              about={[...chips.filter((c) => c.on).map((c) => ordinaryCase(c.label)), ...(search.term ? [`"${search.term}"`] : [])]}
               view={list} filter={stockFilter} chain={withoutShop(list.chain, shopChosen)} enabled range={shopChosen ? { branchId } : {}}
               renderRows={(sel) => <StockRows sel={sel} filter={stockFilter} all={all} branchId={branchId} onHeads={setHeads} />}
             />
