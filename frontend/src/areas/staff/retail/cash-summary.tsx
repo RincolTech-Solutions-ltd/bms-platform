@@ -242,7 +242,7 @@ export function CashSummary() {
   const phone = useIsPhone();
   const head = phone && (
     <>
-      <PeriodButton from={window.from} to={window.to} tour="cash-window" onChange={(range) => { window.setFrom(range.from); window.setTo(range.to); }} />
+      <PeriodButton from={window.from} to={window.to} named="Last 7 days" tour="cash-window" onChange={(range) => { window.setFrom(range.from); window.setTo(range.to); }} />
       <ReportToolsSlot />
     </>
   );

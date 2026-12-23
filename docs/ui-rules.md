@@ -177,7 +177,8 @@ back to what opened it.
     branch or asks for one (`useSingleBranch`, `useStockingBranch`, held by `branch-scope.test.tsx`).
 21. An empty list, a "nothing in this range" and a no-access state are one plain line with at most one action, with no
     border or box. The no-access line (`NoAccess`) says who can give access and links Home.
-22. A date range is the one `PeriodPicker`: Today, Week, Month and Custom (issue #1159, rule 50: "This week" and "This month"
+22. The days a page opens on are `lastDays(n)` (`api/retail.ts`, issue #1438): today and the n - 1 days before it, as the server, the exports
+    and the PDF count them; never `daysBefore(today, n)`. A date range is the one `PeriodPicker`: Today, Week, Month and Custom (issue #1159, rule 50: "This week" and "This month"
     for a screen reader), Custom in the kit's Sheet. There is one
     days chooser (issue #988, ADR-134): Custom, and Choose days of the shop Home's `RangePicker`, open the same `DaysSheet`
     (From above To, each the full width, 48px tall, 8px apart, Show these days). A From and To typed on a screen is

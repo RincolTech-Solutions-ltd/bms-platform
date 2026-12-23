@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessToday, daysBefore, retail, type DailyProfit, type DailyProfitRow, type Valuation } from '../../../api/retail';
+import { businessToday, lastDays, retail, type DailyProfit, type DailyProfitRow, type Valuation } from '../../../api/retail';
 import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -345,7 +345,7 @@ export function ProfitPage() {
   const nameOf = useBranchName();
   // The last seven days in the business's timezone, the server's own business date (#112 item 9).
   const [to, setTo] = useState(() => businessToday());
-  const [from, setFrom] = useState(() => daysBefore(businessToday(), 6));
+  const [from, setFrom] = useState(() => lastDays(7).from);
   const profit = useQuery({
     queryKey: ['retail', 'profit', all ? 'all' : branchId, from, to],
     queryFn: () => retail.dailyProfit({ branchId: all ? undefined : (branchId ?? ''), from, to }),
@@ -355,7 +355,7 @@ export function ProfitPage() {
   const phone = useIsPhone();
   const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };
   return (
-    <Gate screen="profit" title="Daily profit" wide head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} tour="profit-range" />}>
+    <Gate screen="profit" title="Daily profit" wide head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} named="Last 7 days" tour="profit-range" />}>
       <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>

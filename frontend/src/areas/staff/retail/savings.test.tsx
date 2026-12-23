@@ -81,7 +81,7 @@ describe('savings records', () => {
 
   it('shows the amount only when the row carries it, and Void only for a holder of the void permission', () => {
     const client = new QueryClient();
-    const key = ['retail', 'savings', undefined, daysBefore(today, 30), today];
+    const key = ['retail', 'savings', undefined, daysBefore(today, 29), today];
     client.setQueryData(key, rows);
     const admin = pageAs(sessionOf('admin'), <SavingsRecords />, client, ALL_BRANCHES);
     expect(admin).toContain('Saved UGX 20,000');

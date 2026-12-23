@@ -48,7 +48,7 @@ describe('the Cash summary opened on a day', () => {
       const daily = vi.spyOn(retail, 'cashDaily');
       open();
       await waitFor(() => expect(daily).toHaveBeenCalled());
-      expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 7), to: today }));
+      expect(daily).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 6), to: today }));
       daily.mockRestore();
     }
     expect(screen).toBeTruthy();

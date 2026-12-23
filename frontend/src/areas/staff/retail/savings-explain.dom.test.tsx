@@ -39,7 +39,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { businessToday } = await import('../../../api/retail');
+const { businessToday, daysBefore } = await import('../../../api/retail');
 const { AddSavingsScreen } = await import('./savings');
 const { ExpenseRecords } = await import('./expenses');
 
@@ -159,7 +159,8 @@ describe('the expenses list opened from the link (#1001)', () => {
     expect([named.from, named.to]).toEqual(['2026-12-03', '2026-12-03']);
     const plain = renderHook(() => useWindow()).result.current;
     expect(plain.to).toBe(today);
-    expect(plain.from < plain.to).toBe(true);
+    // Today and the 29 days before it (issue #1438).
+    expect(plain.from).toBe(daysBefore(today, 29));
   });
 });
 
