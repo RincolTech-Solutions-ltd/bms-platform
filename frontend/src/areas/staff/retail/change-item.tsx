@@ -450,7 +450,7 @@ function BuyingPrice({ product, average, shopName, offline }: { product: Product
 function More({ product, shop, unit }: { product: Product; shop: string; unit?: string }) {
   const { me } = useStaff();
   const [history, setHistory] = useState(false);
-  const row = (to: string, words: ReactNode, search?: Record<string, string>) => <Link className="link-row" to={to as never} {...(search ? { search: search as never } : {})}>{words}</Link>;
+  const row = (to: string, label: ReactNode, search?: Record<string, string>) => <Link className="link-row" to={to as never} {...(search ? { search: search as never } : {})}>{label}</Link>;
   const id = product.id ?? '';
   return (
     <Folded on label="More">
