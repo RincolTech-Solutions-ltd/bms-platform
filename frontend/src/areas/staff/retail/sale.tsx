@@ -7,7 +7,7 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
-import { waitingOnSignIn } from '../../../api/client';
+import { droppedConnection, waitingOnSignIn } from '../../../api/client';
 import { retailMessage } from '../../../api/retail-errors';
 import { getAccessToken } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
@@ -416,11 +416,11 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         await answered();
         return { sale };
       } catch (e) {
-        // Only no answer in time or a network failure (fetch's TypeError); a 401 or any refusal is a RetailError and stays here,
+        // Only no answer in time, a network failure (fetch's TypeError) or our server not being there (ADR-222); a 401 or any refusal is a RetailError and stays here,
         // shown in the form as today, and the sale is taken off the phone.
         // Issue #1347: a 401 is refreshed and the sale sent once more inside the client, under the same key, so the race covers
         // both; a refused refresh comes back here as the 401's RetailError.
-        if (!(e instanceof NoAnswer || e instanceof TypeError)) {
+        if (!(e instanceof NoAnswer || e instanceof TypeError || droppedConnection(e))) {
           await answered();
           throw e;
         }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // The staff sign-in button in a browser (issue #456): while the sign-in request is on its way the button is disabled, busy and
@@ -27,6 +27,7 @@ const fetchImpl = vi.hoisted(() => {
 });
 
 import { router as appRouter } from '../../app/router';
+import { getAccessToken, refreshSession, setAccessToken } from '../../auth/session';
 import { hasUnsavedWork } from '../../app/unsaved-work';
 import { Route as OperatorRoute } from '../platform/sign-in';
 import { SignIn } from './sign-in';
@@ -124,8 +125,8 @@ describe('spaces typed in the email or phone box (#823)', () => {
   });
 });
 
-// Issue #496: while a deploy switches the server over, the proxy answers 502 or the connection drops. The page says the app
-// is updating instead of 'Something went wrong', and what was typed stays in the form for the next try.
+// Issue #496: while a deploy switches the server over or the server is off (ADR-222), the proxy answers 502 or the connection drops. The page says
+// BMS cannot be reached instead of 'Something went wrong', and what was typed stays in the form for the next try.
 describe('signing in while the app is updating (#496)', () => {
   const typeAndSubmit = () => {
     fireEvent.change(screen.getByLabelText('Email or phone'), { target: { value: 'staff01@example.test' } });
@@ -137,13 +138,13 @@ describe('signing in while the app is updating (#496)', () => {
     ['a 502 from the proxy', () => Promise.resolve(new Response(null, { status: 502 }))],
     ['a 504 page from Cloudflare', () => Promise.resolve(new Response('<html>Gateway time-out</html>', { status: 504, headers: { 'content-type': 'text/html' } }))],
     ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
-  ])('says the app is updating on %s and keeps the form filled', async (_name, answer) => {
+  ])('says BMS cannot be reached on %s and keeps the form filled', async (_name, answer) => {
     fetchImpl.seen = [];
     fetchImpl.next = answer;
     shell();
     typeAndSubmit();
     // The error line; the silent error toast says the same words (#122).
-    expect((await screen.findByRole('alert')).textContent).toBe('The app is updating. Nothing was saved yet. Try again in a minute.');
+    expect((await screen.findByRole('alert')).textContent).toBe('BMS cannot be reached right now. Your work on this phone is safe. Try again in a few minutes.');
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
     expect((screen.getByLabelText('Email or phone') as HTMLInputElement).value).toBe('staff01@example.test');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('test-password-01');
@@ -270,5 +271,28 @@ describe('the version under the sign-in form (#1097, FR-TEN-13)', () => {
     const note = screen.getByTestId('version-note');
     expect(note.textContent).toBe('Version 0.1.0 (dev build)');
     expect(note.className).toBe('version-note');
+  });
+});
+
+// ADR-222: sent here only because the server was away, the page asks for the session again by itself, as a reload would.
+describe('sign in while the server is off', () => {
+  const page = async () => new Response('<html></html>', { status: 530, headers: { 'content-type': 'text/html' } });
+  const back = async () => new Response('{"access_token":"test-token"}', { status: 200, headers: { 'content-type': 'application/json' } });
+
+  it.each([['opens the session once the server is back', '', 'test-token'], ['leaves somebody who types alone', 'staff01@example.test', null]])('%s', async (_name, typed, token) => {
+    fetchImpl.next = page;
+    await refreshSession(true);
+    vi.useFakeTimers();
+    try {
+      shell();
+      expect(screen.getByText(/^BMS cannot be reached right now/)).toBeTruthy();
+      if (typed) fireEvent.change(screen.getByLabelText('Email or phone'), { target: { value: typed } });
+      fetchImpl.next = back;
+      await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+      expect(getAccessToken()).toBe(token);
+    } finally {
+      vi.useRealTimers();
+      setAccessToken(null);
+    }
   });
 });

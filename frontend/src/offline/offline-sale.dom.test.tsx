@@ -234,6 +234,17 @@ describe('Record a sale offline', () => {
     expect(String(item?.request?.prices_as_of) <= String(item?.occurredAt)).toBe(true);
   });
 
+  it('keeps a sale on the phone when Cloudflare answers for a server that is off (ADR-222)', async () => {
+    createSale.mockRejectedValue(new RetailError('The app is updating.', 530, 'app_updating'));
+    listProducts.mockResolvedValue([bulb]);
+    const offline = testOffline(seller, { online: true, catalogue });
+    if (!offline) throw new Error('a seller sells offline');
+    screenWith(offline);
+    await addBulbAndRecord();
+    expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+    expect(offline.engine.snapshot().items).toMatchObject([{ state: 'queued', key: createSale.mock.calls[0]?.[1] }]);
+  });
+
   // JUSTIFICATION-A3: a new test the review asks for (#769), not a mechanism.
   it("dates an item picked from the phone's copy as of the copy, and leaves the time out when it is not known (issue #769)", async () => {
     createSale.mockRejectedValue(new TypeError('Failed to fetch'));

@@ -1,4 +1,5 @@
 import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+import { notOurServer } from '../offline/reach';
 import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
 import { forgetReturn, rememberReturn, takeReturn, type ReturnTo } from './return-to';
 
@@ -133,7 +134,7 @@ export function subscribe(listener: Listener): () => void {
 let inFlight: Promise<boolean> | null = null;
 let unreachable = false;
 
-/** True when the last refresh got no answer at all (no network), rather than a refusal (ADR-067 decision 9). */
+/** True when the last refresh got no answer of our API (no network, or the server down), rather than a refusal (ADR-067 decision 9, ADR-222). */
 export function refreshFailedOffline(): boolean {
   return unreachable;
 }
@@ -223,6 +224,9 @@ export function refreshSession(startup = false): Promise<boolean> {
   if (!inFlight) {
     inFlight = acrossTabs(() => rotation())
       .then(async (response) => {
+        // Only our API's own refusal of the cookie ends a session (ADR-222): a page of Cloudflare's while the server is down, a
+        // failure of the server or "too many tries" says nothing about the session, so it reads as no answer.
+        if (notOurServer(response) || response.status >= 500 || [408, 425, 426, 429].includes(response.status)) throw new TypeError('The server could not be reached.');
         unreachable = false;
         if (!response.ok) {
           setAccessToken(null);
@@ -333,7 +337,7 @@ export async function endPendingLogout(): Promise<boolean> {
       signal: limit.controller.signal,
     });
     // 401: the server already refuses the cookie, so the session is gone; any other refusal may be passing.
-    if (!refreshed.ok && refreshed.status !== 401) return false;
+    if (notOurServer(refreshed) || (!refreshed.ok && refreshed.status !== 401)) return false;
     const token = refreshed.ok ? ((await refreshed.json()) as { access_token?: string | null }).access_token : null;
     if (token) {
       const out = await fetch('/api/v1/auth/logout', {
@@ -342,7 +346,7 @@ export async function endPendingLogout(): Promise<boolean> {
         headers: { ...tenantHeaders(), Authorization: `Bearer ${token}` },
         signal: limit.controller.signal,
       });
-      if (!out.ok) return false;
+      if (!out.ok || notOurServer(out)) return false;
     }
     if (generation !== signInGeneration) return false;
     clearLogoutPending();

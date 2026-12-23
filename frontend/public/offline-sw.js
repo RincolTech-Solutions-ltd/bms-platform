@@ -220,7 +220,8 @@ function bmsWhen(iso) {
 }
 
 /** The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. */
-async function bmsOfflinePage(url) {
+async function bmsOfflinePage(url, serverDown = false) {
+  const title = serverDown ? 'BMS cannot be reached right now' : 'No internet';
   const saved = await bmsSaved();
   const lines = [];
   if (saved && saved.profile) {
@@ -242,7 +243,7 @@ async function bmsOfflinePage(url) {
       : '<p>Nothing of yours is saved on this phone yet.</p>';
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No internet</title>
+<title>${title}</title>
 <style>
 :root { color-scheme: light dark; }
 body { margin: 0; padding: 24px 16px; font: 16px/1.5 system-ui, sans-serif; background: #ffffff; color: #1b1f24; }
@@ -254,10 +255,10 @@ a.button { display: inline-block; margin-top: 16px; padding: 12px 20px; border-r
 @media (prefers-color-scheme: dark) { body { background: #111418; color: #e8eaed; } }
 </style></head>
 <body><main>
-<h1>No internet</h1>
-<p>The app's own files are not on this phone right now (the phone cleared them), so it cannot open until the internet is back. Nothing you saved is lost.</p>
+<h1>${title}</h1>
+<p>The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.</p>
 ${savedPart}
-<p>Turn on mobile data or Wi-Fi, then tap Try again. The app then saves itself on this phone again for the next time.</p>
+<p>${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.</p>
 <a class="button" href="${bmsEscape(url)}">Try again</a>
 </main></body></html>`;
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
@@ -317,6 +318,8 @@ async function bmsNavigate(event) {
     const page = await bmsFetch(event.request, BMS_NAVIGATION_MS);
     // The phone cleared the caches: this start, with the network, saves the app again.
     if (bmsKeepable(page, '/index.html')) event.waitUntil(bmsSaveForOffline());
+    // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
+    if (page.status >= 502) return bmsOfflinePage(event.request.url, true);
     return page;
   } catch (e) {
     return bmsOfflinePage(event.request.url);
@@ -348,13 +351,13 @@ async function bmsAsset(request) {
 async function bmsConfig(request) {
   try {
     const response = await bmsFetch(request, BMS_CONFIG_MS);
-    if (response.ok) {
-      const copy = response.clone();
-      caches
-        .open(BMS_STATUS)
-        .then((cache) => cache.put(BMS_CONFIG, copy))
-        .catch(() => {});
-    }
+    // The server is down and Cloudflare answers for it (ADR-222): the copy kept stands in, as with no network.
+    if (!bmsKeepable(response, BMS_CONFIG)) throw new TypeError('not our answer');
+    const copy = response.clone();
+    caches
+      .open(BMS_STATUS)
+      .then((cache) => cache.put(BMS_CONFIG, copy))
+      .catch(() => {});
     return response;
   } catch (e) {
     const kept = await caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }).catch(() => undefined);
