@@ -5,9 +5,12 @@ import { openLayout, settle } from './open';
 // The measures of issue #1395 on My stock (layout/stock-list.html), shared by the Chromium and the WebKit test: how many whole items
 // stand between the header and the bottom tabs, what stays fixed after a scroll, and that nothing in the page moves but by scroll.
 
-export async function open(browser: Browser, size: { width: number; height: number }, params = '', more: BrowserContextOptions = {}): Promise<Page> {
+/** A line of any list under the header: an item's, or a row of the kit. */
+export const LINES = 'main .ps-line, main .row-list > li > .list-row';
+
+export async function open(browser: Browser, size: { width: number; height: number }, params = '', more: BrowserContextOptions = {}, at = 'stock-list'): Promise<Page> {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, ...more, viewport: size });
-  await openLayout(page, `layout/stock-list.html?${params}`, page.locator('.ps-line, .sw-line'));
+  await openLayout(page, `layout/${at}.html?${params}`, page.locator(LINES));
   await settle(page.locator('.lh-heads'));
   return page;
 }
@@ -49,11 +52,11 @@ export interface Measured {
 }
 
 export const measure = (page: Page): Promise<Measured> =>
-  page.evaluate((width) => {
+  page.evaluate(([width, rows]) => {
     const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
     const fixed = Math.max(...['.staff-bar', '.lh-search', '.lh-chips', '.lh-heads'].map((s) => box(s).bottom));
     const tabs = box('.tab-bar').top;
-    const lines = [...document.querySelectorAll('.ps-line')].map((l) => l.getBoundingClientRect()).filter((r) => r.height > 0 && r.top >= fixed - 1 && r.bottom <= tabs + 1);
+    const lines = [...document.querySelectorAll(rows)].map((l) => l.getBoundingClientRect()).filter((r) => r.height > 0 && r.top >= fixed - 1 && r.bottom <= tabs + 1);
     const where = document.querySelector<HTMLElement>('.lh-where');
     return {
       items: lines.length,
@@ -62,14 +65,14 @@ export const measure = (page: Page): Promise<Measured> =>
       bar: { top: box('.staff-bar').top, bottom: box('.staff-bar').bottom },
       chips: { bottom: box('.lh-chips').bottom },
       search: { top: box('.lh-search').top, bottom: box('.lh-search').bottom },
-      gap: box('.ps-list').top - box('.lh-heads').bottom,
+      gap: box('main :is(.ps-list, .row-list)').top - box('.lh-heads').bottom,
       tabs,
       sideways: document.documentElement.scrollWidth - width,
       past: `page ${document.documentElement.scrollWidth}, root ${document.documentElement.clientWidth}, window ${window.innerWidth}: ${[...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > width + 0.5 && !e.closest('.lh-chip-row')).slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).join(' ')}; text wider than its box: ${[...document.querySelectorAll<HTMLElement>('body *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 1 && getComputedStyle(e).overflowX === 'visible').slice(0, 8).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''} ${e.scrollWidth}`).join(' ')}`,
       where: { text: where?.textContent ?? '', shown: where !== null && getComputedStyle(where).opacity === '1', cut: where !== null && where.scrollWidth > where.clientWidth },
       headings: [...document.querySelectorAll('.lh-heads .ps-headings > span')].map((h) => h.textContent ?? ''),
     };
-  }, page.viewportSize()?.width ?? 0);
+  }, [page.viewportSize()?.width ?? 0, LINES] as const);
 
 /** Down a long way and up a little: the small header, then the whole one, with nothing laid out again on the way. */
 export async function checkScroll(page: Page, name: string, least: { open: number; scrolled: number }): Promise<void> {
@@ -79,7 +82,7 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
   expect(first.items, `whole items on the first screen: ${first.heights.join(' ')}`).toBeGreaterThanOrEqual(least.open);
   // Where the lines of the first screen stand in the page, which a scroll must never change. A line not drawn yet has a height only
   // guessed (content-visibility), so those further down are left out.
-  const places = () => page.locator('.ps-line').evaluateAll((all, seen) => all.slice(0, seen).map((l) => Math.round(l.getBoundingClientRect().top + window.scrollY)), first.items);
+  const places = () => page.locator(LINES).evaluateAll((all, seen) => all.slice(0, seen).map((l) => Math.round(l.getBoundingClientRect().top + window.scrollY)), first.items);
   const before = await places();
 
   // No gap opens over the list at any point of the first scroll.
@@ -102,7 +105,7 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
   expect(back.bar.top, 'the top bar is back').toBeCloseTo(0, 0);
   // Whole again; a notice that stood over the search on the first screen has scrolled away.
   expect(back.fixed).toBeLessThanOrEqual(first.fixed + 0.5);
-  expect(back.chips.bottom, 'the chips are back under the search').toBeGreaterThanOrEqual(back.search.bottom + 47.5);
+  if (back.chips.bottom > 0) expect(back.chips.bottom, 'the chips are back under the search').toBeGreaterThanOrEqual(back.search.bottom + 47.5);
   expect(back.where.shown).toBe(false);
   expect(await places()).toEqual(before);
   await scrollTo(page, 0);

@@ -30,7 +30,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         <div className="app-shell"><div className="app-content"><main className="rt">
           <div data-testid="sale"><SaleDetail sale={sale} today="2026-10-20" /></div>
           <ul style={{ listStyle: 'none', padding: 0 }} aria-label="Suppliers">
-            <PersonRow row={{ id: 'v1', name: 'Test Supplier 01', contact: NUMBER, active: true, version: 1 }} onSave={() => undefined} />
+            <PersonRow row={{ id: 'v1', name: 'Test Supplier 01', contact: NUMBER, active: true, version: 1 }} onSave={async () => ({ as: 'saved' })} />
           </ul>
           <ul style={{ listStyle: 'none', padding: 0 }} aria-label="Customers who owe">
             <AccountRow row={{ id: 'c1', name: 'Test Buyer 02', contact: NUMBER, balance_minor: 5000 }} />

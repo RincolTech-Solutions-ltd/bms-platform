@@ -121,7 +121,7 @@ export function Warnings({ line }: { line: PriceLine }) {
 }
 
 /** A figure of a phone line; its heading is over the list, so the name is for a screen reader, and shows when large text stacks the figures. */
-function Figure({ name, children }: { name: string; children: ReactNode }) {
+export function Figure({ name, children }: { name: string; children: ReactNode }) {
   return <span className="ps-figure"><span className="ps-figure-name">{name} </span><span>{children}</span></span>;
 }
 

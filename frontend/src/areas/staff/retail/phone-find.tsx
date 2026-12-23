@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type Category, type Product } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
-import { ListRow } from '../../../app/ui/ListRow';
+import { RowChevron } from '../../../app/ui/ListRow';
+import { Figure, IN_STOCK, Price, Quantity, inPacks } from './item-lines';
 import { ScreenLink } from './screen-link';
-import { money } from './ui';
-import { chipsOf, itemStock, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip, type FindPage } from './phone-find-state';
+import { standardPack } from './units-state';
+import { chipsOf, knownChip, looksLikeBarcode, noItemCase, noItemText, readChip, writeChip, type FindPage } from './phone-find-state';
 
 // Finding items on a phone (issue #690): the search box and the category chips stay at the top while the list scrolls, the
 // chips scroll sideways inside their own row, an item is one big row that opens it, and a search that finds nothing offers
@@ -143,15 +144,50 @@ export function NoItem({ term, onClear, category, onSearchAll, filtered = false 
   );
 }
 
-/** An item as one row of at least 56px: its name, the category and the stock under it, the selling price at the right. */
-export function ItemRow({ product, onOpen }: { product: Product; onOpen: () => void }) {
-  const stock = itemStock(product);
+/** The columns of Items on a phone beside the category: the stock where one shop is chosen and this person may read it, the price where it was sent. */
+export interface ItemColumns { stock: boolean; price: boolean }
+
+const columnCount = ({ stock, price }: ItemColumns) => 1 + Number(stock) + Number(price);
+
+export function ItemHeadings({ columns }: { columns: ItemColumns }) {
+  const { stock, price } = columns;
   return (
-    <ListRow
-      title={<>{product.description}{product.active === false && <span className="badge badge-warning">Deleted</span>}</>}
-      meta={[product.category, stock].filter(Boolean).join(' · ')}
-      amount={product.sell_minor !== undefined ? <><span className="find-row-word">{WORDS.sellingPrice}</span>{money(product.sell_minor)}</> : undefined}
-      onClick={onOpen}
-    />
+    <div className="ps-headings" data-columns={columnCount(columns)} aria-hidden="true">
+      <span className="ps-first">Category</span>
+      {stock && <span>{IN_STOCK}</span>}
+      {price && <span>{WORDS.sellingPrice}</span>}
+    </div>
+  );
+}
+
+/** Items on a phone (issue #1402): each a line of My stock, with its category where My stock has the buying price. A tap opens the item. */
+export function ItemLines({ items, columns, onOpen }: { items: Product[]; columns: ItemColumns; onOpen: (id: string) => void }) {
+  const { stock, price } = columns;
+  return (
+    <div className="ps">
+      <ul className="ps-list" data-columns={columnCount(columns)} aria-label="Items">
+        {items.map((p) => {
+          const line = { id: p.id ?? '', name: p.description ?? '', code: p.code ?? '', category: p.category ?? '', qty: p.qty ?? '0', unit: p.unit, pack: standardPack(p), kept: null };
+          // An item just added has no stock until the list reads it: that is not the same as none.
+          const read = p.qty !== undefined;
+          const packs = stock && read ? inPacks(line) : null;
+          return (
+            <li key={p.id}>
+              <button type="button" className="ps-line" onClick={() => onOpen(line.id)}>
+                <span className="ps-name">
+                  <span className="ps-title"><span>{line.name} </span>{p.active === false && <span className="badge badge-warning">Deleted</span>}{packs && <span className="ps-note">{packs}</span>}</span>
+                  <RowChevron />
+                </span>
+                <span className="ps-figures">
+                  <span className="ps-figure ps-first"><span className="ps-figure-name">Category </span><span className="ps-category">{line.category || 'No category'}</span></span>
+                  {stock && <Figure name={IN_STOCK}>{read ? <Quantity line={line} /> : <span className="ps-word">Not known yet</span>}</Figure>}
+                  {price && <Figure name={WORDS.sellingPrice}><Price minor={p.sell_minor} /></Figure>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
