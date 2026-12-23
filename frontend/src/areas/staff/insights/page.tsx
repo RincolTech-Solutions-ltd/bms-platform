@@ -675,7 +675,9 @@ export function DigestSettings() {
   // The settings as they were at the first edit (issue #1436): the server takes them all together, so an untouched one goes as it was
   // then, with that version, and an address someone else added meanwhile is never dropped.
   const edit = useEditForm<InsightsDigestSettings>();
+  const [unchanged, setUnchanged] = useState(false);
   const setDraft = (next: DigestDraft) => {
+    setUnchanged(false);
     if (!edit.from && settings.data) edit.open(settings.data);
     setTyped(next);
   };
@@ -726,8 +728,11 @@ export function DigestSettings() {
         className="iv-digest"
         onSubmit={(e) => {
           e.preventDefault();
-          if (edit.from) save.mutate();
-          else edit.nothingToSave();
+          // Nothing put in, or not put in again after a refused save: nothing is sent, and it never says that it was saved.
+          const was = digestDraftOf(edit.from ?? s);
+          const changed = (Object.keys(was) as (keyof DigestDraft)[]).some((key) => JSON.stringify(digestValue(key, d)) !== JSON.stringify(digestValue(key, was)));
+          setUnchanged(!changed && !edit.nothingToSave());
+          if (changed) save.mutate();
         }}
       >
         <ChangedMeanwhile name="the daily digest" refused={edit.refused} />
@@ -752,6 +757,7 @@ export function DigestSettings() {
           </select>
         </label>
         <Problem error={isStale(save.error) ? null : save.error} />
+        {unchanged && <p role="status">Nothing to save.</p>}
         <div className="rt-row">
           <BusyButton type="submit" busy={save.isPending}>Save</BusyButton>
           <button type="button" className="btn-ghost" onClick={() => void preview.refetch()}>Preview today&apos;s text</button>

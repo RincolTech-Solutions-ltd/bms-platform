@@ -339,6 +339,24 @@ describe('the daily digest', () => {
     await settle();
     expect(kept.email_recipients).toEqual(['a@example.test', 'b@example.test']);
     expect(await screen.findByText(REFUSED)).toBeTruthy();
+    // Save again without putting it in again: nothing is sent, and it says so.
+    press(/^Save$/);
+    await settle();
+    expect(sent).toHaveLength(1);
+    expect(screen.getByText('Nothing is saved yet.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Send at or after/), { target: { value: '9' } });
+    press(/^Save$/);
+    await waitFor(() => expect(kept.send_hour).toBe(9));
+    expect(kept.email_recipients).toEqual(['a@example.test', 'b@example.test']);
+  });
+
+  it('Save with nothing changed sends nothing and says so', async () => {
+    kept = { version: 2, enabled: true, email_recipients: ['a@example.test'], send_hour: 7 };
+    shell(<DigestSettings />);
+    await screen.findByLabelText(/^Send at or after/);
+    press(/^Save$/);
+    expect(await screen.findByText('Nothing to save.')).toBeTruthy();
+    expect(sent).toHaveLength(0);
   });
 });
 
