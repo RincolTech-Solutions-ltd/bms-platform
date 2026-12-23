@@ -29,13 +29,6 @@
   margin-left: auto;
 }
 
-/* The figures of a dashboard stand two to a row only where both amounts fit whole. */
-@media (max-width: 719px) {
-  .an-stats {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  }
-}
-
 /* A row of a card: the amount keeps its width and the name beside it wraps. */
 .rt-row > *:has(> .amount:only-child),
 .rt-row > .num {
