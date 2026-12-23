@@ -493,9 +493,14 @@ class UserService implements TenantAdmins {
         return find(userId).orElseThrow();
     }
 
-    /** Replaces the user's role assignments (FR-IAM-01, FR-IAM-02). */
+    /**
+     * Replaces the user's role assignments (FR-IAM-01, FR-IAM-02). The whole list is replaced, so it is taken only over
+     * the version the caller read (issue #1436): a form opened before another administrator took a role away would
+     * otherwise give it back. The user's row is locked first, so of two changes at the same moment one is refused.
+     */
     @Transactional
-    UserResponse setRoles(UUID userId, List<RoleAssignmentRequest> requested) {
+    UserResponse setRoles(UUID userId, String ifMatch, List<RoleAssignmentRequest> requested) {
+        int expected = Versions.fromIfMatch(ifMatch);
         owners.lockShared();
         Principal admin = CurrentPrincipal.require();
         UserResponse before = lockUser(userId);
@@ -517,6 +522,11 @@ class UserService implements TenantAdmins {
         if (!keepsAdmin && wasAdmin) {
             requireAnotherActiveAdmin(userId);
         }
+        // After the rules on who may change whom, so a refusal never tells a person's version to someone who may not
+        // change them.
+        if (before.version() != expected) {
+            throw Versions.conflict(before.version());
+        }
         Set<String> wanted = new LinkedHashSet<>();
         roles.forEach(r -> wanted.add(r.roleKey() + "|" + r.branchId()));
         for (RoleAssignment current : before.roles()) {
@@ -535,6 +545,9 @@ class UserService implements TenantAdmins {
                 insertAssignment(userId, role, admin.userId());
             }
         }
+        jdbc.sql("UPDATE users SET updated_at = now(), version = version + 1 WHERE id = ?")
+                .param(userId)
+                .update();
         UserResponse after = find(userId).orElseThrow();
         audit.record(new AuditLog.Entry(
                 "core.user.roles_changed",

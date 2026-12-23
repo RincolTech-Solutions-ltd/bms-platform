@@ -60684,6 +60684,13 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -60710,7 +60717,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Replace a user's roles and branch scopes (FR-IAM-01)",
+        "summary" : "Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01)",
         "tags" : [ "users" ]
       }
     },

@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { Me } from '../../../api/client';
 import { type StaffUser, UsersError, users } from '../../../api/users';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, inWords, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { Sheet } from '../../../app/ui/Sheet';
@@ -21,7 +22,7 @@ const PROOF_CODES = new Set(['step_up_required', 'password_required', 'totp_requ
 
 const NO_ANSWER = 'The answer did not reach your phone, so we cannot tell if the change was saved. Close this and open it again to check.';
 
-export function ContactEditor({ user, self, owner, mfaEnabled, withName, onDone, onCancel }: {
+interface ContactEditorProps {
   user: StaffUser;
   /** The signed-in person's own details. */
   self: boolean;
@@ -33,7 +34,15 @@ export function ContactEditor({ user, self, owner, mfaEnabled, withName, onDone,
   withName: boolean;
   onDone: (saved: StaffUser) => void;
   onCancel: () => void;
-}) {
+}
+
+/** Changes a person over their details as they were when the form opened (issue #1436). */
+export function ContactEditor(props: ContactEditorProps) {
+  const edit = useEditForm<StaffUser>(props.user);
+  return <ContactFields key={edit.round} {...props} user={edit.from ?? props.user} edit={edit} />;
+}
+
+function ContactFields({ edit, user, self, owner, mfaEnabled, withName, onDone, onCancel }: ContactEditorProps & { edit: EditForm<StaffUser> }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(() => contactDraftOf(user));
   const [step, setStep] = useState<'edit' | 'proof'>('edit');
@@ -61,12 +70,22 @@ export function ContactEditor({ user, self, owner, mfaEnabled, withName, onDone,
     setTyped('');
     setTried(false);
     try {
-      const saved = await users.update(user.id ?? '', user.version ?? 0, { ...change.body, ...proof });
+      const saved = await edit.save({
+        send: (version) => users.update(user.id ?? '', version, { ...change.body, ...proof }), read: () => users.get(user.id ?? ''),
+        fields: (u) => [withName && u.full_name, u.phone_e164, u.email],
+        // A code from the authenticator app works once.
+        again: !withProof,
+      }, inWords(change.body.full_name !== undefined && `name ${change.body.full_name}`, change.body.phone !== undefined && `phone ${showPhone(change.body.phone)}`, change.body.email !== undefined && `email ${change.body.email}`));
       sayDone(self ? 'Your details are saved' : `New email or phone saved for ${who}`);
       if (self) void queryClient.invalidateQueries({ queryKey: ['me'] });
       void queryClient.invalidateQueries({ queryKey: ['staff-users'] });
       onDone(saved);
     } catch (e) {
+      if (isStale(e)) {
+        // The notice says it, over the person's newest details.
+        void queryClient.invalidateQueries({ queryKey: ['staff-users'] });
+        return;
+      }
       const code = e instanceof UsersError ? e.code : undefined;
       if (code && PROOF_CODES.has(code)) {
         // The server asked for the other kind of proof, or knew this person is the Owner before /me did: ask for what it wants.
@@ -87,6 +106,7 @@ export function ContactEditor({ user, self, owner, mfaEnabled, withName, onDone,
     setTried(true);
     if (!change.ready || busy) return;
     if (Object.keys(change.body).length === 0) {
+      if (edit.nothingToSave()) return;
       setError('Nothing has changed. Change a field, or tap Cancel.');
       return;
     }
@@ -172,6 +192,7 @@ export function ContactEditor({ user, self, owner, mfaEnabled, withName, onDone,
         next();
       }}
     >
+      <ChangedMeanwhile name={self ? 'your details' : who} refused={edit.refused} />
       {withName && <FieldsNeededNote />}
       {withName && (
         <Field id="contact-name" label="Full name" required value={draft.fullName} maxLength={200} autoComplete="name" onChange={(e) => setDraft({ ...draft, fullName: e.target.value })} error={change.problems.fullName} showError={tried} />

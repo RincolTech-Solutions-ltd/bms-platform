@@ -111,6 +111,15 @@ public final class Api {
         return http.exchange(path, method, new HttpEntity<>(body, h), JsonNode.class);
     }
 
+    /** The version of a staff user as a form would have read it, for If-Match. */
+    public static int userVersion(UUID userId) {
+        return TestDatabase.owner()
+                .sql("SELECT version FROM users WHERE id = ?")
+                .param(userId)
+                .query(Integer.class)
+                .single();
+    }
+
     public ResponseEntity<JsonNode> get(String path, String token) {
         return call(HttpMethod.GET, path, null, token);
     }

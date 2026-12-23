@@ -103,7 +103,16 @@ class TenantOwnerIT extends IntegrationTest {
     }
 
     ResponseEntity<JsonNode> setRoles(UUID userId, List<Map<String, Object>> roles, Session by) {
-        return api.call(HttpMethod.PUT, "/api/v1/users/" + userId + "/roles", roles, by.accessToken());
+        return setRoles(userId, roles, by, Api.userVersion(userId));
+    }
+
+    ResponseEntity<JsonNode> setRoles(UUID userId, List<Map<String, Object>> roles, Session by, int version) {
+        return api.call(
+                HttpMethod.PUT,
+                "/api/v1/users/" + userId + "/roles",
+                roles,
+                by.accessToken(),
+                Map.of("If-Match", "\"" + version + "\""));
     }
 
     ResponseEntity<JsonNode> patchEmail(UUID userId, Session by) {
@@ -756,6 +765,51 @@ class TenantOwnerIT extends IntegrationTest {
         assertThat(List.of(code(r.get(0)), code(r.get(1))))
                 .isIn(List.of("ok", "owner_protected"), List.of("owner_must_be_active_admin", "ok"));
         assertOneActiveAdminOwner(t.tenantId());
+    }
+
+    /**
+     * Issue #1436: the roles are taken only over the version they were read with. Two administrators open the same
+     * person; the first takes a role away, and the second, whose form still shows it, saves: refused, and it stays away.
+     */
+    @Test
+    void aRoleTakenAwayIsNotGivenBackByAnOlderForm() {
+        assertThat(setRoles(cashier, List.of(role("cashier", null), role("accountant", null)), ownerSession)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        int read = Api.userVersion(cashier);
+        ResponseEntity<JsonNode> first = setRoles(cashier, List.of(role("cashier", null)), adminSession, read);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(first.getBody().get("version").asInt()).isEqualTo(read + 1);
+        assertThat(first.getHeaders().getETag()).isEqualTo("\"" + (read + 1) + "\"");
+
+        assertRefused(
+                setRoles(cashier, List.of(role("cashier", null), role("accountant", null)), ownerSession, read),
+                HttpStatus.CONFLICT,
+                "version_conflict");
+        JsonNode now = api.get("/api/v1/users/" + cashier, ownerSession.accessToken())
+                .getBody()
+                .get("roles");
+        assertThat(now).hasSize(1);
+        assertThat(now.get(0).get("role_key").asString()).isEqualTo("cashier");
+
+        // A change with no version, as an app from before this sends, is refused too.
+        assertRefused(
+                api.call(
+                        HttpMethod.PUT,
+                        "/api/v1/users/" + cashier + "/roles",
+                        List.of(role("accountant", null)),
+                        ownerSession.accessToken()),
+                HttpStatus.PRECONDITION_REQUIRED,
+                "precondition_required");
+    }
+
+    @Test
+    void ofTwoRoleChangesAtOnceOverTheSameVersionOneIsRefused() throws Exception {
+        int read = Api.userVersion(cashier);
+        List<ResponseEntity<JsonNode>> r = together(
+                () -> setRoles(cashier, List.of(role("accountant", null)), ownerSession, read),
+                () -> setRoles(cashier, List.of(role("loan_officer", t.headOffice())), adminSession, read));
+        assertThat(r.stream().map(TenantOwnerIT::code).sorted().toList()).containsExactly("ok", "version_conflict");
     }
 
     @Test
