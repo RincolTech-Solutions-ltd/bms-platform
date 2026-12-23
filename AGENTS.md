@@ -2339,7 +2339,7 @@ and delete it later: a commit is permanent.
   #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
   same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
   name under a per-person key and its sheet opens again; `refreshSession` rotates under `navigator.locks`; the resend after a
-  refresh goes through the deploy-gap rules; one copy per request; waiting keys counted; two unreadable tokens never the
+  refresh goes through the deploy-gap rules; one copy per request; two unreadable tokens never the
   same person.
 
 - **Built (an expired access token is refreshed and the request sent once more, writes included, issue #1347, ADR-014
@@ -2348,8 +2348,8 @@ and delete it later: a commit is permanent.
   paths it refreshes once (`refreshSession`, single flight; no second rotation when another request already rotated) and
   sends the copy again with the same body and Idempotency-Key, once, through the client's own fetch. A refused refresh
   hands the 401 back ("Your session has ended"); a refreshed token for another person, or a write sent with no token, is
-  not sent again (issue #852). `waitingOnSignIn(key)` lets Sell keep its #769 rule: a sale whose 401 waits on a refresh
-  past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
+  not sent again (issue #852). Sell keeps a sale on the phone while its refresh is still running or got no real
+  answer, and says to sign in only when our server refused it (issue #1456, ADR-222). `subjectOf(token)` in `auth/session.ts`. Tests:
   `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
 
 - **Built (every total says which shops and days it covers, issue #1401, ADR-215 amendment, FR-UXN-21, ui-rules rule 54):** no migration, no
