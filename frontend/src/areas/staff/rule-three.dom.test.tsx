@@ -13,7 +13,7 @@ import { router as appRouter } from '../../app/router';
 import { StaffContext } from './context';
 
 // Rule 3 of #336 on the screens issue #798 names: one brand button per state, and a help tip on each word a shop owner or a
-// lender would not use (KYC, Tokens a day, Portfolio at risk, From posted journal lines only). Every name and figure is made up.
+// lender would not use (KYC, the daily limit in tokens, Portfolio at risk, From posted journal lines only). Every name and figure is made up.
 
 const { never } = vi.hoisted(() => ({ never: () => new Promise<never>(() => undefined) }));
 vi.mock('../../api/client', async (original) => ({
@@ -61,9 +61,9 @@ describe('rule 3 on the screens of #798', () => {
     expect(screen.getByRole('columnheader', { name: 'KYC' })).toBeTruthy();
   });
 
-  it('keeps Save the limit plain while the assistant is off, and puts a tip on Tokens a day', () => {
+  it('keeps Save the limit plain while the assistant is off, and puts a tip on the daily limit', () => {
     show(<AssistantCaps saved={settings(false)} busy={false} error={null} onSave={() => undefined} />);
-    expect(tip('More about Tokens a day')).toHaveLength(1);
+    expect(tip('More about the daily limit')).toHaveLength(1);
     expect(brand()).toHaveLength(0);
     cleanup();
     show(<AssistantCaps saved={settings(true)} busy={false} error={null} onSave={() => undefined} />);

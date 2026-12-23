@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus } from '../../../api/ask-business';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus, type AskTable } from '../../../api/ask-business';
 import { askOffered } from '../../../api/ask-offered';
 import { businessToday, businessZone } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
@@ -116,12 +116,43 @@ function Copy({ words }: { words: string }) {
   );
 }
 
+/** How the table stands on a phone, by its longest amount: the widths each way holds are worked out in surfaces.css. */
+export function sidesClass(table: AskTable): string {
+  const longest = Math.max(0, ...table.rows.flatMap((row) => row.amounts.map((amount) => amount.length)));
+  if (table.heads.length > 2) return longest > 11 ? 'ask-sides ask-sides-lines' : 'ask-sides ask-sides-under ask-sides-three';
+  if (longest <= 11) return 'ask-sides';
+  return longest > 13 ? 'ask-sides ask-sides-under ask-sides-long' : 'ask-sides ask-sides-under';
+}
+
+/** Periods or branches side by side: what a column is of stands once, and its amounts whole and on the right under it. */
+function Sides({ table, title }: { table: AskTable; title: string }) {
+  return (
+    <table className={sidesClass(table)} aria-label={title}>
+      <thead>
+        <tr>
+          <th scope="col">{table.currency}</th>
+          {table.heads.map((head) => <th key={head} scope="col">{head}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((row) => (
+          <tr key={row.label}>
+            <th scope="row">{row.label}</th>
+            {row.amounts.map((amount, i) => <td key={table.heads[i]} data-of={table.heads[i]}>{amount}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** A sentence that speaks of a loan or a screen is itself the way there: the whole line is the target, with its chevron. */
 function Line({ line }: { line: AskLine }) {
   return (
     <div className="ask-line">
-      {line.rows.length === 0 && !line.copy && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
+      {line.rows.length === 0 && !line.copy && !line.table && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
       {line.copy && <Copy words={line.copy} />}
+      {line.table && <Sides table={line.table} title={line.text} />}
       {line.rows.length > 0 && (
         <ul className="ask-rows">
           {line.rows.map((row, i) => (
@@ -133,6 +164,7 @@ function Line({ line }: { line: AskLine }) {
           ))}
         </ul>
       )}
+      {line.table && <Go link={line.link} />}
     </div>
   );
 }
@@ -148,29 +180,88 @@ function Figure({ text }: { text: string }) {
   );
 }
 
-/** Marks an answer as wrong: kept as a mark with what was looked up, never the question or the answer. */
-function Wrong({ questionId }: { questionId: string }) {
+/** How long "This answer is wrong" may be taken back before it is sent. */
+export const UNDO_MS = 6_000;
+
+/**
+ * Marks an answer as wrong: kept as a mark with what was looked up, never the question or the answer. It is sent only after a few
+ * seconds, so that a tap meant for something else can be undone; the person who leaves before that meant it.
+ */
+function Wrong({ questionId, disabled }: { questionId: string; disabled: boolean }) {
   // toast-exempt: success note: the thank you line under the answer says it was noted
   const wrong = useMutation({ mutationFn: () => askBusiness.wrong(questionId) });
-  if (wrong.isSuccess) {
+  const [marked, setMarked] = useState(false);
+  const unsent = useRef(false);
+  unsent.current = marked && wrong.isIdle;
+  const { mutate } = wrong;
+  useEffect(() => {
+    if (!marked) return;
+    const soon = setTimeout(() => mutate(), UNDO_MS);
+    return () => clearTimeout(soon);
+  }, [marked, mutate]);
+  useEffect(() => {
+    // Closed or put away: it said "Marked as wrong", so it is sent now.
+    const away = () => {
+      if (document.visibilityState !== 'hidden' || !unsent.current) return;
+      unsent.current = false;
+      mutate();
+    };
+    const closed = () => {
+      if (!unsent.current) return;
+      unsent.current = false;
+      void askBusiness.wrong(questionId).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', away);
+    window.addEventListener('pagehide', closed);
+    return () => {
+      document.removeEventListener('visibilitychange', away);
+      window.removeEventListener('pagehide', closed);
+      closed();
+    };
+  }, [questionId, mutate]);
+  // The button that was pressed goes away: the focus goes to the one in its place, never to the top of the page.
+  const place = useRef<HTMLDivElement>(null);
+  const pressed = useRef(false);
+  const shows = wrong.isSuccess ? 'said' : marked && wrong.isIdle ? 'undo' : 'mark';
+  useEffect(() => {
+    if (!pressed.current || (document.activeElement && document.activeElement !== document.body)) return;
+    (place.current?.querySelector('button') ?? place.current)?.focus({ preventScroll: true });
+  }, [shows]);
+  return <div ref={place} className="ask-wrong" tabIndex={-1}>{state()}</div>;
+
+  function state() {
+    if (wrong.isSuccess) {
+      return (
+        <p className="hint" role="status">
+          {wrong.data ? 'Thank you. We have noted that this answer is wrong and will look at how it was found.' : 'We could not mark this answer. Ask again and mark the new one.'}
+        </p>
+      );
+    }
+    if (marked && wrong.isIdle) {
+      return (
+        <div className="ask-undo">
+          <span role="status">Marked as wrong.</span>
+          <button type="button" className="btn-ghost btn-sm" onClick={() => setMarked(false)}>Undo</button>
+        </div>
+      );
+    }
     return (
-      <p className="hint" role="status">
-        {wrong.data ? 'Thank you. We have noted that this answer is wrong and will look at how it was found.' : 'We could not mark this answer. Ask again and mark the new one.'}
-      </p>
+      <>
+        <BusyButton type="button" className="btn-ghost btn-sm" busy={wrong.isPending} disabled={disabled} onClick={() => { pressed.current = true; if (wrong.isError) wrong.mutate(); else setMarked(true); }}>This answer is wrong</BusyButton>
+        {wrong.isError && <p role="alert" className="alert alert-danger">{wrong.error instanceof Error ? wrong.error.message : 'Could not send that. Try again in a moment.'}</p>}
+      </>
     );
   }
-  return (
-    <>
-      <BusyButton type="button" className="btn-ghost btn-sm" busy={wrong.isPending} onClick={() => wrong.mutate()}>This answer is wrong</BusyButton>
-      {wrong.isError && <p role="alert" className="alert alert-danger">{wrong.error instanceof Error ? wrong.error.message : 'Could not send that. Try again in a moment.'}</p>}
-    </>
-  );
 }
 
 const sentence = (question: string) => question.charAt(0).toUpperCase() + question.slice(1);
 
-/** One answer as it is drawn; apart from the box so it can be rendered with a fixed answer. */
-export function AskAnswerView({ question, answer, at, onChoose, onAgain }: { question: string; answer: AskAnswer; at?: string; onChoose?: (word: string, id: string) => void; onAgain?: () => void }) {
+/**
+ * One answer as it is drawn; apart from the box so it can be rendered with a fixed answer.
+ *
+ * @param asking another question runs: what would ask or mark something stays in its place, switched off
+ */
+export function AskAnswerView({ question, answer, at, asking = false, onChoose, onAgain }: { question: string; answer: AskAnswer; at?: string; asking?: boolean; onChoose?: (word: string, id: string) => void; onAgain?: () => void }) {
   const lines = answer.lines;
   const failed = answer.kind === 'failed' || (answer.kind === 'refused' && answer.reason === 'unavailable');
   return (
@@ -182,12 +273,12 @@ export function AskAnswerView({ question, answer, at, onChoose, onAgain }: { que
       {answer.figure && <Figure text={answer.figure} />}
       {answer.before && <p>{answer.before}</p>}
       {answer.before && <Go link={answer.link} />}
-      {failed && onAgain && <button type="button" className="btn-ghost btn-sm" onClick={onAgain}>Try again</button>}
+      {failed && onAgain && <button type="button" /* busy-exempt: another question runs */ className="btn-ghost btn-sm" disabled={asking} onClick={onAgain}>Try again</button>}
       {answer.choice && (
         <ul className="ask-rows">
           {answer.choice.options.map((o) => (
             <li key={o.id}>
-              <button type="button" className="ask-row" onClick={() => onChoose?.(answer.choice?.word ?? '', o.id)}>
+              <button type="button" /* busy-exempt: another question runs */ className="ask-row" disabled={asking} onClick={() => onChoose?.(answer.choice?.word ?? '', o.id)}>
                 <span>{o.name}<span className="hint"> {o.detail}</span></span>
                 <RowChevron />
               </button>
@@ -202,7 +293,7 @@ export function AskAnswerView({ question, answer, at, onChoose, onAgain }: { que
         ? <div className="ask-step"><Go link={answer.step.link}>{answer.step.text}</Go></div>
         : <p>{answer.step.text}</p>)}
       {answer.notes.map((note) => <p key={note} className="hint">{note}</p>)}
-      {answer.question_id && <Wrong questionId={answer.question_id} />}
+      {answer.question_id && <Wrong questionId={answer.question_id} disabled={asking} />}
     </article>
   );
 }
@@ -213,26 +304,30 @@ export interface AskWorkDone {
   done: string[];
 }
 
+/** What goes on now stands on top with Stop, and what is finished under it, in room kept for it: nothing on the screen moves as it grows. */
 export function AskWorkView({ work, onStop }: { work: AskWorkDone; onStop?: () => void }) {
   return (
     <div className="ask-work">
+      <div className="ask-work-now">
+        <span className="ask-work-mark" aria-hidden="true"><span className="busy-spinner" /></span>
+        <span>{`${work.now}...`}</span>
+        {onStop && <button type="button" className="btn-ghost btn-sm" onClick={onStop}>Stop</button>}
+      </div>
+      <p className="visually-hidden" role="status">{work.now}</p>
       <ul>
         {work.done.map((text) => (
           <li key={text} className="ask-work-done"><span className="ask-work-mark" aria-hidden="true">{icons.check}</span>{text}</li>
         ))}
-        <li><span className="ask-work-mark" aria-hidden="true"><span className="busy-spinner" /></span>{`${work.now}...`}</li>
       </ul>
-      <p className="visually-hidden" role="status">{work.now}</p>
-      {onStop && <button type="button" className="btn-ghost btn-sm" onClick={onStop}>Stop</button>}
     </div>
   );
 }
 
-function Tap({ questions, label, onAsk }: { questions: string[]; label: string; onAsk: (question: string) => void }) {
+function Tap({ questions, label, asking, onAsk }: { questions: string[]; label: string; asking: boolean; onAsk: (question: string) => void }) {
   return (
     <ul className="ask-examples" aria-label={label}>
       {questions.map((q) => (
-        <li key={q}><button type="button" className="btn-ghost btn-sm" onClick={() => onAsk(q)}>{q}</button></li>
+        <li key={q}><button type="button" /* busy-exempt: another question runs */ className="btn-ghost btn-sm" disabled={asking} onClick={() => onAsk(q)}>{q}</button></li>
       ))}
     </ul>
   );
@@ -256,6 +351,9 @@ interface Kept {
 const NOTHING: Kept = { turns: [], draft: '' };
 
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: businessZone() });
+
+/** After the page has gone to another place a second tap of the same finger is meant for what stood there before. */
+const SETTLE_MS = 700;
 
 /** Answers kept on the screen; older ones have been read. */
 const KEPT = 5;
@@ -343,9 +441,33 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   // not a moment after it came: on a slow phone the heading was not there yet, and the one before it was gone to, or none.
   const newest = turns[0]?.key;
   const waiting = ask.isPending;
+  const settled = useRef(0);
+  // To the line that says what goes on, before the next picture: tapped under a long answer, a question seemed to do nothing.
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    settled.current = Date.now() + SETTLE_MS;
+    answers.current?.querySelector('.ask-work')?.scrollIntoView?.({ block: 'start' });
+  }, [waiting]);
+  // Stopped or failed: back to the box, where the question stands again with what went wrong.
+  const gaveUp = ask.isError;
+  useEffect(() => {
+    if (!gaveUp) return;
+    settled.current = Date.now() + SETTLE_MS;
+    box.current?.scrollIntoView?.({ block: 'center' });
+  }, [gaveUp]);
+  const notYet = (e: MouseEvent) => {
+    // A finger only: a key or a screen reader presses what it is on, wherever that has gone.
+    const on = e.target as Element;
+    if (e.detail === 0 || Date.now() >= settled.current || !answers.current?.contains(on)) return;
+    // Stop is heard from the start.
+    if (on.closest('.ask-work')) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
   useEffect(() => {
     if (waiting || newest === undefined || arrived.current !== newest) return;
     arrived.current = null;
+    settled.current = Date.now() + SETTLE_MS;
     if (box.current?.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
     const heading = answers.current?.querySelector<HTMLElement>('.ask-question');
     heading?.focus({ preventScroll: true });
@@ -361,7 +483,6 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
     // Closes the phone's keyboard, so that what comes next is seen.
     (document.activeElement as HTMLElement | null)?.blur?.();
     ask.mutate({ question, conversation_id: turns[0]?.answer.conversation_id ?? undefined, chosen, branch_id: branchId });
-    setTimeout(() => answers.current?.scrollIntoView?.({ block: 'nearest' }));
   };
 
   if (!s) {
@@ -381,10 +502,9 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   const left = s.left;
   const failure = ask.isError && !(ask.error instanceof AskStopped) ? (ask.error instanceof Error ? ask.error.message : null) : null;
   const empty = text.trim().length < 2;
-  const idle = !ask.isPending && !closed;
   return (
     <OnInsights.Provider value={place === 'insights'}>
-      <section className={`card ask ask-${place}`} aria-labelledby="ask-business" data-tour="ask-business">
+      <section className={`card ask ask-${place}`} aria-labelledby="ask-business" data-tour="ask-business" onClickCapture={notYet}>
         <h2 id="ask-business" className={place === 'home' && !closed ? 'visually-hidden' : 'card-title'}>Ask your business</h2>
         {closed && (
           <>
@@ -424,16 +544,16 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
         )}
         {!closed && left <= 5 && left > 0 && <p className="hint">{left === 1 ? '1 question left today.' : `${left} questions left today.`}</p>}
         {failure && <p role="alert" className="alert alert-danger">{failure}</p>}
-        {idle && opened && turns.length === 0 && s.examples.length > 0 && <Tap questions={s.examples} label="Questions to begin with" onAsk={send} />}
+        {!closed && opened && turns.length === 0 && s.examples.length > 0 && <Tap questions={s.examples} label="Questions to begin with" asking={waiting} onAsk={send} />}
         <div ref={answers} className="ask-answers">
           {ask.isPending && <AskWorkView work={work} onStop={() => running.current?.abort()} />}
           {turns.map((t, i) => (
             <div key={t.key}>
-              <AskAnswerView question={t.question} answer={t.answer} at={clock(t.key)} onChoose={(word, id) => send(t.question, { word, id })} onAgain={i === 0 ? () => send(t.question) : undefined} />
-              {i === 0 && idle && (t.answer.next ?? []).length > 0 && <Tap questions={t.answer.next ?? []} label="Go on with" onAsk={send} />}
+              <AskAnswerView question={t.question} answer={t.answer} at={clock(t.key)} asking={waiting} onChoose={(word, id) => send(t.question, { word, id })} onAgain={i === 0 ? () => send(t.question) : undefined} />
+              {i === 0 && !closed && (t.answer.next ?? []).length > 0 && <Tap questions={t.answer.next ?? []} label="Go on with" asking={waiting} onAsk={send} />}
             </div>
           ))}
-          {turns.length > 0 && !ask.isPending && <button type="button" className="btn-ghost btn-sm" onClick={() => keep(() => NOTHING)}>Clear the answers</button>}
+          {turns.length > 0 && <button type="button" /* busy-exempt: another question runs */ className="btn-ghost btn-sm" disabled={waiting} onClick={() => keep(() => NOTHING)}>Clear the answers</button>}
         </div>
       </section>
     </OnInsights.Provider>

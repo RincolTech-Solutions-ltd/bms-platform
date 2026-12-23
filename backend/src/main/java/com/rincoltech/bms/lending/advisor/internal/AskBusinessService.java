@@ -273,6 +273,14 @@ class AskBusinessService {
             Line of = o.lines().get(i);
             lines.add(new LineView(
                     l.text(),
+                    l.table() == null
+                            ? null
+                            : new AskApi.TableView(
+                                    lookups.reach().currency(),
+                                    l.table().heads(),
+                                    l.table().rows().stream()
+                                            .map(r -> new AskApi.TableRowView(r.label(), r.amounts()))
+                                            .toList()),
                     l.rows().stream()
                             .map(r -> new RowView(
                                     r.text(),
