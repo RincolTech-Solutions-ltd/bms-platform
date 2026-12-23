@@ -1,5 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
+import { counted } from '../app/this-page';
 import { getAccessToken, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut } from '../offline/connectivity';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
@@ -300,7 +301,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
 }
 
 export { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED };
-export const api = createClient<paths>({ baseUrl: '/', fetch: withDeadline((...args) => fetch(...args)) });
+export const api = createClient<paths>({ baseUrl: '/', fetch: withDeadline((...args) => counted(fetch(...args))) });
 api.use(appBuild);
 api.use(auth);
 api.use(deployGap);

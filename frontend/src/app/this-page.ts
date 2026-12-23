@@ -26,3 +26,26 @@ export function askWorker<T>(worker: ServiceWorker | null | undefined, message: 
   });
   return within(answer, ms, null).finally(() => port1.close());
 }
+
+let reading = 0;
+let quietSince = 0;
+
+/** Counts a request of the app's own while it is on its way, so what can wait keeps off the link until the page has its figures. */
+export function counted<T>(asked: Promise<T>): Promise<T> {
+  reading++;
+  const done = () => {
+    reading--;
+    quietSince = Date.now();
+  };
+  asked.then(done, done);
+  return asked;
+}
+
+/** Resolves true once no request of the app's own was on its way for `ms`, or false at `until`. */
+export async function pageHasItsFigures(ms: number, until: number): Promise<boolean> {
+  while (reading > 0 || Date.now() - quietSince < ms) {
+    if (Date.now() >= until) return false;
+    await new Promise((done) => setTimeout(done, 25));
+  }
+  return true;
+}

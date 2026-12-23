@@ -30,11 +30,18 @@ async function countLoads(context: BrowserContext): Promise<void> {
   });
 }
 
-/** The release: the new build is served, but one of its needed files (never one of the page's first) does not arrive. */
+/** The release: the new build is served, but a file only Sell needs does not arrive, so the new worker never takes over by itself. */
 function release(shop: Shop): void {
+  const list = JSON.parse(readFileSync(join(DIST_NEXT, 'screen-files.json'), 'utf8')) as { files: string[]; screens: Record<string, number[]> };
+  const sales = new Set(list.screens['/staff/retail/sales']);
+  const only = list.files[(list.screens['/staff/retail/sale'] ?? []).find((n) => !sales.has(n)) ?? -1];
+  if (!only) throw new Error('Sell has no file of its own');
   shop.root = DIST_NEXT;
-  shop.hang = (path) => /^\/assets\/sale-[A-Za-z0-9_-]+-next\.js$/.test(path);
+  shop.hang = (path) => path === `/${only}`;
 }
+
+/** What the check decided and when, from the browser's own timeline. */
+const decided = (page: Page) => page.evaluate(() => performance.getEntriesByType('mark').filter((m) => m.name.startsWith('bms-open')).map((m) => `${m.name.slice(9)} at ${Math.round(m.startTime)}ms`).join(', '));
 
 /** A new tab opened on the link, as from a message; the saved sales are on screen when it answers. */
 async function openLink(context: BrowserContext, shop: Shop, address = LINK): Promise<{ page: Page; ms: number }> {
@@ -75,7 +82,9 @@ describe.each([
     release(shop);
     const before = await loads(page);
     const opened = await openLink(context, shop);
-    await opened.page.waitForFunction((build) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === build, NEXT?.build, { timeout: OPEN_MS });
+    await opened.page.waitForFunction((build) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === build, NEXT?.build, { timeout: OPEN_MS }).catch(async (e: unknown) => {
+      throw new Error(`the new build never opened (${await decided(opened.page)}): ${String(e).split('\n')[0]}`);
+    });
     await opened.page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
     console.log(`${name}: a link after a release: the new build's screen in about ${opened.ms}ms`);
     await opened.page.waitForTimeout(3_000);
@@ -243,7 +252,7 @@ describe.each([
             const from = Date.now();
             const came = await opened.page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, NEXT?.build, { timeout: 4_000 }).then(() => true, () => false);
             if (came) await opened.page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
-            news.push(came ? `the new screen ${opened.ms + Date.now() - from}ms after opening` : 'later, as today');
+            news.push(came ? `the new screen ${opened.ms + Date.now() - from}ms after opening` : `later, as today (${await decided(opened.page)})`);
           }
           await opened.page.close();
           shop.link = null;

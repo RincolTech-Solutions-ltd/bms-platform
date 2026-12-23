@@ -1,0 +1,28 @@
+name: tmp open newest
+# Throwaway: only on the branch tmp/open-newest-1425, never merged.
+on:
+  push:
+    branches: [tmp/open-newest-1425]
+permissions:
+  contents: read
+concurrency:
+  group: tmp-open-newest
+  cancel-in-progress: true
+jobs:
+  opens:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium && npx playwright install --with-deps webkit
+      - run: npx vite build && BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
+      - run: npx vitest run --config layout/sw.vitest.config.ts --reporter=verbose layout/open-newest.sw.test.ts

@@ -91,7 +91,7 @@ async function bmsSaveInto(cache, entries, parallel = BMS_SAVE_PARALLEL, until =
           await cache.put(path, kept);
           continue;
         }
-        let response = await fetch(path, { cache: 'no-cache' }).catch(() => null);
+        let response = await fetch(path, { cache: 'no-cache', priority: 'low' }).catch(() => null);
         if (!bmsKeepable(response, path)) response = await fetch(path, { cache: 'no-cache' }).catch(() => null);
         if (bmsKeepable(response, path)) await cache.put(path, response);
         else if (needed) missing += 1;

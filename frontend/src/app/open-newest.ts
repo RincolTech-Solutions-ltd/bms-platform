@@ -3,7 +3,7 @@ import { appKnownOffline } from '../offline/connectivity';
 import { logoutPending, refreshing, refreshSettled } from '../auth/session';
 import { forcedUpdate, showOpening, updater } from './auto-update';
 import { claimReload, reloadClaimState } from './stale-app';
-import { askWorker, pageBuild, within } from './this-page';
+import { askWorker, pageBuild, pageHasItsFigures, within } from './this-page';
 
 // Opening the app after a release shows the new version the first time (#1425, ADR-088 amended). The service worker answers
 // every open from the build saved on the phone, so a person sent a link to a new screen saw the old one. Right after opening,
@@ -204,11 +204,17 @@ async function landed(until: number): Promise<boolean> {
   return true;
 }
 
+/** The page's own requests are over when none was on its way for this long: one answer often asks for the next. */
+const QUIET_MS = 200;
+const refreshSettledBy = (until: number) => within(refreshSettled().then(() => true), until - Date.now(), false);
+
 /** The new page and the opened screen's files, through the worker in charge, or through the new one if it takes over meanwhile. */
 async function prepare(build: string, address: string, ms: number): Promise<boolean> {
   const sw = workers();
   const until = Date.now() + ms;
-  if (!sw || !(await landed(until))) return false;
+  // The figures come first: a screen's hundred files on the same link would hold them up for a person on a slow one.
+  if (!sw || !(await landed(until)) || !(await refreshSettledBy(until)) || !(await pageHasItsFigures(QUIET_MS, until))) return false;
+  performance.mark('bms-open-fetch');
   // Where the app went by itself counts beside what was opened: a sign-in, or the person's own first screen.
   const urls = [...new Set([address, window.location.href].map(withoutHash))];
   return new Promise<boolean>((resolve) => {
@@ -278,7 +284,7 @@ async function run(cold: boolean): Promise<Opened> {
   const since = performance.now();
   const address = () => (cold ? openedAt : window.location.href);
   try {
-    return await openNewest({
+    const opened = await openNewest({
       build: pageBuild(),
       // With no worker in charge the page came from the server itself a moment ago.
       mayReload: () => Boolean(workers()?.controller) && online() && !logoutPending() && reloadClaimState() === 'free',
@@ -301,6 +307,9 @@ async function run(cold: boolean): Promise<Opened> {
       reload: () => reloadAt(address()),
       now: () => performance.now(),
     });
+    // Said in the browser's own timeline, for the tests and for anyone looking into why a phone opened old.
+    performance.mark(`bms-open-${opened}`);
+    return opened;
   } finally {
     running = false;
   }
