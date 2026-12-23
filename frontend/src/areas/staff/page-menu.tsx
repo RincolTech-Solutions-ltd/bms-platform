@@ -11,7 +11,6 @@ import { ShopHere } from './branch-picker';
 import { FeatureSearch } from './feature-search';
 import { HelpItems, HowDoILink, ScreenAsk } from './help/how-do-i';
 import { LAYOUT_HOME, currentLayout } from './layout-choice';
-import { useSells } from './retail/nav';
 import { staffTabs } from './tabs';
 import { mustSetUp } from './two-step/state';
 
@@ -20,7 +19,7 @@ import { mustSetUp } from './two-step/state';
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
-const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers']);
+const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral']);
 
 /** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
@@ -30,14 +29,14 @@ export function useListBar(me: Me): boolean {
 }
 
 /**
- * Back on the one-row bar (ADR-159). A list that is a tab of its own has it only where a link opened it for one item, a stop on the
- * way; every other list was opened from somewhere, and has it always.
+ * Back on the one-row bar, where a link opened the list for one item, and on a list that is no tab of this person's (Investments
+ * for most lenders, Loans in a business with a shop too): the list is then a stop on the way. Anywhere else on it the phone's own Back and swipe-back take the same one step (ADR-159).
  */
 export function ListBack({ me }: { me: Me }) {
   const item = useRouterState({ select: (state) => (state.location.search as { item?: unknown }).item });
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const sells = useSells(me);
-  const tab = staffTabs(me, { sells }).some((t) => t.to === pathname.replace(/\/+$/, ''));
+  const pathname = useRouterState({ select: (state) => state.location.pathname.replace(/\/+$/, '') });
+  // A list that is not one of this person's tabs was opened from another page, so it has the way back every other page has.
+  const tab = staffTabs(me, { sells: false }).some((t) => t.to === pathname);
   return item === undefined && tab ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
 }
 

@@ -17,6 +17,8 @@ import { DateRangeFields } from '../../../app/ui/DateField';
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
+import { CallButton } from '../lending/loan-top';
+import { LateLoans, lateLoansOf } from './late-loans';
 import { formatValue, presetRange, words } from './format';
 import { MorningBriefCard } from './morning-brief';
 import { showLending } from '../lending/permissions';
@@ -220,7 +222,7 @@ function InsightsPage() {
 
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">
-          {canUseAdvisor(me) && <MorningBriefCard onRows={openRows} />}
+          {canUseAdvisor(me) && <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />}
           <Problem error={brief.error} />
           {brief.data && (
             <>
@@ -560,15 +562,20 @@ export function DrillTable({ table }: { table: InsightsTable }) {
   const drawn = all.map((c, j) => ({ c, j })).filter(({ c }) => c.kind !== 'id');
   const columns = drawn.map(({ c }) => c);
   const cur = table.currency ?? 'UGX';
+  const nameAt = all.findIndex((c) => c.key === 'member_name');
+  const kind = (key: string | undefined) => all.find((c) => c.key === key)?.kind;
   const linked = (row: string[], key: string | undefined, cell: string) => {
     const loanId = loanAt >= 0 ? row[loanAt] : '';
     const memberId = memberAt >= 0 ? row[memberAt] : '';
     if (key === 'loan_no' && loanId) return <Link to="/staff/lending/loans/$loanId" params={{ loanId }}>{cell}</Link>;
     if (key === 'member_no' && memberId) return <Link to="/staff/lending/members/$memberId" params={{ memberId }}>{cell}</Link>;
+    if (kind(key) === 'phone') return <CallButton phone={cell} name={row[nameAt] || 'the borrower'} />;
     return cell;
   };
+  const late = lateLoansOf(table);
   return (
-    <div className="table-wrap" role="region" tabIndex={0} aria-label={table.title}>
+    <>
+    <div className={`table-wrap${late ? ' has-phone-rows' : ''}`} role="region" tabIndex={0} aria-label={table.title}>
       <table>
         <thead>
           <tr>
@@ -597,6 +604,8 @@ export function DrillTable({ table }: { table: InsightsTable }) {
         </tbody>
       </table>
     </div>
+    {late && <LateLoans rows={late} currency={cur} opens={loanAt >= 0} />}
+    </>
   );
 }
 

@@ -18,6 +18,8 @@ import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Sheet } from '../../../app/ui/Sheet';
 import { ListPending, ShopNow, useTopOnSearch } from './phone-list';
 import { WORDS } from '../../../app/glossary';
+import { useStaff } from '../context';
+import { allPlaces } from '../page-scope';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 
 // Suppliers and Credit buyers (#146): a name and a contact, added and edited by the shop. A supplier
@@ -28,7 +30,7 @@ type Person = Supplier | Customer;
 
 export interface PersonEdit { name?: string; contact?: string }
 
-export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: {
+export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false, over = 'all your branches' }: {
   row: Person;
   busy?: boolean;
   /** More about the person, between the balance and the buttons (a buyer's price list). */
@@ -37,6 +39,8 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
   onToggle?: () => void;
   /** In a sheet headed by the name already: no card and no name of its own (issue #1402). */
   bare?: boolean;
+  /** The shops what is owed is counted over. */
+  over?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(row.name ?? '');
@@ -54,7 +58,7 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
       <p className="hint">{row.contact ? row.contact : 'No contact saved.'}</p>
       {!editing && <ContactLinks contact={row.contact} name={row.name} />}
       {owed !== undefined && (
-        <p>{owed > 0 ? <>Owes <strong>{money(owed)}</strong> on credit sales, all your branches.</> : 'Owes nothing, all your branches.'}</p>
+        <p>{owed > 0 ? <>Owes <strong>{money(owed)}</strong> on credit sales, {over}.</> : `Owes nothing, ${over}.`}</p>
       )}
       {extra}
       {editing ? (
@@ -132,6 +136,10 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const queryClient = useQueryClient();
   const back = useComeBack();
   const phone = useIsPhone();
+  // Every shop the person may read, in the words of the bar (issue #1401): the page never follows the shop chosen at the top.
+  const { me } = useStaff();
+  const places = allPlaces(me, 'retail.sale.read');
+  const over = places.replace(/^(All|Your) /, (word) => word.toLowerCase());
   // Issue #1402: the customer whose sheet is open, as last read or saved: the list may not hold them (one just added, or past its pages).
   const [opened, setOpened] = useState<Person | null>(null);
   const keep = (row: Person) => setOpened((was) => (was && was.id === row.id ? withOwed(row, was) : was));
@@ -203,6 +211,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       key={r.id}
       row={r}
       bare={bare}
+      over={bare ? over : undefined}
       busy={change.isPending}
       extra={'balance_minor' in r
         ? <><BuyerPricing row={r} onSaved={keep} onStale={() => void readAgain(r.id ?? '')} /><BuyerAccount row={r} /></>
@@ -234,11 +243,11 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           <ListHeader
             tour="person-search"
             search={<SearchBox {...box} placeholder={counted ? `Search ${counted.toLocaleString('en')} ${counted === 1 ? noun : `${noun}s`}` : `Search ${noun}s`} trailing={<ReportToolsSlot />} />}
-            where={<ShopNow name="All your branches" />}
+            where={<ShopNow name={places} />}
             heads={people.length > 0 && (
               <div className="ps-headings people-heads" data-columns="2" aria-hidden="true">
                 <span className="ps-first">Customer</span>
-                <span>Owes, all your branches</span>
+                <span>{over === places ? 'Owes' : `Owes, ${over}`}</span>
               </div>
             )}
           />

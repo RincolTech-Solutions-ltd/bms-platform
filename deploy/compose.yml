@@ -189,6 +189,16 @@ services:
       BMS_AI_MAX_TOKENS_PER_CALL: ${BMS_AI_MAX_TOKENS_PER_CALL:-}
       BMS_AI_MAX_INPUT_TOKENS_PER_CALL: ${BMS_AI_MAX_INPUT_TOKENS_PER_CALL:-}
       BMS_AI_THINKING_TOKENS: ${BMS_AI_THINKING_TOKENS:-}
+      # Ask your business (issue #1393, ADR-220, docs/runbooks/ai-assistant.md section 16). Nobody may use it until BMS_ASK_TENANTS
+      # names a business id; while its notice is not in force, one id only, marked as made up: the demo lender.
+      BMS_ASK_TENANTS: ${BMS_ASK_TENANTS:-}
+      BMS_ASK_MODEL: ${BMS_ASK_MODEL:-}
+      BMS_ASK_EFFORT: ${BMS_ASK_EFFORT:-}
+      BMS_ASK_QUESTIONS_PER_DAY: ${BMS_ASK_QUESTIONS_PER_DAY:-}
+      BMS_ASK_TENANT_DAILY_TOKENS: ${BMS_ASK_TENANT_DAILY_TOKENS:-}
+      BMS_ASK_TENANT_DAILY_COST_MICRO: ${BMS_ASK_TENANT_DAILY_COST_MICRO:-}
+      BMS_ASK_PLATFORM_DAILY_TOKENS: ${BMS_ASK_PLATFORM_DAILY_TOKENS:-}
+      BMS_ASK_PLATFORM_DAILY_COST_MICRO: ${BMS_ASK_PLATFORM_DAILY_COST_MICRO:-}
       # Ask BMS (issue #20, ADR-096, docs/runbooks/ask-bms.md). Off for every business until BMS_HELP_ASK_TENANTS names it;
       # a provider without a key is skipped, and with none the matching help articles are shown. Never Claude.
       BMS_HELP_ASK_TENANTS: ${BMS_HELP_ASK_TENANTS:-}

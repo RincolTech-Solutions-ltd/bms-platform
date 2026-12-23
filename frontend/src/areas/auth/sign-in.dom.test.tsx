@@ -27,6 +27,8 @@ const fetchImpl = vi.hoisted(() => {
 });
 
 import { router as appRouter } from '../../app/router';
+import { hasUnsavedWork } from '../../app/unsaved-work';
+import { Route as OperatorRoute } from '../platform/sign-in';
 import { SignIn } from './sign-in';
 
 afterEach(cleanup);
@@ -60,6 +62,27 @@ describe('the staff sign-in button (#456)', () => {
     const logins = fetchImpl.seen.filter((r) => new URL(r.url).pathname === '/api/v1/auth/staff/login');
     expect(logins).toHaveLength(1);
     expect(fetchImpl.seen).toHaveLength(1);
+  });
+});
+
+// Issue #1429: the code step lives on this page only, so coming back from the authenticator app must never find it reloaded.
+describe('after the password, the app never reloads itself (#1429)', () => {
+  const OperatorSignIn = OperatorRoute.options.component as React.ComponentType;
+  it.each([
+    ['staff', () => shell(), 'Email or phone'],
+    ['operator', () => render(<RouterContextProvider router={createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/platform/sign-in'] }) })}><OperatorSignIn /></RouterContextProvider>), 'Email'],
+  ])('%s: the password step holds nothing, the code step does until the page closes', async (_who, open, login) => {
+    fetchImpl.seen = [];
+    fetchImpl.next = async () => new Response(JSON.stringify({ status: 'mfa_required', mfa_token: 'test-mfa-token' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const view = open();
+    expect(hasUnsavedWork()).toBe(false);
+    fireEvent.change(screen.getByLabelText(login), { target: { value: 'staff01@example.test' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'test-password-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(screen.queryByLabelText('Password')).toBeNull());
+    expect(hasUnsavedWork()).toBe(true);
+    view.unmount();
+    expect(hasUnsavedWork()).toBe(false);
   });
 });
 

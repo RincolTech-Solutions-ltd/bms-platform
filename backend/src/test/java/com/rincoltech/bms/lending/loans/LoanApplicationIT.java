@@ -668,4 +668,110 @@ class LoanApplicationIT extends LoanFixtures {
                         .get("items"))
                 .hasSize(1);
     }
+
+    /**
+     * Issue #1404 (FR-UXN-22): the collector's order over pages of two. Running loans first, the most days late first and
+     * then the earliest day due, then applications, then ended loans; every loan once; the totals of the running loans on
+     * the first page alone; late only the late ones; and the positions of the members, all in the caller's branches.
+     */
+    // JUSTIFICATION-A3: a new order with its own cursor needs its own proof over page edges, ties and scope.
+    @Test
+    void theCollectorsOrderPutsLateRunningLoansFirstAndPagesWithoutLossOrRepeat() {
+        String product = product("COLLECT", false, false);
+        String a = member("Test Borrower 41", "0700000041", t.headOffice(), true);
+        String b = member("Test Borrower 42", "0700000042", t.headOffice(), true);
+        String closed = placed(a, product, "closed", 0, null, 0, 0);
+        String draft = apply(a, product, 500_000, null).getBody().get("id").asString();
+        String onTime = placed(a, product, "active", 0, "2030-06-01", 300_000, 0);
+        String soon = placed(b, product, "active", 0, "2030-05-01", 200_000, 0);
+        String late = placed(b, product, "active", 12, "2030-04-01", 150_000, 50_000);
+        String latest = placed(a, product, "active", 40, "2030-03-01", 100_000, 70_000);
+        String tie = placed(b, product, "active", 12, "2030-04-01", 10_000, 10_000);
+        String off = placed(b, product, "written_off", 90, null, 0, 0);
+
+        List<String> seen = new ArrayList<>();
+        String cursor = null;
+        int pages = 0;
+        do {
+            JsonNode page = asOfficer(
+                            HttpMethod.GET,
+                            LOANS + "?order=collect&limit=2" + (cursor == null ? "" : "&cursor=" + cursor),
+                            null,
+                            null)
+                    .getBody();
+            page.get("items").forEach(l -> seen.add(l.get("id").asString()));
+            JsonNode totals = page.get("totals");
+            if (pages++ == 0) {
+                assertThat(totals).hasSize(1);
+                assertThat(totals.get(0).get("loans").asInt()).isEqualTo(5);
+                assertThat(totals.get(0).get("owed_minor").asLong()).isEqualTo(760_000);
+                assertThat(totals.get(0).get("late_loans").asInt()).isEqualTo(3);
+                assertThat(totals.get(0).get("late_minor").asLong()).isEqualTo(130_000);
+                // What they cover, from the branches they were summed over (issue #1401).
+                assertThat(page.get("covers").get("every").asBoolean()).isTrue();
+                assertThat(page.get("covers").get("people").asString()).isEqualTo("everyone");
+                assertThat(page.get("as_of").asString()).matches("\\d{4}-\\d{2}-\\d{2}");
+            } else {
+                assertThat(totals == null || totals.isNull()).isTrue();
+                assertThat(page.get("covers")).isNull();
+                assertThat(page.get("as_of")).isNull();
+            }
+            JsonNode next = page.get("next_cursor");
+            cursor = next == null || next.isNull() ? null : next.asString();
+        } while (cursor != null);
+        // The newer of the two that tie comes first, as among applications and ended loans.
+        assertThat(seen).containsExactly(latest, tie, late, soon, onTime, draft, off, closed);
+
+        assertThat(ids(LOANS + "?order=collect&late=true")).containsExactly(latest, tie, late);
+        assertThat(ids(LOANS + "?order=collect&status=closed&status=written_off"))
+                .containsExactly(off, closed);
+        assertThat(ids(LOANS + "?order=collect&q=Borrower 41")).containsExactly(latest, onTime, draft, closed);
+        assertThat(asOfficer(HttpMethod.GET, LOANS + "?order=sideways", null, null)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+
+        JsonNode owed = asOfficer(HttpMethod.GET, LOANS + "/positions?member_id=" + a + "&member_id=" + b, null, null)
+                .getBody()
+                .get("items");
+        assertThat(owed).hasSize(2);
+        for (JsonNode o : owed) {
+            boolean first = o.get("member_id").asString().equals(a);
+            assertThat(o.get("owed_minor").asLong()).isEqualTo(first ? 400_000 : 360_000);
+            assertThat(o.get("days_past_due").asInt()).isEqualTo(first ? 40 : 12);
+        }
+        // Someone of another branch sees none of it, totals and positions included.
+        HttpHeaders elsewhere =
+                as(UUID.randomUUID(), officerPerms, UUID.randomUUID().toString(), null);
+        JsonNode none =
+                send(HttpMethod.GET, LOANS + "?order=collect", elsewhere, null).getBody();
+        assertThat(none.get("items")).isEmpty();
+        assertThat(none.get("totals")).isEmpty();
+        assertThat(none.get("covers").get("every").asBoolean()).isFalse();
+        assertThat(send(HttpMethod.GET, LOANS + "/positions?member_id=" + a, elsewhere, null)
+                        .getBody()
+                        .get("items"))
+                .isEmpty();
+    }
+
+    private List<String> ids(String path) {
+        List<String> out = new ArrayList<>();
+        asOfficer(HttpMethod.GET, path, null, null)
+                .getBody()
+                .get("items")
+                .forEach(l -> out.add(l.get("id").asString()));
+        return out;
+    }
+
+    /** A loan written straight to where the servicing would have brought it; only the list's columns matter here. */
+    private String placed(String member, String product, String status, int days, String due, long owed, long arrears) {
+        String id = apply(member, product, 500_000, null).getBody().get("id").asString();
+        TestDatabase.owner()
+                .sql("""
+                        UPDATE lending_loans SET status = ?, days_past_due = ?, next_due_date = ?::date,
+                            principal_outstanding_minor = ?, arrears_minor = ? WHERE id = ?::uuid
+                        """)
+                .params(status, days, due, owed, arrears, id)
+                .update();
+        return id;
+    }
 }

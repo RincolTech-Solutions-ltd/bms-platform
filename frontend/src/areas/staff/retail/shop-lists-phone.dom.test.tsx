@@ -219,7 +219,7 @@ describe('Customers who owe on a phone', () => {
     expect(row.textContent).toContain('UGX 103,500');
     expect(screen.getByRole('button', { name: /^Test Buyer 02/ }).textContent).toContain('Nothing');
     expect(within(screen.getByRole('list', { name: 'Customers' })).getAllByRole('button')).toHaveLength(2);
-    expect(headings()).toEqual(['Customer', 'Owes, all your branches']);
+    expect(headings()).toEqual(['Customer', 'Owes, all shops']);
     expect(document.querySelector('.lh-chips')).toBeNull();
   });
 
@@ -229,7 +229,7 @@ describe('Customers who owe on a phone', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Test Buyer 01/ }));
     const open = sheet('Test Buyer 01');
     for (const link of ['Call Test Buyer 01', 'Text Test Buyer 01', 'WhatsApp Test Buyer 01', 'Open the account of Test Buyer 01']) expect(within(open).getByRole('link', { name: link })).toBeTruthy();
-    expect(open.textContent).toContain('Owes UGX 103,500 on credit sales, all your branches.');
+    expect(open.textContent).toContain('Owes UGX 103,500 on credit sales, all shops.');
     expect(within(open).getByRole('button', { name: 'Change the prices of Test Buyer 01' })).toBeTruthy();
     fireEvent.click(within(open).getByRole('button', { name: 'Edit Test Buyer 01' }));
     fireEvent.change(within(open).getByLabelText('Name'), { target: { value: 'Test Buyer 01 Ltd' } });

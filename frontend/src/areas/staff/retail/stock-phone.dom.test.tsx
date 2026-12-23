@@ -287,7 +287,7 @@ describe('every shop, on a phone', () => {
 
   it('names over the headings the shop the figures are of', async () => {
     const { unmount } = show(admin, ALL_BRANCHES);
-    expect(document.querySelector('.lh-where')?.textContent).toBe('All branches');
+    expect(document.querySelector('.lh-where')?.textContent).toBe('All shops');
     unmount();
     show();
     expect(document.querySelector('.lh-where')?.textContent).toBe('Test Branch A (BR1)');

@@ -44,6 +44,7 @@ import { Folded } from '../../../app/ui/Folded';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
+import { allOf, placesWord } from '../covers-words';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
@@ -847,7 +848,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
             placeholder={counted ? `Search ${words(counted)}` : 'Search items'}
             trailing={
               <ListFilter
-                holds="product-filters" on={chips.filter((c) => c.on).length} done={counted === undefined ? 'Show the items' : `Show ${words(counted)}`} said={counted === undefined || search.term !== '' ? undefined : words(counted)}
+                tour="product-filters" on={chips.filter((c) => c.on).length} done={counted === undefined ? 'Show the items' : `Show ${words(counted)}`} said={counted === undefined || search.term !== '' ? undefined : words(counted)}
                 onClear={() => { setCategoryId(''); setActiveFilter('active'); setUnitId(''); toTop(); }}
               >
                 <div>
@@ -864,7 +865,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         }
         chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
         tools={<ReportToolsSlot />}
-        where={<ShopNow name={all ? 'All branches' : branchName} />}
+        where={<ShopNow name={all ? allOf(placesWord(me)) : branchName} />}
         heads={items.length > 0 && <ItemHeadings columns={columns} />}
       />
       {exporting}

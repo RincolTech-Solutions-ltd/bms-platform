@@ -1,3 +1,4 @@
+import { Covers } from '../covers';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -193,7 +194,7 @@ export function KitPage() {
       </Example>
 
       <Example title="KeyFigure" about="The one key amount of a screen, large, with its label above and its parts under it.">
-        <KeyFigure label="Takings today" value={ugx(232500)}>
+        <KeyFigure label="Takings today" covers={<Covers place="Test Shop One" days="today" />} value={ugx(232500)}>
           <KeyFigureRow label="Cash" value={ugx(150000)} />
           <KeyFigureRow label="Mobile money" value={ugx(82500)} />
         </KeyFigure>

@@ -51,6 +51,7 @@ class EveningReportIT extends IntegrationTest {
 
     static final UUID OPEN_PAGE = UUID.randomUUID();
     static final UUID OPEN_RULES = UUID.randomUUID();
+    static final UUID OPEN_CLOSED_SHOP = UUID.randomUUID();
     static final UUID OPEN_STORED = UUID.randomUUID();
     static final UUID OPEN_LINK = UUID.randomUUID();
     static final UUID OPEN_LINK_OTHER = UUID.randomUUID();
@@ -74,6 +75,7 @@ class EveningReportIT extends IntegrationTest {
                                         OPEN,
                                         OPEN_PAGE,
                                         OPEN_RULES,
+                                        OPEN_CLOSED_SHOP,
                                         OPEN_STORED,
                                         OPEN_LINK,
                                         OPEN_LINK_OTHER,
@@ -190,6 +192,49 @@ class EveningReportIT extends IntegrationTest {
                 .contains("UGX 1,500")
                 .contains("Head Office")
                 .contains("Test Branch Two");
+        assertThat(r.get("covers").get("every").asBoolean()).isTrue();
+
+        // Issue #1401: one of the two shops ticked, and the report says so.
+        user(t, api);
+        administrator(t, api);
+        ResponseEntity<JsonNode> view = api.get("/evening-report/settings", OWNER);
+        Map<String, Object> one = body(false, List.of(), null);
+        one.put("branch_ids", List.of(t.headOffice()));
+        ResponseEntity<JsonNode> saved = api.call(
+                HttpMethod.PUT,
+                "/evening-report/settings",
+                one,
+                OWNER,
+                "*",
+                Map.of("If-Match", view.getHeaders().getETag()));
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode covers = api.get("/evening-report", ADMIN).getBody().get("covers");
+        assertThat(covers.get("every").asBoolean()).isFalse();
+        assertThat(covers.get("count").asInt()).isEqualTo(1);
+        assertThat(covers.get("of").asInt()).isEqualTo(2);
+        assertThat(covers.get("branch").asString()).isEqualTo("Head Office");
+    }
+
+    /** Issue #1401: a shop closed since is not in the report of a day it sold on, so the report never says All shops. */
+    @Test
+    void aShopClosedSinceIsLeftOutAndTheReportSaysOpenShops() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve", false, true, OPEN_CLOSED_SHOP);
+        RetailTestSupport api = sales(t);
+        UUID third = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("INSERT INTO branches (id, tenant_id, code, name, status, closed_at)"
+                        + " VALUES (?, ?, 'OLD', 'Old Shop', 'inactive', now())")
+                .params(third, t.tenantId())
+                .update();
+
+        JsonNode covers = api.get("/evening-report", ADMIN).getBody().get("covers");
+        assertThat(covers.get("every").asBoolean()).isTrue();
+        assertThat(covers.get("open_only").asBoolean()).isTrue();
+
+        EveningApi.Report report = tenantJobs.callAs(t.tenantId(), () -> reports.report(null, false));
+        assertThat(String.join(" ", new EveningPicture().texts(report)))
+                .contains("all open shops")
+                .doesNotContain("all shops");
     }
 
     @Test

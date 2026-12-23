@@ -4,7 +4,9 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.notifications.EmailAttachments;
 import com.rincoltech.bms.core.notifications.NumberKeys;
 import com.rincoltech.bms.core.notifications.Outbox;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Cancel;
@@ -77,6 +79,7 @@ class EveningReportService {
     private final TransactionTemplate writing;
     private final TransactionTemplate alone;
     private final NumberKeys numberKeys;
+    private final Branches places;
 
     EveningReportService(
             EveningFigures figures,
@@ -90,7 +93,9 @@ class EveningReportService {
             JdbcClient jdbc,
             ObjectMapper mapper,
             PlatformTransactionManager transactions,
-            NumberKeys numberKeys) {
+            NumberKeys numberKeys,
+            Branches places) {
+        this.places = places;
         this.numberKeys = numberKeys;
         this.figures = figures;
         this.settings = settings;
@@ -244,7 +249,12 @@ class EveningReportService {
                         .toList(),
                 List.of(),
                 null,
-                null);
+                null,
+                FiguresCover.named(
+                        shops.stream().map(ShopDay::name).toList(),
+                        figures.shops().size(),
+                        // The report holds open shops only: a shop closed since has its sales of that day left out.
+                        places.all().stream().anyMatch(b -> !b.active() && b.sellsGoods())));
     }
 
     private static Map<UUID, EveningFigures.ShopDay> byShop(EveningFigures.Day day) {

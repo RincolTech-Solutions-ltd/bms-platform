@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
+import { Covers } from '../covers';
 import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
 import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
@@ -229,6 +231,7 @@ export function CashSummary() {
         </>
       )}
       <div data-tour="cash-days">
+        {report.data && <Covers of={report.data.covers} days={showRange(report.data.from ?? '', report.data.to ?? '')} />}
         {report.data && <CashDays rows={report.data.items ?? []} links={links} range={window.query} />}
       </div>
     </Gate>

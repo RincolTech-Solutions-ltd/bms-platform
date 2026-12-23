@@ -1,5 +1,7 @@
 package com.rincoltech.bms.retail.evening.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -58,7 +60,9 @@ final class EveningApi {
             @Schema(
                     description =
                             "When a copy of this day was sent to WhatsApp, so the page can offer it; null when none was")
-            Instant sentCopyAt) {
+            Instant sentCopyAt,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {
 
         Report withLines(List<String> lines) {
             return new Report(
@@ -75,7 +79,8 @@ final class EveningApi {
                     cancels,
                     List.copyOf(lines),
                     sentAt,
-                    sentCopyAt);
+                    sentCopyAt,
+                    covers);
         }
 
         /** This day as the copy sent at {@code at}; null for a copy not yet sent. */
@@ -94,7 +99,8 @@ final class EveningApi {
                     cancels,
                     aiLines,
                     at,
-                    at);
+                    at,
+                    covers);
         }
 
         /** The live figures, naming when a copy was sent, if one was. */
@@ -113,7 +119,8 @@ final class EveningApi {
                     cancels,
                     aiLines,
                     null,
-                    at);
+                    at,
+                    covers);
         }
     }
 

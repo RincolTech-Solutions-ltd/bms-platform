@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -51,13 +52,17 @@ class HomeService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
+    private final Branches places;
+
     HomeService(
             DashboardRepository dashboard,
             CreditRepository credit,
             SalesAnalysisRepository analysis,
             HomeRepository repo,
             CurrentTenant tenant,
-            BusinessClock clock) {
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.dashboard = dashboard;
         this.credit = credit;
         this.analysis = analysis;
@@ -114,7 +119,19 @@ class HomeService {
             openOrders = repo.openOrders(orderFilter);
         }
         return new Summary(
-                today, tenant.profile().currency(), weekFrom, sales, takings, owed, top, lines, lowStock, openOrders);
+                today,
+                tenant.profile().currency(),
+                weekFrom,
+                sales,
+                takings,
+                owed,
+                top,
+                lines,
+                lowStock,
+                openOrders,
+                money ? places.cover(filter) : null,
+                lowStock == null ? null : places.cover(stockFilter),
+                openOrders == null ? null : places.cover(orderFilter));
     }
 
     /** True when the caller reads the cash book in every branch of the filter (every branch when null). */

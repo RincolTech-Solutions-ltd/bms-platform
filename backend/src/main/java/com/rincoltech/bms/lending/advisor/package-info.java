@@ -16,7 +16,7 @@
 @ApplicationModule(
         id = "lending.advisor",
         displayName = "Lending: AI advisor",
-        allowedDependencies = {"kernel", "core.ai", "core.help", "core.tenancy", "lending.insights"})
+        allowedDependencies = {"kernel", "core.ai", "core.help", "core.tenancy", "lending.insights", "lending.watch"})
 package com.rincoltech.bms.lending.advisor;
 
 import org.springframework.modulith.ApplicationModule;

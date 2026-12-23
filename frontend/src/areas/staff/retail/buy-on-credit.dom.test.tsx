@@ -146,7 +146,7 @@ describe('what I owe suppliers', () => {
 
   it('shows the total first, then each supplier with what is owed, Pay and Statement', () => {
     render(<OwedList report={report} />);
-    expect(screen.getByTestId('payables-total').textContent).toBe('You owe suppliers UGX 57,000 in all.');
+    expect(screen.getByTestId('payables-total').textContent).toMatch(/^You owe suppliers.*as of .*UGX 57,000$/);
     const first = screen.getByTestId('payable-s1');
     expect(first.textContent).toContain('Test Supplier 01');
     expect(first.textContent).toContain('Owed UGX 50,000');
@@ -229,8 +229,8 @@ describe('amounts on the screen', () => {
     expect([...owed.container.querySelectorAll('.num')].map((n) => n.textContent)).toEqual(['UGX 7,000', 'UGX 7,000']);
     owed.unmount();
     const phone = render(<PayablesReport report={report} phone />);
-    // Owed in all, the five ages, received not invoiced; and the same for the totals card.
-    expect(phone.container.querySelectorAll('.num')).toHaveLength(14);
+    // What is owed in all, first (issue #1401); then owed in all, the five ages, received not invoiced; and the same for the totals card.
+    expect(phone.container.querySelectorAll('.num')).toHaveLength(15);
   });
 });
 

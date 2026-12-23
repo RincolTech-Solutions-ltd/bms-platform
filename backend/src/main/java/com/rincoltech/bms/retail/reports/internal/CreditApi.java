@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -100,7 +101,9 @@ final class CreditApi {
             int customerCount,
 
             @Schema(description = "Buyers owing the most first")
-            List<AgeingCustomer> customers) {}
+            List<AgeingCustomer> customers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(
             name = "RetailPaymentDay",
@@ -111,6 +114,9 @@ final class CreditApi {
 
     @Schema(name = "RetailPaymentMethodTotal")
     record PaymentMethod(String method, int count, long amountMinor) {}
+
+    @Schema(name = "RetailCreditClosedShop", description = "Owed on the sales of a shop that is closed")
+    record ClosedShop(UUID branchId, String name, long owedMinor) {}
 
     @Schema(name = "RetailCreditControl")
     record Report(
@@ -136,5 +142,10 @@ final class CreditApi {
             List<PaymentDay> payments,
 
             List<PaymentMethod> paymentsByMethod,
-            long paymentsMinor) {}
+            long paymentsMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @Schema(description = "Closed shops counted in totals that are still owed money, by name")
+            List<ClosedShop> closedShops) {}
 }

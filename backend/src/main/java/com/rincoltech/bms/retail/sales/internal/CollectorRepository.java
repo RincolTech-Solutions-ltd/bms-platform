@@ -27,9 +27,12 @@ class CollectorRepository {
 
     private static final String OWED = "(s.total_minor - s.paid_minor + " + SalesRepository.feeOwed("s") + ")";
 
-    private static final String OPEN = " WHERE s.tenant_id = " + TENANT
-            + " AND s.payment_method = 'credit' AND s.status = 'completed' AND s.customer_id IS NOT NULL"
+    /** Every credit sale still owing, as credit control counts it. */
+    private static final String STILL_OWING = " WHERE s.tenant_id = " + TENANT
+            + " AND s.payment_method = 'credit' AND s.status = 'completed'"
             + " AND (s.total_minor > s.paid_minor OR " + SalesRepository.feeOwed("s") + " > 0)";
+
+    private static final String OPEN = STILL_OWING + " AND s.customer_id IS NOT NULL";
 
     private final JdbcClient jdbc;
 
@@ -92,6 +95,36 @@ class CollectorRepository {
 
     private static String branch(List<UUID> branchIds) {
         return branchIds == null ? "" : " AND s.branch_id IN (:branchIds)";
+    }
+
+    /** What is owed in scope by buyers with a record, and by names typed in with a sale (issue #1401). */
+    record OwedTotals(long withRecord, long withoutRecord) {}
+
+    /** Together they are the total of credit control for the same branches. */
+    OwedTotals owedTotals(List<UUID> branchIds, LocalDate today) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return new OwedTotals(0, 0);
+        }
+        return jdbc.sql("SELECT coalesce(sum(" + OWED + ") FILTER (WHERE s.customer_id IS NOT NULL), 0) AS with_record,"
+                        + " coalesce(sum(" + OWED + ") FILTER (WHERE s.customer_id IS NULL), 0) AS without_record"
+                        + " FROM retail_sales s" + STILL_OWING + branch(branchIds))
+                .params(params(branchIds, today))
+                .query((rs, n) -> new OwedTotals(rs.getLong("with_record"), rs.getLong("without_record")))
+                .single();
+    }
+
+    /** What is still owed at each closed shop of the scope (issue #1401): no picker names them, so the page does. */
+    List<CollectorApi.ClosedShop> closedShops(List<UUID> branchIds, LocalDate today) {
+        if (branchIds != null && branchIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("SELECT b.id, b.name, sum(" + OWED + ") AS owed FROM retail_sales s"
+                        + " JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id" + STILL_OWING
+                        + branch(branchIds) + " AND b.status <> 'active' GROUP BY b.id, b.name ORDER BY b.name, b.id")
+                .params(params(branchIds, today))
+                .query((rs, n) -> new CollectorApi.ClosedShop(
+                        rs.getObject("id", UUID.class), rs.getString("name"), rs.getLong("owed")))
+                .list();
     }
 
     /** How many buyers with a record owe in scope. */

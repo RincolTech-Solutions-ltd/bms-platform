@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { retail, type SupplierPayables, type SupplierPayablesRow } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
+import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { SkeletonList } from '../../../components/states';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { canUse, capabilityOn } from './permissions';
 import { AGEING_COLUMNS } from './payables-state';
-import { showDate } from './transfers';
 import { Gate, Problem, Money, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -39,13 +41,21 @@ function SupplierActions({ row }: { row: SupplierPayablesRow }) {
   );
 }
 
+/** What every supplier is owed, first on the page: the sum, the shops it covers and the day. */
+function OwedInAll({ report }: { report: SupplierPayables }) {
+  return (
+    <div data-testid="payables-total">
+      <KeyFigure label="You owe suppliers" covers={<Covers of={report.covers} days={asOf(report.as_of)} />} value={<Money minor={report.totals?.owed_minor ?? 0} />} />
+    </div>
+  );
+}
+
 /** Without the purchasing capability: each supplier owed something with the balance, Pay and Statement, and the total first. */
 export function OwedList({ report }: { report: SupplierPayables }) {
   const suppliers = (report.suppliers ?? []).filter((r) => (r.owed_minor ?? 0) > 0);
   return (
     <section aria-label={WORDS.whatIOweSuppliers} data-testid="payables-report" data-tour="payables-report">
-      <p className="rt-total" data-testid="payables-total">You owe suppliers <Money minor={report.totals?.owed_minor ?? 0} /> in all.</p>
-      <p className="hint">As of {showDate(report.as_of)}.</p>
+      <OwedInAll report={report} />
       {suppliers.length === 0 ? (
         <p className="empty-state">You owe no supplier anything. Stock bought {WORDS.onCredit.toLowerCase()} in {WORDS.buyStock} shows here.</p>
       ) : (
@@ -69,7 +79,8 @@ export function PayablesReport({ report, phone = false }: { report: SupplierPaya
   const totals = report.totals ?? {};
   return (
     <section aria-label="What you owe suppliers" data-testid="payables-report" data-tour="payables-report">
-      <p className="hint">As of {showDate(report.as_of)}. Tap a supplier&apos;s name to pay them.</p>
+      <OwedInAll report={report} />
+      <p className="hint">Tap a supplier&apos;s name to pay them.</p>
       {suppliers.length === 0 && <p className="empty-state">You owe no supplier anything, and no goods are waiting for an invoice.</p>}
       {suppliers.length > 0 && phone && (
         <ul style={{ listStyle: 'none', padding: 0 }}>
@@ -128,6 +139,7 @@ export function SupplierPayablesPage() {
   const phone = useIsPhone();
   const purchasing = capabilityOn(me, 'retail', 'purchasing');
   const report = useQuery({ queryKey: ['retail', 'supplier-payables'], queryFn: () => retail.supplierPayables(), enabled: canUse(me, 'supplierPayables') });
+  useSaysCovers(report.data?.covers);
   return (
     <Gate screen="supplierPayables" title={WORDS.whatIOweSuppliers} wide={purchasing}>
       <Hint tour="payables-help">

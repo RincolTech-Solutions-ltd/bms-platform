@@ -40,7 +40,7 @@ describe('the savings form of a salesperson at 412px (#768)', () => {
   // JUSTIFICATION-A3: the 412px case for sales staff that issue #799 asks for, beside the #768 case.
   it("as sales staff with the owner's switch on (#799, #827): the form and every month's savings grouped with totals fit, no void, no profit", async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    await openLayout(page, 'layout/savings.html?sales', page.getByText('Saved in all shops'));
+    await openLayout(page, 'layout/savings.html?sales', page.getByText('everything saved so far'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     expect(await page.locator('.key-figure-value').textContent()).toBe('UGX 240,000');
     expect(await page.getByRole('heading', { name: /November 2026\s*UGX 1,350,000/ }).count()).toBe(1);

@@ -178,10 +178,10 @@ export function Group({ title, children, tourId, tip }: { title: string; childre
  * The save bar: sticks to the bottom of the screen on a phone so the main action is always under the thumb, says in words
  * what is stopping it, and keeps Cancel next to it.
  */
-export function SaveBar({ label, busy, blocked, cancel, tourId }: { label: string; busy: boolean; blocked?: string; cancel: ReactNode; tourId?: string }) {
+export function SaveBar({ label, busy, blocked, unblock, cancel, tourId }: { label: string; busy: boolean; blocked?: string; /** A button that may end what blocks it, beside the words that say what it is. */ unblock?: ReactNode; cancel: ReactNode; tourId?: string }) {
   return (
     <div className="mf-savebar" data-tour={tourId}>
-      {blocked && <p className="mf-savebar-note" role="status">{blocked}</p>}
+      {blocked && <div className="mf-savebar-note"><span role="status">{blocked}</span>{unblock}</div>}
       <div className="mf-savebar-row">
         {cancel}
         <BusyButton busy={busy} type="submit" className="rt-primary" disabled={!!blocked} aria-disabled={busy || !!blocked}>

@@ -328,6 +328,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
+- **Built (a browser with no service worker is told of a new version, issue #1425, ADR-088 decision 5, NFR-OFF-06):** PWA only,
+  no migration, no API change. Chrome on an iPhone has no worker, so nothing ever told its open tab of a release.
+  `frontend/src/app/without-worker.ts` has the updater's checks ask the web server for `/app-build.json` there; the same notice and
+  safe moments follow. The server is asked again before the toast, and any touch, key or scroll since the safe moment calls the
+  reload off. One automatic try for each build in a tab. In every browser the one-time link pages, the steps
+  after the password and two-step set-up count as unsaved work, and a write sent outside `api` goes through `whileSending`. Tests: `without-worker.dom.test.tsx`,
+  `layout/without-worker.sw.test.ts` (Chromium and WebKit, two builds).
 - **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
   owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
   applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
@@ -671,6 +678,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (Ask your business, the backend, issue #1393, ADR-220):** migration `V195` (`ai_questions`, the assistant's own daily
+  allowance: counts and closed words, never text). `POST /lending/advisor/ask` answers a question in the owner's own words as
+  server-sent events. A model (`core.ai` `AssistantModel`, Anthropic's Messages API with 18 read-only lookups) picks lookups and then
+  lines; **our code writes every sentence** (`AskLookups` over the new ports `LoanRecords`, `LendingPerformance.months` and
+  `LoanWatchFindings`), names go out as codes (`AskQuestion`, `AskCodes`) and come back on the screen (`AskShown`), follow-ups live 30
+  minutes in memory (`AskConversations`). A new sentence needs a reader in `AskLookupsTest`, which works it out again from raw
+  instalments and payments and fails on a shape it does not know; a short form says what it leans on (`AskFound.Line.after`). Each
+  lookup starts from its `AskFound.Cover`: what this person may not see, and days before BMS held the whole book, are said in the
+  sentence. `AskRealQuestionsTest` asks the 86 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
+  plays the model's choices again from `ask/owner-answers.json`. Nobody may use it until `BMS_ASK_TENANTS` names a business, and
+  while `AiNotice.ASK_IN_FORCE` is false only one that is marked `tenants.made_up` (the proposed notice is `AiNoticeNext`). A phone,
+  ID or account number in a typed question is found by `kernel` `TypedNumbers`, for this and for Ask BMS on figures. The screen comes next; until then lending keeps the question box of ADR-176.
 - **Built (the lending morning brief is three plain things to do, issue #1377, ADR-215):** migration `V194` (deletes the ended job's
   row), no permission or notice change; `GET /lending/advisor/brief` has a new body. `lending.advisor.internal.MorningBrief` ranks and
   writes at most three points (what is happening, why today, one thing to do, the screen) over the new port
@@ -2092,7 +2111,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `core.reporting` | Report catalogue and runs: the queue, the runner job, one snapshot transaction per run into a spool, JSON, CSV, PDF and Excel files, cancel and the 30 day expiry (ADR-038, issues #214 and #217); verticals register their reports; Download my data and its weekly email (ADR-074, issue #334), its one-button flow, ready push and reuse of an up-to-date file (ADR-188, issue #1241) | RPT; chapter 14 | 6.5 `report_runs` | 7.11.8 |
 | `core.imports` | Customer data onboarding (ADR-027): runs, guards and the resumable commit (#127, `V127`); the quarantined upload (#128, `V129`); the canonical template contract `ImportTemplate`, which a vertical registers as a bean and the core reads through the `ImportTemplates` registry with one JSON Schema per template version, and a business's append-only mapping versions `ImportMappings` with the validator (#129, `V139`, fixtures in `fixtures/imports/`); the validation (#130, `V140`) and the review queue (#131, `V141`); the preview `ImportPreview` with the templates' `ImportForecast`, and the dry run, the commit rolled back in one outer transaction, with the report `CommitReport` stored on the run (#132, `V142`); the commit (#133, `V143`): the `import_commit` approval through `core.approvals`, the verified dump, the batches in dependency order with a 10 minute statement timeout, `import_refs` by `ImportRefs.sourceRef` with `CHANGED_SINCE_IMPORT`, opening journals through `core.ledger`, the templates' policy decisions (`ImportTemplate.Policy`) and no side effects from a batch; the reconciliation and the customer's sign-off (#134, `V144`): `ImportReconciliation`, made by the commit as it finishes from the staged rows and the books (the ledger's port, the templates' `ImportBooks`), stored append-only and signed by the tenant admin with `core.imports.sign_off`; the metrics of a run from its stored data, the hypercare defect log and the platform report by slug (`ImportMetrics`, #140, `V148`); depends on `core.approvals`, `core.ledger` and `core.tenancy` | IMP; chapter 13 | 13.4, 6.5 Import tables | 7.11.9 |
 | `core.payments` (ADR-035, issue #213, migration `V54`) | The `PaymentGateway` port, the Pesapal v3 adapter and an in-process fake, payment intents with a database-guarded state machine, the public notification endpoints (hints only), the status checker and poller, the `PurposeHandler` registry, each lender's own merchant account (issue #233, migration `V56`, `docs/runbooks/connect-lender-pesapal-account.md`) and the tenant switch; off unless configured (`docs/runbooks/payments.md`) | PAY; chapter 12 | 6.5 | 7.11.10 |
-| `core.ai` (ADR-037, issue #220, migration `V51`) | The `LlmClient` port and one OpenAI-compatible adapter, the `AiGateway` every caller uses (tenant switch, platform allow-list, daily token and cost caps checked before any network call, an optional daily limit of calls of one purpose counted with the reservation (issue #1207), circuit breaker, 30 second budget), the `ai_calls` log of counts and a request hash and never text, the settings group `ai` through `AiSettings`, a recording stub refused outside dev and test, and `LlmClientFactory`, the same adapter for a caller with its own providers (Ask BMS, ADR-096); off by default (`docs/runbooks/ai-assistant.md`); depends on no vertical | FR-AIA | 6.13 `ai_calls` | none |
+| `core.ai` (ADR-037, issue #220, migration `V51`) | The `LlmClient` port and one OpenAI-compatible adapter, the `AiGateway` every caller uses (tenant switch, platform allow-list, daily token and cost caps checked before any network call, an optional daily limit of calls of one purpose counted with the reservation (issue #1207), circuit breaker, 30 second budget), the `ai_calls` log of counts and a request hash and never text, the settings group `ai` through `AiSettings`, a recording stub refused outside dev and test, and `LlmClientFactory`, the same adapter for a caller with its own providers (Ask BMS, ADR-096); for Ask your business the port `AssistantModel` over the native Messages API and `AssistantQuestions` with its own allowance in `ai_questions` (`V195`, ADR-220); off by default (`docs/runbooks/ai-assistant.md`); depends on no vertical | FR-AIA | 6.13 `ai_calls` | none |
 | `core.help` (ADR-096, issue #20, migration `V108`) | Ask BMS: the help articles read from the app's files with its revision, the question scrub, full-text retrieval filtered to the asker, the provider chain Gemini, Groq, DeepSeek (never Claude) through `core.ai.LlmClientFactory`, the answer cache, the daily question cap and the spend log; off unless `BMS_HELP_ASK_TENANTS` names the business (`docs/runbooks/ask-bms.md`); the ports `FigureNotes` (ADR-170) and `FigureQuestions` (questions about the business's own figures, the model picking one report query of a vertical's fixed list, behind the AI assistant's gate, ADR-176); answers from the app map (`AppMap`, `AppMapFallback`: `frontend/src/words/app-map.json` from feature search, the screens the asker may open, one line through Ask BMS's chain held to the assistant's caps by `core.ai.LlmClient.Caps`, purpose `help_fallback`) when no article answers, the help gaps (`help_gaps`, migration `V177`) and their public port `HelpGaps` for the operator's weekly list (ADR-189, issue #1242) | HLP | 6.5 `help_ask_questions`, `help_ask_tickets`, `help_ask_spend`, `help_ask_answers`, `help_gaps` | 7.11.28 |
 | `core.jobs` | db-scheduler tasks, per-tenant job runner (ADR-008) | 5.4.4 | `scheduled_tasks` | none |
 | `core.operations` | `/version`, readiness, database role guard, the `Idempotency-Key` protocol | NFR-SEC-03 | none | 7.8, 7.11.1 |
@@ -2104,8 +2123,8 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `lending.seed` | The `seed-lending` command: fabricated loan book, savings and investments for one empty staging tenant (ADR-026, ADR-031, ADR-032) | none | none (writes 6.7 tables) | none (a command, `docs/runbooks/seed-lending.md`) |
 | `lending.savings` | Savings products, accounts, movements, end of day and interest, statements, savings reports (ADR-032) | SAV | 6.7 | 7.11.15 |
 | `lending.investments` | Investment products, investments, returns job, maturity, rollover, early withdrawal, maturity ladder (ADR-031) | INV; 3.25.1 R-INV | 6.7 | 7.11.16 |
-| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `MorningFigures` (ADR-215) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-199) | INS | 6.7 | 7.11.22 |
-| `lending.advisor` (ADR-037, ADR-215) | The morning brief ranked and written by our code over `MorningFigures`, Explain this (the model chooses codes, ADR-212), the question box (ADR-176), the assistant's settings | FR-AIA | 6.13 `lending_ai_briefs` (not used since ADR-215) | 7.11.24 |
+| `lending.insights` | The insights read model, snapshots, daily digest, panel registry (ADR-030); the public ports `InsightsFigures` (ADR-038), `MorningFigures` (ADR-215), `LoanRecords` (ADR-220) and `LendingPerformance` with How my lending is doing, `/lending/performance` (ADR-199) | INS | 6.7 | 7.11.22 |
+| `lending.advisor` (ADR-037, ADR-215, ADR-220) | Ask your business (`Ask*`), the morning brief ranked and written by our code over `MorningFigures`, Explain this (the model chooses codes, ADR-212), the question box (ADR-176), the assistant's settings | FR-AIA | 6.13 `lending_ai_briefs` (not used since ADR-215) | 7.11.24 |
 | `lending.watch` (ADR-193, issue #1154, migration `V180`) | Loans to watch: the deterministic checks over the loan book against the business's own record, ranked by money at risk, the first three with a next step, the route behind `lending.reports.portfolio` (the weekly AI note ended with ADR-212); reads the loan tables with SQL, read only, as `lending.insights` does | INS-10, INS-11 | 6.13 `lending_watch_notes` | 7.11.22a |
 | `lending.reports` (ADR-038; `lending.par` built in #214, `lending.portfolio_outstanding` in #217) | The definitions of the seven formal reports and the monthly pack, built on the insights figures through the public `InsightsFigures` port | RPT; chapter 14 section 14.10 | 6.5 `report_runs` | 7.11.8 |
 | `lending` collections | Due lists, arrears, actions | CLN | 6.7 | 7.11.17 |
@@ -2260,6 +2279,23 @@ and delete it later: a commit is permanent.
 - No dashes, no real data, no secrets.
 - Reviewed and approved by someone other than the author.
 
+- **Built (a lender's tabs, and lists that start with live loans, issue #1404, ADR-219, FR-UXN-22; the lending performance page's
+  jump and chart colours, issue #1418):** no migration, no new permission; additive API. `GET /lending/loans` takes `order=collect`
+  (keyset over `LoanRepository.CollectPlace`; `totals` on the first page, with their `covers` and `as_of`) and `late`; `GET /lending/loans/positions` says what
+  members owe; the loans Export takes `show`. `areas/staff/lender.ts` is the one list of a lender's tabs (`tabs.tsx`, the tours);
+  `lending/lender-list.tsx` draws Loans, Members, Savings, Investments and Collateral over `ListHeader` (ADR-216). Tests:
+  `LoanApplicationIT`, `ScreenExportsSlice3IT`, `lender-lists.dom.test.tsx`, `tabs.dom.test.tsx`,
+  `layout/lender-lists.layout.test.ts`.
+
+- **Built (loan pages headed by the borrower, tables that fit a phone, a call button on late loans, issue #1405, ADR-218,
+  FR-UXN-20):** no migration, no new permission; additive API. `member_name` on `GET /lending/loans/{loan_id}`; the `arrears`
+  drill-down answers a `phone` column (kind `phone`) only with `lending.members.contact` in the loan's branch, never in the CSV
+  (`InsightsTables.withPhones`, called by the screen's read alone). `lending/loan-top.tsx` holds the shared top of the loan pages
+  (`AskedFor`, `AlreadyOwes`, `AppraisalInShort`, `StillOwed`, `CallButton`); `app/ui/PhoneRows.tsx` is what a wide table becomes
+  under 720px on a screen (`.has-phone-rows`), never on paper; `insights/late-loans.tsx` the late loans on a phone. The base seed
+  now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
+  `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
+
 - **Built (back to the screen after a sign-in, the typed supplier name kept, one refresh at a time across tabs, issue
   #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
   same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
@@ -2276,6 +2312,14 @@ and delete it later: a commit is permanent.
   not sent again (issue #852). `waitingOnSignIn(key)` lets Sell keep its #769 rule: a sale whose 401 waits on a refresh
   past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
   `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
+
+- **Built (every total says which shops and days it covers, issue #1401, ADR-215 amendment, FR-UXN-21, ui-rules rule 54):** no migration, no
+  permission. **The server says it, the screen prints it:** an answer with a total carries `covers` (`core.tenancy.FiguresCover`, from
+  `Branches.cover(filter)` with the filter the figures were read with, `.people(...)` when they are only the caller's own), and `Covers`
+  (`frontend/src/areas/staff/covers.tsx`) draws it with the answer's own day (`asOf`). Never work a scope out from `/me`, and never write a
+  fixed "today". **A page that sends no branch goes in `ALL_SHOPS_PAGES`** (`page-scope.ts`) and calls `useSaysCovers`, so the picker
+  says the same; a new `KeyFigure` must pass `covers`; `covers-guard.test.ts` holds the rest. `GET /lending/advisor/brief` takes `branch_id`;
+  credit control and the credit collector name closed shops still owed money (`closed_shops`) and give one sum.
 
 ## Architecture decision records
 
@@ -2906,6 +2950,15 @@ Accepted (this list is the ADR index):
   made-up businesses, on Home and Insights; the platform's own staff left out of notes about loan officers
 - ADR-216 A phone's list has one row on top, filters in a sheet, and a header that slides away (Accepted, #1395; amends ADR-159
   for these lists): `ListHeader`, My stock first, the other lists one by one
+- ADR-218 Loan pages are headed by the borrower, and a late loan can be called (Accepted, #1405; amends ADR-030, extends
+  ADR-064): `member_name` on the loan, what the borrower owes before a decision, `phone` on the arrears table only with
+  `lending.members.contact`, `PhoneRows` for wide tables on a phone
+- ADR-219 A lender has tabs of its own, and its loans open on the ones to collect (Accepted, #1404; amends ADR-159): Home, Loans,
+  Members, Savings and More; `order=collect` with its own cursor; totals and members' positions under `lending.loans.read`
+- ADR-220 Ask your business: a model looks up the records and chooses sentences our code wrote (Accepted, #1393; amends ADR-037 and
+  ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
+  (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
+  named business, marked as made up, until the product owner approves the notice
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

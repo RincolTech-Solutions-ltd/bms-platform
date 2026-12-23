@@ -148,7 +148,7 @@ describe('investment page', () => {
     expect(html).toContain('UGX 10,417');
     expect(html).toContain('Pay return due');
     expect(html).toContain('Early withdrawal');
-    expect(html).toMatch(/class="table-wrap" tabindex="0" role="region"/);
+    expect(html).toMatch(/class="table-wrap has-phone-rows" tabindex="0" role="region"/);
     expect(html).toContain('UGX 62,500');
     expect(html).toContain('VC-BR1-000001');
     expect(html).toContain('After it: principal UGX 1,000,000, return payable UGX 0');

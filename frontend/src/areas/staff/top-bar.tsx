@@ -16,6 +16,9 @@ import { icons } from '../../components/icons';
 import { useHelpSheet, useTour } from '../../tour/host';
 import { useBackCloses } from '../../app/back';
 import { BranchOptions, ShopLogo } from './branch-picker';
+import { usePath, useSaid } from './covers';
+import { allOf, placesWord } from './covers-words';
+import { alwaysCovers } from './page-scope';
 
 // The parts of the staff top bar (issue #526): one 56px bar whose title is the business and the branch in use, tappable to
 // switch branch, and one menu at the right that holds who is signed in, Help, Light or dark and Sign out (Refresh is a button in
@@ -30,15 +33,18 @@ export function BranchTitle({ me, branch, onChoose }: { me: Me; branch: string |
   const brand = useShellBrand();
   const branches = me.branches ?? [];
   const active = branches.find((b) => b.id === branch);
-  const choices = branches.length + (me.all_branches ? 1 : 0);
-  const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? 'All branches' : choices > 1 ? 'Choose a shop' : '';
+  // Issue #1401: a page that always counts every shop says so here, and has nothing to choose.
+  const path = usePath();
+  const always = alwaysCovers(me, path, useSaid(path));
+  const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
+  const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a shop' : '';
   return (
     <div className="top-title" data-tour="branch-picker">
-      {active ? <ShopLogo url={active.logo_url} name={name} /> : null}
+      {active && !always ? <ShopLogo url={active.logo_url} name={name} /> : null}
       <span className="top-title-text">
         <span className="top-title-business">{brand.name}</span>
         <span className="top-title-branch">
-          <span className="top-title-name">{name}</span>
+          <span className="top-title-name">{always ?? name}</span>
           {choices > 1 && <span className="top-title-chevron" aria-hidden="true">{icons.chevron}</span>}
         </span>
       </span>

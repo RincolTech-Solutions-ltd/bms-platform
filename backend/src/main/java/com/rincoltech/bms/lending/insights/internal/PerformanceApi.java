@@ -1,5 +1,7 @@
 package com.rincoltech.bms.lending.insights.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -61,7 +63,9 @@ final class PerformanceApi {
             @Schema(
                     description = "all (the person sees every branch: All branches together) or yours (a person who"
                             + " sees some branches only: Your branch)")
-            String togetherLabel) {}
+            String togetherLabel,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     /** One period of a level of the drill, or the total of the level. Every amount is integer minor units. */
     @Schema(name = "LendingIncomePeriod")
@@ -120,5 +124,7 @@ final class PerformanceApi {
             @Schema(description = "What is overdue on the active loans today, whatever the period")
             long arrearsNowMinor,
 
-            long arrearsNowLoans) {}
+            long arrearsNowLoans,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 }

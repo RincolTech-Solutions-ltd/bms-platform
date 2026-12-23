@@ -32,7 +32,11 @@ export function ScreenLink({ screen, to, search, children, label, tour, action =
  */
 export function AddButton({ screen, to, label, tour, holds }: { screen: RetailScreen; to: string; label: string; tour?: string; holds?: string }) {
   const { me } = useStaff();
-  if (!canUse(me, screen)) return null;
+  return canUse(me, screen) ? <RoundAdd to={to} label={label} tour={tour} holds={holds} /> : null;
+}
+
+/** The round button itself, for a page that has already decided the person may add (the lender's lists, issue #1404). */
+export function RoundAdd({ to, label, tour, holds }: { to: string; label: string; tour?: string; holds?: string }) {
   return (
     <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour} data-tour-also={holds}>
       {icons.plus}

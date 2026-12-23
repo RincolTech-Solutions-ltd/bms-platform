@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -38,7 +39,10 @@ class PurchasesSummaryService {
     private final PurchasesSummaryRepository repo;
     private final CurrentTenant tenant;
 
-    PurchasesSummaryService(PurchasesSummaryRepository repo, CurrentTenant tenant) {
+    private final Branches places;
+
+    PurchasesSummaryService(PurchasesSummaryRepository repo, CurrentTenant tenant, Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
     }
@@ -84,7 +88,8 @@ class PurchasesSummaryService {
                 .filter(l -> variants || !l.equals("variant"))
                 .toList();
         if (filter != null && filter.isEmpty()) {
-            return new Summary(level, chain, next, available, currency, List.of(), false, null, null);
+            return new Summary(
+                    level, chain, next, available, currency, List.of(), false, null, null, places.cover(filter));
         }
         boolean time = PurchasesSummaryRepository.TIME_LEVELS.contains(level);
         int size = switch (level) {
@@ -112,7 +117,8 @@ class PurchasesSummaryService {
         List<Group> items = more ? rows.subList(0, size) : rows;
         LocalDate nextTo = more && time ? items.getLast().from().minusDays(1) : null;
         Integer nextOffset = more && !time ? offset + size : null;
-        return new Summary(level, chain, next, available, currency, items, more, nextTo, nextOffset);
+        return new Summary(
+                level, chain, next, available, currency, items, more, nextTo, nextOffset, places.cover(filter));
     }
 
     /** The chain of {@code group_by}: known levels only, each once, in the order given. */

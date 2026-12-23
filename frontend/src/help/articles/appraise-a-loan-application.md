@@ -9,8 +9,8 @@ words: appraise, appraisal, visit, score, income, obligations, affordability, su
 ---
 After you visit the member, record what they earn and pay. The app scores the application to help the person who decides.
 
-1. Tap **More**, then **Loans**, and choose **Submitted** under **Status**. Tap the application.
-2. Tap **Appraise** at the bottom. The largest payment the loan would mean shows at the top.
+1. Tap **More**, then **Loans**, and choose **Submitted** under **Status** (on a phone, tap **Filter** first). Tap the application.
+2. Tap **Appraise** at the bottom. The member's name, what they asked for and the largest payment it would mean show at the top.
 3. Type the **Income a month** and the **Other payments a month** the member already makes, and write the **Notes from the visit**.
 4. Tap **Appraise**. The score out of 100, its band and what it suggests show on the application.
 

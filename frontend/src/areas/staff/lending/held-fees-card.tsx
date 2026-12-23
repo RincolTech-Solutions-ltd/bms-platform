@@ -1,3 +1,4 @@
+import { Covers } from '../covers';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { lending } from '../../../api/lending';
@@ -23,6 +24,7 @@ export function HeldFeesCard({ branchIds }: { branchIds?: string[] }) {
       <h2 id="home-fees-back" className="card-title">
         <span>Renewal fees to hand back</span>
       </h2>
+      <Covers of={held.data?.covers} />
       <ol className="home-list">
         {items.map((f) => (
           <li key={f.loan_id}>

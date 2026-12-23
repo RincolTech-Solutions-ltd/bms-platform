@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, daysBefore, retail, type SalesSummaryGroup } from '../../../api/retail';
+import { showRange } from '../../../app/ui/PeriodPicker';
+import { Covers } from '../covers';
+import type { FiguresCover } from '../covers-words';
 import { useStaff } from '../context';
 import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker, type ChartPoint } from './range-ui';
 import { daysBetween, previousWords, rangeDays, rangeTitle, readRange, shortDate, stepWords, writeRange, type RangeChoice, type RangeDays } from './range-state';
@@ -80,7 +83,7 @@ const MONTHS_A_PAGE = 12;
  * at the same time (a year and a bit is two round trips at once, not two in a row). Days (up to 31) and years are one page, and
  * anything that still has more is followed page by page.
  */
-async function ownGroups(level: OwnLevel, from: string | undefined, to: string): Promise<SalesSummaryGroup[]> {
+async function ownGroups(level: OwnLevel, from: string | undefined, to: string): Promise<OwnAnswer> {
   if (level === 'month' && from) {
     const chunks: { from: string; to: string }[] = [];
     let end = to;
@@ -91,17 +94,25 @@ async function ownGroups(level: OwnLevel, from: string | undefined, to: string):
       chunks.push({ from: start > from ? start : from, to: end });
       end = daysBefore(start, 1);
     }
-    return (await Promise.all(chunks.map((c) => pages(level, c.from, c.to)))).flat();
+    const read = await Promise.all(chunks.map((c) => pages(level, c.from, c.to)));
+    return { items: read.flatMap((r) => r.items), covers: read[0]?.covers };
   }
   return pages(level, from, to);
 }
 
-async function pages(level: OwnLevel, from: string | undefined, to: string): Promise<SalesSummaryGroup[]> {
-  const out: SalesSummaryGroup[] = [];
+/** The groups of the person's own sales, and what the server says they cover. */
+interface OwnAnswer {
+  items: SalesSummaryGroup[];
+  covers?: FiguresCover;
+}
+
+async function pages(level: OwnLevel, from: string | undefined, to: string): Promise<OwnAnswer> {
+  const out: OwnAnswer = { items: [] };
   let until: string | undefined = to;
   for (let page = 0; page < 6 && until; page++) {
     const r = await retail.salesSummary({ level, from, to: until });
-    out.push(...(r.items ?? []));
+    out.items.push(...(r.items ?? []));
+    out.covers = r.covers;
     until = r.has_more ? r.next_to : undefined;
   }
   return out;
@@ -130,11 +141,11 @@ export function OwnSales() {
     setChoice(next);
     writeRange(userId, next);
   };
-  const figures = now.data ? ownFigures(now.data) : null;
-  const prev = days.previous && before.data ? ownFigures(before.data) : null;
+  const figures = now.data ? ownFigures(now.data.items) : null;
+  const prev = days.previous && before.data ? ownFigures(before.data.items) : null;
   const words = previousWords(choice, days);
   const title = rangeTitle(choice, days);
-  const points = now.data ? ownSeries(level, days, now.data, days.previous ? before.data : undefined) : [];
+  const points = now.data ? ownSeries(level, days, now.data.items, days.previous ? before.data?.items : undefined) : [];
   return (
     <section className="rt-card stack" aria-label="Your sales" data-tour="own-sales">
       <h2>Your sales, {title}</h2>
@@ -144,6 +155,7 @@ export function OwnSales() {
       {figures && (
         <>
           {prev && <CompareLine words={words} />}
+          <Covers of={now.data?.covers} days={showRange(days.from ?? '', days.to)} />
           <div className="rc-headline">
             <strong className="rc-total num">{money(figures.total)}</strong>
             <ChangeLine now={figures.total} before={prev?.total} words={words} />

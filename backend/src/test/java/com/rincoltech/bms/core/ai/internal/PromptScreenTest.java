@@ -94,6 +94,27 @@ class PromptScreenTest {
         assertThat(check("account \uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17")).contains(Finding.DIGITS);
     }
 
+    /** FR-AIA-18: a Uganda number without its first 0 (issue #1393); sums of money, which are grouped by commas, are not in the way. */
+    @Test
+    void aNumberWithoutItsFirstZeroIsRefused() {
+        for (String text : List.of(
+                "772 123 456",
+                "772-123-456",
+                "772.123.456",
+                "77 21 23 456",
+                "392 123 456",
+                "7 7 2 1 2 3 4 5 6",
+                "(772) 123 456")) {
+            assertThat(check("Call " + text + " today")).as(text).contains(Finding.PHONE);
+        }
+        for (String text : List.of(
+                "UGX 772,123,456 owed on 24 loans, 12% of it late",
+                "2 of the 55 loans, UGX 3,728,277, on 28 December 2026",
+                "a1: UGX 372,123,456 from 1 to 23 December 2026")) {
+            assertThat(check(text)).as(text).isEmpty();
+        }
+    }
+
     @Test
     void datesUuidsAndMaskedIdentifiersAreNotPersonalData() {
         for (String text : List.of(

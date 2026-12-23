@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.reports.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -86,8 +87,15 @@ class ControlsService {
     private final BusinessClock clock;
     private final RetailCapabilities capabilities;
 
+    private final Branches places;
+
     ControlsService(
-            ControlsRepository repo, CurrentTenant tenant, BusinessClock clock, RetailCapabilities capabilities) {
+            ControlsRepository repo,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            RetailCapabilities capabilities,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
         this.clock = clock;
@@ -112,7 +120,8 @@ class ControlsService {
         String currency = tenant.profile().currency();
         if (filter != null && filter.isEmpty()) {
             Period none = new Period(w.from(), w.to(), 0, 0);
-            return new Summary(currency, none, new Period(prevFrom, prevTo, 0, 0), within, cost, List.of());
+            return new Summary(
+                    currency, none, new Period(prevFrom, prevTo, 0, 0), within, cost, List.of(), places.cover(filter));
         }
         ControlsRepository.Window now = window(w.from(), w.to(), filter, within, null, null, null);
         ControlsRepository.Window before = window(prevFrom, prevTo, filter, within, null, null, null);
@@ -142,7 +151,8 @@ class ControlsService {
                 new Period(prevFrom, prevTo, salesBefore.count(), salesBefore.totalMinor()),
                 within,
                 cost,
-                cards);
+                cards,
+                places.cover(filter));
     }
 
     @Transactional(readOnly = true)

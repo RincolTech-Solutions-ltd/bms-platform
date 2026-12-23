@@ -42,7 +42,7 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
     await scrollTo(page, 3000);
     await shot(page, `${who.replaceAll(' ', '-')}-scrolled-${width}`);
     const m = await measure(page);
-    expect(m.where.text).toBe(params.includes('shop=one') ? 'Another test shop with a rather long name on the main road (BR1)' : 'All branches');
+    expect(m.where.text).toBe(params.includes('shop=one') ? 'Another test shop with a rather long name on the main road (BR1)' : 'All shops');
     expect(m.headings).toEqual(params.includes('sales') ? ['In stock', 'Selling price'] : [params.includes('shop=one') ? 'In stock' : 'In all shops', 'Buying price', 'Selling price']);
     await page.close();
   });
@@ -167,7 +167,7 @@ it('says it is offline in the bar while it shows, and over the headings after a 
   await shot(page, 'offline-393');
   await scrollTo(page, 3000);
   const m = await measure(page);
-  expect(m.where).toEqual({ text: 'All branches · Offline · 1 waiting to sync', shown: true, cut: false });
+  expect(m.where).toEqual({ text: 'All shops · Offline · 1 waiting to sync', shown: true, cut: false });
   expect(m.fixed).toBeLessThanOrEqual(100);
   await page.close();
 });

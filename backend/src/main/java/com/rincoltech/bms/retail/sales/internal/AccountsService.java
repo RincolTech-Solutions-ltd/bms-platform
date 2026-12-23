@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
@@ -88,6 +89,8 @@ class AccountsService {
     private final ChangeReasons reasons;
     private final EntryDates entryDates;
 
+    private final Branches places;
+
     AccountsService(
             AccountsRepository repo,
             SalesRepository sales,
@@ -101,7 +104,9 @@ class AccountsService {
             RetailCapabilities capabilities,
             ReturnsRepository returns,
             ChangeReasons reasons,
-            EntryDates entryDates) {
+            EntryDates entryDates,
+            Branches places) {
+        this.places = places;
         this.reasons = reasons;
         this.entryDates = entryDates;
         this.repo = repo;
@@ -251,7 +256,9 @@ class AccountsService {
                 exposure,
                 exposure == null || limit == null ? null : Math.max(0, limit - exposure),
                 exposure == null || limit == null ? null : exposure > limit,
-                t.version());
+                t.version(),
+                places.cover(filter),
+                clock.today(tenant.profile().timezone()));
     }
 
     /** The limit and the terms, replaced under If-Match; {@code retail.credit.manage} only (administrators). */

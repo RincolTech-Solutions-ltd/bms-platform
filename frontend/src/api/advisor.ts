@@ -34,6 +34,8 @@ export interface MorningBrief {
   summary: string;
   points: BriefPoint[];
   note: string;
+  /** The branches and whose loans it covers; absent when the figures could not be read */
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface AdvisorPoint {
@@ -63,6 +65,8 @@ export interface AdvisorBrief {
   points: AdvisorPoint[];
   facts: AdvisorFact[];
   note: string;
+  /** The shops of a stored brief; absent on one made for the caller, whose figures each have a scope of their own */
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface AdvisorAcknowledgement {
@@ -143,8 +147,9 @@ const ifMatch = (version: number) => `"${version}"`;
 
 export const advisor = {
   /** Null when the assistant is off for the business (204): the card is not drawn at all. */
-  async brief(): Promise<MorningBrief | null> {
-    const result = await api.GET('/api/v1/lending/advisor/brief');
+  /** `branchIds`: the branch chosen at the top, so the brief and the figures beside it cover the same loans (issue #1401). */
+  async brief(branchIds?: string[]): Promise<MorningBrief | null> {
+    const result = await api.GET('/api/v1/lending/advisor/brief', { params: { query: { branch_id: branchIds } } });
     if (result.response.status === 204) return null;
     return unwrap(result, 'Could not load your morning brief.') as MorningBrief;
   },
