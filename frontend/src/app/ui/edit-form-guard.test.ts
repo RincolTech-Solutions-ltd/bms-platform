@@ -28,12 +28,11 @@ const USES: Record<string, number> = {
   'staff/lending/savings-products.tsx': 1,
   'staff/notifications/business.tsx': 1,
   'staff/retail/account.tsx': 1,
-  'staff/retail/buyer-pricing.tsx': 1,
   'staff/retail/catalogue-category.tsx': 1,
   'staff/retail/catalogue-family.tsx': 1,
   'staff/retail/catalogue-lists.tsx': 3,
   'staff/retail/catalogue-packs.tsx': 4,
-  'staff/retail/catalogue-people.tsx': 3,
+  'staff/retail/catalogue-people.tsx': 4,
   'staff/retail/catalogue-products.tsx': 3,
   'staff/retail/category-picker.tsx': 1,
   'staff/retail/credit-recognition.tsx': 1,
@@ -68,7 +67,8 @@ function uses(source: string): number {
     .split('\n')
     // Comments, a React key that starts a part again on a new version, and the version of a help video.
     .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && !/\bkey=/.test(line) && !line.includes('videoFile('))
-    .reduce((sum, line) => sum + (line.match(/\.version\b/g) ?? []).length, 0);
+    // `row.version`, and `const { version } = row`.
+    .reduce((sum, line) => sum + (line.match(/\.version\b|(?:const|let) \{[^}]*\bversion\b[^}]*\} =/g) ?? []).length, 0);
 }
 
 it('no new form saves over a version it read for itself (issue #1436): use useEditForm', () => {

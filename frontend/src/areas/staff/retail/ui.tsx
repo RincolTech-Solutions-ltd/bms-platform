@@ -119,27 +119,6 @@ export function changeFailureText(error: unknown, queryClient?: QueryClient): st
   return error instanceof Error ? error.message : 'Something went wrong.';
 }
 
-/** True for a save refused because the record is no longer as it was when its form opened. */
-export const isStale = (error: unknown): boolean => error instanceof RetailError && error.code === 'version_conflict';
-
-/** What a person typed that a refused save did not keep, and whether the form could be started again from the newest record. */
-export interface Refused { yours: string; fresh: boolean }
-
-/**
- * Over a form whose save was refused as stale: someone else changed the record, nothing was saved, and what the person typed, so
- * they can put it back over the newest details if it is still right (review of #1424).
- */
-export function ChangedMeanwhile({ name, refused }: { name: string; refused: Refused }) {
-  return (
-    <div role="alert" className="alert alert-warning">
-      <p>{`Someone else changed ${name} while this form was open, so nothing was saved.`}</p>
-      {refused.fresh
-        ? <p>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</p>
-        : <p>What they saved could not be read. Check the internet, then tap Save again.</p>}
-    </div>
-  );
-}
-
 export function Problem({ error }: { error: unknown }) {
   if (!error) return null;
   return <p role="alert" className="alert alert-danger">{error instanceof Error ? error.message : 'Something went wrong.'}</p>;

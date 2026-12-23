@@ -73,8 +73,8 @@ function ContactFields({ edit, user, self, owner, mfaEnabled, withName, onDone, 
       const saved = await edit.save({
         send: (version) => users.update(user.id ?? '', version, { ...change.body, ...proof }), read: () => users.get(user.id ?? ''),
         fields: (u) => [withName && u.full_name, u.phone_e164, u.email],
-        // A code from the authenticator app works once.
-        again: !withProof,
+        // A code from the authenticator app works once; a password may be sent again.
+        again: !(withProof && proofKind === 'code'),
       }, inWords(change.body.full_name !== undefined && `name ${change.body.full_name}`, change.body.phone !== undefined && `phone ${showPhone(change.body.phone)}`, change.body.email !== undefined && `email ${change.body.email}`));
       sayDone(self ? 'Your details are saved' : `New email or phone saved for ${who}`);
       if (self) void queryClient.invalidateQueries({ queryKey: ['me'] });
@@ -82,7 +82,8 @@ function ContactFields({ edit, user, self, owner, mfaEnabled, withName, onDone, 
       onDone(saved);
     } catch (e) {
       if (isStale(e)) {
-        // The notice says it, over the person's newest details.
+        // The notice says it, over the person's newest details. It stands on the first step, also when those could not be read.
+        setStep('edit');
         void queryClient.invalidateQueries({ queryKey: ['staff-users'] });
         return;
       }

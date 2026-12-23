@@ -801,7 +801,8 @@ class TenantOwnerIT extends IntegrationTest {
                 ownerSession.accessToken());
         assertRefused(old, HttpStatus.PRECONDITION_REQUIRED, "precondition_required");
         // That app shows the detail as it is, so it is a plain sentence.
-        assertThat(old.getBody().get("detail").asString()).isEqualTo("Reload the app and try again.");
+        assertThat(old.getBody().get("detail").asString())
+                .isEqualTo("This app is out of date. Load the page again, then change the roles.");
     }
 
     @Test

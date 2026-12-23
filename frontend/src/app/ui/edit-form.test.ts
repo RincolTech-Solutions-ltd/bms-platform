@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ChangedByOther, saveOver } from './edit-form';
+import { ChangedByOther, NeedsNewCode, saveOver } from './edit-form';
 
 // Issue #1436: what a save does when the record changed while its form was open. The forms themselves are in the edit-forms tests.
 
@@ -35,13 +35,21 @@ describe('saving over a record as the form opened on it', () => {
     expect(o.send).toHaveBeenCalledTimes(1);
   });
 
-  it('the newest record cannot be read, a one-time code, or Cancel tapped meanwhile: never sent again', async () => {
+  it('the newest record cannot be read, or Cancel tapped meanwhile: never sent again', async () => {
     const newer = { version: 5, name: 'Test A' };
-    for (const [patch, wanted] of [[{ read: async () => Promise.reject(new Error('offline')) }, true], [{ again: false }, true], [{}, false]] as const) {
+    for (const [patch, wanted] of [[{ read: async () => Promise.reject(new Error('offline')) }, true], [{}, false]] as const) {
       const o = over(newer, patch);
       expect(await saveOver(opened, o, () => wanted).catch((e: unknown) => e)).toBeInstanceOf(ChangedByOther);
       expect(o.send).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('a one-time code: never sent twice, and nobody is said to have changed anything', async () => {
+    const o = over({ version: 5, name: 'Test A' }, { again: false });
+    const error = await saveOver(opened, o).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NeedsNewCode);
+    expect((error as NeedsNewCode<Row>).now.version).toBe(5);
+    expect(o.send).toHaveBeenCalledTimes(1);
   });
 
   it('any other failure is the caller\'s, and a record with no version is never sent', async () => {

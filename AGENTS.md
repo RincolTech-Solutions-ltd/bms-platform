@@ -331,7 +331,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (a form saves over the record it opened on, issue #1436 step 1, ADR-221):** no migration. `useEditForm`
   (`frontend/src/app/ui/edit-form.tsx`) keeps the record as the form opened on it, sends only what was changed with that version, saves once
   more over the newest version when nothing the form shows has changed, and otherwise starts the form again with `ChangedMeanwhile`.
-  Used by suppliers, items, prices, items with sizes, a person's contact and roles. `PUT /users/{user_id}/roles` needs `If-Match` and
+  Used by suppliers, customers and their prices, items, prices, items with sizes, a person's contact and roles. `PUT /users/{user_id}/roles` needs `If-Match` and
   moves the person's version. **Every new edit form uses it**; `edit-form-guard.test.ts` fails one that does not. Tests:
   `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `TenantOwnerIT`.
 - **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.

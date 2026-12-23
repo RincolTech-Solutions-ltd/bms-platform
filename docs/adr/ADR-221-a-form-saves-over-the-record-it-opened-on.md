@@ -21,7 +21,8 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
 1. **One helper, `useEditForm` (`frontend/src/app/ui/edit-form.tsx`).** A form remembers the record as it was when it opened. What the
    person changed is told against that record, only that is sent, and it goes with that record's version.
 2. **A refusal is looked at before it is shown.** The newest record is read. When nothing this form shows has changed, the same save
-   goes once more over the newest version, unless the form was closed meanwhile or carries a one-time code. Otherwise the form
+   goes once more over the newest version, unless the form was closed meanwhile: a form
+   that left the screen counts as closed, whatever closed it. A save with a one-time code asks for the next code instead. Otherwise the form
    starts again from the newest record, says that someone else changed it, and shows what the person had put in.
 3. **It never looks saved when it is not.** Save tapped again with nothing put in keeps the form and says that nothing is saved.
    An answer that comes after Cancel does not open the form again.
@@ -41,7 +42,8 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
 
 - After a real clash the person puts their change in again.
 - An app from before this release cannot change roles until it has updated: its request has no version and is
-  refused, with the words "Reload the app and try again."
+  refused, with the words "This app is out of date. Load the page again,
+  then change the roles."
 
 **Watch for:**
 

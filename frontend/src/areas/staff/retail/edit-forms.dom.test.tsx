@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMe } from '../../../api/retail-mock';
 import { chooseCategory } from '../../../test-utils/category-picker';
@@ -207,6 +207,39 @@ describe('an item', () => {
     press(/^Save the new price/);
     await waitFor(() => expect(kept.sell_minor).toBe(5500));
     expect(kept.cost_minor).toBe(4200);
+  });
+});
+
+describe('Cancel tapped while the newest details are being read (review of #1441)', () => {
+  it.each(['edit', 'price'] as const)('the %s form: what was cancelled is never saved', async (mode) => {
+    kept = { id: 'p1', code: 'FIT-0001', description: 'Test bulb', category_id: 'c1', category: 'Fittings', unit_id: 'u1', unit: 'piece', sell_minor: 5000, cost_minor: 3000, active: true, version: 4 };
+    const said = vi.fn();
+    function Page() {
+      const [open, setOpen] = useState(true);
+      return open ? <Editing id="p1" mode={mode} onSaved={said} onCancel={() => setOpen(false)} onOpen={() => undefined} /> : <p>The list</p>;
+    }
+    shell(<Page />);
+    await screen.findByRole('button', { name: mode === 'edit' ? /^Save changes/ : /^Save the new price/ });
+    if (mode === 'edit') type(/^Description/, 'Test bulb 9W');
+    else {
+      type(/^New selling price/, '5500');
+      type(/^Why is the price changing/, 'Test reason');
+    }
+    // Only a photo moved: without Cancel the save would go once more by itself.
+    kept = { ...kept, photo_id: 'd9', version: 5 };
+    let answer: () => void = () => undefined;
+    const wait = new Promise<void>((done) => (answer = done));
+    slowRead = () => wait;
+    press(mode === 'edit' ? /^Save changes/ : /^Save the new price/);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+    expect(sent).toHaveLength(1);
+    press(/^Cancel$/);
+    expect(screen.getByText('The list')).toBeTruthy();
+    answer();
+    await act(async () => void (await new Promise((done) => setTimeout(done, 30))));
+    expect(sent).toHaveLength(1);
+    expect(said).not.toHaveBeenCalled();
+    expect(kept).toMatchObject({ description: 'Test bulb', sell_minor: 5000 });
   });
 });
 

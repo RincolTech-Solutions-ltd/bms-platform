@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // Every form that changes a saved record goes through this (issue #1436). The app reads records again by itself, as when the person comes
 // back to it, so a form that compares its fields with the newest record, or saves over the newest version, puts back what was there
@@ -23,6 +23,17 @@ export class ChangedByOther<T> extends Error {
   }
 }
 
+/**
+ * The record moved on, but not in what this form shows, and the request carried a code that works once: nothing was saved, nobody
+ * changed what is on screen, and the person only has to give the next code. `now` is the record to save over then.
+ */
+export class NeedsNewCode<T> extends Error {
+  readonly code = 'needs_new_code';
+  constructor(readonly now: T) {
+    super('Nothing is saved yet: that code can be used only once. Type the next code, then save again.');
+  }
+}
+
 export interface SaveOver<T, R> {
   /** Sends the change over this version. */
   send: (version: number) => Promise<R>;
@@ -30,7 +41,7 @@ export interface SaveOver<T, R> {
   read: () => Promise<T | undefined>;
   /** What this form shows of a record, to tell whether a change by someone else is in it. */
   fields: (record: T) => unknown;
-  /** False when the same request cannot be sent twice (it carries a one-time code). */
+  /** False when the same request cannot be sent twice (it carries a one-time code): {@link NeedsNewCode} then. */
   again?: boolean;
 }
 
@@ -44,7 +55,10 @@ export async function saveOver<T extends Versioned, R>(from: T, { send, read, fi
   }
   const now = await read().catch(() => undefined);
   const same = now?.version !== undefined && now.version !== from.version && JSON.stringify(fields(now)) === JSON.stringify(fields(from));
-  if (!same || !again || !wanted()) throw new ChangedByOther(now);
+  if (!same) throw new ChangedByOther(now);
+  if (!again) throw new NeedsNewCode(now);
+  // Asked right before the second save: a form that was cancelled or left the screen meanwhile saves nothing more.
+  if (!wanted()) throw new ChangedByOther(now);
   try {
     return await send(now.version as number);
   } catch (error) {
@@ -63,6 +77,8 @@ export function useEditForm<T extends Versioned>(first: T | null = null) {
   const [state, setState] = useState<Open<T>>({ from: first, refused: null, round: 0 });
   // Which opening of the form a save belongs to: an answer that comes after Cancel must not open the form again (review of #1424).
   const opening = useRef(0);
+  // A form that left the screen is closed, whatever closed it: its own Cancel, the sheet's cross or Back (review of #1441).
+  useEffect(() => () => void opening.current++, []);
   const open = useCallback((record: T) => {
     opening.current++;
     setState((s) => ({ from: record, refused: null, round: s.round + 1 }));
@@ -86,6 +102,8 @@ export function useEditForm<T extends Versioned>(first: T | null = null) {
         const now = error.now as T | undefined;
         setState((s) => ({ from: now ?? s.from, refused: { yours, fresh: now !== undefined }, round: now ? s.round + 1 : s.round }));
       }
+      // The form stays as it is, over the newest record.
+      if (error instanceof NeedsNewCode && wanted()) setState((s) => ({ ...s, from: error.now as T, refused: null }));
       throw error;
     }
   };
