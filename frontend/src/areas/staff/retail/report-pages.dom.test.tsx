@@ -12,13 +12,15 @@ import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
 import { CashDays, CashSummary, shortDay } from './cash-summary';
 import { ControlsPage } from './controls';
-import { EveningReportView } from './evening-report';
+import { EveningReportView, noSalesWords } from './evening-report';
+import { BarToolsSlot } from '../../../app/ui/bar-tools';
+import { ExportButton } from '../../../app/ui/ExportButton';
 import { EVENING_SAMPLE } from './evening-test-data';
 import { MarginsPage } from './margins';
 import { ProfitTable } from './profit';
 import { AllSales } from './sales';
 
-// The reports on a phone (issue #1410, ui-rules rule 57): the days in one button, the other choices behind Filter, and nothing said
+// The reports on a phone (issue #1410, ui-rules rule 59): the days in one button, the other choices behind Filter, and nothing said
 // about nothing. How far down the first figure is, is measured by layout/report-pages.layout.test.ts. Every name and amount is invented.
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -56,7 +58,7 @@ describe('a report on a phone', () => {
     expect(screen.queryByRole('heading', { name: 'Price changes' })).toBeNull();
     expect(screen.getByTestId('nothing-in').textContent).toContain('price changes');
     fireEvent.click(screen.getByRole('button', { name: 'Days: Last 30 days' }));
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Choose the days' })).getByRole('button', { name: 'Last 7 days' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Days' })).getByRole('button', { name: 'Last 7 days' }));
     await waitFor(() => expect(margins).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 6), to: today, targetBp: 2000 })));
     fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
     fireEvent.change(await screen.findByLabelText('Margin target'), { target: { value: '30' } });
@@ -69,7 +71,7 @@ describe('a report on a phone', () => {
 
   it('Controls says in one line that there is nothing to check, and still offers every check', async () => {
     const card = (metric: string) => ({ metric, tracked: true, count: 0, previous_count: 0, value_minor: 0 });
-    vi.spyOn(retailControls, 'summary').mockResolvedValue({ cards: ['voided_sales', 'returns'].map(card), period: { from: today, to: today, sales_count: 0, sales_minor: 0 } } as never);
+    vi.spyOn(retailControls, 'summary').mockResolvedValue({ cost_visible: true, cards: ['voided_sales', 'returns'].map(card), period: { from: today, to: today, sales_count: 0, sales_minor: 0 } } as never);
     vi.spyOn(retailControls, 'patterns').mockResolvedValue({ items: [] } as never);
     const groups = vi.spyOn(retailControls, 'groups').mockResolvedValue({ items: [] } as never);
     show(<ControlsPage />);
@@ -125,6 +127,41 @@ describe('a report on a phone', () => {
     const card = document.querySelector('.rt-card')?.textContent ?? '';
     for (const line of ['Cash inUGX 9,000', 'Cash outUGX 2,000', 'Cash expectedUGX 7,000']) expect(card).toContain(line);
     expect(shortDay('2025-12-31', { from: '2025-12-30', to: '2026-01-02' })).toBe('Wed 31 Dec 2025');
+  });
+
+  it('Evening report says No sales yet today only for a fresh answer with nothing waiting on the phone', () => {
+    const known = { fresh: true, at: '23 Dec 2026 09:10', sent: false, waiting: 0, others: 0 };
+    expect(noSalesWords(known, true)).toEqual({ head: 'No sales yet today', more: [] });
+    expect(noSalesWords(known, false).head).toBe('No sales on this day');
+    expect(noSalesWords({ ...known, fresh: false }, true)).toEqual({ head: 'Not known yet', more: ['No sales when this was read, at 23 Dec 2026 09:10.'] });
+    expect(noSalesWords({ ...known, waiting: 2 }, true)).toEqual({ head: 'Not known yet', more: ['2 sales on this phone not sent yet.', 'No sales when this was read, at 23 Dec 2026 09:10.'] });
+    expect(noSalesWords({ ...known, others: 1 }, true).head).toBe('Not known yet');
+    expect(noSalesWords({ ...known, sent: true, fresh: false }, true)).toEqual({ head: 'No sales when this was sent, at 23 Dec 2026 09:10', more: [] });
+  });
+
+  it('a page with two Exports has one icon in the bar, which asks which list, each with its own days', async () => {
+    show(
+      <>
+        <BarToolsSlot />
+        <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen" params={{ from: '2026-12-01', to: '2026-12-21' }} />
+        <ExportButton exportKey="retail.export.damage_share" what="the damage and use on screen" params={{ from: '2026-12-14', to: '2026-12-21' }} />
+      </>,
+    );
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Export' })).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }));
+    const ask = await screen.findByRole('dialog', { name: 'Export which list?' });
+    expect(within(ask).getByRole('button', { name: 'Stock health 1 Dec to 21 Dec 2026' })).toBeTruthy();
+    fireEvent.click(within(ask).getByRole('button', { name: 'Damage and use 14 Dec to 21 Dec 2026' }));
+    expect((await screen.findByRole('dialog', { name: 'Export this list' })).textContent).toContain('Damage and use, 14 Dec to 21 Dec 2026');
+  });
+
+  it('Controls never says a check that did not run found nothing', async () => {
+    vi.spyOn(retailControls, 'summary').mockResolvedValue({ cost_visible: false, cards: [{ metric: 'voided_sales', tracked: true, count: 0 }, { metric: 'returns', tracked: false, count: 0 }], period: { from: today, to: today, sales_count: 0, sales_minor: 0 } } as never);
+    vi.spyOn(retailControls, 'patterns').mockResolvedValue({ items: [] } as never);
+    show(<ControlsPage />);
+    expect(await screen.findByText('The check that ran found nothing in these days.')).toBeTruthy();
+    expect(screen.getByTestId('checks-off').textContent).toBe('Not switched on, so not checked: goods taken back.');
+    expect(screen.getByText(/^Not shown to you: sales below cost/)).toBeTruthy();
   });
 
   it('All sales says a single year once, and both All and the years when there are two', async () => {

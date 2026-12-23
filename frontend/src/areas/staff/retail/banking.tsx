@@ -123,7 +123,7 @@ export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: str
       {saved.expected_minor !== undefined && <p>Expected to bank: <Amounts>{money(saved.expected_minor)}</Amounts>.</p>}
       {flag && (
         <div className="day-head">
-          <p className={saved.flag === 'ok' ? '' : 'rt-flag'}>{flag}</p>
+          <p className={saved.flag === 'ok' ? '' : 'rt-flag'}><Amounts>{flag}</Amounts></p>
           <WhyLink branchId={saved.branch_id} day={saved.business_date} checks={short ? ['banked_differs'] : []} shop={shop} />
         </div>
       )}
@@ -164,7 +164,7 @@ export function BankingRecords({ onVoided }: { onVoided?: (message: string) => v
               <br />
               Banked <Amounts>{money(row.amount_minor ?? 0)}</Amounts>
               {row.reference ? `, reference ${row.reference}` : ''}
-              {row.flag && <><br />{flagWords(row.flag as BankingFlag, row.difference_minor, money)}</>}
+              {row.flag && <><br /><Amounts>{flagWords(row.flag as BankingFlag, row.difference_minor, money)}</Amounts></>}
             </>
           )}
         />
@@ -234,7 +234,7 @@ export function BankingDayCard({ day }: { day: BankingDay }) {
       <p className="rt-row"><span>Banked</span><strong><Amounts>{money(day.banked_minor ?? 0)}</Amounts></strong></p>
       {day.expected_minor !== undefined && <p className="rt-row"><span>Expected to bank</span><strong><Amounts>{money(day.expected_minor)}</Amounts></strong></p>}
       {day.difference_minor !== undefined && <p className="rt-row"><span>Difference</span><strong><Amounts>{money(day.difference_minor)}</Amounts></strong></p>}
-      {day.flag && <p className={day.flag === 'ok' ? '' : 'rt-flag'}>{flagWords(day.flag as BankingFlag, day.difference_minor, money)}</p>}
+      {day.flag && <p className={day.flag === 'ok' ? '' : 'rt-flag'}><Amounts>{flagWords(day.flag as BankingFlag, day.difference_minor, money)}</Amounts></p>}
       {day.unbanked_running_minor !== undefined && <p className="rt-row"><span>Unbanked so far</span><strong><Amounts>{money(day.unbanked_running_minor)}</Amounts></strong></p>}
       {(day.entries ?? []).length > 0 && (
         <ul style={{ listStyle: 'none', padding: 0 }}>

@@ -328,6 +328,23 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
+- **Built (a form saves over the record it opened on, issue #1436, ADR-221):** no migration. `useEditForm`
+  (`frontend/src/app/ui/edit-form.tsx`) keeps the record as the form opened on it, sends only what was changed with that version, saves once
+  more over the newest version when nothing the form shows has changed, and otherwise starts the form again with `ChangedMeanwhile`.
+  Used by suppliers, customers and their prices, items, prices, items with sizes, a person's contact and roles, next of kin, savings
+  products, a buyer's credit limit and terms, customer groups, names of categories, units and expense lists, approval rules, two-step
+  sign-in, the business settings and the daily digest; `keepMine` for the long member and collateral forms, which merge instead of
+  starting again. Where money or permission is decided (the loan application with `mergeApplication`; credit limit, approval rules and
+  two-step sign-in with `useClash`, `app/ui/clash.tsx`) what was typed stays and the save waits until a value both changed is chosen.
+  `already` takes an own save whose answer was lost as saved. `PUT /users/{user_id}/roles` needs `If-Match` and
+  moves the person's version. **Every new edit form uses it**; `edit-form-guard.test.ts` fails one that does not. Tests:
+  `edit-form.test.ts`, `retail/edit-forms.dom.test.tsx`, `users/edit-forms.dom.test.tsx`, `lending/edit-forms.dom.test.tsx`,
+  `staff/edit-forms-settings.dom.test.tsx`, `TenantOwnerIT`.
+- **Built (Load the page again works offline, and a failed worker is no worker, issue #1433, ADR-088 decisions 5 and 6):** PWA only.
+  Offline the button goes to the build saved whole on the phone when it is another than the page's (`otherBuildSaved`), else the
+  notice says the phone is offline. A worker whose first install failed is registered again, once an hour at most, and the tab is told of new
+  versions like a browser with none (`hasWorker`). Tests: `load-again-offline.dom.test.tsx`, `without-worker.dom.test.tsx`,
+  `offline/offline-sw.test.ts` (the worker's own file: a release taken back reaches the phone).
 - **Built (a browser with no service worker is told of a new version, issue #1425, ADR-088 decision 5, NFR-OFF-06):** PWA only,
   no migration, no API change. Chrome on an iPhone has no worker, so nothing ever told its open tab of a release.
   `frontend/src/app/without-worker.ts` has the updater's checks ask the web server for `/app-build.json` there; the same notice and
@@ -673,11 +690,16 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (client extras A7, issue #233, ADR-035 amendment of 2026-10-18):** migrations `V56` (`payment_gateway_accounts`, definer functions, a CHECK in both directions between the platform scope and a platform purpose) and `V57` (the permission `core.payment_account.manage`, the tenant admin's alone, and the validation of that CHECK). Money owed to a tenant lands only in that tenant's own Pesapal merchant account: the tenant administrator opens Receive payments (`/staff/payments`), enters the consumer key and secret (sealed with the application data key through `core.identity.DataKeys`, write-only, never returned, logged or audited), and Test connection gets a token and registers the account's notification address (only the digest of its path token is stored). Saving and removing ask for a current TOTP code (`core.identity.AdminSecurity`), the other administrators are emailed, the platform's key and a key another tenant uses are refused (blind index). Routes `GET`, `PUT`, `DELETE /api/v1/payments/merchant-account`, `POST .../test`, and `GET /api/v1/platform/tenants/{id}/payment-account` (status only) with the operator's audited `POST .../release`. The poller skips, never closes, an intent whose account has no readable credentials; the data key rotation job also re-seals TOTP seeds (`core.identity.SealedSecrets`). The gateway port names an `Account` (a tenant's carries its tenant, the platform's none); a tenant gets no fallback to the platform account, in code and by test. The environment variables `BMS_PESAPAL_CONSUMER_KEY`, `_CONSUMER_SECRET`, `_IPN_ID`, `_IPN_TOKEN` and `_TENANT_ID` are gone; `BMS_DATA_KEY_PREVIOUS` carries retired data keys during a rotation (job `core.payments.reseal-accounts`). Runbook: `docs/runbooks/connect-lender-pesapal-account.md`. KTA's legal confirmation is still to be asked before the first live repayment.
 - **Built (AI assistant: one true notice, everyday words, branches in answers, issue #1364, ADR-210):** no migration or
   permission; the two acknowledgement schemas gain `short_text` (always shown; `text` is the full list under a disclosure). `core.ai.AiNotice` is the one notice of what the assistant sends, built from the modules the business uses
-  (`assistant-2-lending`, `-shop`, `-both`), replacing `advisor-1` and `retail-advisor-1`; its text is pinned by digest in
+  (`assistant-3-lending`, `-shop`, `-both`), replacing `advisor-1` and `retail-advisor-1`; its text is pinned by digest in
   `AiNoticeTest`, so a new use of the assistant, or a new field in a prompt, changes the text and raises `EDITION`. A business that
   accepted an earlier version keeps the assistant, sees a line on Home (`assistant/notice.tsx`) and accepts the new text on
   `/staff/assistant` (`AiSettings.acceptNotice`). `FigureQuestionsService.EVERYDAY_WORDS` widens the words a question may hold,
   never with a given name, and no phone or ID number leaves however it is split or spelled; a refusal says why; lending answers name the branches they cover. Insights tabs no longer shrink.
+- **Built (stored nights follow the dates of what is recorded, issue #1443, ADR-223):** migration `V196`. Triggers on
+  `lending_loan_transactions`, `lending_item_waivers` and `lending_loans` leave a row in `lending_snapshot_marks`; the job
+  `lending.insights-rewrite` (`SnapshotRewriter`) works those nights of `lending_loan_daily_snapshots` out again. What a loan owed on a
+  past day has one statement, `Positions.standing`: never write a second one. A new table that moves what a loan owes needs its
+  trigger. `BMS_LENDING_SNAPSHOTS_REWRITE_ALL` rewrites every stored night once.
 - **Built (Ask your business, the backend, issue #1393, ADR-220):** migration `V195` (`ai_questions`, the assistant's own daily
   allowance: counts and closed words, never text). `POST /lending/advisor/ask` answers a question in the owner's own words as
   server-sent events. A model (`core.ai` `AssistantModel`, Anthropic's Messages API with 18 read-only lookups) picks lookups and then
@@ -686,10 +708,17 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   minutes in memory (`AskConversations`). A new sentence needs a reader in `AskLookupsTest`, which works it out again from raw
   instalments and payments and fails on a shape it does not know; a short form says what it leans on (`AskFound.Line.after`). Each
   lookup starts from its `AskFound.Cover`: what this person may not see, and days before BMS held the whole book, are said in the
-  sentence. `AskRealQuestionsTest` asks the 86 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
-  plays the model's choices again from `ask/owner-answers.json`. Nobody may use it until `BMS_ASK_TENANTS` names a business, and
-  while `AiNotice.ASK_IN_FORCE` is false only one that is marked `tenants.made_up` (the proposed notice is `AiNoticeNext`). A phone,
-  ID or account number in a typed question is found by `kernel` `TypedNumbers`, for this and for Ask BMS on figures. The screen comes next; until then lending keeps the question box of ADR-176.
+  sentence. `AskRealQuestionsTest` asks the 89 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
+  plays the model's choices again from `ask/owner-answers.json`. A business may use it once `BMS_ASK_TENANTS` names it and
+  its own administrator has accepted the notice that tells of it (`AiNotice.tellsOfAsking`, edition 3, issue #1465). A phone,
+  ID or account number in a typed question is found by `kernel` `TypedNumbers`, for this and for Ask BMS on figures. The
+  screen is `areas/staff/insights/ask-business.tsx`: one line at the top of Home, a box on Insights, and in Help in place of the
+  question box of ADR-176, which a lender keeps while Ask your business is not offered to them. A line that speaks of a loan or a
+  screen is itself the link. It follows the branch on the screen (`branch_id`, `AskLookups.chosen`) and says what the answers cover;
+  the figure over an answer and the two questions under it are our code's (`AskFound.Line.figure`, `AskNext`); answers live in the
+  query client's memory, of one person and one day, never on the phone. `onPersonLeft` (`auth/session.ts`) empties that memory, every screen's, when
+  a session ends or another person signs in. `api/ask-business.ts` reads the events and ends every broken or silent connection in one
+  plain sentence.
 - **Built (the lending morning brief is three plain things to do, issue #1377, ADR-215):** migration `V194` (deletes the ended job's
   row), no permission or notice change; `GET /lending/advisor/brief` has a new body. `lending.advisor.internal.MorningBrief` ranks and
   writes at most three points (what is happening, why today, one thing to do, the screen) over the new port
@@ -1021,11 +1050,18 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   chips and `keepWithin` keeps the last answer across a filter but never across shops. `DocumentCard` and `QuotationCard` take `bare`
   for the kit's Sheet. Tests: `trade-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (Items and Customers who owe on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
-  change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list but My stock. `ItemLines` and
+  change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list that is
+  no tab of the session (`staffTabs`). `ItemLines` and
   `ItemHeadings` (`retail/phone-find.tsx`) draw an item with the columns of `retail/item-lines.tsx`; `BuyersPage` draws `ListRow`s that
-  open `PersonRow` (`bare`) in the kit's Sheet. `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
+  open `PersonRow` (`bare`) in the kit's Sheet. The round + of Items opens Quick add (`AddButton`), whose page leads to
+  Add an item on a phone; `AddHere` (`screen-link.tsx`) is the round + for a form on the page itself, and
   `retail/phone-list.tsx` holds what these lists share. `ListHeader` leaves the chips row out when there is nothing to filter.
   Tests: `shop-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
+- **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
+  phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
+  `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
+  sales `GroupBy`, with the full grouping behind More choices. `filtersOf` names every filter an export carries in its sheet. `ExportButton` stands in the bar's `BarToolsSlot` (`app/ui/bar-tools.tsx`) where there is one; `ExportPlaces` names
+  its shops. Tests: `stock-phone.dom.test.tsx`, `group-pick.test.ts`, `layout/stock-grouped.layout.test.ts`.
 - **Built (the phone header of My stock, issue #1395, ADR-216, FR-UXN-19):** PWA only, no migration, no API change, no
   permission. On a phone `StaffBar` has one row on the screens of `LIST_SCREENS` (`areas/staff/page-menu.tsx`, My stock alone so
   far): the menu, the shop picker, the account; `PageTop` then draws no breadcrumb, help or shop label, and `PageMenu` puts
@@ -2290,6 +2326,11 @@ and delete it later: a commit is permanent.
   `LoanApplicationIT`, `ScreenExportsSlice3IT`, `lender-lists.dom.test.tsx`, `tabs.dom.test.tsx`,
   `layout/lender-lists.layout.test.ts`.
 
+- **Built (the loan and member pages under the one-row bar, one main action, issue #1432, ADR-216 and ADR-218 amendments, FR-UXN-20):**
+  no migration, no new permission. `RECORD_SCREENS` in `areas/staff/page-menu.tsx`; `LoanActions` in `lending/loan.tsx` (More is a
+  `Sheet`, phone only); `GET /lending/loans?member_id=` answers `covers`, which `AlreadyOwes` prints. Tests: `list-bar.dom.test.tsx`,
+  `renew.dom.test.tsx`, `application.dom.test.tsx`, `layout/loan-pages.layout.test.ts`, `LoanApplicationIT`.
+
 - **Built (loan pages headed by the borrower, tables that fit a phone, a call button on late loans, issue #1405, ADR-218,
   FR-UXN-20):** no migration, no new permission; additive API. `member_name` on `GET /lending/loans/{loan_id}`; the `arrears`
   drill-down answers a `phone` column (kind `phone`) only with `lending.members.contact` in the loan's branch, never in the CSV
@@ -2303,7 +2344,7 @@ and delete it later: a commit is permanent.
   #1348, ADR-014 amendment):** PWA only, no migration, no API change. A session that ends mid-work keeps the screen for the
   same person in this tab (`auth/return-to.ts`, `sentToSignIn`), and the sign-in opens it again; `AddByName` keeps its typed
   name under a per-person key and its sheet opens again; `refreshSession` rotates under `navigator.locks`; the resend after a
-  refresh goes through the deploy-gap rules; one copy per request; waiting keys counted; two unreadable tokens never the
+  refresh goes through the deploy-gap rules; one copy per request; two unreadable tokens never the
   same person.
 
 - **Built (an expired access token is refreshed and the request sent once more, writes included, issue #1347, ADR-014
@@ -2312,8 +2353,8 @@ and delete it later: a commit is permanent.
   paths it refreshes once (`refreshSession`, single flight; no second rotation when another request already rotated) and
   sends the copy again with the same body and Idempotency-Key, once, through the client's own fetch. A refused refresh
   hands the 401 back ("Your session has ended"); a refreshed token for another person, or a write sent with no token, is
-  not sent again (issue #852). `waitingOnSignIn(key)` lets Sell keep its #769 rule: a sale whose 401 waits on a refresh
-  past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
+  not sent again (issue #852). Sell keeps a sale on the phone while its refresh is still running or got no real
+  answer, and says to sign in only when our server refused it (issue #1456, ADR-222). `subjectOf(token)` in `auth/session.ts`. Tests:
   `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
 
 - **Built (every total says which shops and days it covers, issue #1401, ADR-215 amendment, FR-UXN-21, ui-rules rule 54):** no migration, no
@@ -2324,16 +2365,15 @@ and delete it later: a commit is permanent.
   says the same; a new `KeyFigure` must pass `covers`; `covers-guard.test.ts` holds the rest. `GET /lending/advisor/brief` takes `branch_id`;
   credit control and the credit collector name closed shops still owed money (`closed_shops`) and give one sum.
 
-- **Built (an amount never breaks over two lines and stands beside its label, issue #1409, FR-UXN-23, ui-rules rule 56):** PWA only.
+- **Built (an amount never breaks over two lines and stands beside its label, issue #1409, FR-UXN-23, ui-rules rule 58):** PWA only.
   Draw an amount with `Money` or `<Amounts>{...}</Amounts>` (`frontend/src/components/Amounts.tsx`), a whole sentence included; keep
   `money()` for text that leaves the screen. Figures under a row are `Figures` pairs (`app/ui/Figures.tsx`). `amounts-guard.test.ts` fails
   on an amount drawn bare. In a test, `says(...)`
   and `renderToString` of `components/amounts-test-kit.ts` read a sentence whose amounts are drawn in pieces.
 
-- **Built (a report on a phone opens on its figures, issue #1410, ADR-216 amendment, FR-UXN-24, ui-rules rule 57):** PWA only. A report
+- **Built (a report on a phone opens on its figures, issue #1410, ADR-216 amendment, FR-UXN-24, ui-rules rule 59):** PWA only. A report
   page is in `REPORT_SCREENS` (`page-menu.tsx`) and gives `Gate` a `head`: `PeriodButton` and `ListFilter` (`app/ui/ReportHead.tsx`). Its
-  days and choices come from `useReportDays` and `useRemembered` (`retail/remembered.ts`), kept per person. Put `ReportTools` after the
-  main figure, name empty parts with `NothingIn`, and add the page to `layout/report-pages.tsx`. Laptop layouts are unchanged.
+  days and choices come from `useReportDays` and `useRemembered` (`retail/remembered.ts`), kept per person. Name empty parts with `NothingIn`, and add the page to `layout/report-pages.tsx`. Laptop layouts are unchanged.
 
 ## Architecture decision records
 
@@ -2973,6 +3013,7 @@ Accepted (this list is the ADR index):
   ADR-209, replaces ADR-176 for lending on the screen): 18 read-only lookups as the signed-in person, no word of the model shown
   (free wording was measured and let false sentences through), codes for every name, an allowance of its own in `ai_questions`, one
   named business, marked as made up, until the product owner approves the notice
+- ADR-221 A form saves over the record it opened on; a person's roles need the version they were read with
 - ADR-178 Replies on WhatsApp: an inbound relay route and finding the business from the sender's number (#1148; the
   numbers 175 and 177 went to #1147 and #1150, 179 to #1151)
 

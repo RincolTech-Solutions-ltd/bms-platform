@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { compactMinor, formatValue } from './format';
+import { Amounts } from '../../../components/Amounts';
 
 // Small SVG charts for the insights page (#153): no chart library. Each is drawn at the width of
 // its container in pixels (so text stays legible on a 390px phone), coloured only through CSS
@@ -405,7 +406,7 @@ export function BarList({ title, rows, kind, currency, tone = 'c1' }: {
                 <rect className={`iv-${tone}-fill`} x={0} y={0} width={r.value <= 0 ? 0 : Math.max(1, (r.value / max) * 100)} height={10} rx={2} />
               </svg>
               <span className="iv-bars-value">
-                {formatValue(r.value, kind, currency)}
+                <Amounts>{formatValue(r.value, kind, currency)}</Amounts>
                 {r.action}
               </span>
             </li>

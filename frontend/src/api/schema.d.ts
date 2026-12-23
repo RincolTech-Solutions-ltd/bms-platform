@@ -10402,7 +10402,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replace a user's roles and branch scopes (FR-IAM-01) */
+        /** Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01) */
         put: operations["setUserRoles"];
         post?: never;
         delete?: never;
@@ -11021,12 +11021,18 @@ export interface components {
             choice?: components["schemas"]["AskBusinessChoice"];
             /** Format: uuid */
             conversation_id?: string;
+            /** @description What the answer is about, as in the status */
+            covers?: string;
+            /** @description The amount the answer is about, to stand large over it, or null */
+            figure?: string;
             /** @description answered; cannot (the records do not hold it, or only part); plain (our own choice of what was found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are used, or no provider); failed */
             kind?: string;
             /** Format: int32 */
             left?: number;
             lines?: components["schemas"]["AskBusinessLine"][];
             link?: components["schemas"]["AskBusinessLink"];
+            /** @description Up to two questions that go on from this answer */
+            next?: string[];
             notes?: string[];
             /**
              * Format: uuid
@@ -11036,6 +11042,11 @@ export interface components {
             /** @description A closed word for refused, plain and failed; else null */
             reason?: string;
             step?: components["schemas"]["AskBusinessRow"];
+        };
+        /** @description The borrower of a row to call; null without lending.members.contact in the loan's branch */
+        AskBusinessCall: {
+            name?: string;
+            phone?: string;
         };
         /** @description A name in the question fits several: the person picks one and asks again */
         AskBusinessChoice: {
@@ -11048,14 +11059,29 @@ export interface components {
             word: string;
         };
         AskBusinessLine: {
+            /** @description The rows are people to call */
+            call?: boolean;
+            /** @description Words the person may copy and send, or null */
+            copy?: string;
             link?: components["schemas"]["AskBusinessLink"];
             rows?: components["schemas"]["AskBusinessRow"][];
+            table?: components["schemas"]["AskBusinessTable"];
             text?: string;
         };
         /** @description The screen that goes with before or after */
         AskBusinessLink: {
+            /**
+             * Format: uuid
+             * @description For late: the branch the line was about, or null
+             */
+            branch_id?: string;
             /** Format: uuid */
             id?: string;
+            /**
+             * Format: uuid
+             * @description For late: the loan officer the line was about, or null
+             */
+            officer_id?: string;
             /** @description loan, member, members, loans, late, insights, performance, investments, reports or help */
             screen?: string;
         };
@@ -11066,6 +11092,11 @@ export interface components {
             name?: string;
         };
         AskBusinessRequest: {
+            /**
+             * Format: uuid
+             * @description The branch chosen at the top of the screen; null for all of them
+             */
+            branch_id?: string;
             chosen?: components["schemas"]["AskBusinessChosen"];
             /**
              * Format: uuid
@@ -11076,10 +11107,13 @@ export interface components {
         };
         /** @description One thing to do next, or null */
         AskBusinessRow: {
+            call?: components["schemas"]["AskBusinessCall"];
             link?: components["schemas"]["AskBusinessLink"];
             text?: string;
         };
         AskBusinessStatus: {
+            /** @description What the answers are about: a branch, all of them, or what this person may see; null where there is one branch */
+            covers?: string;
             /** @description A few questions that fit this business now */
             examples?: string[];
             /**
@@ -11087,12 +11121,29 @@ export interface components {
              * @description Questions the business may still ask today
              */
             left?: number;
+            /** @description Offered to the business and waiting for its administrator to accept the notice; reason is off meanwhile */
+            notice?: boolean;
             /** @description Whether a question may be asked now */
             on?: boolean;
             /** @description Why not: off, daily_limit, unavailable or not_allowed; null when it may */
             reason?: string;
             /** @description What to tell the person when it may not, else null */
             text?: string;
+            /**
+             * Format: int32
+             * @description Questions the business has asked today
+             */
+            used?: number;
+        };
+        /** @description Two or three periods or branches side by side: what each column is of stands once, in heads */
+        AskBusinessTable: {
+            currency?: string;
+            heads?: string[];
+            rows?: components["schemas"]["AskBusinessTableRow"][];
+        };
+        AskBusinessTableRow: {
+            amounts?: string[];
+            label?: string;
         };
         AskBusinessWrong: {
             noted?: boolean;
@@ -29398,7 +29449,9 @@ export interface operations {
     };
     getAskBusinessStatus: {
         parameters: {
-            query?: never;
+            query?: {
+                branch_id?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -45082,7 +45135,9 @@ export interface operations {
     setUserRoles: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "If-Match"?: string;
+            };
             path: {
                 user_id: string;
             };

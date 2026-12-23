@@ -107,12 +107,64 @@ export async function checkPhone(page: Page, width: number, drawn?: (page: Page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width with the sheet').toBeLessThanOrEqual(width);
 }
 
+/**
+ * Cash summary on a phone (issue #1410): the days are one button in the page's head, whose choices are the rows of the one-tap picker,
+ * with From and To behind More choices. The same rule: every target at least 48px, the buttons 8px apart, all inside the screen. The
+ * rows of one list touch, as in every list (buttons.layout.test.ts), so for them it is that none lies over another.
+ */
+export async function checkPeriodButton(page: Page, width: number, what: string) {
+  const inside = (all: Box[], name: string) => {
+    for (const [i, b] of all.entries()) {
+      expect(b.width, `${what}: ${name} ${i} width`).toBeGreaterThanOrEqual(TAP);
+      expect(b.height, `${what}: ${name} ${i} height`).toBeGreaterThanOrEqual(TAP);
+      expect(b.x, `${what}: ${name} ${i} left`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `${what}: ${name} ${i} right`).toBeLessThanOrEqual(width);
+    }
+  };
+  const clipped = (selector: string) => page.locator(selector).evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent));
+  const head = await boxes(page, '.rh button');
+  expect(head.length, `${what}: the head's buttons`).toBeGreaterThan(0);
+  inside(head, 'button');
+  for (const [i, b] of head.entries()) for (const other of head.slice(i + 1)) expect(apart(b, other), `${what}: button ${i} gap`).toBeGreaterThanOrEqual(GAP);
+  expect(await clipped('.rh button'), `${what}: cut off`).toEqual([]);
+
+  await page.locator('.rh-days').click();
+  await page.locator('.sheet-body .pick-row').last().waitFor();
+  await settle(page.locator('.sheet-panel'));
+  // Eight choices and More choices, each a row across the sheet.
+  const rows = await boxes(page, '.sheet-body .pick-row');
+  expect(rows, `${what}: the choices`).toHaveLength(9);
+  inside(rows, 'choice');
+  const [panel] = await boxes(page, '.sheet-panel');
+  for (const [i, b] of rows.entries()) {
+    expect(Math.abs(b.width - panel!.width), `${what}: choice ${i} across the sheet`).toBeLessThanOrEqual(2);
+    for (const other of rows.slice(i + 1)) expect(apart(b, other), `${what}: choice ${i} clear of the next`).toBeGreaterThanOrEqual(-0.5);
+  }
+  expect(await clipped('.sheet-body .pick-row'), `${what}: a choice cut off`).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), `${what}: page width`).toBeLessThanOrEqual(width);
+
+  // The two dates of any other days, in the one days sheet.
+  await page.locator('.sheet-body .pick-more').click();
+  await page.locator('.pick-more').waitFor({ state: 'detached' });
+  await page.locator('.sheet-body input[type="date"]').first().waitFor();
+  return measureDays(page);
+}
+
 export const HOSTS = ['cash', 'expenses', 'analytics', 'nowrap', 'grid'];
 
-/** At a phone `width`, in `host`: the periods; in a block host the picker takes the full line inside main's padding, and on the
+/** At a phone `width`, in `host`: the periods, or on Cash summary the one button that has their place; in a block host the picker takes the full line inside main's padding, and on the
     real screens the sheet keeps From above To, full width and 48px; in the nowrap row and the grid track what stands beside it
     stays inside the screen. */
 export async function checkHost(page: Page, width: number, host: string, drawn?: (page: Page) => Promise<void>) {
+  if (host === 'cash') {
+    await openLayout(page, 'layout/period-picker.html?host=cash', page.locator('.rh-days'));
+    await drawn?.(page);
+    await settle(page.locator('main'));
+    const sheet = await checkPeriodButton(page, width, host);
+    expect(sheet.to.y, `${host}: To stands under From`).toBeGreaterThanOrEqual(sheet.from.y + sheet.from.height);
+    for (const f of [sheet.from, sheet.to]) expect(Math.abs(f.width - sheet.room), `${host}: field full width`).toBeLessThanOrEqual(1);
+    return;
+  }
   await openLayout(page, `layout/period-picker.html?host=${host}`, page.locator('.period-picker'));
   await drawn?.(page);
   await settle(page.locator('main'));

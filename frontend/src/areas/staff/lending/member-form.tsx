@@ -11,9 +11,10 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { businessToday } from '../../../api/retail';
 import { currencyOf, tenantCurrency } from './loan-state';
-import { exponentOf } from '../../../components/money';
+import { exponentOf, parseMinor } from '../../../components/money';
 import { MembersGate } from './member-ui';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { mayCreateMember, mayEditMember, memberBranches } from './member-permissions';
@@ -99,6 +100,22 @@ export function DuplicateList({ candidates, hold, confirmed, onConfirm, phoneSha
   );
 }
 
+/** The form's own words for a member's fields, for one that two people changed. */
+const MEMBER_LABELS = {
+  fullName: 'full name', phone: 'phone number', altPhone: 'another phone number', idType: 'kind of ID', nationalId: 'national ID number', otherIdNumber: 'ID number', dateOfBirth: 'date of birth', gender: 'gender',
+  maritalStatus: 'marital status', district: 'district', village: 'village or town', location: 'street or landmark', occupation: 'work or business', monthlyIncome: 'income a month', status: 'status',
+};
+
+const MEMBER_CHOICES = { idType: ID_TYPES, gender: GENDERS, maritalStatus: MARITAL, status: STATUSES };
+/** What a field means, however it is written. */
+const memberValue = (currency: string) => (key: keyof MemberDraft | 'status', d: MemberDraft & { status: string }): unknown => {
+  if (key === 'phone' || key === 'altPhone') return normaliseUganda(d[key]) ?? d[key].trim();
+  if (key === 'nationalId') return normaliseNin(d.nationalId) ?? d.nationalId.trim();
+  if (key === 'monthlyIncome') return parseMinor(d.monthlyIncome, currency) ?? d.monthlyIncome.trim();
+  const value = d[key];
+  return typeof value === 'string' ? value.trim() : value;
+};
+
 export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
   const { me, branch } = useStaff();
   const api = useMembersApi();
@@ -118,6 +135,31 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
+  const [refusals, setRefusals] = useState(0);
+  const onScreen = useOnScreen();
+  // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
+  const [both, setBoth] = useState('');
+  const withStatus = (m: MemberRecord) => ({ ...draftOf(m), status: m.status ?? 'active' });
+  /** What was typed; a day of birth or an income cannot be emptied, so an empty one is the saved one. */
+  const typedOver = (m: MemberRecord) => ({ ...draft, status, dateOfBirth: draft.dateOfBirth || draftOf(m).dateOfBirth, monthlyIncome: draft.monthlyIncome.trim() || draftOf(m).monthlyIncome });
+  /** Use their changes and keep mine: the newest member under what was typed, so a field left alone is never sent back as it was. */
+  const useTheirs = async () => {
+    if (!member) return;
+    try {
+      const latest = await api.get(member.id ?? '');
+      const mine = typedOver(member);
+      const { draft: next, clashes } = keepMine(withStatus(member), mine, withStatus(latest), memberValue(currencyOf(latest.currency)));
+      const { status: nextStatus, ...fields } = { ...next, ...Object.fromEntries(clashes.map((key) => [key, mine[key]])) };
+      setBoth(theirWords(withStatus(latest), clashes, MEMBER_LABELS, MEMBER_CHOICES));
+      setDraft({ ...fields, confirmedNotDuplicate: draft.confirmedNotDuplicate });
+      setStatus(nextStatus);
+      setBase(latest);
+      setFailure(null);
+      setStale(false);
+    } catch {
+      setFailure('The latest version could not be loaded. Check the connection.');
+    }
+  };
   const guard = useSaveGuard<DuplicateCandidate>();
   // A lost answer that the look-up resolves as "already saved" is a saved record too: the draft goes (issue #1013, review of #1016).
   const foundSaved = guard.state.phase === 'found';
@@ -188,7 +230,7 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
           finish(member);
           return;
         }
-        finish(await api.update(member.id ?? '', member.version ?? 0, body));
+        finish(await saveOver(member, { send: (version) => api.update(member.id ?? '', version, body), read: () => api.get(member.id ?? ''), fields: (m) => [draftOf(m), m.status] }, onScreen));
         return;
       }
       const created = await api.create(createBody(draft, currency), idempotencyKey);
@@ -196,12 +238,19 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       setPhotosFor(created);
       if (idFront.waiting + idBack.waiting === 0 || (await sendPhotos(created.id ?? ''))) finish(created);
     } catch (raw) {
+      // Said right above Save, with Use their changes and keep mine.
+      if (isStale(raw)) {
+        const now = (raw as ChangedByOther<MemberRecord>).now;
+        // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
+        if (member && now && alreadyIn({ ...withStatus(member), confirmedNotDuplicate: draft.confirmedNotDuplicate }, typedOver(member), withStatus(now), memberValue(currencyOf(now.currency)))) return finish(now);
+        setRefusals((n) => n + 1);
+        return setStale(true);
+      }
       const error = asFormError(raw);
       form.refuse(error.fields, ORDER);
-      if (error.code === 'version_conflict') setStale(true);
       if (error.code === 'duplicate_phone') setServerPhone(true);
       if (error.code === 'duplicate_phone' || error.code === 'duplicate_nin') void queryClient.invalidateQueries({ queryKey: ['members', 'duplicates'] });
-      setFailure(Object.keys(error.fields).length > 0 && error.code !== 'version_conflict' ? null : error.message);
+      setFailure(Object.keys(error.fields).length > 0 ? null : error.message);
       // The answer may have been lost: look the member up, and allow no other save until that look has worked.
       if (!editing && unknownOutcome(error)) await guard.check(lookUp);
     } finally {
@@ -237,12 +286,6 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
       <FieldsNeededNote />
       {form.count(ORDER) > 0 && (
         <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>
-      )}
-      {stale && (
-        <div role="alert" className="alert alert-warning">
-          <p>Someone else changed this member since you opened it. What you typed is kept.</p>
-          <button type="button" className="btn-sm" onClick={() => void api.get(member?.id ?? '').then((latest) => { setBase(latest); setStale(false); }).catch(() => setFailure('The latest version could not be loaded. Check the connection.'))}>Use their changes and keep mine</button>
-        </div>
       )}
       <SaveGuardNotice guard={guard} what="member" found={(c) => <Link to="/staff/lending/members/$memberId" params={{ memberId: c.id ?? '' }}>Open {c.member_no}</Link>} />
       <Group title="Who is the member" tourId="member-who">
@@ -296,6 +339,13 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
         </Group>
       )}
       <Problem error={failure ? new Error(failure) : null} />
+      {stale && (
+        <BesideSave key={refusals}>
+          <p>Not saved: someone else changed this member since you opened it. What you typed is kept.</p>
+          <button type="button" className="btn-sm" onClick={() => void useTheirs()}>Use their changes and keep mine</button>
+        </BesideSave>
+      )}
+      {!stale && <TheirsReplaced theirs={both} />}
       <SaveBar label={editing ? 'Save changes' : 'Save member'} busy={busy} blocked={blocked}
         cancel={<Link to={editing ? '/staff/lending/members/$memberId' : '/staff/lending/members'} params={editing ? { memberId: member?.id ?? '' } : undefined as never} className="btn btn-ghost">Cancel</Link>}
         tourId="member-save" />

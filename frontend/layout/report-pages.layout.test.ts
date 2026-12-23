@@ -1,9 +1,9 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { offenders } from './amount-checks';
+import { largeTextOffenders, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
-// The reports on a phone (issue #1410, docs/ui-rules.md rule 57), at the sizes the issue sets, 412 by 915 and 360 by 760: under the
+// The reports on a phone (issue #1410, docs/ui-rules.md rule 59), at the sizes the issue sets, 412 by 915 and 360 by 760: under the
 // one-row bar the first figure is at most 260px down with at most two controls over it (the two drill-downs say theirs), the shop is named once in the bar, every
 // amount of nine digits is whole, targets are 48px, and a report with nothing in it says so in one line.
 
@@ -40,11 +40,11 @@ const first = (page: Page, words = '') =>
     return { top: Math.round(top), over: over.filter((e) => e.getAttribute('role') !== 'tab').map((e) => e.getAttribute('aria-label') ?? e.textContent ?? '') };
   }, words);
 
-// The first figure of Stock health is how many items to buy. Over All sales stand its days, Filter, Cash or Profit and Export, in two rows;
-// over Cash summary its days, Export and the path of the month it opens on (Back, All, the year).
+// The first figure of Stock health is how many items to buy. Over All sales stand its days, Filter, Cash or Profit and Group by, in two rows;
+// over Cash summary its days and the path of the month it opens on (Back, All, the year).
 const REPORTS = [
-  { name: 'sales', controls: 5 }, { name: 'cash', controls: 5 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
-  { name: 'health', controls: 1, words: 'To buy now' }, { name: 'credit', controls: 1 }, { name: 'controls', controls: 2 }, { name: 'orders', controls: 2 }, { name: 'insights', controls: 2 },
+  { name: 'sales', controls: 5 }, { name: 'cash', controls: 4 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
+  { name: 'health', controls: 1, words: 'To buy now' }, { name: 'credit', controls: 1 }, { name: 'controls', controls: 2 }, { name: 'orders', controls: 1 }, { name: 'insights', controls: 2 },
 ];
 
 describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, height) => {
@@ -57,12 +57,12 @@ describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, heigh
     expect(await page.locator('.shop-here').count(), 'the shop is named by the bar alone').toBe(0);
     const small = await page.locator('.rh button, .rh-row button').evaluateAll((all) => all.map((e) => ({ name: e.getAttribute('aria-label') ?? e.textContent, box: e.getBoundingClientRect() })).filter((e) => e.box.height < 47.5 || e.box.width < 47.5).map((e) => e.name));
     expect(small, 'targets under 48px').toEqual([]);
-    expect((await offenders(page)).bad).toEqual([]);
+    expect([...(await offenders(page)).bad, ...(width === 360 ? await largeTextOffenders(page) : [])]).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });
 
-  it.each([['evening', 'No sales yet today'], ['controls', 'Nothing to check in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
+  it.each([['evening', 'No sales yet today'], ['controls', 'found nothing in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
     const page = await open(width, height, `page=${name}&quiet=1`);
     expect((await first(page, words)).top).toBeLessThanOrEqual(300);
     await page.close();

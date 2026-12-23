@@ -49,18 +49,6 @@ class AssistantQuestionLog {
                 .single();
     }
 
-    /**
-     * Whether everything in this business is made up: the owner of the database marked it so ({@code tenants.made_up}), or it is the
-     * demo shop. No route and no setting of the application can write either mark.
-     */
-    boolean madeUp(UUID tenantId) {
-        return Boolean.TRUE.equals(reads.execute(s -> jdbc.sql("SELECT made_up OR is_demo FROM tenants WHERE id = ?")
-                .param(tenantId)
-                .query(Boolean.class)
-                .optional()
-                .orElse(false)));
-    }
-
     Used usedToday(Windows w) {
         return reads.execute(s -> today(w));
     }

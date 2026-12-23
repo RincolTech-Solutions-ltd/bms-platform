@@ -258,3 +258,15 @@ describe('the words', () => {
     expect(APP_UPDATING).toBe('The app is updating. Nothing was saved yet. Try again in a minute.');
   });
 });
+
+describe('the server is off and Cloudflare answers for it (ADR-222)', () => {
+  const html = (status: number) => async () => new Response('<!DOCTYPE html><title>Error 1033</title>', { status, headers: { 'content-type': 'text/html; charset=UTF-8' } });
+
+  it.each([530, 522, 403, 200])('reads a %i page as no answer, and sends a keyed write once more under its key', async (status) => {
+    fetchImpl.answers = [html(status), html(status)];
+    const { error, response } = await move('key-1');
+    expect(response.ok).toBe(false);
+    expect(droppedConnection(error)).toBe(true);
+    expect(fetchImpl.seen.map((r) => r.headers.get('Idempotency-Key'))).toEqual(['key-1', 'key-1']);
+  });
+});

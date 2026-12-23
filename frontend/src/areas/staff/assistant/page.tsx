@@ -5,6 +5,7 @@ import { businessZone } from '../../../api/retail';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
+import { ASK_STATUS_KEY, useAskStatus } from '../insights/ask-business';
 import { SETTINGS_MANAGE } from '../insights/permissions';
 import { NoticeText, acceptedAnother, firstNotice, modulesChanged, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -113,17 +114,26 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
   );
 }
 
-/** The daily limit. While the assistant is off, or a new notice waits, that is the one brand button (rule 3, issue #798), so Save the limit is plain. */
-export function AssistantCaps({ saved, busy, error, onSave }: { saved: AdvisorSettings; busy: boolean; error: string | null; onSave: (tokens: number) => void }) {
+/**
+ * The daily limit. A lender's questions have an allowance of their own, so for them the questions used and left are told: "0 tokens"
+ * after a morning of questions read as if none had been asked. While the assistant is off, or a new notice waits, that is the one brand button (rule 3, issue #798), so Save the limit is plain. */
+export function AssistantCaps({ saved, asked, busy, error, onSave }: { saved: AdvisorSettings; asked?: { used: number; left: number } | null; busy: boolean; error: string | null; onSave: (tokens: number) => void }) {
   const [tokens, setTokens] = useState(String(saved.daily_token_cap));
   const valid = /^\d{1,9}$/.test(tokens.trim());
   return (
     <section className="rt-card stack" aria-labelledby="assistant-caps">
       <h2 id="assistant-caps">Daily limit</h2>
-      <p className="hint">
-        Used today: {saved.tokens_used_today.toLocaleString('en-GB')} tokens. When the limit is reached the automatic summary is
-        shown. 0 stops every call.
-      </p>
+      {asked ? (
+        <>
+          <p>{`Questions to Ask your business today: ${asked.used} used, ${asked.left} left.`}</p>
+          <p className="hint">This limit is for Explain this only; 0 stops it.</p>
+        </>
+      ) : (
+        <p className="hint">
+          Used today: {saved.tokens_used_today.toLocaleString('en-GB')} tokens. When the limit is reached the automatic summary is
+          shown. 0 stops every call.
+        </p>
+      )}
       <form
         className="stack"
         aria-label="Daily limit"
@@ -132,7 +142,7 @@ export function AssistantCaps({ saved, busy, error, onSave }: { saved: AdvisorSe
           if (valid && !busy) onSave(Number(tokens.trim()));
         }}
       >
-        <div className="help-tip-heading"><label htmlFor="assistant-token-cap">Tokens a day</label> <HelpTip tip="tokensADay" /></div>
+        <div className="help-tip-heading"><label htmlFor="assistant-token-cap">{asked ? 'Most that Explain this may use in a day' : 'Most the assistant may use in a day'}</label> <HelpTip tip="tokensADay" /></div>
         <input id="assistant-token-cap" inputMode="numeric" value={tokens} onChange={(e) => setTokens(e.target.value)} aria-invalid={!valid} />
         {!valid && <p role="alert" className="field-error">Use a whole number, 0 or more.</p>}
         {error && <p role="alert" className="alert alert-danger">{error}</p>}
@@ -151,11 +161,16 @@ export function AssistantSettingsPage() {
     queryFn: () => (side ? side.client.settings() : advisor.settings()),
     enabled: side !== null,
   });
+  // Only a lender is offered questions; a shop's page has no such line.
+  const ask = useAskStatus((me.modules ?? []).includes('lending')).status.data;
+  const asked = ask && ask.used !== undefined && (ask.on || ask.reason === 'daily_limit' || ask.reason === 'unavailable') ? { used: ask.used, left: ask.left } : null;
   const save = useMutation({
     mutationFn: (change: AdvisorSettingsChange) => (side ?? { client: advisor }).client.changeSettings(query.data?.version ?? 0, change),
     onSuccess: (saved) => {
       queryClient.setQueryData(side?.key ?? ['advisor', 'settings'], saved);
       void queryClient.invalidateQueries({ queryKey: ['advisor', 'brief'] });
+      // Accepted: the box of Ask your business opens at once, and closes with the switch.
+      void queryClient.invalidateQueries({ queryKey: ASK_STATUS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'advisor', 'brief'] });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: side?.key ?? ['advisor', 'settings'] }),
@@ -192,6 +207,7 @@ export function AssistantSettingsPage() {
           <AssistantCaps
             key={saved.version}
             saved={saved}
+            asked={asked}
             busy={save.isPending}
             error={save.error ? messageOf(save.error) : null}
             onSave={(tokens) => save.mutate({ daily_token_cap: tokens })}

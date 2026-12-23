@@ -100,7 +100,9 @@ class AskReplayTest {
             String asked = OwnerQuestions.filled(q.text(), b);
             AskQuestion.Cleaned cleaned = AskQuestion.clean(asked, b.directory(), codes, Map.of());
             String answer;
-            if (cleaned.sent() == null) {
+            if (cleaned.choice() != null && cleaned.change()) {
+                answer = AskPrompt.Cannot.CHANGE.text;
+            } else if (cleaned.sent() == null) {
                 answer = AskBusinessService.LANGUAGE;
             } else {
                 AskEngine engine =

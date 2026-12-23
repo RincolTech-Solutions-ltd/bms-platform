@@ -22,6 +22,7 @@ import { showRange } from '../../app/ui/PeriodPicker';
 import { RowChevron } from '../../app/ui/ListRow';
 import { KeyFigure, KeyFigureRow } from '../../app/ui/KeyFigure';
 import { HelpTip } from '../../app/ui/HelpTip';
+import { AskBusiness } from './insights/ask-business';
 import { MorningBriefCard } from './insights/morning-brief';
 import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
@@ -366,6 +367,8 @@ export function HomeCards() {
   if (!shop && !lendingCard && !brief && !watch && !morning) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
+      {/* Issue #1393: one line on top, what the owner wants to know now. Nothing is drawn where it is not offered. */}
+      {morning && <AskBusiness place="home" />}
       {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}

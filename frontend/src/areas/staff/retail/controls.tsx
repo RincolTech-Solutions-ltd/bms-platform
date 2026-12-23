@@ -92,10 +92,14 @@ export function ControlsCards({ data, metric, onPick, within }: { data: Controls
   const all = orderedCards(data.cards);
   const found = toLookAt(data);
   const cards = every ? all : found;
+  // What was not looked at is never said to be clean: a check that is not switched on, and the one this person may not see.
+  const off = all.filter((c) => c.tracked === false).map((c) => wordsOf(c.metric as Metric).title.toLowerCase());
+  const ran = all.length - off.length;
+  const clean = ran === 0 ? 'No check is switched on.' : off.length > 0 || data.cost_visible !== true ? `The ${ran === 1 ? 'check that ran' : `${ran} checks that ran`} found nothing in these days.` : 'Nothing to check in these days.';
   return (
     <>
       <Covers of={data.covers} days={showRange(range.from, range.to)} />
-      {found.length === 0 && <p className="ctl-none"><strong>Nothing to check in these days.</strong></p>}
+      {found.length === 0 && <p className="ctl-none"><strong>{clean}</strong></p>}
       {cards.length > 0 && (
         <ul className="an-stats ctl-cards">
           {cards.map((c) => (
@@ -103,6 +107,8 @@ export function ControlsCards({ data, metric, onPick, within }: { data: Controls
           ))}
         </ul>
       )}
+      {off.length > 0 && <p className="hint" data-testid="checks-off">Not switched on, so not checked: {off.join(', ')}.</p>}
+      {data.cost_visible !== true && <p className="hint">Not shown to you: sales below cost, which only people who may read profit see.</p>}
       {found.length < all.length && (
         <button type="button" className="btn-ghost" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Show only what needs a look' : `Show all ${all.length} checks`}</button>
       )}
@@ -110,7 +116,6 @@ export function ControlsCards({ data, metric, onPick, within }: { data: Controls
         {daysIn(range) === 1 ? dayWords(range.from) : `${dayWords(range.from)} to ${dayWords(range.to)}`}: {data.period?.sales_count ?? 0} sales entered, <Amounts>{money(data.period?.sales_minor ?? 0)}</Amounts> sold.
         Each count is set against {before}.
       </p>
-      {data.cost_visible !== true && <p className="hint">Sales below cost are shown only to people who may read profit.</p>}
     </>
   );
 }
@@ -218,7 +223,7 @@ function GroupRow({ index, level, group, sel, parent, ...shared }: Shared & { in
         <div className="rt-group-head">
           <span className="rt-group-title">{title}</span>{' '}
           <span className="rt-group-total">{group.count ?? 0}</span>{' '}
-          <span className="rt-group-meta">{groupLine(group, metric, level, money)}. The records are not listed because this one is not known.</span>
+          <span className="rt-group-meta"><Amounts>{groupLine(group, metric, level, money)}</Amounts>. The records are not listed because this one is not known.</span>
         </div>
       </li>
     );
@@ -228,7 +233,7 @@ function GroupRow({ index, level, group, sel, parent, ...shared }: Shared & { in
       <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => toggle(path, title)}>
         <span className="rt-group-title">{title}</span>{' '}
         <span className="rt-group-total">{group.count ?? 0}</span>{' '}
-        <span className="rt-group-meta">{groupLine(group, metric, level, money)}</span>
+        <span className="rt-group-meta"><Amounts>{groupLine(group, metric, level, money)}</Amounts></span>
       </button>
       {isOpen && (
         <div className="rt-group-body" id={bodyId}>
@@ -286,7 +291,7 @@ export function ControlsPage() {
   const days = useReportDays('controls', 'This week');
   const [within, setWithin] = useRemembered('controls.within', 10, WITHINS);
   // Until one is tapped, the first check with something to look at.
-  const [picked, setMetric] = useState<Metric | null>(null);
+  const [tapped, setTapped] = useState<{ metric: Metric; of: string } | null>(null);
   // Issue #1075 (review of b292d9a): the sale opened and the groups opened are in the address, each a history step.
   const [openSale, setOpenSale, closeSale] = useAddressRecord('sale');
   const [chain, setChainState] = useState<ControlsLevel[]>(() => readControlsChain(chainUser(me)));
@@ -303,6 +308,9 @@ export function ControlsPage() {
     enabled: ready,
     placeholderData: keepPreviousData,
   });
+  // A check tapped is for the days and shop it was tapped on: on others the list starts at what those have.
+  const of = JSON.stringify(base);
+  const picked = tapped?.of === of ? tapped.metric : null;
   const found = toLookAt(summary.data);
   const metric = picked ?? (found[0]?.metric as Metric | undefined) ?? 'voided_sales';
   const chosen = metric !== 'below_cost' || summary.data?.cost_visible === true ? metric : 'voided_sales';
@@ -316,14 +324,14 @@ export function ControlsPage() {
   const words = wordsOf(chosen);
   const canOpenSale = canUse(me, 'salesHistory');
   const withinChoice = <Choice id="ctl-within" label="Cancelled at once means within" value={within} options={WITHINS} onChange={setWithin} />;
-  const setDays = (next: { from: string; to: string }) => {
-    days.set(next);
+  const setDays = (next: { from: string; to: string }, name?: string) => {
+    days.set(next, name);
     drill.reset();
   };
   const head = phone && !openSale && (
     <>
-      <PeriodButton from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} tour="controls-period" onChange={setDays} />
-      <ListFilter holds="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
+      <PeriodButton from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} tour="controls-period" onChange={setDays} named={days.name} />
+      <ListFilter tour="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
     </>
   );
   const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;
@@ -339,7 +347,7 @@ export function ControlsPage() {
             <>
               {about}
               <div data-tour="controls-period">
-                <PeriodPicker from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} onChange={setDays} />
+                <PeriodPicker from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} onChange={setDays} named={days.name} />
                 {withinChoice}
               </div>
             </>
@@ -349,7 +357,7 @@ export function ControlsPage() {
             {summary.isPending && ready && <SkeletonList label="Loading the figures" />}
             <Problem error={summary.error} />
             {summary.error && <button type="button" onClick={() => void summary.refetch()}>Try again</button>}
-            {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setMetric(m); drill.reset(); }} within={within} />}
+            {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setTapped({ metric: m, of }); drill.reset(); }} within={within} />}
           </section>
 
           {!nothing && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>

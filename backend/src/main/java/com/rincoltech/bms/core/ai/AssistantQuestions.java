@@ -11,7 +11,8 @@ import java.util.UUID;
  * from {@code ai_calls}, so the assistant's questions never use up what the other uses may spend, nor they what it may.
  *
  * <p>The notice, the business's own switch, the add-on and the platform's kill switch hold here as for {@link AiGateway}, and one
- * switch more, {@code BMS_ASK_TENANTS}: the businesses that may use it at all. Call it outside a transaction.
+ * switch more, {@code BMS_ASK_TENANTS}: the businesses that may use it at all, each once its own administrator has accepted the
+ * notice that tells of it ({@link AiNotice#tellsOfAsking}). Call it outside a transaction.
  */
 public interface AssistantQuestions {
 
@@ -21,8 +22,17 @@ public interface AssistantQuestions {
      */
     String refusal();
 
+    /**
+     * Whether the business is offered this and only its administrator's acceptance of the notice is missing: the assistant is on
+     * under an earlier notice, or no notice was ever accepted. {@link #refusal} says {@code off} meanwhile.
+     */
+    boolean waitsForNotice();
+
     /** Questions the business may still ask today. */
     int left();
+
+    /** Questions the business has asked today. */
+    int used();
 
     /** Takes one of today's questions and holds the most it can cost; refused questions hold nothing. */
     Question open(UUID askedBy);

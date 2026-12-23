@@ -59,7 +59,7 @@ export const HELP_TIPS = {
     text: 'Something of value the member pledges, such as land or a vehicle. It can be sold if the loan is not repaid.',
   },
   outstanding: {
-    label: 'Outstanding',
+    label: 'Still to pay',
     text: 'What is still left to pay, after the payments made so far.',
   },
   inArrears: {
@@ -77,7 +77,7 @@ export const HELP_TIPS = {
   },
   // Issue #798 (rule 3 of #336): the words left without a tip by the audit.
   tokensADay: {
-    label: 'Tokens a day',
+    label: 'the daily limit',
     text: 'Tokens measure how much the assistant reads and writes. It stops for the day when it reaches this limit.',
   },
   kyc: {

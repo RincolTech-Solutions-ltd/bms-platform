@@ -247,8 +247,9 @@ class LoanService {
             afterCreated = after.at();
             afterId = after.id();
         }
+        List<UUID> scope = principal.branchFilter("lending.loans.read", branchIds);
         List<Search.Ranked<LoanListItem>> rows = repo.page(
-                principal.branchFilter("lending.loans.read", branchIds),
+                scope,
                 statuses,
                 memberId,
                 officerId,
@@ -271,7 +272,7 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(listed(items, memberId), next, null, null, null);
+        return new LoanPage(listed(items, memberId), next, null, null, memberId == null ? null : places.cover(scope));
     }
 
     /** The rows as they are answered; in a list of one member's loans, with the days late as of now (issue #1405). */

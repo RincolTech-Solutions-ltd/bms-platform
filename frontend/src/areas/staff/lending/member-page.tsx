@@ -165,10 +165,9 @@ export function MemberView({ member }: { member: MemberRecord }) {
     <>
       <section className="rt-card ln-head" aria-label="Member" data-tour="member-header">
         <p className="ln-item-head">
-          <strong>{member.full_name}</strong>
+          <span>Member {member.member_no}{member.status && member.status !== 'active' ? `, ${words(member.status).toLowerCase()}` : ''}{member.is_blacklisted ? ', blacklisted' : ''}</span>
           <span className={kycBadge(member.kyc_status)}>{kycWords(member.kyc_status)}</span>
         </p>
-        <p>{member.member_no}{member.status && member.status !== 'active' ? `, ${words(member.status).toLowerCase()}` : ''}{member.is_blacklisted ? ', blacklisted' : ''}</p>
         {member.is_blacklisted && member.blacklist_reason && <p className="alert alert-danger">Blacklisted: {member.blacklist_reason}</p>}
         <dl className="ln-facts">
           <Line label="Phone" value={showPhone(member.phone_e164)} />
@@ -207,10 +206,10 @@ function MemberPage() {
   useCrumbLabel(member.data?.member_no);
   return (
     <MembersGate title={member.data?.full_name ?? 'Member'} tourId="member-page">
-      <Link to="/staff/lending/members" className="btn btn-ghost">Back to members</Link>
       {member.isPending && <p className="loading">Loading the member</p>}
       <Problem error={member.error} />
       {member.data && <MemberView member={member.data} />}
+      <p><Link to="/staff/lending/members" className="btn btn-ghost">Back to members</Link></p>
     </MembersGate>
   );
 }

@@ -1380,7 +1380,7 @@ Left for the follow-up issue #798 (each needs a look at the flow, not only a sen
 |---|---|---|
 | `/staff/lending/existing-loans`, `/existing-loans/import` | After a check, Check and Record are both brand buttons | [x] Once there is something to record, Check is a plain button |
 | `/staff/lending/members/$memberId` | For a checker, Change details and Details are correct are both brand buttons | [x] While the details wait for this checker, Change details is a plain button |
-| `/staff/assistant` | With the assistant off, Switch on and Save the limit are both brand buttons; "Tokens a day" has no help tip | [x] Save the limit is plain while the assistant is off; Tokens a day has a tip |
+| `/staff/assistant` | With the assistant off, Switch on and Save the limit are both brand buttons; the daily limit ("Tokens a day" then) has no help tip | [x] Save the limit is plain while the assistant is off; Tokens a day has a tip |
 | `/staff/payments` | With a key saved but not checked, Test connection and Save are both brand buttons | [x] Save the key and secret is plain while a saved key waits for its test |
 | `/staff/sms`, `/staff/sms/opt-outs` | Two brand buttons in one state (Switch SMS on and Save changes; Add to the list twice) | [x] Save changes is plain while SMS is off; one number's Add is plain once a pasted list is checked |
 | `/staff` | The column heading KYC has no help tip | [x] KYC has a tip |
@@ -1613,8 +1613,8 @@ and showed the sheet of their old AppSheet app: Search, New, the list and Done. 
 ## Find items on a phone (issue #690, FR-UXN-13)
 
 On a phone My stock (issue #1395, above) and Items (issue #1402) have moved on from what this section says of them: Items has the
-categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Add an item,
-with the other ways to add in one row over the form. Export is at the end of the chips. Count stock and Buy stock are in the menu.
+categories as chips, Show in the Filter sheet, a line an item (category, stock here, selling price) and the round + for Quick add,
+whose page leads to Add an item, with the other ways to add in one row over that form. The stock of an item just added says Not known yet until it is read. Export is at the end of the chips. Count stock and Buy stock are in the menu.
 
 The owner, 29 Oct 2026: "On mobile I can't easily find items and categories. It doesn't feel natural."
 
@@ -2655,6 +2655,12 @@ two lines high from the first draw, empty until the stock arrives and when it ca
 changes height and Add an item stays where the thumb is going (it used to drop by about 58px with two branches, and a hint that
 wrapped at 360px added 42px more). With no branch chosen at the top, the cursor goes to the first
 quantity box the new line has.
+
+Offline, or when that read fails, the hint says the quantity last saved on the phone, always with its time: "In stock 12 pieces,
+as of 10:30 today · after this 17" (issue #1446). It is the newest of three: the items copy kept for selling, My stock's kept
+reads, and this form's own last read. Entries still waiting on the phone are not counted, as on My stock. A shop whose stock was
+never read on the phone has no hint, and the edit of a recorded delivery says no "after this" beside a saved quantity, which may be
+older than that delivery. Tests: `buy-stock-quantity.dom.test.tsx`, `saved-stock.test.ts`, `delivery-worth.dom.test.tsx`.
 
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
 same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every

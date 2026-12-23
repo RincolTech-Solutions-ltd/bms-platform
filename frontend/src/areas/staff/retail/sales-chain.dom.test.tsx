@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -188,7 +189,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^Test Category Cables /));
     fireEvent.click(await head(/^Test Product Cable 2m /));
-    expect(await screen.findByText('Total UGX 8,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total UGX 8,000'))).toBeTruthy();
     // Only this item's lines: the other product on the same sale is not this item's share.
     expect(screen.queryByText('Test Product Other')).toBeNull();
     const rows = [...document.querySelectorAll<HTMLElement>('tbody tr')].filter((r) => r.textContent?.includes('Test Product Cable 2m'));
@@ -472,7 +473,7 @@ describe('the default chain, one level at a time', () => {
     // All of the categories goes on to every item of the day (issue #1060), whose own All lists every line.
     fireEvent.click(all);
     fireEvent.click(await head(/^All .*UGX/));
-    expect(await screen.findByText('Total UGX 9,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total UGX 9,000'))).toBeTruthy();
     const cableRow = screen.getByText('Test Product Cable 2m').closest('tr') as HTMLElement;
     expect(cableRow.textContent).toContain('UGX 6,000');
     const chargerRow = screen.getByText('Test Product Charger').closest('tr') as HTMLElement;
@@ -542,7 +543,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^Test Category Cables /));
     fireEvent.click(await head(/^All /));
     // No day chosen, so the range is every day: the total is named as the total of all of them (review of #1060).
-    expect(await screen.findByText('Total of all of them UGX 9,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total of all of them UGX 9,000'))).toBeTruthy();
     expect(screen.getByText('Test Product Cable 2m').closest('tr')).toBeTruthy();
     expect(screen.queryByText('Test Product Other')).toBeNull();
     expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'variant', categoryId: 'c1' }));
@@ -584,7 +585,7 @@ describe('the default chain, one level at a time', () => {
     const all = await head(/^All .*UGX/);
     expect(all.textContent).toContain('UGX 6,000'); // the method-narrowed day total, not the generic 9,000.
     fireEvent.click(all);
-    expect(await screen.findByText('Total UGX 6,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total UGX 6,000'))).toBeTruthy();
     const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
     const lineTotal = Number(row.querySelectorAll('td.num')[row.querySelectorAll('td.num').length - 1]?.textContent?.replace(/[^\d]/g, ''));
     expect(lineTotal, 'the one line listed sums to exactly the narrowed total').toBe(6000);
@@ -618,7 +619,7 @@ describe('the default chain, one level at a time', () => {
     const all = await head(/^All .*UGX/);
     expect(all.textContent).toContain('UGX 6,000'); // the item-narrowed day total, not the generic 9,000.
     fireEvent.click(all);
-    expect(await screen.findByText('Total UGX 6,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total UGX 6,000'))).toBeTruthy();
     const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
     const lineTotal = Number(row.querySelectorAll('td.num')[row.querySelectorAll('td.num').length - 1]?.textContent?.replace(/[^\d]/g, ''));
     expect(lineTotal, 'the one line listed sums to exactly the narrowed total').toBe(6000);
@@ -641,7 +642,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^All .*UGX/));
     await screen.findByRole('button', { name: 'Try again' });
-    expect(screen.queryByText(/^Total UGX/)).toBeNull();
+    expect(screen.queryByText(says(/^Total UGX/))).toBeNull();
     expect(screen.queryByText('Test Product Cable 2m')).toBeNull();
   });
 
@@ -729,7 +730,7 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^All /));
     fireEvent.click(await head(/^All /));
-    expect(await screen.findByText('Total UGX 9,000')).toBeTruthy();
+    expect(await screen.findByText(says('Total UGX 9,000'))).toBeTruthy();
     expect(screen.getByText('Test Product Cable 2m').closest('tr')).toBeTruthy();
     expect(screen.getByText('Test Product Other').closest('tr')).toBeTruthy();
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ paymentMethod: 'credit', from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
@@ -1020,7 +1021,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Category Cables /, /^Test Product Cable 2m /]) {
       fireEvent.click(await head(row));
     }
-    expect(await screen.findByText('Sales UGX 8,000, profit UGX 2,000')).toBeTruthy();
+    expect(await screen.findByText(says('Sales UGX 8,000, profit UGX 2,000'))).toBeTruthy();
   });
 
   it('keeps the Cash and Profit switch on every level, each row\'s one amount following it', async () => {

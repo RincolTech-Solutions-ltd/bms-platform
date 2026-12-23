@@ -1,7 +1,8 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
-import { getAccessToken, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
-import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut } from '../offline/connectivity';
+import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
+import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
+import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import type { components, paths } from './schema';
 
@@ -54,31 +55,11 @@ function takeSpare(request: Request): Request | undefined {
   spare.delete(request);
   return copy;
 }
-/**
- * The Idempotency-Keys of writes the server refused with a 401 that now wait on the refresh before they are sent again, each
- * with how many attempts wait under it: a first attempt and its deploy-gap resend share one key, and one finishing must not
- * clear the other (review of #1349).
- */
-const awaitingSignIn = new Map<string, number>();
-function awaitSignIn(key: string | null, step: 1 | -1): void {
-  if (!key) return;
-  const left = (awaitingSignIn.get(key) ?? 0) + step;
-  if (left > 0) awaitingSignIn.set(key, left);
-  else awaitingSignIn.delete(key);
-}
 /** The same person: both tokens name one, and it is the same. Two tokens this page cannot read are never the same person. */
 const samePerson = (a: string | null, b: string | null) => {
   const who = subjectOf(a);
   return who !== null && who === subjectOf(b);
 };
-/**
- * True while the write sent under `key` was answered 401 and waits on the session refresh. A screen that gives up on a write
- * after a deadline (Sell, issue #769) reads it: that write was refused, not lost on the network, so it is never kept on the
- * phone as saved while the session is in doubt.
- */
-export function waitingOnSignIn(key: string): boolean {
-  return awaitingSignIn.has(key);
-}
 const auth: Middleware = {
   onRequest({ request }) {
     Object.entries(tenantHeaders()).forEach(([k, v]) => request.headers.set(k, v));
@@ -94,15 +75,10 @@ const auth: Middleware = {
     const copy = takeSpare(request);
     const sent = sentWith.get(request) ?? null;
     const current = getAccessToken();
-    const key = request.headers.get('Idempotency-Key');
-    awaitSignIn(key, 1);
-    let renewed: boolean;
-    try {
-      renewed = current !== null && current !== sent ? true : await refreshSession();
-    } finally {
-      awaitSignIn(key, -1);
-    }
-    if (!renewed) return response;
+    const renewed = current !== null && current !== sent ? true : await refreshSession();
+    // The refresh got no real answer (ADR-222): whether the session lives is not known, and the 401 proves nothing was saved, so this
+    // reads as not reached, never as "Your session has ended".
+    if (!renewed) return refreshFailedOffline() ? updating(503, wordsFor(request)) : response;
     // A write goes again only under the same person's sign-in (issue #852): a refresh in this browser may bring another
     // person's session, and a write that went out with no token, or one this page cannot read, is left to its own screen or
     // the outbox to send.
@@ -145,8 +121,8 @@ export const updatingRetry = { delayMs: 4000 };
 // TypeError the offline paths expect.
 const GAP_STATUSES = [502, 503, 504];
 const notDelivered = (response: Response) => GAP_STATUSES.includes(response.status) && response.headers.get('Bms-Not-Delivered') === '1';
-const unsure = (response: Response) =>
-  GAP_STATUSES.includes(response.status) && !notDelivered(response) && !(response.headers.get('content-type') ?? '').includes('json');
+// Cloudflare's 52x and 530, and an HTML page where our API answers JSON, are read the same way (ADR-222).
+const unsure = (response: Response) => !notDelivered(response) && notOurServer(response);
 const online = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 const savesNothing = (request: Request) =>
   ['GET', 'HEAD'].includes(request.method) || ['/api/v1/auth/staff/login', '/api/v1/platform/auth/login'].includes(new URL(request.url).pathname);
@@ -164,8 +140,12 @@ export function markDropped<E extends Error>(error: E): E {
   (error as E & { [DROPPED]?: boolean })[DROPPED] = true;
   return error;
 }
-/** Whether a request failed because the connection dropped, as the API client marks it, not because of the app's own code. */
+/**
+ * Whether a request failed because our API could not be reached, not because of the app's own code or a refusal: the connection
+ * dropped, as the API client marks it, or something else answered in its place (ADR-222, the `app_updating` problem of below).
+ */
 export function droppedConnection(error: unknown): boolean {
+  if ((error as { code?: unknown } | null | undefined)?.code === 'app_updating') return true;
   return error instanceof TypeError && (error as TypeError & { [DROPPED]?: boolean })[DROPPED] === true;
 }
 
@@ -220,7 +200,8 @@ async function gapAnswer(request: Request, response: Response, send: typeof fetc
     if (unsure(retried)) maybeSaved.add(request);
     else if (!notDelivered(retried)) return settle(retried);
   }
-  return updating(response.status, wordsFor(request));
+  // An HTML page with a status that says it went well (a captive portal) is no answer either.
+  return updating(response.status >= 500 ? response.status : 503, wordsFor(request));
 }
 
 /** The deploy-gap rules for a request that got no answer: undefined keeps the error as it is, else what to give instead. */
@@ -290,6 +271,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
       const response = await Promise.race([real(input, init), deadline]);
       clearTimeout(timer);
       if (response.headers.has('Bms-Build')) noteRequestAnswered();
+      else if (notOurServer(response)) noteServerUnreachable();
       return response;
     } catch (e) {
       clearTimeout(timer);

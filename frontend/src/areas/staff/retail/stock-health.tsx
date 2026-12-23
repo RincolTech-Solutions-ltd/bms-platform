@@ -12,7 +12,7 @@ import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ListFilter } from '../../../app/ui/ListHeader';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
@@ -111,7 +111,6 @@ export function StockHealthView({ data, nameOf, range = {}, days }: { data: Stoc
         <CoverTable rows={reorder.items ?? []} nameOf={nameOf} reorder />
         {(reorder.total ?? 0) > (reorder.items ?? []).length && <p className="hint">Showing {(reorder.items ?? []).length} of {reorder.total}. Raise the Top number to see more.</p>}
       </Section>
-      {phone && <ReportTools />}
       {shown(cover.items) && <Section title="How long the stock lasts" hint="If sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
         <CoverTable rows={cover.items ?? []} nameOf={nameOf} reorder={false} />
       </Section>}
@@ -235,16 +234,16 @@ export function StockHealthPage() {
     </>
   );
   // The days choose only what was used, damaged and found missing, so on a phone their button stands there, not over the list.
-  const head = phone && <ListFilter holds="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
+  const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
     <Gate screen="stockHealth" title="Stock health" wide head={head}>
-      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="health-buy">{choices}</div>}
       {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
       </div>
       <DamageShareSection nameOf={nameOf} />
     </Gate>

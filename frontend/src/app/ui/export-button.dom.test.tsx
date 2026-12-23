@@ -35,7 +35,7 @@ vi.mock('../../api/client', async (original) => ({
   api: new Proxy({}, { get: (_t, name: string) => (client as Record<string, unknown>)[name] }),
 }));
 
-const { ExportButton, WAIT_MS, exportParams, stepOf } = await import('./ExportButton');
+const { ExportButton, WAIT_MS, aboutExport, exportParams, stepOf } = await import('./ExportButton');
 
 afterEach(() => {
   cleanup();
@@ -44,15 +44,32 @@ afterEach(() => {
 });
 
 describe('the Export button', () => {
+  it('names every filter the file has, one it does not know among them, and the search', () => {
+    const id = '00000000-0000-4000-8000-0000000000a1';
+    expect(aboutExport('the sales on screen', { level: 'day', branch_id: ['b1'], from: '2026-12-01', to: '2026-12-21', buyer: 'Test', payment_method: 'mobile_money', seller_id: id, item_id: undefined }, 'Test Shop One'))
+      .toBe('Sales, search "Test", payment method mobile money, one salesperson, Test Shop One, 1 Dec to 21 Dec 2026');
+    expect(aboutExport('the payments on screen', { q: '', status: 'reversed' }, undefined)).toBe('Payments, only reversed');
+    expect(aboutExport('the invoices on screen', { open_only: 'true' }, undefined)).toBe('Invoices, only what is still owed');
+    expect(aboutExport('the items on screen', { active: 'false', category_id: id }, undefined)).toBe('Items, only deleted items, one category');
+    expect(aboutExport('the list on screen', { zone_id: id, colour: 'red' }, undefined)).toBe('List, one zone, colour red');
+    expect(aboutExport('the margins on screen', { target_bp: 2000, sort: 'owed', level: 'month' }, 'All shops')).toBe('Margins, All shops');
+  });
+
+  it('says in one line what the file holds: the list, the shop and the days, each only where there is one', () => {
+    expect(aboutExport('the items on screen, every one', { q: 'x' }, undefined)).toBe('Items, every one, search "x"');
+    expect(aboutExport('the sales on screen', { from: '', to: '2026-12-21' }, 'Test Shop One')).toBe('Sales, Test Shop One, Every day up to 21 Dec 2026');
+    expect(aboutExport('the day on screen, every shop and list', { date: '2026-12-21' }, undefined)).toBe('Day, every shop and list, 21 Dec 2026');
+  });
+
   it('sends the level and filters on screen, then downloads the ready file by itself', async () => {
     const assign = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, assign, search: '' }, writable: true });
     render(<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{ level: 'month', branch_id: ['b1'], from: '2026-01-01', to: '2026-12-31', buyer: '' }} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
-    expect(screen.getByText(/Exports the sales on screen, with the same days, shop and filters/)).toBeTruthy();
+    expect(screen.getByText('Sales, 1 Jan to 31 Dec 2026')).toBeTruthy();
     ready = true;
-    fireEvent.click(screen.getByRole('button', { name: /Excel \(\.xlsx\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Excel/ }));
 
     await waitFor(() => expect(client.POST).toHaveBeenCalledWith('/api/v1/exports', expect.anything()));
     const [, init] = client.POST.mock.calls[0] as unknown as [string, { params: { header: Record<string, string> }; body: Record<string, unknown> }];

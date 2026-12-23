@@ -189,6 +189,50 @@ describe('Buy stock (issue #821)', () => {
 });
 
 // JUSTIFICATION-A3: issue #967 asks for its tests in the existing Buy stock dom tests, beside the figures of #821 it extends.
+describe('Buy stock when the item\'s stock cannot be read', () => {
+  const text = () => screen.queryByTestId(`branch-stock-0-${branch}`)?.textContent ?? '';
+  /** My stock of this shop as last read on this phone. */
+  function open(saved: boolean, replaces?: Purchase) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const today = new Date();
+    if (saved) client.setQueryData(['retail', 'stock', branch, '', ''], [{ product_id: 'p1', qty: '12.000' }], { updatedAt: today.getTime() - 60_000 });
+    render(
+      <QueryClientProvider client={client}>
+        <StaffContext.Provider value={{ me: buyer, branch } as never}><RestockForm initial={draft()} replaces={replaces} /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('says the quantity saved on this phone with its time, and what it makes after this', async () => {
+    reads.product.mockImplementation(() => Promise.reject(new Error('offline')));
+    open(true);
+    await waitFor(() => expect(text()).toMatch(/^In stock 12 bags, as of \d\d:\d\d (today|on \d+ \w+) · after this 17$/));
+    expect(text()).not.toContain('In stock now');
+  });
+
+  it('says nothing for a shop never read on this phone', async () => {
+    reads.product.mockImplementation(() => Promise.reject(new Error('offline')));
+    open(false);
+    await waitFor(() => expect(reads.product).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 30));
+    expect(text()).toBe('');
+  });
+
+  it('says no after for an edit of a delivery the saved quantity may be older than', async () => {
+    reads.product.mockImplementation(() => Promise.reject(new Error('offline')));
+    const posted: Purchase = { id: 'pu-edit', purchase_no: 'RP00000968', status: 'posted', currency: 'UGX', total_minor: 5_000, lines: [{ id: 'l1', product_id: 'p1', description: 'Test rice', qty_total: '5.000', qty_by_branch: [{ branch_id: branch, qty: '5.000' }] }] };
+    open(true, posted);
+    await waitFor(() => expect(text()).toMatch(/^In stock 12 bags, as of \d\d:\d\d (today|on \d+ \w+)$/));
+  });
+
+  it('a live read is said as now, whatever is saved', async () => {
+    reads.product.mockImplementation((id: string) => Promise.resolve({ id, stock_by_branch: [{ branch_id: branch, qty: '7.000' }] }));
+    open(true);
+    await waitFor(() => expect(text()).toBe('In stock now 7 · after this 12 bags'));
+  });
+});
+
+// JUSTIFICATION-A3: issue #967 asks for its tests in the existing Buy stock dom tests, beside the figures of #821 it extends.
 describe('Buy stock, the stock at each branch (issue #967)', () => {
   const other = owner.branches?.find((b) => b.id !== branch);
   const hereLabel = branchLabel(owner.branches?.find((b) => b.id === branch));

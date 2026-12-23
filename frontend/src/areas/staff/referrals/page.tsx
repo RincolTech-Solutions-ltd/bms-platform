@@ -6,6 +6,7 @@ import { businessZone } from '../../../api/retail';
 import { useShellBrand } from '../../../app/branding';
 import { useStaff } from '../context';
 import { moneyWords, showReferrals, statusWords, whatsappShare } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // Referrals (issue #464, ADR-069), under Business set-up: the business's own link to the BMS sign-up, with Copy and Share on
 // WhatsApp buttons, and the businesses it referred with what they earned. BMS records the commission; the BMS team pays it
@@ -83,8 +84,8 @@ export function ReferralList({ data }: { data: MyReferrals }) {
       ) : (
         <>
           <p>
-            Earned <strong>{moneyWords(data.totals, 'earned_minor')}</strong>, paid {moneyWords(data.totals, 'paid_minor')}, still to be paid{' '}
-            <strong>{moneyWords(data.totals, 'due_minor')}</strong>.
+            Earned <strong><Amounts>{moneyWords(data.totals, 'earned_minor')}</Amounts></strong>, paid <Amounts>{moneyWords(data.totals, 'paid_minor')}</Amounts>, still to be paid{' '}
+            <strong><Amounts>{moneyWords(data.totals, 'due_minor')}</Amounts></strong>.
           </p>
           <ul className="stack" aria-label="Businesses you referred">
             {items.map((item, i) => (
@@ -94,7 +95,7 @@ export function ReferralList({ data }: { data: MyReferrals }) {
                   {statusWords(item.status)}, joined <When iso={item.joined_at} />
                 </span>
                 <span className="hint">
-                  Earned {moneyWords(item.totals, 'earned_minor')}; paid {moneyWords(item.totals, 'paid_minor')}; to be paid {moneyWords(item.totals, 'due_minor')}
+                  Earned <Amounts>{moneyWords(item.totals, 'earned_minor')}</Amounts>; paid <Amounts>{moneyWords(item.totals, 'paid_minor')}</Amounts>; to be paid <Amounts>{moneyWords(item.totals, 'due_minor')}</Amounts>
                 </span>
               </li>
             ))}

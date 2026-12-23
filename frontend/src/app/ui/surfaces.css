@@ -233,3 +233,412 @@ dialog h2 {
   text-align: end;
   white-space: nowrap;
 }
+
+/* Ask your business (issue #1393): a box, a few questions to begin with, and answers in short lines, each row that opens
+   something a full-width target. */
+.ask-home-place:empty {
+  display: none;
+}
+
+.ask-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.ask-form > :first-child {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-examples button {
+  min-height: var(--tap);
+  text-align: start;
+}
+
+.ask-answer {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.ask-answer p {
+  max-width: 65ch;
+  margin: 0 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The page scrolls to the question of a new answer: it stops under the top bar, never behind it. */
+.ask-question,
+.ask-work {
+  scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-3));
+}
+
+.ask-question {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: inherit;
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.ask-covers {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+/* The amount never breaks (issue #1409): it gets smaller on a narrow phone, and the words beside it go to the next line. */
+.ask-answer .ask-figure {
+  margin-bottom: var(--space-2);
+  font-size: min(var(--text-3xl), 8vw);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  overflow-wrap: normal;
+}
+
+.ask-figure strong {
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
+.ask-answers > button {
+  min-height: var(--tap);
+  margin-top: var(--space-4);
+}
+
+.ask-figure .ask-figure-small {
+  font-size: var(--text-base);
+}
+
+.ask-open {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ask-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.ask-copy button,
+.ask-answer > button,
+.ask-wrong > button,
+.ask-work button {
+  min-height: var(--tap);
+}
+
+/* Room for what will be found, kept from the start: what stands under it does not move while the question runs. */
+.ask-answers .ask-work {
+  min-height: 22rem;
+}
+
+.ask-work-now {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}
+
+.ask-work-now button {
+  flex: none;
+  margin-left: auto;
+}
+
+.ask-wrong:focus {
+  outline: none;
+}
+
+/* Undo stands on the right, away from the finger that has just marked the answer. */
+.ask-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+
+.ask-undo button {
+  flex: none;
+  min-height: var(--tap);
+}
+
+.ask-work ul {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-work li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+}
+
+.ask-work-done {
+  color: var(--color-text-muted);
+}
+
+.ask-work-mark {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ask-work-mark svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Two or three periods side by side (issue #1457). An amount is never broken and never pushes the page wide. The sizes below were
+   worked out for a card 278px wide inside (a phone of 360px), counting 0.62em for each figure:
+   - two columns, up to 11 figures and marks: the label in a narrow first column, which wraps, and 37% for each amount;
+   - longer amounts, or large type: the label on a line of its own and the two amounts under it, half the width each;
+   - three columns: the same with a third each; where they are long too, each amount on a line with what it is of. */
+.ask-line:has(.ask-sides) {
+  container-type: inline-size;
+}
+
+table.ask-sides {
+  table-layout: fixed;
+  margin-bottom: var(--space-4);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+table.ask-sides tr > * {
+  width: 37%;
+  min-width: 0;
+  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+  border-bottom: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: var(--weight-regular);
+  letter-spacing: normal;
+  text-align: right;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+table.ask-sides thead tr > * {
+  color: var(--color-text-muted);
+}
+
+table.ask-sides tr > :first-child {
+  width: 26%;
+  min-width: 0;
+  padding-left: 0;
+  overflow-wrap: normal;
+  text-align: left;
+}
+
+table.ask-sides tbody td {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+table.ask-sides tbody tr {
+  border-top: 1px solid var(--color-border);
+}
+
+table.ask-sides tbody tr:last-child > * {
+  font-weight: var(--weight-semibold);
+}
+
+/* The label above, the amounts below. */
+table.ask-sides-under,
+.ask-sides-under thead,
+.ask-sides-under tbody {
+  display: block;
+}
+
+.ask-sides-under tr {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+table.ask-sides-under tr > * {
+  width: auto;
+}
+
+table.ask-sides-under tr > :first-child {
+  grid-column: 1 / -1;
+  width: auto;
+  padding-bottom: 0;
+}
+
+table.ask-sides-under tbody td {
+  font-size: min(var(--text-sm), 5.4cqi);
+}
+
+table.ask-sides-long tbody td {
+  font-size: min(var(--text-sm), 4cqi);
+}
+
+.ask-sides-three tr {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+table.ask-sides-three tbody td {
+  font-size: min(var(--text-sm), 4.4cqi);
+}
+
+/* Each amount on a line of its own, with what it is of. */
+table.ask-sides-lines,
+.ask-sides-lines tbody,
+.ask-sides-lines tr {
+  display: block;
+}
+
+.ask-sides-lines thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+table.ask-sides-lines tbody tr > * {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: auto;
+  padding: var(--space-1) 0;
+}
+
+table.ask-sides-lines tr > :first-child {
+  width: auto;
+}
+
+/* A long branch name beside a long amount in large type was 37px more than the card holds: the amount then goes under it, on the
+   right, and a name longer than the card breaks. */
+table.ask-sides-lines tbody td {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ask-sides-lines td::before {
+  content: attr(data-of);
+  min-width: 0;
+  margin-right: auto;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Large type: a card of 278px is under 16em wide from about 1.1 times on. */
+@container (max-width: 16em) {
+  table.ask-sides:not(.ask-sides-lines),
+  .ask-sides:not(.ask-sides-lines) thead,
+  .ask-sides:not(.ask-sides-lines) tbody {
+    display: block;
+  }
+
+  .ask-sides:not(.ask-sides-lines, .ask-sides-three) tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  table.ask-sides:not(.ask-sides-lines) tr > * {
+    width: auto;
+  }
+
+  table.ask-sides:not(.ask-sides-lines) tr > :first-child {
+    grid-column: 1 / -1;
+    width: auto;
+    padding-bottom: 0;
+  }
+
+  table.ask-sides:not(.ask-sides-lines, .ask-sides-three, .ask-sides-long) tbody td {
+    font-size: min(var(--text-sm), 5.4cqi);
+  }
+}
+
+.ask-rows {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-rows li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.ask-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ask-row > span:first-child {
+  min-width: 0;
+}
+
+.ask-callable {
+  display: flex;
+  align-items: center;
+  gap: var(--tap-gap);
+}
+
+.ask-callable .ask-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-callable .ln-call {
+  flex: none;
+}
+
+/* A list row's chevron reaches 8px into the row's own padding; this row has none. */
+.ask-row .list-row-chevron {
+  margin-right: 0;
+}
+
+.ask-step .ask-row {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-weight: var(--weight-semibold);
+}
+
+.ask-line .link-row {
+  margin-bottom: var(--space-4);
+}

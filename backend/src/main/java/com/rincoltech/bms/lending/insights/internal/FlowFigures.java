@@ -112,7 +112,7 @@ class FlowFigures {
         p = range(s);
         String allocations = "SELECT " + g + " AS g," + """
                  coalesce(sum(a.amount_minor) FILTER (WHERE a.component IN ('principal', 'interest', 'fee')
-                     AND si.due_date BETWEEN :from AND :to AND l.disbursed_on IS NOT NULL
+                     AND si.due_date BETWEEN :from AND :to AND l.disbursed_on IS NOT NULL AND l.status <> 'cancelled'
                      AND (l.written_off_on IS NULL OR l.written_off_on >= :from)
                      AND (l.restructured_on IS NULL OR si.due_date <= l.restructured_on)
                      AND (l.closed_on IS NULL OR l.closed_on >= :from)), 0) AS on_due,
@@ -323,7 +323,7 @@ class FlowFigures {
 
     /**
      * For each loan: the member, the penalties outstanding today, the last repayment on or before {@code date} (one
-     * reversed by then excluded; a reversal after the date does not change what stood on it), the last collection action
+     * that was reversed excluded, whenever it was: ADR-223), the last collection action
      * logged on or before it (by the business date in
      * {@code zone}), and the earliest promise to pay made by then and not settled by then.
      */
@@ -337,7 +337,7 @@ class FlowFigures {
                        (SELECT max(t.value_date) FROM lending_loan_transactions t
                          WHERE t.loan_id = l.id AND t.txn_type = 'repayment' AND t.value_date <= :d
                            AND NOT EXISTS (SELECT 1 FROM lending_loan_transactions r
-                                            WHERE r.reverses_txn_id = t.id AND r.value_date <= :d)
+                                            WHERE r.reverses_txn_id = t.id)
                        ) AS last_repayment_on,
                        la.action_type, la.performed_on, op.promised_date, op.promised_amount_minor
                   FROM lending_loans l

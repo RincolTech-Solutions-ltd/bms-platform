@@ -40,7 +40,7 @@ export function BillingScreen() {
         <p>
           <strong>{v.plan_name}</strong> <span className={stateBadge(state)}>{STATE_LABELS[state] ?? state}</span>
         </p>
-        <p>{price ?? 'The price of your plan is not set yet; Rincol Tech will tell you.'}</p>
+        <p><Amounts>{price ?? 'The price of your plan is not set yet; Rincol Tech will tell you.'}</Amounts></p>
         <p role={state === 'in_grace' || state === 'overdue' ? 'alert' : undefined}>{stateSentence(v)}</p>
         {v.paid_until && state !== 'active' && <p className="hint">Last day paid for: {formatDay(v.paid_until)}.</p>}
       </section>

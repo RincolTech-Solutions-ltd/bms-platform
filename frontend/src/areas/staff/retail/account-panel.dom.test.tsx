@@ -143,8 +143,8 @@ describe('reversing a payment', () => {
 describe('setting the limit and the terms', () => {
   const account: CustomerAccount = { customer_id: 'c1', name: 'Test Buyer 01', balance_minor: 0, credit_limit_minor: 5000, terms_days: 30, version: 2 };
 
-  it('starts from what is saved, refuses what the server would, and sends the form', () => {
-    const saved = vi.fn();
+  it('starts from what is saved, refuses what the server would, and sends the form over the version it opened on', () => {
+    const saved = vi.fn(async () => undefined);
     render(<AccountSummary account={account} canManage onSave={saved} />);
     fireEvent.click(screen.getByRole('button', { name: 'Change the limit and terms' }));
     expect((screen.getByLabelText(/Credit limit/) as HTMLInputElement).value).toBe('5,000');
@@ -156,6 +156,6 @@ describe('setting the limit and the terms', () => {
     type(/Credit limit/, '');
     expect(ready(save)).toBe(true);
     fireEvent.click(save);
-    expect(saved).toHaveBeenCalledWith({ limit: '', terms: '45' });
+    expect(saved).toHaveBeenCalledWith({ limit: '', terms: '45' }, 2);
   });
 });

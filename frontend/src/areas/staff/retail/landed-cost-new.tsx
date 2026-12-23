@@ -75,7 +75,7 @@ function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; 
       </div>
       <label htmlFor={`charge-what-${index}`}>What charge {index + 1} is for (optional)</label>
       <input id={`charge-what-${index}`} value={charge.description} maxLength={200} onChange={(e) => onChange({ ...charge, description: e.target.value })} />
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {onRemove && <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove charge ${index + 1}`}>Remove</button>}
     </li>
   );
@@ -105,7 +105,7 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
           <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null && touched} />
         </>
       )}
-      {problem && touched && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && touched && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
     </li>
   );
 }
@@ -181,7 +181,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
 
       <label htmlFor="landed-note">Note (optional)</label>
       <input id="landed-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-      {problem && <p role="alert" className="rt-flag" data-testid="landed-problem">{problem}</p>}
+      {problem && <p role="alert" className="rt-flag" data-testid="landed-problem"><Amounts>{problem}</Amounts></p>}
       <button type="submit" className="rt-primary" disabled={problem !== null} data-tour="landed-review">Review</button>
     </form>
   );

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type Category, type Unit, type UsualPackRequest } from '../../../api/retail';
 import type { HelpTipKey } from '../../../app/help-tips';
 import { HelpTip } from '../../../app/ui/HelpTip';
@@ -52,7 +53,7 @@ export function usedText(count: number | undefined, noun: string): string {
   return n === 0 ? `No items use this ${noun} yet.` : `Used by ${n} ${n === 1 ? 'item' : 'items'}.`;
 }
 
-export function NamedRow({ row, noun, busy, onRename, onToggle, extra, detail }: {
+export function NamedRow({ row, noun, busy, onRename, onRead, onToggle, extra, detail }: {
   row: Named;
   /** A line under the name, such as a category's code start. */
   detail?: ReactNode;
@@ -60,12 +61,30 @@ export function NamedRow({ row, noun, busy, onRename, onToggle, extra, detail }:
   extra?: ReactNode;
   noun: string;
   busy?: boolean;
-  onRename: (name: string) => void;
+  /** Saves the name over this version, and throws when it was not saved; the page says any other failure than a stale one. */
+  onRename: (name: string, version: number) => Promise<unknown>;
+  /** The row as it is now, read after a save was refused. */
+  onRead?: () => Promise<Named | undefined>;
   onToggle: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  // Over the row as it was when the form opened (issue #1436): a new name someone else gave meanwhile is said, never written over.
+  const edit = useEditForm<Named>();
+  const { from } = edit;
   const [asking, setAsking] = useState(false);
-  const [name, setName] = useState(row.name ?? '');
+  const [name, setName] = useState('');
+  const [filled, setFilled] = useState(0);
+  if (from && filled !== edit.round) {
+    setFilled(edit.round);
+    setName(from.name ?? '');
+  }
+  const rename = async () => {
+    try {
+      await edit.save({ send: (version) => onRename(name.trim(), version), read: async () => onRead?.(), fields: (r) => r.name, already: (r) => r.name === name.trim() }, `name ${name.trim()}`);
+      edit.close();
+    } catch {
+      // A stale save is said over the form, any other failure by the page.
+    }
+  };
   const off = row.active === false;
   return (
     <li className="rt-card">
@@ -88,20 +107,21 @@ export function NamedRow({ row, noun, busy, onRename, onToggle, extra, detail }:
             <button type="button" className="btn-ghost" onClick={() => setAsking(false)}>Keep it</button>
           </p>
         </div>
-      ) : editing ? (
+      ) : from ? (
         <div className="stack">
+          <ChangedMeanwhile name={from.name ?? 'this name'} refused={edit.refused} />
           <label htmlFor={`rename-${row.id}`}>New name</label>
           <input id={`rename-${row.id}`} value={name} maxLength={noun === 'category' ? 100 : 30} onChange={(e) => setName(e.target.value)} />
           <p className="cluster">
-            <BusyButton busy={busy ?? false} type="button" disabled={name.trim() === '' || name.trim() === row.name} onClick={() => { onRename(name.trim()); setEditing(false); }}>
+            <BusyButton busy={busy ?? false} type="button" disabled={name.trim() === '' || name.trim() === from.name} onClick={() => void rename()}>
               Save name
             </BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => { setName(row.name ?? ''); setEditing(false); }}>Cancel</button>
+            <button type="button" className="btn-ghost" onClick={edit.close}>Cancel</button>
           </p>
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Rename ${row.name}`}>Rename</button>
+          <button type="button" className="btn-sm" onClick={() => edit.open(row)} aria-label={`Rename ${row.name}`}>Rename</button>
           <BusyButton busy={busy ?? false} type="button" className={off ? 'btn-sm' : 'btn-sm btn-danger'} onClick={off ? onToggle : () => setAsking(true)} aria-label={`${off ? 'Bring back' : 'Delete'} ${row.name}`}>
             {off ? 'Bring back' : 'Delete'}
           </BusyButton>
@@ -173,7 +193,11 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
     mutationFn: (v: { id: string; version: number | undefined; body: { name?: string; active?: boolean }; text: (row: Named) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
     onSuccess: ({ row, text }) => done(text(row)),
-    onError: (error) => setFailure(changeFailureText(error, queryClient)),
+    onError: (error, v) => {
+      const words = changeFailureText(error, queryClient);
+      // A stale new name is said over its form.
+      if (!isStale(error) || v.body.name === undefined) setFailure(words);
+    },
   });
   const addPanel = (key: string, label: string, nameLabel: string, send: string) => (
     <AddPanel label={label} open={adding === key} onOpen={() => { close(); setAdding(key); }} onClose={close}>
@@ -274,7 +298,8 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
           </>
         )}
       busy={change.isPending}
-      onRename={(n) => change.mutate({ id: r.id ?? '', version: r.version, body: { name: n }, text: (x) => `Renamed to "${x.name}".` })}
+      onRename={(n, version) => change.mutateAsync({ id: r.id ?? '', version, body: { name: n }, text: (x) => `Renamed to "${x.name}".` })}
+      onRead={async () => (await list()).find((x) => x.id === r.id)}
       onToggle={() =>
         change.mutate({
           id: r.id ?? '',

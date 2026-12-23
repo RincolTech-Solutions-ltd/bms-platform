@@ -7,7 +7,7 @@ import { BuyerLink } from './screen-link';
 import { Covers } from '../covers';
 import { Choice } from './analytics-ui';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
-import { ListFilter } from '../../../app/ui/ListHeader';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
@@ -50,18 +50,13 @@ export function OrdersReportPage() {
     </div>
   );
   const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
-  const head = phone && (
-    <>
-      <PeriodButton from={from} to={to} onChange={days.set} tour="orders-report-range" />
-      <ListFilter holds="orders-report-group" on={Number(groupBy !== 'day')} done="Show the fees" onClear={() => setGroupBy('day')}>{grouping}</ListFilter>
-    </>
-  );
+  const head = phone && <PeriodButton from={from} to={to} onChange={days.set} named={days.name} tour="orders-report-range" />;
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
-  const nothingCancelled = phone && cancelled.data !== undefined && (cancelled.data.items ?? []).length === 0;
+  const nothingCancelled = phone && cancelled.data !== undefined && !cancelled.isPlaceholderData && (cancelled.data.items ?? []).length === 0;
   return (
     <Gate screen="ordersReport" title="Delivery fees and cancellations" wide head={head}>
       {!phone && links}
-      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} />}
+      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} named={days.name} />}
 
       <section aria-label="Delivery fees" data-tour="orders-report-fees">
         {!phone && <h2>Delivery fees taken</h2>}
@@ -82,6 +77,7 @@ export function OrdersReportPage() {
                 { label: 'Delivery fees', value: money(fees.data.fees_minor ?? 0), strong: true },
               ]} />
             </div>}
+            {phone && (fees.data.rows ?? []).length > 0 && <PickMenu title="Group by" picks={GROUPS.map((g) => ({ value: g.value, label: `By ${g.label.toLowerCase()}` }))} value={groupBy} onPick={setGroupBy} />}
             {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th>{!phone && <th>Orders</th>}{!phone && <th>Items</th>}<th className={phone ? 'num' : undefined}>Delivery fees</th></tr></thead>
@@ -96,7 +92,7 @@ export function OrdersReportPage() {
         )}
       </section>
 
-      {!nothingCancelled && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
+      {!nothingCancelled && !(phone && cancelled.isPlaceholderData) && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
         <h2>Orders cancelled, and why</h2>
         <Problem error={cancelled.error} />
         {cancelled.data && (

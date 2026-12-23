@@ -264,7 +264,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
       <label htmlFor="repay-amount">Amount repaid</label>
       <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
-      {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
@@ -435,7 +435,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
       <h2>
         {advance.advance_no} {advance.voided && <span className="badge badge-warning">Voided</span>} {advance.historical && <ImportedBadge />}
       </h2>
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           <tr><td>For</td><td className="num">{advance.party_name}</td></tr>
           {contact && <tr><td>Contact</td><td className="num">{contact}</td></tr>}

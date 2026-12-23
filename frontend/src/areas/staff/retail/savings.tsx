@@ -160,7 +160,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 {salesStaff ? 'ask an administrator to void it.' : 'void it in the records below, then save again.'}
               </Note>
               {s.existing_amount_minor !== undefined && <KeyFigure label="Saved" covers={<Covers place={shopName(branchId)} days={showDate(entry.day)} />} value={money(s.existing_amount_minor)} />}
-              {nowAboveWords(s) && <Note>{nowAboveWords(s)}</Note>}
+              {nowAboveWords(s) && <Note><Amounts>{nowAboveWords(s)}</Amounts></Note>}
             </>
           ) : profitView ? (
             <>

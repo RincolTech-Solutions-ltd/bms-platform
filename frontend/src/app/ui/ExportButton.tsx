@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, problemOf } from '../../api/client';
 import { icons } from '../../components/icons';
-import { ReportTool } from './PeriodPicker';
+import { type BarExport, addExport, useBarExports, useBarTools } from './bar-tools';
+import { PickRows } from './PickMenu';
+import { showDate } from './DateField';
+import { ReportTool, showRange } from './PeriodPicker';
 import { Sheet } from './Sheet';
 
 // Export on every report and list (issue #1243, ADR-196): one small icon button on the report's days line (rule 50) opens a
@@ -33,8 +37,8 @@ export const POLL_MS = 1_000;
 
 /** The two choices, Excel first: most people take the figures on into a sheet (the owner's AppSheet habit). */
 export const EXPORT_CHOICES: { format: ExportFormat; label: string; hint: string }[] = [
-  { format: 'xlsx', label: 'Excel (.xlsx)', hint: 'Opens in Excel and Google Sheets, numbers as numbers' },
-  { format: 'pdf', label: 'PDF', hint: 'A clean page to print or send' },
+  { format: 'xlsx', label: 'Excel', hint: 'To work with the numbers' },
+  { format: 'pdf', label: 'PDF', hint: 'To print or send' },
 ];
 
 /** What the sheet shows for a run: still being made, ready, failed, or on its way after the wait. */
@@ -122,14 +126,68 @@ export function forgetExportInAddress(): void {
  */
 const failedNoticesShown = new Set<string>();
 
-export function ExportButton({ exportKey, params, what }: {
+/** A page of paper with its corner folded and the file's three letters: drawn here, no company's own mark. */
+function FileIcon({ format }: { format: ExportFormat }) {
+  return (
+    <svg className="file-icon" data-format={format} viewBox="0 0 34 42" aria-hidden="true">
+      <path d="M4 0h20l10 10v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4z" />
+      <path className="file-icon-fold" d="M24 0l10 10h-8a2 2 0 0 1-2-2z" />
+      <text x="17" y="31" textAnchor="middle">{format === 'xlsx' ? 'XLS' : 'PDF'}</text>
+    </svg>
+  );
+}
+
+/** Names the shops of an export's `branch_id` as the bar does; given by the page around the button (Gate, the lender's lists). */
+export const ExportPlaces = createContext<(params: Record<string, unknown>) => string | undefined>(() => undefined);
+
+const words = (v: unknown) => (typeof v === 'string' ? v : '');
+
+/** What an export is told that filters nothing: the level, the shops and days (said on their own), the order and the sums a report works with. */
+const NO_FILTER = new Set(['level', 'group', 'branch_id', 'from', 'to', 'date', 'sort', 'basis', 'figures', 'target_bp', 'lead_days', 'cover_days', 'slow_days']);
+
+const SEARCHES = new Set(['q', 'query', 'buyer']);
+
+/** The filters in words. One whose value is an id is named for what it is; the value of any other is said. */
+const FILTERS: Record<string, string> = {
+  category_id: 'one category', item_id: 'one item', product_id: 'one item', seller_id: 'one salesperson', person_id: 'one person', unit_id: 'one single unit',
+  open_only: 'only what is still owed', hidden: 'with the hidden items', negative_only: 'only below zero', include_inactive: 'with inactive items',
+};
+const VALUES: Record<string, string> = { 'active true': 'without deleted items', 'active false': 'only deleted items', 'status posted': 'without the undone ones' };
+
+/** Every filter an export carries, in words: one no list here knows is still named, so the line never passes a part off as the whole. */
+export function filtersOf(params: Record<string, unknown>): string[] {
+  return Object.entries(exportParams(params)).filter(([key]) => !NO_FILTER.has(key)).map(([key, value]) => {
+    if (SEARCHES.has(key)) return `search "${String(value)}"`;
+    const plain = key.replace(/_/g, ' ');
+    const said = String(value).replace(/_/g, ' ');
+    return VALUES[`${key} ${String(value)}`] ?? FILTERS[key] ?? (UUID.test(String(value)) ? `one ${plain.replace(/ id$/, '')}` : key === 'status' || key === 'show' || key === 'owing' ? `only ${said}` : `${plain} ${said}`);
+  });
+}
+
+/** The list by its name: "Stock health". */
+const nameOf = (what: string): string => {
+  const name = what.replace(/^the /, '').replace(/ on screen/, '');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+/** "Sales, one salesperson, Shop One, 1 to 21 Dec 2026": what is in the file, from what the export itself is told. The days only where it has days. */
+export function aboutExport(what: string, params: Record<string, unknown>, places: string | undefined): string {
+  const days = params.date ? showDate(words(params.date)) : params.to ? showRange(words(params.from), words(params.to)) : undefined;
+  return [nameOf(what), ...filtersOf(params), places, days].filter(Boolean).join(', ');
+}
+
+export function ExportButton({ exportKey, params, what, about }: {
   /** The screen's export on the server, for example retail.export.sales. */
   exportKey: string;
   /** The level and filters on screen now: level, branch_id, from, to and the screen's own. */
   params: Record<string, unknown>;
   /** What is exported, in a few words, for the sheet: "the sales on screen". */
   what: string;
+  /** The whole line under the title, where the screen knows more than `what` and `params` say (its filters and grouping). */
+  about?: string;
 }) {
+  const bar = useBarTools();
+  const places = useContext(ExportPlaces);
   const [noticeId] = useState(exportInAddress);
   const fromNotice = useRef(noticeId);
   // A notice's sheet opens once its run is known to be this button's (two Exports on a page never both flash open).
@@ -140,6 +198,15 @@ export function ExportButton({ exportKey, params, what }: {
   const [problem, setProblem] = useState<string | null>(null);
   const downloaded = useRef<string | null>(null);
   const step = problem ? 'failed' : stepOf(run, now - started);
+  const line = about ?? aboutExport(what, params, places(params));
+  // In the bar the page's Exports share one icon. Each keeps its own list, days and sheet.
+  const said = useRef({ name: '', about: '' });
+  said.current = { name: nameOf(what), about: line };
+  const mine = useRef<BarExport>({ name: () => said.current.name, about: () => said.current.about, open: () => setOpen(true) });
+  useEffect(() => (bar ? addExport(mine.current) : undefined), [bar]);
+  const all = useBarExports();
+  const [asking, setAsking] = useState(false);
+  const first = !bar || all.length === 0 || all[0] === mine.current;
 
   // A notice's link: the export it named, offered at once.
   useEffect(() => {
@@ -214,23 +281,30 @@ export function ExportButton({ exportKey, params, what }: {
     setProblem(null);
   };
 
+  const opener = (
+    <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" title="Export" onClick={() => (bar && all.length > 1 ? setAsking(true) : setOpen(true))}>
+      {icons.export}
+    </button>
+  );
   return (
     <>
-      <ReportTool>
-        <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" title="Export" onClick={() => setOpen(true)}>
-          {icons.export}
-        </button>
-      </ReportTool>
-      <Sheet open={open} onClose={close} title="Export">
+      {first && (bar ? createPortal(opener, bar) : <ReportTool>{opener}</ReportTool>)}
+      <Sheet open={asking} onClose={() => setAsking(false)} title="Export which list?">
+        <PickRows
+          picks={all.map((e, i) => ({ value: String(i), label: e.name(), hint: e.about().replace(`${e.name()}, `, '') }))} value={undefined}
+          onPick={(i) => { setAsking(false); all[Number(i)]?.open(); }}
+        />
+      </Sheet>
+      <Sheet open={open} onClose={close} title="Export this list">
         {step === 'choose' && (
           <>
-            <p>Exports {what}, with the same days, shop and filters.</p>
-            <ul className="row-list">
+            <p className="hint export-about">{line}</p>
+            <ul className="export-choices">
               {EXPORT_CHOICES.map((c) => (
                 <li key={c.format}>
-                  <button type="button" className="btn-secondary rt-export-choice" onClick={() => void choose(c.format)}>
-                    <strong>{c.label}</strong>
-                    <span className="hint">{c.hint}</span>
+                  <button type="button" className="rt-export-choice" onClick={() => void choose(c.format)}>
+                    <FileIcon format={c.format} />
+                    <span><strong>{c.label}</strong> <span className="hint">{c.hint}</span></span>
                   </button>
                 </li>
               ))}

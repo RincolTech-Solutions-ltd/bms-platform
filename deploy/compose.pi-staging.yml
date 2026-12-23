@@ -242,8 +242,10 @@ services:
       BMS_AI_MAX_TOKENS_PER_CALL: ${BMS_AI_MAX_TOKENS_PER_CALL:-}
       BMS_AI_MAX_INPUT_TOKENS_PER_CALL: ${BMS_AI_MAX_INPUT_TOKENS_PER_CALL:-}
       BMS_AI_THINKING_TOKENS: ${BMS_AI_THINKING_TOKENS:-}
+      # Works every stored night of every lender out again, once (ADR-223, docs/runbooks/reports-operations.md). Off by default.
+      BMS_LENDING_SNAPSHOTS_REWRITE_ALL: ${BMS_LENDING_SNAPSHOTS_REWRITE_ALL:-false}
       # Ask your business (issue #1393, ADR-220, docs/runbooks/ai-assistant.md section 16). Nobody may use it until BMS_ASK_TENANTS
-      # names a business id; while its notice is not in force, one id only: the demo lender.
+      # names its id and its own administrator has accepted the notice that tells of it.
       BMS_ASK_TENANTS: ${BMS_ASK_TENANTS:-}
       BMS_ASK_MODEL: ${BMS_ASK_MODEL:-}
       BMS_ASK_EFFORT: ${BMS_ASK_EFFORT:-}

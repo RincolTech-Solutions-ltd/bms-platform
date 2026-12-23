@@ -10,11 +10,12 @@ import java.time.LocalTime;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** The insights jobs (ADR-008): the nightly snapshot and the digest check, per lending tenant. */
+/** The insights jobs (ADR-008): the nightly snapshot, its correction and the digest check, per lending tenant. */
 @Configuration(proxyBeanMethods = false)
 class InsightsJobs {
 
     static final String SNAPSHOT = "lending.insights-snapshot";
+    static final String REWRITE = "lending.insights-rewrite";
     static final String DIGEST = "lending.insights-digest";
 
     /** After midnight, once the business date has turned: yesterday's positions are final. */
@@ -23,6 +24,13 @@ class InsightsJobs {
         return Tasks.recurring(SNAPSHOT, Schedules.daily(BusinessClock.DEFAULT_ZONE, LocalTime.of(0, 45)))
                 .execute((instance, context) ->
                         tenantJobs.forEachActiveTenantWithModule(SNAPSHOT, "lending", tenantId -> snapshots.nightly()));
+    }
+
+    /** Every two minutes: stored nights that something recorded with an earlier date has made wrong (ADR-223). */
+    @Bean
+    RecurringTask<Void> insightsRewrite(SnapshotRewriter rewriter) {
+        return Tasks.recurring(REWRITE, Schedules.fixedDelay(Duration.ofMinutes(2)))
+                .execute((instance, context) -> rewriter.run(REWRITE));
     }
 
     /** Every 15 minutes: a tenant whose hour has come and whose digest has not gone today gets it. */

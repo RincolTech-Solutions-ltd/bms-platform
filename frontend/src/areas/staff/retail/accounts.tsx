@@ -20,7 +20,7 @@ export function AccountRow({ row }: { row: Customer }) {
     <li className="rt-card" data-testid={`account-${row.id}`}>
       <p><strong>{row.name}</strong></p>
       <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong>.</> : 'Owes nothing.'}</p>
-      <p className="hint">{limitWords({ credit_limit_minor: row.credit_limit_minor }, money)} {termsWords(row.terms_days)}</p>
+      <p className="hint"><Amounts>{limitWords({ credit_limit_minor: row.credit_limit_minor }, money)}</Amounts> {termsWords(row.terms_days)}</p>
       {row.contact && <p className="hint">{row.contact}</p>}
       <ContactLinks contact={row.contact} name={row.name} />
       <p>

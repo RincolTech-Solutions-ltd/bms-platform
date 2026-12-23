@@ -74,12 +74,12 @@ describe('categories and units', () => {
   it('says how many items use a row, and that a deleted one is hidden and can be brought back (issue #830)', () => {
     expect(usedText(0, 'unit')).toBe('No items use this unit yet.');
     expect(usedText(1, 'category')).toBe('Used by 1 item.');
-    const html = renderToString(<ul><NamedRow row={{ ...row, active: false }} noun="category" onRename={() => undefined} onToggle={() => undefined} /></ul>);
+    const html = renderToString(<ul><NamedRow row={{ ...row, active: false }} noun="category" onRename={async () => undefined} onToggle={() => undefined} /></ul>);
     expect(html).toContain('Used by 3 items.');
     expect(html).toContain('>Deleted<');
     expect(html).toContain('Hidden from lists and pickers; past records keep it.');
     expect(html).toContain('Bring back');
-    const on = renderToString(<ul><NamedRow row={row} noun="category" onRename={() => undefined} onToggle={() => undefined} /></ul>);
+    const on = renderToString(<ul><NamedRow row={row} noun="category" onRename={async () => undefined} onToggle={() => undefined} /></ul>);
     expect(on).toContain('>Delete<');
     expect(on).not.toMatch(/switch off/i);
   });
@@ -88,7 +88,7 @@ describe('categories and units', () => {
 describe('suppliers and credit buyers', () => {
   it('shows what a buyer owes and offers no switch', () => {
     const buyer: Customer = { id: 'b1', name: 'Test Buyer 01', contact: '+256700000001', balance_minor: 12000 };
-    const html = renderToString(<ul><PersonRow row={buyer} onSave={() => undefined} /></ul>);
+    const html = renderToString(<ul><PersonRow row={buyer} onSave={async () => buyer} /></ul>);
     expect(html).toContain('Test Buyer 01');
     expect(html).toContain('UGX 12,000');
     expect(html).toContain('all your branches');

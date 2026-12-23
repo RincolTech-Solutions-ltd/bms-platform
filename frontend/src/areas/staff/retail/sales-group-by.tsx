@@ -1,10 +1,15 @@
+import { useState } from 'react';
+import { Sheet } from '../../../app/ui/Sheet';
+import { icons } from '../../../components/icons';
+import { useIsPhone } from '../../../components/side-menu';
+import { GroupPick } from './group-pick';
 import { LEVEL_NAMES, addLevel, dropLevel, droppedLevels, moveLevel, type ChainLevel } from './sales-chain-state';
 
 // The "Group by" control of All sales and Credit sales (issue #341): the levels the list is grouped by, in order. A
 // person moves a level up or down, takes it out, or puts it back; the choice is kept for them by the screen. Buttons
 // rather than dragging, so it works with a thumb on a phone and with a keyboard.
 
-export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by' }: {
+export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by', small = false }: {
   chain: L[];
   /** The levels this person may use, in the usual order. */
   levels: readonly L[];
@@ -14,15 +19,15 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   /** The words for each level; the sales levels unless the screen has its own (the Controls page). */
   names?: Record<string, string>;
   tour?: string;
+  /** On a phone the icon alone, where the row holds more than this (All sales, issue #1410). */
+  small?: boolean;
 }) {
+  const phone = useIsPhone();
+  const [open, setOpen] = useState(false);
   const out = droppedLevels(chain, levels);
   const usual = chain.length === usualOrder.length && chain.every((l, i) => l === usualOrder[i]);
-  return (
-    <details className="rt-groupby" data-tour={tour}>
-      <summary>
-        <strong>Group by</strong>{' '}
-        <span className="rt-groupby-now">{chain.map((l) => names[l]).join(', ')}</span>
-      </summary>
+  const full = (
+    <>
       <ol className="rt-groupby-list">
         {chain.map((level, i) => (
           <li key={level}>
@@ -42,6 +47,34 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
         </p>
       )}
       {!usual && <button type="button" onClick={() => onChange([...usualOrder])}>Use the usual order</button>}
+    </>
+  );
+  // On a phone one tap chooses, and the full order is behind More choices (issue #1444).
+  if (phone) {
+    const now = `Group by ${chain.map((l) => (names[l] ?? l).toLowerCase()).slice(0, 2).join(', then ')}`;
+    return (
+      <>
+        {small ? (
+          <button type="button" className="btn-ghost report-tool" aria-haspopup="dialog" aria-label={now} title="Group by" data-tour={tour} onClick={() => setOpen(true)}>
+            {icons.groupBy}
+          </button>
+        ) : <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" data-tour={tour} onClick={() => setOpen(true)}>
+          <span>{now}</span>
+          {icons.chevron}
+        </button>}
+        <Sheet open={open} onClose={() => setOpen(false)} title="Group by">
+          <GroupPick chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }}>{full}</GroupPick>
+        </Sheet>
+      </>
+    );
+  }
+  return (
+    <details className="rt-groupby" data-tour={tour}>
+      <summary>
+        <strong>Group by</strong>{' '}
+        <span className="rt-groupby-now">{chain.map((l) => names[l]).join(', ')}</span>
+      </summary>
+      {full}
     </details>
   );
 }

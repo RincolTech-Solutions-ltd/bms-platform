@@ -7,9 +7,9 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { RetailError, retail, type Product, type ResolvedLine, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
-import { waitingOnSignIn } from '../../../api/client';
+import { droppedConnection } from '../../../api/client';
 import { retailMessage } from '../../../api/retail-errors';
-import { getAccessToken } from '../../../auth/session';
+import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
@@ -113,7 +113,7 @@ export function Receipt({ sale, received }: { sale: Sale; /** Cash the customer 
             <tr key={l.product_id}>
               <td>
                 {l.description}
-                {l.price && <small className="hint" data-testid="price-note"><br />{receiptNote(l, money)}</small>}
+                {l.price && <small className="hint" data-testid="price-note"><br /><Amounts>{receiptNote(l, money)}</Amounts></small>}
               </td>
               <td className="num">{enteredQty(l)}</td>
               <td className="num">{money(enteredPriceMinor(l))}</td>
@@ -417,18 +417,18 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
         await answered();
         return { sale };
       } catch (e) {
-        // Only no answer in time or a network failure (fetch's TypeError); a 401 or any refusal is a RetailError and stays here,
+        // Only no answer in time, a network failure (fetch's TypeError) or our server not being there (ADR-222); a 401 or any refusal is a RetailError and stays here,
         // shown in the form as today, and the sale is taken off the phone.
         // Issue #1347: a 401 is refreshed and the sale sent once more inside the client, under the same key, so the race covers
         // both; a refused refresh comes back here as the 401's RetailError.
-        if (!(e instanceof NoAnswer || e instanceof TypeError)) {
+        if (!(e instanceof NoAnswer || e instanceof TypeError || droppedConnection(e))) {
           await answered();
           throw e;
         }
-        // With no session left (a refused refresh, a sign-out), or a 401 whose refresh has not answered in time, the sale is
-        // never kept as saved: the person is told to sign in. The request may still be recorded (a late refresh sends it once
-        // more under the same key), so the form stays locked (`sent` kept) and Try again sends the same sale.
-        if (!getAccessToken() || waitingOnSignIn(key)) {
+        // Only a session our server refused (or a sign-out) asks for a sign-in, and then the sale is never kept as saved. The request
+        // may still be recorded, so the form stays locked (`sent` kept) and Try again sends the same sale. A refresh still running, or
+        // one with no real answer (ADR-222), refused nothing: the sale is kept, as in the other forms, and a late answer is one sale.
+        if (!getAccessToken() && !refreshFailedOffline()) {
           await answered();
           throw new Error(`${retailMessage({ code: 'unauthenticated' }, 401)} Then tap Try again: the same sale is sent, never twice.`);
         }
@@ -1054,7 +1054,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
                 ))}
               </select>
               {accountsOn && buyerRow && (
-                <p className="hint" data-testid="buyer-account-note">{limitWords({ credit_limit_minor: buyerRow.credit_limit_minor }, money)} {termsWords(buyerRow.terms_days)}</p>
+                <p className="hint" data-testid="buyer-account-note"><Amounts>{limitWords({ credit_limit_minor: buyerRow.credit_limit_minor }, money)}</Amounts> {termsWords(buyerRow.terms_days)}</p>
               )}
               <button type="button" onClick={() => { setAddingBuyer(true); update({ customerId: '' }); }}>
                 Add a new customer
@@ -1088,7 +1088,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       </fieldset>
 
       <p className="rt-total rt-total-hero" aria-live="polite">
-        <span>Total</span> <span className="rt-total-amount"><Amounts>{money(total)}</Amounts></span>
+        <span>Total</span> <span className={money(total).length > 13 ? 'rt-total-amount rt-total-amount-long' : 'rt-total-amount'}><Amounts>{money(total)}</Amounts></span>
       </p>
       <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
       {formProblem && draft.lines.length > 0 && <Note>{formProblem}</Note>}

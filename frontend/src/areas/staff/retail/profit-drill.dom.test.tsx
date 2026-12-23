@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
@@ -170,11 +171,11 @@ describe('the statement and What these mean (issue #1255)', () => {
     const s = await screen.findByTestId('pd-statement');
     expect(within(s).getByRole('heading', { name: 'Every year' })).toBeTruthy();
     expect(within(screen.getByTestId('pd-profitSales')).getByText('UGX 4,000,000')).toBeTruthy();
-    expect(within(screen.getByTestId('pd-profitCostOfGoods')).getByText('less UGX 2,700,000')).toBeTruthy();
+    expect(within(screen.getByTestId('pd-profitCostOfGoods')).getByText(says('less UGX 2,700,000'))).toBeTruthy();
     expect(within(screen.getByTestId('pd-grossProfit')).getByText('UGX 1,300,000')).toBeTruthy();
-    expect(within(screen.getByTestId('pd-ownUseDamage')).getByText('less UGX 30,000')).toBeTruthy();
-    expect(within(screen.getByTestId('pd-badDebts')).getByText('less UGX 30,000')).toBeTruthy();
-    expect(within(screen.getByTestId('pd-profitExpenses')).getByText('less UGX 450,000')).toBeTruthy();
+    expect(within(screen.getByTestId('pd-ownUseDamage')).getByText(says('less UGX 30,000'))).toBeTruthy();
+    expect(within(screen.getByTestId('pd-badDebts')).getByText(says('less UGX 30,000'))).toBeTruthy();
+    expect(within(screen.getByTestId('pd-profitExpenses')).getByText(says('less UGX 450,000'))).toBeTruthy();
     expect(within(screen.getByTestId('pd-profitExpenses')).getByText('Test Rent')).toBeTruthy();
     expect(within(screen.getByTestId('pd-netProfit')).getByText('UGX 790,000')).toBeTruthy();
     expect(within(screen.getByTestId('pd-stillOwed')).getByText('UGX 120,000')).toBeTruthy();

@@ -71,6 +71,7 @@ class ParReport extends PortfolioReport {
         ParFigures f = figures.par(scope(prepared), by, out::checkpoint);
         out.note("Figures read from the "
                 + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + f.asAt()) + ".");
+        PastDate.note(out, f.source().equals("live"));
         out.note("Only active loans are counted; written-off loans are not.");
 
         ReportOutput.Table par = out.table(

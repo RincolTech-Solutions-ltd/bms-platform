@@ -5,7 +5,8 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
+import { PING_EVERY_MS } from '../../offline/connectivity';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -18,6 +19,9 @@ import { TourProvider } from '../../tour/host';
 import { CrumbProvider } from '../../components/breadcrumbs';
 import { icons } from '../../components/icons';
 import { MenuItemLink, SideMenu, SideNav, useCloseMenu, useIsPhone } from '../../components/side-menu';
+import { ExportPlaces } from '../../app/ui/ExportButton';
+import { placesOfExport } from './page-scope';
+import { BarToolsSlot } from '../../app/ui/bar-tools';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { RefreshButton } from '../../app/refresh-button';
 import { BackArrow } from '../../app/back';
@@ -28,7 +32,7 @@ import { MenuShop, initials, storedOrDefaultBranch, useActiveBranch, useBranchSw
 import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
-import { ListBack, PageMenu, PageTop, useListBar } from './page-menu';
+import { ListBack, PageMenu, PageTop, useListBar, useListUnderBar } from './page-menu';
 import { PlanNotice } from './plan';
 import { FOOT_LINKS, roleOf, staffMenu, useMenuCounts } from './menu';
 import { useSells } from './retail/nav';
@@ -130,7 +134,11 @@ export function usePatientFallbackProfile(patient: boolean, have: boolean): Me |
     }
     let live = true;
     void lastProfile().then((saved) => {
-      if (live) setFallback(saved);
+      if (!live) return;
+      // As when the app opens with no network: a different person's sign-in later drops what this profile showed.
+      const signedIn = signedInUser();
+      if (saved && (signedIn === null || signedIn === saved.user_id)) showsFor(saved.user_id ?? null);
+      setFallback(saved);
     });
     return () => {
       live = false;
@@ -160,6 +168,8 @@ export function useSessionRestore(token: string | null, mock: boolean, navigate:
     }
     void refreshSession(true).then(async (ok) => {
       const saved = !ok && refreshFailedOffline() ? await lastProfile() : null;
+      // Opened with no network on somebody's saved profile: a different person's sign-in later drops what it showed.
+      showsFor(saved?.user_id ?? null);
       setOfflineMe(saved);
       setRestoring(false);
       if (!ok && !saved) {
@@ -222,16 +232,25 @@ function StaffLayout() {
   useEffect(() => {
     // Back online after opening offline: restore the session, or ask for a sign-in.
     if (!offline || !offlineMe || token !== null) return;
-    return offline.connectivity.subscribe(() => {
+    let live = true;
+    let again: number | undefined;
+    const ask = () => {
+      window.clearTimeout(again);
       if (!offline.connectivity.online()) return;
       void refreshSession(true).then((ok) => {
         if (ok) setOfflineMe(null);
         else if (!refreshFailedOffline()) {
           sentToSignIn(here());
           void navigate({ to: '/sign-in' });
-        }
+        } else if (live) again = window.setTimeout(ask, PING_EVERY_MS); // The server is there but could not say (ADR-222).
       });
-    });
+    };
+    const stop = offline.connectivity.subscribe(ask);
+    return () => {
+      live = false;
+      stop();
+      window.clearTimeout(again);
+    };
   }, [offline, offlineMe, token, navigate, here]);
   useEffect(() => {
     if (signedIn && !mock) void push.sync();
@@ -363,6 +382,7 @@ function StaffLayout() {
 
   return (
     <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, signOut: () => void signOut(), signingOut }}>
+      <ExportPlaces.Provider value={(params) => placesOfExport(profile, params)}>
       <OfflineProvider value={offline}>
       <TourProvider me={profile} saveProgress={!mock} hold={firstOpen}>
         <CrumbProvider>
@@ -413,6 +433,7 @@ function StaffLayout() {
         </CrumbProvider>
       </TourProvider>
       </OfflineProvider>
+      </ExportPlaces.Provider>
     </StaffContext.Provider>
   );
 }
@@ -587,17 +608,19 @@ export function StaffBar({
 }) {
   const phone = useIsPhone();
   const list = useListBar(me);
+  const joined = useListUnderBar();
   const openSync = useRef<(() => void) | null>(null);
   // Issue #1395 (ADR-216): on a phone's list one row, the menu, the shop and the account, with the sync sign only when it has news.
   if (list) {
     return (
       <>
-        <header className="staff-bar staff-bar-list">
+        <header className={`staff-bar staff-bar-list${joined ? '' : ' staff-bar-alone'}`} data-tour-also="staff-home-header">
           <div className="staff-bar-top">
             <ListBack me={me} />
             <StaffDrawer me={me} branch={branch} onBranch={onBranch} busy={busy} onSignOut={onSignOut} />
             <BranchTitle me={me} branch={branch} onChoose={onBranch} />
             <SyncStatus quiet opener={openSync} />
+            <BarToolsSlot />
             <TopMenu me={me} busy={busy} onSignOut={onSignOut} onSignOutEverywhere={onSignOutEverywhere} onMyDetails={onMyDetails} signOut={signOutInBar} page={<PageMenu me={me} openSync={openSync} />} />
           </div>
         </header>

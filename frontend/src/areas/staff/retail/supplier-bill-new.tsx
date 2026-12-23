@@ -55,7 +55,7 @@ export function MatchPanel({ match, checking }: { match: SupplierBillMatch; chec
           </tfoot>
         </table>
       </div>
-      <p data-testid="bill-variance">{invoiceSentence(match.variance_minor)}</p>
+      <p data-testid="bill-variance"><Amounts>{invoiceSentence(match.variance_minor)}</Amounts></p>
       <p className="hint">The business allows a difference of up to <Amounts>{money(match.tolerance_minor ?? 0)}</Amounts> without a reason.</p>
       {match.total_mismatch && (
         <p role="alert" className="alert alert-danger" data-testid="bill-total-mismatch">The total you typed is not the sum of the lines. Check both against the paper invoice before saving.</p>

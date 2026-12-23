@@ -19,6 +19,9 @@ import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { showDate } from './maths';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useIsPhone } from './ui';
+import { useOffline, useOutbox } from '../../../offline/offline-context';
+import { waiting } from '../../../offline/outbox';
+import { nothingSaved, savedTime, useReportOffline } from '../../../offline/saved-report';
 import { qtyWords } from './units-state';
 import { Amounts } from '../../../components/Amounts';
 
@@ -197,7 +200,33 @@ async function shareOrSave(blob: Blob, name: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export function EveningReportView({ r }: { r: EveningReport }) {
+/** How sure the page is of a day with no sale: read just now with nothing waiting on this phone, or an older answer. */
+export interface EveningKnown {
+  /** The answer in hand is the newest there is. */
+  fresh: boolean;
+  /** When the answer was read, or the copy sent, in words. */
+  at: string;
+  sent: boolean;
+  /** Sales kept on this phone and not sent yet. */
+  waiting: number;
+  /** What another person put in on this phone and is not sent yet. */
+  others: number;
+}
+
+/** What is said in place of a total when the answer has no sale. Only a fresh answer, with nothing waiting, says there was none. */
+export function noSalesWords(known: EveningKnown, today: boolean): { head: string; more: string[] } {
+  if (known.sent) return { head: `No sales when this was sent, at ${known.at}`, more: [] };
+  const waits = [
+    known.waiting > 0 && `${known.waiting} ${known.waiting === 1 ? 'sale' : 'sales'} on this phone not sent yet.`,
+    known.others > 0 && 'Another person\'s work on this phone is not sent yet.',
+  ].filter((w): w is string => w !== false);
+  if (known.fresh && waits.length === 0) return { head: today ? 'No sales yet today' : 'No sales on this day', more: [] };
+  return { head: 'Not known yet', more: [...waits, `No sales when this was read, at ${known.at}.`] };
+}
+
+const JUST_READ: EveningKnown = { fresh: true, at: '', sent: false, waiting: 0, others: 0 };
+
+export function EveningReportView({ r, known = JUST_READ }: { r: EveningReport; known?: EveningKnown }) {
   const total = r.total ?? {};
   const every = r.shops ?? [];
   const several = every.length > 1;
@@ -205,7 +234,7 @@ export function EveningReportView({ r }: { r: EveningReport }) {
   // Before any sale a shop with nothing at all to show is not a card of zeros (issue #1410).
   const shops = none ? every.filter(hasFigures) : every;
   const covers = <Covers of={r.covers} days={showDate(r.business_date)} />;
-  const now = r.business_date === businessToday();
+  const said = noSalesWords(known, r.business_date === businessToday());
   const yesterday = total.yesterday?.date ? weekdayOf(total.yesterday.date) : 'the day before';
   const lastWeek = total.last_week?.date ? `last ${weekdayOf(total.last_week.date)}` : 'last week';
   const lines = r.ai_lines ?? [];
@@ -214,7 +243,8 @@ export function EveningReportView({ r }: { r: EveningReport }) {
       <div data-tour="evening-total">
         {none ? (
           <>
-            <p className="ev-none"><strong>{now ? 'No sales yet today' : 'No sales on this day'}</strong>{covers}</p>
+            <p className="ev-none"><strong>{said.head}</strong>{covers}</p>
+            {said.more.map((m) => <p key={m} className="hint">{m}</p>)}
             {(total.profit_minor ?? 0) !== 0 && <Row label="Profit" minor={total.profit_minor} strong />}
             {(total.yesterday?.sales_minor ?? 0) !== 0 && <p className="hint">Sales {yesterday}: <Amounts>{money(total.yesterday?.sales_minor ?? 0)}</Amounts></p>}
             {(total.last_week?.sales_minor ?? 0) !== 0 && <p className="hint">Sales {lastWeek}: <Amounts>{money(total.last_week?.sales_minor ?? 0)}</Amounts></p>}
@@ -254,6 +284,9 @@ function errorStatus(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
 }
 
+/** How long an answer counts as just read: a little over two looks of the page by itself. */
+const FRESH_MS = 5 * 60_000;
+
 export function EveningReportPage() {
   const { me } = useStaff();
   const today = businessToday();
@@ -288,7 +321,21 @@ export function EveningReportPage() {
     void navigate({ to: LAYOUT_HOME[currentLayout(me)], replace: true });
   }, [notTheirs, me, navigate]);
   const chosen = day === '' || day > today ? today : day;
-  const live = useQuery({ queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen) });
+  // While today has no sale the page looks again by itself, so No sales yet today is never an old answer.
+  const live = useQuery({
+    queryKey: ['retail', 'evening-report', chosen], queryFn: () => evening.report(chosen),
+    refetchInterval: (q) => (chosen === businessToday() && q.state.data && (q.state.data.total?.sale_count ?? 0) === 0 ? 120_000 : false),
+  });
+  const offline = useReportOffline();
+  const outbox = useOutbox();
+  const waitingSales = waiting(outbox.items, outbox.formHeld).filter((i) => i.request !== undefined).length;
+  const others = useOffline()?.othersWaiting ?? 0;
+  // Looked at every half minute, so an answer that could not be read again grows old on the page.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const sentAt = live.data?.sent_copy_at ?? null;
   const asSent = asSentOf === chosen && sentAt !== null;
   const copy = useQuery({
@@ -303,6 +350,9 @@ export function EveningReportPage() {
   });
   const r = report.data;
   useSaysCovers(r?.covers);
+  const known: EveningKnown = asSent
+    ? { fresh: false, at: savedTime(Date.parse(sentAt ?? '')), sent: true, waiting: 0, others: 0 }
+    : { fresh: !offline && !live.isError && live.failureCount === 0 && clock - live.dataUpdatedAt < FRESH_MS, at: savedTime(live.dataUpdatedAt), sent: false, waiting: waitingSales, others };
   const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
   const phone = useIsPhone();
   return (
@@ -321,9 +371,9 @@ export function EveningReportPage() {
         />
       )}
       <Problem error={link.error} />
-      {report.isPending && <SkeletonList label="Loading the evening report" />}
+      {nothingSaved(report, offline) ? <p role="status" className="ev-none"><strong>Not known yet</strong>You are offline. This report opens when you are back online.</p> : report.isPending && <SkeletonList label="Loading the evening report" />}
       <Problem error={report.error} />
-      {r && <EveningReportView r={r} />}
+      {r && <EveningReportView r={r} known={known} />}
       {r && (
         <div className="form-actions" data-tour="evening-picture">
           <BusyButton type="button" busy={share.isPending && share.variables === 'png'} onClick={() => share.mutate('png')}>Share picture</BusyButton>

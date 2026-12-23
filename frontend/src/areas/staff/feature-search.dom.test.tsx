@@ -37,8 +37,8 @@ function widthIs(px: number) {
   );
 }
 
-function show(me: Me, children: ReactNode = <StaffBar me={me} branch={null} onBranch={() => undefined} onSignOut={() => undefined} />) {
-  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+function show(me: Me, children: ReactNode = <StaffBar me={me} branch={null} onBranch={() => undefined} onSignOut={() => undefined} />, at = '/staff') {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [at] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   render(
     <RouterContextProvider router={router}>
@@ -201,7 +201,7 @@ describe('feature search (issue #551)', () => {
         <StaffBar me={admin} branch={null} onBranch={() => undefined} onSignOut={() => undefined} />
         <MorePage />
       </>
-    ));
+    ), '/staff/more');
     const [inBar, onMore] = screen.getAllByRole('button', { name: /^Search/ });
     expect(inBar?.querySelector('.visually-hidden')?.textContent).toBe('Search');
     expect(onMore?.textContent).toBe('Search for what you want to do');

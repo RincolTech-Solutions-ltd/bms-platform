@@ -117,11 +117,14 @@ export function ThemeMenu() {
  * one that suits the theme; any other logo is one image on its plate.
  */
 export function LogoImg({ src, alt, className, width, height }: { src: string; alt: string; className?: string; width?: number; height?: number }) {
-  if (src !== RINCOLTECH_LOGO) return <img className={className} src={src} alt={alt} width={width} height={height} />;
+  // A logo that cannot be read (the server is down) is its name in words, never a broken picture (ADR-222).
+  const [broken, setBroken] = useState<string | null>(null);
+  if (broken === src) return <span className="brand-name">{alt || PLATFORM_BRAND.name}</span>;
+  if (src !== RINCOLTECH_LOGO) return <img className={className} src={src} alt={alt} width={width} height={height} onError={() => setBroken(src)} />;
   return (
     <>
-      <img className={`${className ?? ''} logo-on-light`.trim()} src={RINCOLTECH_LOGO} alt={alt} width={width} height={height} />
-      <img className={`${className ?? ''} logo-on-dark`.trim()} src={RINCOLTECH_LOGO_ON_DARK} alt={alt} width={width} height={height} />
+      <img className={`${className ?? ''} logo-on-light`.trim()} src={RINCOLTECH_LOGO} alt={alt} width={width} height={height} onError={() => setBroken(src)} />
+      <img className={`${className ?? ''} logo-on-dark`.trim()} src={RINCOLTECH_LOGO_ON_DARK} alt={alt} width={width} height={height} onError={() => setBroken(src)} />
     </>
   );
 }

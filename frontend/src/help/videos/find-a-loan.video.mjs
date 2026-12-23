@@ -44,13 +44,13 @@ export default {
       say: 'Tap the loan. Its balances show what is outstanding, the arrears and the next due date.',
       async run(d) {
         await d.tap(loanRow(d.page, 'LN000202'));
-        await d.see(balance(d.page, 'Arrears').getByText('UGX 360,000'), 'the arrears are 360,000');
-        await d.show(balance(d.page, 'Total outstanding'), balance(d.page, 'Arrears'));
+        await d.see(balance(d.page, 'Late').getByText('UGX 360,000'), 'the arrears are 360,000');
+        await d.show(balance(d.page, 'Still to pay'), balance(d.page, 'Late'));
       },
     },
     {
       caption: 'The weeks that were missed',
-      say: 'Under Schedule, every instalment. The three weeks he missed are marked Overdue.',
+      say: 'Under Schedule, every instalment. The three weeks he missed are marked Late.',
       async run(d) {
         const overdue = d.page.getByRole('list', { name: 'Payments' }).getByText('Late');
         await d.see(overdue.first(), 'the missed weeks are overdue');

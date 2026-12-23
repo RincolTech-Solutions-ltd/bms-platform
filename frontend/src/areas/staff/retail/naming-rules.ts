@@ -189,3 +189,10 @@ export function closestName<T extends { name: string }>(typed: string, existing:
   }
   return related ? { row: related, likeness: 'related' } : null;
 }
+
+/** A name kept all in capitals, in ordinary case for the screen, short codes with no vowel (LPG) aside: "BULBS AND TV STANDS" reads "Bulbs and TV stands". Any other name, and what is stored, stays. */
+export function ordinaryCase(name: string): string {
+  if (!/\p{Lu}{2}/u.test(name) || /\p{Ll}/u.test(name)) return name;
+  const words = name.replace(/[\p{L}\d]+/gu, (w) => (KEPT_CODES.has(w) || /\d/.test(w) || /^[^AEIOUY]{2,4}$/.test(w) ? w : w.toLowerCase()));
+  return words.replace(/\p{L}/u, (c) => c.toUpperCase());
+}

@@ -126,7 +126,7 @@ describe('the help tips guard', () => {
   });
 
   it('draws the tip beside Price list on a customer group being edited', () => {
-    render(<GroupCard group={{ id: 'g1', name: 'Test Group 01', active: true, customer_count: 0, version: 1 }} lists={[{ id: 'l1', name: 'Test list', active: true, version: 1 }]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={() => undefined} />);
+    render(<GroupCard group={{ id: 'g1', name: 'Test Group 01', active: true, customer_count: 0, version: 1 }} lists={[{ id: 'l1', name: 'Test list', active: true, version: 1 }]} listsLoad={{ isError: false, refetch: () => undefined, data: [] }} onSave={async () => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit Test Group 01' }));
     expect(tips('priceList')).toHaveLength(1);
   });
@@ -139,11 +139,11 @@ describe('the help tips guard', () => {
     expect(screen.getByRole('region', { name: 'Appraisal' })).toBeTruthy();
   });
 
-  it('draws the tip on the Outstanding column of a loan schedule', () => {
+  it('draws the tip on the Still to pay column of a loan schedule', () => {
     const schedule = { currency: 'UGX', items: [{ no: 1, due_date: '2026-11-01', principal_due_minor: 100, interest_due_minor: 10, fees_due_minor: 0, total_due_minor: 110, total_paid_minor: 0, outstanding_minor: 110, status: 'due' }] } as LoanSchedule;
     show(<ScheduleTable schedule={schedule} currency="UGX" />);
     expect(tips('outstanding')).toHaveLength(1);
-    expect(screen.getByRole('columnheader', { name: 'Outstanding' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Still to pay' })).toBeTruthy();
   });
 
   it('draws the tip beside the Collateral heading of a member', () => {

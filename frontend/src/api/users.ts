@@ -129,8 +129,9 @@ export const users = {
     return unwrap(await sent(api.POST('/api/v1/users/{user_id}/invitation', { params: { path: { user_id: userId } } })), 'Could not make a new link.');
   },
 
-  async setRoles(userId: string, roles: RoleAssignmentRequest[]): Promise<StaffUser> {
-    return unwrap(await sent(api.PUT('/api/v1/users/{user_id}/roles', { params: { path: { user_id: userId } }, body: roles })), 'Could not change the roles.');
+  /** Replaces the whole list over the version it was read with (issue #1436): a role someone else gave or took away meanwhile stands. */
+  async setRoles(userId: string, version: number, roles: RoleAssignmentRequest[]): Promise<StaffUser> {
+    return unwrap(await sent(api.PUT('/api/v1/users/{user_id}/roles', { params: { path: { user_id: userId }, header: { 'If-Match': `"${version}"` } }, body: roles })), 'Could not change the roles.');
   },
 
   /**

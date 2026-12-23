@@ -13,7 +13,7 @@ import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures,
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { ListFilter } from '../../../app/ui/ListHeader';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
-import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { showDate } from './maths';
 import { useStaff } from '../context';
@@ -137,12 +137,11 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
     <>
       {phone ? (
         <>
-          <KeyFigure label="Sales" covers={covers} value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>}>
+          <KeyFigure label="Sales" covers={covers} long={money(totals.sales_minor ?? 0).length > 15} value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>}>
             <KeyFigureRow label="Number of sales" value={<ToSales>{totals.sale_count ?? 0}</ToSales>} />
             {profit && <KeyFigureRow label="Profit" value={moneyOrNone(totals.gross_profit_minor)} />}
             {profit && <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />}
           </KeyFigure>
-          <ReportTools />
         </>
       ) : (
         <>
@@ -280,14 +279,14 @@ export function SalesAnalysisPage() {
   const clear = () => { setView('profit'); setShopPick({ key, id: null }); setGroup('day'); setTop(10); setSlowDays(30); };
   const head = phone && (
     <>
-      <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="analysis-range" />
-      <ListFilter holds="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
+      <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="analysis-range" />
+      <ListFilter tour="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
     </>
   );
   return (
     <Gate screen="salesAnalysis" title="Sales analysis" wide head={head}>
       <SavedReportNotice report="analysis" />
-      {!phone && <div data-tour="analysis-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div data-tour="analysis-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="analysis-options">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and grouping on screen, every row, not only the top ones. */}
       <ExportButton exportKey="retail.export.sales_analysis" what="the sales analysis on screen" params={{ branch_id: all ? (shop ? [shop] : undefined) : (branchId ? [branchId] : undefined), from, to, group, slow_days: slowDays }} />
