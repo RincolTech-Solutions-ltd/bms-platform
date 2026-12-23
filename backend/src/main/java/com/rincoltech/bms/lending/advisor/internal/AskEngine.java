@@ -42,6 +42,21 @@ final class AskEngine {
     static final int TURNS = 6;
 
     static final int LINES = 5;
+
+    /** Fewer for a general question, read on a phone in the street: each line one fact, the rest behind its arrow. */
+    static final int GENERAL_LINES = 4;
+
+    private static final String GENERAL = "business_overview";
+
+    /** Money that is owed to somebody already: when it was chosen, a general answer keeps it. */
+    private static final String ALWAYS = "invested_ended";
+
+    /** The person wants whole months or years beside each other, though one of them still runs. */
+    private static final java.util.regex.Pattern WHOLE = java.util.regex.Pattern.compile(
+            "\\b(?:whole|full|complete)\\b(?!\\s+(?:business|book|branch|company|amount|list))");
+
+    private boolean whole;
+
     static final int MAX_TOKENS = 3000;
 
     /** What an earlier question of the conversation asked and what was told, in codes. */
@@ -120,6 +135,7 @@ final class AskEngine {
 
     Outcome ask(Question question, String sent, List<Turn> before) {
         List<Message> messages = new ArrayList<>();
+        whole = WHOLE.matcher(sent).find();
         messages.add(Message.said(opening(sent, before)));
         String refusedBy = null;
         try {
@@ -383,9 +399,46 @@ final class AskEngine {
         if (picked.isEmpty() && cannot == null) {
             return "nothing_chosen";
         }
-        List<Line> out = told(picked.subList(0, Math.min(LINES, picked.size())));
+        compare(picked);
+        boolean general = picked.stream().anyMatch(k -> GENERAL.equals(ran.get(k.lookup() - 'a')));
+        int most = general ? GENERAL_LINES : LINES;
+        for (int i = most; i < picked.size(); i++) {
+            if (picked.get(i).line().about().equals(ALWAYS)) {
+                picked.set(most - 1, picked.get(i));
+            }
+        }
+        List<Line> out = told(picked.subList(0, Math.min(most, picked.size())));
         Step step = steps.get(root.path("step").asString("").strip());
         return new Outcome(cannot == null ? "answered" : "cannot", out, step, cannot, null, List.copyOf(ran), found());
+    }
+
+    /**
+     * What several periods made stands side by side, and not as a paragraph for each; and beside the rows that set one period against
+     * another, the sentence with the same figures is left out. A month or year that still runs stands beside the same days of the
+     * earlier one, unless whole ones were asked for: then the rows say that it is not over.
+     */
+    private void compare(List<Picked> picked) {
+        Set<Character> compared = new HashSet<>();
+        picked.stream()
+                .filter(k -> k.line().about().equals("change_net_income")
+                        && k.line().sums() == null
+                        && !k.line().rows().isEmpty())
+                .forEach(k -> compared.add(k.lookup()));
+        picked.removeIf(k -> k.line().sums() != null && compared.contains(k.lookup()));
+        List<Picked> each = picked.stream().filter(k -> k.line().sums() != null).toList();
+        if (each.size() < 2) {
+            return;
+        }
+        List<Line> sides = each.stream().map(Picked::line).toList();
+        Line all = AskLookups.together(
+                whole ? sides : lookups.sameDays(sides),
+                lookups.reach().currency(),
+                lookups.reach().today());
+        if (all != null) {
+            picked.set(
+                    picked.indexOf(each.getFirst()), new Picked(each.getFirst().lookup(), all));
+            picked.removeAll(each.subList(1, each.size()));
+        }
     }
 
     /** A line and the letter of the lookup it came from. */

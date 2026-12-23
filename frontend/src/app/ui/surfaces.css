@@ -279,6 +279,12 @@ dialog h2 {
   overflow-wrap: anywhere;
 }
 
+/* The page scrolls to the question of a new answer: it stops under the top bar, never behind it. */
+.ask-question,
+.ask-answers {
+  scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-3));
+}
+
 .ask-question {
   margin: 0 0 var(--space-3);
   color: var(--color-text-muted);
@@ -400,6 +406,21 @@ dialog h2 {
 
 .ask-row > span:first-child {
   min-width: 0;
+}
+
+.ask-callable {
+  display: flex;
+  align-items: center;
+  gap: var(--tap-gap);
+}
+
+.ask-callable .ask-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask-callable .ln-call {
+  flex: none;
 }
 
 /* A list row's chevron reaches 8px into the row's own padding; this row has none. */

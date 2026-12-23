@@ -3,6 +3,7 @@ import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { retail, type Supplier, type SupplierDetails } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { Card, ListRow, RowChevron, RowList } from '../../../app/ui/ListRow';
@@ -16,7 +17,7 @@ import { ContactLinks } from './contact-links';
 import { showDate } from './maths';
 import { holds } from './permissions';
 import { ScreenLink } from './screen-link';
-import { Gate, Problem, changeFailureText, requireVersion, useToast } from './ui';
+import { Gate, Problem, changeFailureText, requireVersion, useToast, reloadIfStale } from './ui';
 
 // Suppliers (issue #820, ADR-125, FR-RET-90), as the owner's old app kept them: a name and a phone, and the optional email,
 // address, country, website, payment terms, bank account number, supplier type and notes. The list is searched by name, phone
@@ -82,6 +83,17 @@ export function editBody(before: Supplier, draft: SupplierDraft): { name?: strin
     ...(Object.keys(details).length > 0 ? { details: details as SupplierDetails } : {}),
   };
 }
+
+/** What an edit changes, in words, for a save that was refused. */
+const supplierWords = (body: ReturnType<typeof editBody>): string => inWords(
+  body.name !== undefined && `name ${body.name}`,
+  body.contact !== undefined && (body.contact ? `phone or other contact ${body.contact}` : 'no phone or other contact'),
+  ...DETAIL_KEYS.map((k) => {
+    const value = body.details?.[k];
+    const label = `${LABELS[k].charAt(0).toLowerCase()}${LABELS[k].slice(1)}`;
+    return value !== undefined && (value ? `${label} ${value}` : `no ${label}`);
+  }),
+);
 
 const LABELS: Record<DetailKey, string> = {
   email: 'Email',
@@ -261,7 +273,8 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const { show, toast } = useToast();
-  const [editing, setEditing] = useState(false);
+  const edit = useEditForm<Supplier>();
+  const editing = edit.from !== null;
   const [failure, setFailure] = useState<string | null>(null);
   const supplier = useQuery({ queryKey: ['retail', 'suppliers', 'one', supplierId], queryFn: () => retail.getSupplier(supplierId) });
   const deliveries = useInfiniteQuery({
@@ -278,11 +291,25 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
       retail.updateSupplier(supplierId, requireVersion(s?.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
     onSuccess: ({ row, text }) => {
-      setEditing(false);
       show(text(row), 'success');
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
+  });
+  const saveEdit = useMutation({
+    mutationFn: ({ body, yours }: { body: ReturnType<typeof editBody>; yours: string }) => edit.save({
+      send: (version) => retail.updateSupplier(supplierId, version, body), read: () => retail.getSupplier(supplierId), fields: draftOf,
+    }, yours),
+    onMutate: () => setFailure(null),
+    onSuccess: (row) => {
+      edit.close();
+      show(`Saved the changes to "${row.name}".`, 'success');
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+    },
+    onError: (error) => {
+      reloadIfStale(error, queryClient);
+      if (!isStale(error)) setFailure(changeFailureText(error));
+    },
   });
   const d = s?.details ?? {};
   const site = websiteHref(d.website);
@@ -327,22 +354,26 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
       {canEdit && (
         // The anchor of the page tour is drawn before the supplier arrives, so it is there when the tour starts.
         <div data-tour="supplier-edit">
-          {!s ? null : editing ? (
-            <SupplierForm
-              supplier={s}
-              showBank
-              busy={change.isPending}
-              saveLabel="Save"
-              onCancel={() => setEditing(false)}
-              onSave={(draft) => {
-                const body = editBody(s, draft);
-                if (Object.keys(body).length === 0) { setEditing(false); return; }
-                change.mutate({ body, text: (x) => `Saved the changes to "${x.name}".` });
-              }}
-            />
+          {!s ? null : edit.from ? (
+            <>
+              <ChangedMeanwhile name={s.name ?? 'the supplier'} refused={edit.refused} />
+              <SupplierForm
+                key={edit.round}
+                supplier={edit.from}
+                showBank
+                busy={saveEdit.isPending}
+                saveLabel="Save"
+                onCancel={edit.close}
+                onSave={(draft) => {
+                  const body = editBody(edit.from ?? {}, draft);
+                  if (Object.keys(body).length > 0) saveEdit.mutate({ body, yours: supplierWords(body) });
+                  else if (!edit.nothingToSave()) edit.close();
+                }}
+              />
+            </>
           ) : (
             <p className="cluster">
-              <button type="button" onClick={() => setEditing(true)} aria-label={`Edit ${s.name}`}>Edit</button>
+              <button type="button" onClick={() => edit.open(s)} aria-label={`Edit ${s.name}`}>Edit</button>
               <BusyButton
                 busy={change.isPending}
                 type="button"

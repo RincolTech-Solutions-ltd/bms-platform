@@ -282,6 +282,42 @@ describe('Ask your business', () => {
     vi.unstubAllGlobals();
   });
 
+  it('asks for a question only when Ask is tapped with nothing typed, never while an answer is on its way', async () => {
+    const wait = later();
+    show();
+    const field = (await screen.findByRole('textbox')) as HTMLInputElement;
+    field.focus();
+    fireEvent.change(field, { target: { value: 'who is late' } });
+    const button = screen.getByRole('button', { name: 'Ask' });
+    fireEvent.blur(field);
+    fireEvent.click(button);
+    expect(field.value).toBe('');
+    fireEvent.blur(field);
+    expect(screen.queryByText('Type your question, in your own words.')).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+    await waitFor(() => expect(server.ask).toHaveBeenCalledTimes(1));
+    await wait.give(answer());
+    await screen.findByRole('heading', { name: /Who is late/ });
+    expect(screen.queryByText('Type your question, in your own words.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(screen.getByText('Type your question, in your own words.')).toBeTruthy();
+    fireEvent.change(box(), { target: { value: 'w' } });
+    expect(screen.queryByText('Type your question, in your own words.')).toBeNull();
+  });
+
+  it('offers to call a person whose number came with the answer, and nobody else', async () => {
+    const rows = [
+      { text: 'Test Borrower 01: UGX 650,000 late', link: { screen: 'loan' as const, id: LOAN }, call: { name: 'Test Borrower 01', phone: '+256700000001' } },
+      { text: 'Test Borrower 02: UGX 260,000 late', link: { screen: 'loan' as const, id: LOAN } },
+    ];
+    server.ask.mockResolvedValueOnce(answer({ lines: [{ text: 'Call these first:', call: true, rows, link: null }] }));
+    show();
+    await type('who should I call');
+    const call = await screen.findByRole('link', { name: 'Call Test Borrower 01' });
+    expect(call.getAttribute('href')).toBe('tel:+256700000001');
+    expect(screen.queryByRole('link', { name: 'Call Test Borrower 02' })).toBeNull();
+  });
+
   it('asks who is meant when a name fits several, and asks again with the one picked', async () => {
     server.ask.mockResolvedValueOnce(answer({
       kind: 'choose', question_id: null, figure: null, lines: [], step: null, notes: [], next: [], before: 'Who do you mean by "veska"?',

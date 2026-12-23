@@ -864,6 +864,11 @@ final class MadeUpLender implements LoanRecords, LendingPerformance, LoanWatchFi
     }
 
     @Override
+    public Map<UUID, Contact> contacts(Collection<UUID> loanIds) {
+        return Map.of();
+    }
+
+    @Override
     public List<Told> forCaller(int most) {
         return told.stream()
                 .filter(t -> sees == null && own == null || in(null).stream().anyMatch(l -> l.id().equals(t.linkId())))

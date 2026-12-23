@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StaffUser } from '../../../api/users';
 import { mockMe } from '../../../api/retail-mock';
@@ -92,6 +92,70 @@ function ownerServer(owner: StaffUser) {
     return json(404, {});
   };
 }
+
+describe('My details while something else changes the same person (issue #1436, review of #1441)', () => {
+  const settle = () => act(async () => void (await new Promise((done) => setTimeout(done, 40))));
+  /** The server holds the person at version 4, `now` as they are; the form opened on version 3. */
+  function movedOn(now: StaffUser | null, wait: Promise<void> = Promise.resolve()) {
+    let reads = 0;
+    server.handle = ((method: string, _path: string, _body: unknown, request: Request) => {
+      if (method === 'GET') {
+        reads++;
+        return reads === 1 ? json(200, OWNER) : wait.then(() => (now ? json(200, now) : json(503, {})));
+      }
+      return request.headers.get('If-Match') === '"3"' ? refusal(409, 'version_conflict', 'Changed.') : json(200, { ...OWNER, version: 5 });
+    }) as typeof server.handle;
+  }
+  const details = (open: boolean, me = meOf(OWNER, MANAGE, true)) => <MyDetailsSheet me={me} open={open} onClose={() => undefined} />;
+  async function toProof() {
+    fireEvent.change(await screen.findByLabelText('Email address'), { target: { value: 'owner01.new@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  }
+
+  it('the sheet closed by its cross while the newest details are being read: nothing more is saved', async () => {
+    let answer: () => void = () => undefined;
+    movedOn({ ...OWNER, version: 4 }, new Promise<void>((done) => (answer = done)));
+    function Page() {
+      const [open, setOpen] = useState(true);
+      return <><button type="button" onClick={() => setOpen(false)}>Cross</button>{details(open)}</>;
+    }
+    shell(<Page />, meOf(OWNER, MANAGE, true));
+    fireEvent.change(await screen.findByLabelText(/Full name/), { target: { value: 'Test Owner 01 A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    await settle();
+    fireEvent.click(screen.getByText('Cross'));
+    answer();
+    await settle();
+    expect(patches()).toHaveLength(1);
+  });
+
+  it('refused at the proof step and the newest details cannot be read: it says so, and what was typed is still there', async () => {
+    movedOn(null);
+    shell(details(true), meOf(OWNER, MANAGE, true));
+    await toProof();
+    fireEvent.change(await screen.findByLabelText(/Your own password/), { target: { value: 'Test-Password-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    expect(await screen.findByText(/What they saved could not be read/)).toBeTruthy();
+    expect(screen.getByLabelText('Email address')).toHaveProperty('value', 'owner01.new@example.test');
+  });
+
+  it('the person\'s own two-step change moved the record: asks for the next code, never says someone else changed it', async () => {
+    movedOn({ ...OWNER, mfa_enabled: true, version: 4 });
+    const me = { ...meOf(OWNER, MANAGE, true), mfa_enabled: true };
+    shell(details(true, me), me);
+    await toProof();
+    fireEvent.change(await screen.findByLabelText(/Code from your authenticator app/), { target: { value: '111111' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    expect(await screen.findByText(/that code can be used only once/)).toBeTruthy();
+    expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    expect(patches()).toHaveLength(1);
+    await settle();
+    fireEvent.change(screen.getByLabelText(/Code from your authenticator app/), { target: { value: '222222' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the change' }));
+    await waitFor(() => expect(patches().at(-1)).toMatchObject({ ifMatch: '"4"', body: { totp_code: '222222' } }));
+  });
+});
 
 describe('My details for the Owner (issue #883, ADR-062)', () => {
   it('changes the Owner\'s own email after the password is typed on a second step', async () => {

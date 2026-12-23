@@ -12,6 +12,8 @@ import { layoutRouter } from './router';
 // answer with a large figure, long amounts and long names, a list to call, a message to copy, a choice of people, questions that go
 // on, and the wait. Every name and figure is fabricated.
 
+// ?ask=1: nothing asked yet, under a top bar that stays while the page scrolls, with cards after it, to be typed and tapped in.
+const live = new URLSearchParams(window.location.search).get('ask') === '1';
 const font = Number(new URLSearchParams(window.location.search).get('font') ?? '1');
 document.documentElement.style.fontSize = `${font * 100}%`;
 
@@ -33,7 +35,7 @@ const answer: AskAnswer = {
       text: 'Call these first, the most late money on top (those more than 90 days late are left out):',
       call: true,
       rows: [
-        { text: `${NAME}: UGX 450,000,000 late on 2 loans, the oldest by 88 days, last paid on 18 November`, link: loan },
+        { text: `${NAME}: UGX 450,000,000 late on 2 loans, the oldest by 88 days, last paid on 18 November`, link: loan, call: { name: NAME, phone: '+256700000001' } },
         { text: 'Test Borrower 02: UGX 1,500,000 late, the oldest by 1 day, nothing paid on it yet', link: null },
       ],
     },
@@ -59,7 +61,7 @@ const status: AskStatus = { on: true, left: 3, examples: ['How is my business do
 const client = new QueryClient();
 client.setQueryData(['advisor', 'ask', 'all'], status);
 const day = businessToday();
-client.setQueryData(['advisor', 'ask-answers', 'nobody'], { draft: '', turns: [
+client.setQueryData(['advisor', 'ask-answers', 'nobody'], { draft: '', turns: live ? [] : [
   { key: 2, day, question: 'how much is Namukasabukirwa late with and what do I tell her', answer },
   { key: 1, day, question: 'namukasabukirwa', answer: choice },
 ] });
@@ -67,6 +69,11 @@ client.setQueryData(['advisor', 'ask-answers', 'nobody'], { draft: '', turns: [
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff')}>
     <QueryClientProvider client={client}>
+      {live && (
+        <header className="staff-bar" data-testid="bar">
+          <div className="staff-bar-top"><a className="back-arrow" href="#back">Back</a><strong className="top-title">Test Lender</strong><button type="button">Menu</button></div>
+        </header>
+      )}
       <main className="rt">
         <section className="home-cards" aria-label="Your business today">
           <div className="home-advisor" data-testid="ask-business"><AskBusiness place="home" /></div>
@@ -79,6 +86,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             </section>
           </div>
         </section>
+        {live && <div style={{ height: '150vh' }} />}
       </main>
     </QueryClientProvider>
   </RouterContextProvider>,

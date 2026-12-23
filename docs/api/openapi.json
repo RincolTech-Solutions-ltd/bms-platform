@@ -1274,6 +1274,17 @@
           }
         }
       },
+      "AskBusinessCall" : {
+        "description" : "The borrower of a row to call; null without lending.members.contact in the loan's branch",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        }
+      },
       "AskBusinessChoice" : {
         "description" : "A name in the question fits several: the person picks one and asks again",
         "properties" : {
@@ -1389,6 +1400,9 @@
       "AskBusinessRow" : {
         "description" : "One thing to do next, or null",
         "properties" : {
+          "call" : {
+            "$ref" : "#/components/schemas/AskBusinessCall"
+          },
           "link" : {
             "$ref" : "#/components/schemas/AskBusinessLink"
           },
@@ -60684,6 +60698,13 @@
             "format" : "uuid",
             "type" : "string"
           }
+        }, {
+          "in" : "header",
+          "name" : "If-Match",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "requestBody" : {
           "content" : {
@@ -60710,7 +60731,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Replace a user's roles and branch scopes (FR-IAM-01)",
+        "summary" : "Replace a user's roles and branch scopes over the version last read, in If-Match (FR-IAM-01)",
         "tags" : [ "users" ]
       }
     },
