@@ -26,6 +26,11 @@
   flex: 1 1 0;
 }
 
+/* A page of one loan or one member (issue #1432) has no search under the bar: its name stands clear of it. */
+body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
+  margin-top: var(--space-3);
+}
+
 /* The menu's own head names the business and shows the logo; the bar keeps the room for the shop. */
 .staff-bar-list .top-title-business,
 .staff-bar-list .top-title .shop-logo {

@@ -248,5 +248,5 @@ export async function chooseStatus(d, label) {
 /** The row of a loan on the Loans list, by its number. */
 export const loanRow = (page, loanNo) => page.locator('main a.ln-item').filter({ hasText: loanNo }).first();
 
-/** A fact of the loan's Balances card, by its label ("Arrears", "Days past due"): the value next to it. */
+/** A fact of the loan's Balances card, by its label ("Late", "Days late"): the value next to it. */
 export const balance = (page, label) => page.getByRole('region', { name: 'Balances' }).locator('dt', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd[1]');

@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { lending, type Loan, type LoanSchedule, type LoanScheduleRow, type LoanTransaction, type RepaymentResult } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { Sheet } from '../../../app/ui/Sheet';
+import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { APPLICATION_STATUSES, ApplicationPanel } from './application-view';
@@ -87,19 +89,19 @@ export function BalancesCard({ loan }: { loan: Loan }) {
     <section aria-labelledby="ln-balances" className="rt-card" data-tour="loan-balances">
       <h2 id="ln-balances">Balances</h2>
       <dl className="ln-facts">
-        <dt>Principal outstanding</dt>
+        <dt>Principal still to pay</dt>
         <dd>{money(b.principal_outstanding_minor, c)}</dd>
-        <dt>Interest outstanding</dt>
+        <dt>Interest still to pay</dt>
         <dd>{money(b.interest_outstanding_minor, c)}</dd>
-        <dt>Fees outstanding</dt>
+        <dt>Fees still to pay</dt>
         <dd>{money(b.fees_outstanding_minor, c)}</dd>
-        <dt>Penalties outstanding</dt>
+        <dt>Penalties still to pay</dt>
         <dd>{money(b.penalties_outstanding_minor, c)}</dd>
-        <dt className="ln-strong">Total outstanding</dt>
+        <dt className="ln-strong">Still to pay</dt>
         <dd className="ln-strong">{money(b.total_outstanding_minor, c)}</dd>
-        <dt>Arrears</dt>
+        <dt>Late</dt>
         <dd>{(b.arrears_minor ?? 0) > 0 ? <span className="rt-flag">{money(b.arrears_minor, c)}</span> : money(b.arrears_minor ?? 0, c)}</dd>
-        <dt>Days past due</dt>
+        <dt>Days late</dt>
         <dd>{dpd > 0 ? <span className="rt-flag">{dpd}</span> : '0'}</dd>
         <dt>Next due date</dt>
         <dd>{date(b.next_due_date)}</dd>
@@ -109,7 +111,7 @@ export function BalancesCard({ loan }: { loan: Loan }) {
         <dd>{money(b.credit_balance_minor ?? 0, c)}</dd>
         <dt>Disbursed on</dt>
         <dd>{date(b.disbursed_on)}</dd>
-        <dt>Maturity</dt>
+        <dt>Last payment due</dt>
         <dd>{date(b.maturity_date)}</dd>
         {b.closed_on && (
           <>
@@ -152,7 +154,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
             <th className="num">Fees</th>
             <th className="num">Total due</th>
             <th className="num">Paid</th>
-            <th className="num" aria-label="Outstanding">Outstanding <HelpTip tip="outstanding" /></th>
+            <th className="num" aria-label="Still to pay">Still to pay <HelpTip tip="outstanding" /></th>
             <th>Status</th>
           </tr>
         </thead>
@@ -176,7 +178,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
               <td className="num">{money(r.total_due_minor, c)}</td>
               <td className="num">{money(r.total_paid_minor, c)}</td>
               <td className="num">{money(r.outstanding_minor, c)}</td>
-              <td>{isLate(r) ? <span className="rt-flag">Overdue</span> : itemWords(r)}</td>
+              <td>{isLate(r) ? <span className="rt-flag">Late</span> : itemWords(r)}</td>
             </tr>
           ))}
         </tbody>
@@ -282,6 +284,37 @@ export function LoanView({ loan, memberName, phone }: { loan: Loan; memberName?:
   return <ServicingView loan={loan} memberName={memberName} phone={phone} />;
 }
 
+/**
+ * What can be done with the loan. The first is the one main action, Record repayment on a running loan. On a phone the rarer ones are
+ * under one More button (issue #1432); a laptop has room for them all in the row. A single other one needs no menu.
+ */
+function LoanActions({ actions, open, onChoose }: { actions: LoanAction[]; open: LoanAction | null; onChoose: (a: LoanAction) => void }) {
+  const phone = useIsPhone();
+  const [more, setMore] = useState(false);
+  const [main, ...others] = actions;
+  if (!main) return null;
+  const button = (a: LoanAction, className?: string, then?: () => void): ReactNode => (
+    <button key={a} type="button" className={className} aria-pressed={open === a} onClick={() => { then?.(); onChoose(a); }} data-tour={`loan-${a}`}>
+      {ACTION_LABELS[a]}
+    </button>
+  );
+  const menu = phone && others.length > 1;
+  return (
+    <div className={menu ? 'ln-actions ln-actions-more' : 'ln-actions'} role="group" aria-label="Actions" data-tour="loan-actions">
+      {/* While a form is open its own button is the main one. */}
+      {button(main, open ? undefined : 'rt-primary')}
+      {menu ? (
+        <>
+          <button type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>More</button>
+          <Sheet open={more} onClose={() => setMore(false)} title="More for this loan">
+            <div className="stack">{others.map((a) => button(a, 'btn-block', () => setMore(false)))}</div>
+          </Sheet>
+        </>
+      ) : others.map((a) => button(a))}
+    </div>
+  );
+}
+
 /** A loan approved or paid out: its actions, balances, schedule and transactions. */
 function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: string; phone?: string }) {
   const { me } = useStaff();
@@ -302,15 +335,7 @@ function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: s
   return (
     <>
       <LoanHeader loan={loan} memberName={memberName} phone={phone} schedule={schedule.data} />
-      {actions.length > 0 && (
-        <div className="ln-actions" role="group" aria-label="Actions" data-tour="loan-actions">
-          {actions.map((a) => (
-            <button key={a} type="button" aria-pressed={open === a} onClick={() => choose(a)} data-tour={`loan-${a}`}>
-              {ACTION_LABELS[a]}
-            </button>
-          ))}
-        </div>
-      )}
+      <LoanActions actions={actions} open={open} onChoose={choose} />
       {open && (
         <section aria-label={ACTION_LABELS[open]} className="rt-card">
           <h2>{ACTION_LABELS[open]}</h2>
@@ -325,6 +350,8 @@ function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: s
           {open === 'payoff' && <PayoffQuotePanel loan={loan} />}
           {open === 'write_off' && <WriteOffForm loan={loan} />}
           {open === 'renew' && <RenewPanel loan={loan} memberName={memberName} held={heldFee(loan)} onClose={() => setOpen(null)} />}
+          {/* On a phone the button that opened it may be under More, so the way to put it away is here. */}
+          {open !== actions[0] && <button type="button" className="btn-ghost btn-block phone-only" onClick={() => setOpen(null)}>Close</button>}
         </section>
       )}
       {!open && receipt && <RepaymentReceipt result={receipt} currency={loan.currency} />}

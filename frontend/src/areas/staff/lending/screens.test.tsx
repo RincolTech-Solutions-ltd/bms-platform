@@ -95,7 +95,7 @@ describe('loan page', () => {
     expect(html).toContain('Product TEST-MONTHLY, principal <span class="num">UGX 1,000,000</span>');
     expect(html).toContain('>Active<');
     expect(html).toContain('UGX 560,000');
-    expect(html).toContain('Days past due');
+    expect(html).toContain('Days late');
     expect(html).toContain('1 May 2027');
   });
 
@@ -103,7 +103,7 @@ describe('loan page', () => {
     expect(html).toMatch(/class="table-wrap has-phone-rows" tabindex="0" role="region"/);
     expect(html).toContain('<tfoot>');
     expect(html).toContain('UGX 1,150,000');
-    expect(html).toContain('Overdue');
+    expect(html).toContain('<span class="rt-flag">Late</span>');
   });
 
   it('lists transactions with receipts, the reversed marker and Reverse only where it applies', () => {

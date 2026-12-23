@@ -20,12 +20,12 @@ export default {
       async run(d) {
         await d.pause(900);
         await openLoan(d, 'Okello', 'LN000202');
-        await d.see(fact(d.page, 'Arrears').getByText('UGX 360,000'), 'the loan is 360,000 in arrears');
+        await d.see(fact(d.page, 'Late').getByText('UGX 360,000'), 'the loan is 360,000 in arrears');
       },
     },
     {
       caption: 'Tap Record repayment',
-      say: 'He is three weeks behind, 360,000 in arrears. Tap Record repayment.',
+      say: 'He is three weeks behind, 360,000 late. Tap Record repayment.',
       async run(d) {
         await d.tap(action(d.page, 'Record repayment'));
         await d.see(d.page.getByRole('form', { name: 'Record a repayment' }), 'the repayment form opens');
@@ -53,7 +53,7 @@ export default {
       caption: 'One week still late',
       say: 'The arrears are now 120,000, one week. Give him the receipt number, and remind him of the next week.',
       async run(d) {
-        const arrears = fact(d.page, 'Arrears').getByText('UGX 120,000');
+        const arrears = fact(d.page, 'Late').getByText('UGX 120,000');
         await d.see(arrears, 'the arrears are down to 120,000');
         await d.show(arrears);
       },

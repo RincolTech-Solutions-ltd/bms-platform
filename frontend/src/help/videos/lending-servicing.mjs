@@ -310,7 +310,13 @@ export async function openLoan(d, search, loanNo) {
   await d.see(d.page.getByRole('group', { name: 'Actions' }), 'the loan opens with its actions');
 }
 
-/** One of the loan's action buttons at the top (Record repayment, Renew, Payoff quote, ...). */
+/** Opens More on a loan and taps one of the rarer actions in it (Renew, Payoff quote, ...). */
+export async function tapMore(d, name) {
+  await d.tap(action(d.page, 'More'));
+  await d.tap(d.page.getByRole('dialog', { name: 'More for this loan' }).getByRole('button', { name, exact: true }), { scroll: false });
+}
+
+/** One of the loan's two buttons at the top: the main action (Record repayment) or More. */
 export const action = (page, name) => page.getByRole('group', { name: 'Actions' }).getByRole('button', { name, exact: true });
 
 /** A fact of the loan's Balances card, by its label. */

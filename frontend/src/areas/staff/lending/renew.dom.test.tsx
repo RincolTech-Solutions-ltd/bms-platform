@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Loan, LoanRenewalQuote } from '../../../api/lending';
 import { mockMe } from '../../../api/retail-mock';
@@ -130,6 +130,33 @@ describe('Renew', () => {
     expect(lend.renew).toHaveBeenCalledTimes(1);
     expect(lend.renew.mock.calls[0]?.[1]).toMatchObject({ collect_minor: 100_000, payment_method_key: 'cash', term_count: 2 });
     await waitFor(() => expect(screen.getByText(/once a branch manager approves it/)).toBeTruthy());
+  });
+
+  it('is under More on a phone, beside the one main action, and opens in place from there (issue #1432)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      shell(CASHIER);
+      const actions = await screen.findByRole('group', { name: 'Actions' });
+      const names = () => within(actions).getAllByRole('button').map((b) => b.textContent);
+      expect(names()).toEqual(['Record repayment', 'More']);
+      expect(within(actions).getByRole('button', { name: 'Record repayment' }).className).toBe('rt-primary');
+      fireEvent.click(within(actions).getByRole('button', { name: 'More' }));
+      const sheet = await screen.findByRole('dialog', { name: 'More for this loan' });
+      expect(within(sheet).getAllByRole('button').map((b) => b.textContent).filter((t) => t !== '')).toEqual(expect.arrayContaining(['Payoff quote', 'Renew']));
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Renew' }));
+      await screen.findByText('Interest due now');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More for this loan' })).toBeNull());
+      // The form's own button is the main one while it is open, and Close puts the form away.
+      expect(within(actions).getByRole('button', { name: 'Record repayment' }).className).toBe('');
+      fireEvent.click(within(screen.getByRole('region', { name: 'Renew' })).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByText('Interest due now')).toBeNull();
+      cleanup();
+      // Someone who may only look has the one thing they can do, and no menu of one.
+      shell(['lending.loans.read']);
+      expect(within(await screen.findByRole('group', { name: 'Actions' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Payoff quote']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('links a renewed loan to its renewal and back', async () => {

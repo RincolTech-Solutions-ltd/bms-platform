@@ -51,15 +51,15 @@ export default {
       say: 'Tap a line to open the loan behind it. Kyomuhendo Annet has missed three monthly instalments, so 885,000 is late.',
       async run(d) {
         await d.tap(finding(d.page, 'Kyomuhendo Annet').getByRole('link'));
-        await d.see(balance(d.page, 'Arrears').getByText('UGX 885,000'), 'the loan shows 885,000 in arrears');
-        await d.show(balance(d.page, 'Arrears'));
+        await d.see(balance(d.page, 'Late').getByText('UGX 885,000'), 'the loan shows 885,000 in arrears');
+        await d.show(balance(d.page, 'Late'));
       },
     },
     {
       caption: 'Act before it gets worse',
       say: 'Her loan is 70 days past due. Call her or visit her this week, and agree how she will catch up.',
       async run(d) {
-        const late = balance(d.page, 'Days past due');
+        const late = balance(d.page, 'Days late');
         await d.see(late.getByText('70'), 'the loan is 70 days past due');
         await d.show(late);
         await d.pause(800);

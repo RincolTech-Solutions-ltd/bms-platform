@@ -20,7 +20,8 @@ call. An application marked appraised with no appraisal stored read "No appraisa
    heading, with the member number where there is no name.
 2. **Before a decision.** The amount, the time, the purpose, what the person already owes and what is late now come before Approve
    and Decline. What they owe is read live from the loan list (running, approved and written off loans), in the branches the
-   person may read, and says "in your branches" when that is not every branch. The days late are worked out from the schedule as
+   person may read, and names the branches the answer counted when that is not every
+   branch (`covers`, issue #1432). The days late are worked out from the schedule as
    it is read (`days_late_now`), not the nightly run's stored figure. Approve is held until that is known; a failed read, or no
    connection, says so and holds it too, and Decline stays open. The appraisal's warnings are written out where the approved terms
    are typed, brought on the screen when Approve is chosen. The rules of a decision do not change: maker-checker (FR-APR-03), the
@@ -35,6 +36,10 @@ call. An application marked appraised with no appraisal stored read "No appraisa
    wider screens and for paper, printed from a phone too. No figure changes.
 5. **An appraisal that is missing** is said to be missing, with what to do. The appraise step always stores one with the move
    to appraised, in one transaction; only the fabricated seed did not, and it now does.
+
+6. **One main action (issue #1432).** On a phone a loan shows one button for what is done most, Record repayment on a running loan,
+   and one More button for the rest, in a sheet; a laptop shows them all in a row. Who may do what does not change. The balances
+   use the words of the top of the page: Late, Days late, Still to pay, Last payment due.
 
 ## Consequences
 
