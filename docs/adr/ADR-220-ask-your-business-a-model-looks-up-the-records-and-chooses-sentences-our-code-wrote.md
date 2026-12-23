@@ -103,13 +103,18 @@ passed. The issue asked how strict the wording can be while an answer still read
    - **One answer after the check, not word by word.** The answer is a list of line numbers and means nothing until it is whole.
 8. **When it cannot answer it says so plainly**: off, used up, not reachable, not allowed, or English only. Luganda waits until a Luganda speaker
    has approved it; a question that is mostly words we do not know is not sent.
-9. **The switch.** `BMS_ASK_TENANTS` names who may use it, besides the add-on, the business's own switch and the kill switch. While
-   `AiNotice.ASK_IN_FORCE` is false, one id at most is honoured, the demo lender's; two are taken for a mistake and let nobody in. That
-   business must also be marked in the database as made up (`tenants.made_up`, or the demo shop's `is_demo`), which only the database
-   owner can set, so a wrong id switches nobody on. `is_demo` was not used for the demo lender, since it also resets a business every
-   night and keeps its messages in. The
-   proposed notice is `AiNoticeNext`, edition 3; it also drops the uses that send nothing since ADR-212 to ADR-215. Putting it in
-   force is one constant, the digests in its test, and the product owner's word.
+9. **The switch.** `BMS_ASK_TENANTS` names the businesses that may use it, besides the add-on, the business's own switch and the kill
+   switch. Being named is an offer and no more (issue #1465): a business may ask once **its own administrator has accepted the notice that
+   tells of this use**, edition 3, word for word (`AiNotice.tellsOfAsking` compares the stored digest). An acceptance of an earlier
+   edition, or of the text for a shop alone, does not count.
+   - **What keeps a wrong id from sending a client's records.** Before the notice was in force only one id was honoured, and its business
+     had to be marked in the database as made up. Now three people have to act for one business, each on their own screen: the operator
+     names it on the host, the operator switches its add-on on, and its administrator reads the text and accepts it. A wrong id shows
+     that administrator a line on Home and sends nothing. The column `tenants.made_up` stays, for the record, and is no longer read.
+   - **Between the offer and the acceptance** the administrator sees one line on Home that leads to the notice; the box is not drawn, and
+     Help keeps the question box of ADR-176. One who switched the assistant off after reading a notice has decided, and sees nothing.
+   - **A business on the earlier edition** keeps every use it has (ADR-210 decision 3), and nothing new is sent for it.
+   - Edition 3 also leaves out the uses that ask no AI since ADR-212 to ADR-215. The product owner approves its words before it merges.
 10. **The model is `claude-haiku-5-5` at low effort.** `claude-sonnet-5-5` on the same 60 questions cost 35 times as much and took twice as
    long. Its choices were no better, and in 7 it asked for the same lookup again until its turns ran out (before decision 7 answered
    that from what is held).

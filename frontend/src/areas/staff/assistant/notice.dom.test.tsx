@@ -26,6 +26,7 @@ vi.mock('../../../api/ask-business', async (original) => {
 
 const { AssistantSettingsPage } = await import('./page');
 const { NewNoticeLine, noticeChanged } = await import('./notice');
+const { AskBusiness } = await import('../insights/ask-business');
 
 afterEach(() => {
   cleanup();
@@ -44,12 +45,12 @@ const saved = (accepted: string | null, enabled = true): AdvisorSettings => ({
   acknowledged_by: accepted ? '00000000-0000-4000-8000-00000000c001' : null,
   acknowledged_at: accepted ? '2026-11-02T07:00:00Z' : null,
   acknowledged_text_version: accepted,
-  acknowledgement: { text_version: 'assistant-2-lending', short_text: 'Fabricated short part.', text: 'Fabricated full list.' },
+  acknowledgement: { text_version: 'assistant-3-lending', short_text: 'Fabricated short part.', text: 'Fabricated full list.' },
   version: 7,
 });
 
 const OLD = 'advisor-1+0123456789ab';
-const NEW = 'assistant-2-lending+0123456789ab';
+const NEW = 'assistant-3-lending+0123456789ab';
 const admin = { id: 'u1', modules: ['lending'], permissions: ['lending.advisor.configure', 'core.settings.manage'] } as unknown as Me;
 const manager = { ...admin, permissions: ['lending.advisor.configure'] } as unknown as Me;
 
@@ -83,7 +84,7 @@ describe('the use of the AI assistant today', () => {
 describe('the new notice of the AI assistant', () => {
   it('waits only while the assistant is on under an earlier version', () => {
     expect(noticeChanged(saved(OLD))).toBe(true);
-    expect(noticeChanged(saved('assistant-2-both+0123456789ab'))).toBe(true);
+    expect(noticeChanged(saved('assistant-3-both+0123456789ab'))).toBe(true);
     expect(noticeChanged(saved(NEW))).toBe(false);
     expect(noticeChanged(saved(OLD, false))).toBe(false);
     // The platform took the add-on away: nothing is sent, and accepting would be refused.
@@ -100,6 +101,27 @@ describe('the new notice of the AI assistant', () => {
     show(<NewNoticeLine me={manager} />, manager);
     expect(screen.queryByRole('note')).toBeNull();
     expect(api.settings).not.toHaveBeenCalled();
+  });
+
+  it('leads an offered lender to the notice, in place of a box that would refuse, and says nothing to who switched it off', async () => {
+    const waits = { on: false, reason: 'off', text: 'Not switched on.', notice: true, left: 0, used: 0, examples: [], covers: null };
+    // On under the notice of before, and never switched on: the same line.
+    for (const before of [saved(OLD), saved(null, false)]) {
+      api.settings.mockResolvedValue(before);
+      ask.status.mockResolvedValue(waits);
+      show(<><NewNoticeLine me={admin} /><AskBusiness place="home" /></>);
+      expect((await screen.findByRole('note')).textContent).toContain('You can now ask your business a question.');
+      expect(screen.getAllByRole('note')).toHaveLength(1);
+      expect(screen.getByRole('link', { name: 'Read it' }).getAttribute('href')).toBe('/staff/assistant');
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.queryByText('Not switched on.')).toBeNull();
+      cleanup();
+    }
+    api.settings.mockResolvedValue(saved(OLD, false));
+    ask.status.mockResolvedValue({ ...waits, notice: false });
+    show(<NewNoticeLine me={admin} />);
+    await waitFor(() => expect(ask.status).toHaveBeenCalledTimes(3));
+    expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('says nothing on Home once accepted', async () => {
@@ -132,7 +154,7 @@ describe('the new notice of the AI assistant', () => {
     expect(document.querySelectorAll('.rt-primary')).toHaveLength(1);
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(accept);
-    await waitFor(() => expect(api.changeSettings).toHaveBeenCalledWith(7, { enabled: true, acknowledged_text_version: 'assistant-2-lending' }));
+    await waitFor(() => expect(api.changeSettings).toHaveBeenCalledWith(7, { enabled: true, acknowledged_text_version: 'assistant-3-lending' }));
     expect(await screen.findByText(/The notice was accepted on/)).toBeTruthy();
     expect(screen.queryByRole('form', { name: 'Accept the new notice' })).toBeNull();
     // The notice stays readable after it is accepted.
@@ -149,7 +171,7 @@ describe('the new notice of the AI assistant', () => {
   });
 
   it('says the modules changed, not that the notice is new, when only they did', async () => {
-    api.settings.mockResolvedValue(saved('assistant-2-both+0123456789ab'));
+    api.settings.mockResolvedValue(saved('assistant-3-both+0123456789ab'));
     show(<AssistantSettingsPage />);
     const note = await screen.findByRole('note');
     expect(note.textContent).toContain('for the parts of BMS your business uses now');

@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 class AiSettingsService implements AiSettings {
 
     /** What the gateway needs on every call. */
-    record Effective(boolean enabled, long dailyTokenCap, long dailyCostCapMicro) {}
+    record Effective(boolean enabled, long dailyTokenCap, long dailyCostCapMicro, String acceptedNotice) {}
 
     private final ModuleSettings settings;
     private final AiAllowList allowList;
@@ -56,7 +56,8 @@ class AiSettingsService implements AiSettings {
         return new Effective(
                 Boolean.TRUE.equals(group.get(AiSettingsGroup.ENABLED)),
                 ((Number) group.get(AiSettingsGroup.TOKEN_CAP)).longValue(),
-                ((Number) group.get(AiSettingsGroup.COST_CAP)).longValue());
+                ((Number) group.get(AiSettingsGroup.COST_CAP)).longValue(),
+                (String) group.get(AiSettingsGroup.ACK_VERSION));
     }
 
     @Override

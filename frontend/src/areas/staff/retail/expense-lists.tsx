@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedByOther, ChangedMeanwhile, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type ExpenseCategory, type ExpenseItem } from '../../../api/retail';
 import { useToast } from './toast';
 import { Gate, Problem } from './ui';
@@ -16,18 +17,46 @@ import { useComeBack } from '../../../app/ui/EmptyChoice';
 /** A change to the lists, with the words its toast says when it works (issue #836), such as 'Category Transport added'. */
 type Change = (run: () => Promise<unknown>, words: string, item?: boolean) => void;
 
-function RenameField({ label, value, disabled, onSave }: { label: string; value: string; disabled: boolean; onSave: (name: string) => void }) {
+/**
+ * The name of a category or an item, over the row as it was at the first key (issue #1436): until then the box follows the newest name, and
+ * a name someone else gave meanwhile is said, never written over.
+ */
+function RenameField<T extends { name?: string; version?: number }>({ label, record, disabled, onSave, onRead }: {
+  label: string;
+  record: T;
+  disabled: boolean;
+  /** Saves over this version. */
+  onSave: (name: string, run: (send: (version: number) => Promise<T>) => Promise<T>) => void;
+  onRead: () => Promise<T | undefined>;
+}) {
   const id = useId();
-  const [name, setName] = useState(value);
-  const changed = name.trim() !== '' && name.trim() !== value;
+  const edit = useEditForm<T>();
+  const [typed, setTyped] = useState<string | null>(null);
+  const from = edit.from ?? record;
+  const name = typed ?? from.name ?? '';
+  const changed = name.trim() !== '' && name.trim() !== from.name;
+  const run = async (send: (version: number) => Promise<T>): Promise<T> => {
+    try {
+      const saved = await edit.save({ send, read: onRead, fields: (r) => r.name, already: (r) => r.name === name.trim() }, `name ${name.trim()}`);
+      edit.close();
+      setTyped(null);
+      return saved;
+    } catch (error) {
+      if (error instanceof ChangedByOther && error.now) setTyped(null);
+      throw error;
+    }
+  };
   return (
-    <div className="rt-row">
-      <div>
-        <label htmlFor={id}>{label}</label>
-        <input id={id} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
+    <>
+      <ChangedMeanwhile name={from.name ?? 'this name'} refused={edit.refused} />
+      <div className="rt-row">
+        <div>
+          <label htmlFor={id}>{label}</label>
+          <input id={id} value={name} maxLength={120} onChange={(e) => { if (!edit.from) edit.open(record); setTyped(e.target.value); }} />
+        </div>
+        <BusyButton busy={disabled} type="button" className="btn-sm" disabled={!changed} onClick={() => onSave(name.trim(), run)}>Save name</BusyButton>
       </div>
-      <BusyButton busy={disabled} type="button" className="btn-sm" disabled={!changed} onClick={() => onSave(name.trim())}>Save name</BusyButton>
-    </div>
+    </>
   );
 }
 
@@ -46,7 +75,9 @@ export function ItemRow({ category, item, busy, change }: { category: ExpenseCat
         {item.requires_explanation && <span className="badge badge-info">Needs an explanation</span>}{' '}
         {item.active === false && <span className="badge badge-warning">Switched off</span>}
       </strong>
-      <RenameField label={`Rename ${item.name}`} value={item.name ?? ''} disabled={busy} onSave={(name) => update({ name })} />
+      <RenameField label={`Rename ${item.name}`} record={item} disabled={busy}
+        onSave={(name, run) => change(() => run((over) => retail.updateExpenseItem(category.id ?? '', item.id ?? '', { name }, over)), words({ name }))}
+        onRead={async () => (await retail.listExpenseCategories()).flatMap((c) => c.items ?? []).find((i) => i.id === item.id)} />
       <label htmlFor={id} style={{ fontWeight: 400 }}>
         <input id={id} type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={item.requires_explanation === true} disabled={busy}
           onChange={(e) => update({ requires_explanation: e.target.checked })} />
@@ -100,7 +131,9 @@ export function CategoryCard({ category, busy, change, open = false }: { categor
       </button>
       {/* Always in the page, so aria-controls names an element; its contents are drawn only while open. */}
       <div id={bodyId} hidden={!shown}>{shown && <>
-      <RenameField label={`Rename ${category.name}`} value={category.name ?? ''} disabled={busy} onSave={(name) => update({ name })} />
+      <RenameField label={`Rename ${category.name}`} record={category} disabled={busy}
+        onSave={(name, run) => change(() => run((over) => retail.updateExpenseCategory(category.id ?? '', { name }, over)), words({ name }))}
+        onRead={async () => (await retail.listExpenseCategories()).find((c) => c.id === category.id)} />
       <BusyButton busy={busy} type="button" className="btn-sm" onClick={() => update({ active: category.active === false })}>
         {category.active === false ? `Switch ${category.name} on` : `Switch ${category.name} off`}
       </BusyButton>
@@ -157,7 +190,7 @@ export function ExpenseListsScreen() {
       <div data-tour="expense-lists-body">
         {categories.isError && <Problem error={categories.error} />}
         {categories.isPending && <p className="loading">Loading</p>}
-        {categories.data && <ExpenseLists categories={categories.data} busy={change.isPending} error={change.error} change={(run, words, item) => change.mutate({ run, words, item })} />}
+        {categories.data && <ExpenseLists categories={categories.data} busy={change.isPending} error={change.error instanceof ChangedByOther ? null : change.error} change={(run, words, item) => change.mutate({ run, words, item })} />}
       </div>
       {toast}
     </Gate>

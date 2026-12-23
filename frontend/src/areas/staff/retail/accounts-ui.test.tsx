@@ -76,7 +76,7 @@ describe('a buyer in the lists', () => {
 });
 
 describe('the summary of an account', () => {
-  const summary = (a: CustomerAccount, canManage: boolean) => renderToString(<AccountSummary account={a} canManage={canManage} onSave={noop} />);
+  const summary = (a: CustomerAccount, canManage: boolean) => renderToString(<AccountSummary account={a} canManage={canManage} onSave={async () => undefined} />);
 
   it('says what is owed, the limit with room left, and the terms', () => {
     const html = summary(account, false);

@@ -1433,6 +1433,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "notice" : {
+            "description" : "Offered to the business and waiting for its administrator to accept the notice; reason is off meanwhile",
+            "type" : "boolean"
+          },
           "on" : {
             "description" : "Whether a question may be asked now",
             "type" : "boolean"

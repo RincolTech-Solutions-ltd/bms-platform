@@ -284,7 +284,7 @@ class RetailBriefIT extends IntegrationTest {
         assertThat(s.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(s.getBody().get("enabled").asBoolean()).isTrue();
         assertThat(s.getBody().get("acknowledgement").get("text_version").asString())
-                .isEqualTo("assistant-2-shop");
+                .isEqualTo("assistant-3-shop");
         assertThat(s.getBody().get("acknowledgement").get("short_text").asString())
                 .contains("go as you typed them");
         // The earlier notice is what was accepted, and it is still what the record says.
@@ -312,14 +312,14 @@ class RetailBriefIT extends IntegrationTest {
         ResponseEntity<JsonNode> accepted = api.call(
                 HttpMethod.PUT,
                 "/advisor/settings",
-                Map.of("enabled", true, "acknowledged_text_version", "assistant-2-shop"),
+                Map.of("enabled", true, "acknowledged_text_version", "assistant-3-shop"),
                 OWNER,
                 "*",
                 read);
         assertThat(accepted.getStatusCode()).as("%s", accepted.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(accepted.getBody().get("enabled").asBoolean()).isTrue();
         assertThat(accepted.getBody().get("acknowledged_text_version").asString())
-                .startsWith("assistant-2-shop+");
+                .startsWith("assistant-3-shop+");
         assertThat(accepted.getBody().get("acknowledged_by").asString())
                 .isEqualTo(api.userId().toString());
     }
