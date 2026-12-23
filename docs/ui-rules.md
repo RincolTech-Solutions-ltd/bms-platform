@@ -293,7 +293,8 @@ back to what opened it.
     update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
     protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
-    or mid-form never reloads without asking. The same notice serves a browser with no service worker (issue #1425); there a touch, key
+    or mid-form never reloads without asking. Offline its button opens the version saved whole on the phone when there is another
+    one, and otherwise says the phone is offline (issue #1433). The same notice serves a browser with no service worker (issue #1425); there a touch, key
     or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it.
 
 ## Money (issue #1021)

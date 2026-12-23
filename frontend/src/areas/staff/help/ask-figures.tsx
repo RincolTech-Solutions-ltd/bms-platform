@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { useStaff } from '../context';
+import { AskBusiness, useAskStatus } from '../insights/ask-business';
 
 // Ask about your figures (issue #1148, ADR-176): the owner types a plain question about the business's own figures ("how much
 // did the main shop sell this week?") and gets the figure in a sentence with a link to the report behind it. The server
@@ -55,10 +56,21 @@ function Answer({ result }: { result: FigureAnswer }) {
   );
 }
 
-/** The question box; draws nothing while the assistant may not be asked or the person has no figures to ask about. */
+/**
+ * What a person may ask here. A lender who is offered Ask your business (issue #1393) gets that box, which answers in their own
+ * words; until it is offered to their business, the four figures of the older one.
+ */
 export function AskFigures() {
   const { me } = useStaff();
   const area = figuresArea(me.permissions);
+  const { status: business } = useAskStatus(area === 'lending');
+  if (area === 'lending' && business.isPending) return null;
+  if (area === 'lending' && business.data && business.data.reason !== 'off') return <AskBusiness place="help" />;
+  return <FigureBox area={area} />;
+}
+
+/** The question box; draws nothing while the assistant may not be asked or the person has no figures to ask about. */
+function FigureBox({ area }: { area: FiguresArea | null }) {
   const status = useQuery({ queryKey: FIGURES_STATUS_KEY, queryFn: askFigures.status, staleTime: 5 * 60_000, retry: false, enabled: area !== null });
   const [question, setQuestion] = useState('');
   const [tried, setTried] = useState(false);

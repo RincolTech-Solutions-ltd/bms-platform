@@ -233,3 +233,188 @@ dialog h2 {
   text-align: end;
   white-space: nowrap;
 }
+
+/* Ask your business (issue #1393): a box, a few questions to begin with, and answers in short lines, each row that opens
+   something a full-width target. */
+.ask-home-place:empty {
+  display: none;
+}
+
+.ask-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.ask-form > :first-child {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-examples button {
+  min-height: var(--tap);
+  text-align: start;
+}
+
+.ask-answer {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.ask-answer p {
+  max-width: 65ch;
+  margin: 0 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ask-question {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: inherit;
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.ask-covers {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+/* The amount never breaks (issue #1409): it gets smaller on a narrow phone, and the words beside it go to the next line. */
+.ask-answer .ask-figure {
+  margin-bottom: var(--space-2);
+  font-size: min(var(--text-3xl), 8vw);
+  font-weight: var(--weight-semibold);
+  line-height: 1.15;
+  overflow-wrap: normal;
+}
+
+.ask-figure strong {
+  font-weight: inherit;
+  white-space: nowrap;
+}
+
+.ask-answers > button {
+  min-height: var(--tap);
+  margin-top: var(--space-4);
+}
+
+.ask-figure .ask-figure-small {
+  font-size: var(--text-base);
+}
+
+.ask-open {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.ask-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.ask-copy button,
+.ask-answer > button,
+.ask-work button {
+  min-height: var(--tap);
+}
+
+.ask-work ul {
+  margin: var(--space-4) 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-work li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+}
+
+.ask-work-done {
+  color: var(--color-text-muted);
+}
+
+.ask-work-mark {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.ask-work-mark svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.ask-rows {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-rows li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.ask-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ask-row > span:first-child {
+  min-width: 0;
+}
+
+/* A list row's chevron reaches 8px into the row's own padding; this row has none. */
+.ask-row .list-row-chevron {
+  margin-right: 0;
+}
+
+.ask-step .ask-row {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font-weight: var(--weight-semibold);
+}
+
+.ask-line .link-row {
+  margin-bottom: var(--space-4);
+}

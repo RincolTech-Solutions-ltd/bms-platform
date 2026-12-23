@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { offlineReadiness, readyWords } from './ready';
+import { readyWords } from './ready';
+import { offlineReadiness } from './readiness';
 
 // Ready for offline (issue #1053, ADR-150, NFR-OFF-01): the line on More reads the same caches a cold start with no network
 // would, so it says no once the phone cleared them, or while the build now precached is not fully saved yet.
@@ -36,7 +37,7 @@ const saved = (active: string, marked: string, files: Record<string, unknown> = 
 
 describe('ready for offline (NFR-OFF-01, issue #1053)', () => {
   it('is yes, with the time, once the active build is marked saved and its own cache holds its page, list and every script', async () => {
-    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z' });
+    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z', build: 'b2' });
   });
 
   it('is no while the active build is not the one marked saved (a deploy since)', async () => {

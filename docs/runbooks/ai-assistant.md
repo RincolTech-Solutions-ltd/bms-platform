@@ -340,6 +340,7 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 | `input_refused` | Something shaped like a phone or ID number was about to leave; nothing was sent | A fault of ours: tell the dev lead with the question's id |
 | `time` | The provider is slow | Nothing; the person saw what had been found |
 | The answer comes all at once, with no progress lines | A proxy holds `text/event-stream` back | The answer is still right; check the proxy's buffering |
+| "More than 6 names fit" though the full name was typed | The name in BMS is written otherwise, or two people have it | Compare it with the member's page |
 | A follow-up is read as a new question | More than 30 minutes, or a restart | Expected |
 
 **Measure before a change of model, instructions or lookups**, with a key for tests only, in the environment and never in a file:
@@ -348,7 +349,7 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 cd backend && BMS_AI_EVAL_KEY=... BMS_AI_EVAL_OUT=<a folder> mvn test -Dtest=AskRealQuestionsTest
 ```
 
-It asks the 86 questions of `OwnerQuestions` on made-up businesses (about three US cents on `claude-haiku-5-5`) and writes every answer. **Read
+It asks the 89 questions of `OwnerQuestions` on made-up businesses (about three US cents on `claude-haiku-5-5`) and writes every answer. **Read
 them all**, against what each question wants: the test cannot judge an answer. `BMS_ASK_ONLY=1,7,20` asks some, `BMS_AI_EVAL_MODEL` and
 `BMS_ASK_EFFORT` change the model and how much it thinks. The choices the model made in the last run that was read are kept in
 `backend/src/test/resources/ask/owner-answers.json` with every answer; `AskReplayTest` plays them again in CI at no cost. A change of a

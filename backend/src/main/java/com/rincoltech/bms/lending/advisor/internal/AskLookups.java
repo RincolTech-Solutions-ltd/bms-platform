@@ -104,29 +104,52 @@ final class AskLookups {
     private final Predicate<String> holds;
     private final Function<String, String> typed;
     private final Reach reach;
+    private final UUID chosen;
     private final LocalDate today;
 
-    /**
-     * @param holds whether the person holds a permission somewhere
-     * @param typed the token of a word the business typed ({@link AskCodes#type})
-     */
     AskLookups(
             LoanRecords records,
             LendingPerformance performance,
             LoanWatchFindings watch,
             Predicate<String> holds,
             Function<String, String> typed) {
+        this(records, performance, watch, holds, typed, null);
+    }
+
+    /**
+     * @param holds whether the person holds a permission somewhere
+     * @param typed the token of a word the business typed ({@link AskCodes#type})
+     * @param chosen the branch chosen at the top of the screen, which a question is about unless it says otherwise; null for all
+     */
+    AskLookups(
+            LoanRecords records,
+            LendingPerformance performance,
+            LoanWatchFindings watch,
+            Predicate<String> holds,
+            Function<String, String> typed,
+            UUID chosen) {
         this.records = records;
         this.performance = performance;
         this.watch = watch;
         this.holds = holds;
         this.typed = typed;
         this.reach = records.reach();
+        // Where there is one branch only, its name adds nothing.
+        this.chosen = chosen != null
+                        && reach.branches().size() > 1
+                        && reach.branches().containsKey(chosen)
+                ? chosen
+                : null;
         this.today = reach.today();
     }
 
     Reach reach() {
         return reach;
+    }
+
+    /** The branch on the screen, or null for all. */
+    UUID chosen() {
+        return chosen;
     }
 
     // ---- Words ------------------------------------------------------------------------------------------------------
@@ -191,12 +214,17 @@ final class AskLookups {
     /** The part of the business this person sees; nothing when the answer names its branch, or they see all of it. */
     private String place(Args a) {
         if (reach.everything()) {
-            return null;
+            return all(a);
         }
         if (reach.ownLoans()) {
             return "among the loans you can see";
         }
         return a.branch() != null ? null : in(reach.places(), reach.branches().keySet());
+    }
+
+    /** With one branch on the screen, what is told of every branch says so. */
+    private String all(Args a) {
+        return chosen != null && a.branch() == null ? "in all your branches" : null;
     }
 
     private static String in(int places, java.util.Collection<UUID> open) {
@@ -207,23 +235,39 @@ final class AskLookups {
 
     /** Figures of {@link LendingPerformance} follow a permission of their own. */
     private String place(List<UUID> scope, Args a) {
-        return scope == null || a.branch() != null ? null : in(scope.size(), scope);
+        return scope == null ? all(a) : a.branch() != null ? null : in(scope.size(), scope);
+    }
+
+    /** The one branch a lookup counts: the one it was asked about, or the only one this person sees. */
+    private UUID counted(Args a) {
+        return a.branch() != null
+                ? a.branch()
+                : reach.everything() ? null : only(reach.branches().keySet());
+    }
+
+    private static UUID only(java.util.Collection<UUID> branches) {
+        return branches.size() == 1 ? branches.iterator().next() : null;
+    }
+
+    private static UUID counted(List<UUID> scope, Args a) {
+        return a.branch() != null ? a.branch() : scope == null ? null : only(scope);
     }
 
     /** The cover of what is so now. */
     private Cover now(Args a) {
-        return new Cover(place(a), null);
+        return new Cover(place(a), null, counted(a));
     }
 
     /** The cover of days that are over: before {@code completeSince} the book was on paper, and some of it may never be here. */
-    private Cover since(LocalDate from, String place) {
+    private Cover since(LocalDate from, String place, UUID branch) {
         return new Cover(
                 place,
                 comparable(from)
                         ? null
                         : reach.completeSince() == null
                                 ? "There is no loan in BMS yet."
-                                : "Your full records start only on " + day(reach.completeSince()) + ".");
+                                : "Your full records start only on " + day(reach.completeSince()) + ".",
+                branch);
     }
 
     private boolean comparable(LocalDate firstDay) {
@@ -274,6 +318,8 @@ final class AskLookups {
         int days;
         UUID loan;
         long loanMinor = -1;
+        /** The last payment on the loans counted here; the person may have paid on another since. */
+        LocalDate paidOn;
 
         Person(UUID id) {
             this.id = id;
@@ -293,6 +339,10 @@ final class AskLookups {
         }
     }
 
+    private static LocalDate later(LocalDate a, LocalDate b) {
+        return a == null || (b != null && b.isAfter(a)) ? b : a;
+    }
+
     private static final Comparator<Person> LARGEST =
             Comparator.comparingLong((Person p) -> p.minor).reversed().thenComparing(p -> p.id.toString());
 
@@ -301,6 +351,7 @@ final class AskLookups {
         for (Running l : loans) {
             Person p = by.computeIfAbsent(l.memberId(), Person::new);
             p.add(l.loanId(), amount.applyAsLong(l));
+            p.paidOn = later(p.paidOn, l.lastPaidOn());
             p.days = Math.max(p.days, l.daysLate(today));
         }
         return by.values().stream().sorted(LARGEST).toList();
@@ -348,7 +399,8 @@ final class AskLookups {
                 "late",
                 count + ": " + money(minor) + ", or " + share(minor, owed) + " of what is owed on "
                         + (all.size() == 1 ? "it." : every ? "them." : "the " + all.size() + "."),
-                Link.to("late"));
+                Link.late(a.branch(), a.officer()));
+        out.figure(money(minor) + " late");
         out.say(
                 "late",
                 "Not everyone has paid" + at + ": "
@@ -357,7 +409,8 @@ final class AskLookups {
                                 : late.size() + " of your " + all.size() + " running loans "
                                         + (late.size() == 1 ? "is" : "are") + " late")
                         + ", " + money(minor) + " in all.",
-                Link.to("late"));
+                Link.late(a.branch(), a.officer()));
+        out.figure(money(minor) + " late");
         most(
                 out,
                 "late_most",
@@ -406,7 +459,7 @@ final class AskLookups {
                                 : " (those more than 90 days late are left out):"),
                 call.stream().limit(c).map(p -> callRow(p, last)).toList());
         Person first = call.getFirst();
-        say(out, first, late);
+        say(out, first);
         out.step("Call " + member(first.id) + " today and agree a day to pay.", Link.loan(first.loan));
         long old = late.stream().filter(l -> l.daysLate(today) > VERY_LATE).count();
         if (old > 0) {
@@ -414,7 +467,7 @@ final class AskLookups {
                     old == 1
                             ? "Decide what to do with the loan that is more than 90 days late."
                             : "Decide what to do with each of the " + loans(old) + " more than 90 days late.",
-                    Link.to("late"));
+                    Link.late(a.branch(), a.officer()));
         }
         return out.done();
     }
@@ -431,12 +484,21 @@ final class AskLookups {
     /** @param last the day each borrower last paid on any loan, finished ones too: what is told of a person is of all their loans */
     private Row callRow(Person p, Map<UUID, LocalDate> last) {
         LocalDate paid = last.get(p.id);
-        return new Row(
-                member(p.id) + ": " + delay(p)
-                        + (paid == null
-                                ? (p.loans > 1 ? ", nothing paid on them yet" : ", nothing paid on it yet")
-                                : paid.equals(today) ? ", paid some today" : ", last paid on " + day(paid)),
-                Link.loan(p.loan));
+        String it = p.loans > 1 ? "them" : "it";
+        String said;
+        if (paid == null) {
+            said = "nothing paid on " + it + " yet";
+        } else if (!paid.equals(p.paidOn)) {
+            // The last payment was on another loan: without saying so this would deny what the list of who has not paid
+            // tells.
+            said = (p.paidOn == null ? "nothing paid on " + it + " yet" : "last paid on " + it + " on " + day(p.paidOn))
+                    + (paid.equals(today)
+                            ? "; paid some today on another loan"
+                            : "; last paid on " + day(paid) + " on another loan");
+        } else {
+            said = paid.equals(today) ? "paid some today" : "last paid on " + day(paid);
+        }
+        return new Row(member(p.id) + ": " + delay(p) + ", " + said, Link.loan(p.loan));
     }
 
     private Map<UUID, LocalDate> lastPaid(List<Running> running) {
@@ -450,18 +512,29 @@ final class AskLookups {
         return out;
     }
 
-    /** Words the owner may use on the phone. */
-    private void say(Builder out, Person p, List<Running> late) {
-        LocalDate oldest = late.stream()
-                .filter(l -> l.memberId().equals(p.id))
-                .map(Running::oldestUnpaid)
-                .min(Comparator.naturalOrder())
-                .orElseThrow();
+    /**
+     * Words the owner may use on the phone, or copy and send. They tell the borrower what is late, so they are of all their late
+     * loans, whichever officer or branch was asked about; to somebody who may not see all of them they name no sum.
+     */
+    private void say(Builder out, Person p) {
+        List<Running> theirs = records.running(null).stream()
+                .filter(l -> l.memberId().equals(p.id) && l.lateMinor() > 0)
+                .toList();
+        String late;
+        if (reach.everything()) {
+            LocalDate oldest = theirs.stream()
+                    .map(Running::oldestUnpaid)
+                    .min(Comparator.naturalOrder())
+                    .orElseThrow();
+            late = money(sum(theirs, Running::lateMinor)) + " on your " + (theirs.size() > 1 ? "loans" : "loan")
+                    + " is late, and the first of it was due on " + day(oldest) + ".";
+        } else {
+            late = "You are late with a loan payment.";
+        }
         out.plain(
                 "late_say",
-                "You could say to " + member(p.id) + ": \"Good day. " + money(p.minor) + " on your "
-                        + (p.loans > 1 ? "loans" : "loan") + " is late, and the first of it was due on " + day(oldest)
-                        + ". Which day this week can you pay, and how much?\"",
+                "You could say to " + member(p.id) + ": \"Good day. " + late
+                        + " Which day this week can you pay, and how much?\"",
                 Link.loan(p.loan));
     }
 
@@ -518,6 +591,7 @@ final class AskLookups {
                 "That is " + change,
                 "late",
                 null);
+        out.figure(money(now) + " late");
     }
 
     private List<UUID> scopeOf(Args a) {
@@ -575,6 +649,7 @@ final class AskLookups {
                 n(who.size(), "borrower", "borrowers") + at + (who.size() == 1 ? " owes" : " owe") + " you "
                         + money(owed) + " in all, on " + loans(all.size()) + ".",
                 Link.to("loans"));
+        out.figure(money(owed) + " owed to you");
         most(out, "owed_most", who, "owes you the most" + at, "owe you the most" + at, owed, "everything owed" + at);
         int k = Math.min(a.rows(), who.size());
         Map<UUID, Long> lateBy = all.stream()
@@ -635,6 +710,9 @@ final class AskLookups {
                     paid > 0
                             ? "Everything due" + at + " " + w.words() + " is already paid: " + money(paid) + "."
                             : "Nothing is due from borrowers" + at + " " + w.words() + ".");
+            if (paid > 0) {
+                out.figure(money(paid) + " paid");
+            }
             all.stream()
                     .filter(l -> l.nextDue() != null && l.nextDue().isAfter(w.to()))
                     .min(Comparator.comparing(Running::nextDue))
@@ -650,6 +728,7 @@ final class AskLookups {
                             + ", on " + loans(loans.size()) + "."
                             + (paid > 0 ? " " + money(paid) + " due then is already paid." : ""),
                     Link.to("insights"));
+            out.figure(money(minor) + (paid > 0 ? " still to come" : " due"));
             Map<UUID, Person> by = new LinkedHashMap<>();
             Map<UUID, Set<LocalDate>> on = new LinkedHashMap<>();
             for (Due d : due) {
@@ -709,7 +788,8 @@ final class AskLookups {
             out.say(
                     "due_late",
                     money(lateMinor) + at + " is already late from earlier days, on " + loans(late.size()) + ".",
-                    Link.to("late"));
+                    Link.late(a.branch(), a.officer()));
+            out.figure(money(lateMinor) + " late");
             if (minor > 0) {
                 out.say(
                         "due_both",
@@ -718,6 +798,7 @@ final class AskLookups {
                         "With the late money, that makes " + money(minor + lateMinor) + " to collect.",
                         "due",
                         null);
+                out.figure(money(minor + lateMinor) + " to collect");
             }
         }
         all.stream()
@@ -780,7 +861,7 @@ final class AskLookups {
 
     AskFound received(Args a) {
         AskWhen w = past(a, "this_month");
-        Builder out = new Builder(since(w.from(), place(a)));
+        Builder out = new Builder(since(w.from(), place(a), counted(a)));
         String at = at(a);
         List<Paid> paid = paid(w.from(), w.to(), a);
         long minor = sum(paid, Paid::minor);
@@ -800,6 +881,9 @@ final class AskLookups {
                                         : " It is too early to compare: your full records start only on "
                                                 + day(reach.completeSince()) + "."),
                 Link.to("performance"));
+        if (minor > 0) {
+            out.figure(money(minor) + " paid to you");
+        }
         if (!paid.isEmpty()) {
             Map<UUID, Person> by = new LinkedHashMap<>();
             Map<UUID, LocalDate> last = new LinkedHashMap<>();
@@ -865,6 +949,11 @@ final class AskLookups {
         Map<UUID, Long> now = paid(today, today, a).stream()
                 .filter(p -> silent.contains(p.loanId()))
                 .collect(Collectors.groupingBy(Paid::memberId, Collectors.summingLong(Paid::minor)));
+        // They may have paid in those days on another loan, which the call list tells as their last payment.
+        Map<UUID, LocalDate> elsewhere = new LinkedHashMap<>();
+        records.paid(w.from(), end, null).stream()
+                .filter(p -> !silent.contains(p.loanId()))
+                .forEach(p -> elsewhere.merge(p.memberId(), p.lastOn(), AskLookups::later));
         int k = Math.min(a.rows(), who.size());
         out.list(
                 "unpaid",
@@ -875,6 +964,9 @@ final class AskLookups {
                         .limit(k)
                         .map(p -> new Row(
                                 member(p.id) + ": " + money(p.minor) + " unpaid from " + those
+                                        + (elsewhere.containsKey(p.id)
+                                                ? ", paid on another loan on " + day(elsewhere.get(p.id))
+                                                : "")
                                         + (now.containsKey(p.id)
                                                 ? ", after paying " + money(now.get(p.id)) + " today"
                                                 : ""),
@@ -927,7 +1019,7 @@ final class AskLookups {
 
     AskFound given(Args a) {
         AskWhen w = past(a, "this_month");
-        Builder out = new Builder(since(w.from(), place(a)));
+        Builder out = new Builder(since(w.from(), place(a), counted(a)));
         String at = at(a);
         List<Lent> lent = lent(w.from(), w.to(), a);
         long minor = sum(lent, Lent::minor);
@@ -941,6 +1033,9 @@ final class AskLookups {
                                         + ".")
                         + (over && comparable(b[0]) ? against(minor, sum(lent(b[0], b[1], a), Lent::minor), b) : ""),
                 Link.to("performance"));
+        if (minor > 0) {
+            out.figure(money(minor) + " lent out");
+        }
         if (over && !comparable(b[0]) && comparable(w.from())) {
             tooEarly(out, "lent_change", b);
         }
@@ -981,7 +1076,7 @@ final class AskLookups {
 
     AskFound finished(Args a) {
         AskWhen w = past(a, "last_90_days");
-        Builder out = new Builder(since(w.from(), place(a)));
+        Builder out = new Builder(since(w.from(), place(a), counted(a)));
         String at = at(a);
         List<Closed> closed = records.closed(w.from(), w.to(), a.branch());
         if (closed.isEmpty()) {
@@ -1026,7 +1121,8 @@ final class AskLookups {
             throw new Unusable("Give the code of one member, such as M1, from the question or an earlier lookup.");
         }
         Story s = records.story(a.member());
-        Builder out = new Builder(now(a));
+        // Of all this person's loans, whatever branch is on the screen.
+        Builder out = new Builder(reach.everything() ? Cover.ALL : now(a));
         String who = member(a.member());
         if (s == null) {
             return out.plain("person", "You do not have access to this member's page. Ask your manager.")
@@ -1052,6 +1148,10 @@ final class AskLookups {
                                     : (late == owed ? ", all of it late, " : ". " + money(late) + " of it is late, ")
                                             + "the oldest by " + days(daysLate) + "."),
                     link);
+            out.figure(money(owed)
+                    + (late == 0
+                            ? " owed to you"
+                            : late == owed ? " owed, all of it late" : " owed, " + money(late) + " of it late"));
             for (int i = 0; i < Math.min(3, loans.size()); i++) {
                 Running l = loans.get(i);
                 String about = "person_loan_" + l.loanId();
@@ -1131,7 +1231,7 @@ final class AskLookups {
         if (late > 0) {
             Person p = people(loans.stream().filter(l -> l.lateMinor() > 0).toList(), Running::lateMinor, today)
                     .getFirst();
-            say(out, p, loans.stream().filter(l -> l.lateMinor() > 0).toList());
+            say(out, p);
             out.step("Call " + who + " today and agree a day to pay.", Link.loan(p.loan));
         } else {
             out.step("Open " + who + "'s page before you decide on another loan.", link);
@@ -1201,7 +1301,7 @@ final class AskLookups {
         }
         if (a.officer() == null) {
             Kept kept = records.kept(w.from(), w.to(), a.branch());
-            Builder past = new Builder(since(w.from(), place(a)));
+            Builder past = new Builder(since(w.from(), place(a), counted(a)));
             past.say(
                     "promises_kept",
                     kept.kept() + kept.broken() == 0
@@ -1519,7 +1619,7 @@ final class AskLookups {
                     n(over.size(), "running loan" + at + " is", "running loans" + at + " are")
                             + " past the last day and still " + (over.size() == 1 ? "owes " : "owe ")
                             + money(sum(over, Running::owedMinor)) + ".",
-                    Link.to("late"));
+                    Link.late(a.branch(), a.officer()));
         }
         return out.done();
     }
@@ -1537,6 +1637,7 @@ final class AskLookups {
                 n(all.size(), "loan application is", "loan applications are") + " waiting" + at + ", "
                         + money(sum(all, Asked::minor)) + " in all.",
                 Link.to("loans"));
+        out.figure(money(sum(all, Asked::minor)) + " asked for");
         String[] steps = {"submitted", "appraised", "approved"};
         String[] words = {"waiting to be appraised", "waiting for a decision", "approved and not paid out yet"};
         for (int i = 0; i < steps.length; i++) {
@@ -1615,6 +1716,7 @@ final class AskLookups {
                                 : " You have promised out " + list(parts) + ".")
                         + unseen,
                 Link.to("insights"));
+        out.figure(money(in) + " expected");
         if (!parts.isEmpty()) {
             out.say(
                     "cash_left",
@@ -1632,7 +1734,7 @@ final class AskLookups {
                     "cash_late",
                     money(sum(late, Running::lateMinor)) + " on " + loans(late.size())
                             + " is late already, so do not count on everyone paying on the day.",
-                    Link.to("late"));
+                    Link.late(a.branch(), a.officer()));
         }
         out.plain("cash_hand", "This does not count the cash and bank money you hold now, which I cannot see.");
         return out.step("Count the cash and bank money you hold before you lend.", null)
@@ -1654,10 +1756,10 @@ final class AskLookups {
             out.plain("savings", "You do not have access to savings. Ask your manager.");
         } else if (o.savings()) {
             String place = place(o.savingsIn(), a);
-            Builder held = new Builder(new Cover(place, null));
+            Builder held = new Builder(new Cover(place, null, counted(o.savingsIn(), a)));
             held.say("savings", "You hold " + money(o.savingsMinor()) + " of members' savings" + stood + ".");
             held.done().lines().forEach(l -> out.take(l.about(), l));
-            Builder moves = new Builder(since(w.from(), place));
+            Builder moves = new Builder(since(w.from(), place, counted(o.savingsIn(), a)));
             moves.say(
                     "savings_moves",
                     "Members saved " + money(o.savedMinor()) + " and withdrew " + money(o.withdrawnMinor()) + " "
@@ -1670,7 +1772,7 @@ final class AskLookups {
             out.plain("invested", "You do not have access to investments. Ask your manager.");
         } else if (o.investments()) {
             Link link = Link.to("investments");
-            Builder theirs = new Builder(new Cover(place(o.investmentsIn(), a), null));
+            Builder theirs = new Builder(new Cover(place(o.investmentsIn(), a), null, counted(o.investmentsIn(), a)));
             theirs.say(
                     "invested",
                     "Investors have " + money(o.investedMinor()) + " with you" + stood + ", returns not counted.",
@@ -1720,7 +1822,7 @@ final class AskLookups {
         List<UUID> scope = scopeOf(a);
         PeriodFacts f = performance.facts(w.from(), w.to(), scope);
         String place = place(scope, a);
-        Builder out = new Builder(since(w.from(), place));
+        Builder out = new Builder(since(w.from(), place, counted(scope, a)));
         Link link = Link.to("performance");
         String at = a.branch() == null ? "" : " at " + token('B', a.branch());
         String there = at.isEmpty() && place == null ? "" : " there";
@@ -1757,6 +1859,9 @@ final class AskLookups {
                                                 + ".")
                                 + (scope == null ? "" : LEFT_OUT),
                 link);
+        if (!nothing) {
+            out.figure(made(now.netMinor()));
+        }
         String against = AskWhen.span(f.beforeFrom(), f.beforeTo(), today);
         if (!comparable(w.from())) {
             // The cover of every line says so already.
@@ -1790,9 +1895,13 @@ final class AskLookups {
         if (now.expensesMinor() > f.before().expensesMinor()) {
             out.step("Go through the expenses and see which ones you can bring down.", link);
         } else if (f.arrearsNowMinor() > 0) {
-            out.step("Call the borrowers who are late, the largest amounts first.", Link.to("late"));
+            out.step("Call the borrowers who are late, the largest amounts first.", Link.late(a.branch(), a.officer()));
         }
         return out.done();
+    }
+
+    private String made(long net) {
+        return net < 0 ? money(-net) + " lost" : money(net) + " made";
     }
 
     private void changes(Builder out, PeriodFacts f, AskWhen w, String against, String at, String leftOut, Link link) {
@@ -1834,6 +1943,9 @@ final class AskLookups {
             }
             String change = Character.toLowerCase(said.charAt(0)) + said.substring(1);
             out.say("change_" + p.code(), days + change, said, "change_", link);
+            if (p.code().equals(ExplainMenu.OPENS)) {
+                out.figure(made(f.now().netMinor()));
+            }
         }
     }
 
@@ -1863,7 +1975,7 @@ final class AskLookups {
         List<UUID> scope = scopeOf(a);
         String place = place(scope, a);
         String leftOut = scope != null && (measure.equals("net_income") || measure.equals("expenses")) ? LEFT_OUT : "";
-        Builder out = new Builder(new Cover(place, null));
+        Builder out = new Builder(new Cover(place, null, counted(scope, a)));
         Link link = Link.to("performance");
         String at = a.branch() == null ? "" : " at " + token('B', a.branch());
         int count = Math.clamp(a.months() == null ? 6 : a.months(), 2, 12);
@@ -1904,7 +2016,7 @@ final class AskLookups {
                                     ? "no loan is in BMS."
                                     : "your full records start only on " + day(reach.completeSince()) + "."));
         }
-        Builder each = new Builder(since(held.getFirst().from(), place));
+        Builder each = new Builder(since(held.getFirst().from(), place, counted(scope, a)));
         each.list(
                 "months_all",
                 Character.toUpperCase(name.charAt(0)) + name.substring(1) + at + ", month by month"
@@ -1990,6 +2102,7 @@ final class AskLookups {
                     n(borrowers, "borrower", "borrowers") + at + (borrowers == 1 ? " owes" : " owe") + " you "
                             + money(sum(all, Running::owedMinor)) + " on " + loans(all.size()) + ".",
                     Link.to("loans"));
+            out.figure(money(sum(all, Running::owedMinor)) + " owed to you");
         }
         AskFound late = late(here);
         take(out, late, "late", "late_change", "late_most", "late_call");
