@@ -4,6 +4,7 @@ import { BesideSave } from '../../../app/ui/edit-form';
 import { showDate } from '../../../app/ui/DateField';
 import { sentOf, termWords, purposeWords, type ApplicationDraft, type ApplicationField } from './application-state';
 import { money } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Two people changed the same loan application (issue #1455). What decides the loan is never chosen for the person: what they typed
 // stays in the form, both values stand beside Send, and Send waits until they have chosen. Sent by someone else meanwhile, it says so.
@@ -50,13 +51,13 @@ export function ClashChoice({ moved, open, draft, unit, onChoose }: { moved: Mov
       {moved.taken.length > 0 && (
         <>
           <p>The form now shows what they saved:</p>
-          <ul>{moved.taken.map((key) => <li key={key}>{`${LABELS[key]}: ${fieldWords(key, moved.now, unit)} (it was: ${fieldWords(key, moved.was, unit)})`}</li>)}</ul>
+          <ul>{moved.taken.map((key) => <li key={key}><Amounts>{`${LABELS[key]}: ${fieldWords(key, moved.now, unit)} (it was: ${fieldWords(key, moved.was, unit)})`}</Amounts></li>)}</ul>
         </>
       )}
       {open.map((key) => (
         <div key={key} id={`${CHOICE}-${key}`} tabIndex={-1} role="group" aria-label={`Choose what to send: ${LABELS[key]}`} className="stack">
           <p><strong>{LABELS[key]}</strong></p>
-          <p>{`You: ${fieldWords(key, draft, unit)}. Saved by someone else: ${fieldWords(key, moved.now, unit)}.`}</p>
+          <p><Amounts>{`You: ${fieldWords(key, draft, unit)}. Saved by someone else: ${fieldWords(key, moved.now, unit)}.`}</Amounts></p>
           <p className="cluster">
             <button type="button" className="btn-sm" onClick={() => onChoose(key, false)}>Keep mine</button>
             <button type="button" className="btn-sm" onClick={() => onChoose(key, true)}>Use theirs</button>
@@ -80,7 +81,7 @@ export function AlreadySent({ gone, unit }: { gone: Gone; unit: Unit }) {
       {lost.length > 0 && (
         <>
           <p>What you typed here was not saved:</p>
-          <ul>{lost.map((key) => <li key={key}>{`${LABELS[key]}: ${fieldWords(key, draft, unit)}`}</li>)}</ul>
+          <ul>{lost.map((key) => <li key={key}><Amounts>{`${LABELS[key]}: ${fieldWords(key, draft, unit)}`}</Amounts></li>)}</ul>
           <p>If it is still right, ask for the application to be sent back, then put it in again.</p>
         </>
       )}
