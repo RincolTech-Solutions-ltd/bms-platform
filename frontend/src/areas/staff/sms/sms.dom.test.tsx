@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -265,7 +266,7 @@ describe('the wording', () => {
     expect(screen.getByText(/Unicode \(UCS-2\)/)).toBeTruthy();
     expect(screen.getByText(/33 characters: 1 text message/)).toBeTruthy();
     expect(screen.getByText(/up to 3 if a name is long/)).toBeTruthy();
-    expect(screen.getByText('About UGX 32 for this message, from what your messages cost in the last 30 days.')).toBeTruthy();
+    expect(screen.getByText(says('About UGX 32 for this message, from what your messages cost in the last 30 days.'))).toBeTruthy();
   });
 
   it('says so when the preview shows the default words because a value is too long for the wording', async () => {

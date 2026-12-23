@@ -6,6 +6,8 @@
 .key-figure-value,
 .key-figure-row dd,
 .rc-total,
+.rt-total-amount,
+.success-amount,
 .an-stat-value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -20,6 +22,39 @@
   font-size: min(var(--text-display), 8cqi);
 }
 
+/* So do the other big figures: a card of figures, the total on Record a sale, the sales on Home and My sales. Ten digits and a minus
+   fit the box, whatever the size of the text. */
+.an-stat,
+.rc-headline,
+.rt-total-hero,
+.ev-card,
+.success-screen {
+  container-type: inline-size;
+}
+
+.an-stat-value {
+  font-size: min(var(--text-lg), 10cqi);
+}
+
+.rc-total,
+.lp-card .key-figure-value,
+.ln-still .key-figure-value {
+  font-size: min(var(--text-3xl), 10cqi);
+}
+
+.ev-hero,
+.success-amount {
+  font-size: min(var(--text-display), 10cqi);
+}
+
+.rt-total-amount {
+  font-size: min(var(--text-display), 13cqi);
+}
+
+.rt-total-amount-long {
+  font-size: min(var(--text-display), 10cqi);
+}
+
 .key-figure-row {
   flex-wrap: wrap;
   row-gap: 0;
@@ -29,8 +64,19 @@
   margin-left: auto;
 }
 
+/* A total that ends a sentence, a bar with its amount, and a row whose figures leave no room beside them: the amount goes under. */
+.rt-total:has(.amount),
+.bars-line,
+.list-row:has(.rt-cash-figs) {
+  flex-wrap: wrap;
+}
+
+.list-row-text:has(.rt-cash-figs) {
+  min-width: min-content;
+}
+
 /* A row of a card: the amount keeps its width and the name beside it wraps. */
-.rt-row > *:has(> .amount:only-child) {
+.rt-row > *:has(.amount) {
   min-width: min-content;
 }
 
@@ -96,12 +142,12 @@
 }
 
 .iv-card-value {
-  font-size: min(var(--text-xl), 11cqi);
+  font-size: min(var(--text-xl), 10cqi);
   white-space: nowrap;
 }
 
 .iv-card-hero .iv-card-value {
-  font-size: min(var(--text-2xl), 11cqi);
+  font-size: min(var(--text-2xl), 10cqi);
 }
 
 /* The packs of an item: a little less space between the two columns on a phone, so a price of eight digits is whole in a wide font too. */

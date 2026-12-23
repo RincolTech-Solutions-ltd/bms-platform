@@ -37,7 +37,7 @@ export function LandedCostRow({ row }: { row: LandedCost }) {
         <br />
         {row.supplier_name}, due {showDate(row.due_date)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
-      <p className="hint">{owedWords(row)}</p>
+      <p className="hint"><Amounts>{owedWords(row)}</Amounts></p>
       <p>
         <Link className="btn-sm" to="/staff/retail/landed-costs/$landedCostId" params={{ landedCostId: row.id ?? '' }} aria-label={`Open landed cost ${row.landed_no}`}>Open</Link>
       </p>
@@ -124,7 +124,7 @@ export function AllocationTable({ lines, total, received }: {
               {shares && <td className="num">{l.allocated_minor === undefined ? '' : money(l.allocated_minor)}</td>}
               {profit && <td className="num">{money(l.to_inventory_minor ?? 0)}</td>}
               {profit && <td className="num">{money(l.to_cogs_minor ?? 0)}</td>}
-              {profit && <td>{costEffectWords(l)}</td>}
+              {profit && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
             </tr>
           ))}
         </tbody>

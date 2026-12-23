@@ -104,7 +104,7 @@ export function ReturnRow({ line, row, back, branches, onChange, chosen = false 
               {row.disposition === 'write_off' && <Hint full>Damaged goods never go back into stock. Their cost is written off.</Hint>}
             </>
           )}
-          {problem && <p role="alert" className="rt-flag">{problem}</p>}
+          {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
           {planned && <p data-testid={`credit-${id}`}>Credit for this line: <strong><Amounts>{money(planned.creditMinor)}</Amounts></strong></p>}
         </div>
       )}
@@ -180,7 +180,7 @@ export function ReturnFormView({ sale, back, form: chosen, branches, usualIsStor
         <label htmlFor="return-note">Note (optional)</label>
         <input id="return-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       </section>
-      {problem && planned.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && planned.length > 0 && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="return-save">Record the return</BusyButton>
 

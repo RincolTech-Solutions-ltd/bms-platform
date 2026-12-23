@@ -202,7 +202,7 @@ function GroupRow({ index, level, group, sel, parent, ...shared }: Shared & { in
         <div className="rt-group-head">
           <span className="rt-group-title">{title}</span>{' '}
           <span className="rt-group-total">{group.count ?? 0}</span>{' '}
-          <span className="rt-group-meta">{groupLine(group, metric, level, money)}. The records are not listed because this one is not known.</span>
+          <span className="rt-group-meta"><Amounts>{groupLine(group, metric, level, money)}</Amounts>. The records are not listed because this one is not known.</span>
         </div>
       </li>
     );
@@ -212,7 +212,7 @@ function GroupRow({ index, level, group, sel, parent, ...shared }: Shared & { in
       <button type="button" className="rt-group-head" aria-expanded={isOpen} aria-controls={isOpen ? bodyId : undefined} onClick={() => toggle(path, title)}>
         <span className="rt-group-title">{title}</span>{' '}
         <span className="rt-group-total">{group.count ?? 0}</span>{' '}
-        <span className="rt-group-meta">{groupLine(group, metric, level, money)}</span>
+        <span className="rt-group-meta"><Amounts>{groupLine(group, metric, level, money)}</Amounts></span>
       </button>
       {isOpen && (
         <div className="rt-group-body" id={bodyId}>

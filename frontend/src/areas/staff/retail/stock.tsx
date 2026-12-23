@@ -36,6 +36,7 @@ import { ElsewhereNote, allBranchesKey, elsewhereWords, noneHere, shopsOf, useSt
 import { UnfinishedCounts } from './unfinished-counts';
 import { WaitingCounts } from './stocktake-waiting';
 import { NotSellingList, SuggestedMinimums } from './not-selling';
+import { Amounts } from '../../../components/Amounts';
 
 // Stock per branch (FR-RET-03): balances with a negative flag and a search box. The cost column
 // exists only for a session holding retail.profit.read: showCost is the screen's choice and the server
@@ -262,7 +263,7 @@ const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `$
  */
 function ValueLine({ qtys, sell, cost }: { qtys: (string | undefined)[]; sell?: number; cost?: number }) {
   const words = worthWords(qtys, sell, cost);
-  return words === null ? null : <div className="hint">{words}</div>;
+  return words === null ? null : <div className="hint"><Amounts>{words}</Amounts></div>;
 }
 
 function worthWords(qtys: (string | undefined)[], sell?: number, cost?: number): string | null {

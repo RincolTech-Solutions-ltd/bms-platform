@@ -4,7 +4,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
-import { offenders } from './amount-checks';
+import { largeTextOffenders, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
 // Issue #1409 (docs/ui-rules.md rule 58): an amount never breaks over two lines. The whole shop runs here on the retail mock, and the
@@ -76,7 +76,8 @@ describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', 
       const r = await offenders(page);
       seen += r.seen;
       if (r.seen > 0) withAmounts += 1;
-      if (r.bad.length > 0) found[at] = r.bad;
+      const bad = [...r.bad, ...(width === 360 ? await largeTextOffenders(page) : [])];
+      if (bad.length > 0) found[at] = bad;
       for (const link of r.links) {
         if (kinds.has(kindOf(link))) continue;
         kinds.add(kindOf(link));
@@ -100,7 +101,7 @@ describe.each([[412, 915], [360, 760]])('amounts of the other screens at %s by %
     await settle(page.locator('main'));
     const r = await offenders(page);
     expect(r.seen, 'amounts read').toBeGreaterThan(0);
-    expect(r.bad).toEqual([]);
+    expect([...r.bad, ...(width === 360 ? await largeTextOffenders(page) : [])]).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();
   });

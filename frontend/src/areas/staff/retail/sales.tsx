@@ -180,7 +180,7 @@ export function SaleLinesTable({ rows, phone, extra }: {
             <td>
               <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
               {phone && <><br /><span className="hint">{enteredQty(l)} at <Amounts>{money(enteredPriceMinor(l))}</Amounts></span></>}
-              {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
+              {l.price && <><br /><span className="hint" data-testid="price-note"><Amounts>{receiptNote(l, money)}</Amounts></span></>}
               {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
               {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {showQty(l.left_after_qty)}</span></>}
               {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
@@ -429,7 +429,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
       )}
       {query.data && !incomplete && (rows.length === 0 && !hasNextPage ? <p className="empty-state">No sales here.</p> : (
         <>
-          {total && <p className="rt-group-note">{total}</p>}
+          {total && <p className="rt-group-note"><Amounts>{total}</Amounts></p>}
           {!whole && hasNextPage && <p className="rt-group-note">The lines of the newest {salesCount(items.length)} so far. Show more for older ones.</p>}
           <SaleLinesTable
             phone={phone}

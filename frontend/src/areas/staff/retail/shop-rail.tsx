@@ -4,6 +4,7 @@ import type { Me } from '../../../api/client';
 import { branchLabel } from '../../../auth/branch';
 import { branchesWhere } from './permissions';
 import { money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // The shop list and the cash or profit switch of the sales reports (issue #975), in the shape of the owner's old app: "All" and
 // one entry per shop, each with that shop's total, and a tap on a shop shows only that shop. On a phone it is a row of 48px chips
@@ -130,7 +131,7 @@ export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', child
             onClick={() => onChoose(e.id)}
           >
             <span className="shop-chip-name">{e.name}</span>
-            <span className="shop-chip-total num">{shown(e.minor)}</span>
+            <span className="shop-chip-total num"><Amounts>{shown(e.minor)}</Amounts></span>
           </button>
         ))}
       </div>

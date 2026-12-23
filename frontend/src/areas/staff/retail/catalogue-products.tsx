@@ -92,7 +92,7 @@ export function ChangeLine({ change }: { change: PriceChange }) {
   return (
     <li className="rt-card">
       <p><strong>{showWhen(change.at)}</strong> <span className="badge badge-info">{SOURCES[change.source ?? ''] ?? change.source}</span></p>
-      <p>{sell}{cost}</p>
+      <p><Amounts>{sell}</Amounts><Amounts>{cost}</Amounts></p>
       {change.reason && <p className="hint">Reason: {change.reason}</p>}
     </li>
   );
@@ -732,7 +732,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         )}
         <label htmlFor="price-sell">New selling price ({RETAIL_CURRENCY})</label>
         <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
-        {hint && <p role="note" className="alert alert-warning">{hint}</p>}
+        {hint && <p role="note" className="alert alert-warning"><Amounts>{hint}</Amounts></p>}
         <ReasonField id="price-reason" label="Why is the price changing?" value={reason} onChange={setReason} asked={reasonsAsked} />
         <Problem error={isStale(save.error) ? null : save.error} />
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>

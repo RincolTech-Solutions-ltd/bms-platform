@@ -105,7 +105,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
                   Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
                 </label>
                 <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={(v) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: v } })} aria-invalid={bad !== null} />
-                {bad && <p role="alert" className="rt-flag num">{bad}</p>}
+                {bad && <p role="alert" className="rt-flag num"><Amounts>{bad}</Amounts></p>}
               </div>
             );
           })}
@@ -114,7 +114,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
           </p>
         </section>
       )}
-      {problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num">{problem}</p>}
+      {problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save">Save payment</BusyButton>
 

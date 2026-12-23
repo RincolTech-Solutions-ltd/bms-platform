@@ -16,6 +16,7 @@ import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { ItemLadder } from './package-ladder';
+import { Amounts } from '../../../components/Amounts';
 
 // The packs of an item (ADR-033, issue #194): a unit and the number of base units in one pack, for example a carton of
 // twelve pieces. Issue #624 (ADR-099): each pack says what it is for, and a selling pack has its own selling price, which a
@@ -166,7 +167,7 @@ function PackSheet({ product, pack, mayPrice, onClose, fixed }: {
             : 'Only someone who may change prices sets a pack\'s selling price.'}
         </Hint>
       )}
-      {low !== null && <p className="rt-flag">{low}</p>}
+      {low !== null && <p className="rt-flag"><Amounts>{low}</Amounts></p>}
       {pack.below_cost === true && purpose !== 'buy' && (
         <p role="note" className="alert alert-warning">
           {`This price is not above the average buying price of ${quantityIn(pack.factor ?? '', product.unit ?? '')}. A sale at it needs permission to sell below the buying price.`}

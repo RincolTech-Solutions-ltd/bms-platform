@@ -200,7 +200,7 @@ export function BuyerActions({ buyer, today }: { buyer: CollectorBuyer; today: s
         >
           <DateField id={`promise-day-${id}`} label={live ? 'New promise: the day they will pay' : 'The day they will pay'} value={day} min={today} onChange={setDay} />
           <MoneyInput id={`promise-amount-${id}`} label="How much they will pay" valueMinor={amount} onChange={setAmount} />
-          {tried && problem && <p role="alert" className="rt-flag">{problem}</p>}
+          {tried && problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
           <BusyButton type="submit" className="btn" busy={promise.isPending}>Save promise</BusyButton>
         </form>
         <Problem error={promise.error ?? cancel.error} />

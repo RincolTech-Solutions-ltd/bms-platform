@@ -13,6 +13,7 @@ import { newIdempotencyKey } from './idempotency';
 import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // Small pieces the purchasing screens share (ADR-033, issue #198): a cursor-paged list, the "why" panel every void, cancel and
 // reversal asks for, and the supplier and branch fields. They hold no purchasing rules; those are in purchasing-state.ts and
@@ -205,7 +206,7 @@ export function Facts({ rows }: { rows: [string, ReactNode][] }) {
     <div className="table-wrap">
       <table className="facts-table">
         <tbody>
-          {rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
+          {rows.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num"><Amounts>{v}</Amounts></td></tr>)}
         </tbody>
       </table>
     </div>

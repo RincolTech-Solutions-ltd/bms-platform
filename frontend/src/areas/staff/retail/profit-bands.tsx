@@ -11,6 +11,7 @@ import { Field, FieldsNeededNote } from '../../../app/ui/Field';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { GENERAL, type Row, type SetDraft, changed, problemWith, rowsOf, setsOf, takenBy, toWords, updateOf } from './profit-bands-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended, the owner's rule of 5 Dec 2026): a plain
 // list of bands, each a cost a band starts from and the minimum profit it asks for, edited under retail.price.edit
@@ -44,7 +45,7 @@ function BandRows({ rows, prefix, idPrefix, onChange }: {
             />
             <div className="field">
               <span className="field-label" id={`${idPrefix}-to-${r.key}`}>{`${prefix} ${i + 1}: cost to`}</span>
-              <output aria-labelledby={`${idPrefix}-to-${r.key}`} className="rt-band-to" data-testid={`${idPrefix}-to-${i}`}>{to}</output>
+              <output aria-labelledby={`${idPrefix}-to-${r.key}`} className="rt-band-to" data-testid={`${idPrefix}-to-${i}`}><Amounts>{to}</Amounts></output>
             </div>
             <MoneyInput
               id={`${idPrefix}-profit-${r.key}`}

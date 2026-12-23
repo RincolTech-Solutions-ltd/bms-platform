@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { InsightsDrill, InsightsMetric } from '../../../api/insights';
 import { formatValue } from './format';
+import { Amounts } from '../../../components/Amounts';
 
 // The building blocks of the insights page: a number card with its definition and drill-down,
 // and the definition tip. Styled in src/app/ui/insights.css with the shared tokens.
@@ -62,10 +63,10 @@ export function MetricCard({ metric, onDrill, note, emphasis }: {
       </p>
       {target && onDrill ? (
         <button type="button" className="iv-card-value iv-value-btn" onClick={() => onDrill(target)} aria-label={`${label}: ${value}. Show the rows`}>
-          {value}
+          <Amounts>{value}</Amounts>
         </button>
       ) : (
-        <p className="iv-card-value">{value}</p>
+        <p className="iv-card-value"><Amounts>{value}</Amounts></p>
       )}
       {note && <p className="iv-card-note">{note}</p>}
     </div>

@@ -242,7 +242,7 @@ export function LevelView({ level, rows, currency, basis, onOpen }: { level: Lev
           pickWords={pickWords(level)}
         />
       )}
-      {words && <p className="lp-best" data-testid="best-lowest">{words}</p>}
+      {words && <p className="lp-best" data-testid="best-lowest"><Amounts>{words}</Amounts></p>}
       <RowList label={`Each ${level}`}>
         {rows.map((r) => (
           <ListRow
