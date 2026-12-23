@@ -80,7 +80,7 @@ stub: the application refuses to start with it outside the dev and test profiles
           settings #>> '{module_groups,ai,acknowledged_at}' AS accepted_at
      FROM tenant_settings
     WHERE settings #>> '{module_groups,ai,enabled}' = 'true'
-      AND settings #>> '{module_groups,ai,acknowledged_text_version}' NOT LIKE 'assistant-2-%';
+      AND settings #>> '{module_groups,ai,acknowledged_text_version}' NOT LIKE 'assistant-3-%';
    ```
 3. To change a tenant's caps: the tenant administrator or the operator sets `daily_token_cap` and `daily_cost_cap_micro`; both
    must be at most the platform ceiling, and the lower of the two always applies. A cap of **0 means stop**: every call is refused
@@ -297,30 +297,48 @@ The assistant that looks the records up and answers in sentences our code wrote.
 runs only when `BMS_AI_BASE_URL` is on Anthropic's host. It keeps its own count: nothing of it is in `ai_calls`, and it uses up none of the
 caps above, nor they its own.
 
-**Who may use it.** All of these, checked on every question: the four switches of section 1, and the business's **id** in
-`BMS_ASK_TENANTS`. Until the product owner has approved its notice, name one business only, the demo lender: with two or more ids nobody
-may ask, and the start log says so. That business must also carry the mark that all its records are made up, or it is refused and the log
-says `BMS_ASK_TENANTS names a business not marked as made up`. The application cannot set the mark. Set it once, as `bms_owner`, on the
-host with the demo lender, and **never on a business of a client, not even for a try**:
+**Who may use it.** All of these, checked on every question:
 
-```sql
--- Look first: this must be the made-up demo lender (docs/runbooks/seed-lending.md) and nobody else.
-SELECT id, slug, name, made_up FROM tenants WHERE slug = '<the demo lender's slug>';
-UPDATE tenants SET made_up = true WHERE id = '<the id just read>';
-```
+1. the four switches of section 1;
+2. the business's **id** in `BMS_ASK_TENANTS` (several ids, with commas between them; never a slug);
+3. its own administrator has accepted edition 3 of the notice, the first that tells of this use. An earlier acceptance does not count.
 
-If real records are ever put into that business, take the mark away first (`made_up = false`).
+The id alone therefore sends nothing. The mark `tenants.made_up` is no longer read.
 
-```
-BMS_ASK_TENANTS=<the id of the demo lender>
-```
+**Switch one business on**
 
-Restart the API. The start log shows "AI assistant lookups on" with the model and effort. Leave the other `BMS_ASK_*` values empty for
+1. Agree it with the owner of the business, and tell them that a new notice waits in the app.
+2. Read the id, as `bms_owner`, and compare the name with the person who asked:
+   ```sql
+   SELECT id, slug, name FROM tenants WHERE slug = '<the slug of the business>';
+   ```
+3. On the operator portal see that its **AI assistant add-on** is on (section 4 step 1).
+4. Add the id to `BMS_ASK_TENANTS` on the host, after the ids that are there, and `docker compose up -d api`. The start log says "Ask your
+   business is offered to N businesses" with their ids; read them. An entry that is no id is left out without a word, so count them.
+5. The administrator opens Home, taps **Read it** in the line "You can now ask your business a question", reads the notice, ticks the box
+   and accepts. The box stands on Home at once. We never accept for them.
+6. See that it was accepted, by whom and when:
+   ```sql
+   SELECT settings #>> '{module_groups,ai,acknowledged_text_version}' AS accepted, settings #>> '{module_groups,ai,acknowledged_by}' AS by,
+          settings #>> '{module_groups,ai,acknowledged_at}' AS at
+     FROM tenant_settings WHERE tenant_id = '<the id>';   -- assistant-3-lending+... or assistant-3-both+...
+   ```
+7. The next day read the first query below for that business, and the answers marked as wrong.
+
+**Take one business back:** remove its id from `BMS_ASK_TENANTS` and `docker compose up -d api`. The box goes, a question sent from a page
+still open is refused with "is not switched on for your business", and nothing is sent. Its other uses of the assistant go on, and what it accepted stays
+on record: named again, it may ask again without a new acceptance while the edition is the same. The administrator can also switch the
+whole assistant off at `/staff/assistant`, at once and without us.
+
+**Take all back:** empty `BMS_ASK_TENANTS` and `docker compose up -d api`. The kill switch and the provider switch of section 7 stop it too.
+
+**The demo lender** goes the same way: accept the new notice there once after the deploy that brings edition 3.
+
+Leave the other `BMS_ASK_*` values empty for
 40 questions a business a day, 1,500,000 tokens and 0.50 of the currency a business, and 15,000,000 tokens and 5.00 for all together. A question
 holds 60,000 tokens while it runs and usually uses about 13,000, most of them read from the provider's cache at a tenth of the price.
-A cost ceiling works only with the prices set (section 3); without them the tokens are the ceiling.
-
-**Stop it:** empty `BMS_ASK_TENANTS` and restart. The kill switch and the provider switch of section 7 stop it too.
+A cost ceiling works only with the prices set (section 3); without them the tokens are the ceiling. Before many businesses are named, look
+at the ceiling for all together.
 
 ```sql
 -- Today, for each business: outcomes, time and cost.
@@ -334,7 +352,7 @@ SELECT s, count(*) FROM ai_questions, unnest(said) s WHERE s LIKE 'cannot_%' GRO
 
 | Sign | Likely cause | Do |
 |---|---|---|
-| "is not switched on for your business" | One of the switches above | Section 1, then `BMS_ASK_TENANTS` |
+| "is not switched on for your business", or no box | One of the switches above, or the notice is not accepted yet | Section 1, then `BMS_ASK_TENANTS`, then the query of step 6 |
 | "has used all its questions for today" | 40 questions, or the tokens or cost of the business or the platform | Read the first query; raise the value only after that |
 | `plain` with `turns`, `not_json` or `unknown_line` again and again | The model does not keep to the instructions, often after a change of model | Go back to the last model, run the questions below, tell the dev lead |
 | `input_refused` | Something shaped like a phone or ID number was about to leave; nothing was sent | A fault of ours: tell the dev lead with the question's id |

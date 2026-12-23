@@ -59,8 +59,6 @@ class AssistantQuestionsService implements AssistantQuestions {
     private final Set<UUID> offeredTo;
     /** Of its own: a provider that fails here never stops the other uses, nor they this one. */
     private final CircuitBreaker breaker;
-    /** The refusal below is logged once, not at every look at the page. */
-    private final java.util.concurrent.atomic.AtomicBoolean told = new java.util.concurrent.atomic.AtomicBoolean();
 
     AssistantQuestionsService(
             AssistantModel model,
@@ -85,44 +83,41 @@ class AssistantQuestionsService implements AssistantQuestions {
         this.failures = failures;
         this.clock = clock;
         this.tenant = tenant;
-        this.offeredTo = offered(ask.ids(), AiNotice.ASK_IN_FORCE);
-        this.breaker = new CircuitBreaker(5, Duration.ofSeconds(60), clock::now);
-    }
-
-    /**
-     * Until the product owner has approved the notice's words, one business may use it, the demo lender. A list of several is then
-     * taken for a mistake and lets nobody in. The one that is named must also be marked in the database as made up ({@link
-     * AssistantQuestionLog#madeUp}), so a wrong id switches nobody on.
-     */
-    static Set<UUID> offered(Set<UUID> ids, boolean noticeInForce) {
-        if (!noticeInForce && ids.size() > 1) {
-            log.error(
-                    "BMS_ASK_TENANTS names {} businesses while the notice is not in force: nobody may ask", ids.size());
-            return Set.of();
+        this.offeredTo = ask.ids();
+        if (!offeredTo.isEmpty()) {
+            log.info("Ask your business is offered to {} businesses: {}", offeredTo.size(), offeredTo);
         }
-        return ids;
+        this.breaker = new CircuitBreaker(5, Duration.ofSeconds(60), clock::now);
     }
 
     private Windows windows(Instant now) {
         return AiGatewayService.windows(now, tenant.profile().timezone());
     }
 
-    /** {@code off}, {@code unavailable} or null; reads no usage. */
+    /** Named in the setting, and let in by the platform. */
+    private boolean offered(CurrentTenant.Profile profile) {
+        return (ask.everybody() || offeredTo.contains(profile.id())) && allowList.allows(profile);
+    }
+
+    /**
+     * {@code off}, {@code unavailable} or null; reads no usage. The setting alone lets nobody in: the business's own administrator
+     * must have accepted the notice that tells of this use, so an id named by mistake sends nothing.
+     */
     private String shut() {
-        CurrentTenant.Profile profile = tenant.profile();
-        if (!(ask.everybody() || offeredTo.contains(profile.id()))
-                || !allowList.allows(profile)
-                || !settings.effective().enabled()) {
-            return "off";
-        }
-        if (!AiNotice.ASK_IN_FORCE && !questions.madeUp(profile.id())) {
-            // Named in the setting, but its records may be real and its notice does not tell of this use yet.
-            if (!told.getAndSet(true)) {
-                log.error("BMS_ASK_TENANTS names a business not marked as made up: refused tenant={}", profile.id());
-            }
+        AiSettingsService.Effective own = settings.effective();
+        if (!offered(tenant.profile()) || !own.enabled() || !AiNotice.tellsOfAsking(own.acceptedNotice())) {
             return "off";
         }
         return model.available() ? null : "unavailable";
+    }
+
+    @Override
+    public boolean waitsForNotice() {
+        AiSettingsService.Effective own = settings.effective();
+        // One who switched the assistant off after reading a notice has decided: they are not asked again.
+        return offered(tenant.profile())
+                && model.available()
+                && (own.enabled() ? !AiNotice.tellsOfAsking(own.acceptedNotice()) : own.acceptedNotice() == null);
     }
 
     @Override
