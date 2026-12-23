@@ -20,6 +20,9 @@ if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) 
 if (!/importScripts\(["']offline-build\.js["'],\s*["']offline-sw\.js["']/.test(sw)) problems.push('sw.js does not import offline-build.js and offline-sw.js first');
 if (readFileSync(new URL('offline-build.js', dist), 'utf8') !== `self.BMS_BUILD = ${JSON.stringify(files.build)};\n`) problems.push('offline-build.js does not name the build of offline-files.json');
 if (!readFileSync(new URL('index.html', dist), 'utf8').includes(`<meta name="bms-build" content="${files.build}" />`)) problems.push('index.html does not carry the build mark the worker checks');
+// What a browser with no service worker asks the server (issue #1425) names this build and is never answered from the phone.
+if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
+if (precached.includes('app-build.json')) problems.push('the precache holds app-build.json, so an old app would never learn of a new build');
 // The how-to videos (issue #1098, ADR-162) are static files fetched only when played: never in the precache.
 const videos = precached.filter((u) => u.startsWith('help-videos/') || /\.(mp4|vtt)$/.test(u));
 if (videos.length > 0) problems.push(`the precache holds help video file(s): ${videos.join(', ')}`);

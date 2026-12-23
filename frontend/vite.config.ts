@@ -100,6 +100,8 @@ export function offlineFiles(): Plugin {
       // The worker learns its own build from a script it imports at install (kept with it for its whole life), and checks the
       // page it saves as its shell is of that build by the mark in the page itself: old and new workers share one precache.
       this.emitFile({ type: 'asset', fileName: 'offline-build.js', source: `self.BMS_BUILD = ${JSON.stringify(build)};\n` });
+      // What a browser with no service worker asks the server: the build it serves now (issue #1425). Never precached, never cached.
+      this.emitFile({ type: 'asset', fileName: 'app-build.json', source: JSON.stringify({ build }) });
       const page = bundle['index.html'];
       if (page?.type === 'asset') page.source = String(page.source).replace('<head>', `<head>\n    <meta name="bms-build" content="${build}" />`);
     },

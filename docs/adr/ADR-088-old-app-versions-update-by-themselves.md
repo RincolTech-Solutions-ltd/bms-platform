@@ -17,6 +17,10 @@ build's own screen files stay servable for a while after a deploy, was already m
 step of `deploy/deploy.sh`, `BMS_KEEP_ASSETS_DAYS` defaulting to 14 days, proven by `deploy/tests/keep-assets-test.sh`); nothing
 in `deploy/` changed for this amendment.
 
+**Amended by issue #1425 (23 Dec 2026, the product owner):** decision 5 below is added. Decision 1 learned of a new build only
+through the service worker, so a browser with none for the app (Chrome on an iPhone, ADR-150) was never told: a tab loaded one
+evening still ran the old app the next morning and said nothing. Decisions 2, 3 and 4 are unchanged.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -104,10 +108,33 @@ commit time as well.
    right. The drafts kept for forms
    (`usePersistedDraft`, #1013, ADR-137) already come back on any of these reloads; this amendment changes only when the reload
    happens, never the kept draft itself.
+5. **A browser with no service worker (added by #1425).** Where there is none, or none ever registered, a plain page load is enough to
+   get the new version, so nothing has to take over (`frontend/src/app/without-worker.ts`):
+   - The checks of decision 1 (an API answer naming another build, the tab shown again, back online, every 15 minutes) ask the
+     web server for `/app-build.json`, a file of about 30 bytes naming the build it serves (the id of `offline-files.json`), never
+     cached and never precached. The API's `Bms-Build` is only the hint to ask: in the middle of a release the API can be new while the
+     web server still sends the old page. So the page itself is asked for too, and only when it carries the new build's mark is
+     anything said. The first request of a phone that just woke is tried once more.
+   - Then the notice, Update now and the three safe moments of decision 2 follow, with all their guards. A new version found within 12
+     seconds of coming back, with nothing touched since, applies as part of coming back.
+   - The reload needs the network here. The server is asked again **before** the toast, 5 seconds at most, and a sale or entry
+     queued or being sent holds it. Any touch, key or scroll since the safe moment began, while the server is asked or while the
+     toast shows, calls the reload off until the next safe moment.
+   - Update now always says what came of it: it starts in a moment, finish what you are doing, something is still being
+     sent, or the new version did not load.
+   - One reload by itself for each build in a tab, kept in its session storage. A cache or a second web server may answer the screen's
+     address with the old page although `/index.html` is new; the page would then come back old and reload at every safe
+     moment. After that one try only the notice stays, and Update now tries again.
+   - Held in every browser, since the same moments apply there: the pages of a one-time link (a new password, an invitation, the
+     operator's set-up), whose token is out of the address; every step after the password of a sign-in and of turning on
+     two-step sign-in, whose code step, secret and recovery codes are on that page only; and an upload or feedback on its way,
+     which is sent outside the API client and was not counted as a write before.
 
 ## Consequences
 
 **Better:**
+
+- An iPhone Chrome tab left open overnight gets the new version when the person comes back to it (#1425).
 
 - A phone left open on an old build updates within minutes of a deploy, by itself, without losing a cart or a typed form.
 - A release that changes the API in a way old screens cannot handle can make every old app update before it sends anything.

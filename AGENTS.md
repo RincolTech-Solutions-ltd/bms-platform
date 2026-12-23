@@ -328,6 +328,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   Follow-up (issue #1073): the live check also takes `customer_id` and `sale_date`, passes over a list the caller may not price
   from (no `retail.pricelist.use` and not the buyer's own or group's list, `SalesPricing.usable`), prices the list on the sale
   date (Edit this sale sends the sale's), and the Sell screen holds it while a re-price is in flight (`useFloorChecks(..., hold)`).
+- **Built (a browser with no service worker is told of a new version, issue #1425, ADR-088 decision 5, NFR-OFF-06):** PWA only,
+  no migration, no API change. Chrome on an iPhone has no worker, so nothing ever told its open tab of a release.
+  `frontend/src/app/without-worker.ts` has the updater's checks ask the web server for `/app-build.json` there; the same notice and
+  safe moments follow. The server is asked again before the toast, and any touch, key or scroll since the safe moment calls the
+  reload off. One automatic try for each build in a tab. In every browser the one-time link pages, the steps
+  after the password and two-step set-up count as unsaved work, and a write sent outside `api` goes through `whileSending`. Tests: `without-worker.dom.test.tsx`,
+  `layout/without-worker.sw.test.ts` (Chromium and WebKit, two builds).
 - **Built (the app never restarts under a person's hands after a deploy, issue #1031, ADR-088 amended, FR-RET-103; the HATS
   owner Hatibu's report of 5 Dec 2026):** PWA only, no migration, no API change. `frontend/src/app/auto-update.tsx` no longer
   applies an update at a move between screens, nor from any other timer or unregistered event (a hung write's forced end, the
