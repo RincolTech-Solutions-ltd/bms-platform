@@ -11065,7 +11065,6 @@ export interface components {
             copy?: string;
             link?: components["schemas"]["AskBusinessLink"];
             rows?: components["schemas"]["AskBusinessRow"][];
-            table?: components["schemas"]["AskBusinessTable"];
             text?: string;
         };
         /** @description The screen that goes with before or after */
@@ -11132,16 +11131,6 @@ export interface components {
              * @description Questions the business has asked today
              */
             used?: number;
-        };
-        /** @description Two or three periods or branches side by side: what each column is of stands once, in heads */
-        AskBusinessTable: {
-            currency?: string;
-            heads?: string[];
-            rows?: components["schemas"]["AskBusinessTableRow"][];
-        };
-        AskBusinessTableRow: {
-            amounts?: string[];
-            label?: string;
         };
         AskBusinessWrong: {
             noted?: boolean;

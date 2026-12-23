@@ -32,8 +32,7 @@ final class AskShown {
 
     record ShownRow(String text, Link link) {}
 
-    /** @param table the first rows as a table, which then stand in {@code rows} no more; or null */
-    record ShownLine(String text, List<ShownRow> rows, Link link, AskFound.Table table) {}
+    record ShownLine(String text, List<ShownRow> rows, Link link) {}
 
     /**
      * @param before a sentence of ours over the lines, or null
@@ -76,20 +75,12 @@ final class AskShown {
 
         List<ShownLine> lines = new ArrayList<>();
         for (Line l : o.lines()) {
-            AskFound.Table t = l.table();
             lines.add(new ShownLine(
-                    put.apply(l.shown()),
+                    put.apply(l.text()),
                     l.rows().stream()
-                            .skip(t == null ? 0 : t.rows().size())
                             .map(r -> new ShownRow(put.apply(r.text()), r.link()))
                             .toList(),
-                    t == null ? l.link() : l.rows().get(t.rows().size() - 1).link(),
-                    t == null
-                            ? null
-                            : new AskFound.Table(
-                                    put.apply(t.title()),
-                                    t.heads().stream().map(put).toList(),
-                                    t.rows())));
+                    l.link()));
         }
         String before = null;
         Link link = null;
@@ -189,16 +180,6 @@ final class AskShown {
         }
         for (ShownLine l : s.lines()) {
             out.append(l.text()).append('\n');
-            if (l.table() != null) {
-                out.append("  | ").append(String.join(" | ", l.table().heads())).append('\n');
-                l.table()
-                        .rows()
-                        .forEach(c -> out.append("  | ")
-                                .append(c.label())
-                                .append(" | ")
-                                .append(String.join(" | ", c.amounts()))
-                                .append('\n'));
-            }
             l.rows().forEach(r -> out.append("  - ").append(r.text()).append('\n'));
         }
         if (s.after() != null) {

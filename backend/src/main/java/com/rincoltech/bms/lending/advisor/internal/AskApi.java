@@ -95,19 +95,9 @@ final class AskApi {
     @Schema(name = "AskBusinessRow")
     record RowView(String text, LinkView link, CallView call) {}
 
-    /** @param amounts one for each head, without the currency; a loss has a minus before it */
-    @Schema(name = "AskBusinessTableRow")
-    record TableRowView(String label, List<String> amounts) {}
-
-    @Schema(
-            name = "AskBusinessTable",
-            description = "Two or three periods or branches side by side: what each column is of stands once, in heads")
-    record TableView(String currency, List<String> heads, List<TableRowView> rows) {}
-
     @Schema(name = "AskBusinessLine")
     record LineView(
             String text,
-            TableView table,
             List<RowView> rows,
             LinkView link,
 

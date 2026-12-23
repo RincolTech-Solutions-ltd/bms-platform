@@ -2081,43 +2081,20 @@ final class AskLookups {
         Figures now = f.now();
         Figures was = f.before();
         List<Row> rows = new ArrayList<>();
-        List<AskFound.Cells> cells = new ArrayList<>();
-        Map<String, ToLongFunction<Figures>> of = new LinkedHashMap<>();
-        of.put("Earned", Figures::grossMinor);
-        of.put("Spent", Figures::expensesMinor);
+        rows.add(new Row("Earned: " + pair(now.grossMinor(), was.grossMinor()), null));
+        rows.add(new Row("Spent: " + pair(now.expensesMinor(), was.expensesMinor()), null));
         if (now.writtenOffMinor() != 0 || was.writtenOffMinor() != 0) {
-            of.put(LOST, Figures::writtenOffMinor);
+            rows.add(new Row("Loans written off: " + pair(now.writtenOffMinor(), was.writtenOffMinor()), null));
         }
         if (now.recoveredMinor() != 0 || was.recoveredMinor() != 0) {
-            of.put(BACK, Figures::recoveredMinor);
-        }
-        of.put("Left over", Figures::netMinor);
-        of.forEach((label, amount) -> {
             rows.add(new Row(
-                    label + ": " + pair(amount.applyAsLong(now), amount.applyAsLong(was)),
-                    label.equals("Left over") ? link : null));
-            cells.add(cells(label, List.of(amount.applyAsLong(now), amount.applyAsLong(was)), reach.currency()));
-        });
+                    "Got back on written off loans: " + pair(now.recoveredMinor(), was.recoveredMinor()), null));
+        }
+        rows.add(new Row("Left over: " + pair(now.netMinor(), was.netMinor()), link));
         if (!p.reasons().isEmpty()) {
             rows.add(new Row("Main reason: " + p.reasons().getFirst().words(), null));
         }
-        String span = AskWhen.span(w.from(), w.to(), today);
-        out.list("change_net_income", span + ", against " + against + at + ":", rows)
-                .table(new AskFound.Table(MADE + at + ":", List.of(span, against), cells));
-    }
-
-    private static final String LOST = "Loans written off";
-    private static final String BACK = "Got back on written off loans";
-    private static final String MADE = "This is what you made";
-
-    /** A row of the table: short labels, amounts without the currency, which stands once at the top. */
-    private static AskFound.Cells cells(String label, List<Long> amounts, String currency) {
-        return new AskFound.Cells(
-                label.equals(LOST) ? "Written off" : label.equals(BACK) ? "Got back" : label,
-                amounts.stream()
-                        .map(v -> (v < 0 ? "-" : "")
-                                + Money.display(Math.abs(v), currency).replaceFirst("^[A-Z]{3} ", ""))
-                        .toList());
+        out.list("change_net_income", AskWhen.span(w.from(), w.to(), today) + ", against " + against + at + ":", rows);
     }
 
     private String pair(long now, long was) {
@@ -2236,30 +2213,23 @@ final class AskLookups {
                         : ""
                 : sameDays ? ", " + of.getFirst().sums().when() : "";
         List<Row> rows = new ArrayList<>();
-        List<AskFound.Cells> cells = new ArrayList<>();
-        java.util.function.BiConsumer<String, ToLongFunction<AskFound.Sums>> words =
-                (label, amount) -> rows.add(new Row(
-                        label + ": "
-                                + of.stream()
-                                        .map(l -> {
-                                            long v = amount.applyAsLong(l.sums());
-                                            return (v < 0 ? "a loss of " : "") + Money.display(Math.abs(v), currency)
-                                                    + " (" + name.apply(l.sums()) + ")";
-                                        })
-                                        .collect(Collectors.joining(", ")),
-                        null));
-        java.util.function.BiConsumer<String, ToLongFunction<AskFound.Sums>> row = (label, amount) -> {
-            words.accept(label, amount);
-            cells.add(cells(
-                    label, of.stream().map(l -> amount.applyAsLong(l.sums())).toList(), currency));
-        };
+        java.util.function.BiConsumer<String, ToLongFunction<AskFound.Sums>> row = (label, amount) -> rows.add(new Row(
+                label + ": "
+                        + of.stream()
+                                .map(l -> {
+                                    long v = amount.applyAsLong(l.sums());
+                                    return (v < 0 ? "a loss of " : "") + Money.display(Math.abs(v), currency) + " ("
+                                            + name.apply(l.sums()) + ")";
+                                })
+                                .collect(Collectors.joining(", ")),
+                null));
         row.accept("Earned", AskFound.Sums::earnedMinor);
         row.accept("Spent", AskFound.Sums::spentMinor);
         if (of.stream().anyMatch(l -> l.sums().lostMinor() != 0)) {
-            row.accept(LOST, AskFound.Sums::lostMinor);
+            row.accept("Loans written off", AskFound.Sums::lostMinor);
         }
         if (of.stream().anyMatch(l -> l.sums().recoveredMinor() != 0)) {
-            row.accept(BACK, AskFound.Sums::recoveredMinor);
+            row.accept("Got back on written off loans", AskFound.Sums::recoveredMinor);
         }
         row.accept("Left over", AskFound.Sums::leftMinor);
         rows.set(rows.size() - 1, new Row(rows.getLast().text(), Link.to("performance")));
@@ -2294,14 +2264,7 @@ final class AskLookups {
                 null,
                 null,
                 of.stream().map(Line::note).filter(Objects::nonNull).findFirst().orElse(null),
-                null,
-                new AskFound.Table(
-                        MADE + common + ":",
-                        of.stream()
-                                .map(l -> name.apply(l.sums()))
-                                .map(n -> n.startsWith("{") ? n : Character.toUpperCase(n.charAt(0)) + n.substring(1))
-                                .toList(),
-                        cells));
+                null);
     }
 
     /** "December 2026 is not over yet: 23 days so far. November 2026 had 30 days." */

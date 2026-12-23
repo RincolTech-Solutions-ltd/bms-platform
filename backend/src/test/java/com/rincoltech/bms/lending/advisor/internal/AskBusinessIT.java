@@ -667,7 +667,7 @@ class AskBusinessIT extends LendingBookFixtures {
         script().then(r -> {
             String numbers = found(r).getFirst()
                     .lines()
-                    .filter(l -> l.contains("paid"))
+                    .filter(l -> l.contains("paid") || l.contains("No payment"))
                     .map(l -> "\"" + l.substring(0, l.indexOf(':')) + "\"")
                     .collect(java.util.stream.Collectors.joining(", "));
             return reply(List.of(), "{\"lines\": [" + numbers + "], \"step\": \"\", \"cannot\": \"none\"}");

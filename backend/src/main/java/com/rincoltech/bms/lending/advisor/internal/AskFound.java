@@ -104,24 +104,6 @@ record AskFound(List<Line> lines, List<Step> steps) {
     private static final Pattern DENIES =
             Pattern.compile("(?i)\\b(?:no|none|nothing|nobody|never|not|first|only|all|every|last payment)\\b");
 
-    /**
-     * Two or three periods or branches as a small table for the screen: the first {@code rows.size()} rows of its line say the same in
-     * words, for the model and for whoever reads the answer as text.
-     *
-     * @param title what stands over it in place of the line's text, which names the sides again
-     * @param heads what each column is of, once
-     */
-    record Table(String title, List<String> heads, List<Cells> rows) {
-
-        Table {
-            heads = List.copyOf(heads);
-            rows = List.copyOf(rows);
-        }
-    }
-
-    /** @param amounts one for each head, without the currency; a loss has a minus before it */
-    record Cells(String label, List<String> amounts) {}
-
     /** One entry of a list line, true by itself. */
     record Row(String text, Link link) {}
 
@@ -136,7 +118,6 @@ record AskFound(List<Line> lines, List<Step> steps) {
      *     {@code about} of the line that must stand straight before it, a whole family when it ends in an underscore
      * @param note what the figures of the line leave out, said once in the small print under the whole answer, or null
      * @param sums what a period made, on the line that tells it, so that two periods can stand side by side; else null
-     * @param table the first of its rows as a table for the screen, or null
      */
     record Line(
             String about,
@@ -149,8 +130,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
             Link link,
             String figure,
             String note,
-            Sums sums,
-            Table table) {
+            Sums sums) {
 
         Line {
             rows = List.copyOf(rows);
@@ -166,16 +146,11 @@ record AskFound(List<Line> lines, List<Step> steps) {
                 List<Row> rows,
                 Link link,
                 String figure) {
-            this(about, text, bare, cover, brief, after, rows, link, figure, null, null, null);
+            this(about, text, bare, cover, brief, after, rows, link, figure, null, null);
         }
 
         private Line with(String about, String figure, String note, Sums sums) {
-            return new Line(about, text, bare, cover, brief, after, rows, link, figure, note, sums, table);
-        }
-
-        /** What the screen shows over the rows: a table names its sides itself. */
-        String shown() {
-            return table == null ? text : text.equals(bare) ? table.title() : cover.whole(table.title(), true);
+            return new Line(about, text, bare, cover, brief, after, rows, link, figure, note, sums);
         }
 
         /** Its whole text gives the person or the days that a short form after it leaves out. */
@@ -205,8 +180,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
                     link,
                     figure,
                     note,
-                    sums,
-                    table);
+                    sums);
         }
     }
 
@@ -325,25 +299,6 @@ record AskFound(List<Line> lines, List<Step> steps) {
         Builder sums(Sums sums) {
             Line l = lines.removeLast();
             lines.add(l.with(l.about(), l.figure(), l.note(), sums));
-            return this;
-        }
-
-        /** The first rows of the line just added, as a table. */
-        Builder table(Table table) {
-            Line l = lines.removeLast();
-            lines.add(new Line(
-                    l.about(),
-                    l.text(),
-                    l.bare(),
-                    l.cover(),
-                    l.brief(),
-                    l.after(),
-                    l.rows(),
-                    l.link(),
-                    l.figure(),
-                    l.note(),
-                    l.sums(),
-                    table));
             return this;
         }
 
