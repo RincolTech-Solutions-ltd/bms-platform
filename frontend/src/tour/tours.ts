@@ -890,10 +890,10 @@ export const loansPage: Tour = {
 };
 
 // Version 2 adds the application steps (issue #280 slices 3 and 4): where it stands and the next step. Version 3 starts with what
-// is still to pay (issue #1405).
+// is still to pay (issue #1405). Version 4 says where the rarer actions are on a phone (issue #1432).
 export const loanPage: Tour = {
   id: 'page-loan',
-  version: 3,
+  version: 4,
   title: 'This page: one loan',
   audience: (me) => held(me, LOANS),
   autoStart: false,
@@ -911,7 +911,7 @@ export const loanPage: Tour = {
       target: 'loan-actions',
       optional: true,
       title: 'What you can do',
-      body: 'The buttons here change with the loan. You only see what your role allows.',
+      body: 'The first button is the one used most. If you do not see the one you need, tap More beside it. They change with the loan, and you only see what your role allows.',
     },
     {
       id: 'application',

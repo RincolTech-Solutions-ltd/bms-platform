@@ -96,7 +96,7 @@ export function RepaymentReceipt({ result, currency, onNew }: { result: Repaymen
         </table>
       </div>
       <p>
-        Still outstanding: <strong>{money(result.balances?.total_outstanding_minor ?? 0, currency)}</strong>. Loan status:{' '}
+        Still to pay: <strong>{money(result.balances?.total_outstanding_minor ?? 0, currency)}</strong>. Loan status:{' '}
         {words(result.loan_status)}.
       </p>
       {onNew && (

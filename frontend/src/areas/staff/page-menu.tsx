@@ -25,11 +25,15 @@ const LIST_SCREENS = new Set([
   '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral',
 ]);
 
-/** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
+/** The pages of one loan and one member (issue #1432): headed by the person's name, right under the same bar. */
+const RECORD_SCREENS = /^\/staff\/lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+)$/;
+
+/** True on a phone, on a list or a record with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  return phone && LIST_SCREENS.has(pathname.replace(/\/+$/, '')) && !mustSetUp(me);
+  const path = pathname.replace(/\/+$/, '');
+  return phone && (LIST_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
 }
 
 /**

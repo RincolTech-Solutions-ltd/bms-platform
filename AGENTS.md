@@ -2304,6 +2304,11 @@ and delete it later: a commit is permanent.
   `LoanApplicationIT`, `ScreenExportsSlice3IT`, `lender-lists.dom.test.tsx`, `tabs.dom.test.tsx`,
   `layout/lender-lists.layout.test.ts`.
 
+- **Built (the loan and member pages under the one-row bar, one main action, issue #1432, ADR-216 and ADR-218 amendments, FR-UXN-20):**
+  no migration, no new permission. `RECORD_SCREENS` in `areas/staff/page-menu.tsx`; `LoanActions` in `lending/loan.tsx` (More is a
+  `Sheet`, phone only); `GET /lending/loans?member_id=` answers `covers`, which `AlreadyOwes` prints. Tests: `list-bar.dom.test.tsx`,
+  `renew.dom.test.tsx`, `application.dom.test.tsx`, `layout/loan-pages.layout.test.ts`, `LoanApplicationIT`.
+
 - **Built (loan pages headed by the borrower, tables that fit a phone, a call button on late loans, issue #1405, ADR-218,
   FR-UXN-20):** no migration, no new permission; additive API. `member_name` on `GET /lending/loans/{loan_id}`; the `arrears`
   drill-down answers a `phone` column (kind `phone`) only with `lending.members.contact` in the loan's branch, never in the CSV

@@ -753,6 +753,43 @@ class LoanApplicationIT extends LoanFixtures {
                 .isEmpty();
     }
 
+    /**
+     * Issue #1432: for a person who may read loans in one branch of two, the answer says that branch and not every branch,
+     * and its totals are of that branch alone; the same person's look at one member says it too.
+     */
+    // JUSTIFICATION-A3: review of #1419: no other test reads covers for one branch of two.
+    @Test
+    void theAnswerNamesTheOneBranchItsTotalsAreOf() {
+        String product = product("COVERS", false, false);
+        String here = member("Test Borrower 43", "0700000043", t.headOffice(), true);
+        String there = member("Test Borrower 44", "0700000044", t.secondBranch(), true);
+        placed(here, product, "active", 0, "2030-06-01", 300_000, 0);
+        placed(there, product, "active", 3, "2030-05-01", 70_000, 20_000);
+
+        HttpHeaders one = as(officer, officerPerms, t.secondBranch().toString(), null);
+        JsonNode page =
+                send(HttpMethod.GET, LOANS + "?order=collect", one, null).getBody();
+        assertThat(page.get("items")).hasSize(1);
+        assertThat(page.get("totals").get(0).get("owed_minor").asLong()).isEqualTo(70_000);
+        assertThat(page.get("covers").get("count").asInt()).isEqualTo(1);
+        assertThat(page.get("covers").get("of").asInt()).isEqualTo(2);
+        assertThat(page.get("covers").get("every").asBoolean()).isFalse();
+        assertThat(page.get("covers").get("branch").asString()).isEqualTo("Test Branch Two");
+
+        JsonNode ofMember =
+                send(HttpMethod.GET, LOANS + "?member_id=" + there, one, null).getBody();
+        assertThat(ofMember.get("covers").get("branch").asString()).isEqualTo("Test Branch Two");
+        assertThat(asOfficer(HttpMethod.GET, LOANS + "?member_id=" + there, null, null)
+                        .getBody()
+                        .get("covers")
+                        .get("every")
+                        .asBoolean())
+                .isTrue();
+        // A plain list, with no total and of no one member, says nothing of it.
+        assertThat(asOfficer(HttpMethod.GET, LOANS, null, null).getBody().get("covers"))
+                .isNull();
+    }
+
     private List<String> ids(String path) {
         List<String> out = new ArrayList<>();
         asOfficer(HttpMethod.GET, path, null, null)

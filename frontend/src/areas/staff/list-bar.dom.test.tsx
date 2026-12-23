@@ -82,6 +82,22 @@ describe('the one-row bar of a phone list', () => {
     expect(arrow('/staff/lending', lender(['retail', 'lending']))).toBe(true);
   });
 
+  it('is on the pages of one loan and one member too, with the way back, and not on the forms beside them (issue #1432)', () => {
+    const who = { ...me, modules: ['lending'], permissions: ['lending.loans.read', 'lending.members.read'] } as unknown as Me;
+    for (const path of ['loans/l1', 'loans/l1/appraise', 'loans/l1/decide', 'loans/l1/edit', 'members/m1']) {
+      show(`/staff/lending/${path}`, { who });
+      expect(inBar(), path).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+      expect(screen.queryByTestId('shop-here'), path).toBeNull();
+      expect(document.querySelector('.crumb-row'), path).toBeNull();
+      cleanup();
+    }
+    for (const path of ['members/new', 'members/m1/edit', 'members/m1/savings']) {
+      show(`/staff/lending/${path}`, { who });
+      expect(document.querySelector('.staff-bar-list'), path).toBeNull();
+      cleanup();
+    }
+  });
+
   it('holds the menu, the shop and the account, and the shop is there once', () => {
     const { onBranch } = show(STOCK);
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);

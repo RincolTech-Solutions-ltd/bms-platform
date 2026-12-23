@@ -1,6 +1,6 @@
 import { api } from './client';
 import { guarded, unwrapForm } from './lending-forms';
-import type { Loan, LoanListItem } from './lending';
+import type { Loan, LoanListItem, LoanPage } from './lending';
 import type { components } from './schema';
 
 // The loan origination client for the staff application, appraisal and decision screens (issue #280 slices 3 and 4, chapter 7
@@ -29,7 +29,7 @@ export interface ApplicationsApi {
   /** The member's drafts: what the screen looks at after a create whose answer was lost. */
   drafts(memberId: string): Promise<LoanListItem[]>;
   /** The member's running, approved and written off loans, every page: what they already owe before a decision (issue #1405). */
-  owing(memberId: string): Promise<LoanListItem[]>;
+  owing(memberId: string): Promise<{ items: LoanListItem[]; covers?: LoanPage['covers'] }>;
   /** Every status move, oldest first: a send-back carries its note here. */
   history(id: string): Promise<LoanStatusChange[]>;
   create(body: CreateLoanBody): Promise<Loan>;
@@ -68,13 +68,15 @@ const rawApplications: ApplicationsApi = {
 
   async owing(memberId) {
     const items: LoanListItem[] = [];
+    let covers: LoanPage['covers'];
     let cursor: string | undefined;
     do {
       const page = unwrapForm(await api.GET('/api/v1/lending/loans', { params: { query: { member_id: memberId, status: ['active', 'approved', 'written_off'], limit: 200, cursor } } }));
       items.push(...(page.items ?? []));
+      covers = page.covers;
       cursor = page.next_cursor || undefined;
     } while (cursor);
-    return items;
+    return { items, covers };
   },
 
   async history(id) {
