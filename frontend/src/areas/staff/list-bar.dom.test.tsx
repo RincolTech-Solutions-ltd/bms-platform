@@ -118,6 +118,11 @@ describe('the one-row bar of a phone list', () => {
     expect(inBar()[0]).toBe('back-arrow');
   });
 
+  it.each(['/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers'])('has the back arrow on %s, a list that is no tab of the session', (path) => {
+    show(path);
+    expect(inBar()).toEqual(['back-arrow', 'menu-button', 'top-title', 'top-menu']);
+  });
+
   it('leaves every other screen, and a laptop, their own bar', () => {
     show('/staff/retail/prices-and-stock');
     expect(inBar()).toEqual(expect.arrayContaining(['back-arrow', 'sync-status', 'refresh', 'find-open', 'ask-open']));

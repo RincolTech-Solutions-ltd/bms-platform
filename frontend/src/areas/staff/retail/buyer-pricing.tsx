@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { retail, type Customer } from '../../../api/retail';
+import { RetailError, retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
 import { Problem, changeFailureText, reloadIfStale, requireVersion } from './ui';
@@ -12,7 +12,7 @@ import { addOn } from './screen-link';
 // the price_lists feature is on and only to retail.pricelist.manage: the list a buyer is on is what that buyer pays. The buyer's own list wins
 // over the group's list; with neither, the buyer pays the retail price.
 
-export function BuyerPricing({ row }: { row: Customer }) {
+export function BuyerPricing({ row, onSaved, onStale }: { row: Customer; onSaved?: (row: Customer) => void; /** The save was refused as changed by someone else. */ onStale?: () => void }) {
   const { me } = useStaff();
   // The lists and groups are read with retail.pricelist.manage (they are negotiated prices); without it a buyer shows nothing here.
   const on = capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
@@ -24,8 +24,11 @@ export function BuyerPricing({ row }: { row: Customer }) {
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: on });
   const save = useMutation({
     mutationFn: () => retail.setCustomerPricing(row.id ?? '', requireVersion(row.version), { ...(groupId ? { customer_group_id: groupId } : {}), ...(listId ? { price_list_id: listId } : {}) }),
-    onSuccess: () => { setEditing(false); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
-    onError: (error) => reloadIfStale(error, queryClient),
+    onSuccess: (saved) => { setEditing(false); onSaved?.(saved); void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
+    onError: (error) => {
+      reloadIfStale(error, queryClient);
+      if (error instanceof RetailError && error.code === 'version_conflict') onStale?.();
+    },
     meta: { success: `Prices saved for ${row.name ?? 'the customer'}` },
   });
   if (!on) return null;
@@ -39,7 +42,7 @@ export function BuyerPricing({ row }: { row: Customer }) {
         {group ? `Group: ${group.name}. ` : 'No group. '}
         {list ? `Own price list: ${list.name}.` : group?.price_list ? `Priced from the group's list ${group.price_list}.` : 'Pays the retail price.'}
       </p>
-      {!editing && <p><button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Change the prices of ${row.name}`}>Change prices</button></p>}
+      {!editing && <p><button type="button" className="btn-sm" onClick={() => { setGroupId(row.customer_group_id ?? ''); setListId(row.price_list_id ?? ''); setEditing(true); }} aria-label={`Change the prices of ${row.name}`}>Change prices</button></p>}
       {editing && (
         <div className="stack">
           {showsEmptyChoice(groups, groups.data && groupChoices) ? (

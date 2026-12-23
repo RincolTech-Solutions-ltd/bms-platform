@@ -30,11 +30,11 @@ export function ScreenLink({ screen, to, search, children, label, tour, action =
  * screen reader ("Add expense"). Drawn only for a session that may open the form; the page keeps room under its last row
  * (`main:has(.add-fab)`, retail.css) so the button never covers it.
  */
-export function AddButton({ screen, to, label, tour }: { screen: RetailScreen; to: string; label: string; tour?: string }) {
+export function AddButton({ screen, to, label, tour, holds }: { screen: RetailScreen; to: string; label: string; tour?: string; holds?: string }) {
   const { me } = useStaff();
   if (!canUse(me, screen)) return null;
   return (
-    <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour}>
+    <Link className="add-fab" to={to as never} aria-label={label} title={label} data-tour={tour} data-tour-also={holds}>
       {icons.plus}
     </Link>
   );

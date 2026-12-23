@@ -17,7 +17,7 @@ import { EmptyState, SkeletonList } from '../../../components/states';
 import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
 import { CorrectItem, mayCorrect } from './stock-correct';
 import { useStaff } from '../context';
-import { ShopNow, toTop, useTopOnSearch } from './phone-list';
+import { NOT_ON_PHONE, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
@@ -622,7 +622,7 @@ export function StockPage() {
         </>
       )}
       {!quiet && !grouped && result.isPending && (all || branchId !== null) && (result.fetchStatus === 'paused'
-        ? <p className="empty-state" role="status">This list is not on this phone yet. It shows when you are online.</p>
+        ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p>
         : <SkeletonList label="Loading stock" />)}
       {!quiet && !grouped && <Problem error={result.error} />}
       {!quiet && !grouped && shown === 0 && search.term && !looking && (

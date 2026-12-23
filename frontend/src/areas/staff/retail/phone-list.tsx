@@ -24,3 +24,6 @@ export function useTopOnSearch(term: string, phone: boolean): void {
     if (phone) toTop();
   }, [term, phone]);
 }
+
+/** Offline, on a list this phone never loaded. */
+export const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';

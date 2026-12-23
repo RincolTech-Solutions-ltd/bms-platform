@@ -11,6 +11,8 @@ import { ShopHere } from './branch-picker';
 import { FeatureSearch } from './feature-search';
 import { HelpItems, HowDoILink, ScreenAsk } from './help/how-do-i';
 import { LAYOUT_HOME, currentLayout } from './layout-choice';
+import { useSells } from './retail/nav';
+import { staffTabs } from './tabs';
 import { mustSetUp } from './two-step/state';
 
 // The one-row top bar of a phone's list (issue #1395, ADR-216): the menu, the shop and the account, so the list starts high. The
@@ -19,9 +21,6 @@ import { mustSetUp } from './two-step/state';
 
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
 const LIST_SCREENS = new Set(['/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers']);
-
-/** The list that is a tab of its own, whose tab is the way back to it. */
-const TAB = '/staff/retail/stock';
 
 /** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
@@ -37,7 +36,9 @@ export function useListBar(me: Me): boolean {
 export function ListBack({ me }: { me: Me }) {
   const item = useRouterState({ select: (state) => (state.location.search as { item?: unknown }).item });
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  return item === undefined && pathname.replace(/\/+$/, '') === TAB ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
+  const sells = useSells(me);
+  const tab = staffTabs(me, { sells }).some((t) => t.to === pathname.replace(/\/+$/, ''));
+  return item === undefined && tab ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
 }
 
 /** The first part of the account menu on such a list. `openSync` opens the sheet of the sync sign, which shows only with news. */

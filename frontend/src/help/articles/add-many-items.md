@@ -9,7 +9,7 @@ words: add many, many items, list of items, add a list, paste, paste a list, exc
 ---
 Import items puts a whole list of items, their prices and their stock on one screen. One tap saves them all.
 
-1. Open **Items** and tap **Add many items**. On a phone, tap the round **+**, then **Other ways to add items**. You can also open it from **Quick add** ("Adding many? Add them as a list") or from **Import a list** on Home while your shop has no items.
+1. Open **Items** and tap **Add many items**. On a phone, tap the round **+**, then **Adding many? Add them as a list**. You can also open it from from **Import a list** on Home while your shop has no items.
 2. Check **Stock goes to** at the top: the shop or store where the items are now.
 3. Type one item on each row: the **Name**, the **Group**, the unit, **How many now**, the **Buying price** if you see it, and the **Selling price**. Tab or Enter takes you to the next box. Tap **Add another row** for more.
 4. Is the list in Excel, Google Sheets or WhatsApp? Tap **Paste a list**, paste the lines and tap **Fill the rows**. Put the columns in this order: name, group, unit, how many, buying price, selling price. Then check each row.
