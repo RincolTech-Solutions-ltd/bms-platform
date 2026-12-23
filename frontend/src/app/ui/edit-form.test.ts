@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ChangedByOther, NeedsNewCode, saveOver } from './edit-form';
+import { ChangedByOther, NeedsNewCode, clashWords, keepMine, saveOver, theirWords } from './edit-form';
 
 // Issue #1436: what a save does when the record changed while its form was open. The forms themselves are in the edit-forms tests.
 
@@ -58,5 +58,29 @@ describe('saving over a record as the form opened on it', () => {
     const none = over(opened);
     await expect(saveOver({ name: 'Test A' } as Partial<Row> as Row, none)).rejects.toThrow(/no version/);
     expect(none.send).not.toHaveBeenCalled();
+  });
+});
+
+describe('use their changes and keep mine', () => {
+  const before = { name: 'A', phone: '1', place: 'x', list: [1] };
+
+  it('keeps what only this person changed, takes the newest of the rest, and names what both changed', () => {
+    const mine = { name: 'B', phone: '1', place: 'y', list: [1] };
+    const now = { name: 'A', phone: '2', place: 'z', list: [1, 2] };
+    expect(keepMine(before, mine, now)).toEqual({ draft: { name: 'B', phone: '2', place: 'z', list: [1, 2] }, clashes: ['place'] });
+  });
+
+  it('the same change by both, or a save whose answer was lost, is no clash', () => {
+    const mine = { ...before, name: 'B' };
+    expect(keepMine(before, mine, { ...before, name: 'B' })).toEqual({ draft: mine, clashes: [] });
+  });
+
+  it('says a clash in the form\'s own words, an emptied field too', () => {
+    expect(clashWords({ name: ' B ', phone: '', place: 'q', list: [3] }, ['name', 'phone', 'list'], { name: 'full name', phone: 'phone number', list: 'other guarantors' })).toBe('full name B, no phone number, other guarantors');
+    expect(theirWords({ name: 'C', phone: '' }, ['name', 'phone'], { name: 'full name', phone: 'phone number' })).toBe('C for full name, nothing for phone number');
+    // One chosen from a list is said as the list says it, never by its stored code.
+    const choices = { status: [{ value: 'exited', label: 'Left the business' }] };
+    expect(theirWords({ status: 'exited' }, ['status'], { status: 'status' }, choices)).toBe('Left the business for status');
+    expect(clashWords({ status: 'exited' }, ['status'], { status: 'status' }, choices)).toBe('status Left the business');
   });
 });

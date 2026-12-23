@@ -8,6 +8,7 @@ import { money, parseAmount, words } from './loan-state';
 import { SavingsGate } from './savings';
 import { mayManageProducts } from './savings-permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, clashWords, inWords, isStale, useEditForm, type EditForm } from '../../../app/ui/edit-form';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 
 // Savings product set-up (FR-SAV-01): each product's interest rule, posting frequency, minimum
@@ -130,7 +131,26 @@ function Field({ id, label, hint, value, onChange, disabled, inputMode }: {
   );
 }
 
-export function ProductForm({ product, currency, onDone }: { product?: SavingsProduct; currency: string; onDone: () => void }) {
+interface ProductFormProps { product?: SavingsProduct; currency: string; onDone: () => void }
+
+/** What a savings product's form shows of it, in the form's own words. */
+const LABELS: Partial<Record<keyof ProductDraft, string>> = {
+  name: 'name', rate: 'rate, percent a year,', minForInterest: 'lowest balance that earns interest', minOpening: 'first deposit at least', minBalance: 'balance always kept', fee: 'fee per withdrawal',
+  maxWithdrawal: 'most one withdrawal may take', maxPerMonth: 'withdrawals allowed a month', dormancyDays: 'days without activity before dormant', calc: 'interest', posting: 'when interest is added',
+};
+
+const CHOICES = {
+  calc: [{ value: 'none', label: 'No interest' }, { value: 'daily_balance', label: 'On each day\'s closing balance' }, { value: 'minimum_monthly_balance', label: 'On the lowest balance of each month' }],
+  posting: [{ value: 'monthly', label: 'Monthly' }, { value: 'quarterly', label: 'Quarterly' }, { value: 'yearly', label: 'Yearly' }],
+};
+
+/** Adds a product, or changes one over the terms as they were when the form opened (issue #1436): the server takes them all together. */
+export function ProductForm(props: ProductFormProps) {
+  const edit = useEditForm<SavingsProduct>(props.product ?? null);
+  return <ProductFields key={edit.round} {...props} product={edit.from ?? undefined} edit={edit} />;
+}
+
+function ProductFields({ product, currency, onDone, edit }: ProductFormProps & { edit: EditForm<SavingsProduct> }) {
   const queryClient = useQueryClient();
   const back = useComeBack();
   const [d, setD] = useState<ProductDraft>(product ? draftOf(product) : EMPTY_PRODUCT);
@@ -139,12 +159,21 @@ export function ProductForm({ product, currency, onDone }: { product?: SavingsPr
   const set = (patch: Partial<ProductDraft>) => setD((x) => ({ ...x, ...patch }));
   const terms = termsOf(d, currency);
   const codeOk = product !== undefined || /^[A-Z0-9][A-Z0-9-]{1,19}$/.test(d.code);
+  const wasArchived = product?.status === 'archived';
+  const was = product ? draftOf(product) : EMPTY_PRODUCT;
+  const changed = (Object.keys(d) as (keyof ProductDraft)[]).filter((k) => d[k] !== was[k]);
   const save = useMutation({
     mutationFn: () => {
       if (typeof terms === 'string') throw new Error(terms);
-      return product
-        ? savings.updateProduct(product.id ?? '', product.version ?? 0, terms, archived ? 'archived' : 'active')
-        : savings.createProduct(d.code, terms);
+      if (!product) return savings.createProduct(d.code, terms);
+      return edit.save({
+        send: (version) => savings.updateProduct(product.id ?? '', version, terms, archived ? 'archived' : 'active'),
+        read: async () => (await savings.listProducts()).find((p) => p.id === product.id),
+        fields: (p) => [draftOf(p), p.status],
+      }, inWords(clashWords(d, changed, LABELS, CHOICES), archived !== wasArchived && (archived ? 'archived' : 'not archived')));
+    },
+    onError: (error) => {
+      if (isStale(error)) void queryClient.invalidateQueries({ queryKey: ['savings', 'products'] });
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['savings', 'products'] });
@@ -155,7 +184,13 @@ export function ProductForm({ product, currency, onDone }: { product?: SavingsPr
     meta: { success: () => `Savings product ${d.name.trim()} ${product ? 'saved' : 'added'}` },
   });
   return (
-    <form aria-label={product ? `Edit ${product.code}` : 'New savings product'} onSubmit={(e) => { e.preventDefault(); if (codeOk && typeof terms !== 'string') save.mutate(); }}>
+    <form aria-label={product ? `Edit ${product.code}` : 'New savings product'} onSubmit={(e) => {
+      e.preventDefault();
+      if (!codeOk || typeof terms === 'string') return;
+      if (!product || changed.length > 0 || archived !== wasArchived) save.mutate();
+      else if (!edit.nothingToSave()) onDone();
+    }}>
+      <ChangedMeanwhile name={product?.name ?? 'this product'} refused={edit.refused} />
       {!product && (
         <Field id="sp-code" label="Code" hint="2 to 20 capital letters, digits or hyphens, for example SAVE-01." value={d.code}
           onChange={(v) => set({ code: v.toUpperCase() })} />
@@ -164,18 +199,14 @@ export function ProductForm({ product, currency, onDone }: { product?: SavingsPr
       {locked && <p className="alert alert-info">Accounts use this product, so its interest terms are locked.</p>}
       <label htmlFor="sp-calc">Interest</label>
       <select id="sp-calc" value={d.calc} disabled={locked} onChange={(e) => set({ calc: e.target.value })}>
-        <option value="none">No interest</option>
-        <option value="daily_balance">On each day's closing balance</option>
-        <option value="minimum_monthly_balance">On the lowest balance of each month</option>
+        {CHOICES.calc.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
       {d.calc !== 'none' && (
         <>
           <Field id="sp-rate" label="Rate, percent a year" value={d.rate} disabled={locked} inputMode="decimal" onChange={(v) => set({ rate: v })} />
           <label htmlFor="sp-posting">Interest is added</label>
           <select id="sp-posting" value={d.posting} disabled={locked} onChange={(e) => set({ posting: e.target.value })}>
-            <option value="monthly">Monthly</option>
-            <option value="quarterly">Quarterly</option>
-            <option value="yearly">Yearly</option>
+            {CHOICES.posting.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
           <Field id="sp-min-int" label={`Lowest balance that earns interest (${currency}, optional)`} value={d.minForInterest} disabled={locked}
             inputMode="decimal" onChange={(v) => set({ minForInterest: v })} />
@@ -196,7 +227,7 @@ export function ProductForm({ product, currency, onDone }: { product?: SavingsPr
         </label>
       )}
       {typeof terms === 'string' && d.name !== '' && <p className="field-hint">{terms}</p>}
-      <Problem error={save.error} />
+      <Problem error={isStale(save.error) ? null : save.error} />
       <BusyButton busy={save.isPending} type="submit" className="rt-primary btn-block" notReady={!codeOk || typeof terms === 'string'}>
         {product ? 'Save changes' : 'Create product'}
       </BusyButton>
