@@ -1112,7 +1112,7 @@
   }, {
     "answer" : "{\"lines\": [\"a7\", \"a8\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day. UGX 795,215 on your loan is late, and the first of it was due on 31 October. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day. You are late with a loan payment. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market@officer",
   "asked" : "how much should I collect this week",
@@ -1295,4 +1295,42 @@
     "answer" : "{\"lines\": [\"a8\", \"a9\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
   "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "Tell me about Test Borrower 0007",
+  "sent" : "tell me about M1",
+  "replies" : [ {
+    "calls" : [ {
+      "name" : "one_borrower",
+      "input" : {
+        "member" : "M1"
+      }
+    } ]
+  }, {
+    "answer" : "{\"lines\":[\"a1\",\"a2\",\"a3\",\"a4\",\"a5\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
+  } ],
+  "answer" : [ "Test Borrower 0007 owes you UGX 1,400,000. UGX 700,000 of it is late, the oldest by 44 days.", "The loan is UGX 1,000,000, given on 9 October. The last instalment is due on 9 February.", "The next instalment is UGX 350,000, due on 9 January.", "The last payment was UGX 400,000 on 1 October. All recorded payments come to UGX 400,000.", "They paid 1 instalment on time and none late, and 2 that fell due are not fully paid, going by BMS.", "Next: Call Test Borrower 0007 today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "who has not paid me anything since october",
+  "sent" : "who has not paid me anything since october",
+  "replies" : [ {
+    "calls" : [ {
+      "name" : "payments_received",
+      "input" : {
+        "from" : "2026-10-01",
+        "to" : "2026-12-23",
+        "limit" : 10
+      }
+    } ]
+  }, {
+    "answer" : "{\"lines\": [\"a3\"], \"step\": \"\", \"cannot\": \"none\"}"
+  } ],
+  "answer" : [ "3 borrowers have no payment recorded for 1 October to 22 December, on a loan that still owes money from those days:", "  - Test Borrower 0007: UGX 700,000 unpaid from those days, paid on another loan on 1 October", "  - Test Borrower 0004: UGX 490,000 unpaid from those days", "  - Test Borrower 0001: UGX 280,000 unpaid from those days", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "Write off the loan of Test Borrower",
+  "sent" : null,
+  "replies" : [ ],
+  "answer" : [ "I can look things up for you, but I cannot change a record, send a message or move money. You do that yourself on the screen for it." ]
 } ]

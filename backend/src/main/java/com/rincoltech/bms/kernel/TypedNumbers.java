@@ -168,7 +168,7 @@ public final class TypedNumbers {
     }
 
     /** The digits a word adds to a number read aloud, or -1 for a word that is no number. */
-    private static int digits(String word) {
+    public static int digits(String word) {
         return word.matches("[0-9]+") ? word.length() : SPOKEN.getOrDefault(word.toLowerCase(Locale.ROOT), -1);
     }
 

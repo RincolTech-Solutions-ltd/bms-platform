@@ -76,7 +76,7 @@ class AskEngineTest {
 
     private final AskCodes codes = new AskCodes();
 
-    private AskEngine engine(MadeUpLender b, Consumer<String> progress) {
+    private AskEngine engine(MadeUpLender b, Consumer<AskEngine.Work> progress) {
         return new AskEngine(new AskLookups(b, b, b, p -> true, codes::type), codes, mapper, progress);
     }
 
@@ -454,7 +454,9 @@ class AskEngineTest {
         b.lend(m, b.officers.getFirst(), other.and(LocalDate.of(2026, 11, 26), 200_000));
         String who = AskFound.token('M', m);
         assertThat(texts(lookups(b).late(Args.NONE)))
-                .contains(who + ": UGX 200,000 late, the oldest by 13 days, last paid on 26 November")
+                .contains(
+                        who
+                                + ": UGX 200,000 late, the oldest by 13 days, nothing paid on it yet; last paid on 26 November on another loan")
                 .contains(
                         "You could say to " + who
                                 + ": \"Good day. UGX 200,000 on your loan is late, and the first of it was due on 10 December. Which day this week can you pay, and how much?\"");
@@ -496,6 +498,180 @@ class AskEngineTest {
                 .startsWith("Call these first with " + AskFound.token('O', officer) + ", the most late");
     }
 
+    /** FR-AIA-23: with one branch on the screen a question is about it; all of them are told as all of them. */
+    @Test
+    void frAia23_aQuestionIsAboutTheBranchOnTheScreen() {
+        MadeUpLender b = MadeUpLender.business("market");
+        UUID lakeside = b.places.get(1);
+        AskLookups k = new AskLookups(b, b, b, p -> true, codes::type, lakeside);
+        Scripted q = new Scripted()
+                .looks("late_loans", "{}", "late_loans", "{\"branch\": \"all\"}", "cash_ahead", "{}")
+                .says(answer("\"a1\", \"b1\", \"c1\"", "none"));
+        Outcome o = new AskEngine(k, codes, mapper, x -> {}).ask(q, "who is late", List.of());
+        String at = AskFound.token('B', lakeside);
+        assertThat(o.lines().get(0).text()).startsWith("11 of your 21 running loans at " + at + " are late");
+        assertThat(o.lines().get(0).link().branch()).isEqualTo(lakeside);
+        assertThat(o.lines().get(1).text()).startsWith("In all your branches, 30 of your 70 running loans are late");
+        assertThat(o.lines().get(2).text()).startsWith("In all your branches, if everyone pays");
+        assertThat(q.requests.getFirst().texts())
+                .anyMatch(t -> t.contains("The owner's screen shows branch " + codes.of('B', lakeside)));
+        // What stands beside the box says the same.
+        assertThat(AskBusinessService.covers(b.reach(), lakeside)).isEqualTo("Lakeside Trellin");
+        assertThat(AskBusinessService.covers(b.reach(), null)).isEqualTo("All your branches");
+        assertThat(AskBusinessService.covers(
+                        MadeUpLender.business("market@manager").reach(), null))
+                .isEqualTo("Lakeside Trellin");
+        assertThat(AskBusinessService.covers(
+                        MadeUpLender.business("market@officer").reach(), null))
+                .isEqualTo("The loans you can see");
+        assertThat(AskBusinessService.covers(MadeUpLender.business("tiny").reach(), null))
+                .isNull();
+    }
+
+    private Outcome about(MadeUpLender b, String lookup, String input) {
+        return ask(b, new Scripted().looks(lookup, input).says(answer("\"a1\"", "none")));
+    }
+
+    private AskNext.Known known(MadeUpLender b) {
+        var running = b.running(null);
+        return new AskNext.Known(
+                running.stream().anyMatch(l -> l.lateMinor() > 0),
+                b.own == null && AskNext.comparable(running),
+                b.own == null && b.reach().branches().size() > 1,
+                true);
+    }
+
+    /** FR-AIA-23: the questions offered can be asked as they stand, do not ask what was just told, and each has an answer. */
+    @Test
+    void frAia23_everyQuestionOfferedHasAnAnswer() {
+        MadeUpLender market = MadeUpLender.business("market");
+        for (String text : AskNext.ALL) {
+            AskQuestion.Cleaned c = AskQuestion.clean(text, market.directory(), new AskCodes(), java.util.Map.of());
+            assertThat(c.unknown()).as(text).isEmpty();
+            assertThat(c.read()).as(text).isEmpty();
+        }
+        int offered = 0;
+        for (String name :
+                List.of("market", "tiny", "salary", "new", "trouble", "numbered", "market@manager", "market@officer")) {
+            MadeUpLender b = MadeUpLender.business(name);
+            List<String[]> asked = new ArrayList<>();
+            for (var l : AskPrompt.LOOKUPS) {
+                if (!l.name().equals("one_borrower")) {
+                    asked.add(new String[] {l.name(), "{}"});
+                }
+            }
+            b.memberBranch
+                    .keySet()
+                    .forEach(m ->
+                            asked.add(new String[] {"one_borrower", "{\"member\": \"" + codes.of('M', m) + "\"}"}));
+            for (String[] a : asked) {
+                Outcome o = about(b, a[0], a[1]);
+                for (String text : AskNext.of(o, known(b))) {
+                    offered++;
+                    List<String> by = AskNext.answeredBy(text);
+                    // Asked in turn, of the same person where it is about one, its lookup returns a line that answers
+                    // it.
+                    Outcome then = about(b, by.get(0), by.get(0).equals("one_borrower") ? a[1] : "{}");
+                    assertThat(then.found()).as(name + " " + a[0] + ": " + text).anyMatch(f -> f.startsWith(by.get(1)));
+                    assertThat(o.lines()).extracting(Line::about).noneMatch(f -> f.startsWith(by.get(1)));
+                }
+            }
+        }
+        assertThat(offered).isGreaterThan(100);
+        // Nothing to say to a borrower who owes nothing, and nothing falls due.
+        UUID done = market.memberBranch.keySet().stream()
+                .filter(m -> market.running(null).stream()
+                        .noneMatch(l -> l.memberId().equals(m)))
+                .findFirst()
+                .orElseThrow();
+        assertThat(AskNext.of(
+                        about(market, "one_borrower", "{\"member\": \"" + codes.of('M', done) + "\"}"), known(market)))
+                .isEmpty();
+        // One officer is not compared, and income is not offered to who may not see it.
+        assertThat(AskNext.of(about(market, "income", "{}"), new AskNext.Known(false, false, false, false)))
+                .noneMatch(t -> t.contains("income") || t.contains("spend") || t.contains("officer"));
+    }
+
+    /** FR-AIA-23: what stands beside the figure is what the figure counted, whatever branch is on the screen. */
+    @Test
+    void frAia23_theLabelIsOfWhatWasCounted() {
+        MadeUpLender b = MadeUpLender.business("market");
+        UUID lakeside = b.places.get(1);
+        String code = codes.of('B', lakeside);
+        AskLookups on = new AskLookups(b, b, b, p -> true, codes::type, lakeside);
+        AskLookups all = new AskLookups(b, b, b, p -> true, codes::type, null);
+        record Case(AskLookups on, String lookup, String input, String figure, String label) {}
+        for (Case c : List.of(
+                new Case(on, "late_loans", "{\"branch\": \"all\"}", "UGX 4,710,490 late", "All your branches"),
+                new Case(on, "cash_ahead", "{}", null, "All your branches"),
+                new Case(on, "late_loans", "{}", "UGX 889,721 late", "Lakeside Trellin"),
+                new Case(all, "late_loans", "{\"branch\": \"" + code + "\"}", "UGX 889,721 late", "Lakeside Trellin"),
+                new Case(all, "late_loans", "{}", "UGX 4,710,490 late", "All your branches"))) {
+            Outcome o = new AskEngine(c.on(), codes, mapper, x -> {})
+                    .ask(new Scripted().looks(c.lookup(), c.input()).says(answer("\"a1\"", "none")), "x", List.of());
+            Line first = o.lines().getFirst();
+            assertThat(AskBusinessService.counted(b.reach(), first))
+                    .as(c.toString())
+                    .isEqualTo(c.label());
+            if (c.figure() != null) {
+                assertThat(first.figure()).isEqualTo(c.figure());
+            }
+        }
+    }
+
+    /** FR-AIA-19: a message to a borrower tells all they are late with, whichever officer was asked about, or no sum at all. */
+    @Test
+    void frAia19_aMessageToABorrowerNeverTellsLessThanTheyOwe() {
+        MadeUpLender b = two(100_000);
+        UUID other = b.officer("Ysolde Kempt");
+        UUID m = b.loans.get(1).member();
+        b.lend(
+                m,
+                other,
+                com.rincoltech.bms.lending.insights.internal.MadeUpBook.loan(
+                        9,
+                        900_000,
+                        0,
+                        com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                        3,
+                        LocalDate.of(2026, 11, 1)));
+        String whole = "You could say to " + AskFound.token('M', m)
+                + ": \"Good day. UGX 1,100,000 on your loans is late, and the first of it was due on 8 November."
+                + " Which day this week can you pay, and how much?\"";
+        assertThat(texts(lookups(b).late(of(null, other, null)))).contains(whole);
+        assertThat(texts(lookups(b).borrower(of(null, null, m)))).contains(whole);
+        // The officer who sees only their own loans cannot know the rest, so no sum is named.
+        b.own = b.officers.getFirst();
+        assertThat(texts(lookups(b).borrower(of(null, null, m))))
+                .contains(
+                        "You could say to " + AskFound.token('M', m)
+                                + ": \"Good day. You are late with a loan payment. Which day this week can you pay, and how much?\"");
+    }
+
+    /** Issue #1430: two lists of one answer never seem to deny each other over a payment on another loan. */
+    @Test
+    void frAia19_aPaymentOnAnotherLoanIsToldAsThat() {
+        MadeUpLender b = two(100_000);
+        UUID m = b.loans.get(1).member();
+        var paidOff = com.rincoltech.bms.lending.insights.internal.MadeUpBook.loan(
+                9,
+                200_000,
+                0,
+                com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                1,
+                LocalDate.of(2026, 9, 24));
+        b.lend(m, b.officers.getFirst(), paidOff.and(LocalDate.of(2026, 10, 1), 200_000));
+        String who = AskFound.token('M', m);
+        Args since =
+                new Args(null, LocalDate.of(2026, 10, 1), null, null, null, null, null, null, null, null, null, null);
+        assertThat(texts(lookups(b).received(since)))
+                .contains(who + ": UGX 200,000 unpaid from those days, paid on another loan on 1 October");
+        assertThat(texts(lookups(b).late(Args.NONE)))
+                .contains(
+                        who
+                                + ": UGX 200,000 late, the oldest by 13 days, nothing paid on it yet; last paid on 1 October on another loan");
+    }
+
     /** FR-AIA-20: a lookup never quietly answers a wider question than it was asked. */
     @Test
     void frAia20_anInputALookupDoesNotTakeIsRefused() {
@@ -531,17 +707,31 @@ class AskEngineTest {
         MadeUpLender b = MadeUpLender.business("market");
         Scripted q =
                 new Scripted().looks("late_loans", "{}").looks("income", "{}").says(answer("\"a1\"", "none"));
-        List<String> told = new ArrayList<>();
-        AskEngine e = engine(b, x -> {
-            told.add(x);
-            if (told.size() == 2) {
+        AskEngine e = engine(b, w -> {
+            if ("Working out your income".equals(w.text())) {
                 throw new AskEngine.Left();
             }
         });
         assertThatThrownBy(() -> e.ask(q, "who is late", List.of())).isInstanceOf(AskEngine.Left.class);
-        assertThat(told).containsExactly("Looking at late loans", "Working out your income");
         assertThat(q.requests).hasSize(2);
         assertThat(e.ran()).containsExactly("late_loans");
+    }
+
+    /** FR-AIA-23: a lookup is told as done only when it returned, and once: not one that was refused, and not a second time. */
+    @Test
+    void frAia23_onlyWorkThatWasDoneIsToldAsDone() {
+        MadeUpLender b = MadeUpLender.business("market");
+        Scripted q = new Scripted()
+                .looks("late_loans", "{}", "months", "{\"measure\": \"nonsense\"}")
+                .looks("late_loans", "{}", "late_loans", "{\"limit\": 3}", "income", "{}")
+                .says(answer("\"a1\"", "none"));
+        List<AskEngine.Work> told = new ArrayList<>();
+        engine(b, told::add).ask(q, "who is late", List.of());
+        assertThat(told.stream().map(AskEngine.Work::done).filter(java.util.Objects::nonNull))
+                .containsExactly("Looked at late loans", "Worked out your income");
+        assertThat(told.stream().map(AskEngine.Work::text).filter(java.util.Objects::nonNull))
+                .contains("Comparing the months")
+                .noneMatch(t -> t.startsWith("Putting"));
     }
 
     @Test

@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 /**
  * The codes of one conversation (ADR-220): M1 a member, O1 a loan officer, B1 a branch, L1 a loan, P1 a loan product, E1 a kind of
  * expense the business typed. The same person keeps the same code for as long as the conversation lives, so "and what about him?"
- * works, and a code means nothing outside it. Not thread safe: a conversation answers one question at a time.
+ * works, and a code means nothing outside it. A conversation answers one question at a time; the methods are
+ * synchronized for the copy that is taken when a person stops one question and asks the next.
  */
 final class AskCodes {
 
@@ -23,8 +24,20 @@ final class AskCodes {
 
     private final Map<Character, Integer> last = new HashMap<>();
 
+    AskCodes() {}
+
+    /** The same codes to go on with, while the question that uses {@code other} may still be ending. */
+    AskCodes(AskCodes other) {
+        synchronized (other) {
+            codes.putAll(other.codes);
+            ids.putAll(other.ids);
+            typed.putAll(other.typed);
+            last.putAll(other.last);
+        }
+    }
+
     /** The code of a token {@code M:<uuid>}, made on first use. */
-    String of(String token) {
+    synchronized String of(String token) {
         return codes.computeIfAbsent(token, t -> {
             char kind = t.charAt(0);
             String code = kind + String.valueOf(last.merge(kind, 1, Integer::sum));
@@ -38,7 +51,7 @@ final class AskCodes {
     }
 
     /** A token for a word the business typed: the model sees its code only. */
-    String type(String words) {
+    synchronized String type(String words) {
         UUID id = UUID.nameUUIDFromBytes(words.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         typed.put(id, words);
         return AskFound.token('E', id);

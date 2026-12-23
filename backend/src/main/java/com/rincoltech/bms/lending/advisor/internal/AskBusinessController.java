@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
@@ -53,8 +54,8 @@ class AskBusinessController {
             summary =
                     "Whether the business may be asked about now, how many questions are left today, and a few to begin with",
             operationId = "getAskBusinessStatus")
-    ResponseEntity<StatusView> status() {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.status());
+    ResponseEntity<StatusView> status(@RequestParam(name = "branch_id", required = false) UUID branchId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.status(branchId));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -73,7 +74,8 @@ class AskBusinessController {
                             schema = @Schema(implementation = AnswerView.class)))
     void ask(@Valid @RequestBody AskRequest request, HttpServletResponse response) {
         try {
-            AnswerView answer = service.ask(request, text -> send(response, "progress", new ProgressView(text)));
+            AnswerView answer = service.ask(
+                    request, work -> send(response, "progress", new ProgressView(work.text(), work.done())));
             send(response, "answer", answer);
         } catch (Left e) {
             // Nobody is reading: there is nothing to say and nothing went wrong.

@@ -49,6 +49,8 @@ passed. The issue asked how strict the wording can be while an answer still read
      start only on 20 November."
    - A line that follows another of the same lookup may leave the cover out, but never one with no, none, nothing, nobody, never, not,
      first or only in it.
+   - **A payment on another loan** is told as that, in the list of who has not paid and in the call list, so that the two never seem to deny
+     each other (issue #1430).
    - **Today is not over.** What is due today is told with what was paid of it already. Who has not paid is worked out for the days that are
      over, from what is still owed now, and a person who paid a part today is told as such. A payment that is not entered is "not
      recorded", never "not made". Today is not compared with a whole day.
@@ -60,8 +62,14 @@ passed. The issue asked how strict the wording can be while an answer still read
    is checked: a code must be one this conversation gave, a day a day. Savings and investments also need `lending.savings.read` and
    `lending.investments.read`, as the morning brief asks. Nothing can write.
 5. **Nothing personal leaves.** A question is rebuilt from our own list of 4,600 everyday words, codes and amounts (`AskQuestion`). Names of
-   members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A name that fits
-   several is chosen by the person before anything is sent. "Veska Kranz" is not taken for the Veska we have. A misspelt word
+   members, staff and branches and loan numbers are matched here first, also a little misspelt, and go as M1, O1, B1. A full name with a
+   number in it ("Mukasa John 2", issue #1430) is matched before anything is done to numbers, and wins
+   outright; where a number stands after a name that others have with a number, who is meant is asked. The figures of the whole question
+   count together, on whichever side of a name they stand, and in doubt a number is left out and the person told. Round sums, up to
+   two whole years, dates, percentages and counts of days or people stay together ("compare 2025 with 2026", "between 100000 and 500000"):
+   a question made of nothing else is no phone number. A name that fits
+   several is chosen by the person before anything is sent; where two names do, each is asked about once, and the picks are kept in the
+   conversation until the question is understood. "Veska Kranz" is not taken for the Veska we have. A misspelt word
    of lending ("borowers") goes as that word and the person is told how it was read; any other word is left out and the person is told
    which, and asked for the name when the question is about it. Words were first put right against the whole list, and "juma" went as
    "jump" without a word to anybody. Phone, ID and account numbers are found however they are split or spelled, with the check of issue
@@ -95,17 +103,30 @@ passed. The issue asked how strict the wording can be while an answer still read
    long. Its choices were no better, and in 7 it asked for the same lookup again until its turns ran out (before decision 7 answered
    that from what is held).
 
+11. **The screen says what an answer is about.** A question goes with the branch chosen at the top; a lookup that takes a branch is of that
+   one unless the question names another or all, and what is told of every branch then begins "In all your branches, ...". The amount that
+   stands large over an answer is set by our code beside the first sentence and must be one of that sentence; the branch named beside it is
+   the one that line counted, never the one on the screen. The two questions offered under an answer are ours (`AskNext`), and only where
+   something is known to answer them, as each uses one of the day's. A lookup gets its tick when it has returned, once. A message ready to
+   copy tells a borrower all they are late with, or no sum at all to a person who may not see all their loans.
+   - **What stays, and for whom.** Answers live in the app's memory, with the time, so that Back from a loan finds them (ADR-159): of the
+     person who asked, until the end of the business day or Clear. Nothing is written to the phone but whether the box was offered
+     before, so that being offline can be said.
+   - **A shared phone.** Only a sign-out on purpose emptied that memory. When a session ended by itself, everything the last person had read,
+     on every screen, was still there for the next one who signed in without the app loading again. It is now emptied in one place
+     (`onPersonLeft` in `auth/session.ts`) when a session ends in any way and before another person's token is used.
+
 ## Measured
 
-86 questions (`OwnerQuestions`) on made-up businesses. The first 60 were written before the build; the last 26 after the independent review of
+89 questions (`OwnerQuestions`) on made-up businesses. The first 60 were written before the build; the last 29 after the independent review of
 PR #1415, on what those had left out: a business that came to BMS last month, a manager of one branch, a loan officer, money paid today,
-phone numbers, and a new question after one about an officer. Every answer of the last run was read against its records by the author and by an independent reviewer. All 86 with their answers are in `backend/src/test/resources/ask/owner-answers.json`.
+phone numbers, and a new question after one about an officer. Every answer of the last run was read against its records by the author and by an independent reviewer. All 89 with their answers are in `backend/src/test/resources/ask/owner-answers.json`.
 
-| | Haiku 5.5, low effort, 86 questions | Sonnet 5.5, low effort, first 60 | Free wording, Haiku (40 questions) |
+| | Haiku 5.5, low effort, 89 questions | Sonnet 5.5, low effort, first 60 | Free wording, Haiku (40 questions) |
 |---|---|---|---|
-| False | 0 of 86 | 0 of the 28 read | at least 6 of the 32 not refused |
-| Gives what was wanted | 72 | not counted | not counted |
-| Rightly says it cannot, asks who is meant, or asks for English | 14 | | |
+| False | 0 of 89 | 0 of the 28 read | at least 6 of the 32 not refused |
+| Gives what was wanted | 74 | not counted | not counted |
+| Rightly says it cannot, asks who is meant, or asks for English | 15 | | |
 | Our own choice shown (`plain`) | 0 | 7 | |
 | Time, median and 9 in 10 | 2.1 s, 3.2 s | 5.5 s, 9.3 s | |
 | Cost a question, mean and highest | $0.0003, $0.0010 | $0.0110, $0.0305 | |
@@ -117,7 +138,8 @@ misleading and 3 of little use: "No loan is late" of a place where only the offi
 of a borrower who had paid on another loan; an amount told with the age of its oldest part alone; and a branch's net income without the
 costs recorded for no branch. Each is put right with a reader or a test of its own. The 22 answers those faults could touch were asked
 again, the others were replayed from the model's saved choices, and a third independent reading accepted all 85. It also found that a
-call list of one officer did not name them, which no question had shown; the heading does now, and question 86 asks it.
+call list of one officer did not name them, which no question had shown; the heading does now, and question 86 asks it. Questions 87 to
+89 came from trying the live demo lender (issue #1430); the author alone has read those three.
 
 Times are from the developer's machine to the provider, with the records in memory; the database adds its reads.
 
