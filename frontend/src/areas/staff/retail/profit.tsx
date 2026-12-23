@@ -12,6 +12,7 @@ import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, use
 import { needsOf } from './permissions';
 import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -216,7 +217,17 @@ function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: 
   const withBad = rows.some((r) => r.f.bad !== 0);
   // On a phone the cost and usage go under the name, so Sales and Profit stay in view.
   const phone = useIsPhone();
+  // Issue #1410: on a phone a figure of UGX 0 is left out of the lines under the name, and so is a row with nothing in it.
+  const empty = (f: Figures) => Object.values(f).every((minor) => minor === 0);
+  const shown = phone ? rows.filter((r) => !empty(r.f)) : rows;
+  const left = rows.length - shown.length;
+  const lines = (f: Figures) => [
+    onPayment && { word: 'Sold', minor: f.sold }, { word: 'Cost', minor: f.cost }, { word: 'Usage', minor: f.usage }, { word: 'Debts written off', minor: f.bad }, { word: 'Stock count difference', minor: f.difference },
+  ].filter((l): l is { word: string; minor: number } => l !== false && l !== undefined && l.minor !== 0);
+  const quiet = left > 0 && <p className="hint">Nothing sold or spent {label === 'Day' ? `on ${left === 1 ? '1 of these days' : `${left} of these days`}` : `at ${left === 1 ? '1 branch' : `${left} branches`}`}.</p>;
+  if (shown.length === 0) return quiet || null;
   return (
+    <>
     <div className="table-wrap" tabIndex={0}><table>
       <thead>
         <tr>
@@ -232,9 +243,9 @@ function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: 
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ key, name, f }) => (
+        {shown.map(({ key, name, f }) => (
           <tr key={key}>
-            <td>{name}{phone && <><br /><span className="hint">{onPayment && <>Sold <Amounts>{money(f.sold)}</Amounts><br /></>}Cost <Amounts>{money(f.cost)}</Amounts><br />Usage <Amounts>{money(f.usage)}</Amounts><br />{withBad && <>Debts written off <Amounts>{money(f.bad)}</Amounts><br /></>}Stock count difference <Amounts>{money(f.difference)}</Amounts></span></>}</td>
+            <td>{name}{phone && lines(f).map((l) => <span key={l.word} className="hint rt-line">{l.word} <Amounts>{money(l.minor)}</Amounts></span>)}</td>
             {onPayment && !phone && <td className="num">{money(f.sold)}</td>}
             {onPayment && <td className="num">{money(f.received)}</td>}
             <td className="num">{money(f.sales)}</td>
@@ -247,6 +258,8 @@ function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: 
         ))}
       </tbody>
     </table></div>
+    {quiet}
+    </>
   );
 }
 
@@ -271,6 +284,7 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
   return (
     <>
       <KeyFigure label={onPayment && atSale === 0 ? 'Profit from money received, for the period' : 'Profit for the period'} covers={<Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />} value={money(report.profit_minor ?? 0)} />
+      <ReportTools />
       <p><ToSales>See the sales behind it</ToSales></p>
       {onPayment && <Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />}
       {onPayment && (
@@ -339,12 +353,14 @@ export function ProfitPage() {
     enabled: (all || branchId !== null) && from <= to,
   });
   const offline = useReportOffline();
+  const phone = useIsPhone();
+  const show = (range: { from: string; to: string }) => { setFrom(range.from); setTo(range.to); };
   return (
-    <Gate screen="profit" title="Daily profit" wide>
+    <Gate screen="profit" title="Daily profit" wide head={phone && (all || branchId !== null) && <PeriodButton from={from} to={to} onChange={show} tour="profit-range" />}>
       <SavedReportNotice report="profit" />
       {!all && branchId === null ? <BranchRequired permissions={needsOf('profit')} /> : (
         <>
-          <PeriodPicker from={from} to={to} tour="profit-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+          {!phone && <PeriodPicker from={from} to={to} tour="profit-range" onChange={show} />}
           {from > to && <p role="alert" className="rt-flag">The start date must not be after the end date.</p>}
           {/* Issue #1311 (ADR-196): Export takes the days and the shop on screen. */}
           {from <= to && <ExportButton exportKey="retail.export.daily_profit" what="the daily profit on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to }} />}

@@ -197,7 +197,7 @@ describe('stock health', () => {
 
   it('shows reorder, cover, dead stock and shrinkage with cost where sent', () => {
     const html = renderToString(<StockHealthView data={health} nameOf={nameOf} />);
-    expect(html).toContain('Reorder: under 14 days of cover');
+    expect(html).toContain('To buy now: 1 item');
     expect(html).toContain('6.0 days');
     expect(html).toContain('4 piece');
     expect(html).toContain('Dead stock: no sale in 90 days');

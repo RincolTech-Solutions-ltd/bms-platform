@@ -2330,6 +2330,11 @@ and delete it later: a commit is permanent.
   on an amount drawn bare. In a test, `says(...)`
   and `renderToString` of `components/amounts-test-kit.ts` read a sentence whose amounts are drawn in pieces.
 
+- **Built (a report on a phone opens on its figures, issue #1410, ADR-216 amendment, FR-UXN-24, ui-rules rule 57):** PWA only. A report
+  page is in `REPORT_SCREENS` (`page-menu.tsx`) and gives `Gate` a `head`: `PeriodButton` and `ListFilter` (`app/ui/ReportHead.tsx`). Its
+  days and choices come from `useReportDays` and `useRemembered` (`retail/remembered.ts`), kept per person. Put `ReportTools` after the
+  main figure, name empty parts with `NothingIn`, and add the page to `layout/report-pages.tsx`. Laptop layouts are unchanged.
+
 ## Architecture decision records
 
 Accepted (this list is the ADR index):

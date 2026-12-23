@@ -453,7 +453,8 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
         <ul className="row-list rt-drill-list">
-          {offersAll && (
+          {/* Issue #1410: the only year there is says the same as All, so it is said once. */}
+          {offersAll && !(level === 'year' && items.length === 1 && !query.hasNextPage) && (
             <Row
               title="All" group={allGroup} profitView={profitView}
               lines={above ? overLines(above.level, above.sel) : false}

@@ -404,7 +404,8 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   const search = useLiveSearch();
   const title = (g: G) => kind.title(level, g);
   const shown = filterByTitle(items, title, search.term);
-  const all = !hideAll;
+  // Issue #1410: the only year there is says the same as All, so it is said once. Every level under either is the same.
+  const all = !hideAll && !(level === 'year' && items.length === 1 && !query.hasNextPage);
   const openAll = (name: string) => view.toggle(pathOf(parent, level, ALL_KEY), name);
   const openGroup = (g: G) => view.toggle(pathOf(parent, level, g.key ?? ''), title(g));
   return (

@@ -49,6 +49,11 @@ rather than an icon that has to be learned.
 10. **My stock first.** The bar is a shared part, switched on per screen by `LIST_SCREENS`, so no other screen changes here. Items,
     Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
 
+11. **Amended 2026-12-23 (issue #1410): the reports have the bar too** (`REPORT_SCREENS`). A report has no search and no column headings
+    to keep, so it does not use `ListHeader`: its head (`ReportHead`) is one row with the title, the days in one button and Filter, and
+    it leaves with the page while the bar stays. On a phone this takes the place of the period picker's row and days line of ADR-169
+    decision 6 on these pages; a laptop keeps both.
+
 ## Consequences
 
 **Better:** the list is on the first screen; `layout/stock-list.layout.test.ts` holds at least 7 whole items when it opens and 9

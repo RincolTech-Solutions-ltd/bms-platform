@@ -1,7 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessToday } from '../../../api/retail';
 import { retailControls, type ControlsCard, type ControlsGroup, type ControlsNarrowedRange, type ControlsRecord, type ControlsSummary, type Metric } from '../../../api/retail-controls';
 import { SkeletonList } from '../../../components/states';
 import { Covers } from '../covers';
@@ -9,17 +8,20 @@ import { useStaff } from '../context';
 import { Choice, Empty, MAX_RANGE_DAYS, Section, rangeProblem } from './analytics-ui';
 import {
   CONTROLS_LEVELS, LEVEL_NAMES, LEVEL_PLURALS, WITHIN_CHOICES, approverWords, canOpen, chainFor, csvOf, daysIn, dayWords, groupLine, groupTitle, groupsCsv, isLineMetric, isStockMetric, orderedCards,
-  patternSentence, periodRange, previousWords, rateWords, readControlsChain, recordsCsv, selectGroup, shareWords, trendWords, whenWords, whoWords, wordsOf, writeControlsChain,
-  type ControlsLevel, type Narrow, type PeriodKind,
+  patternSentence, previousWords, rateWords, readControlsChain, recordsCsv, selectGroup, shareWords, trendWords, whenWords, whoWords, wordsOf, writeControlsChain,
+  type ControlsLevel, type Narrow,
 } from './controls-state';
 import { canUse } from './permissions';
 import { GroupTrail } from './sales-chain';
 import { chainUser, effectiveChain, pathKey, shutGroup, toggleGroup, type OpenGroups } from './sales-chain-state';
 import { GroupBy } from './sales-group-by';
 import { OpenSale } from './sales';
-import { Gate, Problem, money, useBranchView } from './ui';
-import { PeriodPicker, periodOf, showRange } from '../../../app/ui/PeriodPicker';
+import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
+import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { PeriodButton } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
 import { useAddressRecord } from '../../../app/back';
 import { useDrillOpen } from './drill-ui';
 import { Amounts } from '../../../components/Amounts';
@@ -43,6 +45,8 @@ function download(name: string, text: string): void {
 function ExportButton({ name, text }: { name: string; text: string }) {
   return <button type="button" className="btn-sm" onClick={() => download(name, text)}>Export CSV</button>;
 }
+
+const WITHINS = WITHIN_CHOICES.map((n) => ({ value: n as number, label: `${n} minutes` }));
 
 /** The days, the shop and the cancel window the whole page is looking at. */
 interface Base {
@@ -78,22 +82,34 @@ function Card({ card, selected, onPick, before, within }: { card: ControlsCard; 
   );
 }
 
+/** The checks with something to look at in these days: the ones that counted a case (issue #1410). */
+export const toLookAt = (data: ControlsSummary | undefined): ControlsCard[] => orderedCards(data?.cards).filter((c) => c.tracked !== false && (c.count ?? 0) > 0);
+
 export function ControlsCards({ data, metric, onPick, within }: { data: ControlsSummary; metric: Metric; onPick: (m: Metric) => void; within: number }) {
+  const [every, setEvery] = useState(false);
   const range = { from: data.period?.from ?? '', to: data.period?.to ?? '' };
   const before = previousWords(range);
-  const cards = orderedCards(data.cards);
+  const all = orderedCards(data.cards);
+  const found = toLookAt(data);
+  const cards = every ? all : found;
   return (
     <>
+      <Covers of={data.covers} days={showRange(range.from, range.to)} />
+      {found.length === 0 && <p className="ctl-none"><strong>Nothing to check in these days.</strong></p>}
+      {cards.length > 0 && (
+        <ul className="an-stats ctl-cards">
+          {cards.map((c) => (
+            <Card key={c.metric} card={c} selected={c.metric === metric} onPick={() => onPick(c.metric as Metric)} before={before} within={within} />
+          ))}
+        </ul>
+      )}
+      {found.length < all.length && (
+        <button type="button" className="btn-ghost" aria-expanded={every} onClick={() => setEvery(!every)}>{every ? 'Show only what needs a look' : `Show all ${all.length} checks`}</button>
+      )}
       <p className="hint">
         {daysIn(range) === 1 ? dayWords(range.from) : `${dayWords(range.from)} to ${dayWords(range.to)}`}: {data.period?.sales_count ?? 0} sales entered, <Amounts>{money(data.period?.sales_minor ?? 0)}</Amounts> sold.
         Each count is set against {before}.
       </p>
-      <Covers of={data.covers} days={showRange(range.from, range.to)} />
-      <ul className="an-stats ctl-cards">
-        {cards.map((c) => (
-          <Card key={c.metric} card={c} selected={c.metric === metric} onPick={() => onPick(c.metric as Metric)} before={before} within={within} />
-        ))}
-      </ul>
       {data.cost_visible !== true && <p className="hint">Sales below cost are shown only to people who may read profit.</p>}
     </>
   );
@@ -244,13 +260,14 @@ function ShowRecords({ sel, base, metric, onOpenSale }: { sel: Narrow; base: Bas
 function Patterns({ base }: { base: Base }) {
   const query = useQuery({ queryKey: ['retail', 'controls', 'patterns', base.branchId, base.from, base.to], queryFn: ({ signal }) => retailControls.patterns(base, signal), placeholderData: keepPreviousData });
   const items = query.data?.items ?? [];
+  // Nothing that stands out is nothing to say (issue #1410).
+  if (query.data && items.length === 0) return null;
   return (
     <Section title="Repeat patterns" hint={`Someone whose sales, or an item, come up more than 2 times as often as in their own shop. A person is whose sales they were, not who cancelled them. Only from ${query.data?.min_events ?? 3} cases over at least ${query.data?.min_out_of ?? 10} sales, so a small number never shouts. A pattern is a reason to look, not a finding. The list is by shop and name, not a ranking.`}>
       <div data-tour="controls-patterns">
         {query.isPending && <p className="loading">Loading</p>}
         <Problem error={query.error} />
         {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
-        {query.data && items.length === 0 && <Empty>Nothing stands out in these days.</Empty>}
         {items.length > 0 && (
           <ul className="ctl-patterns">
             {items.map((p) => <li key={`${p.subject}-${p.key}-${p.branch_id}-${p.metric}`}>{patternSentence(p, p.branch_name ?? 'the shop')}</li>)}
@@ -265,18 +282,18 @@ function Patterns({ base }: { base: Base }) {
 export function ControlsPage() {
   const { me } = useStaff();
   const { all, branchId } = useBranchView();
-  const today = businessToday();
-  const [kind, setKind] = useState<PeriodKind>('week');
-  const [custom, setCustom] = useState({ from: periodRange('month', today, { from: today, to: today }).from, to: today });
-  const [within, setWithin] = useState(10);
-  const [metric, setMetric] = useState<Metric>('voided_sales');
+  const phone = useIsPhone();
+  const days = useReportDays('controls', 'This week');
+  const [within, setWithin] = useRemembered('controls.within', 10, WITHINS);
+  // Until one is tapped, the first check with something to look at.
+  const [picked, setMetric] = useState<Metric | null>(null);
   // Issue #1075 (review of b292d9a): the sale opened and the groups opened are in the address, each a history step.
   const [openSale, setOpenSale, closeSale] = useAddressRecord('sale');
   const [chain, setChainState] = useState<ControlsLevel[]>(() => readControlsChain(chainUser(me)));
   const drill = useDrillOpen(() => new Map(), () => true);
   const { open } = drill;
-  const range = periodRange(kind, today, custom);
-  const problem = kind === 'custom' ? rangeProblem(range.from, range.to) : null;
+  const range = { from: days.from, to: days.to };
+  const problem = rangeProblem(range.from, range.to);
   const base: Base = { branchId: all ? undefined : (branchId ?? undefined), from: range.from, to: range.to, withinMinutes: within };
   // Nothing is asked of the server for someone the page is shut to.
   const ready = canUse(me, 'controls') && !problem && (all || branchId !== null);
@@ -286,6 +303,8 @@ export function ControlsPage() {
     enabled: ready,
     placeholderData: keepPreviousData,
   });
+  const found = toLookAt(summary.data);
+  const metric = picked ?? (found[0]?.metric as Metric | undefined) ?? 'voided_sales';
   const chosen = metric !== 'below_cost' || summary.data?.cost_visible === true ? metric : 'voided_sales';
   const shown = chainFor(chosen, effectiveChain(chain, !all));
   const setChain = (next: ControlsLevel[]) => {
@@ -296,28 +315,35 @@ export function ControlsPage() {
   const view = { open, shut: (key: string) => drill.go((o) => shutGroup(o, key)), shutAll: () => drill.go(() => new Map()) };
   const words = wordsOf(chosen);
   const canOpenSale = canUse(me, 'salesHistory');
+  const withinChoice = <Choice id="ctl-within" label="Cancelled at once means within" value={within} options={WITHINS} onChange={setWithin} />;
+  const setDays = (next: { from: string; to: string }) => {
+    days.set(next);
+    drill.reset();
+  };
+  const head = phone && !openSale && (
+    <>
+      <PeriodButton from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} tour="controls-period" onChange={setDays} />
+      <ListFilter holds="controls-within" on={Number(within !== 10)} done="Show the checks" onClear={() => setWithin(10)}>{withinChoice}</ListFilter>
+    </>
+  );
+  const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;
+  // With nothing to look at and no check asked for, there is no list to open.
+  const nothing = summary.data !== undefined && found.length === 0 && picked === null;
   return (
-    <Gate screen="controls" title="Controls" wide>
+    <Gate screen="controls" title="Controls" wide head={head}>
       {openSale ? (
         <OpenSale id={openSale} onClose={closeSale} />
       ) : (
         <>
-          <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>
-          <div data-tour="controls-period">
-            <PeriodPicker
-              from={range.from}
-              to={range.to}
-              label="Days to look at"
-              maxDays={MAX_RANGE_DAYS}
-              onChange={(next) => {
-                const k = periodOf(next.from, next.to, today);
-                setKind(k);
-                if (k === 'custom') setCustom(next);
-                drill.reset();
-              }}
-            />
-            <Choice id="ctl-within" label="Cancelled at once means within" value={within} options={WITHIN_CHOICES.map((n) => ({ value: n, label: `${n} minutes` }))} onChange={setWithin} />
-          </div>
+          {!phone && (
+            <>
+              {about}
+              <div data-tour="controls-period">
+                <PeriodPicker from={range.from} to={range.to} label="Days to look at" maxDays={MAX_RANGE_DAYS} onChange={setDays} />
+                {withinChoice}
+              </div>
+            </>
+          )}
 
           <section aria-label="Figures" data-tour="controls-cards">
             {summary.isPending && ready && <SkeletonList label="Loading the figures" />}
@@ -326,7 +352,7 @@ export function ControlsPage() {
             {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setMetric(m); drill.reset(); }} within={within} />}
           </section>
 
-          <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
+          {!nothing && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
             <div data-tour="controls-tables">
               <GroupBy chain={chain} levels={CONTROLS_LEVELS} names={LEVEL_NAMES} tour="controls-group-by" onChange={(next) => setChain(next)} />
               {shown.length > 0 && ready && (
@@ -341,9 +367,10 @@ export function ControlsPage() {
               )}
               <Hint>A rate is the sales with this per 100 sales the person, shop or day entered, so a busy person and a quiet one can be compared. The lists are by name, not a ranking.</Hint>
             </div>
-          </Section>
+          </Section>}
 
           {ready && <Patterns base={base} />}
+          {phone && about}
           <p className="hint">Imported history is not counted.</p>
         </>
       )}

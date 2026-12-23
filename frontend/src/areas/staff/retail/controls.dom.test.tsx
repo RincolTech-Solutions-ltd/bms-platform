@@ -137,6 +137,8 @@ describe('the cards', () => {
 
   it('say so when a card depends on a capability that is off, and leave out the card of cost for someone who may not read profit', async () => {
     show();
+    // Issue #1410: a check with nothing in it waits behind Show all checks.
+    fireEvent.click(await screen.findByRole('button', { name: 'Show all 5 checks' }));
     const returns = (await screen.findByText('Goods taken back', { selector: '.an-stat-label' })).closest('button') as HTMLElement;
     expect(returns.textContent).toContain('Not switched on for this business, so nothing is recorded.');
     expect(screen.queryByText('Sold below cost', { selector: '.an-stat-label' })).toBeNull();
@@ -250,7 +252,7 @@ describe('what the cards and rows do not hide', () => {
     expect(retries.length).toBeGreaterThanOrEqual(2);
     for (const r of retries) fireEvent.click(r);
     expect(await screen.findByText('Sales cancelled', { selector: '.an-stat-label' })).toBeTruthy();
-    expect(await screen.findByText('Nothing stands out in these days.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Test failure of the patterns')).toBeNull());
   });
 });
 
@@ -276,9 +278,11 @@ describe('the sale behind a record', () => {
 });
 
 describe('the repeat patterns', () => {
-  it('are said in plain words, and a quiet shop says nothing stands out', async () => {
+  it('are said in plain words, and a quiet shop has no part about them (issue #1410)', async () => {
     show();
-    expect(await screen.findByText('Nothing stands out in these days.')).toBeTruthy();
+    await screen.findByText('Sales cancelled', { selector: '.an-stat-label' });
+    await waitFor(() => expect(patterns).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Repeat patterns' })).toBeNull());
     cleanup();
     patterns.mockImplementation(async () => ({
       from: '2026-10-19', to: '2026-10-21', min_events: 3, min_out_of: 10,

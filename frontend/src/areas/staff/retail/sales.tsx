@@ -31,7 +31,9 @@ import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import { PaySaleAction, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { EditSaleAction } from './edit-sale';
-import { PeriodPicker } from '../../../app/ui/PeriodPicker';
+import { PeriodPicker, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
@@ -714,50 +716,75 @@ export function AllSales() {
       renderLines={byAmount ? undefined : (sel, group, only) => <SaleLines sel={sel} filter={salesFor({ ...filter, status: SUMMARY_STATUS }, sel)} group={group} products={only} onOpen={openSale} profitView={view === 'profit'} />}
     />
   );
-  const filtersOn = filterWords({ from, to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });
+  const phone = useIsPhone();
+  const setRange = (range: { from: string; to: string }) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range);
+  // On a phone the days are in their own button, so the words name only the other filters.
+  const filtersOn = filterWords({ from: phone ? '' : from, to: phone ? today : to, today, buyer: search.term, method: method ? methodLabel(method) : '', item: productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount });
+  const filters = (
+    <>
+      <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
+      <label htmlFor="sales-method">Paid by</label>
+      <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
+        <option value="">Any way</option>
+        {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+      </select>
+      <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
+      {itemSearch !== '' && (
+        <>
+          <label htmlFor="sales-item">Choose the item</label>
+          {/* empty: a filter of what the search found; Any of these is always there. */}
+          <select id="sales-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <option value="">Any of these</option>
+            {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
+          </select>
+        </>
+      )}
+      <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
+      <label className="rt-amount-switch">
+        <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
+        Group by amount
+      </label>
+      {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
+    </>
+  );
+  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); };
+  const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
+  const sorting = view === 'profit' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   return (
-    <Gate screen="salesHistory" title="All sales" wide={all}>
+    <Gate screen="salesHistory" title="All sales" wide={all} head={phone && !(open && !router) && <PeriodButton from={from} to={to} openStart tour="sales-range" onChange={setRange} />}>
       {open && !router ? (
         <OpenSale id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
           <SavedReportNotice report="sales" />
-          {/* Issue #1060: the list is the first thing on the screen; the filters wait behind one closed Filters button. */}
-          <details className="rt-filters" data-tour="sales-filters">
-            <summary>
-              <strong>Filters</strong>
-              {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
-            </summary>
-            <div className="rt-filters-body">
-              <PeriodPicker from={from} to={to} openStart tour="sales-range" toolsPlace={false} onChange={(range) => setDays(!range.from && range.to === today ? { from: '', to: '' } : range)} />
-              <SearchBox id="sales-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
-              <label htmlFor="sales-method">Paid by</label>
-              <select id="sales-method" value={method} onChange={(e) => setMethod(e.target.value as SalePayment | '')}>
-                <option value="">Any way</option>
-                {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-              </select>
-              <SearchBox id="sales-item-search" label="Item (type part of its name or code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
-              {itemSearch !== '' && (
-                <>
-                  <label htmlFor="sales-item">Choose the item</label>
-                  {/* empty: a filter of what the search found; Any of these is always there. */}
-                  <select id="sales-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
-                    <option value="">Any of these</option>
-                    {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
-                  </select>
-                </>
-              )}
-              <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={groups.setChain} />
-              <label className="rt-amount-switch">
-                <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
-                Group by amount
-              </label>
-              {byAmount && <Hint>The sales under each group are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
-            </div>
-          </details>
-          {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
-          {offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />}
-          {view === 'profit' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />}
+          {phone ? (
+            <>
+              {/* Issue #1410: the filters, Cash or Profit and Export in one row; the days are beside the title. */}
+              <div className="rh-row">
+                <ListFilter holds="sales-filters" on={Number(search.term !== '') + Number(method !== '') + Number(itemSearch !== '') + Number(byAmount)} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
+                {cashOrProfit}
+                <ReportToolsSlot />
+              </div>
+              {filtersOn && <p className="hint">{filtersOn}</p>}
+            </>
+          ) : (
+            <>
+              {/* Issue #1060: the list is the first thing on the screen; the filters wait behind one closed Filters button. */}
+              <details className="rt-filters" data-tour="sales-filters">
+                <summary>
+                  <strong>Filters</strong>
+                  {filtersOn && <span className="rt-filters-now">{filtersOn}</span>}
+                </summary>
+                <div className="rt-filters-body">
+                  <PeriodPicker from={from} to={to} openStart tour="sales-range" toolsPlace={false} onChange={setRange} />
+                  {filters}
+                </div>
+              </details>
+              {/* Cash or Profit stays on every level, outside the Filters (issue #1060). */}
+              {cashOrProfit}
+              {sorting}
+            </>
+          )}
           {railShown ? (
             <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
               // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.

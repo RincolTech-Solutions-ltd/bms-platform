@@ -1,13 +1,16 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
-import { businessToday, daysBefore } from '../../../api/retail';
 import { retailOrders, type CancelledOrder } from '../../../api/retail-orders';
 import { showDate } from './maths';
 import { sourceLabel } from './orders-state';
 import { BuyerLink } from './screen-link';
 import { Covers } from '../covers';
-import { Gate, Problem, money, useBranchName, useBranchView } from './ui';
+import { Choice } from './analytics-ui';
+import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { PeriodButton } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
 import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Figures } from '../../../app/ui/Figures';
@@ -17,14 +20,15 @@ import { Amounts } from '../../../components/Amounts';
 // came from or by who delivered them, and the orders cancelled with their reasons. The sales themselves are in the sales reports.
 
 type GroupBy = 'day' | 'source' | 'rider';
+const GROUPS: { value: GroupBy; label: string }[] = [{ value: 'day', label: 'Day' }, { value: 'source', label: 'Where the order came from' }, { value: 'rider', label: 'Who delivered' }];
 
 export function OrdersReportPage() {
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
-  const today = businessToday();
-  const [from, setFrom] = useState(daysBefore(today, 29));
-  const [to, setTo] = useState(today);
-  const [groupBy, setGroupBy] = useState<GroupBy>('day');
+  const phone = useIsPhone();
+  const days = useReportDays('orders', 'Last 30 days');
+  const { from, to } = days;
+  const [groupBy, setGroupBy] = useRemembered<GroupBy>('orders.group', 'day', GROUPS);
   const scope = all ? undefined : (branchId ?? undefined);
   const valid = from !== '' && to !== '' && from <= to;
   const fees = useQuery({
@@ -39,38 +43,51 @@ export function OrdersReportPage() {
     enabled: valid && (all || branchId !== null),
     placeholderData: keepPreviousData,
   });
+  const links = (
+    <div className="link-rows" data-tour="orders-report-links">
+      <Link className="link-row" to="/staff/retail/orders">Orders<RowChevron /></Link>
+      <Link className="link-row" to="/staff/retail/sales">All sales<RowChevron /></Link>
+    </div>
+  );
+  const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
+  const head = phone && (
+    <>
+      <PeriodButton from={from} to={to} onChange={days.set} tour="orders-report-range" />
+      <ListFilter holds="orders-report-group" on={Number(groupBy !== 'day')} done="Show the fees" onClear={() => setGroupBy('day')}>{grouping}</ListFilter>
+    </>
+  );
+  // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
+  const nothingCancelled = phone && cancelled.data !== undefined && (cancelled.data.items ?? []).length === 0;
   return (
-    <Gate screen="ordersReport" title="Delivery fees and cancellations" wide>
-      <div className="link-rows" data-tour="orders-report-links">
-        <Link className="link-row" to="/staff/retail/orders">Orders<RowChevron /></Link>
-        <Link className="link-row" to="/staff/retail/sales">All sales<RowChevron /></Link>
-      </div>
-      <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={(range) => { setFrom(range.from); setTo(range.to); }} />
+    <Gate screen="ordersReport" title="Delivery fees and cancellations" wide head={head}>
+      {!phone && links}
+      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} />}
 
       <section aria-label="Delivery fees" data-tour="orders-report-fees">
-        <h2>Delivery fees taken</h2>
-        <label htmlFor="orders-group">Group by</label>
-        <select id="orders-group" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)}>
-          <option value="day">Day</option>
-          <option value="source">Where the order came from</option>
-          <option value="rider">Who delivered</option>
-        </select>
+        {!phone && <h2>Delivery fees taken</h2>}
+        {!phone && grouping}
         <Problem error={fees.error} />
         {fees.data && (
           <>
-            <div className="rt-total rt-total-figures"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />
+            {phone ? (
+              <KeyFigure label="Delivery fees taken" covers={<Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />} value={money(fees.data.fees_minor ?? 0)}>
+                <KeyFigureRow label="Orders delivered" value={fees.data.orders ?? 0} />
+                <KeyFigureRow label="Items" value={money(fees.data.items_minor ?? 0)} />
+                {nothingCancelled && <KeyFigureRow label="Orders cancelled" value="0" />}
+              </KeyFigure>
+            ) : <div className="rt-total rt-total-figures"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />
               <Figures rows={[
                 { label: 'Orders delivered', value: String(fees.data.orders ?? 0) },
                 { label: 'Items', value: money(fees.data.items_minor ?? 0) },
                 { label: 'Delivery fees', value: money(fees.data.fees_minor ?? 0), strong: true },
               ]} />
-            </div>
+            </div>}
             {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
-                <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th><th>Orders</th><th>Items</th><th>Delivery fees</th></tr></thead>
+                <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th>{!phone && <th>Orders</th>}{!phone && <th>Items</th>}<th className={phone ? 'num' : undefined}>Delivery fees</th></tr></thead>
                 <tbody>
                   {(fees.data.rows ?? []).map((r) => (
-                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}</td><td>{r.orders}</td><td><Amounts>{money(r.items_minor ?? 0)}</Amounts></td><td><Amounts>{money(r.fees_minor ?? 0)}</Amounts></td></tr>
+                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}{phone && <span className="hint rt-line">{r.orders} {r.orders === 1 ? 'order' : 'orders'}, items <Amounts>{money(r.items_minor ?? 0)}</Amounts></span>}</td>{!phone && <td>{r.orders}</td>}{!phone && <td><Amounts>{money(r.items_minor ?? 0)}</Amounts></td>}<td className={phone ? 'num' : undefined}><Amounts>{money(r.fees_minor ?? 0)}</Amounts></td></tr>
                   ))}
                 </tbody>
               </table></div>
@@ -79,7 +96,7 @@ export function OrdersReportPage() {
         )}
       </section>
 
-      <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
+      {!nothingCancelled && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
         <h2>Orders cancelled, and why</h2>
         <Problem error={cancelled.error} />
         {cancelled.data && (
@@ -97,7 +114,8 @@ export function OrdersReportPage() {
             )}
           </>
         )}
-      </section>
+      </section>}
+      {phone && links}
     </Gate>
   );
 }

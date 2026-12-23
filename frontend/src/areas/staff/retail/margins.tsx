@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
 import { retailAnalytics, type MarginRow, type Margins, type PriceChangeImpact } from '../../../api/retail-analytics';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { SkeletonList } from '../../../components/states';
 import { showRange } from '../../../app/ui/PeriodPicker';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
-import { Choice, DateRange, Empty, Section, ToSales, ToStock, defaultRange, percentOrNone, rangeProblem } from './analytics-ui';
+import { Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToSales, ToStock, percentOrNone, rangeProblem } from './analytics-ui';
 import { showPercent, showQty } from './maths';
 import { qtyWords } from './units-state';
 import { PRICES_TO_CHECK, canUse } from './permissions';
@@ -148,9 +151,26 @@ export function MarginsView({ data }: { data: Margins }) {
   const totals = data.totals ?? { sales_minor: 0, cost_minor: 0, profit_minor: 0 };
   const below = data.below_target ?? { items: [], total: 0 };
   const changes = data.price_changes ?? { items: [], total: 0 };
+  const phone = useIsPhone();
+  const covers = <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />;
+  // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
+  const shown = (rows: readonly unknown[] | undefined) => !phone || (rows ?? []).length > 0;
   return (
     <>
-      <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />
+      {phone ? (
+        <>
+          <KeyFigure label="Profit" covers={covers} value={lossWords(totals.profit_minor ?? 0)}>
+            <KeyFigureRow label="Sales" value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>} />
+            <KeyFigureRow label="Cost of what was sold" value={money(totals.cost_minor ?? 0)} />
+            <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />
+            {totals.damage_and_use_minor !== undefined && <KeyFigureRow label="Less damage and use" value={money(totals.damage_and_use_minor)} />}
+            {totals.profit_after_damage_minor !== undefined && <KeyFigureRow label="Profit after damage" value={lossWords(totals.profit_after_damage_minor)} />}
+          </KeyFigure>
+          <ReportTools />
+        </>
+      ) : (
+        <>
+      {covers}
       <div className="table-wrap"><table>
         <tbody>
           <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>
@@ -161,18 +181,21 @@ export function MarginsView({ data }: { data: Margins }) {
           {totals.profit_after_damage_minor !== undefined && <tr><td>Profit after damage</td><td className="num"><Amounts>{money(totals.profit_after_damage_minor)}</Amounts>{totals.profit_after_damage_minor < 0 ? ' (loss)' : ''}</td></tr>}
         </tbody>
       </table></div>
+        </>
+      )}
       <Hint>Margin is profit as a share of what was sold for. Cost is what each item cost when it was sold, not today's cost. Less damage and use is the cost of what was used or spoilt in these days.</Hint>
 
-      <Section title={`Sold below ${showPercent(data.target_bp)} margin`} hint="Lowest margin first. An item that sold for nothing counts.">
+      {shown(below.items) && <Section title={`Sold below ${showPercent(data.target_bp)} margin`} hint="Lowest margin first. An item that sold for nothing counts.">
         <MarginTable title="Item" rows={below.items ?? []} flag={data.target_bp} />
         {(below.total ?? 0) > (below.items ?? []).length && <p className="hint">Showing {(below.items ?? []).length} of {below.total}. Raise the Top number to see more.</p>}
-      </Section>
-      <Section title="Price changes" hint="Items whose selling price changed in the range, split at the day of the last change. Margins use the buying price and selling price each sale had.">
+      </Section>}
+      {shown(changes.items) && <Section title="Price changes" hint="Items whose selling price changed in the range, split at the day of the last change. Margins use the buying price and selling price each sale had.">
         <PriceChanges items={changes.items ?? []} />
         {(changes.total ?? 0) > (changes.items ?? []).length && <p className="hint">Showing {(changes.items ?? []).length} of {changes.total}.</p>}
-      </Section>
-      <Section title="By item" hint="The items that made the most profit."><MarginTable title="Item" rows={data.by_product ?? []} /></Section>
-      <Section title="By category"><MarginTable title="Category" rows={data.by_category ?? []} /></Section>
+      </Section>}
+      {shown(data.by_product) && <Section title="By item" hint="The items that made the most profit."><MarginTable title="Item" rows={data.by_product ?? []} /></Section>}
+      {shown(data.by_category) && <Section title="By category"><MarginTable title="Category" rows={data.by_category ?? []} /></Section>}
+      <NothingIn parts={[!shown(below.items) && `sold below ${showPercent(data.target_bp)} margin`, !shown(changes.items) && 'price changes', !shown(data.by_product) && 'items sold', !shown(data.by_category) && 'categories sold']} />
     </>
   );
 }
@@ -190,24 +213,33 @@ export function ToPricesToCheck() {
 
 export function MarginsPage() {
   const { all, branchId } = useBranchView();
-  const initial = defaultRange();
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [top, setTop] = useState(10);
-  const [target, setTarget] = useState(20);
+  const phone = useIsPhone();
+  const days = useReportDays('margins', 'Last 30 days');
+  const { from, to } = days;
+  const [top, setTop] = useRemembered('margins.top', 10, TOPS);
+  const [target, setTarget] = useRemembered('margins.target', 20, TARGETS);
   const problem = rangeProblem(from, to);
   const report = useQuery({
     queryKey: ['retail', 'margins', all ? 'all' : branchId, from, to, top, target],
     queryFn: () => retailAnalytics.margins({ branchId: all ? undefined : (branchId ?? ''), from, to, top, targetBp: target * 100 }),
     enabled: !problem && (all || branchId !== null),
   });
+  const choices = (
+    <>
+      <Choice id="mg-target" label="Margin target" value={target} options={TARGETS} onChange={setTarget} />
+      <Choice id="mg-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
+    </>
+  );
+  const head = phone && (
+    <>
+      <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="margins-range" />
+      <ListFilter holds="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>
+    </>
+  );
   return (
-    <Gate screen="margins" title="Margins" wide>
-      <div data-tour="margins-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
-      <div className="rt-row" data-tour="margins-target">
-        <Choice id="mg-target" label="Margin target" value={target} options={TARGETS} onChange={setTarget} />
-        <Choice id="mg-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
-      </div>
+    <Gate screen="margins" title="Margins" wide head={head}>
+      {!phone && <div data-tour="margins-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div className="rt-row" data-tour="margins-target">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and target on screen, every item, not only the top ones. */}
       <ExportButton exportKey="retail.export.margins" what="the margins on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, target_bp: target * 100 }} />
       <div data-tour="margins-results">

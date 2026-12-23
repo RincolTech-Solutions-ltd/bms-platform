@@ -37,7 +37,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, stal
 function Analytics() {
   const [from, setFrom] = useState(daysBefore(today, 30));
   const [to, setTo] = useState(today);
-  return <div data-tour="health-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>;
+  return <div data-tour="health-range"><DateRange from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></div>;
 }
 
 const picker = <PeriodPicker from={today} to={today} onChange={() => undefined} />;

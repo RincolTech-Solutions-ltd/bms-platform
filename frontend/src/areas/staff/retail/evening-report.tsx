@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
 import { DateField } from '../../../app/ui/DateField';
+import { DayButton } from '../../../app/ui/ReportHead';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { forgetEveningLink, linkSettled, peekEveningLink } from '../../../auth/evening-link';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -17,7 +18,7 @@ import { LAYOUT_HOME, currentLayout } from '../layout-choice';
 import { changeWords, salesWord, weekdayOf } from './evening-state';
 import { showDate } from './maths';
 import { canUse } from './permissions';
-import { Gate, Problem, money } from './ui';
+import { Gate, Problem, money, useIsPhone } from './ui';
 import { qtyWords } from './units-state';
 import { Amounts } from '../../../components/Amounts';
 
@@ -56,6 +57,14 @@ function Paid({ day }: { day: EveningShopDay }) {
 
 /** The cash side of a shop's day: profit, expenses by category, savings, what the drawer should hold, banked. */
 function CashLines({ day }: { day: EveningShopDay }) {
+  // A shop that has sold nothing says so once; of its other lines only the ones with money in them are drawn (issue #1410).
+  if ((day.sale_count ?? 0) === 0) {
+    const lines: [string, number | undefined][] = [
+      ['Profit', day.profit_minor], ...(day.expenses ?? []).map((e): [string, number | undefined] => [`Expense: ${e.category}`, e.amount_minor]), ['Savings set aside', day.savings_minor],
+      ['Cash expected in the drawer', day.cash_expected_minor], ['Expected to bank', day.expected_to_bank_minor], ['Banked', day.banked_minor],
+    ];
+    return <>{lines.map(([label, minor]) => (minor ?? 0) !== 0 && <Row key={label} label={label} minor={minor} strong={label === 'Profit'} />)}</>;
+  }
   return (
     <>
       <Row label="Profit" minor={day.profit_minor} strong />
@@ -85,6 +94,10 @@ function ShopCard({ day, several }: { day: EveningShopDay; several: boolean }) {
     </li>
   );
 }
+
+/** Whether a shop has anything to say for the day: a sale, or money in or out. */
+const hasFigures = (d: EveningShopDay) =>
+  (d.sale_count ?? 0) > 0 || (d.expenses ?? []).length > 0 || [d.sales_minor, d.profit_minor, d.savings_minor, d.cash_expected_minor, d.expected_to_bank_minor, d.banked_minor].some((minor) => (minor ?? 0) !== 0);
 
 function Lists({ r }: { r: EveningReport }) {
   const top = r.top_items ?? [];
@@ -135,7 +148,7 @@ function Lists({ r }: { r: EveningReport }) {
           ))}
         </section>
       )}
-      <section className="rt-card" aria-label="Who recorded what">
+      {(sellers.length > 0 || cancels.length > 0) && <section className="rt-card" aria-label="Who recorded what">
         <h2>Who recorded what</h2>
         <Covers of={r.covers} days={showDate(r.business_date)} />
         {sellers.length === 0 && <p className="hint">No sales recorded.</p>}
@@ -156,7 +169,7 @@ function Lists({ r }: { r: EveningReport }) {
             <span className="num"><Amounts>{money(k.value_minor ?? 0)}</Amounts></span>
           </div>
         ))}
-      </section>
+      </section>}
     </>
   );
 }
@@ -186,21 +199,37 @@ async function shareOrSave(blob: Blob, name: string): Promise<void> {
 
 export function EveningReportView({ r }: { r: EveningReport }) {
   const total = r.total ?? {};
-  const shops = r.shops ?? [];
-  const several = shops.length > 1;
+  const every = r.shops ?? [];
+  const several = every.length > 1;
+  const none = (total.sale_count ?? 0) === 0 && (total.sales_minor ?? 0) === 0;
+  // Before any sale a shop with nothing at all to show is not a card of zeros (issue #1410).
+  const shops = none ? every.filter(hasFigures) : every;
+  const covers = <Covers of={r.covers} days={showDate(r.business_date)} />;
+  const now = r.business_date === businessToday();
   const yesterday = total.yesterday?.date ? weekdayOf(total.yesterday.date) : 'the day before';
   const lastWeek = total.last_week?.date ? `last ${weekdayOf(total.last_week.date)}` : 'last week';
   const lines = r.ai_lines ?? [];
   return (
     <>
       <div data-tour="evening-total">
-        <KeyFigure label="Sales" covers={<Covers of={r.covers} days={showDate(r.business_date)} />} value={money(total.sales_minor ?? 0)}>
-          <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
-          <Paid day={total} />
-        </KeyFigure>
-        <p>{salesWord(total.sale_count ?? 0)}</p>
-        <Compared now={total.sales_minor ?? 0} then={total.yesterday} label={yesterday} />
-        <Compared now={total.sales_minor ?? 0} then={total.last_week} label={lastWeek} />
+        {none ? (
+          <>
+            <p className="ev-none"><strong>{now ? 'No sales yet today' : 'No sales on this day'}</strong>{covers}</p>
+            {(total.profit_minor ?? 0) !== 0 && <Row label="Profit" minor={total.profit_minor} strong />}
+            {(total.yesterday?.sales_minor ?? 0) !== 0 && <p className="hint">Sales {yesterday}: <Amounts>{money(total.yesterday?.sales_minor ?? 0)}</Amounts></p>}
+            {(total.last_week?.sales_minor ?? 0) !== 0 && <p className="hint">Sales {lastWeek}: <Amounts>{money(total.last_week?.sales_minor ?? 0)}</Amounts></p>}
+          </>
+        ) : (
+          <>
+            <KeyFigure label="Sales" covers={covers} value={money(total.sales_minor ?? 0)}>
+              <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
+              <Paid day={total} />
+            </KeyFigure>
+            <p>{salesWord(total.sale_count ?? 0)}</p>
+            <Compared now={total.sales_minor ?? 0} then={total.yesterday} label={yesterday} />
+            <Compared now={total.sales_minor ?? 0} then={total.last_week} label={lastWeek} />
+          </>
+        )}
       </div>
       {lines.length > 0 && (
         <section className="rt-card" aria-label="What to look at">
@@ -209,7 +238,7 @@ export function EveningReportView({ r }: { r: EveningReport }) {
         </section>
       )}
       <div data-tour="evening-shops">
-        {several && <h2>Each shop, {showDate(r.business_date)}</h2>}
+        {several && shops.length > 0 && <h2>Each shop, {showDate(r.business_date)}</h2>}
         <ul style={{ listStyle: 'none', padding: 0 }}>
           {shops.map((s) => (
             <ShopCard key={s.branch_id ?? s.name} day={s} several={several} />
@@ -275,11 +304,14 @@ export function EveningReportPage() {
   const r = report.data;
   useSaysCovers(r?.covers);
   const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
+  const phone = useIsPhone();
   return (
-    <Gate screen="eveningReport" title="Evening report">
-      <div data-tour="evening-day">
-        <DateField id="evening-day" label="Day" value={day} max={today} onChange={setDay} />
-      </div>
+    <Gate screen="eveningReport" title="Evening report" head={phone && <DayButton id="evening-day" day={chosen} onChange={setDay} tour="evening-day" />}>
+      {!phone && (
+        <div data-tour="evening-day">
+          <DateField id="evening-day" label="Day" value={day} max={today} onChange={setDay} />
+        </div>
+      )}
       {sentAt && (
         <Segmented
           label="Which figures"

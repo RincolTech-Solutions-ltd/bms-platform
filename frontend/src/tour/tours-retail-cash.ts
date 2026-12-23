@@ -476,7 +476,7 @@ export const cashSummaryPage: Tour = {
   page: '/staff/retail/cash-summary',
   steps: [
     step({ id: 'window', target: 'cash-window', title: 'Choose the dates', body: 'It starts with the last seven days. Change the first and the last day to see more.' }),
-    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the cash in, the cash out, the cash expected and the closing cash. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
+    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the closing cash, with the cash in and out under it. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
   ],
 };
 

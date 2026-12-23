@@ -34,7 +34,7 @@ export function quickChoices(today: string): QuickChoice[] {
 type Errors = { from: string | null; to: string | null };
 const NONE: Errors = { from: null, to: null };
 
-export function DaysSheet({ open, onClose, from, to, today, problem, onShow, extraActions }: {
+export function DaysSheet({ open, onClose, from, to, today, problem, onShow, extraActions, choices, atOnce = false }: {
   open: boolean;
   onClose: () => void;
   /** The days in force, put in the fields each time the sheet opens; an empty day starts as today. */
@@ -46,6 +46,10 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
   onShow: (range: { from: string; to: string }) => void;
   /** Buttons before Show these days, which stays last (rule 12). */
   extraActions?: ReactNode;
+  /** The quick choices, quickChoices unless given. */
+  choices?: QuickChoice[];
+  /** A quick choice is taken at once, with no Show these days after it (the one button of a report's head, issue #1410). */
+  atOnce?: boolean;
 }) {
   const start = () => ({ from: from || today, to: to || today });
   const [draft, setDraft] = useState(start);
@@ -93,12 +97,16 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
       }
     >
       <div className="days-quick" role="group" aria-label="Quick choices">
-        {quickChoices(today).map((c, i, all) => (
+        {(choices ?? quickChoices(today)).map((c, i, all) => (
           <button
             key={c.label}
             type="button"
             aria-pressed={i === all.findIndex((q) => q.from === draft.from && q.to === draft.to)}
             onClick={() => {
+              if (atOnce) {
+                onShow({ from: c.from, to: c.to });
+                return;
+              }
               setDraft({ from: c.from, to: c.to });
               setErrors(NONE);
             }}

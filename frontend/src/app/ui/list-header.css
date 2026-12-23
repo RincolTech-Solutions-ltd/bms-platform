@@ -482,3 +482,95 @@
 .folded > button[aria-expanded='true'] svg {
   transform: rotate(-90deg);
 }
+
+/* The head of a report on a phone (issue #1410, ReportHead.tsx), under the one-row top bar: the name, the days, Filter. */
+.rh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--tap-gap);
+  min-height: var(--tap);
+  margin: var(--space-1) 0 var(--tap-gap);
+}
+
+.rh > h1 {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.rh-controls,
+.rh-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tap-gap);
+}
+
+.rh-controls {
+  margin-left: auto;
+}
+
+.rh-row {
+  margin: 0 0 var(--space-2);
+}
+
+.rh-row > .segmented {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+
+.rh-days,
+.rh .lh-filter,
+.rh-row .lh-filter {
+  gap: var(--space-1);
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: none;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.rh-days > svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(90deg);
+}
+
+/* Beside the days only the sign and how many are on; its name is said to a screen reader. */
+.rh .lh-filter-word {
+  display: none;
+}
+
+/* The report's small icons (Export, Group by) stand after the main figure, never over it. */
+/* Close under the figure, which has its own room below it. */
+.rh-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(-1 * var(--space-4));
+}
+
+.rh-tools:not(:has(button)) {
+  display: none;
+}
+
+/* A line of its own under a row's name. */
+.rt-line {
+  display: block;
+}
+
+/* The report's one sentence when there is nothing to add up: said at the size of a title, with what it covers under it. */
+.ev-none strong,
+.ctl-none strong {
+  display: block;
+  font-size: var(--text-xl);
+}
+
+.ev-none,
+.ctl-none {
+  margin: 0 0 var(--space-3);
+}

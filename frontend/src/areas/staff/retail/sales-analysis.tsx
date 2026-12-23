@@ -4,13 +4,18 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type StockedItem } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Bars, Choice, DateRange, Empty, Section, Sparkline, ToSales, ToStock, defaultRange, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
+import { Bars, Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, Sparkline, ToSales, ToStock, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
 import { qtyWords } from './units-state';
 import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
 import { showRange } from '../../../app/ui/PeriodPicker';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { NothingIn, PeriodButton, ReportTools } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
+import { showDate } from './maths';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { ALL_SELLERS } from './permissions';
@@ -25,6 +30,7 @@ import { Amounts } from '../../../components/Amounts';
 
 const GROUPS = [{ value: 'day', label: 'By day' }, { value: 'week', label: 'By week' }, { value: 'month', label: 'By month' }] as const;
 const TOPS = [5, 10, 20, 50].map((n) => ({ value: n, label: `Top ${n}` }));
+const VIEWS: { value: ReportView }[] = [{ value: 'cash' }, { value: 'profit' }];
 const SLOW = [7, 14, 30, 60, 90, 180].map((n) => ({ value: n, label: `${n} days` }));
 
 /**
@@ -124,9 +130,23 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
   const totals = data.totals ?? { sales_minor: 0, sale_count: 0 };
   const series = data.series ?? [];
   const periodName = data.group === 'month' ? 'Month from' : data.group === 'week' ? 'Week from' : 'Day';
+  const covers = <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />;
+  // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
+  const shown = (rows: readonly unknown[] | undefined) => !phone || (rows ?? []).length > 0;
   return (
     <>
-      <Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />
+      {phone ? (
+        <>
+          <KeyFigure label="Sales" covers={covers} value={<ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales>}>
+            <KeyFigureRow label="Number of sales" value={<ToSales>{totals.sale_count ?? 0}</ToSales>} />
+            {profit && <KeyFigureRow label="Profit" value={moneyOrNone(totals.gross_profit_minor)} />}
+            {profit && <KeyFigureRow label="Margin (profit over sales)" value={percentOrNone(totals.margin_bp) || 'n/a'} />}
+          </KeyFigure>
+          <ReportTools />
+        </>
+      ) : (
+        <>
+      {covers}
       <div className="table-wrap"><table>
         <tbody>
           <tr><td>Sales</td><td className="num"><ToSales><Amounts>{money(totals.sales_minor ?? 0)}</Amounts></ToSales></td></tr>
@@ -135,9 +155,11 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
           {profit && <tr><td>Margin (profit over sales)</td><td className="num">{percentOrNone(totals.margin_bp)}</td></tr>}
         </tbody>
       </table></div>
+        </>
+      )}
       {profit && <Hint>Profit here is sales less the cost the items had when they were sold. Usage, damage and stock count differences are in Daily profit.</Hint>}
 
-      <Section title="Over time">
+      {shown(series) && <Section title="Over time">
         {series.length === 0 ? <Empty /> : (
           <>
             <Sparkline points={series.map((p) => p.sales_minor ?? 0)} label={`Sales by ${data.group ?? 'day'}, ${money(totals.sales_minor ?? 0)} in all`} />
@@ -146,7 +168,7 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
               <tbody>
                 {series.map((p) => (
                   <tr key={p.period_start}>
-                    <td>{p.period_start}{phone && <><br /><span className="hint">{p.sale_count} {p.sale_count === 1 ? 'sale' : 'sales'}</span></>}</td>
+                    <td>{showDate(p.period_start)}{phone && <><br /><span className="hint">{p.sale_count} {p.sale_count === 1 ? 'sale' : 'sales'}</span></>}</td>
                     {!phone && <td className="num">{p.sale_count}</td>}
                     <td className="num">{money(p.sales_minor ?? 0)}</td>
                     {profit && <td className="num">{moneyOrNone(p.gross_profit_minor)}</td>}
@@ -156,33 +178,38 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
             </table></div>
           </>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Best sellers by sales" hint="The top items by money taken.">
+      {shown(data.by_product) && <Section title="Best sellers by sales" hint="The top items by money taken.">
         {(data.by_product ?? []).length === 0 ? <Empty /> : (
           <Bars label="Top items by sales" rows={(data.by_product ?? []).slice(0, 10).map((r) => ({ key: r.id ?? '', name: r.label ?? '', value: r.sales_minor ?? 0, text: money(r.sales_minor ?? 0) }))} />
         )}
-      </Section>
-      <Section title="By item">
+      </Section>}
+      {shown(data.by_product) && <Section title="By item">
         {itemsByShop && <Segmented label="Show the items as" options={[...ITEM_VIEWS]} value={itemView} onChange={setItemView} />}
         {itemsByShop && itemView === 'shops' ? <ItemByShopReport {...itemsByShop} /> : <RowsTable title="Item" rows={data.by_product ?? []} profit={profit} />}
-      </Section>
-      <Section title="Best sellers by quantity"><RowsTable title="Item" rows={data.top_by_quantity ?? []} profit={profit} /></Section>
+      </Section>}
+      {shown(data.top_by_quantity) && <Section title="Best sellers by quantity"><RowsTable title="Item" rows={data.top_by_quantity ?? []} profit={profit} /></Section>}
       {/* by_branch lists every shop for the shop list (issue #975); the table keeps the Rows to show number, as before. */}
-      <Section title="By branch"><RowsTable title="Branch" rows={(data.by_branch ?? []).slice(0, data.top ?? 10)} profit={profit} /></Section>
-      <Section title="By category"><RowsTable title="Category" rows={data.by_category ?? []} profit={profit} /></Section>
-      <Section title="By seller"><RowsTable title="Seller" rows={data.by_seller ?? []} profit={profit} /></Section>
+      {shown(data.by_branch) && <Section title="By branch"><RowsTable title="Branch" rows={(data.by_branch ?? []).slice(0, data.top ?? 10)} profit={profit} /></Section>}
+      {shown(data.by_category) && <Section title="By category"><RowsTable title="Category" rows={data.by_category ?? []} profit={profit} /></Section>}
+      {shown(data.by_seller) && <Section title="By seller"><RowsTable title="Seller" rows={data.by_seller ?? []} profit={profit} /></Section>}
 
-      {data.slow_movers !== undefined && (
+      {data.slow_movers !== undefined && shown(data.slow_movers) && (
         <Section title={`Slow movers: no sale in ${data.slow_days} days`} hint="Items you hold stock of that have not sold lately. Counted back from today, whatever the dates above.">
           <Stocked items={data.slow_movers ?? []} total={data.slow_movers_total ?? 0} empty="Every item in stock has sold lately." />
         </Section>
       )}
-      {data.no_sales !== undefined && (
+      {data.no_sales !== undefined && shown(data.no_sales) && (
         <Section title="No sales at all in this range" hint="Active items with no sale between the two dates, with what is in stock.">
           <Stocked items={data.no_sales ?? []} total={data.no_sales_total ?? 0} empty="Every active item sold at least once." />
         </Section>
       )}
+      <NothingIn parts={[
+        !shown(data.by_product) && 'sales in these days',
+        data.slow_movers !== undefined && !shown(data.slow_movers) && `items with no sale in ${data.slow_days} days`,
+        data.no_sales !== undefined && !shown(data.no_sales) && 'items that did not sell in these days',
+      ]} />
     </>
   );
 }
@@ -195,13 +222,13 @@ export function SalesAnalysisPage() {
   const [shopPick, setShopPick] = useState<{ key: string; id: string | null }>({ key, id: null });
   const shop = chosenUnder(shopPick, key);
   // Profit first, as the report showed its Profit and Margin columns before the switch (review of #979); Cash is one tap away.
-  const [view, setView] = useState<ReportView>('profit');
-  const initial = defaultRange();
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [group, setGroup] = useState<'day' | 'week' | 'month'>('day');
-  const [top, setTop] = useState(10);
-  const [slowDays, setSlowDays] = useState(30);
+  const [view, setView] = useRemembered<ReportView>('analysis.view', 'profit', VIEWS);
+  const phone = useIsPhone();
+  const days = useReportDays('analysis', 'Last 30 days');
+  const { from, to } = days;
+  const [group, setGroup] = useRemembered<'day' | 'week' | 'month'>('analysis.group', 'day', GROUPS);
+  const [top, setTop] = useRemembered('analysis.top', 10, TOPS);
+  const [slowDays, setSlowDays] = useRemembered('analysis.slow', 30, SLOW);
   const problem = rangeProblem(from, to);
   const analysis = useQuery({
     queryKey: ['retail', 'sales-analysis', all ? 'all' : branchId, from, to, group, top, slowDays],
@@ -234,19 +261,38 @@ export function SalesAnalysisPage() {
       {shown.data && <SalesAnalysisView data={shown.data} view={view} itemsByShop={offline ? undefined : { from, to, branchId: all ? (shop ?? undefined) : (branchId ?? undefined) }} />}
     </div>
   );
+  const choices = (
+    <>
+      <Choice id="an-group" label="Group the days" value={group} options={[...GROUPS]} onChange={setGroup} />
+      <Choice id="an-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
+      <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
+    </>
+  );
+  // On a phone the shop is the one at the top or, with every shop there, one of these, each with its total.
+  const inSheet = phone && (
+    <>
+      {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
+      {all && <ShopRail shops={shops} view={profitVisible ? view : 'cash'} state={shopsState} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{null}</ShopRail>}
+      {choices}
+    </>
+  );
+  const on = Number(profitVisible && view !== 'profit') + Number(all && shop !== null) + Number(group !== 'day') + Number(top !== 10) + Number(slowDays !== 30);
+  const clear = () => { setView('profit'); setShopPick({ key, id: null }); setGroup('day'); setTop(10); setSlowDays(30); };
+  const head = phone && (
+    <>
+      <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="analysis-range" />
+      <ListFilter holds="analysis-options shop-rail" on={on} done="Show the sales" onClear={clear}>{inSheet}</ListFilter>
+    </>
+  );
   return (
-    <Gate screen="salesAnalysis" title="Sales analysis" wide>
+    <Gate screen="salesAnalysis" title="Sales analysis" wide head={head}>
       <SavedReportNotice report="analysis" />
-      <div data-tour="analysis-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
-      <div className="rt-row" data-tour="analysis-options">
-        <Choice id="an-group" label="Group the days" value={group} options={[...GROUPS]} onChange={setGroup} />
-        <Choice id="an-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
-        <Choice id="an-slow" label="Slow means no sale in" value={slowDays} options={SLOW} onChange={setSlowDays} />
-      </div>
+      {!phone && <div data-tour="analysis-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div className="rt-row" data-tour="analysis-options">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and grouping on screen, every row, not only the top ones. */}
       <ExportButton exportKey="retail.export.sales_analysis" what="the sales analysis on screen" params={{ branch_id: all ? (shop ? [shop] : undefined) : (branchId ? [branchId] : undefined), from, to, group, slow_days: slowDays }} />
-      {profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
-      {all ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} state={shopsState} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
+      {!phone && profitVisible && <ReportViewSwitch view={view} onChange={setView} />}
+      {all && !phone ? <ShopRail shops={shops} view={profitVisible ? view : 'cash'} state={shopsState} chosen={shop} onChoose={(id) => setShopPick({ key, id })}>{results}</ShopRail> : results}
     </Gate>
   );
 }

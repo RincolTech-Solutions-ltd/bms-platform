@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { businessToday, daysBefore, retail } from '../../../api/retail';
+import { retailAnalytics } from '../../../api/retail-analytics';
+import { retailControls } from '../../../api/retail-controls';
+import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
+import { StaffContext } from '../context';
+import { ControlsPage } from './controls';
+import { EveningReportView } from './evening-report';
+import { EVENING_SAMPLE } from './evening-test-data';
+import { MarginsPage } from './margins';
+import { ProfitTable } from './profit';
+import { AllSales } from './sales';
+
+// The reports on a phone (issue #1410, ui-rules rule 57): the days in one button, the other choices behind Filter, and nothing said
+// about nothing. How far down the first figure is, is measured by layout/report-pages.layout.test.ts. Every name and amount is invented.
+
+vi.setConfig({ testTimeout: 30_000 });
+const me = mockMe('admin');
+const shop = me.branches?.[0]?.id ?? '';
+const today = businessToday();
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function show(page: ReactElement) {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
+  return render(
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me, branch: shop }}>{page}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
+  );
+}
+
+describe('a report on a phone', () => {
+  it('has the days in one button, and the choice taken there and in Filter is kept for next time', async () => {
+    const margins = vi.spyOn(retailAnalytics, 'margins').mockResolvedValue({ from: daysBefore(today, 29), to: today, target_bp: 2000, totals: { sales_minor: 900, cost_minor: 400, profit_minor: 500, margin_bp: 5555 }, by_product: [], by_category: [] } as never);
+    const page = show(<MarginsPage />);
+    expect((await screen.findByText('UGX 500')).closest('.key-figure')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Price changes' })).toBeNull();
+    expect(screen.getByTestId('nothing-in').textContent).toContain('price changes');
+    fireEvent.click(screen.getByRole('button', { name: 'Days: Last 30 days' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Choose the days' })).getByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(margins).toHaveBeenLastCalledWith(expect.objectContaining({ from: daysBefore(today, 6), to: today, targetBp: 2000 })));
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+    fireEvent.change(await screen.findByLabelText('Margin target'), { target: { value: '30' } });
+    await waitFor(() => expect(margins).toHaveBeenLastCalledWith(expect.objectContaining({ targetBp: 3000 })));
+    page.unmount();
+    show(<MarginsPage />);
+    expect(await screen.findByRole('button', { name: 'Days: Last 7 days' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeTruthy();
+  });
+
+  it('Controls says in one line that there is nothing to check, and still offers every check', async () => {
+    const card = (metric: string) => ({ metric, tracked: true, count: 0, previous_count: 0, value_minor: 0 });
+    vi.spyOn(retailControls, 'summary').mockResolvedValue({ cards: ['voided_sales', 'returns'].map(card), period: { from: today, to: today, sales_count: 0, sales_minor: 0 } } as never);
+    vi.spyOn(retailControls, 'patterns').mockResolvedValue({ items: [] } as never);
+    const groups = vi.spyOn(retailControls, 'groups').mockResolvedValue({ items: [] } as never);
+    show(<ControlsPage />);
+    expect(await screen.findByText('Nothing to check in these days.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Repeat patterns' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 2 checks' }));
+    fireEvent.click(document.querySelector('[data-metric="returns"]') as HTMLElement);
+    await waitFor(() => expect(groups).toHaveBeenLastCalledWith('returns', expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything()));
+  });
+
+  it('Daily profit leaves out lines of UGX 0 and the days with nothing in them', () => {
+    const day = (date: string, sales: number) => ({ date, branch_id: shop, sales_minor: sales, cost_of_sales_minor: sales / 2, usage_cost_minor: 0, stocktake_difference_minor: 0, profit_minor: sales / 2 });
+    const { container } = show(<ProfitTable report={{ from: daysBefore(today, 1), to: today, profit_minor: 500, rows: [day(today, 1000), day(daysBefore(today, 1), 0)] } as never} />);
+    expect(container.textContent).not.toContain('UGX 0');
+    expect(container.textContent).toContain('Cost UGX 500');
+    expect(container.textContent).toContain('Nothing sold or spent on 1 of these days.');
+  });
+
+  it('Evening report says No sales yet today in place of zeros, and still shows money that moved', () => {
+    const zero = { sales_minor: 0, sale_count: 0, profit_minor: 0, cash_minor: 0, mobile_money_minor: 0, credit_minor: 0, savings_minor: 0, cash_expected_minor: 0, expected_to_bank_minor: 0, banked_minor: 0, expenses: [] };
+    const [one, two] = EVENING_SAMPLE.shops ?? [];
+    const { container } = show(<EveningReportView r={{ ...EVENING_SAMPLE, business_date: today, total: { ...EVENING_SAMPLE.total, ...zero }, shops: [{ ...one, ...zero }, { ...two, ...zero, banked_minor: 40000 }], top_items: [], sellers: [], cancels: [], ai_lines: [] }} />);
+    expect(screen.getByText('No sales yet today')).toBeTruthy();
+    expect(screen.queryByText(one?.name ?? '')).toBeNull();
+    expect(screen.getByText('Banked').parentElement?.textContent).toContain('UGX 40,000');
+    expect(container.textContent).not.toMatch(/UGX 0(?!\d)/);
+  });
+
+  it('All sales says a single year once, and both All and the years when there are two', async () => {
+    const year = (key: string) => ({ key, from: `${key}-01-01`, to: `${key}-12-31`, sales_count: 3, total_minor: 9000 });
+    const summary = vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [year('2026')] } as never);
+    const page = show(<AllSales />);
+    expect(await screen.findByRole('button', { name: /^2026/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^All\b(?! sales)/ })).toBeNull();
+    page.unmount();
+    summary.mockResolvedValue({ items: [year('2026'), year('2025')] } as never);
+    show(<AllSales />);
+    expect(await screen.findByRole('button', { name: /^2025/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^All\b(?! sales)/ })).toBeTruthy();
+  });
+});

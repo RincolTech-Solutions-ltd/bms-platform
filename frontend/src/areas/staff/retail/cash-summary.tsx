@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
-import { showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
@@ -13,7 +13,8 @@ import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLev
 import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
 import { periodTitle } from './sales-grouped-state';
-import { Gate, Money, Problem, money, useBranchName, useBranchView } from './ui';
+import { Gate, Money, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
@@ -121,7 +122,8 @@ export function levelFigures(rows: CashDailyRow[], day: boolean): RowFigures {
   if (t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
   // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.
   if (t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
-  if (closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
+  // Issue #1410: a day has one main figure, the closing cash; what was expected is in its card, one tap away.
+  if (!day && closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
   if (t.imported > 0) parts.push(<span key="imported">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
   if (flag) parts.push(<strong key="flag" className="rt-cash-flag">{flag}</strong>);
   const end = closing !== undefined ? { word: 'Closing', minor: closing } : t.expectedMinor !== undefined ? { word: 'Expected', minor: t.expectedMinor } : undefined;
@@ -221,10 +223,17 @@ export function CashSummary() {
     banked: reach('bankingReport', '/staff/retail/banking-report'),
     savings: reach('savings', '/staff/retail/savings'),
   };
+  const phone = useIsPhone();
+  const head = phone && (
+    <>
+      <PeriodButton from={window.from} to={window.to} tour="cash-window" onChange={(range) => { window.setFrom(range.from); window.setTo(range.to); }} />
+      <ReportToolsSlot />
+    </>
+  );
   return (
-    <Gate screen="cashSummary" title="Cash summary">
+    <Gate screen="cashSummary" title="Cash summary" head={head}>
       <SavedReportNotice report="cash" />
-      <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
+      {!phone && <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>}
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
           {report.isError && <Problem error={shownError(report)} />}

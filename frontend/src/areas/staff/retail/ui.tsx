@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ReportToolsPlace } from '../../../app/ui/PeriodPicker';
+import { ReportHead } from '../../../app/ui/ReportHead';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
@@ -126,7 +127,7 @@ export function Problem({ error }: { error: unknown }) {
 }
 
 /** Shows its children only when the session may use the screen; otherwise nothing of the screen. */
-export function Gate({ screen, title, children, wide, quietTitle = false }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean }) {
+export function Gate({ screen, title, children, wide, quietTitle = false, head }: { screen: RetailScreen; title: string; children: ReactNode; wide?: boolean; /** The title for a screen reader only, where the tab under the list names the screen (issue #1395). */ quietTitle?: boolean; /** A report on a phone: what stands beside its title, the days and Filter (issue #1410). */ head?: ReactNode }) {
   const { me } = useStaff();
   if (!canUse(me, screen)) {
     return (
@@ -138,9 +139,11 @@ export function Gate({ screen, title, children, wide, quietTitle = false }: { sc
   }
   return (
     <main className={wide ? 'rt rt-wide' : 'rt'}>
-      <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>
       {/* Issue #1159: a report's small icon buttons (Group by) go to the period picker's days line, wherever they are drawn. */}
-      <ReportToolsPlace>{children}</ReportToolsPlace>
+      <ReportToolsPlace>
+        {head ? <ReportHead title={title}>{head}</ReportHead> : <h1 className={quietTitle ? 'visually-hidden' : undefined}>{title}</h1>}
+        {children}
+      </ReportToolsPlace>
     </main>
   );
 }

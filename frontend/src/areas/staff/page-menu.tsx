@@ -18,6 +18,12 @@ import { mustSetUp } from './two-step/state';
 // screens listed here have it; every other screen keeps the bar of issues #526 and #1075. What the bar and the line under it held
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
+/** The reports whose figures come first, under ReportHead (issue #1410): the same one-row bar. */
+const REPORT_SCREENS = new Set([
+  '/staff/insights', '/staff/retail/stock-health', '/staff/retail/sales-analysis', '/staff/retail/margins', '/staff/retail/credit-control', '/staff/retail/controls',
+  '/staff/retail/orders-report', '/staff/retail/sales', '/staff/retail/cash-summary', '/staff/retail/profit', '/staff/retail/evening-report',
+]);
+
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
 const LIST_SCREENS = new Set([
   '/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/retail/orders', '/staff/retail/supplier-payments',
@@ -29,7 +35,8 @@ const LIST_SCREENS = new Set([
 export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  return phone && LIST_SCREENS.has(pathname.replace(/\/+$/, '')) && !mustSetUp(me);
+  const at = pathname.replace(/\/+$/, '');
+  return phone && (LIST_SCREENS.has(at) || REPORT_SCREENS.has(at)) && !mustSetUp(me);
 }
 
 /**

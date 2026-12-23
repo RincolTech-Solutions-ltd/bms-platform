@@ -244,7 +244,7 @@ export const marginsPage: Tour = {
   page: '/staff/retail/margins',
   steps: [
     rangeStep('margins-range', 'The margins are for what sold in these days.'),
-    retail({ id: 'target', target: 'margins-target', title: 'Your margin target', body: 'Pick the margin you want. Items that sold below it are listed first, in red.' }),
+    retail({ id: 'target', target: 'margins-target', title: 'Your margin target', body: 'Pick the margin you want. Items that sold below it are listed first.' }),
     retail({ id: 'results', target: 'margins-results', title: 'Read the results', body: 'See profit by item and category, and what a price change did to sales and margin.' }),
   ],
 };
@@ -281,7 +281,7 @@ export const creditControlPage: Tour = {
   steps: [
     rangeStep('credit-range', 'It chooses which payments are listed. What is owed is always as of today.'),
     retail({ id: 'sort', target: 'credit-sort', title: 'Order the overdue list', body: 'Show the biggest amounts first, or the oldest first.' }),
-    retail({ id: 'results', target: 'credit-results', title: 'Who owes you', body: 'See what customers who owe have to pay and how late it is. Tap a buyer to open their account, or the link at the top to see the credit sales.' }),
+    retail({ id: 'results', target: 'credit-results', title: 'Who owes you', body: 'See what customers who owe have to pay and how late it is. Tap a buyer to open their account, or the link under the total to see the credit sales.' }),
   ],
 };
 
