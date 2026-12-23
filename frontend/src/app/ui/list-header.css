@@ -205,6 +205,11 @@
     position: static;
   }
 
+  /* The first row stands right under the headings, as an item's line does. */
+  .lh-end ~ * .row-list.row-list {
+    margin-top: 0;
+  }
+
   /* A row or a button the keyboard moves to stops clear of the header and of the bottom tabs. */
   .lh-end ~ [data-tour],
   .lh-end ~ * :is(a, button, input, select, textarea) {
