@@ -14,7 +14,6 @@ import { custodyWords, ownerWords, TYPES, typeWords } from './collateral-state';
 import { mayManageCollateral, showCollateral } from './member-permissions';
 import { Amount, LenderList, ListLoading, RowBody, Rows } from './lender-list';
 import { CollateralGate, CustomerNav } from './member-ui';
-import { Amounts } from '../../../components/Amounts';
 
 // The collateral register (FR-COL-01 to FR-COL-06): every item in the branch chosen at the top, filtered by kind and by who
 // holds it, each opening to its own page. The server has no free-text search over collateral, so the words typed here narrow

@@ -537,7 +537,7 @@
   margin-right: 0;
 }
 
-button.ps-line .list-row-chevron > svg {
+button.ps-line[aria-expanded] .list-row-chevron > svg {
   transform: rotate(90deg);
 }
 
@@ -555,6 +555,39 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
 .ps-table small {
   font-size: var(--text-xs);
   font-weight: var(--weight-regular);
+}
+
+/* Records (orders, payments, invoices): a word, a day and an amount. */
+.ps-headings.record-columns,
+.ps-list .ps-figures.record-columns {
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) minmax(0, 6fr);
+}
+
+.list-foot {
+  display: grid;
+  gap: var(--tap-gap);
+  margin-top: var(--space-5);
+}
+
+/* A first column of words (Items' category, a customer's name): at the left, where the names over it start. */
+.ps-headings > .ps-first {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.ps-figure.ps-first {
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  text-align: left;
+}
+
+.ps-category {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ps-word {
@@ -2544,6 +2577,11 @@ td.num.qty-packs {
 
 /* The round + of a list or report page (issue #1142, ADR-169), as in the owner's old app: bottom right, above the bottom tabs
    (and the home indicator), never at the top of the page. The page keeps room under its last row so the button never covers it. */
+.add-fab,
+.add-fab:hover:not(:disabled) {
+  background: var(--color-primary);
+}
+
 .add-fab {
   position: fixed;
   right: var(--space-4);
@@ -2556,8 +2594,9 @@ td.num.qty-packs {
   height: var(--space-8);
   min-width: var(--tap);
   min-height: var(--tap);
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-primary);
   color: var(--color-on-primary);
   box-shadow: var(--shadow-lg);
   text-decoration: none;

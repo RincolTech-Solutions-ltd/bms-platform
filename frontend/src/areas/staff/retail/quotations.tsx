@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
@@ -16,11 +16,15 @@ import { defaultPrice, draftTotal, lineFigures, newLine, resolveRequestOf, withU
 import { qtyWords } from './units-state';
 import { SaleLineCard, useSettled } from './sale';
 import { CustomerPicker } from './customer-picker';
-import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
+import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './screen-link';
+import { AddHere } from './screen-link';
+import { Sheet } from '../../../app/ui/Sheet';
+import { useBackCloses } from '../../../app/back';
+import { RecordHeader, RecordLines, ListFoot, chipsFor, keepWithin } from './phone-list';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
@@ -96,13 +100,16 @@ function MadeIntoSale({ saleId, saleNo, invoice, branchId }: { saleId?: string; 
 }
 
 /** One quotation: who it is for, until when, what it comes to, its lines, and what can still be done with it. */
-export function QuotationCard({ q: listed, branchName, made, onConverted }: {
+export function QuotationCard({ q: listed, branchName, made, onConverted, bare = false }: {
   q: Quotation;
   branchName?: string;
   /** Issue #1217: what this page made of it, so the card says so after the list no longer holds it (Show: Open). */
   made?: Converted;
   onConverted?: (q: Quotation, r: Converted) => void;
+  /** In a sheet headed by its number: no card of its own (issue #1402). */
+  bare?: boolean;
 }) {
+  const Box = bare ? 'div' : 'li';
   const { me } = useStaff();
   const opens = useBuyerOpens();
   const queryClient = useQueryClient();
@@ -146,7 +153,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
   // A store never sells (ADR-048), so a quotation made there cannot be turned into a sale.
   const canSell = holdsAt(me, 'retail.sale.create', q.branch_id) && !(me.branches ?? []).some((b) => b.id === q.branch_id && b.sells_goods === false);
   return (
-    <li className="rt-card" data-testid={`quotation-${q.id}`}>
+    <Box className={bare ? 'stack' : 'rt-card'} data-testid={`quotation-${q.id}`}>
       <p>
         <strong>{q.number}</strong> <span className={`badge badge-${state.tone}`}>{state.label}</span>
       </p>
@@ -182,7 +189,7 @@ export function QuotationCard({ q: listed, branchName, made, onConverted }: {
       )}
       <Problem error={convert.error ?? cancel.error} />
       {done?.note && <p className="hint" data-testid="convert-note">{done.note}</p>}
-    </li>
+    </Box>
   );
 }
 
@@ -319,6 +326,9 @@ export function QuotationsPage() {
   const queryClient = useQueryClient();
   const search = useLiveSearch();
   const [status, setStatus] = useState<Status>('open');
+  const phone = useIsPhone();
+  // On a phone a quotation opens in a sheet, and the form takes the list's place (issue #1402).
+  const [opened, setOpened] = useState('');
   // Issue #1217: the quotations made into a sale here, kept in the list where they were (Show: Open no longer holds them).
   const [madeHere, setMadeHere] = useState<{ q: Quotation; r: Converted; at: number }[]>([]);
   useEffect(() => setMadeHere([]), [status, search.term, branchId, all]);
@@ -330,7 +340,7 @@ export function QuotationsPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
     enabled: all || branchId !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: keepWithin(2, all ? 'all' : branchId),
   });
   const listed = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const items = [...listed];
@@ -339,32 +349,80 @@ export function QuotationsPage() {
   }
   const madeOf = (id: string | undefined) => madeHere.find((m) => m.q.id === id)?.r;
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
+  useBackCloses(phone && making, () => setMaking(false));
+  const help = 'A quotation offers prices until a date. It reserves no stock and posts nothing. When the buyer says yes, make it a sale here.';
+  const store = atStore && <p className="hint">{single.branchName} is a store, and a store does not sell or quote. Choose a shop to make a quotation.</p>;
+  const chooseOne = <p className="hint">Choose one branch at the top of the page to make a quotation.</p>;
+  const card = (q: Quotation, bare = false) => (
+    <QuotationCard key={q.id} q={q} bare={bare} branchName={all ? nameOf(q.branch_id) : undefined} made={madeOf(q.id)}
+      onConverted={(made, r) => setMadeHere((m) => [...m.filter((x) => x.q.id !== made.id), { q: made, r, at: Math.max(0, items.findIndex((x) => x.id === made.id)) }])} />
+  );
+  const form = single.branchId !== null && (
+    <section aria-label="New quotation">
+      <h2>New quotation for {single.branchName}</h2>
+      <QuotationForm
+        key={formKey}
+        branchId={single.branchId}
+        onSaved={() => {
+          setMaking(false);
+          setFormKey((k) => k + 1);
+          void queryClient.invalidateQueries({ queryKey: ['retail', 'quotations'] });
+          void queryClient.invalidateQueries({ queryKey: ['retail', 'documents'] });
+        }}
+      />
+      <button type="button" onClick={() => setMaking(false)}>Close the form</button>
+    </section>
+  );
+  const more = list.hasNextPage && (
+    <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+      {list.isFetchingNextPage ? 'Loading' : 'Show more'}
+    </button>
+  );
+  if (phone) {
+    const heads: [string, string, string] = ['Status', 'Valid until', 'Total'];
+    const shown = items.find((q) => q.id === opened);
+    return (
+      <Gate screen="quotations" title="Quotations" quietTitle={!making}>
+        {making && !atStore ? (form || chooseOne) : (
+          <>
+            {store}
+            <RecordHeader
+              id="search-quotations" label="Number or buyer" nouns={['quotation', 'quotations']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
+              chips={chipsFor<Status>([{ value: 'open', label: 'Open' }, { value: 'converted', label: 'Made into a sale' }, { value: 'cancelled', label: 'Cancelled' }], status, 'all', setStatus)}
+              where={all ? 'All branches' : single.branchName} heads={heads} tour="quotations-list"
+            />
+            {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+            <Problem error={list.error} />
+            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Tap + to make one.'}</p>)}
+            <SearchResults fetching={fetching}>
+              <RecordLines
+                label="Quotations" heads={heads} onOpen={setOpened}
+                lines={items.map((q) => ({
+                  id: q.id ?? '', name: q.buyer_name || 'No buyer named', note: [q.number, all && nameOf(q.branch_id)].filter(Boolean).join(', '),
+                  first: quotationState(madeOf(q.id) ? { status: 'converted', expired: false } : q).label, second: showDate(q.valid_until), amount: q.total_minor ?? 0,
+                }))}
+              />
+            </SearchResults>
+            {more}
+            <ListFoot><Hint full tour="quotations-help">{help}</Hint></ListFoot>
+            {!atStore && <AddHere label="New quotation" onClick={() => setMaking(true)} tour="quotation-new" />}
+            <Sheet open={shown !== undefined} onClose={() => setOpened('')} title={shown?.number ?? ''}>{shown && card(shown, true)}</Sheet>
+          </>
+        )}
+      </Gate>
+    );
+  }
   return (
     <Gate screen="quotations" title="Quotations" wide>
-      <Hint tour="quotations-help">A quotation offers prices until a date. It reserves no stock and posts nothing. When the buyer says yes, make it a sale here.</Hint>
-      {atStore && <p className="hint">{single.branchName} is a store, and a store does not sell or quote. Choose a shop to make a quotation.</p>}
+      <Hint tour="quotations-help">{help}</Hint>
+      {store}
       {!making && !atStore && (
         <button type="button" className="rt-primary" disabled={single.branchId === null} data-tour="quotation-new" onClick={() => setMaking(true)}>
           New quotation
         </button>
       )}
-      {!making && !atStore && single.branchId === null && <p className="hint">Choose one branch at the top of the page to make a quotation.</p>}
-      {making && !atStore && single.branchId !== null && (
-        <section aria-label="New quotation">
-          <h2>New quotation for {single.branchName}</h2>
-          <QuotationForm
-            key={formKey}
-            branchId={single.branchId}
-            onSaved={() => {
-              setMaking(false);
-              setFormKey((k) => k + 1);
-              void queryClient.invalidateQueries({ queryKey: ['retail', 'quotations'] });
-              void queryClient.invalidateQueries({ queryKey: ['retail', 'documents'] });
-            }}
-          />
-          <button type="button" onClick={() => setMaking(false)}>Close the form</button>
-        </section>
-      )}
+      {!making && !atStore && single.branchId === null && chooseOne}
+      {making && !atStore && form}
       <div data-tour="quotations-list">
         <SearchBox id="search-quotations" label="Number or buyer" search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage} />
         <label htmlFor="quotation-status">Show</label>
@@ -382,19 +440,12 @@ export function QuotationsPage() {
               search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">No quotations here. Make one with New quotation.</p>
             ) : (
               <ul style={{ listStyle: 'none', padding: 0 }}>
-                {items.map((q) => (
-                  <QuotationCard key={q.id} q={q} branchName={all ? nameOf(q.branch_id) : undefined} made={madeOf(q.id)}
-                    onConverted={(made, r) => setMadeHere((m) => [...m.filter((x) => x.q.id !== made.id), { q: made, r, at: Math.max(0, items.findIndex((x) => x.id === made.id)) }])} />
-                ))}
+                {items.map((q) => card(q))}
               </ul>
             )}
           </SearchResults>
         )}
-        {list.hasNextPage && (
-          <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-            {list.isFetchingNextPage ? 'Loading' : 'Show more'}
-          </button>
-        )}
+        {more}
       </div>
     </Gate>
   );

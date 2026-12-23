@@ -115,7 +115,7 @@ export function LenderList({ id, title, label, placeholder, search, fetching, sh
               {box({
                 placeholder,
                 trailing: (
-                  <ListFilter tour={filterTour} on={chips.filter((c) => c.on).length} done="Show the list" said={shown === undefined ? undefined : `${shown}${more ? ' or more' : ''} shown`} onClear={() => { onClear(); toTop(); }}>
+                  <ListFilter holds={filterTour ? `list-view ${filterTour}` : undefined} on={chips.filter((c) => c.on).length} done="Show the list" said={shown === undefined ? undefined : `${shown}${more ? ' or more' : ''} shown`} onClear={() => { onClear(); toTop(); }}>
                     <div className="ll-filters" onChange={toTop}>{filters}</div>
                   </ListFilter>
                 ),

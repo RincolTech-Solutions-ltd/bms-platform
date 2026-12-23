@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -29,7 +29,7 @@ import { unitWord } from './units-state';
 import { ItemPhoto, PhotoChoice, sendNewPhoto, shownPhoto } from './item-photo';
 import { PhotoGallery } from './item-gallery';
 import { ItemAddedNext, NextSteps } from './next-steps';
-import { ScreenLink, useAddress } from './screen-link';
+import { AddHere, ScreenLink, useAddress } from './screen-link';
 import { Star } from './purchasing-ui';
 import { ADD_NEEDS_COST, UNITS, canUse, capabilityOn, holds, holdsAt, mayAddItems, mayAddPacks } from './permissions';
 import { NewItemPackages, UsualLevel, answeredPieces, forSmallest, newPackageRow, packErrorOf, packageAsUnit, oneOf, packsToSend, piecePriceOf, rowPieces, rowProblem, withPackages, type PackageRow, type UsualAnswer } from './new-item-packs';
@@ -38,8 +38,13 @@ import { ItemElsewhere } from './stock-elsewhere';
 import { UnitPicker } from './unit-picker';
 import { GroupControls, GroupedCards, useCategoryGroups } from './category-groups';
 import { CategoryPicker } from './category-picker';
-import { CategoryChips, FindBar, ItemRow, NoItem, onlyMatch, useChosenChip, useFindTerm } from './phone-find';
-import { RowList } from '../../../app/ui/ListRow';
+import { CategoryChips, FindBar, ItemHeadings, ItemLines, NoItem, onlyMatch, useChosenChip, useFindTerm } from './phone-find';
+import { chipsOf } from './phone-find-state';
+import { Folded } from '../../../app/ui/Folded';
+import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
+import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { Segmented } from '../../../app/ui/Segmented';
+import { ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
@@ -727,6 +732,32 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   return mode === 'edit' ? <ProductForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /> : <PriceForm product={shown} onSaved={onSaved} onCancel={onCancel} />;
 }
 
+/** Which items the list shows, in the old app's words (issue #830). */
+const SHOWN = [{ value: 'active', label: 'On sale' }, { value: 'off', label: 'Deleted only' }, { value: 'all', label: 'Show deleted too' }] as const;
+
+function SizesLinks() {
+  return (
+    <>
+      <Link className="btn" to={SIZES_NEW as never} data-tour="product-add-sizes">Add an item with sizes and colours</Link>
+      <Link className="btn" to={SIZES_JOIN as never} data-tour="product-join-sizes">Join items as sizes of one item</Link>
+    </>
+  );
+}
+
+/** On a phone the + of Items opens Add an item, and the other ways in stand over the form in one row (issue #1402). */
+function OtherWaysToAdd() {
+  const { me } = useStaff();
+  return (
+    <Folded on label="Other ways to add items">
+      <p className="cluster">
+        {canUse(me, 'quickAdd') && <Link className="btn" to={'/staff/retail/quick-add' as never}>Quick add</Link>}
+        {canUse(me, 'importer') && <Link className="btn" to={'/staff/retail/catalogue/import' as never}>Add many items</Link>}
+        <SizesLinks />
+      </p>
+    </Folded>
+  );
+}
+
 export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: string) => void; onPrice: (id: string) => void; onAdd: () => void; added?: Product }) {
   const { me } = useStaff();
   const profit = useProfitAccess();
@@ -736,7 +767,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const phone = useIsPhone();
   // Issue #690: the stock of each item in the branch in use, so a phone row shows it in packs and pieces.
   // The server refuses branch_id to a session that may not read stock there, so it is asked only then.
-  const { all, branchId } = useBranchView();
+  const { all, branchId, branchName } = useBranchView();
+  useTopOnSearch(search.term, phone);
   const stockAt = !all && branchId && holdsAt(me, 'retail.stock.read', branchId) ? branchId : '';
   const [activeFilter, setActiveFilter] = useState<'active' | 'off' | 'all'>('active');
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
@@ -769,7 +801,8 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
     queryFn: ({ pageParam, signal }) => retail.listCatalogue({ query, categoryId, unitId: shownUnit, branchId: stockAt, ...(active === undefined ? {} : { active }), ...(pageParam ? { cursor: pageParam } : {}), signal }),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
-    placeholderData: keepPreviousData,
+    // Another shop never shows the last one's stock under its name (issue #1395).
+    placeholderData: (last, asked) => (asked?.queryKey[7] === stockAt ? last : undefined),
     // A unit from the address waits for the unit list, so one that is gone never shows an empty list first.
     enabled: chipReady && (unitId === '' || units.data !== undefined || units.isError),
   });
@@ -783,23 +816,68 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   const g = useCategoryGroups({ screen: 'items', items, categoryOf: (p) => p.category, resetKey: [query, categoryId, shownUnit, activeFilter].join('|'), searching: query !== '', pending: page.isPlaceholderData });
   const card = (p: Product) => <ProductCard key={p.id} product={p} showCost={profit} canPrice={canPrice} onEdit={() => onEdit(p.id ?? '')} onPrice={() => onPrice(p.id ?? '')} extra={<><ScreenLink screen="stock" to="/staff/retail/stock" search={p.id ? { item: p.id } : undefined} label={`See the stock of ${p.description}`}>Stock</ScreenLink> <ItemPageLink productId={p.id} name={p.description} /></>} />;
   const chosenName = (categories.data ?? []).find((c) => c.id === categoryId)?.name;
-  const sizes = (
+  // Issue #690: search first, the category chips under it, both kept at the top on a phone, where each item is one row that opens it.
+  const exporting = <ExportButton exportKey="retail.export.items" what="the items on screen, every one, not only the ones loaded" params={{ q: query || undefined, category_id: categoryId || undefined, unit_id: shownUnit || undefined, active: active === undefined ? undefined : String(active) }} />;
+  const unknown = (
     <>
-      <Link className="btn" to={SIZES_NEW as never} data-tour="product-add-sizes">Add an item with sizes and colours</Link>
-      <Link className="btn" to={SIZES_JOIN as never} data-tour="product-join-sizes">Join items as sizes of one item</Link>
+      {unknownCategory && <p className="hint" role="status" data-testid="category-not-found">That category could not be found, so every category is shown.</p>}
+      {unknownUnit && <p className="hint" role="status" data-testid="unit-not-found">That unit could not be found, so the items of every unit are shown.</p>}
     </>
   );
-  // Issue #690: search first, the category chips under it, both kept at the top on a phone, where each item is one row that opens it.
-  return (
+  // How many there are is known only once the last page is in.
+  const counted = page.data && !page.hasNextPage && !finding ? items.length : undefined;
+  const words = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'item' : 'items'}`;
+  const pick = (id: string) => { setCategoryId(id); toTop(); };
+  // The category is what this list is narrowed by most, so each one is a chip, the chosen one first; the sheet has them too.
+  const chosen = (categories.data ?? []).find((c) => c.id === categoryId);
+  const chips: ListChip[] = [
+    ...(shownUnit !== '' ? [{ key: 'unit', label: `Unit: ${unitName ?? 'one unit'}`, on: true, onTap: () => { setUnitId(''); toTop(); } }] : []),
+    ...(activeFilter !== 'active' ? [{ key: 'active', label: activeFilter === 'off' ? 'Deleted only' : 'With deleted', on: true, onTap: () => { setActiveFilter('active'); toTop(); } }] : []),
+    ...(chosen ? [{ key: chosen.id ?? '', label: chosen.name ?? '', count: counted, on: true, onTap: () => pick('') }] : []),
+    ...chipsOf(categories.data ?? [], categoryId).filter((c) => c.id !== '' && c.id !== categoryId).map((c) => ({ key: c.id, label: c.name, count: c.count, on: false, onTap: () => pick(c.id) })),
+  ];
+  const top = phone ? (
+    <>
+      {unknown}
+      <ListHeader
+        tour="product-search"
+        search={
+          <SearchBox
+            id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={page.data ? items.length : undefined} more={page.hasNextPage}
+            placeholder={counted ? `Search ${words(counted)}` : 'Search items'}
+            trailing={
+              <ListFilter
+                holds="product-filters" on={chips.filter((c) => c.on).length} done={counted === undefined ? 'Show the items' : `Show ${words(counted)}`} said={counted === undefined || search.term !== '' ? undefined : words(counted)}
+                onClear={() => { setCategoryId(''); setActiveFilter('active'); setUnitId(''); toTop(); }}
+              >
+                <div>
+                  <h3>Category</h3>
+                  <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={pick} />
+                </div>
+                <div>
+                  <h3>Show</h3>
+                  <Segmented label="Show" options={SHOWN} value={activeFilter} onChange={(next) => { setActiveFilter(next); toTop(); }} />
+                </div>
+              </ListFilter>
+            }
+          />
+        }
+        chips={<ListChips chips={chips} found={search.term !== '' && counted !== undefined ? `${counted} found` : undefined} />}
+        tools={<ReportToolsSlot />}
+        where={<ShopNow name={all ? 'All branches' : branchName} />}
+        heads={items.length > 0 && <ItemHeadings stock={stockAt !== ''} />}
+      />
+      {exporting}
+    </>
+  ) : (
     <>
       <FindBar>
         <div data-tour="product-search"><SearchBox id="items-search" label="Search by name, code, barcode or category" search={search} fetching={finding} count={page.data ? items.length : undefined} more={page.hasNextPage} /></div>
         <CategoryChips categories={categories.data ?? []} value={categoryId} onChange={setCategoryId} />
       </FindBar>
       {/* Issue #1317 (ADR-196): every item under the search, category, unit and in use switch on screen; the search is kept masked. */}
-      <ExportButton exportKey="retail.export.items" what="the items on screen, every one, not only the ones loaded" params={{ q: query || undefined, category_id: categoryId || undefined, unit_id: shownUnit || undefined, active: active === undefined ? undefined : String(active) }} />
-      {unknownCategory && <p className="hint" role="status" data-testid="category-not-found">That category could not be found, so every category is shown.</p>}
-      {unknownUnit && <p className="hint" role="status" data-testid="unit-not-found">That unit could not be found, so the items of every unit are shown.</p>}
+      {exporting}
+      {unknown}
       {shownUnit !== '' && (unitName !== undefined || units.isError) && (
         <div role="status" className="alert alert-info" data-testid="one-unit">
           <p>Showing only the items whose single unit or package is {unitName ?? 'this unit'}.</p>
@@ -812,7 +890,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         {/* Issue #870: a list of items at once on Import items, beside Quick add. */}
         {canUse(me, 'importer') && <Link className="btn" to={'/staff/retail/catalogue/import' as never}>Add many items</Link>}
         {mayAddItems(me) && <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>}
-        {!phone && mayAddItems(me) && sizes}
+        {mayAddItems(me) && <SizesLinks />}
       </p>
       {/* Issue #1161 (ADR-174): only someone who sees buying prices adds items; anyone else is told so, once. */}
       {!mayAddItems(me) && <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>}
@@ -824,12 +902,15 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         <div>
           <label htmlFor="items-active">Show</label>
           <select id="items-active" value={activeFilter} onChange={(e) => setActiveFilter(e.target.value as 'active' | 'off' | 'all')}>
-            <option value="active">On sale</option>
-            <option value="off">Deleted only</option>
-            <option value="all">Show deleted too</option>
+            {SHOWN.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
       </div>
+    </>
+  );
+  return (
+    <>
+      {top}
       {page.isPending && <p className="loading">Loading</p>}
       <Problem error={page.error} />
       {page.data && items.length === 0 && !looking && (search.term ? (
@@ -842,11 +923,11 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         />
       ) : shownUnit !== ''
         ? <p className="empty-state">No items use this unit. Choose Show every unit, or give an item this unit with Change.</p>
-        : <p className="empty-state">No items found. Add one with Add an item, or choose another category.</p>)}
+        : <p className="empty-state">{phone && mayAddItems(me) ? 'No items found. Tap + to add one, or choose another category.' : 'No items found. Add one with Add an item, or choose another category.'}</p>)}
       <div data-tour="product-list">
         <SearchResults fetching={finding}>
           {phone ? (
-            items.length > 0 && <RowList label="Items">{items.map((p) => <ItemRow key={p.id} product={p} onOpen={() => onEdit(p.id ?? '')} />)}</RowList>
+            items.length > 0 && <ItemLines items={items} stock={stockAt !== ''} onOpen={onEdit} />
           ) : (
             <>
               {items.length > 0 && <GroupControls state={g} paged={page.hasNextPage} />}
@@ -856,8 +937,9 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         </SearchResults>
       </div>
       {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage || page.isPlaceholderData}>{page.isFetchingNextPage ? 'Loading' : 'Show more items'}</button>}
-      {/* On a phone the list comes right after the search; the sizes and colours ways to add follow it. */}
-      {phone && mayAddItems(me) && <p className="cluster">{sizes}</p>}
+      {phone && (mayAddItems(me)
+        ? <AddHere label="Add an item" onClick={onAdd} tour="product-add" holds="product-add-sizes product-join-sizes" />
+        : <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>)}
     </>
   );
 }
@@ -867,6 +949,7 @@ export const PACKS_HINT = 'Tap an item to add its carton or box.';
 
 export function ProductsPage() {
   const { me } = useStaff();
+  const phone = useIsPhone();
   const [view, setView] = useItemView();
   // Issue #1055: Fix of a refused price change kept on the phone opens its item's price form, `?price=<id>`, once.
   const { search: asked, go } = useAddress();
@@ -885,7 +968,7 @@ export function ProductsPage() {
   const open = (id: string) => { setAdded(undefined); setView({ mode: 'edit', id }); };
   const saved = (text: string, item?: Product) => { setAdded(item); show(text, 'success'); back(); };
   return (
-    <Gate screen="products" title="Items">
+    <Gate screen="products" title="Items" quietTitle={phone && view.mode === 'list'}>
       {/* Issue #700: once Add an item saves, its next steps lead the list until another item is saved or opened. */}
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
       {view.mode === 'list' && fromPacks && <div data-testid="packs-hint"><Hint full>{PACKS_HINT}</Hint></div>}
@@ -894,7 +977,10 @@ export function ProductsPage() {
       {view.mode === 'edit' && (me.permissions ?? []).includes(PRICE) && (
         <p className="cluster"><button type="button" className="btn-sm" onClick={() => setView({ mode: 'price', id: view.id })}>Change price</button></p>
       )}
+      {/* What the item's card on a laptop also opens: its stock in each shop and every movement. */}
+      {phone && view.mode === 'edit' && <p className="cluster"><ItemPageLink productId={view.id} /></p>}
       <ScreenToast.Provider value={show}>
+        {view.mode === 'new' && phone && <OtherWaysToAdd />}
         {view.mode === 'new' && <ProductForm onSaved={saved} onCancel={back} onOpen={open} />}
         {(view.mode === 'edit' || view.mode === 'price') && <Editing id={view.id} mode={view.mode} onSaved={saved} onCancel={back} onOpen={open} />}
       </ScreenToast.Provider>

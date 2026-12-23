@@ -14,8 +14,9 @@ import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { varianceWords } from './payables-state';
 import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
-import { Gate, Problem, money, useBranchName, useToast } from './ui';
-import { BranchLink, ItemLink } from './screen-link';
+import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui';
+import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
+import { ListFoot, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -48,11 +49,44 @@ export function SupplierBillsPage() {
   const query = search.term;
   const [openOnly, setOpenOnly] = useState(false);
   const list = useCursorList(['retail', 'supplier-bills', query, openOnly], (cursor, signal) => retail.listSupplierBills({ query, openOnly, cursor, signal }));
+  const phone = useIsPhone();
+  const help = 'A supplier invoice says what a supplier wants to be paid for goods you received. Record it against the goods, and the page checks it against what you ordered and received.';
+  const exporting = <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />;
+  if (phone) {
+    const heads: [string, string, string] = ['Still owed', 'Due on', 'Invoice total'];
+    return (
+      <Gate screen="supplierBills" title="Supplier invoices" quietTitle>
+        <RecordHeader
+          id="search-bills" label="Search by our number, the supplier's invoice number or the supplier" nouns={['invoice', 'invoices']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
+          chips={chipsFor([{ value: 'open', label: 'Still owed' }], openOnly ? 'open' : '', '', (v) => setOpenOnly(v === 'open'))} where="All your branches" heads={heads} tour="bills-search"
+        />
+        {exporting}
+        {list.query.isPending && <p className="loading">Loading</p>}
+        <Problem error={list.query.error} />
+        {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Tap + to add one.'}</p>)}
+        <div data-tour="bills-list">
+          <SearchResults fetching={list.finding}>
+            <RecordLines
+              label="Supplier invoices" heads={heads} to={(id) => ({ to: '/staff/retail/supplier-bills/$billId', params: { billId: id } })}
+              lines={list.rows.map((b) => ({
+                id: b.id ?? '', name: b.supplier_name, note: [b.bill_no, b.supplier_ref && `invoice ${b.supplier_ref}`, b.kind === 'landed_cost' && 'landed cost'].filter(Boolean).join(', '),
+                first: b.status === 'voided' ? 'Voided' : (b.open_minor ?? 0) > 0 ? money(b.open_minor ?? 0) : 'Paid in full', second: showDate(b.due_date), amount: b.total_minor ?? 0,
+              }))}
+            />
+          </SearchResults>
+        </div>
+        <MoreButton list={list} noun="invoices" />
+        <ListFoot>
+          <Hint full tour="bills-help">{help}</Hint>
+          <ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments">Supplier payments</ScreenLink>
+        </ListFoot>
+        <AddButton screen="supplierBills" to="/staff/retail/supplier-bills/new" label="New supplier invoice" tour="bills-new" />
+      </Gate>
+    );
+  }
   return (
     <Gate screen="supplierBills" title="Supplier invoices">
-      <Hint tour="bills-help">
-        A supplier invoice says what a supplier wants to be paid for goods you received. Record it against the goods, and the page checks it against what you ordered and received.
-      </Hint>
+      <Hint tour="bills-help">{help}</Hint>
       <p className="cluster">
         <Link className="btn rt-primary" to="/staff/retail/supplier-bills/new" data-tour="bills-new">New supplier invoice</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
@@ -67,7 +101,7 @@ export function SupplierBillsPage() {
         </label>
       </div>
       {/* Issue #1317 (ADR-196): every invoice under the search and the switch on screen; the search is kept masked. */}
-      <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />
+      {exporting}
       {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Add one with New supplier invoice.'}</p>)}
       <div data-tour="bills-list">
         <SearchResults fetching={list.finding}>

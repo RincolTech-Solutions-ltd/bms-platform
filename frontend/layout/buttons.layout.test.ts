@@ -37,7 +37,7 @@ const PRIMARY = '.rt-primary, .btn-primary, .btn-brand, .btn-danger';
 
 /**
  * The screens, the selector of the main action of the ones that have one, of a secondary action under it, and of links drawn as
- * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct, the Items ways to add sizes.
+ * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct.
  */
 const SCREENS: { screen: string; ready: string; main?: string; secondary?: string; sized?: string }[] = [
   { screen: 'sell', ready: '.sale-bar-action', main: '.sale-bar-action' },
@@ -47,9 +47,9 @@ const SCREENS: { screen: string; ready: string; main?: string; secondary?: strin
   { screen: 'expenses', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'savings', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'setup', ready: 'main fieldset label', main: '.action-bar .rt-primary' },
-  { screen: 'items', ready: 'main [data-tour="product-list"] :is(.list-row, li)', sized: 'main a[href*="/sizes/"]' },
-  // Issue #863: one unit's items, with Show every unit in its status line.
-  { screen: 'items-unit', ready: 'main [data-testid="one-unit"] button', sized: 'main [data-testid="one-unit"] button' },
+  { screen: 'items', ready: 'main [data-tour="product-list"] :is(.ps-line, li)' },
+  // Issue #863: one unit's items, with Show every unit in its status line, a chip on a phone (#1402).
+  { screen: 'items-unit', ready: 'main [data-testid="one-unit"] button, .lh-chip[aria-pressed="true"]' },
   { screen: 'labels', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
   { screen: 'period', ready: '.period-picker' },
   { screen: 'signout', ready: '.sheet-actions button' },
@@ -90,12 +90,19 @@ async function targets(page: Page): Promise<Target[]> {
       for (let box: HTMLElement | null = el as HTMLElement; box; box = box.parentElement) {
         const position = getComputedStyle(box).position;
         if (!/^(sticky|fixed)$/.test(position)) continue;
-        const r = box.getBoundingClientRect();
+        const own = box.getBoundingClientRect();
+        let r: { left: number; top: number; right: number; bottom: number } = own;
+        // The rows of a phone's list header (#1395) stick one under the other as one bar, the top bar with them.
+        const HEADER = '.staff-bar-list, .lh-search, .lh-chips, .lh-heads';
+        if (box.matches(HEADER)) {
+          const parts = [...document.querySelectorAll(HEADER)].map((p) => p.getBoundingClientRect());
+          r = { left: own.left, right: own.right, top: Math.min(...parts.map((p) => p.top)), bottom: Math.max(...parts.map((p) => p.bottom)) };
+        }
         let floating = position === 'fixed';
         if (!floating) {
           const was = box.style.position;
           box.style.position = 'relative';
-          floating = Math.abs(box.getBoundingClientRect().top - r.top) > 0.5;
+          floating = Math.abs(box.getBoundingClientRect().top - own.top) > 0.5;
           box.style.position = was;
         }
         return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, floating };
@@ -128,7 +135,9 @@ async function targets(page: Page): Promise<Target[]> {
       .filter((el) => {
         const r = el.getBoundingClientRect();
         const style = getComputedStyle(el);
+        const chips = el.closest('.lh-chip-row')?.getBoundingClientRect();
         return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && !labelled(el)
+          && (chips === undefined || r.left < chips.right)
           && !(el.tagName === 'A' && inText(el))
           && !el.closest('details:not([open]) > :not(summary), [aria-hidden="true"], [inert], .visually-hidden')
           // A control inside another target (a field inside its label, a button inside a summary) is part of that target.
@@ -137,13 +146,17 @@ async function targets(page: Page): Promise<Target[]> {
           && !el.matches('.segmented');
       })
       .map((el, index) => {
-        const r = el.getBoundingClientRect();
+        const whole = el.getBoundingClientRect();
         el.dataset.measured = String(index);
+        // A chip that runs past the end of its row is there only as far as the row shows it.
+        const row = el.closest('.lh-chip-row')?.getBoundingClientRect();
+        const r = { left: whole.left, top: whole.top, right: row ? Math.min(whole.right, row.right) : whole.right, bottom: whole.bottom, width: whole.width, height: whole.height };
         const name = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`;
         const control = el.matches('.row-list > li > .list-row, .row-list > .list-row') ? el.closest('.row-list')
           : el.matches('.ps-list > li > .ps-line') ? el.closest('.ps-list')
           : el.matches('.segmented > button, .stepper > *') ? el.parentElement
-            : el.closest('.tab-bar');
+            // The Clear and Filter of the search field are the end of the field.
+            : el.closest('.sb-one-row') ?? el.closest('.tab-bar');
         if (control && !groups.has(control)) groups.set(control, groups.size);
         return {
           name, index, left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height,
@@ -163,7 +176,8 @@ const apart = (a: Box, b: Box) => Math.max(b.left - a.right, a.left - b.right, b
 function pinnedInset(all: Target[], screen: { width: number; height: number }): string[] {
   return all.flatMap((t) => {
     const bar = t.cover;
-    if (!bar) return [];
+    // The round + is a target that floats by itself, with no bar around it.
+    if (!bar || t.name.startsWith('button.add-fab') || t.name.startsWith('a.add-fab')) return [];
     const edges = [
       bar.left > 0.5 ? t.left - bar.left : Infinity,
       bar.top > 0.5 ? t.top - bar.top : Infinity,

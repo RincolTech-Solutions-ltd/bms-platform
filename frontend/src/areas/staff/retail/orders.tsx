@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -21,11 +21,13 @@ import { newLine, withUnit } from './sale-state';
 import { SaleLineCard } from './sale';
 import { CustomerPicker } from './customer-picker';
 import { BranchLink, BuyerLink, ItemLink, SaleLink, ScreenLink, useBuyerOpens } from './screen-link';
-import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useSingleBranch } from './ui';
+import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
+import { ActionBar } from '../../../app/ui/ActionBar';
+import { ListFoot, RecordHeader, RecordLines, chipsFor, keepWithin, toTop } from './phone-list';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
-import { useAddressText } from '../../../app/back';
+import { useAddressText, useBackCloses } from '../../../app/back';
 import { Figures } from '../../../app/ui/Figures';
 import { Amounts } from '../../../components/Amounts';
 
@@ -386,7 +388,7 @@ export function OrdersPage() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
     enabled: all || branchId !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: keepWithin(2, scope ?? 'all'),
   });
   const items = (list.data?.pages ?? []).flatMap((p) => p.items ?? []);
   const fetching = list.isPlaceholderData || (list.isFetching && !list.isFetchingNextPage && list.fetchStatus !== 'idle');
@@ -398,9 +400,102 @@ export function OrdersPage() {
     { view: 'today', label: 'To deliver today', count: b?.due_today },
     { view: 'overdue', label: 'Late', count: b?.overdue },
   ];
+  const phone = useIsPhone();
+  useBackCloses(phone && making, () => setMaking(false));
+  const help = 'Orders that come by WhatsApp, Instagram, Facebook, a phone call or at the counter. Saving an order keeps its items aside. The money is taken when it is delivered, and then it is a normal sale.';
+  const store = atStore && <p className="hint">{single.branchName} is a store, and a store does not sell. Choose a shop to take an order.</p>;
+  const chooseOne = <p className="hint">Choose one shop at the top of the page to take an order.</p>;
+  const form = single.branchId !== null && (
+    <section aria-label="New order">
+      <h2>New order for {single.branchName}</h2>
+      <OrderForm
+        key={formKey}
+        branchId={single.branchId}
+        onSaved={() => {
+          setMaking(false);
+          setFormKey((k) => k + 1);
+          invalidate(client);
+        }}
+      />
+      <button type="button" onClick={() => setMaking(false)}>Close the form</button>
+    </section>
+  );
+  // In a phone's Filter sheet a choice is written in place: a history step of its own would take the open sheet's, and close it.
+  const pickView = (next: View) => { setView(next, { push: !phone }); if (phone) toTop(); };
+  const pickSource = (next: OrderSource | '') => { setSource(next, { push: !phone }); if (phone) toTop(); };
+  const showing = (
+    <>
+      <label htmlFor="orders-view">Show</label>
+      <select id="orders-view" value={view} onChange={(e) => pickView(e.target.value as View)}>
+        {VIEWS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+      </select>
+      <label htmlFor="orders-source">From</label>
+      <select id="orders-source" value={source} onChange={(e) => pickSource(e.target.value as OrderSource | '')}>
+        <option value="">Every source</option>
+        {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+      </select>
+    </>
+  );
+  const more = list.hasNextPage && (
+    <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+      {list.isFetchingNextPage ? 'Loading' : 'Show more'}
+    </button>
+  );
+  const links = (
+    <>
+      <ScreenLink screen="ordersReport" to="/staff/retail/orders-report">Delivery fees and cancellations</ScreenLink>
+      <ScreenLink screen="stock" to="/staff/retail/stock">Stock</ScreenLink>
+      <ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Credit sales</ScreenLink>
+    </>
+  );
+  if (phone) {
+    const heads: [string, string, string] = ['Step', 'Deliver on', 'Total'];
+    const today = businessToday();
+    // The five counters are the chips; a view that is none of them, or one source, is a chip of its own while it is on.
+    const other = view !== 'open' && !tiles.some((t) => t.view === view) ? VIEWS.find((v) => v.value === view) : undefined;
+    const chips = [
+      ...(source ? chipsFor([{ value: source as string, label: `From ${sourceLabel(source)}` }], source as string, '', () => setSource('')) : []),
+      ...(other ? chipsFor([other], view, 'open', setView) : []),
+      ...chipsFor<View>(tiles.map((t) => ({ value: t.view, label: t.label, count: t.count })), view, 'open', setView),
+    ];
+    return (
+      <Gate screen="orders" title="Orders" quietTitle={!making}>
+        {making && !atStore ? (form || chooseOne) : (
+          <>
+            {store}
+            <RecordHeader
+              id="search-orders" label="Order number, name or phone" nouns={['order', 'orders']} search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage}
+              chips={chips} where={all ? 'All branches' : single.branchName} heads={heads} tour="orders-board" holds="orders-help"
+              filter={{ onClear: () => { pickSource(''); pickView('open'); }, children: <div>{showing}{b && <p className="hint">Delivered today: {b.delivered_today}</p>}</div> }}
+            />
+            {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+            <Problem error={list.error ?? board.error} />
+            {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="orders" /> : <p className="empty-state">{atStore ? 'No orders here.' : 'No orders here. Take one with New order.'}</p>)}
+            <div data-tour="orders-list">
+              <SearchResults fetching={fetching}>
+                <RecordLines
+                  label="Orders" heads={heads} to={(id) => ({ to: '/staff/retail/orders/$orderId', params: { orderId: id } })}
+                  lines={items.map((o) => ({
+                    id: o.id ?? '', name: o.customer_name, note: [o.order_no, all && nameOf(o.branch_id)].filter(Boolean).join(', '), first: stepOf(o.status).label,
+                    second: o.delivery_date ? showDate(o.delivery_date) : 'No day set', amount: o.total_minor ?? 0, warning: isOpen(o) && o.delivery_date && o.delivery_date < today ? 'Late' : undefined,
+                  }))}
+                />
+              </SearchResults>
+            </div>
+            {more}
+            <ListFoot>
+              <Hint full tour="orders-help">{help}</Hint>
+              <div className="stack" data-tour="orders-links">{links}</div>
+            </ListFoot>
+            {!atStore && <ActionBar><button type="button" className="rt-primary" data-tour="order-new" onClick={() => setMaking(true)}>New order</button></ActionBar>}
+          </>
+        )}
+      </Gate>
+    );
+  }
   const page = (
     <Gate screen="orders" title="Orders" wide>
-      <Hint tour="orders-help">Orders that come by WhatsApp, Instagram, Facebook, a phone call or at the counter. Saving an order keeps its items aside. The money is taken when it is delivered, and then it is a normal sale.</Hint>
+      <Hint tour="orders-help">{help}</Hint>
       <div className="rt-row" data-tour="orders-board" aria-label="Orders at each step">
         {tiles.map((t) => (
           <button key={t.view} type="button" className="find-chip" aria-pressed={view === t.view} onClick={() => setView(t.view)}>
@@ -409,39 +504,17 @@ export function OrdersPage() {
         ))}
         {b && <span className="hint">Delivered today: {b.delivered_today}</span>}
       </div>
-      {atStore && <p className="hint">{single.branchName} is a store, and a store does not sell. Choose a shop to take an order.</p>}
+      {store}
       {!making && !atStore && (
         <button type="button" className={deliveringId === null ? 'rt-primary' : undefined} disabled={single.branchId === null} data-tour="order-new" onClick={() => setMaking(true)}>
           New order
         </button>
       )}
-      {!making && !atStore && single.branchId === null && <p className="hint">Choose one shop at the top of the page to take an order.</p>}
-      {making && !atStore && single.branchId !== null && (
-        <section aria-label="New order">
-          <h2>New order for {single.branchName}</h2>
-          <OrderForm
-            key={formKey}
-            branchId={single.branchId}
-            onSaved={() => {
-              setMaking(false);
-              setFormKey((k) => k + 1);
-              invalidate(client);
-            }}
-          />
-          <button type="button" onClick={() => setMaking(false)}>Close the form</button>
-        </section>
-      )}
+      {!making && !atStore && single.branchId === null && chooseOne}
+      {making && !atStore && form}
       <div data-tour="orders-list">
         <SearchBox id="search-orders" label="Order number, name or phone" search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage} />
-        <label htmlFor="orders-view">Show</label>
-        <select id="orders-view" value={view} onChange={(e) => setView(e.target.value as View)}>
-          {VIEWS.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
-        </select>
-        <label htmlFor="orders-source">From</label>
-        <select id="orders-source" value={source} onChange={(e) => setSource(e.target.value as OrderSource | '')}>
-          <option value="">Every source</option>
-          {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </select>
+        {showing}
         {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
         <Problem error={list.error ?? board.error} />
         {list.data && (
@@ -455,17 +528,9 @@ export function OrdersPage() {
             )}
           </SearchResults>
         )}
-        {list.hasNextPage && (
-          <button type="button" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-            {list.isFetchingNextPage ? 'Loading' : 'Show more'}
-          </button>
-        )}
+        {more}
       </div>
-      <p className="rt-row" data-tour="orders-links">
-        <ScreenLink screen="ordersReport" to="/staff/retail/orders-report">Delivery fees and cancellations</ScreenLink>
-        <ScreenLink screen="stock" to="/staff/retail/stock">Stock</ScreenLink>
-        <ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Credit sales</ScreenLink>
-      </p>
+      <p className="rt-row" data-tour="orders-links">{links}</p>
     </Gate>
   );
   return <Delivering.Provider value={delivering}>{page}</Delivering.Provider>;

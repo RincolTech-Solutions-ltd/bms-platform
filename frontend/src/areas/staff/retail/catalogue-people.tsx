@@ -10,8 +10,13 @@ import { BuyerAccount } from './buyer-account';
 import { BuyerPricing } from './buyer-pricing';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
-import { ScreenLink } from './screen-link';
-import { Gate, Problem, changeFailureText, money, requireVersion, useToast } from './ui';
+import { AddHere, ScreenLink } from './screen-link';
+import { Gate, Money, Problem, changeFailureText, money, requireVersion, useIsPhone, useToast } from './ui';
+import { ListHeader } from '../../../app/ui/ListHeader';
+import { ListRow, RowList } from '../../../app/ui/ListRow';
+import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { Sheet } from '../../../app/ui/Sheet';
+import { ShopNow, useTopOnSearch } from './phone-list';
 import { WORDS } from '../../../app/glossary';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
@@ -24,24 +29,29 @@ type Person = Supplier | Customer;
 
 export interface PersonEdit { name?: string; contact?: string }
 
-export function PersonRow({ row, busy, extra, onSave, onToggle }: {
+export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: {
   row: Person;
   busy?: boolean;
   /** More about the person, between the balance and the buttons (a buyer's price list). */
   extra?: ReactNode;
   onSave: (edit: PersonEdit) => void;
   onToggle?: () => void;
+  /** In a sheet headed by the name already: no card and no name of its own (issue #1402). */
+  bare?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(row.name ?? '');
   const [contact, setContact] = useState(row.contact ?? '');
   const off = 'active' in row && row.active === false;
   const owed = 'balance_minor' in row ? row.balance_minor : undefined;
+  const Box = bare ? 'div' : 'li';
   return (
-    <li className="rt-card">
-      <p>
-        <strong>{row.name}</strong> {off && <span className="badge badge-warning">Switched off</span>}
-      </p>
+    <Box className={bare ? 'stack' : 'rt-card'}>
+      {!bare && (
+        <p>
+          <strong>{row.name}</strong> {off && <span className="badge badge-warning">Switched off</span>}
+        </p>
+      )}
       <p className="hint">{row.contact ? row.contact : 'No contact saved.'}</p>
       {!editing && <ContactLinks contact={row.contact} name={row.name} />}
       {owed !== undefined && (
@@ -79,7 +89,7 @@ export function PersonRow({ row, busy, extra, onSave, onToggle }: {
           )}
         </p>
       )}
-    </li>
+    </Box>
   );
 }
 
@@ -101,6 +111,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
 }) {
   const queryClient = useQueryClient();
   const back = useComeBack();
+  const phone = useIsPhone();
+  // Issue #1402: the customer whose sheet is open. One just added opens at once, before the list has read it again.
+  const [opened, setOpened] = useState<Person | null>(null);
   const { show, toast } = useToast();
   const [failure, setFailure] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -108,6 +121,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const [adding, setAdding] = useState(false);
   const search = useLiveSearch();
   const query = search.term;
+  useTopOnSearch(query, phone);
   const rows = useInfiniteQuery({
     queryKey: ['retail', 'catalogue', queryKey, query],
     queryFn: ({ pageParam, signal }) => list({ query, ...(pageParam ? { cursor: pageParam } : {}), signal }),
@@ -125,6 +139,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     mutationFn: () => create({ name: name.trim(), ...(contact.trim() ? { contact: contact.trim() } : {}) }),
     onSuccess: (row) => {
       setName(''); setContact(''); setAdding(false); done(`Added the ${noun} "${row.name}".`);
+      if (phone && !back) setOpened({ ...row, balance_minor: 0 } as Person);
       // Opened from an empty list on a form (issue #619): what was added takes the person back to that form.
       back?.();
     },
@@ -135,12 +150,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
     onSuccess: ({ row, text }) => done(text(row)),
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
   });
-  return (
+  const closeAdd = () => { setAdding(false); setName(''); setContact(''); };
+  const addForm = (
     <>
-      {note && <p className="hint">{note}</p>}
-      {canAdd && (
-        <div data-tour="person-add">
-        <AddPanel label={`Add a ${noun}`} open={adding} onOpen={() => setAdding(true)} onClose={() => { setAdding(false); setName(''); setContact(''); }}>
         <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(); }}>
           <label htmlFor={`new-${queryKey}-name`}>Name</label>
           <input id={`new-${queryKey}-name`} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -149,47 +161,87 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           <BusyButton busy={add.isPending} type="submit" className="rt-primary" notReady={name.trim() === ''}>{`Add ${noun}`}</BusyButton>
         </form>
         <Problem error={add.error} />
-        </AddPanel>
-        </div>
+    </>
+  );
+  const problems = <Problem error={failure && new Error(failure)} />;
+  const box = { id: `search-${queryKey}`, label: 'Search by name or phone', search, fetching: finding, count: rows.data ? people.length : undefined, more: rows.hasNextPage };
+  const counted = rows.data && !rows.hasNextPage && !finding ? people.length : undefined;
+  const person = (r: Person, bare = false) => (
+    <PersonRow
+      key={r.id}
+      row={r}
+      bare={bare}
+      busy={change.isPending}
+      extra={'balance_minor' in r
+        ? <><BuyerPricing row={r} /><BuyerAccount row={r} /></>
+        : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
+      onSave={(edit) => change.mutate({ id: r.id ?? '', version: r.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })}
+      {...(canSwitch
+        ? {
+            onToggle: () =>
+              change.mutate({
+                id: r.id ?? '',
+                version: r.version,
+                body: { active: 'active' in r && r.active === false },
+                text: (x) => ('active' in x && x.active === false
+                  ? `"${x.name}" is switched off. It stays on past purchases; new purchases cannot choose it.`
+                  : `"${x.name}" is switched on again.`),
+              }),
+          }
+        : {})}
+    />
+  );
+  // As the list has it now: a change saved in the sheet shows there at once.
+  const shown = opened && (people.find((r) => r.id === opened.id) ?? opened);
+  const exporting = exportKey && <ExportButton exportKey={exportKey} what={`the ${plural} on screen`} params={{ q: query || undefined }} />;
+  return (
+    <>
+      {phone ? (
+        <>
+          <ListHeader
+            tour="person-search"
+            search={<SearchBox {...box} placeholder={counted ? `Search ${counted.toLocaleString('en')} ${counted === 1 ? noun : `${noun}s`}` : `Search ${noun}s`} trailing={<ReportToolsSlot />} />}
+            where={<ShopNow name="All your branches" />}
+            heads={people.length > 0 && (
+              <div className="ps-headings people-heads" data-columns="2" aria-hidden="true">
+                <span className="ps-first">Customer</span>
+                <span>Owes, all your branches</span>
+              </div>
+            )}
+          />
+          {exporting}
+          {canAdd && <AddHere label={`Add a ${noun}`} onClick={() => setAdding(true)} tour="person-add" />}
+          <Sheet open={adding} onClose={closeAdd} title={`Add a ${noun}`}>{addForm}</Sheet>
+          <Sheet open={shown !== null} onClose={() => { setOpened(null); setFailure(null); }} title={shown?.name ?? ''}>{shown && <>{problems}{person(shown, true)}</>}</Sheet>
+        </>
+      ) : (
+        <>
+          {note && <p className="hint">{note}</p>}
+          {canAdd && (
+            <div data-tour="person-add">
+              <AddPanel label={`Add a ${noun}`} open={adding} onOpen={() => setAdding(true)} onClose={closeAdd}>{addForm}</AddPanel>
+            </div>
+          )}
+          {problems}
+        </>
       )}
-      <Problem error={failure && new Error(failure)} />
       {rows.isPending && <p className="loading">Loading</p>}
       <Problem error={rows.error} />
-      {searchable && (
-        <div data-tour="person-search">
-          <SearchBox id={`search-${queryKey}`} label="Search by name or phone" search={search} fetching={finding} count={rows.data ? people.length : undefined} more={rows.hasNextPage} />
-        </div>
-      )}
-      {exportKey && <ExportButton exportKey={exportKey} what={`the ${plural} on screen`} params={{ q: query || undefined }} />}
-      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun={plural} /> : <p className="empty-state">{`No ${plural} yet. Add the first one above.`}</p>)}
+      {!phone && searchable && <div data-tour="person-search"><SearchBox {...box} /></div>}
+      {!phone && exporting}
+      {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun={plural} /> : <p className="empty-state">{phone ? `No ${plural} yet. Tap + to add the first one.` : `No ${plural} yet. Add the first one above.`}</p>)}
       <div data-tour="person-list">
       <SearchResults fetching={finding}>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {people.map((r) => (
-          <PersonRow
-            key={r.id}
-            row={r}
-            busy={change.isPending}
-            extra={'balance_minor' in r
-              ? <><BuyerPricing row={r} /><BuyerAccount row={r} /></>
-              : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
-            onSave={(edit) => change.mutate({ id: r.id ?? '', version: r.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })}
-            {...(canSwitch
-              ? {
-                  onToggle: () =>
-                    change.mutate({
-                      id: r.id ?? '',
-                      version: r.version,
-                      body: { active: 'active' in r && r.active === false },
-                      text: (x) => ('active' in x && x.active === false
-                        ? `"${x.name}" is switched off. It stays on past purchases; new purchases cannot choose it.`
-                        : `"${x.name}" is switched on again.`),
-                    }),
-                }
-              : {})}
-          />
-        ))}
-      </ul>
+        {phone ? (
+          people.length > 0 && (
+            <RowList label="Customers">
+              {people.map((r) => {
+                const owed = 'balance_minor' in r ? (r.balance_minor ?? 0) : 0;
+                return <ListRow key={r.id} title={r.name} meta={r.contact || 'No contact saved.'} amount={owed > 0 ? <Money minor={owed} /> : 'Nothing'} onClick={() => setOpened(r)} />;
+              })}
+            </RowList>
+          )
+        ) : <ul style={{ listStyle: 'none', padding: 0 }}>{people.map((r) => person(r))}</ul>}
       </SearchResults>
       </div>
       {rows.hasNextPage && <button type="button" onClick={() => void rows.fetchNextPage()} disabled={rows.isFetchingNextPage || rows.isPlaceholderData}>{rows.isFetchingNextPage ? 'Loading' : `Show more ${plural}`}</button>}
@@ -201,8 +253,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
 // Suppliers have their own list and page with their details and deliveries (issue #820): suppliers.tsx.
 
 export function BuyersPage() {
+  const phone = useIsPhone();
   return (
-    <Gate screen="buyers" title={WORDS.customersWhoOwe}>
+    <Gate screen="buyers" title={WORDS.customersWhoOwe} quietTitle={phone}>
       <PeopleList
         note="What each buyer owes is counted over all the branches you may read, whichever branch is chosen."
         noun="customer" plural="customers who owe" queryKey="buyers"

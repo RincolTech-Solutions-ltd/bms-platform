@@ -44,6 +44,11 @@ export function RoundAdd({ to, label, tour }: { to: string; label: string; tour?
   );
 }
 
+/** The same round + where the form opens on the page itself (issue #1402). `holds` names the other ways in that a tour points at. */
+export function AddHere({ label, onClick, tour, holds }: { label: string; onClick: () => void; tour?: string; holds?: string }) {
+  return <button type="button" className="add-fab" aria-label={label} title={label} data-tour={tour} data-tour-also={holds} onClick={onClick}>{icons.plus}</button>;
+}
+
 /**
  * A sale number that opens that sale (issue #336): the sale's own page `/staff/retail/sales/<id>` for a person who may read
  * sales, else Credit sales with `?sale=<id>` with `credit` (a credit sale, or a row that may be one, such as a credit note:

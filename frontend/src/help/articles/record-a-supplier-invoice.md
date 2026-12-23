@@ -10,7 +10,7 @@ words: supplier invoice, supplier bill, bill, invoice from supplier, what I owe,
 ---
 A supplier invoice says what a supplier wants to be paid for goods you received. Record it against those goods.
 
-1. Tap **Retail** at the bottom, then **Supplier invoices**, then **New supplier invoice**.
+1. Tap **Retail** at the bottom, then **Supplier invoices**, then **New supplier invoice** (on a phone, the round **+**).
 2. Choose the **Supplier**. The goods received from it and not yet invoiced show.
 3. Tick each line the invoice bills. The quantity and the price received fill in; change them if the invoice says other.
 4. Type the **Supplier's invoice number**, the day it is due and the **Invoice total, as printed**.

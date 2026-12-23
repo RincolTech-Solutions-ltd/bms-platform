@@ -13,7 +13,8 @@ const retail = (step: Omit<TourStep, 'module'>): TourStep => ({ module: 'retail'
 
 export const ordersPage: Tour = {
   id: 'page-orders',
-  version: 1,
+  // Version 2: on a phone the steps are chips under the search and a tap opens the order (issue #1402).
+  version: 2,
   title: 'This page: orders',
   audience: (me) => held(me, ORDERS),
   autoStart: false,
@@ -22,7 +23,7 @@ export const ordersPage: Tour = {
     retail({ id: 'help', target: 'orders-help', title: 'Orders from chats and calls', body: 'Use this page for orders that come by WhatsApp, Instagram, Facebook, a phone call or at the counter, and are delivered later.' }),
     retail({ id: 'new', target: 'order-new', optional: true, title: 'Take an order in seconds', body: 'Tap New order and type the phone number first. A customer who ordered before is found, with their place and fee. Pick where the order came from. Add the items, the place and the fee. Saving keeps the items aside, so the till cannot sell them.' }),
     retail({ id: 'board', target: 'orders-board', title: 'Each step', body: 'Tap New, Packed, Out for delivery, To deliver today or Late to see those orders.' }),
-    retail({ id: 'list', target: 'orders-list', title: 'Move an order on', body: 'On an order tap Packed, then Out for delivery and type who takes it. Tap Delivered and say how the customer paid: all of it, part of it, or later. It then becomes a normal sale. Cancel puts the items back on the shelf.' }),
+    retail({ id: 'list', target: 'orders-list', title: 'Move an order on', body: 'On a phone, tap the order first. On an order tap Packed, then Out for delivery and type who takes it. Tap Delivered and say how the customer paid: all of it, part of it, or later. It then becomes a normal sale. Cancel puts the items back on the shelf.' }),
     retail({ id: 'links', target: 'orders-links', title: 'Fees and cancellations', body: 'Tap Delivery fees and cancellations to see the fees taken and the orders cancelled, and why.' }),
   ],
 };

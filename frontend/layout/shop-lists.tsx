@@ -1,0 +1,137 @@
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
+import { RouterContextProvider } from '@tanstack/react-router';
+import { useState, type ReactElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import type { Me } from '../src/api/client';
+import { retail, type Customer, type GoodsReceipt, type Product, type PurchaseOrder, type Quotation, type RetailDocument, type SupplierBill, type SupplierPayment } from '../src/api/retail';
+import { retailOrders, type Order } from '../src/api/retail-orders';
+import { mockMe } from '../src/api/retail-mock';
+import { ALL_BRANCHES } from '../src/auth/branch';
+import { StaffContext } from '../src/areas/staff/context';
+import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
+import { PageTop } from '../src/areas/staff/page-menu';
+import { BuyersPage } from '../src/areas/staff/retail/catalogue-people';
+import { ProductsPage } from '../src/areas/staff/retail/catalogue-products';
+import { DocumentsPage } from '../src/areas/staff/retail/documents';
+import { GoodsReceivedPage } from '../src/areas/staff/retail/goods-received';
+import { OrdersPage } from '../src/areas/staff/retail/orders';
+import { PurchaseOrdersPage } from '../src/areas/staff/retail/purchase-orders';
+import { QuotationsPage } from '../src/areas/staff/retail/quotations';
+import { SupplierBillsPage } from '../src/areas/staff/retail/supplier-bills';
+import { SupplierPaymentsPage } from '../src/areas/staff/retail/supplier-payments';
+import { StaffBar } from '../src/areas/staff/route';
+import { StaffTabBar } from '../src/areas/staff/tabs';
+import { OfflineProvider, type Offline } from '../src/offline/offline-context';
+import { TourProvider } from '../src/tour/host';
+import '../src/app/theme.css';
+import '../src/app/ui/index.css';
+import { layoutRouter } from './router';
+
+// The page shop-lists.layout.test.ts lays out in a real browser (issue #1402): a shop list as the staff layout draws it, under the
+// one-row bar and the list header. ?page= names it (PAGES below). ?count= is how many rows its list has, 0
+// for an empty one; ?shop=all chooses every shop; ?role=sales is a seller. ?font= scales the root font size as a phone's large text
+// setting does. The reads are stand-ins; nothing else is fetched. Every name, number and amount is invented.
+
+const query = new URLSearchParams(window.location.search);
+document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
+try { localStorage.clear(); } catch { /* a blocked storage starts on the usual list anyway */ }
+onlineManager.setEventListener(() => undefined);
+onlineManager.setOnline(false);
+
+const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
+const me = {
+  ...base,
+  module_capabilities: { retail: ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
+  branches: (base.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: 'Another test shop with a rather long name on the main road', logo_url: null } : b)),
+  tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+} as unknown as Me;
+const shop = me.branches?.[0]?.id ?? '';
+const count = Number(query.get('count') ?? '120');
+const long = 'Test extension cable 4 way with switches, heavy duty, 5 metres, white';
+const products = (n: number): Product[] => Array.from({ length: n }, (_, i) => ({
+  id: `p${i}`, code: `TST-${i}`, description: i === 1 ? long : `Test item ${i + 1}`, category: i % 2 ? 'Test Fittings and switches' : 'Test Lighting', category_id: `c${i % 2}`, unit: 'piece',
+  qty: i === 2 ? '0.000' : `${1127 - i * 3}.000`, sell_minor: i === 0 ? 1_250_000 : 4500 + i * 100, active: true,
+  packs: i === 3 ? [{ id: 'k3', unit_id: 'u2', unit: 'Carton', factor: '24.000', active: true, standard: true }] : [],
+}));
+const customers: Customer[] = Array.from({ length: count }, (_, i) => ({ id: `b${i}`, name: i === 1 ? 'Test Buyer 02 Hardware and Building Supplies Limited' : `Test Buyer ${String(i + 1).padStart(2, '0')}`, contact: `+2567000000${String(i % 100).padStart(2, '0')}`, balance_minor: i % 3 === 2 ? 0 : 103_500 + i * 1000, version: 1 }));
+
+const rows = <T,>(make: (i: number) => T): T[] => Array.from({ length: count }, (_, i) => make(i));
+const no = (prefix: string, i: number) => `${prefix}-${String(i + 1).padStart(6, '0')}`;
+const day = (i: number) => `2026-12-${String(28 - (i % 28)).padStart(2, '0')}`;
+const who = (i: number) => (i === 1 ? 'Test Supplier 02 Hardware and Building Supplies Limited' : `Test Supplier ${String(i + 1).padStart(2, '0')}`);
+const total = (i: number) => (i === 0 ? 12_500_000 : 103_500 + i * 1000);
+const orders: Order[] = rows((i) => ({ id: `o${i}`, order_no: no('OR', i), branch_id: shop, status: (['ordered', 'packed', 'out_for_delivery'] as const)[i % 3], source: 'whatsapp', customer_name: who(i).replace('Supplier', 'Buyer'), delivery_date: i % 4 ? day(i) : undefined, total_minor: total(i), items_total_minor: total(i), delivery_fee_minor: 0, lines: [] } as unknown as Order));
+const payments = rows((i) => ({ id: `y${i}`, payment_no: no('SP', i), supplier_name: who(i), branch_id: shop, paid_on: day(i), amount_minor: total(i), method: i % 2 ? 'mobile_money' : 'cash', status: i === 3 ? 'reversed' : 'posted' } as unknown as SupplierPayment));
+const documents = rows((i) => ({ id: `d${i}`, number: no('INV', i), type: (['invoice', 'delivery_note', 'quotation'] as const)[i % 3], buyer_name: who(i).replace('Supplier', 'Buyer'), branch_id: shop, issue_date: day(i), total_minor: i % 3 === 1 ? undefined : total(i), status: 'issued' } as unknown as RetailDocument));
+const quotations = rows((i) => ({ id: `q${i}`, number: no('QT', i), status: 'open', expired: i === 3, buyer_name: who(i).replace('Supplier', 'Buyer'), branch_id: shop, quote_date: day(i), valid_until: day(i), total_minor: total(i), lines: [] } as unknown as Quotation));
+const purchases = rows((i) => ({ id: `r${i}`, order_no: no('PO', i), status: (['draft', 'sent', 'partly_received'] as const)[i % 3], supplier_name: who(i), ordered_on: day(i), line_count: 2, total_minor: total(i) } as unknown as PurchaseOrder));
+const receipts = rows((i) => ({ id: `g${i}`, receipt_no: no('GR', i), status: 'posted', supplier_name: who(i), branch_id: shop, received_on: day(i), order_no: i % 2 ? no('PO', i) : undefined, total_minor: total(i) } as unknown as GoodsReceipt));
+const bills = rows((i) => ({ id: `l${i}`, bill_no: no('SB', i), supplier_ref: `T ${i + 1}`, status: 'posted', kind: 'goods', supplier_name: who(i), due_date: day(i), total_minor: total(i), open_minor: i % 2 ? 0 : total(i) } as unknown as SupplierBill));
+
+const listed = (items: unknown[]) => () => Promise.resolve({ items }) as never;
+Object.assign(retailOrders, { list: listed(orders), board: () => Promise.resolve({ ordered: 12, packed: 7, out_for_delivery: 3, due_today: 4, overdue: 2, delivered_today: 5 }) });
+Object.assign(retail, {
+  listSupplierPayments: listed(payments),
+  listDocuments: listed(documents),
+  documentSeries: () => Promise.resolve([]),
+  listQuotations: listed(quotations),
+  listPurchaseOrders: listed(purchases),
+  listGoodsReceipts: listed(receipts),
+  listSupplierBills: listed(bills),
+  listCatalogue: ({ categoryId }: { categoryId?: string }) => Promise.resolve({ items: products(categoryId ? Math.min(13, count) : count) }),
+  listCustomerPage: () => Promise.resolve({ items: customers }),
+});
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+for (const key of ['orders', 'supplier-payments', 'documents', 'document-series', 'quotations', 'purchase-orders', 'goods-receipts', 'supplier-bills']) client.setQueryDefaults(['retail', key], { networkMode: 'always' });
+client.setQueryDefaults(['retail', 'catalogue', 'products'], { networkMode: 'always' });
+client.setQueryDefaults(['retail', 'catalogue', 'buyers'], { networkMode: 'always' });
+client.setQueryData(['retail', 'catalogue', 'categories'], ['Test Lighting', 'Test Fittings and switches', 'Test Cables and wires', 'Test Solar panels'].map((name, i) => ({ id: `c${i}`, name, active: true, product_count: 13 + i * 7, version: 1 })));
+client.setQueryData(['retail', 'customer-groups'], []);
+client.setQueryData(['retail', 'price-lists'], []);
+client.setQueryData(ASK_STATUS_KEY, { enabled: true, revision: 'layout' });
+client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });
+client.setQueryData(['branding'], { display_name: 'Test Traders', logo_url: null });
+const quiet = { items: [], syncing: false, needsSignIn: false };
+const offline = { manager: true, othersWaiting: 0, connectivity: { online: () => true, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => quiet } } as unknown as Offline;
+const ignore = () => undefined;
+
+const PAGES: Record<string, { path: string; page: ReactElement }> = {
+  items: { path: '/staff/retail/catalogue/products', page: <ProductsPage /> },
+  buyers: { path: '/staff/retail/catalogue/buyers', page: <BuyersPage /> },
+  orders: { path: '/staff/retail/orders', page: <OrdersPage /> },
+  payments: { path: '/staff/retail/supplier-payments', page: <SupplierPaymentsPage /> },
+  documents: { path: '/staff/retail/documents', page: <DocumentsPage /> },
+  quotations: { path: '/staff/retail/quotations', page: <QuotationsPage /> },
+  purchases: { path: '/staff/retail/purchase-orders', page: <PurchaseOrdersPage /> },
+  receipts: { path: '/staff/retail/goods-received', page: <GoodsReceivedPage /> },
+  bills: { path: '/staff/retail/supplier-bills', page: <SupplierBillsPage /> },
+};
+const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
+
+function Screen() {
+  const [branch, setBranch] = useState(query.get('shop') === 'all' ? ALL_BRANCHES : shop);
+  return (
+    <StaffContext.Provider value={{ me, branch, chooseBranch: setBranch }}>
+      <OfflineProvider value={offline}>
+        <TourProvider me={me} saveProgress={false}>
+          <div className="app-shell"><div className="app-content"><div className="nav-layout">
+            <div className="nav-layout-main">
+              <StaffBar me={me} branch={branch} onBranch={setBranch} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
+              <PageTop me={me} branch={branch} onChoose={setBranch} />
+              {page}
+            </div>
+            <StaffTabBar me={me} />
+          </div></div></div>
+        </TourProvider>
+      </OfflineProvider>
+    </StaffContext.Provider>
+  );
+}
+
+createRoot(document.getElementById('root') as HTMLElement).render(
+  <RouterContextProvider router={layoutRouter(path)}>
+    <QueryClientProvider client={client}>
+      <Screen />
+    </QueryClientProvider>
+  </RouterContextProvider>,
+);
