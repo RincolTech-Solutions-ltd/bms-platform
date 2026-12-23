@@ -57,11 +57,11 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
       expect(top + TOP_BAR, `the first row at level ${level} (${tops.join(', ')})`).toBeLessThanOrEqual(LIMIT);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at level ${level}`).toBeLessThanOrEqual(WIDTH);
       // One level down: the first group after All, or the end when this level is the records.
-      const groups = page.locator('main .rt-drill-list .list-row');
+      const groups = page.locator('main .rt-drill-list .list-row').filter({ hasNotText: /^All/ });
       const count = await groups.count();
-      if (count < 2) break;
+      if (count < 1) break;
       const before = await page.evaluate(() => window.location.href);
-      await groups.nth(1).click();
+      await groups.first().click();
       await page.waitForFunction((was) => window.location.href !== was, before);
       await page.waitForTimeout(150);
       await settle(page.locator('main'));

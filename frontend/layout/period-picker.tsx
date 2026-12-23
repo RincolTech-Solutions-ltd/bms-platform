@@ -18,7 +18,7 @@ import { layoutRouter } from './router';
 // The page period-picker.layout.test.ts lays out in a real browser (issue #971): the one PeriodPicker every list and report uses,
 // in the staff page with its gutter. `?host=` picks where it stands:
 //   alone      on Custom with an open start, as All sales has it (the default);
-//   cash       the real Cash summary screen, and expenses the real Expenses report screen, on the mock retail adapter;
+//   cash       the real Cash summary screen, whose days are one button on a phone (issue #1410), and expenses the real Expenses report screen, on the mock retail adapter;
 //   analytics  the Sales analysis and Stock health wrapper (DateRange);
 //   nowrap     an auto-width item of a flex row that never wraps, beside a 160px select;
 //   grid       an item of an auto grid track beside a 1fr column.
@@ -37,7 +37,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false, stal
 function Analytics() {
   const [from, setFrom] = useState(daysBefore(today, 30));
   const [to, setTo] = useState(today);
-  return <div data-tour="health-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>;
+  return <div data-tour="health-range"><DateRange from={from} to={to} onChange={(range) => { setFrom(range.from); setTo(range.to); }} /></div>;
 }
 
 const picker = <PeriodPicker from={today} to={today} onChange={() => undefined} />;

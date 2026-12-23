@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, problemOf } from '../../api/client';
 import { icons } from '../../components/icons';
-import { useBarTools } from './bar-tools';
+import { type BarExport, addExport, useBarExports, useBarTools } from './bar-tools';
+import { PickRows } from './PickMenu';
 import { showDate } from './DateField';
 import { ReportTool, showRange } from './PeriodPicker';
 import { Sheet } from './Sheet';
@@ -163,11 +164,16 @@ export function filtersOf(params: Record<string, unknown>): string[] {
   });
 }
 
+/** The list by its name: "Stock health". */
+const nameOf = (what: string): string => {
+  const name = what.replace(/^the /, '').replace(/ on screen/, '');
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 /** "Sales, one salesperson, Shop One, 1 to 21 Dec 2026": what is in the file, from what the export itself is told. The days only where it has days. */
 export function aboutExport(what: string, params: Record<string, unknown>, places: string | undefined): string {
-  const name = what.replace(/^the /, '').replace(/ on screen/, '');
   const days = params.date ? showDate(words(params.date)) : params.to ? showRange(words(params.from), words(params.to)) : undefined;
-  return [name.charAt(0).toUpperCase() + name.slice(1), ...filtersOf(params), places, days].filter(Boolean).join(', ');
+  return [nameOf(what), ...filtersOf(params), places, days].filter(Boolean).join(', ');
 }
 
 export function ExportButton({ exportKey, params, what, about }: {
@@ -192,6 +198,15 @@ export function ExportButton({ exportKey, params, what, about }: {
   const [problem, setProblem] = useState<string | null>(null);
   const downloaded = useRef<string | null>(null);
   const step = problem ? 'failed' : stepOf(run, now - started);
+  const line = about ?? aboutExport(what, params, places(params));
+  // In the bar the page's Exports share one icon. Each keeps its own list, days and sheet.
+  const said = useRef({ name: '', about: '' });
+  said.current = { name: nameOf(what), about: line };
+  const mine = useRef<BarExport>({ name: () => said.current.name, about: () => said.current.about, open: () => setOpen(true) });
+  useEffect(() => (bar ? addExport(mine.current) : undefined), [bar]);
+  const all = useBarExports();
+  const [asking, setAsking] = useState(false);
+  const first = !bar || all.length === 0 || all[0] === mine.current;
 
   // A notice's link: the export it named, offered at once.
   useEffect(() => {
@@ -267,17 +282,23 @@ export function ExportButton({ exportKey, params, what, about }: {
   };
 
   const opener = (
-    <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" title="Export" onClick={() => setOpen(true)}>
+    <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" title="Export" onClick={() => (bar && all.length > 1 ? setAsking(true) : setOpen(true))}>
       {icons.export}
     </button>
   );
   return (
     <>
-      {bar ? createPortal(opener, bar) : <ReportTool>{opener}</ReportTool>}
+      {first && (bar ? createPortal(opener, bar) : <ReportTool>{opener}</ReportTool>)}
+      <Sheet open={asking} onClose={() => setAsking(false)} title="Export which list?">
+        <PickRows
+          picks={all.map((e, i) => ({ value: String(i), label: e.name(), hint: e.about().replace(`${e.name()}, `, '') }))} value={undefined}
+          onPick={(i) => { setAsking(false); all[Number(i)]?.open(); }}
+        />
+      </Sheet>
       <Sheet open={open} onClose={close} title="Export this list">
         {step === 'choose' && (
           <>
-            <p className="hint export-about">{about ?? aboutExport(what, params, places(params))}</p>
+            <p className="hint export-about">{line}</p>
             <ul className="export-choices">
               {EXPORT_CHOICES.map((c) => (
                 <li key={c.format}>

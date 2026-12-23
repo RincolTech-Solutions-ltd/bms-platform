@@ -55,7 +55,7 @@ export const productsPage: Tour = {
     step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Edit on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap Stock to see how much of it you hold.' }),
     // Issue #412: the low-stock level is on the item's page, under Edit.
     step({ id: 'minimum', target: 'product-list', title: 'Warn me when stock is below', body: 'Open an item to set when you are told it is running low. On a phone tap the item; on a laptop tap Edit. Set one level for every shop and store, or a different one for a shop. With no level, you are told when it would run out within 14 days.' }),
-    step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change quantity, name or price. On a laptop, tap Change price on it in the list on a laptop. The old price stays in its history, so earlier sales keep the price they were made at.' }),
+    step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change quantity, name or price. On a laptop, Change price is also in the list. The old price stays in its history, so earlier sales keep the price they were made at.' }),
   ],
 };
 
@@ -482,7 +482,7 @@ export const cashSummaryPage: Tour = {
   page: '/staff/retail/cash-summary',
   steps: [
     step({ id: 'window', target: 'cash-window', title: 'Choose the dates', body: 'It starts with the last seven days. Change the first and the last day to see more.' }),
-    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the cash in, the cash out, the cash expected and the closing cash. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
+    step({ id: 'days', target: 'cash-days', title: 'Shop, year, month, then day', body: 'Each row shows the closing cash. The card of a day has the cash in, the cash out and every line. Tap a row to go down one level; a day opens onto every line. A shortfall or surplus is said in words. Back goes up one level. A day that looks wrong has Why? beside its name: tap it to see the likely causes.' }),
   ],
 };
 

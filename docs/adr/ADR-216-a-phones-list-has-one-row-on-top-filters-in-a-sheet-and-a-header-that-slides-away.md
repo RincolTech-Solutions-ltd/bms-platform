@@ -53,6 +53,11 @@ rather than an icon that has to be learned.
 12. **So do the start pages** (issue #1442, `START_SCREENS`): Home and the shop's own start page. Their title is only for a screen reader,
     and what needs the person today starts right under the bar. A tour that points into the closed account menu lights its button.
 
+11. **Amended 2026-12-23 (issue #1410): the reports have the bar too** (`REPORT_SCREENS`). A report has no search and no column headings
+    to keep, so it does not use `ListHeader`: its head (`ReportHead`) is one row with the title, the days in one button and Filter, and
+    it leaves with the page while the bar stays. On a phone this takes the place of the period picker's row and days line of ADR-169
+    decision 6 on these pages; a laptop keeps both.
+
 ## Consequences
 
 **Better:** the list is on the first screen; `layout/stock-list.layout.test.ts` holds at least 7 whole items when it opens and 9

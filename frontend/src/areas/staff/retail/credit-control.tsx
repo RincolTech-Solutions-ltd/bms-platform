@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
-import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
+import { Bars, Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToSales, rangeProblem } from './analytics-ui';
 import { oldestLateWords } from './account-state';
 import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -16,6 +16,9 @@ import { showDate } from './maths';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
 import { SaleLink } from './screen-link';
 import { Amounts } from '../../../components/Amounts';
 
@@ -42,7 +45,7 @@ const methodName = (m?: string) => METHODS[m ?? ''] ?? m ?? '';
  * with a limit, shows it, and says so when the server says what they owe is above it (`over_limit`, sent only for a report
  * over every branch: the limit is measured across all of them, so a branch's share is never compared with it). Off, the table is what it was.
  */
-export function CreditControlView({ data, nameOf, sort, accounts = false }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean }) {
+export function CreditControlView({ data, nameOf, sort, accounts = false, days }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean; /** On a phone, the button of the days, beside the payments they are for. */ days?: ReactNode }) {
   const phone = useIsPhone();
   // The names of the session are of open shops; a closed one still owed money is named by the answer (issue #1401).
   const closed = new Map((data.closed_shops ?? []).map((c) => [c.branch_id, `${c.name} (closed)`]));
@@ -51,6 +54,8 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
   const buyers = data.buyers ?? [];
   const overdue = data.overdue ?? [];
   const payments = data.payments ?? [];
+  // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
+  const shown = (rows: readonly unknown[]) => !phone || rows.length > 0;
   return (
     <>
       <KeyFigure label="Owed by customers" covers={<Covers of={data.covers} days={asOf(data.as_of)} />} value={money(totals.owed_minor ?? 0)}>
@@ -58,12 +63,12 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
         {(data.closed_shops ?? []).map((c) => <KeyFigureRow key={c.branch_id} label={`Of it, at ${c.name} (closed)`} value={money(c.owed_minor ?? 0)} />)}
       </KeyFigure>
       <p><ToSales credit>See the credit sales</ToSales></p>
-      <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
-      <Section title="Ageing">
+      <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {showDate(data.as_of)}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
+      {(!phone || (totals.owed_minor ?? 0) !== 0) && <Section title="Ageing">
         <Bars label="Owed by age" rows={BUCKETS.map((b) => ({ key: b.key, name: b.label, value: totals[b.key] ?? 0, text: money(totals[b.key] ?? 0) }))} />
-      </Section>
+      </Section>}
 
-      <Section title="Who owes" hint="The buyers owing the most first.">
+      {shown(buyers) && <Section title="Who owes" hint="The buyers owing the most first.">
         {buyers.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
           <>
             <div className="table-wrap" tabIndex={0}><table>
@@ -95,9 +100,9 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
             {(data.buyer_count ?? 0) > buyers.length && <p className="hint">Showing {buyers.length} of {data.buyer_count}. Raise the Top number to see more.</p>}
           </>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Overdue sales" hint={sort === 'age' ? 'Oldest first.' : 'Biggest amount first.'}>
+      {shown(overdue) && <Section title="Overdue sales" hint={sort === 'age' ? 'Oldest first.' : 'Biggest amount first.'}>
         {overdue.length === 0 ? <Empty>Nothing is overdue.</Empty> : (
           <>
             <div className="table-wrap" tabIndex={0}><table>
@@ -116,9 +121,10 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
             {(data.overdue_count ?? 0) > overdue.length && <p className="hint">Showing {overdue.length} of {data.overdue_count}. Raise the Top number to see more.</p>}
           </>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Payments received" hint={`Payments on credit sales from ${data.from} to ${data.to}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
+      <Section title="Payments received" hint={`Payments on credit sales from ${showDate(data.from)} to ${showDate(data.to)}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
+        {days}
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
             <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received <Amounts>{money(data.payments_minor ?? 0)}</Amounts></p>
@@ -135,13 +141,14 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
               <thead><tr><th>Day</th><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>
                 {payments.map((p) => (
-                  <tr key={`${p.date}-${p.method}`}><td>{p.date}</td><td>{methodName(p.method)}</td><td className="num">{p.count}</td><td className="num">{money(p.amount_minor ?? 0)}</td></tr>
+                  <tr key={`${p.date}-${p.method}`}><td>{showDate(p.date)}</td><td>{methodName(p.method)}</td><td className="num">{p.count}</td><td className="num">{money(p.amount_minor ?? 0)}</td></tr>
                 ))}
               </tbody>
             </table></div>
           </>
         )}
       </Section>
+      <NothingIn parts={[!shown(buyers) && 'who owes', !shown(overdue) && 'overdue sales']} />
     </>
   );
 }
@@ -165,11 +172,11 @@ export function CreditControlPage() {
   const all = view.all || (me.branches ?? []).length === 1;
   const branchId = view.branchId;
   const nameOf = useBranchName();
-  const initial = defaultRange();
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [top, setTop] = useState(20);
-  const [sort, setSort] = useState<'amount' | 'age'>('amount');
+  const phone = useIsPhone();
+  const days = useReportDays('credit', 'Last 30 days');
+  const { from, to } = days;
+  const [top, setTop] = useRemembered('credit.top', 20, TOPS);
+  const [sort, setSort] = useRemembered<'amount' | 'age'>('credit.sort', 'amount', SORTS);
   const problem = rangeProblem(from, to);
   const report = useQuery({
     queryKey: ['retail', 'credit-control', all ? 'all' : branchId, from, to, top, sort],
@@ -177,20 +184,29 @@ export function CreditControlPage() {
     enabled: !problem && (all || branchId !== null),
   });
   useSaysCovers(report.data?.covers);
+  const choices = (
+    <>
+      <Choice id="cc-sort" label="Overdue list" value={sort} options={[...SORTS]} onChange={setSort} />
+      <Choice id="cc-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
+    </>
+  );
+  // What is owed is always as of today: the days choose only the payments, so on a phone their button stands beside them.
+  const head = phone && <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
-    <Gate screen="creditControl" title="Credit control" wide>
-      <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>
-      <div data-tour="credit-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
-      <div className="rt-row" data-tour="credit-sort">
-        <Choice id="cc-sort" label="Overdue list" value={sort} options={[...SORTS]} onChange={setSort} />
-        <Choice id="cc-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
-      </div>
+    <Gate screen="creditControl" title="Credit control" wide head={head}>
+      {!phone && (
+        <>
+          <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>
+          <div data-tour="credit-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>
+          <div className="rt-row" data-tour="credit-sort">{choices}</div>
+        </>
+      )}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the shop and payment days on screen, every buyer and overdue sale. */}
       <ExportButton exportKey="retail.export.credit_control" what="credit control on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, sort }} />
       <div data-tour="credit-results">
       {report.isPending && !problem && <SkeletonList label="Loading credit control" />}
       <Problem error={report.error} />
-      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} />}
+      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="credit-range" /> : undefined} />}
       </div>
       <ToCreditCollector />
     </Gate>

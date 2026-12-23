@@ -14,6 +14,20 @@ const subscribe = (tell: () => void) => {
   return () => heard.delete(tell);
 };
 
+/** An Export of the page on screen. A page with two (Stock health, and its Damage and use) has one icon in the bar, which asks which list. */
+export interface BarExport { name: () => string; about: () => string; open: () => void }
+let exportsNow: readonly BarExport[] = [];
+/** Takes its place among the page's Exports; the first one draws the icon. Gives back how to leave. */
+export function addExport(e: BarExport): () => void {
+  exportsNow = [...exportsNow, e];
+  heard.forEach((tell) => tell());
+  return () => {
+    exportsNow = exportsNow.filter((x) => x !== e);
+    heard.forEach((tell) => tell());
+  };
+}
+export const useBarExports = (): readonly BarExport[] => useSyncExternalStore(subscribe, () => exportsNow, () => exportsNow);
+
 export const BarToolsSlot = () => <span className="report-tools" ref={setSlot} />;
 
 export const useBarTools = (): HTMLElement | null => useSyncExternalStore(subscribe, () => slot, () => null);

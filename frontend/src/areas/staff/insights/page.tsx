@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { type InsightsDigestSettings,
   insights,
   type InsightsBrief,
@@ -13,8 +13,16 @@ import { type InsightsDigestSettings,
 import { businessToday } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { DateRangeFields, showDate } from '../../../app/ui/DateField';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { ReportHead } from '../../../app/ui/ReportHead';
+import { showRange } from '../../../app/ui/PeriodPicker';
+import { Sheet } from '../../../app/ui/Sheet';
+import { icons } from '../../../components/icons';
+import { useIsPhone } from '../../../components/side-menu';
+import { keep, readKept } from '../retail/remembered';
+import { chainUser } from '../retail/sales-chain-state';
 import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
-import { DateRangeFields } from '../../../app/ui/DateField';
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
@@ -82,13 +90,17 @@ function isOpenedRows(value: unknown): value is { target: DrillTarget; filter?: 
 
 function InsightsPage() {
   const { me, branch } = useStaff();
+  const phone = useIsPhone();
+  const user = chainUser(me);
+  // Issue #1410: the range this person last took opens the page; days picked by hand are not kept.
+  const [usual] = useState(() => PRESETS.find((p) => p.value !== 'custom' && p.value === readKept(user, 'insights.range'))?.value ?? 'month');
   // Issue #1075 (review of b292d9a): the tab and the rows opened behind a figure are in the address, each a history step.
   const [tab, setTab] = useAddressText<string>('tab', 'brief');
   // Issue #1075 (review of 3b52dde): the range, Group by, product and officer are in the address, each change a history step,
   // so Back undoes a filter and a reload keeps it. A preset is kept by its name, and its days follow today on a reload; only
-  // chosen days are kept as days (`custom~<from>~<to>`). This month, the start, leaves the address clean.
-  const [range, setRange] = useAddressValue<{ preset: string; from: string; to: string }>('range', { preset: 'month', ...presetRange('month', businessToday()) },
-    (r) => (r.preset === 'custom' ? `custom~${r.from}~${r.to}` : r.preset === 'month' ? null : r.preset),
+  // chosen days are kept as days (`custom~<from>~<to>`). The range the page opens on leaves the address clean.
+  const [range, setRange] = useAddressValue<{ preset: string; from: string; to: string }>('range', { preset: usual, ...presetRange(usual, businessToday()) },
+    (r) => (r.preset === 'custom' ? `custom~${r.from}~${r.to}` : r.preset === usual ? null : r.preset),
     (raw) => {
       const [name, a, b] = raw.split('~');
       if (name === 'custom') return a && b && /^\d{4}-\d{2}-\d{2}$/.test(a) && /^\d{4}-\d{2}-\d{2}$/.test(b) ? { preset: 'custom', from: a, to: b } : undefined;
@@ -134,6 +146,7 @@ function InsightsPage() {
   const panels = useQuery({ queryKey: ['insights', 'panels', filter], queryFn: () => insights.panels(filter), ...common });
 
   function choosePreset(value: string) {
+    if (value !== 'custom') keep(user, 'insights.range', value);
     setRange(value === 'custom' ? { preset: 'custom', from, to } : { preset: value, ...presetRange(value, businessToday()) });
   }
 
@@ -151,89 +164,130 @@ function InsightsPage() {
     ...(canManageDigest(me) ? [{ key: 'digest', label: 'Daily digest' }] : []),
   ];
 
-  return (
-    <main className="rt ln iv">
-      <div className="iv-head">
-        <h1>Insights</h1>
-        <p className="ln-muted" aria-live="polite">
-          {updated ? `Updated ${updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}, refreshes every minute` : 'Loading' /* business-day-ok: the time this phone last refreshed, on its own clock */}
-        </p>
-        <button type="button" className="btn-ghost btn-sm iv-noprint" onClick={() => window.print()}>
-          Print
-        </button>
-      </div>
-      {own && <p className="alert alert-info">These figures cover only the loans you are the responsible officer for.</p>}
-      <form className="iv-filters iv-noprint" onSubmit={(e: FormEvent) => e.preventDefault()} aria-label="Filters" data-tour="insights-filters">
+  const refreshed = (
+    <p className="ln-muted" aria-live="polite">
+      {updated ? `Updated ${updated.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}, refreshes every minute` : 'Loading' /* business-day-ok: the time this phone last refreshed, on its own clock */}
+    </p>
+  );
+  const print = (
+    <button type="button" className="btn-ghost btn-sm iv-noprint" onClick={() => window.print()}>
+      Print
+    </button>
+  );
+  const rangeFields = (
+    <>
+      <label>
+        Range
+        <select value={preset} onChange={(e) => choosePreset(e.target.value)}>
+          {PRESETS.map((p) => (
+            <option key={p.value} value={p.value}>{p.label}</option>
+          ))}
+        </select>
+      </label>
+      <DateRangeFields
+        id="iv-days"
+        from={from}
+        to={to}
+        toMax={businessToday()}
+        linked
+        onFrom={(v) => setRange({ preset: 'custom', from: v, to })}
+        onTo={(v) => setRange({ preset: 'custom', from, to: v })}
+      />
+    </>
+  );
+  const others = (
+    <>
+      <label>
+        Group by
+        <select value={grain} onChange={(e) => setGrain(e.target.value)}>
+          <option value="">Automatic</option>
+          <option value="day">Day</option>
+          <option value="week">Week</option>
+          <option value="month">Month</option>
+          <option value="year">Year</option>
+        </select>
+      </label>
+      <label>
+        Product
+        {/* empty: a filter; All products is always there. */}
+        <select value={productId} onChange={(e) => setProductId(e.target.value)}>
+          <option value="">All products</option>
+          {products.map((p) => (
+            <option key={p.key} value={p.key}>{p.label}</option>
+          ))}
+        </select>
+      </label>
+      {!own && (
         <label>
-          Range
-          <select value={preset} onChange={(e) => choosePreset(e.target.value)}>
-            {PRESETS.map((p) => (
-              <option key={p.value} value={p.value}>{p.label}</option>
+          Officer
+          {/* empty: a filter; All officers is always there. */}
+          <select value={officerId} onChange={(e) => setOfficerId(e.target.value)}>
+            <option value="">All officers</option>
+            {officers.map((o) => (
+              <option key={o.key} value={o.key}>{o.label}</option>
             ))}
           </select>
         </label>
-        <DateRangeFields
-          id="iv-days"
-          from={from}
-          to={to}
-          toMax={businessToday()}
-          linked
-          onFrom={(v) => setRange({ preset: 'custom', from: v, to })}
-          onTo={(v) => setRange({ preset: 'custom', from, to: v })}
-        />
-        <label>
-          Group by
-          <select value={grain} onChange={(e) => setGrain(e.target.value)}>
-            <option value="">Automatic</option>
-            <option value="day">Day</option>
-            <option value="week">Week</option>
-            <option value="month">Month</option>
-            <option value="year">Year</option>
-          </select>
-        </label>
-        <label>
-          Product
-          {/* empty: a filter; All products is always there. */}
-          <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-            <option value="">All products</option>
-            {products.map((p) => (
-              <option key={p.key} value={p.key}>{p.label}</option>
-            ))}
-          </select>
-        </label>
-        {!own && (
-          <label>
-            Officer
-            {/* empty: a filter; All officers is always there. */}
-            <select value={officerId} onChange={(e) => setOfficerId(e.target.value)}>
-              <option value="">All officers</option>
-              {officers.map((o) => (
-                <option key={o.key} value={o.key}>{o.label}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <p className="ln-muted iv-filters-note">Branch: the one chosen at the top of the page.</p>
-      </form>
+      )}
+    </>
+  );
+  const links = (
+    <p className="iv-noprint iv-links" data-tour="insights-links">
+      {showLending(me) && <Link to="/staff/lending">Open the loan list</Link>}
+      {showLending(me) && showInvestments(me) && ' '}
+      {showInvestments(me) && <Link to="/staff/lending/investments/maturities">See what matures soon</Link>}
+    </p>
+  );
+  const advisorCard = canUseAdvisor(me) && (
+    <>
+      <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />
+      <AskBusiness />
+    </>
+  );
+  const ownNote = own && <p className="alert alert-info">These figures cover only the loans you are the responsible officer for.</p>;
 
-      <p className="iv-noprint iv-links" data-tour="insights-links">
-        {showLending(me) && <Link to="/staff/lending">Open the loan list</Link>}
-        {showLending(me) && showInvestments(me) && ' '}
-        {showInvestments(me) && <Link to="/staff/lending/investments/maturities">See what matures soon</Link>}
-      </p>
+  return (
+    <main className={phone ? 'rt ln iv iv-phone' : 'rt ln iv'}>
+      {phone ? (
+        <ReportHead title="Insights">
+          <RangeButton words={preset === 'custom' ? showRange(from, to) : (PRESETS.find((p) => p.value === preset)?.label ?? '')}>{rangeFields}</RangeButton>
+          <ListFilter
+            tour="insights-filters" on={Number(grain !== '') + Number(productId !== '') + Number(!own && officerId !== '')} done="Show the figures"
+            onClear={() => { setGrain(''); setProductId(''); setOfficerId(''); }}
+          >
+            <div className="iv-filters">{others}</div>
+          </ListFilter>
+        </ReportHead>
+      ) : (
+        <>
+          <div className="iv-head">
+            <h1>Insights</h1>
+            {refreshed}
+            {print}
+          </div>
+          {ownNote}
+          <form className="iv-filters iv-noprint" onSubmit={(e: FormEvent) => e.preventDefault()} aria-label="Filters" data-tour="insights-filters">
+            {rangeFields}
+            {others}
+            <p className="ln-muted iv-filters-note">Branch: the one chosen at the top of the page.</p>
+          </form>
+
+          {links}
+        </>
+      )}
       <InsightsTabs tabs={tabs} tab={tab} onTab={setTab} />
 
       {tab === 'brief' && (
         <section aria-label="Morning brief" data-tour="insights-brief">
-          {canUseAdvisor(me) && <MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} onRows={openRows} />}
-          {canUseAdvisor(me) && <AskBusiness />}
+          {!phone && advisorCard}
           <Problem error={brief.error} />
           {brief.data && (
             <>
-              <h2>Morning brief, {brief.data.as_of}</h2>
+              <h2>Morning brief, {showDate(brief.data.as_of)}</h2>
               <BriefCards brief={brief.data} onDrill={openDrill} />
             </>
           )}
+          {phone && advisorCard}
           {portfolio.data && (
             <>
               <h2>Portfolio at a glance</h2>
@@ -259,9 +313,27 @@ function InsightsPage() {
             </section>
           ))}
       {tab === 'digest' && <DigestSettings />}
+      {/* Issue #1410: on a phone the figures come first, then what stands beside them. */}
+      {phone && <>{ownNote}{links}<div className="iv-foot">{refreshed}{print}</div></>}
 
       {drill && <DrillPanel target={drill} filter={drillFilter ?? filter} exportable={canExport(me)} onClose={closeRows} />}
     </main>
+  );
+}
+
+/** The range in one button on a phone (issue #1410): a choice shows behind the sheet as it is made. */
+function RangeButton({ words, children }: { words: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn-ghost rh-days" aria-haspopup="dialog" aria-label={`Range: ${words}`} data-tour="insights-range" onClick={() => setOpen(true)}>
+        <span>{words}</span>
+        {icons.chevron}
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Range" half actions={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Show the figures</button>}>
+        <div className="iv-filters">{children}</div>
+      </Sheet>
+    </>
   );
 }
 

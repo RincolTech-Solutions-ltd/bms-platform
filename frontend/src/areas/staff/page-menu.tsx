@@ -18,6 +18,12 @@ import { mustSetUp } from './two-step/state';
 // screens listed here have it; every other screen keeps the bar of issues #526 and #1075. What the bar and the line under it held
 // for every page (Refresh, Find a screen, How do I?, Ask) is the first part of the account menu there.
 
+/** The reports whose figures come first, under ReportHead (issue #1410): the same one-row bar. */
+const REPORT_SCREENS = new Set([
+  '/staff/insights', '/staff/retail/stock-health', '/staff/retail/sales-analysis', '/staff/retail/margins', '/staff/retail/credit-control', '/staff/retail/controls',
+  '/staff/retail/orders-report', '/staff/retail/sales', '/staff/retail/cash-summary', '/staff/retail/profit', '/staff/retail/evening-report',
+]);
+
 /** The lists drawn under ListHeader (app/ui/ListHeader.tsx). The others follow one by one, each with its own pull request. */
 const LIST_SCREENS = new Set([
   '/staff/retail/stock', '/staff/retail/catalogue/products', '/staff/retail/catalogue/buyers', '/staff/retail/orders', '/staff/retail/supplier-payments',
@@ -31,12 +37,12 @@ const RECORD_SCREENS = /^\/staff\/(?:retail\/items\/[^/]+|lending\/(?:loans\/[^/
 /** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
 const START_SCREENS = new Set(['/staff', '/staff/retail']);
 
-/** True on a phone, on a start page, a list or a record with the one-row top bar; never while two-step set-up blocks the page. */
+/** True on a phone, on a start page, a list, a report or a record with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const path = pathname.replace(/\/+$/, '');
-  return phone && (LIST_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
+  return phone && (LIST_SCREENS.has(path) || REPORT_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
 }
 
 /** True where a list's search follows the bar, with no room of its own between them; every other page stands clear of it. */

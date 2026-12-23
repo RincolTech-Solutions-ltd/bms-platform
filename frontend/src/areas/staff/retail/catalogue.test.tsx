@@ -123,7 +123,7 @@ describe('items and prices', () => {
     // Issue #562: the code is shown, never an input.
     expect(html).toContain('Item code: <strong>P003</strong>. It never changes.');
     expect(html).not.toMatch(/<input[^>]*id="item-code"/);
-    expect(html).toContain('Change price');
+    expect(html).toContain('Change quantity, name or price');
     expect(html).not.toContain('for="item-sell"');
   });
 

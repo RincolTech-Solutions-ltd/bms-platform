@@ -92,17 +92,17 @@ describe('cash book totals at 412px (#816)', () => {
 
     // Shop A, down through its year and month to its days (issue #1139; the first real row reaches each), then the newest
     // day, which opens straight onto its records: the large total is on the rows on the way, the long category name on the
-    // record cards at the end. nth(1) is the first real row after the screen's own All (issue #1062).
+    // record cards at the end. The first row that is not All, which a single year has none of (issue #1410).
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
     // Issue #1142: expenses put the category between the month and the day, as the owner's old app did; the long name is a row.
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' }));
     await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
     const card = page.locator('.rt-card', { hasText: 'Test transport, fuel and delivery costs' });
     expect(await card.count(), 'the long category on the day\'s record card').toBe(1);

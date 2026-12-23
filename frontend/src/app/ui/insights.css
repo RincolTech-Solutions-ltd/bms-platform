@@ -711,3 +711,31 @@ line.iv-grid {
 .late-loans .ln-call {
   flex: none;
 }
+
+/* Insights on a phone (issue #1410): the figures right under the head and the tabs, and the choices in their sheets with no box. */
+.iv-phone .iv-tabs {
+  margin: 0 0 var(--space-1);
+}
+
+.iv-phone section > h2:first-child {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.iv-phone .iv-grid-brief {
+  margin-top: var(--space-1);
+}
+
+.sheet-body .iv-filters {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.iv-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tap-gap);
+}
