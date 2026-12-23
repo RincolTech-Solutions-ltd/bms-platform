@@ -18,9 +18,14 @@ export interface Readiness {
   ready: boolean;
   /** When the build of the active worker was fully saved (ISO), while ready. */
   savedAt?: string;
+  /** That build, while ready. */
+  build?: string;
   /** The browser has no service worker, so the app can never be kept for offline here. */
   unsupported?: boolean;
 }
+
+/** The build of the page that is open: the mark vite.config.ts writes into index.html; empty in development. */
+export const pageBuild = (): string => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') ?? '';
 
 async function json<T>(response: Response | undefined): Promise<T | null> {
   return response ? ((await response.json()) as T) : null;
@@ -47,10 +52,21 @@ export async function offlineReadiness(
     for (const path of [...(files.shell ?? []).filter((p) => p.startsWith('assets/')), ...(files.required ?? [])]) {
       if (!(await own.match(`/${path}`))) return { ready: false };
     }
-    return { ready: true, savedAt: mark.savedAt };
+    return { ready: true, savedAt: mark.savedAt, build: active.build };
   } catch {
     return { ready: false };
   }
+}
+
+/**
+ * Whether loading the page again with no network would open another build than this page's, saved whole on the phone: an old page kept
+ * open over later updates may ask for a screen file that is gone, while the worker in charge can open every screen of its own build.
+ */
+export async function otherBuildSaved(): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.controller) return false;
+  const own = pageBuild();
+  const { ready, build } = await offlineReadiness();
+  return own !== '' && ready && build !== own;
 }
 
 /** The one plain line: "Ready for offline: yes, saved today at 14:05", or no and what to do. Null while it is being checked. */

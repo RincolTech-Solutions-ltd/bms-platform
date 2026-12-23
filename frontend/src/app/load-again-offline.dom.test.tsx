@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+// Issue #1433: Load the page again did nothing with no network, although the phone may hold another build whole. An old page kept open over
+// later updates can ask for a screen file that is gone; the worker in charge then opens every screen of its own build. Builds are invented.
+
+const PAGE = '0000000000000001';
+const SAVED = '0000000000000002';
+const REAL_LOCATION = Object.getOwnPropertyDescriptor(window, 'location')!;
+const reload = vi.fn();
+
+function phoneHolds(build: string, marked = build) {
+  const files: Record<string, unknown> = {
+    '/__bms-offline-active': { build }, '/__bms-offline-ready': { build: marked }, '/index.html': {}, '/offline-files.json': { build, shell: [], required: [] },
+  };
+  const match = async (path: string) => (path in files ? new Response(JSON.stringify(files[path])) : undefined);
+  vi.stubGlobal('caches', { match, has: async () => true, open: async () => ({ match }) });
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  reload.mockReset();
+  sessionStorage.clear();
+  document.head.innerHTML = `<meta name="bms-build" content="${PAGE}">`;
+  Object.defineProperty(window, 'location', { configurable: true, value: { ...window.location, reload } });
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  Object.defineProperty(window, 'location', REAL_LOCATION);
+  Reflect.deleteProperty(window.navigator, 'onLine');
+  Reflect.deleteProperty(window.navigator, 'serviceWorker');
+});
+
+const error = new Error('Importing a module script failed.');
+/** The three places the button is: a file that never came, one that failed, and the notice while a cart is in progress. */
+async function show(where: string) {
+  const { ScreenNotSaved, RouteError } = await import('./stale-app');
+  const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
+  if (where === 'never came') render(<ScreenNotSaved />);
+  if (where === 'failed') render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+  if (where === 'with a cart') {
+    const { setUnsavedWork } = await import('./unsaved-work');
+    setUnsavedWork('cart', true);
+    render(<AutoUpdateLayer />);
+    act(() => reportPreloadError());
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+}
+const PLACES = ['never came', 'failed', 'with a cart'];
+
+it.each(PLACES)('a file that %s: offline, the build saved whole on the phone opens', async (where) => {
+  phoneHolds(SAVED);
+  await show(where);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it.each(PLACES)('a file that %s: nothing reloads when the phone holds this very build, one half saved, or no worker', async (where) => {
+  for (const none of [() => phoneHolds(PAGE), () => phoneHolds(SAVED, PAGE), () => void Reflect.deleteProperty(window.navigator, 'serviceWorker')]) {
+    none();
+    await show(where);
+    expect(reload).not.toHaveBeenCalled();
+    if (where === 'with a cart') expect(screen.getByText('You are offline. The app will update when you are back online.')).toBeTruthy();
+    cleanup();
+  }
+});

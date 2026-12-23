@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { reportPreloadError } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
+import { otherBuildSaved } from '../offline/ready';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -226,13 +227,19 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
  * over first, for at most UPDATE_LIMIT_MS, then always reloads. It deletes no saved app files and keeps the worker
  * registered, so the app still opens offline and the phone keeps its push notices sign-up (ADR-050); the server
  * keeps the old app files for a phone that is still behind (#525). Offline it reloads nothing and returns 'offline':
- * a reload without network would only show the browser's offline page.
+ * a reload without network would not get a newer app. Only when the worker holds another build whole than this page's (an old page
+ * whose files are gone) does it reload offline: every screen of that build opens from the phone.
  */
 export async function loadFreshApp(
   reload: () => void = () => location.reload(),
   limitMs = UPDATE_LIMIT_MS,
 ): Promise<'reloaded' | 'offline'> {
-  if (isOffline()) return 'offline';
+  if (isOffline()) {
+    // The one reload that needs no network: the worker answers it with its own build, saved whole.
+    if (!(await otherBuildSaved())) return 'offline';
+    reload();
+    return 'reloaded';
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, limitMs);

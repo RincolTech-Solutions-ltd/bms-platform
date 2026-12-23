@@ -278,6 +278,9 @@ const isTyping = () => {
 const isOnline = () => (typeof navigator === 'undefined' || navigator.onLine !== false) && !appKnownOffline();
 
 let registration: ServiceWorkerRegistration | undefined;
+/** Whether a registration has a worker in it at all: one whose first install failed, or that was removed, has none left. */
+export const hasWorker = (reg: ServiceWorkerRegistration | undefined): boolean =>
+  [reg?.active, reg?.waiting, reg?.installing].some((worker) => worker && worker.state !== 'redundant');
 let idleHandle: ReturnType<typeof setTimeout> | undefined;
 
 /** What without-worker.ts gives the updater for a browser with no service worker (#1425). */
@@ -297,7 +300,7 @@ const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_
 /** The app's one updater. */
 export const updater = createUpdater({
   build: CLIENT_BUILD,
-  update: async () => (registration ? registration.update() : withoutWorker?.look()),
+  update: async () => (hasWorker(registration) ? registration?.update() : withoutWorker?.look()),
   ask: () => withoutWorker?.ask() ?? null,
   tried: () => withoutWorker?.tried() ?? false,
   reload: () => {
@@ -389,6 +392,13 @@ export function startAutoUpdate(): void {
   }
 }
 
+/** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
+function loadAgain(): void {
+  if (reloadOnce()) return;
+  if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
+  void loadFreshApp().then((r) => r === 'offline' && flashHint('preload-error', OFFLINE_MESSAGE));
+}
+
 /** The notice, the toast and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
   const now = useSyncExternalStore(
@@ -426,7 +436,7 @@ export function AutoUpdateLayer() {
       <Toast
         message={now.hint ?? PRELOAD_ERROR_WORDS}
         tone="info"
-        action={{ label: 'Load the page again', run: () => void (reloadOnce() || flashHint('preload-error', PRELOAD_RETRY_HINT)) }}
+        action={{ label: 'Load the page again', run: loadAgain }}
       />
     );
   }

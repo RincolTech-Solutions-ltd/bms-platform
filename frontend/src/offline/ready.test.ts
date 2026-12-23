@@ -36,7 +36,7 @@ const saved = (active: string, marked: string, files: Record<string, unknown> = 
 
 describe('ready for offline (NFR-OFF-01, issue #1053)', () => {
   it('is yes, with the time, once the active build is marked saved and its own cache holds its page, list and every script', async () => {
-    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z' });
+    expect(await offlineReadiness(fakeCaches(saved('b2', 'b2')), true)).toEqual({ ready: true, savedAt: '2026-12-07T11:05:00Z', build: 'b2' });
   });
 
   it('is no while the active build is not the one marked saved (a deploy since)', async () => {

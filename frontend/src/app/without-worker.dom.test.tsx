@@ -356,6 +356,45 @@ describe('nothing is said that is not so', () => {
   });
 });
 
+describe('a registration with no worker left in it', () => {
+  it.each([['never had one, its first install failed', {}], ['had one that was removed', { active: { state: 'redundant' } }]])('%s: the tab is told all the same, and the install is tried again', async (_what, left) => {
+    const update = vi.fn(async () => Promise.reject(new TypeError('no worker')));
+    const registration = { ...left, update } as unknown as ServiceWorkerRegistration;
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: null, getRegistration: async () => registration } });
+    const { setWorkerRegistration } = await import('./auto-update');
+    setWorkerRegistration(registration);
+    await told();
+    expect(update).toHaveBeenCalled();
+  });
+
+  it('one still installing is left to its own way', async () => {
+    const update = vi.fn(async () => undefined);
+    const registration = { installing: { state: 'installing' }, update } as unknown as ServiceWorkerRegistration;
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { controller: null, getRegistration: async () => registration } });
+    await start();
+    deploy();
+    await pass(15 * MINUTE);
+    expect(update).toHaveBeenCalled();
+    expect(notice()).toBeNull();
+  });
+});
+
+describe('a release that is taken back', () => {
+  it('a tab on the withdrawn build is told of the one before it and goes back', async () => {
+    document.head.innerHTML = `<meta name="bms-build" content="${NEW}">`;
+    Object.assign(server, { says: NEW, sends: NEW });
+    // This tab came to the withdrawn build by itself.
+    sessionStorage.setItem('bms.triedBuild', NEW);
+    await start();
+    Object.assign(server, { says: OLD, sends: OLD });
+    await pass(15 * MINUTE);
+    expect(notice()).toBeTruthy();
+    see('hidden');
+    await pass(1_300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('the pages of a one-time link', () => {
   it.each(['../areas/auth/reset-password', '../areas/auth/accept-invitation'])('%s is never reloaded by itself', async (file) => {
     const { hasUnsavedWork } = await import('./unsaved-work');
