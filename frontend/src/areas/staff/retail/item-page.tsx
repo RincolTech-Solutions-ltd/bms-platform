@@ -77,7 +77,7 @@ function ShopHere({ shop, unit }: { shop: ItemShop; unit?: string }) {
 function ShopLine({ shop, unit }: { shop: ItemShop; unit?: string }) {
   return (
     <li className="item-shop" data-testid="item-shop">
-      <span className="item-shop-name"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink>{shop.closed && <span className="hint"> (closed)</span>}</span>
+      <span className="item-shop-name target-line"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink>{shop.closed && <span className="hint"> (closed)</span>}</span>
       <strong className={shop.negative ? 'num rt-flag' : 'num'}>{withUnit(shop.qty, unit)}{shop.negative && ', below zero'}</strong>
     </li>
   );

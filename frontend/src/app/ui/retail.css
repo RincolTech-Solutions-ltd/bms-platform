@@ -182,7 +182,14 @@ li.item-shop {
 }
 
 .item-shop-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
   min-width: 0;
+}
+
+.item-shop-name > .hint {
+  flex: none;
 }
 
 .item-shop > strong {
