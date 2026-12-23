@@ -34,6 +34,7 @@ import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the

@@ -11,7 +11,6 @@ import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { alwaysCovers } from '../page-scope';
 import { money } from './ui';
-import { Amounts } from '../../../components/Amounts';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
 
@@ -156,9 +155,9 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
                 <RowChevron />
               </span>
               <span className="ps-figures record-columns">
-                {figure(heads[0], l.firstMinor === undefined ? <span className="ps-category">{l.first}</span> : <span className="num record-amount"><Amounts>{amount(l.firstMinor)}</Amounts></span>, true)}
+                {figure(heads[0], l.firstMinor === undefined ? <span className="ps-category">{l.first}</span> : <span className="num record-amount">{amount(l.firstMinor)}</span>, true)}
                 {figure(heads[1], <span className="ps-word">{l.second}</span>)}
-                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num"><Amounts>{amount(l.amount)}</Amounts></span>)}
+                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num">{amount(l.amount)}</span>)}
               </span>
             </>
           );

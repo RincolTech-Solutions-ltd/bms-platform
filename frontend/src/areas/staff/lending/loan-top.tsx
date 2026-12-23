@@ -11,6 +11,7 @@ import { contactHrefs } from '../retail/contact-links';
 import { flagWords, purposeWords, recommendationWords, termWords } from './application-state';
 import { currencyOf, money } from './loan-state';
 import { showPhone } from './member-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The top of the four loan pages (issue #1405): whose loan it is, how much and for how long, before anything else. The name is
 // the loan's own `member_name`, which the server gives to whoever reads the loan, as the loan list already does; the phone number
