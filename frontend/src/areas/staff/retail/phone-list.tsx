@@ -106,10 +106,22 @@ export interface RecordLine {
   /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
   more?: string;
   first: string;
+  /** An amount in the first column in place of `first`, never cut; its heading says UGX. */
+  firstMinor?: number;
   second: string;
   amount?: number;
   /** What needs a look, in a word or two beside the number, so the line stays as low as the others. */
   warning?: string;
+}
+
+const amount = (minor: number) => money(minor).split(' ')[1];
+
+/** Shuts a record's sheet once the list no longer holds it (cancelled from the sheet, another chip), so it never opens again by itself. */
+export function useShutWhenGone(opened: string, held: boolean, settled: boolean, shut: () => void): void {
+  const gone = opened !== '' && settled && !held;
+  useEffect(() => {
+    if (gone) shut();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount, on two lines whatever they hold: a long name gives way to the number, and UGX is said once in the
@@ -143,9 +155,9 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
                 <RowChevron />
               </span>
               <span className="ps-figures record-columns">
-                {figure(heads[0], <span className="ps-category">{l.first}</span>, true)}
+                {figure(heads[0], l.firstMinor === undefined ? <span className="ps-category">{l.first}</span> : <span className="num record-amount">{amount(l.firstMinor)}</span>, true)}
                 {figure(heads[1], <span className="ps-word">{l.second}</span>)}
-                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num">{money(l.amount).split(' ')[1]}</span>)}
+                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num">{amount(l.amount)}</span>)}
               </span>
             </>
           );
