@@ -571,6 +571,23 @@ class AskEngineTest {
         assertThat(l.rows().getLast().text())
                 .isEqualTo("Left over: " + ugx(november.netMinor()) + " (1 to 23 November), " + ugx(december.netMinor())
                         + " (1 to 23 December)");
+        // On the screen each side is named once, at the top, and the amounts stand under it whole.
+        AskShown.ShownLine shown = AskShown.of(two, AS_TYPED, true, codes, x -> java.util.Map.of())
+                .lines()
+                .getFirst();
+        assertThat(shown.text()).isEqualTo("This is what you made:");
+        assertThat(shown.table().heads()).containsExactly("1 to 23 November", "1 to 23 December");
+        assertThat(shown.table().rows().getFirst())
+                .isEqualTo(new AskFound.Cells(
+                        "Earned",
+                        List.of(
+                                ugx(november.grossMinor()).substring(4),
+                                ugx(december.grossMinor()).substring(4))));
+        assertThat(shown.table().rows())
+                .extracting(AskFound.Cells::label)
+                .startsWith("Earned", "Spent")
+                .endsWith("Left over");
+        assertThat(shown.rows()).isEmpty();
         // One lookup that compares by itself: the rows, and not the same figures in a sentence before them.
         Outcome one = ask(b, new Scripted().looks("income", "{}").says(answer("\"a1\", \"a2\"", "none")));
         assertThat(one.lines()).extracting(Line::about).containsExactly("change_net_income");
@@ -695,7 +712,8 @@ class AskEngineTest {
                         100_000,
                         40_000,
                         lost,
-                        500_000));
+                        500_000),
+                null);
         Line l = AskLookups.together(List.of(month.apply(9, 200_000L), month.apply(10, 0L)), "UGX", today);
         assertThat(l.rows())
                 .extracting(AskFound.Row::text)
@@ -707,6 +725,12 @@ class AskEngineTest {
                                 + " (month 10)",
                         "Left over: " + ugx(360_000) + " (month 9), " + ugx(560_000) + " (month 10)")
                 .noneMatch(t -> t.contains("a loss of"));
+        assertThat(l.table().rows())
+                .extracting(AskFound.Cells::label)
+                .containsExactly("Earned", "Spent", "Written off", "Got back", "Left over");
+        // A loss has a minus, since the currency stands once over the table.
+        Line loss = AskLookups.together(List.of(month.apply(9, 900_000L), month.apply(10, 0L)), "UGX", today);
+        assertThat(loss.table().rows().getLast().amounts()).containsExactly("-340,000", "560,000");
     }
 
     private static String ugx(long minor) {

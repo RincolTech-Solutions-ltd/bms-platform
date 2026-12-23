@@ -1332,6 +1332,9 @@
             },
             "type" : "array"
           },
+          "table" : {
+            "$ref" : "#/components/schemas/AskBusinessTable"
+          },
           "text" : {
             "type" : "string"
           }
@@ -1440,6 +1443,44 @@
           },
           "text" : {
             "description" : "What to tell the person when it may not, else null",
+            "type" : "string"
+          },
+          "used" : {
+            "description" : "Questions the business has asked today",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "AskBusinessTable" : {
+        "description" : "Two or three periods or branches side by side: what each column is of stands once, in heads",
+        "properties" : {
+          "currency" : {
+            "type" : "string"
+          },
+          "heads" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AskBusinessTableRow"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "AskBusinessTableRow" : {
+        "properties" : {
+          "amounts" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "label" : {
             "type" : "string"
           }
         }

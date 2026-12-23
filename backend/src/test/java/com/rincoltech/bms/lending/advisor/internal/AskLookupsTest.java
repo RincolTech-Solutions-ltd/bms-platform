@@ -738,47 +738,71 @@ class AskLookupsTest {
                                 && l.lent().on().equals(day(m.group(3)))
                                 && lastUnpaid(l).equals(day(m.group(5)))
                                 && m.group(4).equals(lastUnpaid(l).isBefore(TODAY) ? "was" : "is")));
-        shape(M + "'s next instalment is " + U + ", due (?:(today)|on " + DAY + ")\\.", m -> {
-            LocalDate d = m.group(3) != null ? TODAY : day(m.group(4));
-            return sum(mine(m.group(1)), l -> due(l, d, d)) == money(m.group(2))
-                    && (d.equals(TODAY) || sum(mine(m.group(1)), l -> due(l, TODAY, d.minusDays(1))) == 0);
+        shape(
+                M + "'s next instalments? (is|are) " + U + "(?: on the loan of " + U
+                        + "| on (\\d+) loans)?, due (?:(today)|on " + DAY + ")\\.",
+                m -> {
+                    LocalDate d = m.group(6) != null ? TODAY : day(m.group(7));
+                    List<Loan> all = mine(m.group(1));
+                    List<Loan> on = all.stream().filter(l -> due(l, d, d) > 0).toList();
+                    return sum(on, l -> due(l, d, d)) == money(m.group(3))
+                            && m.group(2).equals(on.size() == 1 ? "is" : "are")
+                            && (m.group(4) != null || m.group(5) != null) == all.size() > 1
+                            && (m.group(4) == null
+                                    || on.size() == 1 && on.getFirst().lent().principal() == money(m.group(4)))
+                            && (m.group(5) == null || on.size() == count(m.group(5)))
+                            && (d.equals(TODAY) || sum(all, l -> due(l, TODAY, d.minusDays(1))) == 0);
+                });
+        // What was paid: on the loan that runs, or on others that are named as such.
+        shape(
+                "No loan payment from " + M + " is recorded yet\\.",
+                m -> mine(m.group(1)).isEmpty()
+                        && everOf(m.group(1)).stream()
+                                .allMatch(l -> l.lent().paid().isEmpty()));
+        shape("Nothing is paid yet on the loan " + M + " has now\\.", m -> {
+            List<Loan> l = mine(m.group(1));
+            return l.size() == 1 && l.getFirst().lent().paid().isEmpty();
         });
         shape(
-                "(?:No loan payment from " + M + " is recorded yet|" + M + "'s last payment was " + U + " on " + DAY
-                        + "\\. All recorded payments come to " + U + ")\\.",
+                M + " has paid " + U + " on the loan they have now(?:, the last payment " + U + ")?,? on " + DAY
+                        + "\\.",
                 m -> {
-                    List<MadeUpBook.Paid> p = everOf(m.group(1) == null ? m.group(2) : m.group(1)).stream()
-                            .flatMap(l -> l.lent().paid().stream())
+                    List<Loan> l = mine(m.group(1));
+                    return l.size() == 1 && paidOn(l, m.group(2), m.group(3), m.group(4));
+                });
+        shape(
+                M + "'s (earlier loans?, now closed|loans? that (?:was|were) written off): " + U
+                        + " paid, the last payment on " + DAY + "\\.",
+                m -> {
+                    boolean lost = m.group(2).contains("written");
+                    List<Loan> l = everOf(m.group(1)).stream()
+                            .filter(x -> lost ? x.writtenOffOn() != null : x.writtenOffOn() == null && owed(x) == 0)
                             .toList();
-                    if (m.group(1) != null) {
-                        return p.isEmpty();
-                    }
-                    LocalDate last = p.stream()
-                            .map(MadeUpBook.Paid::on)
-                            .max(Comparator.naturalOrder())
-                            .orElseThrow();
-                    return last.equals(day(m.group(4)))
-                            && p.stream()
-                                            .filter(x -> x.on().equals(last))
-                                            .mapToLong(MadeUpBook.Paid::minor)
-                                            .sum()
-                                    == money(m.group(3))
-                            && p.stream().mapToLong(MadeUpBook.Paid::minor).sum() == money(m.group(5));
+                    return m.group(2).matches(l.size() == 1 ? ".*loan\\b.*" : ".*loans\\b.*")
+                            && sum(l, x -> x.paidBy(TODAY)) == money(m.group(3))
+                            && lastOf(l).equals(day(m.group(4)));
                 });
         shape(
                 M
-                        + " (?:has not fully paid any of the (\\d+) instalments? that fell due|paid (\\d+) instalments? on time and (none|\\d+) late(?:, and (\\d+) that fell due (?:is|are) not fully paid)?), going by BMS\\.",
+                        + " (?:has not fully paid (?:any of )?the (\\d+) instalments? that fell due|paid (\\d+) instalments? on time and (none|\\d+) late) on (the loans? they have now|earlier loans)(?:, and (\\d+) that fell due (?:is|are) not fully paid)?, going by BMS\\.",
                 m -> {
-                    int[] h = habit(everOf(m.group(1)));
-                    return m.group(2) != null
-                            ? h[0] + h[1] == 0 && h[2] == count(m.group(2))
-                            : h[0] == count(m.group(3))
-                                    && h[1] == number(m.group(4))
-                                    && h[2] == (m.group(5) == null ? 0 : count(m.group(5)));
+                    List<Loan> runs = mine(m.group(1));
+                    List<Loan> of = m.group(5).startsWith("the")
+                            ? runs
+                            : everOf(m.group(1)).stream()
+                                    .filter(l -> !runs.contains(l))
+                                    .toList();
+                    int[] h = habit(of);
+                    return m.group(5).startsWith("the loans") == (runs.size() > 1 && of == runs)
+                            && (m.group(2) != null
+                                    ? h[0] + h[1] == 0 && h[2] == count(m.group(2))
+                                    : h[0] == count(m.group(3))
+                                            && h[1] == number(m.group(4))
+                                            && h[2] == (m.group(6) == null ? 0 : count(m.group(6))));
                 });
         shape(
                 "(?:BMS has no loan that " + M + " paid off(?:; your full records start only on .+)?|" + M
-                        + " has paid off (\\d+) loans? in BMS, " + U + " in all)\\.",
+                        + " has paid off (\\d+) loans? in BMS, " + U + " lent in all)\\.",
                 m -> {
                     List<Loan> done = everOf(m.group(1) == null ? m.group(2) : m.group(1)).stream()
                             .filter(l -> l.writtenOffOn() == null && owed(l) == 0)
@@ -793,9 +817,15 @@ class AskLookupsTest {
                                 .count()
                         == count(m.group(1)));
         shape(
-                M + " promised " + U + "(?: by " + DAY + "| for (today))(, and the promise is still open)?\\.?",
+                M + " promised " + U + "(?: by " + DAY
+                        + "| for (today))(, and the promise is still open)?\\.?(?: It is for the loan of " + U
+                        + "\\.)?",
                 m -> now[0].promised.stream()
                         .anyMatch(p -> p.memberId().toString().equals(m.group(1))
+                                && (m.group(6) == null
+                                        || mine(m.group(1)).stream()
+                                                .anyMatch(l -> l.id().equals(p.loanId())
+                                                        && l.lent().principal() == money(m.group(6))))
                                 && p.minor() == money(m.group(2))
                                 && p.on().equals(m.group(4) != null ? TODAY : day(m.group(3)))
                                 && (m.group(5) != null) == p.on().isBefore(TODAY)));
@@ -1232,6 +1262,24 @@ class AskLookupsTest {
     private static final java.util.regex.Pattern PAIR = java.util.regex.Pattern.compile(
             "^(Earned|Spent|Loans written off|Left over): (a loss of )?" + U + ", against (a loss of )?" + U + "$");
 
+    /** The table on the screen holds the same amounts as the rows in words, and names each side once. */
+    private static void table(Line l) {
+        AskFound.Table t = l.table();
+        assertThat(t).as(l.text()).isNotNull();
+        assertThat(l.text()).contains(t.heads().getFirst()).contains(t.heads().getLast());
+        assertThat(t.title()).doesNotContain(t.heads().getFirst());
+        Map<String, String> names = Map.of("Loans written off", "Written off");
+        for (int i = 0; i < t.rows().size(); i++) {
+            Matcher m = PAIR.matcher(l.rows().get(i).text());
+            assertThat(m.matches()).isTrue();
+            assertThat(t.rows().get(i).label()).isEqualTo(names.getOrDefault(m.group(1), m.group(1)));
+            assertThat(t.rows().get(i).amounts())
+                    .containsExactly(
+                            (m.group(2) == null ? "" : "-") + m.group(3), (m.group(4) == null ? "" : "-") + m.group(5));
+        }
+        assertThat(l.rows().stream().skip(t.rows().size()).map(Row::text)).allMatch(r -> r.startsWith("Main reason: "));
+    }
+
     /** Two periods side by side: each row is the same figure of both, and nothing that moved the result is missing. */
     private void sideBySide(String heading, List<Row> rows) {
         Matcher h = java.util.regex.Pattern.compile("^(.+), against (.+?)" + AT + ":$")
@@ -1333,6 +1381,49 @@ class AskLookupsTest {
                 .filter(l -> !now[0].paper.contains(l))
                 .filter(l -> l.member().toString().equals(member))
                 .toList();
+    }
+
+    /** The last day anything was paid on these loans. */
+    private static LocalDate lastOf(List<Loan> loans) {
+        return loans.stream()
+                .flatMap(l -> l.lent().paid().stream())
+                .map(MadeUpBook.Paid::on)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+    }
+
+    /** What was paid on these loans in all, and of it on the last day; where no last payment is told it was the only one. */
+    private static boolean paidOn(List<Loan> loans, String whole, String last, String on) {
+        LocalDate d = lastOf(loans);
+        return d != null
+                && sum(loans, l -> l.paidBy(TODAY)) == money(whole)
+                && d.equals(day(on))
+                && sum(loans, l -> paid(l, d, d)) == money(last == null ? whole : last);
+    }
+
+    private static final java.util.regex.Pattern EACH =
+            java.util.regex.Pattern.compile("^The loan of " + U + " given on " + DAY + ": (?:(nothing paid yet)|" + U
+                    + " paid(?:, the last payment " + U + ")?,? on " + DAY + ")$");
+
+    /** Several running loans: each has its own row, with what was paid on it and on no other. */
+    private void eachLoan(String heading, List<Row> rows) {
+        Matcher h = java.util.regex.Pattern.compile("^What " + M + " has paid on each loan they have now:$")
+                .matcher(heading);
+        assertThat(h.matches()).as(heading).isTrue();
+        List<Loan> all = mine(h.group(1));
+        assertThat(rows).as(heading).hasSize(all.size()).hasSizeGreaterThan(1);
+        for (Row r : rows) {
+            Matcher m = EACH.matcher(r.text());
+            assertThat(m.matches()).as(r.text()).isTrue();
+            assertThat(all)
+                    .as(now[0].name + ": " + r.text())
+                    .anyMatch(l -> l.id().equals(r.link().id())
+                            && l.lent().principal() == money(m.group(1))
+                            && l.lent().on().equals(day(m.group(2)))
+                            && (m.group(3) != null
+                                    ? l.lent().paid().isEmpty()
+                                    : paidOn(List.of(l), m.group(4), m.group(5), m.group(6))));
+        }
     }
 
     private static LocalDate lastUnpaid(Loan l) {
@@ -1505,6 +1596,73 @@ class AskLookupsTest {
     private static final java.util.regex.Pattern FIGURES =
             java.util.regex.Pattern.compile(U + "|\\d+%|" + DAY + "|\\b\\d+ (?:loans?|borrowers?|instalments?)\\b");
 
+    /**
+     * Issue #1457: what is told of a person's payments, by what they have. The first of them is the one an owner was misled by:
+     * money paid on closed loans stood right after the running one.
+     */
+    @Test
+    void frAia19_whatWasPaidIsToldOfTheLoanItWasPaidOn() {
+        LocalDate october = LocalDate.of(2026, 10, 9);
+        LocalDate before = LocalDate.of(2026, 5, 4);
+        MadeUpBook.Lent runs = MadeUpBook.loan(1, 700_000, 1000, Pattern.MONTHLY, 4, october);
+        MadeUpBook.Lent second = MadeUpBook.loan(1, 300_000, 0, Pattern.MONTHLY, 4, october.plusDays(3));
+        MadeUpBook.Lent closed =
+                MadeUpBook.loan(1, 400_000, 0, Pattern.WEEKLY, 1, before).and(before.plusDays(7), 400_000);
+        MadeUpBook.Lent closedToo = MadeUpBook.loan(1, 99_000, 0, Pattern.WEEKLY, 1, LocalDate.of(2026, 9, 24))
+                .and(LocalDate.of(2026, 10, 1), 99_000);
+        Map<List<MadeUpBook.Lent>, List<String>> table = new LinkedHashMap<>();
+        table.put(
+                List.of(closed, closedToo, runs),
+                List.of(
+                        "Nothing is paid yet on the loan M has now.",
+                        "M's earlier loans, now closed: UGX 499,000 paid, the last payment on 1 October."));
+        table.put(List.of(runs), List.of("Nothing is paid yet on the loan M has now."));
+        table.put(
+                List.of(runs.and(october.plusDays(30), 60_000)),
+                List.of("M has paid UGX 60,000 on the loan they have now, on 8 November."));
+        table.put(
+                List.of(closed, runs.and(october.plusDays(30), 60_000).and(october.plusDays(60), 40_000)),
+                List.of(
+                        "M has paid UGX 100,000 on the loan they have now, the last payment UGX 40,000 on 8 December.",
+                        "M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+        table.put(
+                List.of(closed, runs, second.and(october.plusDays(40), 75_000)),
+                List.of(
+                        "What M has paid on each loan they have now:",
+                        "The loan of UGX 700,000 given on 9 October: nothing paid yet",
+                        "The loan of UGX 300,000 given on 12 October: UGX 75,000 paid, on 18 November",
+                        "M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+        table.put(
+                List.of(closed),
+                List.of("M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+        table.put(List.of(), List.of("No loan payment from M is recorded yet."));
+        table.forEach((loans, said) -> {
+            MadeUpLender b = new MadeUpLender("one person");
+            UUID place = b.branch("Main Branch");
+            UUID officer = b.officer("Dorvik Amsel");
+            UUID m = b.member("Veska Mosengo", place);
+            loans.forEach(l -> b.lend(m, officer, l));
+            now[0] = b;
+            AskFound found = new AskLookups(b, b, b, p -> true, new AskCodes()::type)
+                    .borrower(args(null, null, null, m, null, null, null, null, null, null));
+            assertThat(found.lines().stream()
+                            .filter(l -> l.about().startsWith("person_paid"))
+                            .flatMap(l -> java.util.stream.Stream.concat(
+                                    java.util.stream.Stream.of(l.text()),
+                                    l.rows().stream().map(Row::text)))
+                            .map(t -> t.replace("{M:" + m + "}", "M")))
+                    .containsExactlyElementsOf(said);
+            // Right after the loan, in the short form too, no amount of another loan stands without saying so.
+            found.lines().stream()
+                    .filter(l -> l.about().startsWith("person_paid_"))
+                    .forEach(l -> assertThat(l.brief()).matches("(?:Earlier loans|An earlier loan), now closed: .*"));
+            // Beside the large amount stands one fact.
+            found.lines().stream()
+                    .filter(l -> l.figure() != null)
+                    .forEach(l -> assertThat(l.figure()).matches("UGX [\\d,]+ owed to you"));
+        });
+    }
+
     private void readAll(AskFound found) {
         for (Line l : found.lines()) {
             leftOut = l.note() != null;
@@ -1512,14 +1670,10 @@ class AskLookupsTest {
             String all = l.text() + " " + l.rows().stream().map(Row::text).collect(Collectors.joining(" "));
             if (l.figure() != null) {
                 // What stands large over the sentence is an amount of that sentence.
-                Matcher f = java.util.regex.Pattern.compile(
-                                "^" + U + " [a-z ]+(?:, all of it late|, " + U + " of it late)?$")
-                        .matcher(l.figure());
+                Matcher f =
+                        java.util.regex.Pattern.compile("^" + U + " [a-z ]+$").matcher(l.figure());
                 assertThat(f.matches()).as(l.figure()).isTrue();
                 assertThat(all).contains("UGX " + f.group(1));
-                if (f.group(2) != null) {
-                    assertThat(l.text()).contains("UGX " + f.group(2) + " of it is late");
-                }
             }
             if (l.brief() != null) {
                 // The short form leaves out who and when; every figure, share and day it keeps is one of the whole
@@ -1641,8 +1795,12 @@ class AskLookupsTest {
         if (l.about().equals("late_call")) {
             calls(said, l.rows());
         }
+        if (l.about().equals("person_paid")) {
+            eachLoan(said, l.rows());
+        }
         if (l.about().equals("change_net_income")) {
             sideBySide(said, l.rows());
+            table(l);
         }
     }
 

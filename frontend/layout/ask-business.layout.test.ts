@@ -33,7 +33,15 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
         return {
           card: { left: c.left, right: c.right },
           targets: [...card.querySelectorAll('a, button')].map(of),
-          words: [...card.querySelectorAll('p:not(.visually-hidden), h3, li')].map(of),
+          words: [...card.querySelectorAll('p:not(.visually-hidden), h3, li, .ask-sides, .ask-sides td')].map(of),
+          // Every amount of a table: on one line, its end under the end of the others of its column.
+          cells: [...card.querySelectorAll('.ask-sides')].map((t) => [...t.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => {
+            const range = document.createRange();
+            range.selectNodeContents(td);
+            const text = range.getBoundingClientRect();
+            const cell = td.getBoundingClientRect();
+            return { words: td.textContent ?? '', lines: range.getClientRects().length, right: Math.round(text.right), inside: text.left >= cell.left - 0.5 };
+          }))),
           // An amount broken over two lines reads as a smaller one.
           amounts: [...card.querySelectorAll('.ask-figure strong')].map((e) => e.getClientRects().length),
           boxTop: card.querySelector('input')?.getBoundingClientRect().top ?? null,
@@ -47,6 +55,16 @@ describe.each(CASES)('Ask your business at %spx, font scale %s', (width, font) =
     expect(seen[1]?.targets.map((t) => t.words)).toEqual(['Stop']);
     expect(seen[0]?.boxTop ?? 9999, 'the box on the first screen').toBeLessThan(300);
     expect(seen[0]?.amounts, 'the amount on one line').toEqual([1]);
+    expect(seen[0]?.cells.map((t) => t.length), 'both tables').toEqual([5, 1]);
+    for (const table of seen[0]?.cells ?? []) {
+      for (const row of table) {
+        for (const [i, cell] of row.entries()) {
+          expect(cell.lines, `${cell.words} on one line`).toBe(1);
+          expect(cell.inside, `${cell.words} clear of what stands before it`).toBe(true);
+          expect(cell.right, `${cell.words} on the right`).toBe(table[0]?.[i]?.right);
+        }
+      }
+    }
     for (const { card, targets, words } of seen) {
       for (const t of targets) expect(t.height, t.words).toBeGreaterThanOrEqual(48);
       for (const t of [...targets, ...words]) {

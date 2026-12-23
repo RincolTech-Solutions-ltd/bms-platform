@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus } from '../../../api/ask-business';
+import { ASK_OFFLINE, AskStopped, askBusiness, type AskAnswer, type AskLine, type AskLink, type AskQuestion, type AskStatus, type AskTable } from '../../../api/ask-business';
 import { askOffered } from '../../../api/ask-offered';
 import { businessToday, businessZone } from '../../../api/retail';
 import { branchFilter } from '../../../auth/branch';
@@ -116,12 +116,36 @@ function Copy({ words }: { words: string }) {
   );
 }
 
+/** Periods or branches side by side: what a column is of stands once, and its amounts whole and on the right under it. */
+function Sides({ table, title }: { table: AskTable; title: string }) {
+  const three = table.heads.length > 2;
+  return (
+    <table className={three ? 'ask-sides ask-sides-three' : 'ask-sides'} aria-label={title}>
+      <thead>
+        <tr>
+          <th scope="col">{table.currency}</th>
+          {table.heads.map((head) => <th key={head} scope="col">{head}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((row) => (
+          <tr key={row.label}>
+            <th scope="row">{row.label}</th>
+            {row.amounts.map((amount, i) => <td key={table.heads[i]}>{amount}</td>)}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** A sentence that speaks of a loan or a screen is itself the way there: the whole line is the target, with its chevron. */
 function Line({ line }: { line: AskLine }) {
   return (
     <div className="ask-line">
-      {line.rows.length === 0 && !line.copy && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
+      {line.rows.length === 0 && !line.copy && !line.table && targetOf(line.link) ? <Go link={line.link}>{line.text}</Go> : <p>{line.text}</p>}
       {line.copy && <Copy words={line.copy} />}
+      {line.table && <Sides table={line.table} title={line.text} />}
       {line.rows.length > 0 && (
         <ul className="ask-rows">
           {line.rows.map((row, i) => (
@@ -133,6 +157,7 @@ function Line({ line }: { line: AskLine }) {
           ))}
         </ul>
       )}
+      {line.table && <Go link={line.link} />}
     </div>
   );
 }
@@ -298,6 +323,8 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
   const running = useRef<AbortController | null>(null);
   const answers = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLFormElement>(null);
+  // The answer that has just come, until it has been gone to.
+  const arrived = useRef<number | null>(null);
   // What to put back in the box if the person leaves now: the question on its way, else what is typed.
   const asking = useRef<string | null>(null);
   const draft = useRef(text);
@@ -325,16 +352,10 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
     onSuccess: (answer, body) => {
       asking.current = null;
       const at = Date.now();
+      arrived.current = at;
       keep((before) => ({ draft: '', turns: [{ key: at, day: businessToday(), question: body.question, answer }, ...before.turns.filter((t) => t.day === businessToday() && !t.answer.choice)].slice(0, KEPT) }));
       // How many are left, and whether the day is used up, are the server's to say: this answer's word until it is asked again.
-      client.setQueryData<AskStatus>(statusKey, (now) => (now ? { ...now, left: answer.left, ...(answer.kind === 'refused' && answer.reason === 'daily_limit' ? { on: false, reason: 'daily_limit', text: answer.before } : {}) } : now));
-      // To the answer, for the eye and for a screen reader, unless the person is typing the next question already.
-      setTimeout(() => {
-        if (box.current?.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
-        const heading = answers.current?.querySelector<HTMLElement>('.ask-question');
-        heading?.focus({ preventScroll: true });
-        heading?.scrollIntoView?.({ block: 'start' });
-      });
+      client.setQueryData<AskStatus>(statusKey, (now) => (now ? { ...now, left: answer.left, used: (now.used ?? 0) + Math.max(0, now.left - answer.left), ...(answer.kind === 'refused' && answer.reason === 'daily_limit' ? { on: false, reason: 'daily_limit', text: answer.before } : {}) } : now));
     },
     // The question goes back into the box, unless something else has been typed there since.
     onError: (_, body) => {
@@ -342,6 +363,19 @@ function AskBox({ place }: { place: 'home' | 'insights' | 'help' }) {
       setText((now) => now || body.question);
     },
   });
+
+  // To the answer, for the eye and for a screen reader, unless the person is typing the next question already. Once it is drawn, and
+  // not a moment after it came: on a slow phone the heading was not there yet, and the one before it was gone to, or none.
+  const newest = turns[0]?.key;
+  const waiting = ask.isPending;
+  useEffect(() => {
+    if (waiting || newest === undefined || arrived.current !== newest) return;
+    arrived.current = null;
+    if (box.current?.contains(document.activeElement) && document.activeElement?.tagName === 'INPUT') return;
+    const heading = answers.current?.querySelector<HTMLElement>('.ask-question');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView?.({ block: 'start' });
+  }, [newest, waiting]);
 
   const s = status.data;
   const send = (question: string, chosen?: AskQuestion['chosen']) => {

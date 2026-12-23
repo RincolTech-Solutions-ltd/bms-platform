@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readEvents, type AskAnswer, type AskQuestion, type AskStatus, type AskWork } from '../../../api/ask-business';
@@ -142,6 +142,44 @@ describe('Ask your business', () => {
     expect(shown.getByRole('link', { name: /^Call Test Borrower 01/ }).getAttribute('href')).toBe(`/staff/lending/loans/${LOAN}`);
     expect(screen.queryByText('Looked at late loans')).toBeNull();
     await waitFor(() => expect(document.activeElement?.className).toBe('ask-question'));
+  });
+
+  it('goes to the newest answer once it is drawn, however late that is', async () => {
+    // A slow phone: what the memory holds reaches the screen a while after the answer came.
+    notifyManager.setScheduler((run) => setTimeout(run, 40));
+    try {
+      show();
+      for (const question of ['who is late', 'who owes the most']) {
+        await type(question);
+        await screen.findByRole('article', { name: `Answer to: ${question}` });
+        await waitFor(() => expect(document.activeElement?.textContent).toContain(question.slice(1)));
+        expect(document.activeElement?.className).toBe('ask-question');
+      }
+    } finally {
+      notifyManager.setScheduler((run) => setTimeout(run, 0));
+    }
+  });
+
+  it('shows two periods as a small table, each named once, with the way to the page under it', async () => {
+    server.ask.mockResolvedValueOnce(answer({
+      figure: 'UGX 700,000 owed to you',
+      lines: [{
+        text: 'This is what you made:',
+        table: { currency: 'UGX', heads: ['2025 up to 23 December', '2026 up to 23 December'], rows: [{ label: 'Earned', amounts: ['872,156', '42,411,145'] }, { label: 'Left over', amounts: ['-127,844', '40,411,145'] }] },
+        rows: [{ text: 'Main reason: interest collected rose by UGX 41,538,989', link: null }],
+        link: { screen: 'performance' },
+      }],
+    }));
+    show();
+    await type('compare 2025 with 2026');
+    const table = within(await screen.findByRole('table', { name: 'This is what you made:' }));
+    expect(table.getAllByRole('columnheader').map((c) => c.textContent)).toEqual(['UGX', '2025 up to 23 December', '2026 up to 23 December']);
+    expect(table.getByRole('row', { name: /^Earned/ }).textContent).toBe('Earned872,15642,411,145');
+    expect(table.getAllByText(/up to 23 December/)).toHaveLength(2);
+    expect(screen.getByText(/^Main reason/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open How my lending is doing' }).getAttribute('href')).toBe('/staff/lending/performance');
+    // One fact beside the large amount.
+    expect(document.querySelector('.ask-figure')?.textContent).toBe('UGX 700,000 owed to you');
   });
 
   it('keeps the answers and the conversation while a loan is open', async () => {

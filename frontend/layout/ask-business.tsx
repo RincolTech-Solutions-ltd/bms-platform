@@ -25,7 +25,7 @@ const answer: AskAnswer = {
   kind: 'answered',
   question_id: LOAN,
   conversation_id: LOAN,
-  figure: 'UGX 1,234,567,890,000 owed, UGX 450,000,000 of it late',
+  figure: 'UGX 1,234,567,890,000 owed to you',
   covers: 'Zorvex Main Branch',
   next: ['Who has not paid this month?', 'How much should come in this week?'],
   lines: [
@@ -38,6 +38,28 @@ const answer: AskAnswer = {
         { text: `${NAME}: UGX 450,000,000 late on 2 loans, the oldest by 88 days, last paid on 18 November`, link: loan, call: { name: NAME, phone: '+256700000001' } },
         { text: 'Test Borrower 02: UGX 1,500,000 late, the oldest by 1 day, nothing paid on it yet', link: null },
       ],
+    },
+    {
+      text: 'This is what you made:',
+      table: {
+        currency: 'UGX',
+        heads: ['2025 up to 23 December', '2026 up to 23 December'],
+        rows: [
+          { label: 'Earned', amounts: ['872,156', '1,242,411,145'] },
+          { label: 'Spent', amounts: ['1,000,000', '2,000,000'] },
+          { label: 'Written off', amounts: ['0', '3,000,000'] },
+          { label: 'Got back', amounts: ['0', '500,000'] },
+          { label: 'Left over', amounts: ['-127,844', '1,237,911,145'] },
+        ],
+      },
+      rows: [],
+      link: { screen: 'performance' },
+    },
+    {
+      text: 'This is what you made:',
+      table: { currency: 'UGX', heads: ['1 to 23 October', '1 to 23 November', '1 to 23 December'], rows: [{ label: 'Earned', amounts: ['842,411,145', '-842,411,145', '842,411,145'] }] },
+      rows: [],
+      link: null,
     },
     { text: `You could say to ${NAME}: "Good day. UGX 450,000,000 on your loans is late, and the first of it was due on 26 September. Which day this week can you pay, and how much?"`, copy: 'Good day.', rows: [], link: null },
   ],
