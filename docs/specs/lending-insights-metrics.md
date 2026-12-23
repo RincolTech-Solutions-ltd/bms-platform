@@ -32,9 +32,11 @@ over nothing (a zero denominator) is empty, never zero.
 - **Estimates.** The cash forecast is labelled an estimate on the page and in its tooltip.
 - **Snapshot.** One row per loan active at the end of a business date (chapter 6, FR-ARR-02). The nightly job
   (`lending.insights-snapshot`, 00:45 Africa/Kampala) fills every date after the last one written up to yesterday
-  and always rewrites yesterday. A past position is rebuilt from the allocation rows dated by their own
-  transaction's value date, so the snapshot of a date shows the book as it stood that evening (a repayment reversed
-  later still counts on the days in between). Each snapshot row keeps the branch, officer and
+  and always rewrites yesterday. A past position follows the dates of the money and not the day it was typed in
+  (ADR-222): a payment counts from its value date with the split it has now, one that was reversed counts on no night, what was
+  waived or rebated later was owed until then, and payments go to the oldest instalments first. When something is recorded with an
+  earlier date, the job `lending.insights-rewrite` works the loan's nights since then out again within minutes. A loan whose bring-in
+  was undone has no night, and its instalments are not expected money. Each snapshot row keeps the branch, officer and
   product the loan had that evening, and a filter on a past date uses those. Until the arrears job of increment 6 (#109) exists this job writes
   the table; that job will take it over.
 

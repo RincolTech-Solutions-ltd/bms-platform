@@ -51,7 +51,8 @@ gets a daily summary. Six questions needed an answer:
    yesterday and always rewrites yesterday. A past position is rebuilt from the allocation rows
    dated by their own transaction's value date, so a date shows the book as it stood that evening;
    the same rebuild serves the fabricated seed's backfill. When the arrears job of increment 6
-   lands it writes the same rows and this job is removed. A past date with no snapshot shows "no
+   lands it writes the same rows and this job is removed. Since ADR-222 a night follows the value dates of what is recorded later
+   too, and a payment that was reversed counts on no night. A past date with no snapshot shows "no
    snapshot", never a guess.
 4. **Polling every 60 seconds, no websockets.** Each response is computed per request with indexed
    queries (`V33` adds five indexes) and sent with `Cache-Control: no-store`. The page loads the

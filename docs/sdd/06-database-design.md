@@ -2220,8 +2220,19 @@ bigint`, `arrears_minor bigint`, `days_past_due integer`, `par_bucket text` [`cu
 Built in `V33` (#153, ADR-030) with `created_at`, composite foreign keys to the loan, branch and
 product, an index `(tenant_id, branch_id, business_date)` and grants `SELECT, INSERT, DELETE` (a
 rerun of a date deletes and rewrites it). One row per loan active at the end of the date: a past
-position is rebuilt from the allocation rows dated by their own transaction's value date. Written
-by the insights job `lending.insights-snapshot` until the arrears job of increment 6 takes it over.
+position is rebuilt from the schedule and the allocation rows dated by the value date of the payment
+they belong to. Written by the insights job `lending.insights-snapshot` until the arrears job of
+increment 6 takes it over, and put right by `lending.insights-rewrite` (`V196`, ADR-222, with the
+grant `UPDATE`).
+
+### `lending_snapshot_marks` and `lending_snapshot_rewrites` (RLS)
+
+Built in `V196` (#1443, ADR-222). `lending_snapshot_marks`: `id` (identity), `tenant_id`, `loan_id`, `from_date` (the first
+night that may be wrong), `whole_book` (set by the one rewrite of a whole book) and `created_at`; composite foreign key to the loan,
+index `(tenant_id, loan_id, from_date)`, grants `SELECT, INSERT, DELETE`. Written by the triggers `lending_loan_transactions_mark_snapshots`,
+`lending_item_waivers_mark_snapshots` and `lending_loans_mark_snapshots` in the transaction that records the change, and taken away by
+the job that puts the nights right. `lending_snapshot_rewrites`: one row for a business whose whole book was worked out again, `started_at`, `finished_at`, `loans`,
+`rows_checked`, `rows_changed`, `rows_added` and `rows_removed`; primary key `tenant_id`, grants `SELECT, INSERT, UPDATE`.
 
 ### `lending_insights_digest_settings` (RLS)
 

@@ -323,7 +323,7 @@ class FlowFigures {
 
     /**
      * For each loan: the member, the penalties outstanding today, the last repayment on or before {@code date} (one
-     * reversed by then excluded; a reversal after the date does not change what stood on it), the last collection action
+     * that was reversed excluded, whenever it was: ADR-222), the last collection action
      * logged on or before it (by the business date in
      * {@code zone}), and the earliest promise to pay made by then and not settled by then.
      */
@@ -337,7 +337,7 @@ class FlowFigures {
                        (SELECT max(t.value_date) FROM lending_loan_transactions t
                          WHERE t.loan_id = l.id AND t.txn_type = 'repayment' AND t.value_date <= :d
                            AND NOT EXISTS (SELECT 1 FROM lending_loan_transactions r
-                                            WHERE r.reverses_txn_id = t.id AND r.value_date <= :d)
+                                            WHERE r.reverses_txn_id = t.id)
                        ) AS last_repayment_on,
                        la.action_type, la.performed_on, op.promised_date, op.promised_amount_minor
                   FROM lending_loans l
