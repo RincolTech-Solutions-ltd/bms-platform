@@ -1201,6 +1201,196 @@
           }
         }
       },
+      "AskBusinessAnswer" : {
+        "properties" : {
+          "after" : {
+            "description" : "A sentence under the lines, or null",
+            "type" : "string"
+          },
+          "before" : {
+            "description" : "A sentence over the lines, or null",
+            "type" : "string"
+          },
+          "choice" : {
+            "$ref" : "#/components/schemas/AskBusinessChoice"
+          },
+          "conversation_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "kind" : {
+            "description" : "answered; cannot (the records do not hold it, or only part); plain (our own choice of what was found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are used, or no provider); failed",
+            "type" : "string"
+          },
+          "left" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "lines" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AskBusinessLine"
+            },
+            "type" : "array"
+          },
+          "link" : {
+            "$ref" : "#/components/schemas/AskBusinessLink"
+          },
+          "notes" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "question_id" : {
+            "description" : "To mark this answer as wrong; null when nothing was asked",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "reason" : {
+            "description" : "A closed word for refused, plain and failed; else null",
+            "type" : "string"
+          },
+          "step" : {
+            "$ref" : "#/components/schemas/AskBusinessRow"
+          }
+        }
+      },
+      "AskBusinessChoice" : {
+        "description" : "A name in the question fits several: the person picks one and asks again",
+        "properties" : {
+          "options" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AskBusinessOption"
+            },
+            "type" : "array"
+          },
+          "word" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessChosen" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "word" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "word" ]
+      },
+      "AskBusinessLine" : {
+        "properties" : {
+          "link" : {
+            "$ref" : "#/components/schemas/AskBusinessLink"
+          },
+          "rows" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AskBusinessRow"
+            },
+            "type" : "array"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessLink" : {
+        "description" : "The screen that goes with before or after",
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "screen" : {
+            "description" : "loan, member, members, loans, late, insights, performance, investments, reports or help",
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessOption" : {
+        "properties" : {
+          "detail" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessRequest" : {
+        "properties" : {
+          "chosen" : {
+            "$ref" : "#/components/schemas/AskBusinessChosen"
+          },
+          "conversation_id" : {
+            "description" : "The conversation this follows, from an earlier answer; null for a new one",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "question" : {
+            "maxLength" : 300,
+            "minLength" : 2,
+            "type" : "string"
+          }
+        },
+        "required" : [ "question" ]
+      },
+      "AskBusinessRow" : {
+        "description" : "One thing to do next, or null",
+        "properties" : {
+          "link" : {
+            "$ref" : "#/components/schemas/AskBusinessLink"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessStatus" : {
+        "properties" : {
+          "examples" : {
+            "description" : "A few questions that fit this business now",
+            "items" : {
+              "description" : "A few questions that fit this business now",
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "left" : {
+            "description" : "Questions the business may still ask today",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "on" : {
+            "description" : "Whether a question may be asked now",
+            "type" : "boolean"
+          },
+          "reason" : {
+            "description" : "Why not: off, daily_limit, unavailable or not_allowed; null when it may",
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "What to tell the person when it may not, else null",
+            "type" : "string"
+          }
+        }
+      },
+      "AskBusinessWrong" : {
+        "properties" : {
+          "noted" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "AskFiguresStatus" : {
         "properties" : {
           "enabled" : {
@@ -36006,6 +36196,80 @@
         },
         "summary" : "Return a payment method to its default account for the tenant or a branch (FR-GL-08)",
         "tags" : [ "ledger" ]
+      }
+    },
+    "/api/v1/lending/advisor/ask" : {
+      "get" : {
+        "operationId" : "getAskBusinessStatus",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskBusinessStatus"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Whether the business may be asked about now, how many questions are left today, and a few to begin with",
+        "tags" : [ "lending-advisor" ]
+      },
+      "post" : {
+        "operationId" : "askBusiness",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AskBusinessRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskBusinessAnswer"
+                }
+              }
+            },
+            "description" : "The events; the data of the last one, answer, is this body"
+          }
+        },
+        "summary" : "Ask about the lending business in plain words: events named progress (AskBusinessProgress), then one named answer; the model only chooses among sentences our code wrote from the records",
+        "tags" : [ "lending-advisor" ]
+      }
+    },
+    "/api/v1/lending/advisor/ask/{questionId}/wrong" : {
+      "post" : {
+        "operationId" : "markAskBusinessWrong",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "questionId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AskBusinessWrong"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Say that an answer you got is wrong: kept as a mark with which lookups ran, never the question or the answer",
+        "tags" : [ "lending-advisor" ]
       }
     },
     "/api/v1/lending/advisor/brief" : {

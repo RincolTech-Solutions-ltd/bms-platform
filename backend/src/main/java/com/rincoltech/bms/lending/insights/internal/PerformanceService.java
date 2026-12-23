@@ -364,6 +364,23 @@ class PerformanceService implements LendingPerformance {
         return new LocalDate[] {from.minusDays(days), from.minusDays(1)};
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<MonthFigures> months(int count, List<UUID> branchIds) {
+        LocalDate today = today();
+        LocalDate first = today.withDayOfMonth(1).minusMonths(Math.clamp(count, 1, MOST_MONTHS) - 1L);
+        Map<LocalDate, long[]> found = none(branchIds) ? Map.of() : queries.periods("month", first, today, branchIds);
+        List<MonthFigures> out = new ArrayList<>();
+        for (LocalDate m = first; !m.isAfter(today); m = m.plusMonths(1)) {
+            LocalDate last = m.with(TemporalAdjusters.lastDayOfMonth());
+            out.add(new MonthFigures(
+                    m,
+                    last.isAfter(today) ? today : last,
+                    figures(found.getOrDefault(m, new long[PerformanceQueries.PARTS]))));
+        }
+        return out;
+    }
+
     private static Figures figures(long[] a) {
         return new Figures(
                 a[PerformanceQueries.INTEREST],
