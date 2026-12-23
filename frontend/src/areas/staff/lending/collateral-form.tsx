@@ -12,7 +12,7 @@ import { blankCollateral, collateralProblems, createBody, CUSTODY, draftOf, OWNE
 import { CollateralGate } from './member-ui';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BesideSave, TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
@@ -37,6 +37,9 @@ const shownOf = (c: CollateralItem) => {
   return [description, referenceNo, ownerName, ownerRelationship, value];
 };
 
+/** What a field means, however it is written. */
+const itemValue = (c: CollateralItem) => (key: keyof CollateralDraft, d: CollateralDraft): unknown => (key === 'value' ? (parseMinor(d.value, currencyOf(c.currency)) ?? d.value.trim()) : d[key].trim());
+
 export function CollateralForm({ item: loaded, memberId }: { item?: CollateralItem; memberId?: string }) {
   const { me } = useStaff();
   const api = useCollateralApi();
@@ -56,13 +59,15 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
   const onScreen = useOnScreen();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
+  /** What was typed; a value cannot be emptied, so an empty one is the saved one. */
+  const typedOver = (c: CollateralItem) => ({ ...draft, value: draft.value.trim() || draftOf(c).value });
   /** Use their changes and keep mine: the newest item under what was typed, so a field left alone is never sent back as it was. */
   const useTheirs = async () => {
     if (!item) return;
     try {
       const latest = (await api.get(item.id ?? '')).item;
       if (!latest) throw new Error('No item in the answer.');
-      const { draft: next, clashes } = keepMine(draftOf(item), draft, draftOf(latest), (key, d) => (key === 'value' ? (parseMinor(d.value, currencyOf(latest.currency)) ?? d.value.trim()) : typeof d[key] === 'string' ? d[key].trim() : d[key]));
+      const { draft: next, clashes } = keepMine(draftOf(item), typedOver(item), draftOf(latest), itemValue(latest));
       setBoth(theirWords(draftOf(latest), clashes, COLLATERAL_LABELS, { ownerRelationship: OWNERS }));
       setDraft({ ...next, ...Object.fromEntries(clashes.map((key) => [key, draft[key]])) });
       setBase(latest);
@@ -118,6 +123,9 @@ export function CollateralForm({ item: loaded, memberId }: { item?: CollateralIt
     } catch (raw) {
       // Said right above Save, with Use their changes and keep mine.
       if (isStale(raw)) {
+        const now = (raw as ChangedByOther<CollateralItem>).now;
+        // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
+        if (item && now && alreadyIn(draftOf(item), typedOver(item), draftOf(now), itemValue(now))) return done(now);
         setRefusals((n) => n + 1);
         return setStale(true);
       }

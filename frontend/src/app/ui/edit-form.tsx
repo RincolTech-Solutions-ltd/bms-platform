@@ -165,6 +165,12 @@ export function keepMine<D extends object>(before: D, mine: D, now: D, value: (k
   return { draft, clashes };
 }
 
+/** True when the newest record already holds everything this person changed: their own save went through and only its answer was lost. */
+export function alreadyIn<D extends object>(before: D, mine: D, now: D, value: (key: keyof D, draft: D) => unknown): boolean {
+  const same = (key: keyof D, b: D) => JSON.stringify(value(key, mine)) === JSON.stringify(value(key, b));
+  return (Object.keys(now) as (keyof D)[]).every((key) => same(key, before) || same(key, now));
+}
+
 type Labels<D> = Partial<Record<keyof D, string>>;
 /** The choices of the fields that are chosen from a list, whose stored code is never shown. */
 type Choices<D> = Partial<Record<keyof D, readonly { value: string; label: string }[]>>;
@@ -189,13 +195,13 @@ export const theirWords = <D extends object>(theirs: D, clashes: (keyof D)[], la
   inWords(...clashes.map((key) => labels[key] && `${shownValue(theirs, key, choices) ?? 'nothing'} for ${labels[key]}`));
 
 /** A refused save, told right above the Save bar of a long form and brought into view with the focus, so Save never seems to do nothing. */
-export function BesideSave({ children }: { children: ReactNode }) {
+export function BesideSave({ id, children }: { id?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     box.current?.scrollIntoView?.({ block: 'center' });
     box.current?.focus({ preventScroll: true });
   }, []);
-  return <div ref={box} role="alert" tabIndex={-1} className="alert alert-warning stack">{children}</div>;
+  return <div ref={box} id={id} role="alert" tabIndex={-1} className="alert alert-warning stack">{children}</div>;
 }
 
 /** After "Use their changes and keep mine" was tapped: what they had put in a field both changed, which Save would replace. */

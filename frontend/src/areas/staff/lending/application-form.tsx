@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { asFormError, unknownOutcome, type FormError } from '../../../api/lending-forms';
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { Loan, LoanListItem } from '../../../api/lending';
@@ -15,7 +15,7 @@ import {
   applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
   PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
 } from './application-state';
-import { AlreadySent, ClashChoice, type Gone, type Moved } from './application-clash';
+import { AlreadySent, ClashChoice, showChoice, type Gone, type Moved } from './application-clash';
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
@@ -108,6 +108,16 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const clashes = (moved?.clashes ?? []).filter((key) => moved && !chose.includes(key) && !sameSent(key, draft, moved.now, currency));
   const held = clashes.length > 0 ? 'Someone else changed this too. Choose what to send first.' : guard.blocked ? 'Wait for the check above before sending again.'
     : asking ? (open ? 'Choose one first: continue that draft, or start a new one.' : 'Looking for this member\'s other drafts.') : undefined;
+  // After a choice the focus goes to the next one, or to Send once there is none.
+  const formBox = useRef<HTMLFormElement>(null);
+  const next = clashes[0];
+  useEffect(() => {
+    if (chose.length === 0) return;
+    if (next) showChoice(next);
+    else formBox.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.focus();
+    // Only a choice moves the focus, never typing in a field.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chose]);
   // When a draft is found after the person has started (a slow phone), its question is brought into view (review of #711):
   // Send is held until it is answered, so the two choices must never be off screen.
   const openId = open?.id;
@@ -179,7 +189,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         setDraft(merged.draft);
         setOpened(merged.opened);
         setBase(fresh);
-        setMoved({ opened, now: merged.now, clashes: merged.clashes, taken: merged.taken });
+        setMoved({ was: merged.was, now: merged.now, clashes: merged.clashes, taken: merged.taken });
         // Said beside Send with both values, or, when what was saved is the same as what stands here, blamed on nobody.
         if (merged.clashes.length + merged.taken.length > 0) setFailure(null);
         else if (isStale(error)) setFailure('The application was not sent for appraisal. What you typed is kept. Press Send for appraisal again.');
@@ -216,7 +226,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   if (gone) return <AlreadySent gone={gone} unit={{ currency, termUnit: terms?.term_unit ?? base?.term_unit }} />;
 
   return (
-    <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">
+    <form ref={formBox} className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label={editing ? 'Change the application' : 'New loan application'} data-tour="application-form">
       {open && (
         <section className="rt-card stack" aria-labelledby="af-open-draft">
           <p id="af-open-draft" role="status">{draftQuestion(open, today, businessZone())}</p>
@@ -339,6 +349,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           }} />
       )}
       <SaveBar label="Send for appraisal" busy={busy} blocked={held} tourId="application-send"
+        unblock={clashes.length > 0 && <button type="button" className="btn-sm" onClick={() => showChoice()}>Show the choice</button>}
         cancel={editing ? <Link to="/staff/lending/loans/$loanId" params={{ loanId: base?.id ?? '' }} className="btn btn-ghost">Cancel</Link> : <Link to="/staff/lending" className="btn btn-ghost">Cancel</Link>} />
     </form>
   );

@@ -11,7 +11,7 @@ import { Problem } from '../retail/ui';
 import { sayDone } from '../retail/toast';
 import { Group, SaveBar, SelectField, TextField, useFormErrors } from './form-fields';
 import { FieldsNeededNote } from '../../../app/ui/Field';
-import { BesideSave, TheirsReplaced, theirWords, isStale, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
+import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type ChangedByOther, keepMine, saveOver, useOnScreen } from '../../../app/ui/edit-form';
 import { businessToday } from '../../../api/retail';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
@@ -139,15 +139,18 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const onScreen = useOnScreen();
   // What someone else put in a field that was changed here too (issue #1436): said before Save replaces it.
   const [both, setBoth] = useState('');
+  const withStatus = (m: MemberRecord) => ({ ...draftOf(m), status: m.status ?? 'active' });
+  /** What was typed; a day of birth or an income cannot be emptied, so an empty one is the saved one. */
+  const typedOver = (m: MemberRecord) => ({ ...draft, status, dateOfBirth: draft.dateOfBirth || draftOf(m).dateOfBirth, monthlyIncome: draft.monthlyIncome.trim() || draftOf(m).monthlyIncome });
   /** Use their changes and keep mine: the newest member under what was typed, so a field left alone is never sent back as it was. */
   const useTheirs = async () => {
     if (!member) return;
     try {
       const latest = await api.get(member.id ?? '');
-      const { draft: next, clashes } = keepMine({ ...draftOf(member), status: member.status ?? 'active' }, { ...draft, status }, { ...draftOf(latest), status: latest.status ?? 'active' }, memberValue(currencyOf(latest.currency)));
-      const mine = { ...draft, status };
+      const mine = typedOver(member);
+      const { draft: next, clashes } = keepMine(withStatus(member), mine, withStatus(latest), memberValue(currencyOf(latest.currency)));
       const { status: nextStatus, ...fields } = { ...next, ...Object.fromEntries(clashes.map((key) => [key, mine[key]])) };
-      setBoth(theirWords({ ...draftOf(latest), status: latest.status ?? 'active' }, clashes, MEMBER_LABELS, MEMBER_CHOICES));
+      setBoth(theirWords(withStatus(latest), clashes, MEMBER_LABELS, MEMBER_CHOICES));
       setDraft({ ...fields, confirmedNotDuplicate: draft.confirmedNotDuplicate });
       setStatus(nextStatus);
       setBase(latest);
@@ -237,6 +240,9 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
     } catch (raw) {
       // Said right above Save, with Use their changes and keep mine.
       if (isStale(raw)) {
+        const now = (raw as ChangedByOther<MemberRecord>).now;
+        // An own save whose answer was lost: it is in there already, so there is nothing to blame on anybody.
+        if (member && now && alreadyIn({ ...withStatus(member), confirmedNotDuplicate: draft.confirmedNotDuplicate }, typedOver(member), withStatus(now), memberValue(currencyOf(now.currency)))) return finish(now);
         setRefusals((n) => n + 1);
         return setStale(true);
       }

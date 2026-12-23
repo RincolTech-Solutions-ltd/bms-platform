@@ -31,22 +31,30 @@ export function fieldWords(key: ApplicationField, d: ApplicationDraft, { currenc
   }
 }
 
-/** What someone else saved while the form was open: `clashes` were changed here too, `taken` were not and show their value now. */
-export interface Moved { opened: ApplicationDraft; now: ApplicationDraft; clashes: ApplicationField[]; taken: ApplicationField[] }
+const CHOICE = 'af-choice';
+/** Brings the choice, or the next one, into view with the focus. */
+export function showChoice(key?: ApplicationField): void {
+  const at = document.getElementById(key ? `${CHOICE}-${key}` : CHOICE);
+  at?.scrollIntoView?.({ block: 'center' });
+  at?.focus({ preventScroll: true });
+}
+
+/** What someone else saved while the form was open: `clashes` were changed here too, `taken` were not and show their value now, `was` before. */
+export interface Moved { was: ApplicationDraft; now: ApplicationDraft; clashes: ApplicationField[]; taken: ApplicationField[] }
 
 export function ClashChoice({ moved, open, draft, unit, onChoose }: { moved: Moved; open: ApplicationField[]; draft: ApplicationDraft; unit: Unit; onChoose: (key: ApplicationField, theirs: boolean) => void }) {
   if (moved.taken.length === 0 && open.length === 0) return null;
   return (
-    <BesideSave>
+    <BesideSave id={CHOICE}>
       <p>Someone else changed this application while it was open here. It is not sent yet.</p>
       {moved.taken.length > 0 && (
         <>
           <p>The form now shows what they saved:</p>
-          <ul>{moved.taken.map((key) => <li key={key}>{`${LABELS[key]}: ${fieldWords(key, moved.now, unit)} (it was: ${fieldWords(key, moved.opened, unit)})`}</li>)}</ul>
+          <ul>{moved.taken.map((key) => <li key={key}>{`${LABELS[key]}: ${fieldWords(key, moved.now, unit)} (it was: ${fieldWords(key, moved.was, unit)})`}</li>)}</ul>
         </>
       )}
       {open.map((key) => (
-        <div key={key} role="group" aria-label={`Choose what to send: ${LABELS[key]}`} className="stack">
+        <div key={key} id={`${CHOICE}-${key}`} tabIndex={-1} role="group" aria-label={`Choose what to send: ${LABELS[key]}`} className="stack">
           <p><strong>{LABELS[key]}</strong></p>
           <p>{`You: ${fieldWords(key, draft, unit)}. Saved by someone else: ${fieldWords(key, moved.now, unit)}.`}</p>
           <p className="cluster">
