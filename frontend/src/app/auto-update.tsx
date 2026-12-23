@@ -49,8 +49,8 @@ const HINT_MS = 3_000;
 
 /** Sale or entry waiting to be sent, or no answer with the new page: why a reload with no service worker waits (#1425). */
 export type PageAnswer = 'ready' | 'waiting' | 'unreachable';
-export const NOTICE_WAITING_HINT = 'Something is still waiting to be sent. It starts after that.';
-export const NOTICE_UNREACHABLE_HINT = 'The new version did not answer. Try again shortly.';
+export const NOTICE_WAITING_HINT = 'Something is still being sent. The new version starts after that.';
+export const NOTICE_UNREACHABLE_HINT = 'The new version did not load. Try again in a minute.';
 /** A new version found this soon after the person came back, with nothing touched since, still applies as they come back. */
 export const RETURN_MS = 12_000;
 

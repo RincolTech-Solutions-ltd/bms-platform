@@ -120,8 +120,8 @@ commit time as well.
    - The reload needs the network here. The server is asked again **before** the toast, 5 seconds at most, and a sale or entry
      queued or being sent holds it. Any touch, key or scroll since the safe moment began, while the server is asked or while the
      toast shows, calls the reload off until the next safe moment.
-   - Update now always says what came of it: it starts in a moment, finish what you are doing, something is still waiting to be
-     sent, or the new version did not answer.
+   - Update now always says what came of it: it starts in a moment, finish what you are doing, something is still being
+     sent, or the new version did not load.
    - The pages of a one-time link (a new password, an invitation, the operator's set-up) count as unsaved work while they are open, in
      every browser: the link's token is out of the address there, and a reload would lose it.
 

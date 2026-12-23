@@ -215,14 +215,14 @@ describe('Update now says what happened', () => {
     outbox = [{ state: 'queued' }];
     tap();
     await pass(100);
-    expect(screen.getByText('Something is still waiting to be sent. It starts after that.')).toBeTruthy();
+    expect(screen.getByText('Something is still being sent. The new version starts after that.')).toBeTruthy();
     await pass(5_000);
     outbox = [{ state: 'sent' }, { state: 'failed' }];
     server.slow = 20_000;
     tap();
     expect(screen.getByText('It will start in a moment.')).toBeTruthy();
     await pass(5_100);
-    expect(screen.getByText('The new version did not answer. Try again shortly.')).toBeTruthy();
+    expect(screen.getByText('The new version did not load. Try again in a minute.')).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
     server.slow = 0;
     tap();
