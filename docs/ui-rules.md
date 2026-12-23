@@ -293,7 +293,8 @@ back to what opened it.
     update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
     protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
-    or mid-form never reloads without asking.
+    or mid-form never reloads without asking. The same notice serves a browser with no service worker (issue #1425); there a touch, key
+    or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it.
 
 ## Money (issue #1021)
 
@@ -546,10 +547,26 @@ back to what opened it.
     (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
 
+## A total says what it covers (issue #1401)
+
+54. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
+    (`frontend/src/areas/staff/covers.tsx`), "Town Shop, as of today". **Neither half is worked out on the screen.** The shops, and
+    whether the records are only the person's own, are the `covers` of the answer the figure came in (`FiguresCover`, made by
+    `Branches.cover` from the same branch filter the figures were read with); the day is the answer's own date, so a copy saved on the
+    phone says its day and never "today". An answer that says nothing leaves the shops out. `KeyFigure` asks for `covers` by type, and
+    `covers-guard.test.ts` fails on another total, a table of an answer's totals or a drill of levels drawn without it. A group of
+    figures under one heading says it once, at its head; the amount of the one record or form on screen needs none, nor does a cash
+    book list that adds up its own rows (its shop and days are its levels).
+    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`) and has nothing to
+    choose at the top: the picker's place, in the bar and the menu too, says what the page's answer covers (`useSaysCovers`). A business
+    with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
+    is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
+    `layout/totals-scope.layout.test.ts` measures 412 and 360.
+
 ## A lender's lists and tabs (issue #1404)
 
-54. A business that only lends has the tabs Home, Loans, Members, Savings and More (ADR-219), from the one list in
+55. A business that only lends has the tabs Home, Loans, Members, Savings and More (ADR-219), from the one list in
     `frontend/src/areas/staff/lender.ts`. Its lists are drawn by `LenderList` (`lending/lender-list.tsx`) over the header of rule 52:
     the person's name first, then figures in columns under headings, the loan or account number small, a row that is one link. The
-    screens beside a list stand under it on a phone, and its one action is the round button. A total over a list names the branch it
-    covers. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.
+    screens beside a list stand under it on a phone, and its one action is the round button. A total over a list says what it
+    covers as rule 54 has it. The same measures as rule 52 at 412 by 915 and 360 by 760: `layout/lender-lists.layout.test.ts`.

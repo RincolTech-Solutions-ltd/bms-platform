@@ -30,6 +30,8 @@ export interface PortfolioCards {
   together: PortfolioCard;
   /** all: the person sees every branch (All branches together); yours: some branches only (Your branch). */
   together_label: 'all' | 'yours';
+  /** The branches counted, as the server says them (issue #1401) */
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface IncomePeriod {
@@ -67,6 +69,7 @@ export interface LendingStatement {
   expense_kinds: { name: string; amount_minor: number }[];
   arrears_now_minor: number;
   arrears_now_loans: number;
+  covers?: components['schemas']['FiguresCover'];
 }
 
 export interface LendingExplanation {

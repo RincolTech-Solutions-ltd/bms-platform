@@ -203,6 +203,10 @@ build's assets are typically tens to a few hundred KB, so this is a few tens of 
 concern, and still bounded (never unbounded growth), which is what the test actually proves. What did change is when the app
 itself applies a new version once it has one (never at a screen change any more): see ADR-088 and FR-RET-103.
 
+The web container also serves `/app-build.json`, the id of the build it serves, written by the front-end build and answered with
+`no-cache` like every file that is not hashed. A browser with no service worker asks for it to learn of a new version (issue
+#1425, ADR-088 decision 5). No proxy or container setting changed for it.
+
 During a deploy a new `api` or `web` container starts beside the old one and the old one stops
 only once the new one's health check passes (`/readyz` for the api, a `wget` of `/` every 5
 seconds for web), ADR-083. Before the new web starts, its own hashed files are copied into

@@ -2,6 +2,7 @@ import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, type MfaEnrolment, problemOf, type SignInResponse } from '../../api/client';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { useUnsavedWork } from '../../app/unsaved-work';
 import { invitationToken, plainProblem } from '../../auth/codes';
 import { openMainAddress, setAccessToken } from '../../auth/session';
 import { illustrations } from '../../components/illustrations';
@@ -212,6 +213,8 @@ export function AcceptInvitation({ token, initial = { kind: 'password' } }: { to
 
 function AcceptInvitationPage() {
   const [token] = useState(() => invitationToken(window.location.hash));
+  // A one-time link and a password being chosen: the app never reloads itself here (#1425).
+  useUnsavedWork(true);
   return <AcceptInvitation token={token} />;
 }
 

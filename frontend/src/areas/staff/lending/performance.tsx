@@ -15,6 +15,9 @@ import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { SkeletonList } from '../../../components/states';
+import { Covers, useSaysCovers } from '../covers';
+import { allOf, asOf, placesWord } from '../covers-words';
+import type { Me } from '../../../api/client';
 import { useStaff } from '../context';
 import { ColumnChart } from '../insights/charts';
 import { useUnderTheBars } from '../retail/under-the-bars';
@@ -100,7 +103,7 @@ function Figure({ label, tip, children }: { label: string; tip?: HelpTipKey; chi
 }
 
 /** One portfolio card: the principal out on loan as the key figure, then the rest in rows. Tapping its name shows it below. */
-export function PortfolioCardView({ card, title, currency, chosen, onChoose }: { card: PortfolioCard; title: string; currency: string; chosen: boolean; onChoose: () => void }) {
+export function PortfolioCardView({ card, title, day, currency, chosen, onChoose }: { card: PortfolioCard; title: string; /** The day the figures stand at. */ day?: string; currency: string; chosen: boolean; onChoose: () => void }) {
   const money = (minor: number) => lendingMoney(minor, currency);
   return (
     <article className="card lp-card" aria-label={title}>
@@ -109,6 +112,7 @@ export function PortfolioCardView({ card, title, currency, chosen, onChoose }: {
       </h3>
       <div className="key-figure">
         <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
+        <Covers days={asOf(day)} />
         <strong className="key-figure-value num">{money(card.principal_outstanding_minor)}</strong>
         <dl className="key-figure-rows">
           <Figure label="Still to collect" tip="lendingToCollect">{money(card.to_collect_minor)}</Figure>
@@ -122,9 +126,10 @@ export function PortfolioCardView({ card, title, currency, chosen, onChoose }: {
   );
 }
 
-function Cards({ focus, onFocus }: { focus: string | null; onFocus: (branch: string | null) => void }) {
+function Cards({ me, focus, onFocus }: { me: Me; focus: string | null; onFocus: (branch: string | null) => void }) {
   const cards = useQuery({ queryKey: performanceKeys.cards(undefined), queryFn: ({ signal }) => lendingPerformance.cards(undefined, signal) });
   const c = cards.data;
+  useSaysCovers(c?.covers);
   return (
     <section className="lp-cards" aria-labelledby="lp-cards-title" data-tour="lending-perf-cards">
       <h2 id="lp-cards-title">Your loan book today</h2>
@@ -133,11 +138,12 @@ function Cards({ focus, onFocus }: { focus: string | null; onFocus: (branch: str
       {c && (
         <div className="lp-card-grid">
           {c.branches.map((b) => (
-            <PortfolioCardView key={b.branch_id} card={b} title={b.name ?? 'Branch'} currency={c.currency} chosen={focus === b.branch_id} onChoose={() => onFocus(focus === b.branch_id ? null : b.branch_id)} />
+            <PortfolioCardView key={b.branch_id} card={b} title={b.name ?? 'Branch'} day={c.as_of} currency={c.currency} chosen={focus === b.branch_id} onChoose={() => onFocus(focus === b.branch_id ? null : b.branch_id)} />
           ))}
           <PortfolioCardView
             card={c.together}
-            title={c.together_label === 'yours' ? 'Your branch' : 'All branches together'}
+            title={c.together_label === 'yours' ? 'Your branch' : `${allOf(placesWord(me))} together`}
+            day={c.as_of}
             currency={c.currency}
             chosen={focus === null}
             onChoose={() => onFocus(null)}
@@ -167,6 +173,7 @@ export function StatementView({ statement, title }: { statement: LendingStatemen
   return (
     <div className="lp-statement">
       <h3>{title}</h3>
+      <Covers of={statement.covers} />
       <dl className="lp-lines">
         <Line tip="lendingInterestCollected" minor={f.interest_minor} money={money} />
         <Line tip="lendingFeesCollected" minor={f.fees_minor} money={money} />
@@ -296,6 +303,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   return (
     <section ref={section} className="lp-made" aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
       <h2 id="lp-made-title">Made so far</h2>
+      <Covers of={s?.covers} days={shown} />
       <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />
       {/* Issue #1317 (ADR-196): the loan book, the level and days on screen, and their statement. */}
       <ExportButton exportKey="lending.export.performance" what="how your lending is doing" params={{ level, branch_id: branchIds, from: range?.from, to: range?.to, basis }} />
@@ -337,7 +345,7 @@ export function LendingPerformancePage() {
       <div className="page-header">
         <h1>How my lending is doing</h1>
       </div>
-      <Cards focus={focus} onFocus={setFocus} />
+      <Cards me={me} focus={focus} onFocus={setFocus} />
       <MadeSoFar key={focus ?? 'all'} focus={focus} />
     </main>
   );

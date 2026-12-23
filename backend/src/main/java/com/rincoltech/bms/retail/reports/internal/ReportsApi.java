@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.LocalDate;
 import java.util.List;
@@ -137,7 +138,9 @@ final class ReportsApi {
             Long expectedProfitMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY + PERCENT)
-            Long expectedProfitBp) {}
+            Long expectedProfitBp,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailDailyProfitRow")
     record ProfitRow(
@@ -246,7 +249,9 @@ final class ReportsApi {
                     description =
                             "Issue #1161 (ADR-174): the items sold in the period with no buying price (a line costed at 0),"
                                     + " so their whole price counts as profit; most sold first. Empty when every item sold had one")
-            List<SoldWithoutCost> soldWithoutCost) {}
+            List<SoldWithoutCost> soldWithoutCost,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(
             name = "RetailSoldWithoutCost",

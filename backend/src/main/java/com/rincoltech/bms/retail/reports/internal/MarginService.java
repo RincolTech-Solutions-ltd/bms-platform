@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT_READ;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -40,7 +41,15 @@ class MarginService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    MarginService(SalesAnalysisRepository repo, MarginRepository prices, CurrentTenant tenant, BusinessClock clock) {
+    private final Branches places;
+
+    MarginService(
+            SalesAnalysisRepository repo,
+            MarginRepository prices,
+            CurrentTenant tenant,
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.prices = prices;
         this.tenant = tenant;
@@ -103,7 +112,8 @@ class MarginService {
                         below.isEmpty() ? 0 : below.getFirst().total()),
                 new PriceChanges(
                         impacts.stream().map(i -> change(i, w)).toList(),
-                        impacts.isEmpty() ? 0 : impacts.getFirst().total()));
+                        impacts.isEmpty() ? 0 : impacts.getFirst().total()),
+                places.cover(filter));
     }
 
     private List<Row> rows(Dimension d, List<UUID> filter, Window w, Order order, Integer target, int top) {

@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT_READ;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -50,7 +51,10 @@ class SalesAnalysisService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    SalesAnalysisService(SalesAnalysisRepository repo, CurrentTenant tenant, BusinessClock clock) {
+    private final Branches places;
+
+    SalesAnalysisService(SalesAnalysisRepository repo, CurrentTenant tenant, BusinessClock clock, Branches places) {
+        this.places = places;
         this.repo = repo;
         this.tenant = tenant;
         this.clock = clock;
@@ -142,7 +146,8 @@ class SalesAnalysisService {
                 stocked ? slow.stream().map(s -> item(s, profit)).toList() : null,
                 stocked ? (slow.isEmpty() ? 0 : slow.getFirst().total()) : null,
                 stocked ? unsold.stream().map(s -> item(s, profit)).toList() : null,
-                stocked ? (unsold.isEmpty() ? 0 : unsold.getFirst().total()) : null);
+                stocked ? (unsold.isEmpty() ? 0 : unsold.getFirst().total()) : null,
+                places.cover(filter));
     }
 
     /** The branches in both filters; null means every branch, an empty list none. */

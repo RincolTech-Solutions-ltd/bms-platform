@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -176,7 +177,13 @@ final class PaymentsApi {
                     "What is owed to each supplier as of today in the business time zone (Africa/Kampala unless the tenant has"
                             + " another), by days past the due date, with the goods received and not yet invoiced beside it."
                             + " The ageing buckets are those of the customer ageing")
-    record Payables(LocalDate asOf, String currency, PayableRow totals, List<PayableRow> suppliers) {}
+    record Payables(
+            LocalDate asOf,
+            String currency,
+            PayableRow totals,
+            List<PayableRow> suppliers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(
             name = "RetailSupplierStatementLine",
@@ -223,5 +230,7 @@ final class PaymentsApi {
             List<StatementLine> lines,
 
             @Schema(description = "Opening plus the lines: owed at the end of to, in the caller's branch scope")
-            long closingMinor) {}
+            long closingMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 }

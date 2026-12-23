@@ -96,6 +96,7 @@ final class EveningSamples {
                         "At the usual pace, Cable 2.5mm at Town Shop will last about 2 days.",
                         "UGX 250,000 of the UGX 600,000 Test Buyer 01 owes is past due."),
                 null,
+                null,
                 null);
     }
 
@@ -114,6 +115,7 @@ final class EveningSamples {
                 shops.isEmpty() ? List.of() : base.sellers(),
                 shops.isEmpty() ? List.of() : base.cancels(),
                 shops.isEmpty() ? List.of() : base.aiLines(),
+                null,
                 null,
                 null);
     }

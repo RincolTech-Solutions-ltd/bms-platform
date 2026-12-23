@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type Savings } from '../../../api/retail';
+import { showRange } from '../../../app/ui/PeriodPicker';
+import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { monthLabel } from './cash-state';
 import { cashExport, DateField, RecordsByShop, Saved, WindowFields, useEntryDate, useLeave, useReadScope, useSavedFor, useWindow } from './cash-ui';
@@ -66,6 +68,7 @@ export function showInRecords(client: QueryClient, saved: Savings) {
 export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Savings) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
+  const shopName = useBranchName();
   const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
   const [touched, setTouched] = useState(() => draft.amount.trim() !== '');
@@ -155,7 +158,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 Savings are already recorded for this shop on this day. If that record is wrong,{' '}
                 {salesStaff ? 'ask an administrator to void it.' : 'void it in the records below, then save again.'}
               </Note>
-              {s.existing_amount_minor !== undefined && <KeyFigure label="Saved" value={money(s.existing_amount_minor)} />}
+              {s.existing_amount_minor !== undefined && <KeyFigure label="Saved" covers={<Covers place={shopName(branchId)} days={showDate(entry.day)} />} value={money(s.existing_amount_minor)} />}
               {nowAboveWords(s) && <Note>{nowAboveWords(s)}</Note>}
             </>
           ) : profitView ? (
@@ -169,7 +172,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
               ) : (
                 <p>Profit for the day: <strong>{money(s.daily_profit_minor)}</strong></p>
               )}
-              <div aria-live="polite"><KeyFigure label="Suggested savings" value={money(s.suggested_minor ?? 0)} /></div>
+              <div aria-live="polite"><KeyFigure label="Suggested savings" covers={<Covers place={shopName(branchId)} days={showDate(entry.day)} />} value={money(s.suggested_minor ?? 0)} /></div>
               {explained && (
                 <div className="rt-suggestion-why" data-testid="suggestion-why">
                   <p>{explained.words}</p>
@@ -246,7 +249,7 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
           </li>
         ))}
       </ul>
-      {r.spent_minor !== undefined && <p className="rt-total">Spent {money(r.spent_minor)}</p>}
+      {r.spent_minor !== undefined && <p className="rt-total"><Covers of={r.covers} days={showRange(r.from ?? from, r.to ?? to)} />Spent {money(r.spent_minor)}</p>}
       {/* The savings reserve at the end of the period the records show (the report's to date). */}
       {r.balance_minor !== undefined && <p>Savings on {showDate(to)}: <strong>{money(r.balance_minor)}</strong></p>}
     </section>
@@ -317,7 +320,9 @@ export function SavingsByShop() {
       {g && (g.shops?.length ?? 0) === 0 && <p className="empty-state">No savings recorded yet.</p>}
       {g && (g.shops?.length ?? 0) > 0 && (
         <>
-          <p><Total label="Saved in all shops" minor={g.total_minor} /></p>
+          {/* The server counted these shops: the one chosen at the top, or every one the person sells in (issue #1401). */}
+          <Covers of={g.covers} days="everything saved so far" />
+          <p><Total label="Saved" minor={g.total_minor} /></p>
           {g.shops?.map((shop) => (
             <section key={shop.branch_id} aria-label={shopName(shop.branch_id)}>
               <h3><Total label={shopName(shop.branch_id)} minor={shop.total_minor} /></h3>

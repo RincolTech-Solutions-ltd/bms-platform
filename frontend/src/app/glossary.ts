@@ -4,6 +4,9 @@
 // person sees change. glossary.test.ts fails when a banned or retired word shows in the copy.
 
 export const WORDS = {
+  /** Every shop the business has, as a page or a total covers them (issue #1401); a lender says branches. */
+  allShops: 'All shops',
+  allBranches: 'All branches',
   /** Getting new goods in from a supplier and paying for them; was "Restock". */
   buyStock: 'Buy stock',
   /** One record of buying stock, with its number (P-900001); was "a restock". */

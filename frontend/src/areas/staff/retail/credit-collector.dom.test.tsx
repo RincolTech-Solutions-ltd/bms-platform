@@ -76,6 +76,25 @@ describe('Collect credit (FR-RET-126)', () => {
     expect(screen.getByText('Owes UGX 200,000 for 60 days, 30 days late. Promised UGX 50,000 today.')).toBeTruthy();
   });
 
+  it('starts with the sum Credit control gives for every shop, with typed names told apart (issue #1401)', async () => {
+    api.list.mockResolvedValue({ ...LIST, owed_minor: 400_000, owed_without_record_minor: 500_000, covers: { count: 2, of: 2, every: true }, closed_shops: [{ branch_id: 'b-9', name: 'Old Shop', owed_minor: 100_000 }] });
+    renderAs(admin, <CreditCollectorPage />);
+    const total = (await screen.findByText('Owed by customers')).closest('.key-figure');
+    expect(total?.querySelector('.key-figure-value')?.textContent).toBe('UGX 900,000');
+    expect(total?.textContent).toContain('All shops, as of 17 Dec 2026');
+    expect(total?.textContent).toContain('Of it, at Old Shop (closed)UGX 100,000');
+    expect(total?.textContent).toContain('With a recordUGX 400,000');
+    expect(total?.textContent).toContain('No record, only in Credit salesUGX 500,000');
+  });
+
+  it('shows one sum when every buyer has a record', async () => {
+    api.list.mockResolvedValue({ ...LIST, owed_minor: 400_000, owed_without_record_minor: 0 });
+    renderAs(admin, <CreditCollectorPage />);
+    const total = (await screen.findByText('Owed by customers')).closest('.key-figure');
+    expect(total?.querySelector('.key-figure-value')?.textContent).toBe('UGX 400,000');
+    expect(screen.queryByText('With a record')).toBeNull();
+  });
+
   it('writes the reminder, lets the owner change the words above the fixed stop line, records it, then opens their WhatsApp', async () => {
     api.list.mockResolvedValue(LIST);
     api.draft.mockResolvedValue({ customer_id: AGREED, text: 'Hello Test Buyer Old. Reply STOP if you would rather not get these reminders.', owed_minor: 200_000, currency: 'UGX', contact: '0700000052' });
