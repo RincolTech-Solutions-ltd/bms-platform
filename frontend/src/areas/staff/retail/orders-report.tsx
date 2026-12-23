@@ -50,13 +50,13 @@ export function OrdersReportPage() {
     </div>
   );
   const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
-  const head = phone && <PeriodButton from={from} to={to} onChange={days.set} tour="orders-report-range" />;
+  const head = phone && <PeriodButton from={from} to={to} onChange={days.set} named={days.name} tour="orders-report-range" />;
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
-  const nothingCancelled = phone && cancelled.data !== undefined && (cancelled.data.items ?? []).length === 0;
+  const nothingCancelled = phone && cancelled.data !== undefined && !cancelled.isPlaceholderData && (cancelled.data.items ?? []).length === 0;
   return (
     <Gate screen="ordersReport" title="Delivery fees and cancellations" wide head={head}>
       {!phone && links}
-      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} />}
+      {!phone && <PeriodPicker from={from} to={to} label="Which days?" tour="orders-report-range" onChange={days.set} named={days.name} />}
 
       <section aria-label="Delivery fees" data-tour="orders-report-fees">
         {!phone && <h2>Delivery fees taken</h2>}
@@ -92,7 +92,7 @@ export function OrdersReportPage() {
         )}
       </section>
 
-      {!nothingCancelled && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
+      {!nothingCancelled && !(phone && cancelled.isPlaceholderData) && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
         <h2>Orders cancelled, and why</h2>
         <Problem error={cancelled.error} />
         {cancelled.data && (

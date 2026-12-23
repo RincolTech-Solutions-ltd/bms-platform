@@ -142,7 +142,7 @@ describe('the cards', () => {
     const returns = (await screen.findByText('Goods taken back', { selector: '.an-stat-label' })).closest('button') as HTMLElement;
     expect(returns.textContent).toContain('Not switched on for this business, so nothing is recorded.');
     expect(screen.queryByText('Sold below cost', { selector: '.an-stat-label' })).toBeNull();
-    expect(screen.getByText(/Sales below cost are shown only to people who may read profit/)).toBeTruthy();
+    expect(screen.getByText(/^Not shown to you: sales below cost/)).toBeTruthy();
   });
 
   it('ask for this week by default and for the days chosen after a tap', async () => {

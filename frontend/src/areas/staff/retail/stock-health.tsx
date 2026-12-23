@@ -237,13 +237,13 @@ export function StockHealthPage() {
   const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
     <Gate screen="stockHealth" title="Stock health" wide head={head}>
-      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="health-buy">{choices}</div>}
       {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
       </div>
       <DamageShareSection nameOf={nameOf} />
     </Gate>

@@ -43,13 +43,15 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
   /** No day after it may be chosen. */
   today: string;
   problem: (from: string, to: string) => string | null;
-  onShow: (range: { from: string; to: string }) => void;
+  /** The days, with the name of the quick choice they were taken by; none for days picked by hand. */
+  onShow: (range: { from: string; to: string }, name?: string) => void;
   /** Buttons before Show these days, which stays last (rule 12). */
   extraActions?: ReactNode;
 }) {
   const start = () => ({ from: from || today, to: to || today });
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<Errors>(NONE);
+  const [taken, setTaken] = useState<string>();
   // The days in force are put in the fields as the sheet opens, in the same render, so a draft or a reason from the last time
   // never shows for a frame (issue #988 review); a draft is never reset under the person while it is open.
   const [wasOpen, setWasOpen] = useState(open);
@@ -57,6 +59,7 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
     setWasOpen(open);
     if (open) {
       setDraft(start());
+      setTaken(undefined);
       setErrors(NONE);
     }
   }
@@ -71,12 +74,13 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
   // A change never says a new problem; it only clears the words once the days are right.
   const change = (next: { from: string; to: string }) => {
     setDraft(next);
+    setTaken(undefined);
     if ((errors.from || errors.to) && !check(next).from && !check(next).to) setErrors(NONE);
   };
   const show = () => {
     const found = check(draft);
     setErrors(found);
-    if (!found.from && !found.to) onShow(draft);
+    if (!found.from && !found.to) onShow(draft, taken);
   };
   return (
     <Sheet
@@ -100,6 +104,7 @@ export function DaysSheet({ open, onClose, from, to, today, problem, onShow, ext
             aria-pressed={i === all.findIndex((q) => q.from === draft.from && q.to === draft.to)}
             onClick={() => {
               setDraft({ from: c.from, to: c.to });
+              setTaken(c.label);
               setErrors(NONE);
             }}
           >

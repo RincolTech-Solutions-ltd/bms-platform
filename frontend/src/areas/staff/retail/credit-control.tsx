@@ -197,7 +197,7 @@ export function CreditControlPage() {
       {!phone && (
         <>
           <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>
-          <div data-tour="credit-range"><DateRange from={from} to={to} onChange={days.set} /></div>
+          <div data-tour="credit-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>
           <div className="rt-row" data-tour="credit-sort">{choices}</div>
         </>
       )}
@@ -206,7 +206,7 @@ export function CreditControlPage() {
       <div data-tour="credit-results">
       {report.isPending && !problem && <SkeletonList label="Loading credit control" />}
       <Problem error={report.error} />
-      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="credit-range" /> : undefined} />}
+      {report.data && <CreditControlView data={report.data} nameOf={nameOf} sort={sort} accounts={canOpenAccount(me)} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="credit-range" /> : undefined} />}
       </div>
       <ToCreditCollector />
     </Gate>

@@ -70,13 +70,14 @@ export function rangeProblem(from: string, to: string): string | null {
 }
 
 /** The days of a report: the one PeriodPicker (issue #526), within the server's 366 day limit. */
-export function DateRange({ from, to, onChange }: { from: string; to: string; onChange: (range: { from: string; to: string }) => void }) {
+export function DateRange({ from, to, onChange, named }: { from: string; to: string; onChange: (range: { from: string; to: string }, name?: string) => void; named?: string }) {
   return (
     <PeriodPicker
       from={from}
       to={to}
       maxDays={MAX_RANGE_DAYS}
       onChange={onChange}
+      named={named}
     />
   );
 }

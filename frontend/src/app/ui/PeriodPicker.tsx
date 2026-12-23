@@ -91,10 +91,13 @@ export function ReportTool({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : <div className="report-tools report-tools-alone">{children}</div>;
 }
 
-export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDays, openStart = false, tour, tools, toolsPlace = true }: {
+export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDays, openStart = false, tour, tools, toolsPlace = true, named }: {
   from: string;
   to: string;
-  onChange: (range: { from: string; to: string }) => void;
+  /** `name`: the choice the days were taken by ("This month"); none for days picked by hand. */
+  onChange: (range: { from: string; to: string }, name?: string) => void;
+  /** The choice in force, where the page keeps it by name: on a Monday This week is not Today. */
+  named?: string;
   /** Names the choice for a screen reader. */
   label?: string;
   maxDays?: number;
@@ -110,8 +113,9 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
   const place = useContext(ToolsContext);
   // The preset last tapped wins while it still covers the days, so This week stays lit on a Monday, when it equals Today.
   const [picked, setPicked] = useState<Exclude<Period, 'custom'> | null>(null);
-  const pickedRange = picked ? presetRange(picked, today) : null;
-  const period = picked && pickedRange?.from === from && pickedRange.to === to ? picked : periodOf(from, to, today);
+  const preset = picked ?? PERIODS.find((p) => p.ariaLabel === named || (p.value === 'today' && p.label === named))?.value;
+  const pickedRange = preset && preset !== 'custom' ? presetRange(preset, today) : null;
+  const period = preset && pickedRange?.from === from && pickedRange.to === to ? preset : periodOf(from, to, today);
   const [open, setOpen] = useState(false);
   const openSheet = () => setOpen(true);
 
@@ -129,7 +133,8 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
           } else if (next === 'custom') openSheet();
           else {
             setPicked(next);
-            onChange(presetRange(next, today));
+            const name = PERIODS.find((p) => p.value === next);
+            onChange(presetRange(next, today), name?.ariaLabel ?? name?.label);
           }
         }}
       />
@@ -150,9 +155,10 @@ export function PeriodPicker({ from, to, onChange, label = 'Days to show', maxDa
         to={to}
         today={today}
         problem={(f, t) => customProblem(f, t, today, maxDays, openStart)}
-        onShow={(range) => {
+        onShow={(range, name) => {
           setOpen(false);
-          onChange(range);
+          setPicked(null);
+          onChange(range, name);
         }}
         extraActions={
           openStart && (

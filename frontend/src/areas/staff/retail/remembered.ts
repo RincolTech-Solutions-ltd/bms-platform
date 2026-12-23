@@ -6,6 +6,7 @@ import { chainUser } from './sales-chain-state';
 
 // What a person usually looks at in a report (issue #1410), kept on this phone for that person: the choice of days by its name, so
 // Last 7 days follows today, and each other choice. Days picked by hand are for now only and are not kept.
+// The name is the one the person tapped, never worked out from the days: This month taken on the 1st is one day long, as Today is.
 
 const keyOf = (user: string, name: string) => `bms.report1410.${name}.${user}`;
 
@@ -40,7 +41,9 @@ export function useRemembered<T extends string | number>(name: string, usual: T,
 export interface ReportDays {
   from: string;
   to: string;
-  set: (range: { from: string; to: string }) => void;
+  /** The choice in force, none for days picked by hand. */
+  name: string | undefined;
+  set: (range: { from: string; to: string }, name?: string) => void;
 }
 
 /** The days of a report, `usual` (the name of a choice) until this person takes others. A choice named is worked out from today. */
@@ -53,10 +56,9 @@ export function useReportDays(name: string, usual: string): ReportDays {
   return {
     from: range?.from ?? '',
     to: range?.to ?? '',
-    set: (next) => {
-      const same = (c: { from: string; to: string } | undefined) => c?.from === next.from && c.to === next.to;
-      // The usual days first: on a Monday This week is one day long, as Today is.
-      const label = same(named(usual)) ? usual : choices.find(same)?.label;
+    name: 'label' in chosen ? chosen.label : undefined,
+    set: (next, taken) => {
+      const label = named(taken ?? null)?.label;
       setChosen(label ? { label } : { from: next.from, to: next.to });
       if (label) keep(user, `${name}.days`, label === usual ? null : label);
     },

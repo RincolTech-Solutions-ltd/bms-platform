@@ -61,10 +61,13 @@ function Chosen({ words, label, tour, onClick }: { words: string; label: string;
 }
 
 /** The days as one button: a tap on a choice shows it and closes, and More choices has the two dates of any other days. */
-export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour }: {
+export function PeriodButton({ from, to, onChange, maxDays, openStart = false, label = 'Days', tour, named }: {
   from: string;
   to: string;
-  onChange: (range: { from: string; to: string }) => void;
+  /** `name`: the choice the days were taken by ("This month"); none for days picked by hand. */
+  onChange: (range: { from: string; to: string }, name?: string) => void;
+  /** The choice in force, where the page keeps it by name. */
+  named?: string;
   maxDays?: number;
   /** The report may show every day (an empty first day), as All sales does to start with. */
   openStart?: boolean;
@@ -73,17 +76,20 @@ export function PeriodButton({ from, to, onChange, maxDays, openStart = false, l
 }) {
   const today = businessToday();
   const [open, setOpen] = useState<'choices' | 'dates' | null>(null);
-  const now = periodName(from, to, today);
+  // Two choices can be the same days (This month and Today on the 1st): the one taken is the one said, while it covers the days.
+  const [taken, setTaken] = useState<string>();
   const choices = [...(openStart ? [{ label: 'Every day', from: '', to: today }] : []), ...reportChoices(today)];
-  const show = (range: { from: string; to: string }) => {
+  const now = choices.find((c) => c.label === (taken ?? named) && c.from === from && c.to === to)?.label ?? periodName(from, to, today);
+  const show = (range: { from: string; to: string }, name?: string) => {
     setOpen(null);
-    onChange({ from: range.from, to: range.to });
+    setTaken(name);
+    onChange({ from: range.from, to: range.to }, name);
   };
   return (
     <>
       <Chosen words={now} label={label} tour={tour} onClick={() => setOpen('choices')} />
       <Sheet open={open === 'choices'} onClose={() => setOpen(null)} title={label}>
-        <PickRows picks={choices.map((c) => ({ value: c.label, label: c.label }))} value={now} onPick={(chosen) => show(choices.find((c) => c.label === chosen) ?? { from, to })} />
+        <PickRows picks={choices.map((c) => ({ value: c.label, label: c.label }))} value={now} onPick={(chosen) => show(choices.find((c) => c.label === chosen) ?? { from, to }, chosen)} />
         <MoreChoices hint="Any other days" onClick={() => setOpen('dates')} />
       </Sheet>
       <DaysSheet open={open === 'dates'} onClose={() => setOpen(null)} from={from} to={to} today={today} problem={(f, t) => customProblem(f, t, today, maxDays, openStart)} onShow={show} />

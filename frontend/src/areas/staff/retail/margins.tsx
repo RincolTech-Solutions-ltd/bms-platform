@@ -231,13 +231,13 @@ export function MarginsPage() {
   );
   const head = phone && (
     <>
-      <PeriodButton from={from} to={to} onChange={days.set} maxDays={MAX_RANGE_DAYS} tour="margins-range" />
+      <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="margins-range" />
       <ListFilter tour="margins-target" on={Number(target !== 20) + Number(top !== 10)} done="Show the margins" onClear={() => { setTarget(20); setTop(10); }}>{choices}</ListFilter>
     </>
   );
   return (
     <Gate screen="margins" title="Margins" wide head={head}>
-      {!phone && <div data-tour="margins-range"><DateRange from={from} to={to} onChange={days.set} /></div>}
+      {!phone && <div data-tour="margins-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
       {!phone && <div className="rt-row" data-tour="margins-target">{choices}</div>}
       {/* Issue #1243 slice 2 (ADR-196): Export takes the days, shop and target on screen, every item, not only the top ones. */}
       <ExportButton exportKey="retail.export.margins" what="the margins on screen" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, target_bp: target * 100 }} />

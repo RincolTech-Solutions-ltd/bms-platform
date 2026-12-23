@@ -62,7 +62,7 @@ describe.each([[412, 915], [360, 760]])('the reports at %i by %i', (width, heigh
     await page.close();
   });
 
-  it.each([['evening', 'No sales yet today'], ['controls', 'Nothing to check in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
+  it.each([['evening', 'No sales yet today'], ['controls', 'found nothing in these days.'], ['orders', 'Delivery fees taken'], ['health', 'Nothing needs buying at this pace.']])('%s with nothing in it says so near the top', async (name, words) => {
     const page = await open(width, height, `page=${name}&quiet=1`);
     expect((await first(page, words)).top).toBeLessThanOrEqual(300);
     await page.close();
