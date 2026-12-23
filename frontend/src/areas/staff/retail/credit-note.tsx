@@ -15,6 +15,7 @@ import { DISPOSITION_WORDS, reasonWords, returnedWords, settledWords, type Dispo
 import { showDate } from './transfers';
 import { Note, Problem, money, useBranchName, useToast } from './ui';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { Hint } from '../../../app/ui/Hint';
 import { ItemLink, SaleLink } from './screen-link';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
@@ -41,12 +42,13 @@ export function CreditNoteView({ note, nameOf, buyerOpens }: { note: SaleReturn;
       <h2>
         {note.credit_note_no} {note.status === 'voided' && <span className="badge badge-warning">Voided</span>}
       </h2>
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           {facts.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
         </tbody>
       </table></div>
-      <div className="table-wrap" tabIndex={0} data-tour="credit-note-lines"><table>
+      <div data-tour="credit-note-lines">
+      <div className="table-wrap has-phone-rows" tabIndex={0}><table>
         <thead>
           <tr><th>Goods</th><th>Why, and where they went</th><th className="num">Credit</th></tr>
         </thead>
@@ -64,6 +66,13 @@ export function CreditNoteView({ note, nameOf, buyerOpens }: { note: SaleReturn;
           ))}
         </tbody>
       </table></div>
+      <PhoneRows label="Goods" rows={(note.lines ?? []).map((l) => ({
+        key: l.id ?? '',
+        title: <ItemLink productId={l.product_id}>{returnedWords(l)}</ItemLink>,
+        note: `${reasonWords(l.reason)}. ${DISPOSITION_WORDS[(l.disposition as Disposition) ?? 'restock']}${l.disposition === 'restock' && l.restock_branch_id ? `, ${nameOf(l.restock_branch_id)}` : ''}`,
+        amount: money(l.line_total_minor ?? 0),
+      }))} />
+      </div>
       <div className="table-wrap" data-tour="credit-note-totals"><table>
         <tbody>
           <tr><td><strong>Credit note total</strong></td><td className="num"><strong>{money(note.total_minor ?? 0)}</strong></td></tr>

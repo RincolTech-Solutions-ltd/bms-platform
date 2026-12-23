@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
-import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { ReportTool, showRange } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Sheet } from '../../../app/ui/Sheet';
 import { icons } from '../../../components/icons';
@@ -15,6 +15,8 @@ import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
   type ListName, type ListSelection, type ListView,
 } from './list-chain-state';
+import { Covers } from '../covers';
+import type { FiguresCover } from '../covers-words';
 import { Problem } from './ui';
 
 // The Group by control, the drill-down and the tree of groups shared by the stock list, the restocks list, Savings,
@@ -160,6 +162,8 @@ export interface TreeGroup {
 }
 
 interface Page<G> {
+  /** The shops the groups were counted over, as the server says them (issue #1401); a list summed on the phone has none. */
+  covers?: FiguresCover;
   items?: G[];
   has_more?: boolean;
   next_to?: string;
@@ -366,13 +370,14 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   if ((local || query.data) && items.length === 0) return <>{empty ?? <p className="empty-state">{kind.nothing}</p>}</>;
   return (
     <>
-    <Here<L> onHere={shared.onHere} level={level} sel={sel} />
-    <LevelPicker<L, G>
-      level={level} items={items} sel={sel} parent={parent} query={query} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll}
-      allFigures={above?.rootItems
-        ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
-        : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
-    />
+      <Covers of={query.data?.pages[0]?.covers} days={query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />
+      <Here<L> onHere={shared.onHere} level={level} sel={sel} />
+      <LevelPicker<L, G>
+        level={level} items={items} sel={sel} parent={parent} query={query} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll}
+        allFigures={above?.rootItems
+          ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
+          : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
+      />
     </>
   );
 }

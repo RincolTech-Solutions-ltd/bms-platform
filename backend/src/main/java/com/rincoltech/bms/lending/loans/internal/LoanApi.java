@@ -1,5 +1,7 @@
 package com.rincoltech.bms.lending.loans.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -103,6 +105,10 @@ final class LoanApi {
             UUID branchId,
             UUID memberId,
             String memberNo,
+
+            @Schema(description = "Issue #1405: the borrower's name, as the loan list shows it to the same reader")
+            String memberName,
+
             UUID productId,
             String productCode,
             UUID productVersionId,
@@ -168,7 +174,38 @@ final class LoanApi {
             long totalOutstandingMinor,
             int daysPastDue,
             LocalDate nextDueDate,
-            Instant createdAt) {}
+
+            @Schema(
+                    description =
+                            "Issue #1405: the days late worked out from the schedule as it is read, only in a list of"
+                                    + " one member's loans (member_id); absent otherwise. days_past_due is the stored figure")
+            Integer daysLateNow,
+
+            Instant createdAt) {
+
+        LoanListItem withDaysLateNow(int days) {
+            return new LoanListItem(
+                    id,
+                    loanNo,
+                    branchId,
+                    memberId,
+                    memberNo,
+                    memberName,
+                    status,
+                    purposeCategory,
+                    requestedPrincipalMinor,
+                    requestedTermCount,
+                    approvedPrincipalMinor,
+                    currency,
+                    officerUserId,
+                    disbursedOn,
+                    totalOutstandingMinor,
+                    daysPastDue,
+                    nextDueDate,
+                    days,
+                    createdAt);
+        }
+    }
 
     @Schema(name = "LoanPage")
     record LoanPage(List<LoanListItem> items, String nextCursor) {}
@@ -194,7 +231,9 @@ final class LoanApi {
             int inArrearsCount,
 
             @Schema(description = "What is still owed on the instalments due before today")
-            long inArrearsMinor) {}
+            long inArrearsMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "LoanStatusChange")
     record StatusChange(String fromStatus, String toStatus, UUID changedBy, String reason, Instant at) {}

@@ -1,5 +1,7 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -74,7 +76,9 @@ final class AdvisorApi {
             List<String> facts,
 
             @Schema(description = "The small line under the text")
-            String note) {}
+            String note,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "AdvisorAcknowledgement", description = "The text to show before switching on, and its version")
     record Acknowledgement(String textVersion, String shortText, String text) {}

@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.ai.RecordingLlmClient;
 import com.rincoltech.bms.lending.insights.internal.MadeUpBook;
+import com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern;
 import com.rincoltech.bms.lending.insights.internal.MorningSamples;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.sql.Date;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -226,6 +228,62 @@ class MorningBriefIT extends LendingBookFixtures {
         String noRight = OWNER.replace("lending.loans.approve,", "");
         assertThat(point(brief(noRight, "*").getBody(), "decide").get("action").asString())
                 .isEqualTo("Ask for a decision");
+    }
+
+    /** Issue #1401: the late total of the brief and of Home's Lending card, for one branch, the other, and all of them. */
+    @Test
+    void theBriefAndTheHomeCardCountTheSameBranches() {
+        LocalDate today = MorningSamples.TODAY;
+        LocalDate lent = today.minusDays(50);
+        on(lent);
+        lend(MadeUpBook.loan(1, 1_000_000, 500, Pattern.MONTHLY, 1, lent), t.headOffice());
+        lend(MadeUpBook.loan(2, 400_000, 500, Pattern.MONTHLY, 1, lent), t.secondBranch());
+        on(today);
+
+        long here = late("?branch_id=" + t.headOffice());
+        long there = late("?branch_id=" + t.secondBranch());
+        long all = late("");
+
+        assertThat(here).isEqualTo(1_050_000);
+        assertThat(there).isEqualTo(420_000);
+        assertThat(all).isEqualTo(here + there);
+        assertThat(brief("?branch_id=" + t.secondBranch()).get("note").asString())
+                .endsWith("It covers only the branch chosen.");
+        assertThat(brief("").get("note").asString()).isEqualTo(BriefReadService.NOTE);
+        assertThat(brief("").get("covers").get("every").asBoolean()).isTrue();
+        assertThat(brief("?branch_id=" + t.secondBranch())
+                        .get("covers")
+                        .get("count")
+                        .asInt())
+                .isEqualTo(1);
+        // A loan officer's card says the loans are their own.
+        assertThat(ok(send(HttpMethod.GET, LOANS + "/summary", as(owner, OWNER, "*", null), null))
+                        .get("covers")
+                        .get("people")
+                        .asString())
+                .isEqualTo("own");
+    }
+
+    JsonNode brief(String query) {
+        return ok(send(HttpMethod.GET, BRIEF + query, as(owner, OWNER, "*", null), null));
+    }
+
+    /** The late total both say. */
+    long late(String query) {
+        JsonNode point = point(brief(query), "late");
+        var told = java.util.regex.Pattern.compile("UGX ([0-9,]+)")
+                .matcher(point.get("happening").asString());
+        assertThat(told.find()).isTrue();
+        long minor = Long.parseLong(told.group(1).replace(",", ""));
+        assertThat(ok(send(
+                                HttpMethod.GET,
+                                LOANS + "/summary" + query,
+                                as(owner, OWNER + ",lending.collections.all_officers", "*", null),
+                                null))
+                        .get("in_arrears_minor")
+                        .asLong())
+                .isEqualTo(minor);
+        return minor;
     }
 
     static JsonNode point(JsonNode brief, String code) {

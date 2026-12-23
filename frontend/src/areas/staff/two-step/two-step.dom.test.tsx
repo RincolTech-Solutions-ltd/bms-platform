@@ -34,6 +34,7 @@ const { TwoStepError, bodyOf } = await import('../../../api/two-step');
 const { TwoStepPolicyScreen } = await import('./page');
 const { TwoStepNotices } = await import('./notices');
 const { OwnTwoStep } = await import('./own');
+const { hasUnsavedWork } = await import('../../../app/unsaved-work');
 
 const OFF: TenantSettings = { version: 4, require_mfa_all_staff: false, require_mfa_roles: [], display_name: 'Test Trading Co' };
 const ROLES = [
@@ -313,6 +314,7 @@ describe('your own set-up', () => {
     twoStepApi.start.mockResolvedValue({ secret: 'JBSWY3DPEHPK3PXP', otpauth_uri: 'otpauth://totp/BMS%20test:person?secret=JBSWY3DPEHPK3PXP' });
     twoStepApi.confirm.mockResolvedValue(['AAAA-1111', 'BBBB-2222']);
     own({ mfa_due_by: '2026-11-03T21:00:00Z' });
+    expect(hasUnsavedWork()).toBe(false);
     expect(screen.getByText(/Your business asks you to set it up by 3 Nov 2026/)).toBeTruthy();
     // Starting asks for the person's own password first: nothing is sent without it.
     expect(button('Turn on two-step sign-in').getAttribute('data-not-ready')).toBe('true');
@@ -320,11 +322,15 @@ describe('your own set-up', () => {
     fireEvent.click(button('Turn on two-step sign-in'));
     await waitFor(() => expect(twoStepApi.start).toHaveBeenCalledWith('Test-Password-1'));
     const code = (await screen.findByLabelText('6 digit code from the app')) as HTMLInputElement;
+    // The secret and, next, the codes are on this page only: the app must not reload itself under them (#1429).
+    expect(hasUnsavedWork()).toBe(true);
     expect(button('Turn on two-step sign-in').getAttribute('data-not-ready')).toBe('true');
     fireEvent.change(code, { target: { value: '12a3456' } });
     expect(code.value).toBe('123456');
     fireEvent.click(button('Turn on two-step sign-in'));
     await waitFor(() => expect(twoStepApi.confirm).toHaveBeenCalledWith('123456'));
+    await screen.findByText(/AAAA-1111/);
+    expect(hasUnsavedWork()).toBe(true);
     expect(await screen.findByText('Two-step sign-in is on.')).toBeTruthy();
     expect(screen.getByText('AAAA-1111')).toBeTruthy();
     expect((button('Done') as HTMLButtonElement).disabled).toBe(true);

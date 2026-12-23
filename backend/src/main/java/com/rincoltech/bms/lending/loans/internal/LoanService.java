@@ -1,7 +1,9 @@
 package com.rincoltech.bms.lending.loans.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
@@ -41,6 +43,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -72,6 +75,8 @@ class LoanService {
     private final ServicingRepository servicing;
     private final RenewalRepository renewals;
 
+    private final Branches places;
+
     LoanService(
             LoanRepository repo,
             MemberLookup members,
@@ -83,7 +88,9 @@ class LoanService {
             AuditLog audit,
             BusinessClock clock,
             ServicingRepository servicing,
-            RenewalRepository renewals) {
+            RenewalRepository renewals,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.renewals = renewals;
         this.members = members;
@@ -181,18 +188,26 @@ class LoanService {
         Principal principal = CurrentPrincipal.require();
         CurrentTenant.Profile profile = currentTenant.profile();
         LocalDate today = clock.today(profile.timezone());
-        LoanRepository.HomeFigures f = repo.homeFigures(
-                principal.branchFilter("lending.loans.read", branchIds),
-                CollectionsService.officerFor(principal, null),
-                today,
-                profile.currency());
+        List<UUID> filter = principal.branchFilter("lending.loans.read", branchIds);
+        CollectionsRepository.Officers officers = CollectionsService.officerFor(principal, null);
+        LoanRepository.HomeFigures f = repo.homeFigures(filter, officers, today, profile.currency());
         return new HomeSummary(
                 today,
                 profile.currency(),
                 f.dueTodayCount(),
                 f.dueTodayMinor(),
                 f.inArrearsCount(),
-                f.inArrearsMinor());
+                f.inArrearsMinor(),
+                places.cover(filter).people(whose(filter, officers.wholeBranches())));
+    }
+
+    /** Whose loans a list of {@code filter} counts for a caller who sees every loan only in {@code whole} (null for every branch). */
+    static String whose(List<UUID> filter, List<UUID> whole) {
+        if (whole == null || (filter != null && whole.containsAll(filter))) {
+            return FiguresCover.EVERYONE;
+        }
+        boolean none = filter == null ? whole.isEmpty() : filter.stream().noneMatch(whole::contains);
+        return none ? FiguresCover.OWN : FiguresCover.SOME;
     }
 
     @Transactional(readOnly = true)
@@ -243,7 +258,15 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(items.stream().map(Search.Ranked::row).toList(), next);
+        List<LoanListItem> listed = items.stream().map(Search.Ranked::row).toList();
+        if (memberId != null) {
+            Map<UUID, Integer> late =
+                    repo.daysLate(listed.stream().map(LoanListItem::id).toList(), today());
+            listed = listed.stream()
+                    .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                    .toList();
+        }
+        return new LoanPage(listed, next);
     }
 
     /** Draft only; omitted fields are unchanged; the new terms are checked against the loan's product version. */
@@ -561,8 +584,7 @@ class LoanService {
 
     private LoanResponse respond(Loan l) {
         ProductTerms product = versionOf(l);
-        String memberNo =
-                members.find(l.memberId()).map(MemberSummary::memberNo).orElse(null);
+        Optional<MemberSummary> member = members.find(l.memberId());
         List<Guarantor> guarantors = repo.guarantors(l.id()).stream()
                 .map(g -> new Guarantor(
                         g.memberId(),
@@ -588,7 +610,8 @@ class LoanService {
                 l.loanNo(),
                 l.branchId(),
                 l.memberId(),
-                memberNo,
+                member.map(MemberSummary::memberNo).orElse(null),
+                member.map(MemberSummary::fullName).orElse(null),
                 product.productId(),
                 product.productCode(),
                 l.productVersionId(),

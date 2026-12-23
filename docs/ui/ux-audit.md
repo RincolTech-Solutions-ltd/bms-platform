@@ -188,7 +188,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/lending/members/$memberId/savings` | Member savings | `page-member-savings` v1 | meets | meets: member and investments links | meets |
 | `/staff/lending/members/new` | New member | `page-member-new` v1 | meets: one form | meets | meets |
 | `/staff/lending/momo` | Check mobile money | `page-lending-momo-match` v1 | meets: one paste, then a count and the payments in three groups, the ones to act on first; lines not read are one counted 48px row per reason (#1355); a line with no time shows the day alone (#1360) | meets: each matched or cash record opens its loan or savings account | meets: one primary, Check, in the bottom bar; each group says what it means and what to do |
-| `/staff/lending/performance` | How my lending is doing | `page-lending-performance` v1 | meets: one level of the drill at a time, a card per branch (#1256) | meets: each row and bar opens its period; the statement links to Insights and Reports | meets: a ? on every card word and statement line, What these mean closed (#1256) |
+| `/staff/lending/performance` | How my lending is doing | `page-lending-performance` v1 | meets: one level of the drill at a time, a card per branch (#1256); All branches in the picker's place (#1401) | meets: each row and bar opens its period; the statement links to Insights and Reports | meets: a ? on every card word and statement line, What these mean closed (#1256) |
 | `/staff/lending/savings` | Savings | `page-lending-savings` v1 | meets: paged | meets: each account opens | meets (#798) |
 | `/staff/lending/savings/accounts/$accountId` | Account | `page-savings-account` v1 | meets: one record | meets | meets |
 | `/staff/lending/savings/accounts/$accountId/statement` | Statement | `page-savings-statement` v1 | meets: bounded by dates | meets: account number opens the account | meets |
@@ -231,12 +231,12 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/catalogue/units` | Units | `page-units` v3 | meets: short list | meets: Items on each unit (#863) | meets |
 | `/staff/retail/controls` | Controls | `page-controls` v1 | meets: grouped | meets: Open on each sale row | meets |
 | `/staff/retail/credit-control` | Credit control | `page-credit-control` v2 | meets: top lists | meets: buyer opens the account, sale opens the sale | meets |
-| `/staff/retail/credit-collector` | Collect credit | `page-credit-collector` v1 | meets: the list alone, first to chase first; a row opens its yes, reminder and promise (#1151, ADR-179, ADR-169) | meets: no menu row; Credit control's link row and search open it | meets |
+| `/staff/retail/credit-collector` | Collect credit | `page-credit-collector` v1 | meets: the list alone, first to chase first; All shops in the picker's place (#1401); a row opens its yes, reminder and promise (#1151, ADR-179, ADR-169) | meets: no menu row; Credit control's link row and search open it | meets |
 | `/staff/retail/credit-sales` | Credit sales | `page-credit-sales` v3 | meets: grouped by year, month, day (#328) | meets: each row's buyer opens the account (#936); `?sale=` opens a sale | meets |
 | `/staff/retail/customer-ageing` | Customer ageing | `page-customer-ageing` v2 | meets: grouped by age | meets: buyer opens the account | meets |
 | `/staff/retail/customer-groups` | Customer groups | `page-customer-groups` v2 | meets: short list | meets: Credit buyers and Price lists links | meets |
 | `/staff/retail/documents` | Documents | `page-documents` v1 | meets: paged | gap: the buyer name is plain text, since the list reads no customer id (#936; each document's branch opens; no item lines are shown) | meets |
-| `/staff/retail/evaluation` | Business evaluation | `page-evaluation` v3 | meets: a card per shop and one together on one screen; the categories and items closed under them, each shop read when opened (#1248); the profit drill one level at a time, every level in the address, Back one level up (#1255) | meets: each shop card's heading opens the branch page; See it by year, month and day opens the drill on the card's shop; a bar or a row opens its period; items and categories open | meets: Made so far and If you sell today's stock in plain words, a loss said in words; What my stock is worth on the Retail page's Reports (#1248); gross and net with a "?" on each statement line, Customers still owe said apart, credit counted when sold said in words, What these mean closed (#1255) |
+| `/staff/retail/evaluation` | Business evaluation | `page-evaluation` v3 | meets: a card per shop and one together on one screen; All shops in the picker's place (#1401); the categories and items closed under them, each shop read when opened (#1248); the profit drill one level at a time, every level in the address, Back one level up (#1255) | meets: each shop card's heading opens the branch page; See it by year, month and day opens the drill on the card's shop; a bar or a row opens its period; items and categories open | meets: Made so far and If you sell today's stock in plain words, a loss said in words; What my stock is worth on the Retail page's Reports (#1248); gross and net with a "?" on each statement line, Customers still owe said apart, credit counted when sold said in words, What these mean closed (#1255) |
 | `/staff/retail/expense-lists` | Expense lists | `page-expense-lists` v2 | meets: closed until tapped (#798) | meets: link to Expenses | meets |
 | `/staff/retail/expenses` | Expenses | `page-expenses` v5 | meets: grouped shop, year, month, category, day in the person's Group by order; fixed #1142: the form left the page, Add expense is the round + | meets: Expenses report and Expense lists rows under the list; Edit opens the form page | meets |
 | `/staff/retail/expenses/new` | Add expense | `page-expense-add` v1 | meets: one form (#1142); `?edit=` opens one expense | meets: the saved summary's branch opens the branch page | meets |
@@ -256,7 +256,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/price-lists` | Price lists | `page-price-lists` v1 | meets: one list at a time | meets: each item opens the item page (this change) | meets |
 | `/staff/retail/prices-to-check` | Prices to check | `page-prices-to-check` v1 | meets: the list alone, ticked, one Update button, nothing above it (#1145, ADR-169) | meets: no menu row; a delivery's note opens it with what that delivery made dearer, a link row on Margins and search (as a step of Margins) find it, a link row under the list shows every item | meets: an empty list is one line |
 | `/staff/retail/profit` | Daily profit | `page-profit` v2 | meets: bounded by dates, grouped | meets: branches open the branch page; See the sales behind it | meets |
-| `/staff/retail/evening-report` | Evening report | `page-evening-report` v1 | meets: one day, picked at the top, live figures with a small As sent switch for the copy sent; a report only, no form (ADR-170); under Money, only where the operator opened it | meets: Share picture and Save PDF; the settings live in Retail settings | meets |
+| `/staff/retail/evening-report` | Evening report | `page-evening-report` v1 | meets: one day, picked at the top; All shops in the picker's place (#1401), live figures with a small As sent switch for the copy sent; a report only, no form (ADR-170); under Money, only where the operator opened it | meets: Share picture and Save PDF; the settings live in Retail settings | meets |
 | `/staff/retail/purchase-orders` | Purchase orders | `page-purchase-orders` v1 | meets: paged | meets: each order opens | meets |
 | `/staff/retail/reorder` | Running out | `page-reorder` v2 | meets: a report, no form: one read-only list grouped by supplier; each supplier's card has a plain Make this order, and the one primary, Make all draft orders, shows only while the whole list fits one request (else a line says to use the cards); a refused tap says nothing was made; numbers change on each draft order, delivery days on their own page (#1150, ADR-177, review of #1173) | meets: no menu row; a link row on Purchase orders and search find it; a link row at the top opens Delivery days of your suppliers; each item opens the item page, each supplier's Change delivery days opens its page, each order made opens its order | meets: an empty list is one line |
 | `/staff/retail/reorder/suppliers` | Delivery days of your suppliers | `page-reorder-suppliers` v1 | meets: a list, no form: every supplier in use by name with their days, or the 7 used while none are set (review of #1173) | meets: under Running out in the trail; each supplier opens its Delivery days page | meets: no suppliers is one line |
@@ -270,7 +270,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/restock` | Buy stock | `page-restock` v7 | meets: one form | meets | meets |
 | `/staff/retail/restocks` | Past purchases | `page-restocks` v3 | meets: grouped by a chain (#350) | meets: each item opens the item page (this change) | meets |
 | `/staff/retail/restocks/$purchaseId` | Purchase | `page-purchase` v1 | meets: one record | meets: each item opens the item page (this change) | meets |
-| `/staff/retail/returns` | Customer returns | `page-returns` v1 | meets: paged | meets: the buyer opens the account (#936), the sale and the branch | meets |
+| `/staff/retail/returns` | Customer returns | `page-returns` v1 | meets: paged; All shops in the picker's place (#1401) | meets: the buyer opens the account (#936), the sale and the branch | meets |
 | `/staff/retail/returns/$returnId` | Credit note | `page-credit-note` v1 | meets: one record | meets: buyer, sale and each line's item open (this change) | meets |
 | `/staff/retail/returns/new/$saleId` | Take goods back | `page-return-new` v1 | meets: one form | meets: buyer opens the account | meets |
 | `/staff/retail/sale` | Record a sale | `page-sale` v4 | meets: one form | meets: the buyer named on the saved sale opens the account (#936) | meets: a shop with no item shows Add your first item, one primary, above the search (#615, #1153); Search or Pictures switches the search to a grid of item photos, an item with sizes and colours asking both as chips (#1196) |
@@ -291,7 +291,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/retail/supplier-credits` | Supplier credit notes | `page-supplier-credits` v1 | meets: paged | meets: each opens | meets |
 | `/staff/retail/supplier-credits/$creditId` | Supplier credit note | `page-supplier-credit` v1 | meets: one record | meets: supplier and each item open (this change) | meets |
 | `/staff/retail/supplier-credits/new` | New credit note | `page-supplier-credit-new` v1 | meets: one form | meets | meets |
-| `/staff/retail/supplier-payables` | What I owe suppliers | `page-supplier-payables` v2 | meets: one row per supplier | meets: Pay and Statement per supplier | meets |
+| `/staff/retail/supplier-payables` | What I owe suppliers | `page-supplier-payables` v2 | meets: one row per supplier; All shops in the picker's place (#1401) | meets: Pay and Statement per supplier | meets |
 | `/staff/retail/supplier-payments` | Supplier payments | `page-supplier-payments` v2 | meets: paged | meets: each opens | meets |
 | `/staff/retail/supplier-payments/$paymentId` | Supplier payment | `page-supplier-payment` v2 | meets: one record | meets: supplier opens | meets |
 | `/staff/retail/supplier-payments/new` | Pay a supplier | `page-supplier-payment-new` v2 | meets: one form | meets: payables, payments, statement | meets |
@@ -415,3 +415,18 @@ find this in the help yet. Tap Ask us", while Find a screen knew the screen.
    the missing articles first.
 3. A small ? after How do I? on each screen opens Ask about that screen, its name filled in. 48px, the link colour, no glow.
 4. Rules touched: one primary action per view (Ask stays the one button), no glow, information never red, plain words.
+
+## The loan pages on a phone (issue #1405, ADR-218)
+
+From the phone audit of 23 Dec 2026 and a walkthrough filmed on the demo lender the same day:
+
+1. The decision named a loan, a member number and a product, never the borrower; Approve started 846px down. Now the page is headed
+   by the name, then the amount, the time, the purpose, what the person already owes and what is late, then Approve and Decline.
+2. A loan opened on its number, and the payments table was 1,104px wide. Now it opens on what is still to pay, what is late and
+   by how many days, and the next payment; each payment is one row that opens to its parts. The statements, the investment and the
+   credit note follow the same rule.
+3. "Call the borrowers" opened a table with the amount and the days late off the screen and no number. Now each row is the name,
+   the amount and the days late, with Call for whoever may call that branch's borrowers.
+4. An application marked appraised said "No appraisal is on record." It was the fabricated seed's; the page now says what is
+   missing and what to do.
+5. Rules touched: name first, no table wider than the screen, one date format, status in words as well as colour, 48px targets.

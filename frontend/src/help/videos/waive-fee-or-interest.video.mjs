@@ -31,7 +31,10 @@ export default {
       caption: 'Tap Waive on the instalment',
       say: 'Under Schedule, each instalment with interest or fees still due has a Waive button. Tap it on instalment 2.',
       async run(d) {
-        await d.tap(d.page.getByRole('button', { name: 'Waive fee or interest on item 2' }));
+        // On a phone a payment is one row, and its waiver is inside it (issue #1405).
+        const second = d.page.getByRole('list', { name: 'Payments' }).getByRole('listitem').nth(1);
+        await d.tap(second.locator('summary'));
+        await d.tap(second.getByRole('button', { name: 'Waive fee or interest on item 2' }));
         await d.see(d.page.getByRole('dialog'), 'the waiver form opens');
       },
     },

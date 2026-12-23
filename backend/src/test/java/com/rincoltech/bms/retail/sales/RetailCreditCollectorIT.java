@@ -178,6 +178,15 @@ class RetailCreditCollectorIT extends IntegrationTest {
         assertThat(body.get("remind_gap_days").asInt()).isEqualTo(3);
         // The typed name has no record to remind and the paid-up buyer owes nothing: neither is listed.
         assertThat(body.get("buyer_count").asInt()).isEqualTo(2);
+        // Issue #1401: what they owe, and what the typed name owes beside it, are together credit control's total.
+        assertThat(body.get("owed_minor").asLong()).isEqualTo(400_000);
+        assertThat(body.get("owed_without_record_minor").asLong()).isEqualTo(500_000);
+        assertThat(api.get("/reports/credit-control", OWNER)
+                        .getBody()
+                        .get("totals")
+                        .get("owed_minor")
+                        .asLong())
+                .isEqualTo(900_000);
         List<String> order = new ArrayList<>();
         body.get("buyers").forEach(b -> order.add(b.get("name").asString()));
         assertThat(order).containsExactly("Test Buyer Old", "Test Buyer Recent");

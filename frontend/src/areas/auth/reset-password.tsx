@@ -2,6 +2,7 @@ import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
 import { api, type MfaEnrolment, problemOf } from '../../api/client';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { useUnsavedWork } from '../../app/unsaved-work';
 import { invitationToken, normaliseSecondFactor, plainProblem } from '../../auth/codes';
 import { openMainAddress, setAccessToken } from '../../auth/session';
 import { illustrations } from '../../components/illustrations';
@@ -216,6 +217,8 @@ export function ResetPassword({ token, initial = { kind: 'password' } }: { token
 
 function ResetPasswordPage() {
   const [token] = useState(takeResetToken);
+  // The link's token is out of the address and only here: the app never reloads itself on this page (#1425).
+  useUnsavedWork(true);
   return <ResetPassword token={token} />;
 }
 

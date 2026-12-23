@@ -1095,3 +1095,41 @@ h2 > .figure-link,
   width: 20px;
   height: 20px;
 }
+
+/* What a total covers, under its label (areas/staff/covers.tsx, issue #1401): the shop or shops, then the days. */
+.covers {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+/* A dashboard's figures stand right under it: a label of two lines still leaves the first figure within 48px. */
+.covers + .an-stats {
+  margin-top: var(--space-1);
+}
+
+/* On a narrow phone the figures stand one to a row, so a label keeps to one line and an amount of nine digits is whole. */
+@media (max-width: 719px) {
+  .an-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+}
+
+/* Under the path of a drill the line sits close, so the first row still starts in the top 45% of the screen (rule 50). It takes no
+   tap, and the path above it keeps the whole of its target. */
+.rt-groups > .covers {
+  margin-top: calc(-1 * var(--space-2));
+  line-height: 1.25;
+  pointer-events: none;
+}
+
+/* In a total's one-row box it takes a line of its own above the words and the amount. */
+.rt-total:has(> .covers) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rt-total > .covers {
+  flex: 1 0 100%;
+}

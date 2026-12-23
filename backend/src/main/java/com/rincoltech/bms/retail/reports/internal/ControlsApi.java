@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -90,7 +91,9 @@ final class ControlsApi {
             @Schema(description = COST_ONLY + "; the below_cost card is sent only then")
             boolean costVisible,
 
-            List<Card> cards) {}
+            List<Card> cards,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailControlsGroup")
     @JsonInclude(JsonInclude.Include.NON_NULL)

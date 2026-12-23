@@ -108,7 +108,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
         <Problem error={review.error} />
         {q && (
           <>
-            <KeyFigure label="Moves to the new loan" value={money(q.principal_moved_minor, c)}>
+            <KeyFigure label="Moves to the new loan" covers="one record" value={money(q.principal_moved_minor, c)}>
               <KeyFigureRow label="Collected now (interest first, then any fees and penalties)" value={money(q.collect_minor, c)} />
               <KeyFigureRow label="Interest that was due" value={money(q.interest_due_minor, c)} />
             </KeyFigure>
@@ -180,7 +180,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       </p>
       <Problem error={base.error} />
       {b && (
-        <KeyFigure label="Interest due now" value={money(b.interest_due_minor, c)}>
+        <KeyFigure label="Interest due now" covers="one record" value={money(b.interest_due_minor, c)}>
           <KeyFigureRow label="Principal still owed" value={money(b.principal_outstanding_minor, c)} />
           {(b.fees_due_minor ?? 0) > 0 && <KeyFigureRow label="Fees due" value={money(b.fees_due_minor, c)} />}
           {(b.penalties_due_minor ?? 0) > 0 && <KeyFigureRow label="Penalties due" value={money(b.penalties_due_minor, c)} />}

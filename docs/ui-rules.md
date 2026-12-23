@@ -293,7 +293,8 @@ back to what opened it.
     update; a form that registers neither and whose focus has already moved elsewhere (a `<select>`, the background) is not
     protected by this rule alone (ADR-088 "Worse"). "This screen could not open." with its own Load the page again button replaces
     the same screen's own emergency reload when something on the page is unsaved, so a deploy landing while someone is mid-sale
-    or mid-form never reloads without asking.
+    or mid-form never reloads without asking. The same notice serves a browser with no service worker (issue #1425); there a touch, key
+    or scroll since the safe moment calls the update off, and Update now always says in the notice what came of it.
 
 ## Money (issue #1021)
 
@@ -535,3 +536,29 @@ back to what opened it.
     moves by `transform` alone, never for a person who asks for reduced motion, and no gap opens over the list. Every other page's
     way to refresh and to help is in the account menu there. A notice over the list is one 48px row that opens (`Folded`). My stock
     has it; `layout/stock-list.layout.test.ts` measures it, and a list that moves to it adds the same measures.
+
+## Tables on a phone (issue #1405)
+
+53. No page of a loan, a statement, an investment or a credit note has a table wider than a phone. Under 720px on a screen the
+    table gives way to `PhoneRows` (`frontend/src/app/ui/PhoneRows.tsx`), placed straight after a `.table-wrap` with the class
+    `has-phone-rows`: one line per row, what it is and its day on the left, the amount and its state on the right, neither ever
+    over two lines. The other columns open in place under the row (a native `details`, a 48px line), with any action of that row.
+    The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
+    (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
+    `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
+
+## A total says what it covers (issue #1401)
+
+54. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
+    (`frontend/src/areas/staff/covers.tsx`), "Town Shop, as of today". **Neither half is worked out on the screen.** The shops, and
+    whether the records are only the person's own, are the `covers` of the answer the figure came in (`FiguresCover`, made by
+    `Branches.cover` from the same branch filter the figures were read with); the day is the answer's own date, so a copy saved on the
+    phone says its day and never "today". An answer that says nothing leaves the shops out. `KeyFigure` asks for `covers` by type, and
+    `covers-guard.test.ts` fails on another total, a table of an answer's totals or a drill of levels drawn without it. A group of
+    figures under one heading says it once, at its head; the amount of the one record or form on screen needs none, nor does a cash
+    book list that adds up its own rows (its shop and days are its levels).
+    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`) and has nothing to
+    choose at the top: the picker's place, in the bar and the menu too, says what the page's answer covers (`useSaysCovers`). A business
+    with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
+    is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
+    `layout/totals-scope.layout.test.ts` measures 412 and 360.

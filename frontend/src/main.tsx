@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { AutoUpdateLayer, reportPreloadError, setWorkerRegistration, startAutoUpdate, updater } from './app/auto-update';
+import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
@@ -35,6 +36,8 @@ registerSW({
   onNeedReload: () => updater.workerChanged(),
   onRegisteredSW: (_url, registration) => setWorkerRegistration(registration),
 });
+// Chrome on an iPhone has no service worker: there the server is asked for its build, and a plain reload gets the new one (#1425).
+startWithoutWorker();
 startAutoUpdate();
 // The app saves itself on the phone for a start with the data off, and asks to keep that storage once installed (#1053, ADR-150).
 startOfflineSaving();

@@ -205,7 +205,9 @@ final class InsightsApi {
             @Schema(
                     description =
                             "text, money, count, date, days, basis_points, or id: a record id (loan_id, member_id)"
-                                    + " for a link, not drawn as a column and left out of the CSV (issue #863)")
+                                    + " for a link, not drawn as a column and left out of the CSV (issue #863), or phone:"
+                                    + " the borrower's number on the arrears table, only with lending.members.contact in"
+                                    + " the loan's branch and never in the CSV (issue #1405)")
             String kind) {}
 
     @Schema(name = "InsightsTable")

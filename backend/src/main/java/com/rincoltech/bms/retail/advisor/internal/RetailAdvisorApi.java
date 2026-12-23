@@ -1,5 +1,7 @@
 package com.rincoltech.bms.retail.advisor.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,7 +53,9 @@ final class RetailAdvisorApi {
             List<ChipView> facts,
 
             @Schema(description = "The line shown under the text")
-            String note) {}
+            String note,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(
             name = "RetailAdvisorAcknowledgement",

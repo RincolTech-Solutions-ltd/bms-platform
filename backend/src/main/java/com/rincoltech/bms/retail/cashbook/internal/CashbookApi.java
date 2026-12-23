@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.cashbook.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -252,7 +253,11 @@ final class CashbookApi {
      * the sum of the amount saved at each level. Amounts saved only: no profit, no suggestion, no sales.
      */
     @Schema(name = "RetailSavingsGroups")
-    record SavingsGroups(long totalMinor, List<SavingsShop> shops) {}
+    record SavingsGroups(
+            long totalMinor,
+            List<SavingsShop> shops,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailSavingsShop")
     record SavingsShop(UUID branchId, long totalMinor, List<SavingsYear> years) {}
@@ -756,7 +761,13 @@ final class CashbookApi {
             Long bankingDifferenceMinor) {}
 
     @Schema(name = "RetailCashDailyReport")
-    record CashDailyReport(LocalDate from, LocalDate to, String currency, List<CashDay> items) {}
+    record CashDailyReport(
+            LocalDate from,
+            LocalDate to,
+            String currency,
+            List<CashDay> items,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailCashGapSignal", description = "Something that looks wrong on the day (issue #1146, ADR-172)")
     record GapSignal(
@@ -972,7 +983,9 @@ final class CashbookApi {
             String groupBy,
             long totalMinor,
             long count,
-            List<ExpenseGroup> items) {}
+            List<ExpenseGroup> items,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailSavingsDay")
     record SavingsDay(
@@ -1023,7 +1036,9 @@ final class CashbookApi {
                     description =
                             "What the savings hold at the end of the period, from the ledger's savings reserve, over"
                                     + " the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)")
-            Long balanceMinor) {}
+            Long balanceMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailAdvanceParty")
     record AdvanceParty(
@@ -1036,5 +1051,12 @@ final class CashbookApi {
             LocalDate oldestAdvanceDate) {}
 
     @Schema(name = "RetailAdvanceReport")
-    record AdvanceReport(String currency, long balanceMinor, List<AdvanceParty> items) {}
+    record AdvanceReport(
+            String currency,
+            long balanceMinor,
+            List<AdvanceParty> items,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate asOf) {}
 }

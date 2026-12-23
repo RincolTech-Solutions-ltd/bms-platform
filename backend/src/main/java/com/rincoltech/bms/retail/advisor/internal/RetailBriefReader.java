@@ -1,6 +1,8 @@
 package com.rincoltech.bms.retail.advisor.internal;
 
 import com.rincoltech.bms.core.ai.AiSettings;
+import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -47,7 +49,15 @@ class RetailBriefReader {
     private final RetailBriefFacts briefFacts;
     private final BusinessClock clock;
 
-    RetailBriefReader(AiSettings settings, RetailBriefStore store, RetailBriefFacts briefFacts, BusinessClock clock) {
+    private final Branches places;
+
+    RetailBriefReader(
+            AiSettings settings,
+            RetailBriefStore store,
+            RetailBriefFacts briefFacts,
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.settings = settings;
         this.store = store;
         this.briefFacts = briefFacts;
@@ -69,7 +79,7 @@ class RetailBriefReader {
         Optional<Stored> stored = store.find(date);
         if (stored.isPresent() && seesEverything(principal)) {
             Brief brief = stored.get().brief();
-            return Optional.of(view(brief, stored.get().generatedAt(), reasonOf(brief)));
+            return Optional.of(view(brief, stored.get().generatedAt(), reasonOf(brief), places.cover(null)));
         }
         return Optional.of(deterministic(date, stored.isPresent() ? "scope" : "not_ready"));
     }
@@ -78,7 +88,8 @@ class RetailBriefReader {
     private BriefView deterministic(LocalDate date, String reason) {
         try {
             Brief brief = BriefWriter.fallback(PromptFacts.of(briefFacts.forCaller(date)), reason);
-            return view(brief, clock.now(), reason);
+            // Its figures each have a scope of their own, so no one line would be true of all of them.
+            return view(brief, clock.now(), reason, null);
         } catch (ApiException e) {
             if (e.status() == HttpStatus.FORBIDDEN) {
                 throw e;
@@ -97,10 +108,11 @@ class RetailBriefReader {
                 "The figures are not available right now.",
                 List.of(),
                 List.of(),
-                NOTE_AUTOMATIC);
+                NOTE_AUTOMATIC,
+                null);
     }
 
-    private static BriefView view(Brief brief, Instant at, String reason) {
+    private static BriefView view(Brief brief, Instant at, String reason, FiguresCover covers) {
         boolean model = brief.model();
         return new BriefView(
                 true,
@@ -116,7 +128,8 @@ class RetailBriefReader {
                 brief.chips().stream()
                         .map(c -> new ChipView(c.key(), c.label(), c.display(), c.metric()))
                         .toList(),
-                model ? NOTE_MODEL : NOTE_AUTOMATIC);
+                model ? NOTE_MODEL : NOTE_AUTOMATIC,
+                covers);
     }
 
     /** The API's closed reason for a stored fallback; the stored word is the gateway's. */
