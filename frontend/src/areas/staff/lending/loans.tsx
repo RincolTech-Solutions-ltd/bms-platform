@@ -12,6 +12,7 @@ import { canBringIn } from './existing-loans-state';
 import { mayApply, showLending } from './permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { Amounts } from '../../../components/Amounts';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
 // status, and open it. The search runs as you type (useLiveSearch, #241). The list follows the branch
@@ -45,7 +46,7 @@ export function LoanRows({ items, term = '' }: { items: LoanListItem[]; term?: s
               <Highlight text={l.member_name ?? ''} term={term} /> (<Highlight text={l.member_no ?? ''} term={term} />)
             </span>
             <span className="ln-item-facts">
-              <span>Outstanding {money(l.total_outstanding_minor ?? 0, l.currency)}</span>
+              <span>Outstanding <Amounts>{money(l.total_outstanding_minor ?? 0, l.currency)}</Amounts></span>
               {(l.days_past_due ?? 0) > 0 ? <span className="rt-flag">{l.days_past_due} days past due</span> : <span>Not in arrears</span>}
               {l.next_due_date && <span>Next due {l.next_due_date}</span>}
             </span>

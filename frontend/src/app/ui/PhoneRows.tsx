@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Amounts } from '../../components/Amounts';
 
 // The rows a wide table becomes on a phone (issue #1405, docs/ui-rules.md rule 53): one line per row, what it is on the left and
 // its amount on the right, so nothing has to be pushed sideways. A row with more to say (what a payment is made of, an action on
@@ -26,10 +27,10 @@ function Line({ row }: { row: PhoneRow }) {
   // The spaces are for the row's name as a screen reader says it; a grid draws no gap for them.
   return (
     <span className="phone-row-line">
-      <span className="phone-row-title">{row.title}</span>{' '}
-      <span className="phone-row-amount">{row.amount}</span>{' '}
-      {row.note !== undefined && <span className="phone-row-note">{row.note}</span>}{' '}
-      {row.state !== undefined && <span className="phone-row-state">{row.state}</span>}
+      <span className="phone-row-title"><Amounts>{row.title}</Amounts></span>{' '}
+      <span className="phone-row-amount"><Amounts>{row.amount}</Amounts></span>{' '}
+      {row.note !== undefined && <span className="phone-row-note"><Amounts>{row.note}</Amounts></span>}{' '}
+      {row.state !== undefined && <span className="phone-row-state"><Amounts>{row.state}</Amounts></span>}
     </span>
   );
 }
@@ -46,7 +47,7 @@ export function PhoneRows({ label, rows, total }: { label: string; rows: PhoneRo
                 {(r.parts ?? []).map(([name, value]) => (
                   <div key={name}>
                     <dt>{name}</dt>
-                    <dd>{value}</dd>
+                    <dd><Amounts>{value}</Amounts></dd>
                   </div>
                 ))}
               </dl>

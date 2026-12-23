@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
 // The loan pages and the statements on a phone, in Chromium (issue #1405, FR-UXN-20, docs/ui-rules.md rule 53): no table wider
@@ -62,6 +63,8 @@ describe.each([
     );
     for (const t of tables) expect(t.table, 'table within its box').toBeLessThanOrEqual(t.room);
     expect(await broken(p)).toEqual([]);
+    // The same page with the largest amount in every place (issue #1409, rule 55).
+    expect((await offenders(p)).bad).toEqual([]);
     await p.close();
   });
 

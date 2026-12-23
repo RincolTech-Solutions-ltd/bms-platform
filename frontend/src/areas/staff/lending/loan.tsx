@@ -22,6 +22,7 @@ import { WaiveItemSheet } from './waive-item';
 import { CallButton, StillOwed, borrowerOf } from './loan-top';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { waivable } from './waive-state';
+import { Amounts } from '../../../components/Amounts';
 
 // One loan (FR-DIS-04, FR-REP): its status and balances, the schedule with its totals row, and
 // its money events. The actions the session may take on a loan in this status sit under the
@@ -70,7 +71,7 @@ export function LoanHeader({ loan, memberName, phone, schedule }: { loan: Loan; 
         </p>
       )}
       <p className="ln-muted">
-        Product {loan.product_code}, principal <span className="num">{money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}</span>
+        Product {loan.product_code}, principal <span className="num"><Amounts>{money(loan.approved_principal_minor ?? loan.requested_principal_minor, loan.currency)}</Amounts></span>
       </p>
     </section>
   );
@@ -88,25 +89,25 @@ export function BalancesCard({ loan }: { loan: Loan }) {
       <h2 id="ln-balances">Balances</h2>
       <dl className="ln-facts">
         <dt>Principal outstanding</dt>
-        <dd>{money(b.principal_outstanding_minor, c)}</dd>
+        <dd><Amounts>{money(b.principal_outstanding_minor, c)}</Amounts></dd>
         <dt>Interest outstanding</dt>
-        <dd>{money(b.interest_outstanding_minor, c)}</dd>
+        <dd><Amounts>{money(b.interest_outstanding_minor, c)}</Amounts></dd>
         <dt>Fees outstanding</dt>
-        <dd>{money(b.fees_outstanding_minor, c)}</dd>
+        <dd><Amounts>{money(b.fees_outstanding_minor, c)}</Amounts></dd>
         <dt>Penalties outstanding</dt>
-        <dd>{money(b.penalties_outstanding_minor, c)}</dd>
+        <dd><Amounts>{money(b.penalties_outstanding_minor, c)}</Amounts></dd>
         <dt className="ln-strong">Total outstanding</dt>
-        <dd className="ln-strong">{money(b.total_outstanding_minor, c)}</dd>
+        <dd className="ln-strong"><Amounts>{money(b.total_outstanding_minor, c)}</Amounts></dd>
         <dt>Arrears</dt>
-        <dd>{(b.arrears_minor ?? 0) > 0 ? <span className="rt-flag">{money(b.arrears_minor, c)}</span> : money(b.arrears_minor ?? 0, c)}</dd>
+        <dd>{(b.arrears_minor ?? 0) > 0 ? <span className="rt-flag"><Amounts>{money(b.arrears_minor, c)}</Amounts></span> : <Amounts>{money(b.arrears_minor ?? 0, c)}</Amounts>}</dd>
         <dt>Days past due</dt>
         <dd>{dpd > 0 ? <span className="rt-flag">{dpd}</span> : '0'}</dd>
         <dt>Next due date</dt>
         <dd>{date(b.next_due_date)}</dd>
         <dt>Total paid</dt>
-        <dd>{money(b.total_paid_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(b.total_paid_minor ?? 0, c)}</Amounts></dd>
         <dt>Credit balance</dt>
-        <dd>{money(b.credit_balance_minor ?? 0, c)}</dd>
+        <dd><Amounts>{money(b.credit_balance_minor ?? 0, c)}</Amounts></dd>
         <dt>Disbursed on</dt>
         <dd>{date(b.disbursed_on)}</dd>
         <dt>Maturity</dt>
@@ -135,7 +136,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
   const t = schedule.totals;
   if (rows.length === 0) return <p className="empty-state">No schedule yet.</p>;
   const carried = (rows[0]?.carried_arrears_minor ?? 0) > 0 && (
-    <>Not collected when the old loan was renewed, noted here and never added to what is due: {money(rows[0]?.carried_arrears_minor, c)}.</>
+    <>Not collected when the old loan was renewed, noted here and never added to what is due: <Amounts>{money(rows[0]?.carried_arrears_minor, c)}</Amounts>.</>
   );
   return (
     <>
@@ -201,7 +202,7 @@ export function ScheduleTable({ schedule, currency, onWaive }: { schedule: LoanS
       key: r.no ?? 0,
       title: showDate(r.due_date),
       // Whenever that is not the whole payment: some was paid, waived, or moved to a renewal.
-      note: (r.outstanding_minor ?? 0) > 0 && (r.outstanding_minor ?? 0) < (r.total_due_minor ?? 0) ? <>{money(r.outstanding_minor, c)} left</> : undefined,
+      note: (r.outstanding_minor ?? 0) > 0 && (r.outstanding_minor ?? 0) < (r.total_due_minor ?? 0) ? <><Amounts>{money(r.outstanding_minor, c)}</Amounts> left</> : undefined,
       amount: money(r.total_due_minor, c),
       state: isLate(r) ? <span className="rt-flag">Late</span> : itemWords(r),
       parts: [
@@ -240,7 +241,7 @@ export function TransactionList({ loan, items }: { loan: Loan; items: LoanTransa
         <li key={t.id} className="rt-card">
           <p className="ln-item-head">
             <strong>{txnWords(t.txn_type)}</strong>
-            <span className="num">{money(t.amount_minor, t.currency ?? loan.currency)}</span>
+            <span className="num"><Amounts>{money(t.amount_minor, t.currency ?? loan.currency)}</Amounts></span>
           </p>
           <p className="ln-muted">
             {showDate(t.value_date)}

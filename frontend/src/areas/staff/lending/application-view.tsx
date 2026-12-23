@@ -20,6 +20,7 @@ import { NoAppraisalFound } from './loan-top';
 import { money, words } from './loan-state';
 import { holds, COLLATERAL_READ, MEMBERS_READ } from './member-permissions';
 import { applicationSteps, type ApplicationStep } from './permissions';
+import { Amounts } from '../../../components/Amounts';
 
 // The application part of the loan page (issue #280 slices 3 and 4): where the application stands, its terms, guarantors and
 // collateral, the latest appraisal, the provisional schedule, and the next step the session may take. The next step sits in a
@@ -55,13 +56,13 @@ export function ApplicationFacts({ loan: l }: { loan: Loan }) {
   return (
     <dl className="ln-facts">
       <dt>Asked for</dt>
-      <dd>{money(l.requested_principal_minor, c)}</dd>
+      <dd><Amounts>{money(l.requested_principal_minor, c)}</Amounts></dd>
       <dt>Over</dt>
       <dd>{termWords(l.requested_term_count, l.term_unit)}</dd>
       {l.approved_principal_minor != null && (
         <>
           <dt className="ln-strong">Approved</dt>
-          <dd className="ln-strong">{money(l.approved_principal_minor, c)}, {termWords(l.approved_term_count, l.term_unit)}</dd>
+          <dd className="ln-strong"><Amounts>{money(l.approved_principal_minor, c)}</Amounts>, {termWords(l.approved_term_count, l.term_unit)}</dd>
         </>
       )}
       <dt>Interest</dt>
@@ -93,7 +94,7 @@ function Parties({ loan: l }: { loan: Loan }) {
                   {readMembers ? <Link to="/staff/lending/members/$memberId" params={{ memberId: g.member_id ?? '' }}>Member {g.member_no}</Link> : `Member ${g.member_no ?? ''}`}
                   {g.relationship ? `, ${g.relationship}` : ''}
                 </span>
-                <span className="num">{money(g.guaranteed_amount_minor, c)}</span>
+                <span className="num"><Amounts>{money(g.guaranteed_amount_minor, c)}</Amounts></span>
               </li>
             ))}
           </ul>
@@ -107,9 +108,9 @@ function Parties({ loan: l }: { loan: Loan }) {
               <li key={p.collateral_id} className="ln-item-head">
                 <span>
                   {readCollateral ? <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: p.collateral_id ?? '' }}>{typeWords(p.collateral_type)}</Link> : typeWords(p.collateral_type)}
-                  {p.collateral_value_minor != null ? <span className="ln-muted">, worth {money(p.collateral_value_minor, c)}</span> : null}
+                  {p.collateral_value_minor != null ? <span className="ln-muted">, worth <Amounts>{money(p.collateral_value_minor, c)}</Amounts></span> : null}
                 </span>
-                <span className="num">{money(p.pledged_value_minor, c)}</span>
+                <span className="num"><Amounts>{money(p.pledged_value_minor, c)}</Amounts></span>
               </li>
             ))}
           </ul>
@@ -150,9 +151,9 @@ export function AppraisalCard({ appraisal: a, currency, earlier = false }: { app
           </Fragment>
         ))}
         <dt>Income a month</dt>
-        <dd>{a.declared_monthly_income_minor != null ? money(a.declared_monthly_income_minor, currency) : 'Not given'}</dd>
+        <dd><Amounts>{a.declared_monthly_income_minor != null ? money(a.declared_monthly_income_minor, currency) : 'Not given'}</Amounts></dd>
         <dt>Other payments a month</dt>
-        <dd>{money(a.monthly_obligations_minor ?? 0, currency)}</dd>
+        <dd><Amounts>{money(a.monthly_obligations_minor ?? 0, currency)}</Amounts></dd>
         <dt>Appraised on</dt>
         <dd>{day(a.created_at)}</dd>
       </dl>
@@ -164,7 +165,7 @@ export function AppraisalCard({ appraisal: a, currency, earlier = false }: { app
             {g.loans.map((x) => (
               <li key={x.loan_no} className="ln-item-head">
                 <span>{x.loan_no}, {words(x.status)}{(x.days_past_due ?? 0) > 0 ? <span className="rt-flag"> {x.days_past_due} days late</span> : null}</span>
-                <span className="num">{money(x.outstanding_minor, currency)}</span>
+                <span className="num"><Amounts>{money(x.outstanding_minor, currency)}</Amounts></span>
               </li>
             ))}
           </ul>

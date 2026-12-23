@@ -1,11 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import type { ReactElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Investment, InvestmentCertificate, InvestmentMaturities, InvestmentProduct, InvestmentSchedule, InvestmentStatement } from '../../../api/investments';
 import { router } from '../../../app/router';
+import { renderToStaticMarkup } from '../../../components/amounts-test-kit';
 import { StaffContext } from '../context';
 import { CertificateCard } from './investment-certificate';
 import { EMPTY, ProductCard, draftOf, termsOf } from './investment-products';

@@ -43,18 +43,6 @@ function screens(dir: string): string[] {
   });
 }
 
-// Screens other pull requests are rewriting now (#1405): each leaves this list when it takes Amounts. An exact count.
-const NOT_YET: Record<string, number> = {
-  'lending/application-form.tsx': 3,
-  'lending/application-view.tsx': 8,
-  'lending/appraise.tsx': 1,
-  'lending/investment-certificate.tsx': 3,
-  'lending/investment.tsx': 10,
-  'lending/loan.tsx': 12,
-  'lending/loans.tsx': 1,
-  'retail/credit-note.tsx': 1,
-};
-
 describe('an amount on a staff screen', () => {
   it('is drawn by Amounts or Money, so it never breaks over two lines', () => {
     const found = Object.fromEntries(
@@ -63,7 +51,7 @@ describe('an amount on a staff screen', () => {
         return bare.length > 0 ? [[relative(STAFF, path), bare.length]] : [];
       }),
     );
-    expect(found).toEqual(NOT_YET);
+    expect(found).toEqual({});
   });
 
   it('finds an amount in a sentence, a choice and by itself, and passes a whole one', () => {

@@ -25,6 +25,7 @@ import { mayManageCollateral } from './member-permissions';
 import { MemberPicker } from './member-picker';
 import { applicationSteps, mayApply } from './permissions';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
+import { Amounts } from '../../../components/Amounts';
 
 // A loan application (issue #280 slice 3, FR-ORG-01 to FR-ORG-03): the member, the product, how much and for how long, what for,
 // guarantors and the member's collateral, then "Send for appraisal". The same form changes a draft (a send-back returns one). It
@@ -221,7 +222,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         {terms && (
           <dl className="ln-facts" aria-label="What the product allows">
             <dt>Interest</dt><dd>{rateWords(terms.interest_rate_bp, terms.rate_unit, terms.interest_method)}</dd>
-            <dt>Amount</dt><dd>{money(terms.min_principal_minor, currency)} to {money(terms.max_principal_minor, currency)}</dd>
+            <dt>Amount</dt><dd><Amounts>{money(terms.min_principal_minor, currency)}</Amounts> to <Amounts>{money(terms.max_principal_minor, currency)}</Amounts></dd>
             <dt>Time</dt><dd>{termWords(terms.min_term_count, terms.term_unit)} to {termWords(terms.max_term_count, terms.term_unit)}</dd>
             {terms.requires_guarantor && <><dt>Guarantor</dt><dd>Needed</dd></>}
             {terms.requires_collateral && <><dt>Collateral</dt><dd>Needed</dd></>}
@@ -279,7 +280,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
               <div key={c.id} className="stack">
                 <label className="mf-check">
                   <input type="checkbox" checked={pledge !== undefined} onChange={(e) => togglePledge(c.id ?? '', e.target.checked)} />
-                  <span>{typeWords(c.collateral_type)}: {c.description}, worth <span className="num">{money(c.collateral_value_minor, c.currency)}</span></span>
+                  <span>{typeWords(c.collateral_type)}: {c.description}, worth <span className="num"><Amounts>{money(c.collateral_value_minor, c.currency)}</Amounts></span></span>
                 </label>
                 {pledge && <PledgeAmount form={form} index={i} currency={currency} inputMode={inputMode} amount={pledge.amount} onChange={(v) => setPledgeAmount(i, v)} />}
               </div>
