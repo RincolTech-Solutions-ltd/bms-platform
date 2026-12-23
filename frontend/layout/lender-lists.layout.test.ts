@@ -21,7 +21,7 @@ afterAll(async () => {
 
 async function open(page: string, width: number, height: number): Promise<Page> {
   const p = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  await openLayout(p, `layout/lender-lists.html?page=${page}`, page === 'performance' ? p.locator('.lp-made .iv-bar') : p.locator('.ps-line'));
+  await openLayout(p, `layout/lender-lists.html?page=${page}`, page === 'performance' ? p.locator('.lp-made .iv-bar') : ['home', 'shop'].includes(page) ? p.locator('main section, main .card') : p.locator('.ps-line'));
   await settle(p.locator('body'));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/${page}-${width}.png` });
   return p;
@@ -69,6 +69,22 @@ describe.each([
       expect(t.right).toBeLessThanOrEqual(width);
       expect(t.cut, t.name ?? '').toBe(false);
     }
+    await p.close();
+  });
+
+  it.each(['home', 'shop'])('%s starts with what is on it, right under one row that names the branch whole, once (issue #1442)', async (page) => {
+    const p = await open(page, width, height);
+    const at = await p.evaluate(() => {
+      const name = document.querySelector('.top-title-name') as HTMLElement;
+      const first = [...document.querySelectorAll('main > *')].find((e) => !e.matches('.visually-hidden') && e.getBoundingClientRect().height > 1);
+      return { bar: document.querySelector('.staff-bar')?.getBoundingClientRect().bottom ?? 0, first: first?.getBoundingClientRect().top ?? 9999, cut: name.scrollWidth > name.clientWidth + 1 };
+    });
+    console.info(`${page} at ${width}: the first thing starts ${Math.round(at.first)}px down`);
+    expect(at.bar).toBeLessThanOrEqual(64);
+    expect(at.first - at.bar).toBeGreaterThanOrEqual(8);
+    expect(at.first).toBeLessThanOrEqual(100);
+    if (width >= 412) expect(at.cut, 'the branch is cut').toBe(false);
+    expect(await p.getByTestId('shop-here').count()).toBe(0);
     await p.close();
   });
 
