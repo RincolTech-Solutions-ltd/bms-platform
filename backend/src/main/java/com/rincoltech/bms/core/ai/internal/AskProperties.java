@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * The assistant that looks things up (issue #1393, ADR-219): who may use it, its own daily allowance and its model. The endpoint,
+ * The assistant that looks things up (issue #1393, ADR-220): who may use it, its own daily allowance and its model. The endpoint,
  * the key and the prices are those of {@link AiProperties}; it runs only on an endpoint that speaks the Messages API. Everything
  * unset is safe: no business may use it.
  *

@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * What the model is told and offered (ADR-219). Every text here is the same on every call of every business, so the provider's
+ * What the model is told and offered (ADR-220). Every text here is the same on every call of every business, so the provider's
  * prompt cache serves it; what varies (the date, the branches, the question) goes in the messages after it.
  */
 final class AskPrompt {
@@ -25,6 +25,7 @@ final class AskPrompt {
         some things to do, numbered do_. Your final answer is a JSON object that names lines: the owner reads exactly those lines, \
         in your order, and nothing else. So you cannot add, explain or correct anything; choose lines that together answer the \
         question.
+        - For a price, an interest rate, or legal or tax advice, answer cannot "advice" with no lines and no lookup.
         - "lines": 1 to 5 line numbers, for example ["a1", "a4"]. The first must answer the question directly. Then only what \
         helps the owner understand it or act on it. Leave out a line that tells again what another line tells, and a line about \
         something the owner did not ask. A question about one thing needs 1 to 3 lines; only a broad one, such as how the \

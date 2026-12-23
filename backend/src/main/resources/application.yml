@@ -301,7 +301,7 @@ bms:
     enabled-tenants: ${BMS_AI_ENABLED_TENANTS:}
     # Output tokens added to each call for a model that thinks first (ADR-209); empty: 2000 on Anthropic's endpoint, else 0.
     thinking-tokens: ${BMS_AI_THINKING_TOKENS:}
-  # Ask your business (issue #1393, ADR-219, docs/runbooks/ai-assistant.md section 16): the assistant that looks the records up, with
+  # Ask your business (issue #1393, ADR-220, docs/runbooks/ai-assistant.md section 16): the assistant that looks the records up, with
   # a daily allowance of its own. Nobody may use it until BMS_ASK_TENANTS names a business id; endpoint, key and prices are those of
   # `ai` above, and it runs only on Anthropic's endpoint.
   ask:

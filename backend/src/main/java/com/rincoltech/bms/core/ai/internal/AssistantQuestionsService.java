@@ -59,6 +59,8 @@ class AssistantQuestionsService implements AssistantQuestions {
     private final Set<UUID> offeredTo;
     /** Of its own: a provider that fails here never stops the other uses, nor they this one. */
     private final CircuitBreaker breaker;
+    /** The refusal below is logged once, not at every look at the page. */
+    private final java.util.concurrent.atomic.AtomicBoolean told = new java.util.concurrent.atomic.AtomicBoolean();
 
     AssistantQuestionsService(
             AssistantModel model,
@@ -115,7 +117,9 @@ class AssistantQuestionsService implements AssistantQuestions {
         }
         if (!AiNotice.ASK_IN_FORCE && !questions.madeUp(profile.id())) {
             // Named in the setting, but its records may be real and its notice does not tell of this use yet.
-            log.error("BMS_ASK_TENANTS names a business not marked as made up: refused tenant={}", profile.id());
+            if (!told.getAndSet(true)) {
+                log.error("BMS_ASK_TENANTS names a business not marked as made up: refused tenant={}", profile.id());
+            }
             return "off";
         }
         return model.available() ? null : "unavailable";

@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Makes a typed question fit to leave (ADR-219 decision 4). What goes out holds nothing but words of our own list of everyday
+ * Makes a typed question fit to leave (ADR-220 decision 4). What goes out holds nothing but words of our own list of everyday
  * words, codes, and short numbers or amounts:
  *
  * <ul>
@@ -119,9 +119,9 @@ final class AskQuestion {
     private static final Pattern NINE =
             Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d]{0,3}\\d){8}(?![^\\p{L}\\d]{0,3}\\d)");
 
-    /** A number standing alone that may be a sum of money, {@code 5,000,000} or {@code 5000000}, or a small one such as {@code 02}. */
-    private static final Pattern SUM =
-            Pattern.compile("(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{4,12}|0\\d)"
+    /** A number standing alone that may be a sum of money, {@code 5,000,000}, {@code 5 000 000} or {@code 5000000}, or a small one such as {@code 02}. */
+    private static final Pattern SUM = Pattern.compile(
+            "(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{1,3}(?: \\d{3})+|\\d{4,12}|0\\d)"
                     + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
 
     private static final Pattern TOKEN = Pattern.compile(
@@ -171,7 +171,10 @@ final class AskQuestion {
 
     /** Whether a number standing alone is written as people write money: a long one is, only when it is round. */
     private static boolean money(String number) {
-        String digits = number.replace(",", "");
+        String digits = number.replaceAll("[, ]", "");
+        if (number.contains(" ") && !digits.endsWith("000")) {
+            return false;
+        }
         if (digits.startsWith("0") || TypedNumbers.isYear(number)) {
             return false;
         }
@@ -195,7 +198,7 @@ final class AskQuestion {
                     if (!money(m.group(1))) {
                         return Matcher.quoteReplacement(m.group());
                     }
-                    sums.add(grouped(m.group(1).replace(",", "")));
+                    sums.add(grouped(m.group(1).replaceAll("[, ]", "")));
                     return "\uE000";
                 });
         t = PHONE.matcher(t).replaceAll(" " + TAKEN_OUT + " ");

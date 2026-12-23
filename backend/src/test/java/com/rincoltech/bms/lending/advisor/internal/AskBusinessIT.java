@@ -36,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Ask your business over a real book (issue #1393, ADR-219; FR-AIA-18 to FR-AIA-22): what the lookups say of a book built through the
+ * Ask your business over a real book (issue #1393, ADR-220; FR-AIA-18 to FR-AIA-22): what the lookups say of a book built through the
  * staff routes is word for word what they say of the same book in memory, which {@link AskLookupsTest} reads back; and who may ask,
  * what leaves, what is kept and where it stops.
  */
@@ -381,7 +381,7 @@ class AskBusinessIT extends LendingBookFixtures {
                         "answer")
                 .getFirst();
         assertThat(lines(a)).hasSize(2).allMatch(l -> l.startsWith("At "));
-        assertThat(lines(a).getFirst()).endsWith(", no loan is late: there is no running loan now.");
+        assertThat(lines(a).getFirst()).endsWith(", there is no running loan now, so none is late.");
         assertThat(lines(a).getLast()).endsWith(", nobody owes you anything on a loan now.");
 
         // Without the insights figures there is nothing to look up, and nothing is asked.

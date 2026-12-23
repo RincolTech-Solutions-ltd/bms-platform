@@ -1,4 +1,4 @@
--- V195: the questions asked of the assistant that looks things up (issue #1393, ADR-219). V194 is the highest version on main and
+-- V195: the questions asked of the assistant that looks things up (issue #1393, ADR-220). V194 is the highest version on main and
 -- no open pull request holds a migration (23 December 2026); the number is checked again at merge (ADR-206).
 --
 -- Expand only, safe on a populated database: one new tenant table with its index and row-level security, and two SECURITY DEFINER
@@ -17,7 +17,7 @@
 SET LOCAL lock_timeout = '5s';
 
 -- Marks a business whose records are all made up, such as the demo lender. Until the notice that describes the assistant is in force,
--- only such a business may use it (ADR-219 decision 9). Only bms_owner sets it, by hand (docs/runbooks/ai-assistant.md section 16):
+-- only such a business may use it (ADR-220 decision 9). Only bms_owner sets it, by hand (docs/runbooks/ai-assistant.md section 16):
 -- the application has no grant to write to `tenants`. Unlike is_demo it changes nothing else: no nightly reset, no quiet outbox.
 ALTER TABLE tenants ADD COLUMN made_up boolean NOT NULL DEFAULT false;
 

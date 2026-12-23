@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * The days a lookup covers and how a sentence says them (ADR-219). Every sentence names its days, so a lookup of the wrong days
+ * The days a lookup covers and how a sentence says them (ADR-220). Every sentence names its days, so a lookup of the wrong days
  * shows itself instead of passing for the days that were asked about.
  *
  * @param words for example {@code this month so far, 1 to 23 December}

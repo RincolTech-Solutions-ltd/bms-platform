@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * One question from the cleaned words to the lines that answer it (ADR-219). The model asks for lookups, our code runs them as the
+ * One question from the cleaned words to the lines that answer it (ADR-220). The model asks for lookups, our code runs them as the
  * signed-in person, and the model's final answer names lines by number. A number it was not given, or an answer of another shape,
  * is refused and asked for once more; after that, or when a limit is reached, the person reads the first line of each lookup.
  */

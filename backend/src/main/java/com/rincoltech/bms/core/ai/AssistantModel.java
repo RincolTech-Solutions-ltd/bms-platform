@@ -4,7 +4,7 @@ import java.util.List;
 import tools.jackson.databind.JsonNode;
 
 /**
- * The port to a model that may look things up (issue #1393, ADR-219). {@link LlmClient} carries one question and one answer; here
+ * The port to a model that may look things up (issue #1393, ADR-220). {@link LlmClient} carries one question and one answer; here
  * the model answers with calls to the lookups it was offered, the caller runs them and sends back what they found, and so on until
  * it answers. The port knows nothing of tenants or allowances, which {@link AssistantQuestions} owns, and prints no text: a request
  * or a reply in a log line shows its size only.

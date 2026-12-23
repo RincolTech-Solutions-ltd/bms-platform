@@ -15,7 +15,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.stereotype.Component;
 
 /**
- * The conversations going on, in this process's memory only (ADR-219 decision 5): for each its codes and, in codes, the last few
+ * The conversations going on, in this process's memory only (ADR-220 decision 5): for each its codes and, in codes, the last few
  * questions and what was told. Nothing here is written to the database or a log; it ends {@link #KEEP} after the last question (looked at
  * every minute, whether anybody asks or not), at a restart, or when newer ones need the room, and then a follow-up is read as a new question.
  */

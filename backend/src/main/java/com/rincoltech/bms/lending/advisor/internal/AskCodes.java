@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The codes of one conversation (ADR-219): M1 a member, O1 a loan officer, B1 a branch, L1 a loan, P1 a loan product, E1 a kind of
+ * The codes of one conversation (ADR-220): M1 a member, O1 a loan officer, B1 a branch, L1 a loan, P1 a loan product, E1 a kind of
  * expense the business typed. The same person keeps the same code for as long as the conversation lives, so "and what about him?"
  * works, and a code means nothing outside it. Not thread safe: a conversation answers one question at a time.
  */

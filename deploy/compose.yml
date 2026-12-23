@@ -189,7 +189,7 @@ services:
       BMS_AI_MAX_TOKENS_PER_CALL: ${BMS_AI_MAX_TOKENS_PER_CALL:-}
       BMS_AI_MAX_INPUT_TOKENS_PER_CALL: ${BMS_AI_MAX_INPUT_TOKENS_PER_CALL:-}
       BMS_AI_THINKING_TOKENS: ${BMS_AI_THINKING_TOKENS:-}
-      # Ask your business (issue #1393, ADR-219, docs/runbooks/ai-assistant.md section 16). Nobody may use it until BMS_ASK_TENANTS
+      # Ask your business (issue #1393, ADR-220, docs/runbooks/ai-assistant.md section 16). Nobody may use it until BMS_ASK_TENANTS
       # names a business id; while its notice is not in force, one id only, marked as made up: the demo lender.
       BMS_ASK_TENANTS: ${BMS_ASK_TENANTS:-}
       BMS_ASK_MODEL: ${BMS_ASK_MODEL:-}

@@ -155,6 +155,8 @@ class AskQuestionTest {
         assertThat(clean("call tel772123456 now").sent()).doesNotContainPattern("\\d");
         assertThat(clean("can I lend 5 million").sent()).isEqualTo("can i lend 5 million");
         assertThat(clean("can I lend 500k in 2026?").sent()).isEqualTo("can i lend 500k in 2026?");
+        assertThat(clean("can I lend 2 500 000 today").sent()).isEqualTo("can i lend 2,500,000 today");
+        assertThat(clean("who owes more than 100 000").sent()).isEqualTo("who owes more than 100,000");
         assertThat(clean("can I lend 5,000,000 to 3 people in 14 days").sent())
                 .isEqualTo("can i lend 5,000,000 to 3 people in 14 days");
         assertThat(clean("what came in from 1 to 23 december 2026").sent())

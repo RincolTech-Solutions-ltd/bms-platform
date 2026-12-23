@@ -291,7 +291,7 @@ The weekly note (job `retail.leakage-weekly`, Sundays 18:00 Kampala time): its W
 business named in `BMS_EVENING_REPORT_TENANTS` with the evening report on; setting that list to `off` stops it with the
 evening report, and the in-app count notice still goes.
 
-## 16. Ask your business (issue #1393, ADR-219)
+## 16. Ask your business (issue #1393, ADR-220)
 
 The assistant that looks the records up and answers in sentences our code wrote. It uses the provider, key and prices of section 3, and
 runs only when `BMS_AI_BASE_URL` is on Anthropic's host. It keeps its own count: nothing of it is in `ai_calls`, and it uses up none of the
@@ -308,6 +308,8 @@ host with the demo lender, and **never on a business of a client, not even for a
 SELECT id, slug, name, made_up FROM tenants WHERE slug = '<the demo lender's slug>';
 UPDATE tenants SET made_up = true WHERE id = '<the id just read>';
 ```
+
+If real records are ever put into that business, take the mark away first (`made_up = false`).
 
 ```
 BMS_ASK_TENANTS=<the id of the demo lender>

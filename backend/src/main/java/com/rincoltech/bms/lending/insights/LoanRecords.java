@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The records the assistant looks up (issue #1393, ADR-219), for the signed-in person and nobody else: every method resolves the
+ * The records the assistant looks up (issue #1393, ADR-220), for the signed-in person and nobody else: every method resolves the
  * caller's own scope as the Insights page does (the branches of {@code lending.insights.read}; without {@code
  * lending.insights.all_officers} only their own loans) and reads in a short read-only transaction of its own, inside tenant
  * row-level security. A caller without {@code lending.insights.read} is refused.

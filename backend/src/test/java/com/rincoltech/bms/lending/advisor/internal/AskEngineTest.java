@@ -422,12 +422,61 @@ class AskEngineTest {
         b.loans.clear();
         b.lend(m, who, l.and(MadeUpLender.TODAY, 40_000));
         assertThat(lookups(b).due(of("today", null, null)).lines().getFirst().text())
-                .isEqualTo("UGX 60,000 is still to come from borrowers today, 23 December, on 1 loan."
-                        + " UGX 40,000 due then is already paid.");
+                .isEqualTo(
+                        "UGX 60,000 is still to come from borrowers today, 23 December, on 1 loan. UGX 40,000 due then is already paid.");
         b.loans.clear();
         b.lend(m, who, l.and(MadeUpLender.TODAY, 100_000));
         assertThat(lookups(b).due(of("today", null, null)).lines().getFirst().text())
                 .isEqualTo("Everything due today, 23 December is already paid: UGX 100,000.");
+    }
+
+    /** FR-AIA-19: an officer with no loans is told of alone; the others of the place may well be late. */
+    @Test
+    void frAia19_anOfficerWithoutLoansIsNotTheWholePlace() {
+        MadeUpLender b = MadeUpLender.business("market");
+        UUID nobody = b.officer("Pernilo Sax");
+        assertThat(texts(lookups(b).late(of(null, nobody, null))))
+                .containsExactly(AskFound.token('O', nobody) + " has no running loan now, so none is late.");
+    }
+
+    /** FR-AIA-19: a person who paid another loan is never said to have paid nothing, and an amount never gets the age of its oldest part. */
+    @Test
+    void frAia19_whatIsToldOfALateBorrowerIsOfAllTheyHave() {
+        MadeUpLender b = two(100_000);
+        UUID m = b.loans.get(1).member();
+        var other = com.rincoltech.bms.lending.insights.internal.MadeUpBook.loan(
+                9,
+                200_000,
+                0,
+                com.rincoltech.bms.lending.insights.internal.MadeUpBook.Pattern.WEEKLY,
+                1,
+                LocalDate.of(2026, 11, 3));
+        b.lend(m, b.officers.getFirst(), other.and(LocalDate.of(2026, 11, 26), 200_000));
+        String who = AskFound.token('M', m);
+        assertThat(texts(lookups(b).late(Args.NONE)))
+                .contains(who + ": UGX 200,000 late, the oldest by 13 days, last paid on 26 November")
+                .contains(
+                        "You could say to " + who
+                                + ": \"Good day. UGX 200,000 on your loan is late, and the first of it was due on 10 December. Which day this week can you pay, and how much?\"");
+        assertThat(lookups(b).borrower(of(null, null, m)).lines().getFirst().text())
+                .isEqualTo(who + " owes you UGX 300,000. UGX 200,000 of it is late, the oldest by 13 days.");
+    }
+
+    /** FR-AIA-19: what a branch made says which costs it leaves out, in every line that can be shown alone. */
+    @Test
+    void frAia19_whatABranchMadeSaysWhichCostsItLeavesOut() {
+        MadeUpLender b = MadeUpLender.business("market");
+        Args lakeside = new Args(null, null, null, b.places.get(1), null, null, null, null, null, null, null, null);
+        for (AskFound f : List.of(
+                lookups(b).income(lakeside),
+                lookups(b).months(lakeside),
+                lookups(b).overview(lakeside))) {
+            assertThat(f.lines())
+                    .filteredOn(l -> l.about().matches("net|change_net_income|change_expenses|months_.*"))
+                    .isNotEmpty()
+                    .allMatch(l -> l.text().contains("osts recorded for no branch are not counted"));
+        }
+        assertThat(texts(lookups(b).income(Args.NONE))).noneMatch(t -> t.contains("for no branch"));
     }
 
     /** FR-AIA-20: a lookup never quietly answers a wider question than it was asked. */

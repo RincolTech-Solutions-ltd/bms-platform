@@ -8,7 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What one lookup of the assistant found (issue #1393, ADR-219): whole sentences, each true by itself, that our code wrote from the
+ * What one lookup of the assistant found (issue #1393, ADR-220): whole sentences, each true by itself, that our code wrote from the
  * records. A model may choose lines and put them in order; it can write none and change none. In a text every person, branch, loan
  * and typed name is a token, <code>{M:&lt;uuid&gt;}</code>, that becomes a code for the model ({@link AskCodes}) and a name for the
  * screen.
@@ -49,7 +49,7 @@ record AskFound(List<Line> lines, List<Step> steps) {
     static final java.util.Set<String> NAMES = java.util.Set.of("due", "paid", "lent", "person", "expenses");
 
     /**
-     * What the records behind a line do not hold, said in the line itself (ADR-219 decision 3). A lookup gives its cover once and
+     * What the records behind a line do not hold, said in the line itself (ADR-220 decision 3). A lookup gives its cover once and
      * {@link Builder} puts it into every line, so no sentence can be written that forgets it.
      *
      * @param place the part of the business this person sees, for example {@code in the branches you can see}, or null for all of it
@@ -182,7 +182,11 @@ record AskFound(List<Line> lines, List<Step> steps) {
 
         /** What is true whatever the records hold: advice, or what this person may not see. */
         Builder plain(String about, String text) {
-            lines.add(new Line(about, text, text, Cover.ALL, null, null, List.of(), null));
+            return plain(about, text, null);
+        }
+
+        Builder plain(String about, String text, Link link) {
+            lines.add(new Line(about, text, text, Cover.ALL, null, null, List.of(), link));
             return this;
         }
 

@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Ask your business (issue #1393, ADR-219): a question in the owner's own words, answered from the records by lookups that run as the
+ * Ask your business (issue #1393, ADR-220): a question in the owner's own words, answered from the records by lookups that run as the
  * signed-in person. The order: the switches and the day's allowance, the question made fit to leave ({@link AskQuestion}), the
  * lookups and the choice of lines ({@link AskEngine}), and the names put back ({@link AskShown}). Not transactional: each lookup opens
  * its own read, and no connection is held while the model is waited for. No text of a question or an answer is stored or logged.

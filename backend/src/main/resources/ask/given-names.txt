@@ -16,6 +16,7 @@ anne
 annet
 anthony
 apollo
+aprille
 arthur
 asha
 asiimwe
@@ -46,6 +47,8 @@ charlie
 charlotte
 christine
 clare
+colette
+collette
 dan
 daniel
 danny
@@ -115,6 +118,7 @@ josephine
 joshua
 joy
 joyce
+julian
 julie
 juliet
 julius
@@ -142,6 +146,9 @@ logan
 lucy
 lule
 lydia
+marco
+marcus
+marcy
 maria
 mariam
 mark

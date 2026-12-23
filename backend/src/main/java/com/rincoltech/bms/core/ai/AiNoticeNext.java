@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The next edition of the notice, proposed and not in force (issue #1393, ADR-219): with Ask your business, and without the uses that
+ * The next edition of the notice, proposed and not in force (issue #1393, ADR-220): with Ask your business, and without the uses that
  * send nothing any more (lending's morning brief and weekly note, where money is leaking, the profit's Explain this, the evening
  * report's What to look at, ADR-212 to ADR-215). {@link AiNotice#forModules} shows it once {@link AiNotice#ASK_IN_FORCE} is true, and
  * only the product owner decides that. Until then nobody but the demo lender can ask, so nothing it describes is sent for a real

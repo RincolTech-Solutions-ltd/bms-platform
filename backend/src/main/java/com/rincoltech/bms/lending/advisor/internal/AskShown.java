@@ -17,7 +17,7 @@ import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 
 /**
- * An outcome as the person reads it (ADR-219): the names put back for the codes, here and only here, and the small lines that belong
+ * An outcome as the person reads it (ADR-220): the names put back for the codes, here and only here, and the small lines that belong
  * under an answer. Names go into the finished sentence last and are never read again, so a name that looks like a token or an order
  * stays a name.
  */

@@ -12,7 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * {@code ai_questions} and the daily allowance over it (migration V195, ADR-219). A question is written before its first call
+ * {@code ai_questions} and the daily allowance over it (migration V195, ADR-220). A question is written before its first call
  * holding the most it can use, under one lock, so two at once never both take the last of the day; it is settled at its end.
  */
 @Component

@@ -1,4 +1,4 @@
-# ADR-219: Ask your business: a model looks up the records and chooses sentences our code wrote
+# ADR-220: Ask your business: a model looks up the records and chooses sentences our code wrote
 
 ## Status
 
@@ -104,18 +104,20 @@ real use. All 85 with their answers are in `backend/src/test/resources/ask/owner
 
 | | Haiku 5.5, low effort, 85 questions | Sonnet 5.5, low effort, first 60 | Free wording, Haiku (40 questions) |
 |---|---|---|---|
-| False | 0 of 85 | 0 of the 28 read | at least 6 of the 32 not refused |
-| Gives what was wanted | 70 | not counted | not counted |
-| Gives part of it | 1 (does not say that it is too early to compare) | | |
+| False | 0 of 85, by the author | 0 of the 28 read | at least 6 of the 32 not refused |
+| Gives what was wanted | 71 | not counted | not counted |
 | Rightly says it cannot, asks who is meant, or asks for English | 14 | | |
 | Our own choice shown (`plain`) | 0 | 7 | |
 | Time, median and 9 in 10 | 2.1 s, 3.2 s | 5.5 s, 9.3 s | |
 | Cost a question, mean and highest | $0.0003, $0.0010 | $0.0110, $0.0305 | |
 | Tokens a question, mean and highest | 13,100, 21,900 | 26,000, 47,600 | |
 
-"0 false" was also counted before the review, on 60 questions that all came from people who see everything, in a business whose book is
-whole. It held for those and hid the faults of decision 3. The run before the last one had two false lines, "73% of all late money" and "55% of
-all late money", where only one officer's or one branch's was meant: found by reading, not by the test, and put right in both.
+**The author's count has been wrong twice, so read it with care.** On 60 questions he found none false, and the review found faults of
+decision 3 that no question had asked about. On 85 he again found none, and an independent reading of the same answers found 3 false, 6
+misleading and 3 of little use: "No loan is late" of a place where only the officer asked about had no loan; "no payment recorded yet"
+of a borrower who had paid on another loan; an amount told with the age of its oldest part alone; and a branch's net income without the
+costs recorded for no branch. Each is put right with a reader or a test of its own. The 22 answers those faults could touch were asked
+again, the others were replayed from the model's saved choices, and the table is of the result, which nobody but the author has read yet.
 
 Times are from the developer's machine to the provider, with the records in memory; the database adds its reads.
 
