@@ -76,8 +76,9 @@ const outbox = (page: Page) => page.evaluate(() => (window as unknown as { outbo
 /** Count stock: 8 of the soap counted, the difference reviewed on the phone, the count kept. */
 async function countOffline(page: Page) {
   const count = page.locator('#count');
+  await count.getByRole('button', { name: /^Test Count Soap/ }).click();
   await count.getByLabel('Test Count Soap (pc)').fill('8');
-  await count.getByLabel('Test Count Soap (pc)').press('Tab');
+  await count.getByRole('button', { name: 'Back to the list' }).click();
   await count.getByRole('button', { name: /^Review the count/ }).first().click();
   const anyway = count.getByRole('button', { name: 'Review the count anyway' });
   if (await anyway.count()) await anyway.click();

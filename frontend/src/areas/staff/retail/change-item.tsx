@@ -62,7 +62,7 @@ export function ChangeItem({ productId, name, branchId, label = 'Change', main =
   return (
     <>
       <button type="button" className={main ? 'btn-secondary' : 'btn-sm'} data-tour="item-change" aria-haspopup="dialog" aria-label={`${label}: ${name}`} onClick={() => setOpen(true)}>{label}</button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label === 'Change' ? `Change ${name}` : label}>
+      <Sheet full open={open} onClose={() => setOpen(false)} title={label === 'Change' ? `Change ${name}` : label}>
         <ChangeSheet productId={productId} branchId={branchId} onClose={() => setOpen(false)} onSaved={onSaved} />
       </Sheet>
     </>
@@ -200,7 +200,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const sellChanged = mayPrice && !waitsOnPhone && sellMinor !== from.sell_minor;
   const problems = {
     qty: qtyChanged ? quantityProblem(qty, held) : null,
-    reason: qtyChanged && milli !== null && reason === null ? 'Tap why the quantity changes.' : null,
+    reason: qtyChanged && milli !== null && !reasonGiven(reasonsAsked, reason !== null) ? 'Tap why the quantity changes.' : null,
     name: nameChanged && name.trim() === '' ? 'Type the name.' : null,
     sell: sellChanged && sellMinor === null ? 'Type the selling price.' : null,
     why: sellChanged && !reasonGiven(reasonsAsked, why.trim() !== '') ? 'Say why the price changes.' : null,
@@ -236,7 +236,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
     };
     let base = from;
     const versionMoved = async () => (await retail.getProduct(productId)).version !== base.version;
-    if (qtyChanged && reason) {
+    if (qtyChanged) {
       const what = `Quantity at ${shopName}`;
       const words = `${what}, ${qtyWords(qty, unit)}`;
       const body = correctionRequest(shop, productId, qty, reason, note, held);
@@ -389,7 +389,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           {qtyChanged && milli !== null && (
             <div className="change-why">
               <p className="hint" aria-live="polite">{differenceWords(qty, held, unit)}</p>
-              <Segmented label="Why the quantity changes" options={REASONS.map((r) => ({ value: r.value, label: r.label }))} value={reason} onChange={typing('qty', setReason)} />
+              <Segmented label={reasonsAsked ? 'Why the quantity changes' : 'Why the quantity changes (optional)'} options={REASONS.map((r) => ({ value: r.value, label: r.label }))} value={reason} onChange={typing('qty', setReason)} />
               {said(problems.reason)}
               <ReasonField id={`${id}-note`} label="A note" value={note} onChange={typing('qty', setNote)} asked={false} maxLength={280} />
             </div>

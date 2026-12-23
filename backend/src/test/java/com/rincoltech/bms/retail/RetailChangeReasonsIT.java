@@ -264,6 +264,43 @@ class RetailChangeReasonsIT extends IntegrationTest {
 
     // ---- deleting and editing a sale ----------------------------------------------------------
 
+    /** A quantity put right on My stock (issue #1476): 100 to 90 to 80, with or without the code. */
+    ResponseEntity<JsonNode> correct(String from, String to, String reasonCode) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("product_id", pen);
+        body.put("new_qty", to);
+        body.put("expected_qty", from);
+        if (reasonCode != null) {
+            body.put("reason_code", reasonCode);
+        }
+        return send("/stock/corrections", body, RetailTestSupport.ADMIN);
+    }
+
+    @Test
+    void frRet106AStockCorrectionKeepsQuantityChangedByDefaultAndNeedsAReasonWhenOn() {
+        ResponseEntity<JsonNode> corrected = correct("100", "90", null);
+        assertThat(corrected.getStatusCode()).as("%s", corrected.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(corrected.getBody().get("reason_code").asString()).isEqualTo("quantity_changed");
+        assertThat(corrected.getBody().get("old_qty").asString()).isEqualTo("100.000");
+        assertThat(corrected.getBody().get("new_qty").asString()).isEqualTo("90.000");
+        // Still a correction, not a loss: the history line says so, with the fixed reason and both quantities.
+        JsonNode history = api.get("/stock/movements?product_id=" + pen + "&branch_id=" + hq, RetailTestSupport.ADMIN)
+                .getBody()
+                .get("items");
+        JsonNode line = history.get(history.size() - 1);
+        assertThat(line.get("source_type").asString()).isEqualTo("retail.stock_correction");
+        assertThat(line.get("note").asString()).isEqualTo("Quantity changed");
+        assertThat(line.get("correction").get("old_qty").asString()).isEqualTo("100.000");
+        assertThat(exported("retail.stock.corrected")).contains("quantity_changed");
+
+        reasonsOn();
+        ResponseEntity<JsonNode> refused = correct("90", "80", null);
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(field(refused)).isEqualTo("reason_code");
+        assertThat(correct("90", "80", "miscount").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
     @Test
     void frRet106DeletingOrEditingASaleKeepsAFixedReasonByDefaultAndNeedsOneWhenOn() {
         UUID first = RetailTestSupport.id(api.sell(hq, "cash", pen, "1"));

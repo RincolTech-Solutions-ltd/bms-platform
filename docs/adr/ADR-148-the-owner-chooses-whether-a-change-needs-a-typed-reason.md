@@ -85,6 +85,13 @@ Three ways were weighed:
    before and after values (the list price and the sold price of a line, the old and new prices of a price change, the
    replaced and replacing sale of an edit) are kept as before; only the words are fixed.
 
+**Amended on 23 December 2026 (issue #1476, the same owner's request).** The quantity corrected on My stock (ADR-044 decision 3) was missed and
+follows the setting too. Off, the two one-tap reasons stay as a choice and nothing is needed: the correction is kept with the code
+`quantity_changed` and the words "Quantity changed" (`V197` lets the column hold it). It is a correction like the others, never shrinkage. On,
+a missing reason is refused on `reason_code`. The review of a stock count asks for no reason. Looked at and left as they are: what a
+returned item came back for (it is what the credit note says, not why something changed), the note to a counter whose count is sent back (it is
+the message), the note that settles a sale made offline that clashed, and the rules of decision 4.
+
 ## Consequences
 
 **Better:** every shop sells and corrects without being stopped to explain, at the till and offline, the same for HATS

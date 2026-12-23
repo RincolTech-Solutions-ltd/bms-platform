@@ -643,7 +643,8 @@ describe('Count stock on a phone', () => {
     fireEvent.click(await screen.findByRole('option', { name: /^Test Lamp Inactive Held/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement?.id).toBe('count-I-1');
-    expect([...document.querySelectorAll('.rt-card input[id^="count-"]')].map((i) => i.id)).toEqual(['count-I-1', 'count-A-1']);
+    expect([...document.querySelectorAll('.rt-card input[id^="count-"]')].map((i) => i.id)).toEqual(['count-I-1']);
+    expect(screen.queryByText(/Test Lamp Active/)).toBeNull();
   });
 });
 
@@ -754,5 +755,49 @@ describe('the app number on the count sheet', () => {
       cleanup();
       localStorage.clear();
     }
+  });
+});
+
+// Issue #1476: on a phone the item being counted stands alone; what is counted, reviewed and saved is as on the list.
+describe('one item at a time on a phone', () => {
+  const phone = () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => void vi.unstubAllGlobals());
+    listStock.mockResolvedValue([row('A-1', 'Test Lamp One', '5.000'), row('A-2', 'Test Lamp Two', '7.000'), row('A-3', 'Test Lamp Three', '9.000')]);
+    open();
+  };
+  const field = (id: string) => document.getElementById(`count-${id}`) as HTMLInputElement;
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('shows only the item tapped, goes on in the order of the list, and keeps each count', async () => {
+    phone();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Lamp Two/ }));
+    expect(document.activeElement).toBe(field('A-2'));
+    expect(screen.queryByText(/Test Lamp (One|Three)|Not counted yet/)).toBeNull();
+    fireEvent.change(field('A-2'), { target: { value: '6' } });
+    expect(screen.getByTestId('count-saved-A-2')).toBeTruthy();
+    press('Save and next');
+    expect(document.activeElement).toBe(field('A-3'));
+    expect(screen.queryByText(/Test Lamp Two/)).toBeNull();
+    press('Finished (0): Test Lamp Three');
+    expect(field('A-3').value).toBe('0');
+    press('Save');
+    expect(heading(/^Counted items \(2\)$/)).toBeTruthy();
+    expect(heading(/^Not counted yet \(1\)$/)).toBeTruthy();
+    expect([field('A-2').value, field('A-3').value]).toEqual(['6', '0']);
+    expect(screen.getByRole('button', { name: /^Review the count \(2 counted\)/ })).toBeTruthy();
+  });
+
+  it('stays on a count that is not a number, and goes back to the list with an item left empty not counted', async () => {
+    phone();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Lamp One/ }));
+    fireEvent.change(field('A-1'), { target: { value: '1.2.3' } });
+    press('Save and next');
+    expect(screen.getByText('Type the count as a number.')).toBeTruthy();
+    expect(field('A-1')).not.toBeNull();
+    fireEvent.change(field('A-1'), { target: { value: '' } });
+    press('Back to the list');
+    expect(heading(/^Not counted yet \(3\)$/)).toBeTruthy();
+    expect(document.activeElement?.id).toBe('count-row-A-1');
   });
 });

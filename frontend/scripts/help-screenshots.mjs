@@ -282,8 +282,11 @@ const SHOTS = {
       await page.getByLabel(/Single switch/).first().fill('15');
       await shoot(page, 'count-stock-2.webp', page.locator('.line-card').filter({ hasText: 'Single switch' }).first());
       // A count to 0 of an item that holds stock, so the review shows the note and its tick (issue #636).
+      await button(page, 'Back to the list').click();
+      await page.locator('.list-row').filter({ hasText: 'Double socket 13A' }).first().click();
       await page.getByLabel(/^Double socket 13A/).first().fill('0');
       await page.keyboard.press('Tab');
+      await button(page, 'Back to the list').click();
       await page.waitForTimeout(400);
       // The first taps leave the count box and answer the entry warnings; then the question names Review the count anyway.
       const anyway = button(page, 'Review the count anyway');

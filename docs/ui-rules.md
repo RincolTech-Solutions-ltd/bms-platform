@@ -640,9 +640,13 @@ back to what opened it.
 
 60. What a person changes daily of a record stands in one sheet behind one button, **Change**, wherever the record is shown, filled in with
     what is there now (`ChangeItem`, `frontend/src/areas/staff/retail/change-item.tsx`: the quantity, the name and the selling price of an
-    item). It may be several saves underneath, each with its own right, version, key and approval. Only what was changed is sent, and what
+    item; why a quantity changes is asked only while the business asks for reasons, ADR-148). It may be several saves underneath, each with its own right, version, key and approval. Only what was changed is sent, and what
     it says afterwards names each part: saved, kept on this phone, waiting, or not saved and why. It never says Saved for all when a part
     is not, and Saved of a part only once the server answered yes to that very change. When the answer is lost it reads what is there now, and
     says **Not known yet** until the server has told it; it never blames someone else for the person's own save. Nothing that happens to the
     internet takes away what was typed: the form stays open, and the lists behind it are read again when it closes. A figure the app works
     out, such as the buying price, is shown with where it comes from and the way to change it, never as a field.
+
+61. On a phone, what is being changed or counted stands alone (issue #1476): no field of another item beside it. The Change sheet covers the
+    screen (`Sheet full`), and Count stock lists its items as rows that open one at a time, with **Save and next** in the order of the list
+    and **Back to the list**, the phone's Back too. A scan opens the item it counted and keeps the Scan box. A laptop keeps the whole sheet.

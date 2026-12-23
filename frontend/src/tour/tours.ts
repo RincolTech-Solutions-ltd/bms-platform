@@ -1019,7 +1019,8 @@ export const stocktakePage: Tour = {
   // Version 9 names the zero button Finished (0) and says what the owner sees beside each item (issue #1069, ADR-157).
   // Version 10 splits the owner's sentence and says a count without the right to save goes to the owner (issue #1069, ADR-158).
   // Version 11 names the button in the bar at the bottom Review the count (review of #1071).
-  version: 11,
+  // Version 12 says a phone shows only the item being counted (issue #1476).
+  version: 12,
   title: 'This page: count stock',
   // Issue #1069: whoever may count, with or without the right to save the count to stock.
   audience: (me) => held(me, 'retail.stock.read') && (held(me, 'retail.stocktake.commit') || held(me, 'retail.stocktake.count')),
@@ -1030,7 +1031,7 @@ export const stocktakePage: Tour = {
       id: 'count',
       target: 'count-search',
       title: 'Count each item',
-      body: 'Find an item by typing part of its name, or work down the list Not counted yet. Type how many you counted, or tap Finished (0) for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it. The owner and managers also see what the app holds beside each item.',
+      body: 'Find an item by typing part of its name, or work down the list Not counted yet. On a phone, tap an item and it stands alone, so you never fill in the wrong one. Type how many you counted, or tap Finished (0) for an item that is gone. Leave an item empty if you did not count it. Each count is saved as you type it, so a reload never loses it. The owner and managers also see what the app holds beside each item.',
     },
     {
       id: 'scan',

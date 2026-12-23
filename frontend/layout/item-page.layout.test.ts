@@ -110,6 +110,8 @@ it.each([[360, 760], [412, 915], [1280, 800]])('holds the four things and Save o
   const sheet = page.getByRole('dialog', { name: /^Change / });
   await sheet.getByText(/Last bought/).waitFor();
   await page.waitForTimeout(300);
+  // On a phone nothing of the page behind shows beside the item being changed (issue #1476).
+  if (width < 720) expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width, height });
   const bodyBox = await sheet.locator('.sheet-body').boundingBox();
   const bottom = (bodyBox?.y ?? 0) + (bodyBox?.height ?? 0);
   const save = sheet.getByRole('button', { name: 'Save' });

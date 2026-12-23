@@ -239,6 +239,25 @@ describe('FR-RET-68 scanning on the stock count', () => {
     expect((search as HTMLInputElement).value).toBe('');
   });
 
+  it('on a phone shows only the item scanned and keeps the Scan box for the next one (issue #1476)', async () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      await retail.addBarcode(LAMP, { code: EAN });
+      screenOf(<StocktakePage />);
+      await screen.findByText(EMPTY_COUNT);
+      scan(EAN);
+      const count = () => document.getElementById(`count-${LAMP}`) as HTMLInputElement | null;
+      await waitFor(() => expect(count()?.value).toBe('1'));
+      expect(screen.queryByText(/^Not counted yet/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Save and scan the next' }));
+      expect(document.activeElement?.id).toBe('count-scan');
+      scan(EAN);
+      await waitFor(() => expect(count()?.value).toBe('2'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refuses an item that is not on the count sheet of the branch', async () => {
     await retail.addBarcode(LAMP, { code: EAN });
     const all = await retail.listStock({ branchId: BRANCH });

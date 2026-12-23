@@ -118,8 +118,17 @@ describe('changing an item in one sheet', () => {
     expect(api.editPrices).toHaveBeenCalledTimes(1);
   });
 
-  it('asks why a quantity changes before it is sent', async () => {
+  it('needs no reason for a quantity while the business does not ask for reasons, and offers the two', async () => {
     const s = await open();
+    type(qty(s), '6');
+    expect(s.getAllByRole('radio')).toHaveLength(2);
+    save(s);
+    await waitFor(() => expect(api.correctStock).toHaveBeenCalledWith({ branch_id: one, product_id: 'p1', new_qty: '6.000', expected_qty: '10.000' }, expect.any(String)));
+    expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\.$/)).toBeTruthy();
+  });
+
+  it('asks why a quantity changes before it is sent where the business asks for reasons', async () => {
+    const s = await open({ ...owner, require_change_reasons: true } as Me);
     expect(s.queryByRole('radio')).toBeNull();
     type(qty(s), '6');
     expect(s.getByText('That takes away 4 rolls.')).toBeTruthy();
@@ -416,7 +425,7 @@ describe('every way to save makes the same checks', () => {
   const like = { id: 'p3', code: 'CB-3', description: 'Test Cables', category: 'Test', unit: 'roll' };
   it('sends nothing from the question about a similar name while the quantity has no reason or the price cannot be read', async () => {
     api.similarProducts.mockResolvedValue({ exact: [], similar: [like] });
-    const s = await open();
+    const s = await open({ ...owner, require_change_reasons: true } as Me);
     type(name(s), 'Test Cabel');
     save(s);
     const anyway = await s.findByRole('button', { name: /save it/ });

@@ -2959,7 +2959,7 @@ rows they read.
 
 `retail_stock_corrections`: one row per quantity corrected on the stock list. `branch_id`, `product_id`, `movement_id` (the
 `adjustment` movement it wrote, unique), `old_qty` and `new_qty` (numeric(14,3); `new_qty >= 0` and different from `old_qty`),
-`reason_code` (`entry_mistake` or `miscount`), `note`, `unit_cost_minor` (the cost the movement was valued at), `journal_entry_id`
+`reason_code` (`entry_mistake`, `miscount`, or `quantity_changed` since `V197` when nobody said why), `note`, `unit_cost_minor` (the cost the movement was valued at), `journal_entry_id`
 (null when the cost is zero and nothing posts) and `created_by`. The movement list reads it through `movement_id` to show a
 correction with its reason and the old and new quantity.
 

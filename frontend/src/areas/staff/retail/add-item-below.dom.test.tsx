@@ -203,9 +203,10 @@ describe('Add an item under the counted lines of Count stock (issue #1048)', () 
     expect(addBelow('count-search')).toBeNull();
     await pickFromTop('count-search', BULB);
     await waitFor(() => expect(document.activeElement).toBe(count(BULB_ID)), WAIT);
+    fireEvent.change(document.getElementById(`count-${BULB_ID}`) as HTMLInputElement, { target: { value: '5' } });
+    // On a phone the item stands alone (issue #1476); the counted lines are on the list.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
     const bulb = document.getElementById(`count-${BULB_ID}`) as HTMLInputElement;
-    fireEvent.change(bulb, { target: { value: '5' } });
-    fireEvent.blur(bulb);
     const add = await found(() => addBelow('count-search'), 'Add an item');
     expect(follows(bulb, add)).toBe(true);
     expect(follows(add, screen.getByRole('heading', { name: /^Not counted yet/ }))).toBe(true);
