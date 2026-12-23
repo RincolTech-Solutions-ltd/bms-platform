@@ -3,11 +3,10 @@ package com.rincoltech.bms.core.ai.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** Everything unset is safe, and a real business cannot be let in before the notice is approved (issue #1393, FR-AIA-22). */
+/** Everything unset is safe, and a name that is no id lets nobody in (issue #1393, FR-AIA-22). */
 class AskPropertiesTest {
 
     private static final String ONE = "00000000-0000-4000-8000-000000000001";
@@ -39,11 +38,8 @@ class AskPropertiesTest {
     }
 
     @Test
-    void frAia22_beforeTheNoticeIsInForceOneBusinessAtMost() {
-        Set<UUID> two = with(ONE + "," + TWO, null, null).ids();
-        assertThat(AssistantQuestionsService.offered(two, false)).isEmpty();
-        assertThat(AssistantQuestionsService.offered(two, true)).hasSize(2);
-        assertThat(AssistantQuestionsService.offered(with(ONE, null, null).ids(), false))
-                .hasSize(1);
+    void frAia22_severalBusinessesMayBeNamed() {
+        assertThat(with(ONE + ", " + TWO + ",typo", null, null).ids())
+                .containsExactlyInAnyOrder(UUID.fromString(ONE), UUID.fromString(TWO));
     }
 }

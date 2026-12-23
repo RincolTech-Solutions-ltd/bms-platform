@@ -50,6 +50,11 @@ final class AskApi {
             @Schema(description = "What to tell the person when it may not, else null")
             String text,
 
+            @Schema(
+                    description =
+                            "Offered to the business and waiting for its administrator to accept the notice; reason is off meanwhile")
+            boolean notice,
+
             @Schema(description = "Questions the business may still ask today")
             int left,
 

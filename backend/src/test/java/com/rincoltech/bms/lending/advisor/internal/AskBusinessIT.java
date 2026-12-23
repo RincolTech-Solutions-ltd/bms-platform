@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.advisor.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.core.ai.AiNotice;
 import com.rincoltech.bms.core.ai.AssistantModel;
 import com.rincoltech.bms.core.ai.AssistantModel.Call;
 import com.rincoltech.bms.core.ai.AssistantModel.Found;
@@ -68,6 +69,9 @@ class AskBusinessIT extends LendingBookFixtures {
     @Autowired
     AskBusinessService service;
 
+    @Autowired
+    com.rincoltech.bms.core.ai.AiSettings aiSettings;
+
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     ScriptedAssistantModel script() {
@@ -77,7 +81,6 @@ class AskBusinessIT extends LendingBookFixtures {
     @BeforeEach
     void quiet() {
         script().reset();
-        madeUp(true);
         // A question is kept with the person who asked it, so they are people of the business.
         for (UUID person : List.of(owner, manager)) {
             TestDatabase.owner()
@@ -86,14 +89,6 @@ class AskBusinessIT extends LendingBookFixtures {
                     .params(person, t.tenantId(), "staff-" + person + "@example.test")
                     .update();
         }
-    }
-
-    /** The mark that only the owner of the database sets: until the notice is in force nobody else may ask. */
-    private void madeUp(boolean marked) {
-        TestDatabase.owner()
-                .sql("UPDATE tenants SET made_up = ? WHERE id = ?")
-                .params(marked, t.tenantId())
-                .update();
     }
 
     // ---- A scripted model -------------------------------------------------------------------------------------------
@@ -474,20 +469,77 @@ class AskBusinessIT extends LendingBookFixtures {
         assertThat(script().requests()).isEmpty();
     }
 
-    /** Named in the setting (here with every business), but its records may be real: nobody asks, and nothing is sent. */
+    /**
+     * Issue #1465: a business that is offered this (here every one is) may ask only once its own administrator has accepted the
+     * notice that tells of it. Until then nothing is sent for it, its other uses go on, and the screen is told what waits.
+     */
     @Test
-    void frAia22_aBusinessNotMarkedAsMadeUpMayNotAskUntilTheNoticeIsInForce() {
-        madeUp(false);
-        JsonNode a = ask("who is late");
-        assertThat(a.get("kind").asString()).isEqualTo("refused");
-        assertThat(a.get("reason").asString()).isEqualTo("off");
+    void frAia22_onlyAfterTheBusinessAcceptedTheNoticeThatTellsOfIt() {
+        for (String accepted : new String[] {
+            "advisor-1+0123456789ab",
+            "assistant-2-lending+ccae311771b6",
+            "assistant-2-both+1644fd17c259",
+            AiNotice.forModules(false, true).acceptedAs()
+        }) {
+            assistant(true, accepted);
+            JsonNode a = ask("who is late");
+            assertThat(a.get("kind").asString()).as(accepted).isEqualTo("refused");
+            assertThat(a.get("reason").asString()).as(accepted).isEqualTo("off");
+            assertThat(status().get("on").asBoolean()).as(accepted).isFalse();
+            assertThat(status().get("reason").asString()).as(accepted).isEqualTo("off");
+            assertThat(status().get("notice").asBoolean()).as(accepted).isTrue();
+            // The assistant itself is on as before, for the uses it was accepted for.
+            assertThat((boolean) tenantJobs.callAs(t.tenantId(), aiSettings::active))
+                    .isTrue();
+        }
         assertThat(script().requests()).isEmpty();
-        // The application itself can never set the mark.
         assertThat(TestDatabase.owner()
-                        .sql("SELECT has_column_privilege('bms_app', 'tenants', 'made_up', 'UPDATE')")
-                        .query(Boolean.class)
+                        .sql("SELECT count(*) FROM ai_questions WHERE tenant_id = ?")
+                        .param(t.tenantId())
+                        .query(Long.class)
                         .single())
-                .isFalse();
+                .isZero();
+        // Never switched on: the same line leads to the notice. Read once and switched off: they have decided.
+        assistant(false, null);
+        assertThat(status().get("notice").asBoolean()).isTrue();
+        assistant(false, "assistant-2-lending+ccae311771b6");
+        assertThat(status().get("notice").asBoolean()).isFalse();
+
+        assistant(true, AiNotice.forModules(true, false).acceptedAs());
+        assertThat(status().get("on").asBoolean()).isTrue();
+        assertThat(status().get("notice").asBoolean()).isFalse();
+        looksUp("late_loans", "{}");
+        answers("{\"lines\": [\"a1\"], \"step\": \"\", \"cannot\": \"none\"}");
+        assertThat(ask("who is late").get("kind").asString()).isEqualTo("answered");
+    }
+
+    /** The whole way, through the settings route: the acceptance of the administrator of this business opens it, and of no other. */
+    @Test
+    void frAia22_theAdministratorsOwnAcceptanceOpensIt() {
+        assistant(true, "assistant-2-lending+ccae311771b6");
+        String settings = "/api/v1/lending/advisor/settings";
+        String admin = "lending.advisor.configure,core.settings.manage";
+        ResponseEntity<JsonNode> read = send(HttpMethod.GET, settings, as(owner, admin, "*", null), null);
+        String version =
+                read.getBody().get("acknowledgement").get("text_version").asString();
+        assertThat(version).isEqualTo("assistant-3-lending");
+        ResponseEntity<JsonNode> old = send(
+                HttpMethod.PUT,
+                settings,
+                as(owner, admin, "*", read.getHeaders().getETag()),
+                Map.of("enabled", true, "acknowledged_text_version", "assistant-2-lending"));
+        assertThat(old.getStatusCode().value()).isEqualTo(422);
+        assertThat(status().get("on").asBoolean()).isFalse();
+        ok(send(
+                HttpMethod.PUT,
+                settings,
+                as(owner, admin, "*", read.getHeaders().getETag()),
+                Map.of("enabled", true, "acknowledged_text_version", version)));
+        assertThat(status().get("on").asBoolean()).isTrue();
+    }
+
+    private JsonNode status() {
+        return ok(send(HttpMethod.GET, ASK, as(owner, OWNER, "*", null), null));
     }
 
     /** A person who leaves before the first word reaches them holds nothing of the day. */

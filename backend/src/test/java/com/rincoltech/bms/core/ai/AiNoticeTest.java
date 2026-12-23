@@ -17,36 +17,38 @@ class AiNoticeTest {
 
     @Test
     void frAia01_eachBusinessReadsOnlyWhatItsOwnModulesSend() {
-        assertThat(LENDING.version()).isEqualTo("assistant-2-lending");
-        assertThat(SHOP.version()).isEqualTo("assistant-2-shop");
-        assertThat(BOTH.version()).isEqualTo("assistant-2-both");
+        assertThat(LENDING.version()).isEqualTo("assistant-3-lending");
+        assertThat(SHOP.version()).isEqualTo("assistant-3-shop");
+        assertThat(BOTH.version()).isEqualTo("assistant-3-both");
         assertThat(LENDING.text())
-                .contains("Weekly note on loans to watch")
-                .doesNotContain("Evening report")
+                .contains("Ask your business")
                 .doesNotContain("Tidy my names")
-                .doesNotContain("shop");
+                .doesNotContain("shop")
+                .doesNotContain("item");
         assertThat(SHOP.text())
-                .contains("Evening report")
                 .contains("Tidy my names")
-                .doesNotContain("loan")
-                .doesNotContain("Member");
-        assertThat(BOTH.text()).contains("Weekly note on loans to watch").contains("Evening report");
+                .doesNotContain("Ask your business")
+                .doesNotContain("borrower")
+                .doesNotContain("loan");
+        assertThat(BOTH.text()).contains("Ask your business").contains("Tidy my names");
         // Neither module says everything rather than too little.
         assertThat(AiNotice.forModules(false, false)).isEqualTo(BOTH);
     }
 
     @Test
-    void frAia01_everyNoticeSaysWhereItGoesThatAQuestionIsSentAndThatTheWordsCanBeWrong() {
+    void frAia01_everyNoticeSaysWhereItGoesAndThatItCanBeWrong() {
         for (AiNotice n : List.of(LENDING, SHOP, BOTH)) {
             assertThat(n.text())
                     .contains("outside companies")
                     .contains("outside Uganda")
-                    .contains("the words of your question")
-                    .contains("such as May, Sunday or Will, can be sent")
-                    .contains("they can still be wrong")
+                    .contains("It can choose badly")
                     .contains("You can switch the assistant off at any time")
-                    .doesNotContain("%")
-                    .doesNotContain("totals and counts, with");
+                    .doesNotContain("%");
+            // Uses that ask no AI any more are not named.
+            assertThat(n.text() + n.shortText())
+                    .doesNotContain("Weekly note")
+                    .doesNotContain("leaking")
+                    .doesNotContain("Evening report");
         }
     }
 
@@ -57,25 +59,48 @@ class AiNoticeTest {
                     .contains("outside Uganda")
                     .contains("the words of your questions")
                     .contains("such as May or Sunday")
-                    .contains("can be wrong")
+                    .contains("can choose badly")
+                    .contains("switch it off")
                     .contains("See everything that is sent")
                     .contains("Accepting covers the full list")
                     .doesNotContain("%");
-            assertThat(n.shortText().length()).isLessThan(n.text().length() / 2);
+            assertThat(n.shortText().length()).isLessThan(n.text().length() * 3 / 5);
         }
-        assertThat(LENDING.shortText())
-                .contains("single loans")
-                .contains("Officer A")
-                .doesNotContain("Seller");
-        assertThat(SHOP.shortText())
-                .contains("Seller A")
-                .contains("marked B1")
-                .contains("go as you typed them")
-                .doesNotContain("loan");
-        assertThat(BOTH.shortText())
-                .contains("single loans")
-                .contains("Seller A")
-                .contains("go as you typed them");
+        assertThat(LENDING.shortText()).contains("single borrowers").doesNotContain("shop");
+        assertThat(SHOP.shortText()).contains("go as you typed them").doesNotContain("borrower");
+        assertThat(BOTH.shortText()).contains("single borrowers").contains("go as you typed them");
+    }
+
+    /** Issue #1393: what the assistant that looks the records up sends of single people, and what is kept of a question. */
+    @Test
+    void frAia22_theNoticeOfALenderTellsOfSinglePeopleAndOfWhatIsKept() {
+        for (AiNotice n : List.of(LENDING, BOTH)) {
+            assertThat(n.text())
+                    .contains("about one borrower or one loan officer")
+                    .contains("keeps them for 30 minutes")
+                    .contains("last four questions")
+                    .contains("savings held, saved and withdrawn")
+                    .contains("whether you said");
+        }
+    }
+
+    /** Only this edition, word for word and with lending in it, lets a question go. */
+    @Test
+    void frAia22_onlyAnAcceptanceOfTheTextThatTellsOfAskingCounts() {
+        assertThat(AiNotice.tellsOfAsking(LENDING.acceptedAs())).isTrue();
+        assertThat(AiNotice.tellsOfAsking(BOTH.acceptedAs())).isTrue();
+        for (String other : new String[] {
+            null,
+            "",
+            "advisor-1+0123456789ab",
+            "assistant-2-lending+ccae311771b6",
+            "assistant-2-both+1644fd17c259",
+            "assistant-3-lending",
+            "assistant-3-lending+ccae311771b6",
+            SHOP.acceptedAs()
+        }) {
+            assertThat(AiNotice.tellsOfAsking(other)).as(other).isFalse();
+        }
     }
 
     @Test
@@ -96,50 +121,8 @@ class AiNoticeTest {
     void frAia01_theWordingOfAnEditionNeverChanges() {
         assertThat(List.of(LENDING.acceptedAs(), SHOP.acceptedAs(), BOTH.acceptedAs()))
                 .containsExactly(
-                        "assistant-2-lending+ccae311771b6",
-                        "assistant-2-shop+d5ade71dc69b",
-                        "assistant-2-both+1644fd17c259");
-    }
-
-    // ---- The next edition, proposed (issue #1393)
-    // --------------------------------------------------------------------
-
-    @Test
-    void frAia22_theNextEditionIsNotInForceUntilTheProductOwnerApprovesIt() {
-        assertThat(AiNotice.ASK_IN_FORCE).isFalse();
-        assertThat(LENDING.version()).isEqualTo("assistant-2-lending");
-        assertThat(LENDING.text()).doesNotContain("Ask your business");
-    }
-
-    @Test
-    void frAia22_theNextEditionTellsOfSinglePeopleAndOfWhatIsKept() {
-        AiNotice lending = AiNoticeNext.forModules(true, false);
-        AiNotice shop = AiNoticeNext.forModules(false, true);
-        AiNotice both = AiNoticeNext.forModules(true, true);
-        for (AiNotice n : List.of(lending, both)) {
-            assertThat(n.shortText())
-                    .contains("single borrowers")
-                    .contains("outside Uganda")
-                    .contains("May or Sunday")
-                    .contains("switch it off");
-            assertThat(n.text())
-                    .contains("about one borrower or one loan officer")
-                    .contains("keeps them for 30 minutes")
-                    .contains("last four questions")
-                    .contains("savings held, saved and withdrawn")
-                    .contains("whether you said");
-        }
-        assertThat(lending.text()).doesNotContain("shop").doesNotContain("item");
-        assertThat(shop.text()).doesNotContain("borrower").doesNotContain("Ask your business");
-        for (AiNotice n : List.of(lending, shop, both)) {
-            // Uses that ask no AI any more are not named.
-            assertThat(n.text() + n.shortText())
-                    .doesNotContain("Weekly note")
-                    .doesNotContain("leaking")
-                    .doesNotContain("Evening report")
-                    .doesNotContain("%");
-            assertThat(n.acceptedAs()).startsWith(n.version() + "+").hasSizeLessThanOrEqualTo(40);
-            assertThat(n.shortText().length()).isLessThan(n.text().length() * 3 / 5);
-        }
+                        "assistant-3-lending+aef0d13b6f21",
+                        "assistant-3-shop+4a8876648597",
+                        "assistant-3-both+303159463e7a");
     }
 }

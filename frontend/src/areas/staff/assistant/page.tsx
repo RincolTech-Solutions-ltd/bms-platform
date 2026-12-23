@@ -5,7 +5,7 @@ import { businessZone } from '../../../api/retail';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { useAskStatus } from '../insights/ask-business';
+import { ASK_STATUS_KEY, useAskStatus } from '../insights/ask-business';
 import { SETTINGS_MANAGE } from '../insights/permissions';
 import { NoticeText, acceptedAnother, firstNotice, modulesChanged, noticeChanged, settingsClientFor } from './notice';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -169,6 +169,8 @@ export function AssistantSettingsPage() {
     onSuccess: (saved) => {
       queryClient.setQueryData(side?.key ?? ['advisor', 'settings'], saved);
       void queryClient.invalidateQueries({ queryKey: ['advisor', 'brief'] });
+      // Accepted: the box of Ask your business opens at once, and closes with the switch.
+      void queryClient.invalidateQueries({ queryKey: ASK_STATUS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['retail', 'advisor', 'brief'] });
     },
     onError: () => void queryClient.invalidateQueries({ queryKey: side?.key ?? ['advisor', 'settings'] }),

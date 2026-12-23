@@ -11120,6 +11120,8 @@ export interface components {
              * @description Questions the business may still ask today
              */
             left?: number;
+            /** @description Offered to the business and waiting for its administrator to accept the notice; reason is off meanwhile */
+            notice?: boolean;
             /** @description Whether a question may be asked now */
             on?: boolean;
             /** @description Why not: off, daily_limit, unavailable or not_allowed; null when it may */

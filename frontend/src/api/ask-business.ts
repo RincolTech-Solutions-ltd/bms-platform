@@ -65,6 +65,8 @@ export interface AskStatus {
   /** off, daily_limit, unavailable or not_allowed; null when a question may be asked */
   reason?: string | null;
   text?: string | null;
+  /** Offered to the business, and its administrator has not accepted the notice yet; `reason` is off meanwhile, so no box is drawn */
+  notice?: boolean;
   left: number;
   /** Questions the business has asked today; absent on an answer kept from before */
   used?: number;

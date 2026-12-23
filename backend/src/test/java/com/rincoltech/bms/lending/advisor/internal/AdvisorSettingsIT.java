@@ -148,7 +148,7 @@ class AdvisorSettingsIT extends IntegrationTest {
         assertThat(on.enabled()).isTrue();
         assertThat(on.acknowledgedBy()).isEqualTo(staff);
         assertThat(on.acknowledgedAt()).isNotNull();
-        assertThat(on.acknowledgedTextVersion()).isEqualTo(NOTICE.acceptedAs()).startsWith("assistant-2-lending+");
+        assertThat(on.acknowledgedTextVersion()).isEqualTo(NOTICE.acceptedAs()).startsWith("assistant-3-lending+");
         assertThat(on.dailyTokenCap()).isEqualTo(1000L);
 
         // A cap above the platform's ceiling is refused; off again keeps the record.

@@ -13,9 +13,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * the key and the prices are those of {@link AiProperties}; it runs only on an endpoint that speaks the Messages API. Everything
  * unset is safe: no business may use it.
  *
- * @param tenants {@code BMS_ASK_TENANTS}: comma separated business ids. Empty (the default) or {@code off} is nobody. While its
- *     notice is not in force ({@code AiNotice.ASK_IN_FORCE}) only one id is honoured, the demo lender's. {@code *} is every
- *     business, and startup refuses it outside the dev and test profiles
+ * @param tenants {@code BMS_ASK_TENANTS}: comma separated business ids. Empty (the default) or {@code off} is nobody. A business that is
+ *     named may ask once its own administrator has accepted the notice that tells of it ({@code AiNotice.tellsOfAsking}). {@code *}
+ *     is every business, and startup refuses it outside the dev and test profiles
  * @param model {@code BMS_ASK_MODEL}; empty is {@code BMS_AI_MODEL}
  * @param effort {@code BMS_ASK_EFFORT}: how much the model thinks, {@code low}, {@code medium} or {@code high}
  * @param questionsPerDay {@code BMS_ASK_QUESTIONS_PER_DAY}: questions a business a day
