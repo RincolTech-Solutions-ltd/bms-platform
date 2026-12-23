@@ -2656,6 +2656,11 @@ changes height and Add an item stays where the thumb is going (it used to drop b
 wrapped at 360px added 42px more). With no branch chosen at the top, the cursor goes to the first
 quantity box the new line has.
 
+Offline, or when that read fails, the hint says the quantity last saved on the phone, always with its time: "In stock 12 pieces,
+as of 10:30 today · after this 17" (issue #1446). It is the newest of three: the items copy kept for selling, My stock's kept
+reads, and this form's own last read. Entries still waiting on the phone are not counted, as on My stock. A shop whose stock was
+never read on the phone has no hint. Tests: `buy-stock-quantity.dom.test.tsx`, `saved-stock.test.ts`, `delivery-worth.dom.test.tsx`.
+
 Tests: `add-item-below.dom.test.tsx` (each screen: hidden with no lines, under the last line and below the search, opens the
 same picker, adds the line and focuses its quantity box, Back; Count stock; an order's Change the items; hidden again once every
 line is removed; offline Sell; a scan after an add; a Buy stock draft kept and restored; on Buy stock the line, the button, Paid how and then the
