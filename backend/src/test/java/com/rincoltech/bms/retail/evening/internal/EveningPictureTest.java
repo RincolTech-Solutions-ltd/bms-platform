@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.evening.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Report;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
 import java.awt.image.BufferedImage;
@@ -10,7 +11,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import com.rincoltech.bms.core.tenancy.FiguresCover;
 import java.util.List;
 import javax.imageio.ImageIO;
 import org.apache.pdfbox.Loader;
