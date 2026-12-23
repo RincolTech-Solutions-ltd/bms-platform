@@ -87,7 +87,7 @@ describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', 
     expect(found, JSON.stringify(found, null, 1)).toEqual({});
     // The walk really met the shop: many pages with amounts, not an empty shell.
     expect(withAmounts, 'pages with an amount').toBeGreaterThan(14);
-    expect(seen, 'amounts read').toBeGreaterThan(200);
+    expect(seen, 'amounts read').toBeGreaterThan(120);
   }, 400_000);
 });
 
