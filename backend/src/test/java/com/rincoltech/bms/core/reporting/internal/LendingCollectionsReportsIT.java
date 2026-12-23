@@ -421,25 +421,29 @@ class LendingCollectionsReportsIT extends LendingBookSupport {
     }
 
     @Test
-    void onAPastDateTheArrearsListReadsTheSnapshotLeavesPenaltiesBlankAndKeepsALaterReversedRepayment()
+    void onAPastDateTheArrearsListReadsTheSnapshotLeavesPenaltiesBlankAndLeavesOutARepaymentReversedLater()
             throws Exception {
         Flows f = flows();
         snapshotOf6October(f);
         UUID user = UUID.randomUUID();
         JsonNode file = file(f, user, ALL, run(f, user, ALL, ARREARS, Map.of("as_at", "2026-10-06"), "json"));
-        // On 6 Oct CL02 was not yet late (its item fell due that day), and LT01 owed 290,000: the 10,000 of 3 Oct was
-        // reversed only on the 7th, so it is that date's last repayment. Penalties are blank, and so is their total.
+        // On 6 Oct CL02 was not yet late (its item fell due that day), and LT01 owed 300,000: the 10,000 of 3 Oct was
+        // reversed on the 7th, so it counts on no day and is nobody's last repayment (ADR-223). Penalties are blank,
+        // and so is their total.
         assertThat(rows(table(file, "arrears")))
                 .containsExactly(
-                        "[\"61 to 90 days late\",\"LT01\",\"MLT01\",\"Test Borrower LT01\",\"+256700000001\",\"Test Officer Birch\",66,290000,null,290000,\"2026-10-03\",\"Promise to pay\",\"2026-10-02\",\"2026-10-10\",100000]",
-                        "[\"Total, 1 loan\",null,null,null,null,null,null,290000,null,290000,null,null,null,null,null]");
+                        "[\"61 to 90 days late\",\"LT01\",\"MLT01\",\"Test Borrower LT01\",\"+256700000001\",\"Test Officer Birch\",66,300000,null,300000,null,\"Promise to pay\",\"2026-10-02\",\"2026-10-10\",100000]",
+                        "[\"Total, 1 loan\",null,null,null,null,null,null,300000,null,300000,null,null,null,null,null]");
         assertThat(file.get("notes").toString())
                 .contains(
                         "Penalties outstanding are not shown: the nightly snapshot the figures were read from does not"
                                 + " hold them.");
+        String later = "a payment recorded or reversed later can change these figures";
+        assertThat(file.get("notes").toString()).contains(later);
         // Today the reversal stands, so LT01 has no last repayment.
         JsonNode today = file(f, user, ALL, run(f, user, ALL, ARREARS, Map.of(), "json"));
         assertThat(rows(table(today, "arrears")).get(1)).contains("\"Test Officer Birch\",68,300000,0,300000,null,");
+        assertThat(today.get("notes").toString()).doesNotContain(later);
     }
 
     @Test
@@ -450,14 +454,15 @@ class LendingCollectionsReportsIT extends LendingBookSupport {
         JsonNode file = file(
                 f, user, ALL, run(f, user, ALL, OFFICERS, Map.of("from", "2026-10-01", "to", "2026-10-06"), "json"));
         // On 6 Oct: Amber CL01 40,000 and DS01 1,000,000 (DS03 came on the 7th); Birch CL02 150,000 (due that day, not
-        // late), DS02 400,000 and LT01 290,000, 66 days late: PAR 30 = 290,000 / 840,000 = 34.52 percent; in total
-        // 290,000 / 1,880,000 = 15.43 percent. Birch's 220,000 due had 50,000 paid by the 6th: 22.73 percent.
+        // late), DS02 400,000 and LT01 300,000, 66 days late: PAR 30 = 300,000 / 850,000 = 35.29 percent; in total
+        // 300,000 / 1,890,000 = 15.87 percent. Birch's 220,000 due had 50,000 paid by the 6th: 22.73 percent.
         assertThat(rows(table(file, "officers")))
                 .containsExactly(
                         "[\"Test Officer Amber\",2,1040000,0,1,1000000,115000,115000,10000,1,1,0]",
-                        "[\"Test Officer Birch\",3,840000,3452,1,400000,220000,50000,2273,2,0,1]",
-                        "[\"Total\",5,1880000,1543,2,1400000,335000,165000,4925,3,1,1]");
-        assertThat(file.get("notes").toString()).contains("nightly snapshot of 6 Oct 2026");
+                        "[\"Test Officer Birch\",3,850000,3529,1,400000,220000,50000,2273,2,0,1]",
+                        "[\"Total\",5,1890000,1587,2,1400000,335000,165000,4925,3,1,1]");
+        assertThat(file.get("notes").toString())
+                .contains("nightly snapshot of 6 Oct 2026", "recorded or reversed later");
     }
 
     // JUSTIFICATION-A3: review round 2 of #750 asked for the multi-disbursement case and an officer with no user row.

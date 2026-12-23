@@ -94,6 +94,11 @@ class PerformanceService implements LendingPerformance {
         return branchIds != null && branchIds.isEmpty();
     }
 
+    /** By the days things were due and paid, never the snapshot of that night: payments are often recorded days later. */
+    private Long lateOn(LocalDate day, List<UUID> branchIds) {
+        return positions.lateOn(live(branchIds), day, tenant.profile().timezone());
+    }
+
     private Scope live(List<UUID> branchIds) {
         LocalDate today = today();
         return new Scope(today, today, today, branchIds, null, null, currency());
@@ -430,8 +435,8 @@ class PerformanceService implements LendingPerformance {
                     arrearsLoans++;
                 }
             }
-            arrearsEnd = w[1].equals(today) ? Long.valueOf(arrearsNow) : queries.snapshotArrears(w[1], branchIds);
-            arrearsBeforeEnd = queries.snapshotArrears(b[1], branchIds);
+            arrearsEnd = w[1].equals(today) ? Long.valueOf(arrearsNow) : lateOn(w[1], branchIds);
+            arrearsBeforeEnd = lateOn(b[1], branchIds);
             Map<UUID, Long> now = queries.collectedByOfficer(w[0], w[1], branchIds);
             Map<UUID, Long> then = queries.collectedByOfficer(b[0], b[1], branchIds);
             Set<UUID> ours = staff.platformStaff();

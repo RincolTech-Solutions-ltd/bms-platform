@@ -16,4 +16,4 @@ How my lending is doing shows the loan book today and what the lending has made,
 5. Under the rows, the statement of the period you are on. Tap a **?** to see what a line means, or open **What these mean**.
 6. Tap **Explain this** for a few plain sentences on what changed against the period before.
 
-> Money lent out and cash collected are not income: most of it is principal going out and coming back.
+> Money lent out and cash collected are not income: most of it is principal going out and coming back. A payment recorded or reversed later can change the figures of a past day.

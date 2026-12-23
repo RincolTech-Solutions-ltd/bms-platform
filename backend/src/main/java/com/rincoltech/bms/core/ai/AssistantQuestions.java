@@ -24,6 +24,9 @@ public interface AssistantQuestions {
     /** Questions the business may still ask today. */
     int left();
 
+    /** Questions the business has asked today. */
+    int used();
+
     /** Takes one of today's questions and holds the most it can cost; refused questions hold nothing. */
     Question open(UUID askedBy);
 

@@ -25,12 +25,22 @@ const LIST_SCREENS = new Set([
   '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral',
 ]);
 
-/** True on a phone, on a list with the one-row top bar; never while two-step set-up blocks the page. */
+/** The pages of one loan and one member (issue #1432): headed by the person's name, right under the same bar. */
+const RECORD_SCREENS = /^\/staff\/lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+)$/;
+
+/** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
+const START_SCREENS = new Set(['/staff', '/staff/retail']);
+
+/** True on a phone, on a start page, a list or a record with the one-row top bar; never while two-step set-up blocks the page. */
 export function useListBar(me: Me): boolean {
   const phone = useIsPhone();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  return phone && LIST_SCREENS.has(pathname.replace(/\/+$/, '')) && !mustSetUp(me);
+  const path = pathname.replace(/\/+$/, '');
+  return phone && (LIST_SCREENS.has(path) || START_SCREENS.has(path) || RECORD_SCREENS.test(path)) && !mustSetUp(me);
 }
+
+/** True where a list's search follows the bar, with no room of its own between them; every other page stands clear of it. */
+export const useListUnderBar = (): boolean => useRouterState({ select: (state) => LIST_SCREENS.has(state.location.pathname.replace(/\/+$/, '')) });
 
 /**
  * Back on the one-row bar, where a link opened the list for one item, and on a list that is no tab of this person's (Investments

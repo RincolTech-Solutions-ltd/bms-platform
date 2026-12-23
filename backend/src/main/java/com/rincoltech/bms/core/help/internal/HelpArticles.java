@@ -37,6 +37,7 @@ class HelpArticles {
     static final String LOCATION = "classpath*:help/articles/*.md";
     static final String DEFAULT_LOCALE = "en";
     private static final Pattern FRONT = Pattern.compile("^---\\n([\\s\\S]*?)\\n---\\n([\\s\\S]*)$");
+    private static final Pattern OFFERED = Pattern.compile("\\A---\\R(?:(?!---).*\\R)*?offered:");
     private static final Pattern PICTURE = Pattern.compile("^\\s*!\\[[^\\]]+\\]\\([^)]+\\)\\s*$");
 
     /**
@@ -80,9 +81,13 @@ class HelpArticles {
         List<String> names = files.keySet().stream().sorted().toList();
         List<Article> parsed = new ArrayList<>();
         for (String name : names) {
-            parsed.add(parse(
-                    name.substring(0, name.length() - ".md".length()),
-                    new String(files.get(name), StandardCharsets.UTF_8)));
+            String source = new String(files.get(name), StandardCharsets.UTF_8);
+            // About something only some businesses are offered (ADR-220): the app shows it to those. Ask BMS cannot
+            // tell who they
+            // are, so it leaves it out.
+            if (!OFFERED.matcher(source).find()) {
+                parsed.add(parse(name.substring(0, name.length() - ".md".length()), source));
+            }
         }
         this.articles = List.copyOf(parsed);
         this.revision = revisionOf(files);

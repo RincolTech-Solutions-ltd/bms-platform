@@ -6,13 +6,11 @@ import type { LoanAppraisal } from '../../../api/loan-applications';
 import { businessToday } from '../../../api/retail';
 import { showDate } from '../../../app/ui/DateField';
 import { icons } from '../../../components/icons';
-import { useStaff } from '../context';
+import { coversWords, type FiguresCover } from '../covers-words';
 import { contactHrefs } from '../retail/contact-links';
 import { flagWords, purposeWords, recommendationWords, termWords } from './application-state';
 import { currencyOf, money } from './loan-state';
 import { showPhone } from './member-state';
-import { LOANS_READ } from './permissions';
-import { Amounts } from '../../../components/Amounts';
 
 // The top of the four loan pages (issue #1405): whose loan it is, how much and for how long, before anything else. The name is
 // the loan's own `member_name`, which the server gives to whoever reads the loan, as the loan list already does; the phone number
@@ -77,7 +75,7 @@ export const daysLate = (n: number): string => (n === 1 ? '1 day late' : `${n} d
 export type Owing =
   | { state: 'checking' }
   | { state: 'offline' | 'failed'; again: () => void }
-  | { state: 'known'; loans: LoanListItem[] };
+  | { state: 'known'; loans: LoanListItem[]; covers?: FiguresCover };
 
 /**
  * Reads the borrower's other loans for a decision, afresh each time the page opens: an answer kept from before is not today's. A
@@ -89,7 +87,7 @@ export function useOwing(memberId: string | undefined): Owing {
   const again = () => void read.refetch();
   if (read.fetchStatus === 'paused') return { state: 'offline', again };
   if (read.isError) return { state: 'failed', again };
-  return read.data && read.isFetchedAfterMount ? { state: 'known', loans: read.data } : { state: 'checking' };
+  return read.data && read.isFetchedAfterMount ? { state: 'known', loans: read.data.items, covers: read.data.covers } : { state: 'checking' };
 }
 
 /** Why Approve waits, or nothing once what the borrower owes is known. Declining never waits. */
@@ -100,11 +98,10 @@ export const holdsApproval = (o: Owing): string | undefined =>
 
 /**
  * What the borrower already owes on their other loans and what is late, before a decision, as the server works it out now and not
- * as the appraisal kept it. It covers the branches this person may read, and says so when that is not every branch. What could not
+ * as the appraisal kept it. It says which branches the answer covers when that is not every branch. What could not
  * be read is said: silence would read as "owes nothing".
  */
 export function AlreadyOwes({ loan, owing }: { loan: Loan; owing: Owing }) {
-  const { me } = useStaff();
   if (owing.state === 'checking') return <p className="ln-muted" role="status">Checking what they already owe</p>;
   if (owing.state !== 'known') {
     return (
@@ -115,8 +112,10 @@ export function AlreadyOwes({ loan, owing }: { loan: Loan; owing: Owing }) {
     );
   }
   const o = owedOf(owing.loans, loan.id);
-  const scope = me.permission_scopes?.[LOANS_READ];
-  const where = scope && !scope.all_branches ? ' in your branches' : '';
+  // As the answer says it (ui-rules rule 54); every branch needs no words.
+  const c = owing.covers;
+  // An answer that does not say (an older server) is limited all the same, so it never reads as every branch.
+  const where = !c ? ' in the branches you may read' : c.every && !c.open_only ? '' : ` in ${coversWords(c, 'branches').replace(/^(All|No) /, (w) => w.toLowerCase())}`;
   return (
     <div className="ln-owes" data-testid="already-owes">
       <p>{o.loans > 0 ? <>Owes <strong className="num">{o.owed}</strong> on {o.loans === 1 ? '1 other loan' : `${o.loans} other loans`}{where}.</> : `No other loan running${where}.`}</p>

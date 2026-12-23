@@ -47,7 +47,7 @@ export default {
         const reversed = d.page.getByText('Reversed', { exact: true }).first();
         await d.see(reversed, 'the payment is marked reversed');
         await d.see(d.page.locator('li.rt-card').filter({ hasText: 'Reversal' }).filter({ hasText: 'UGX 220,000' }).first(), 'a reversal of 220,000 shows');
-        await d.see(balance(d.page, 'Total outstanding').getByText('UGX 660,000'), 'what he owes is back to 660,000');
+        await d.see(balance(d.page, 'Still to pay').getByText('UGX 660,000'), 'what he owes is back to 660,000');
         await d.scrollTo(reversed);
         await d.show(reversed);
       },

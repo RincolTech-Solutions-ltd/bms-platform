@@ -32,6 +32,21 @@ export async function scrollTo(page: Page, y: number, step = 60): Promise<void> 
   await settle(page.locator('.lh-heads'));
 }
 
+/** To the last line. A line not drawn yet has a height only guessed (content-visibility), so the page grows on the way: again until it stays. */
+export async function scrollToEnd(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    for (let still = 0, tries = 0; still < 5 && tries < 200; tries++) {
+      const end = document.documentElement.scrollHeight;
+      window.scrollTo(0, end);
+      await frame();
+      await frame();
+      still = document.documentElement.scrollHeight === end && window.scrollY + window.innerHeight >= end - 1 ? still + 1 : 0;
+    }
+  });
+  await settle(page.locator('.lh-heads'));
+}
+
 export interface Measured {
   /** Whole items on show, and the height of each. */
   items: number;
@@ -118,13 +133,13 @@ export async function checkScroll(page: Page, name: string, least: { open: numbe
 const groupedHeading = (page: Page) =>
   page.evaluate(() => {
     const search = document.querySelector('.lh-search')?.getBoundingClientRect().bottom ?? 0;
-    const head = document.querySelector('.sw-head')?.getBoundingClientRect();
+    const head = document.querySelector('.lh-heads')?.getBoundingClientRect();
     const tabs = document.querySelector('.tab-bar')?.getBoundingClientRect().top ?? 0;
     // What a finger would touch in the middle of each name: the name itself, never a bar drawn over it.
-    const names = [...document.querySelectorAll<HTMLElement>('.sw-head .ps-headings > span')].map((n) => {
+    const names = [...document.querySelectorAll<HTMLElement>('.lh-heads .ps-headings > span:not(.ps-first)')].map((n) => {
       const r = n.getBoundingClientRect();
       const top = document.elementFromPoint(r.right - 4, r.top + r.height / 2);
-      return { text: n.textContent ?? '', shown: top !== null && (n.contains(top) || top.contains(n)) && top.closest('.sw-head') !== null };
+      return { text: n.textContent ?? '', shown: top !== null && (n.contains(top) || top.contains(n)) && top.closest('.lh-heads') !== null };
     });
     const lines = [...document.querySelectorAll('.sw-line')].map((l) => l.getBoundingClientRect()).filter((r) => r.top >= (head?.bottom ?? 0) - 1 && r.bottom <= tabs + 1);
     return { search, headTop: head?.top ?? 0, headBottom: head?.bottom ?? 0, names, lines: lines.length };
@@ -132,7 +147,7 @@ const groupedHeading = (page: Page) =>
 
 /** The two names of the amounts stay in view, clear of the search, while the header slides away and back; at most 100px stays. */
 export async function checkGroupedHeading(page: Page, name: string, least = 9): Promise<void> {
-  const both = [{ text: 'You paid', shown: true }, { text: 'You can sell it for', shown: true }];
+  const both = [{ text: 'You paid', shown: true }, { text: 'Sells for', shown: true }];
   for (const y of [60, 140, 220, 300, 420, 1500]) {
     await scrollTo(page, y);
     const m = await groupedHeading(page);

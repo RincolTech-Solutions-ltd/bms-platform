@@ -86,6 +86,19 @@
   margin: var(--space-3) 0;
 }
 
+/* One row of equal cells: the space a form leaves around its main button (.rt-primary in retail.css) is not wanted here. */
+.ln-actions.ln-actions.ln-actions > button {
+  width: auto;
+  max-width: none;
+  min-height: 52px;
+  margin: 0;
+}
+
+/* On a phone the main action has the width and More only its own. */
+.ln-actions-more {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .ln-actions > button[aria-pressed='true'] {
   border-color: var(--color-accent);
   background: var(--color-accent-tint);

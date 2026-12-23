@@ -55,8 +55,8 @@ export default {
       async run(d) {
         await d.tap(d.page.getByRole('form', { name: 'Disburse the loan' }).getByRole('button', { name: 'Disburse' }));
         await d.see(d.page.getByText('Disbursed. The loan is now active and its schedule is below.'), 'the loan is disbursed');
-        await d.see(balance(d.page, 'Principal outstanding').getByText('UGX 3,000,000'), 'the whole 3,000,000 is outstanding');
-        await d.show(balance(d.page, 'Principal outstanding'), balance(d.page, 'Next due date'));
+        await d.see(balance(d.page, 'Principal still to pay').getByText('UGX 3,000,000'), 'the whole 3,000,000 is outstanding');
+        await d.show(balance(d.page, 'Principal still to pay'), balance(d.page, 'Next due date'));
       },
     },
   ],

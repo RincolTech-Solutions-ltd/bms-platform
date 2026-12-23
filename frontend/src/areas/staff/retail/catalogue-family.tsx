@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type Family, type Product } from '../../../api/retail';
 import { planVariants, splitOptions, variantKey, variantLabel } from '../../../api/retail-variants';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -15,7 +16,7 @@ import { qtyWords } from './units-state';
 import { BranchLink, ScreenLink } from './screen-link';
 import { CategoryPicker } from './category-picker';
 import { ScreenToast } from './toast';
-import { Gate, Problem, money, useProfitAccess, useToast } from './ui';
+import { Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -182,31 +183,44 @@ function AddVariants({ family, onDone }: { family: Family; onDone: (text: string
 function RenameFamily({ family, onDone }: { family: Family; onDone: (text: string) => void }) {
   const queryClient = useQueryClient();
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });
-  const [open, setOpen] = useState(false);
-  const [name, setName] = useState(family.name ?? '');
-  const [categoryId, setCategoryId] = useState(family.category_id ?? '');
+  const edit = useEditForm<Family>();
+  const [name, setName] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const { from, round } = edit;
+  // The form starts from the item each time it opens, and again from the newest one after a refused save.
+  const [filled, setFilled] = useState(0);
+  if (from && filled !== round) {
+    setFilled(round);
+    setName(from.name ?? '');
+    setCategoryId(from.category_id ?? '');
+  }
+  const body = !from ? {} : {
+    ...(name.trim() !== from.name ? { name: name.trim() } : {}),
+    ...(categoryId !== from.category_id ? { category_id: categoryId } : {}),
+  };
   const save = useMutation({
-    mutationFn: () => retail.updateFamily(family.id ?? '', family.version ?? 1, {
-      ...(name.trim() !== family.name ? { name: name.trim() } : {}),
-      ...(categoryId !== family.category_id ? { category_id: categoryId } : {}),
-    }),
+    mutationFn: () => edit.save({
+      send: (version) => retail.updateFamily(family.id ?? '', version, body), read: () => retail.getFamily(family.id ?? ''), fields: (f) => [f.name, f.category_id],
+    }, inWords(body.name !== undefined && `name ${body.name}`, body.category_id !== undefined && `category ${(categories.data ?? []).find((c) => c.id === body.category_id)?.name ?? ''}`)),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      setOpen(false);
+      edit.close();
       onDone(`Every size and colour is now called ${saved.name} and is in ${saved.category}.`);
     },
+    onError: (error) => reloadIfStale(error, queryClient),
   });
-  if (!open) return <p><button type="button" onClick={() => setOpen(true)} data-tour="family-rename">Change the name or category</button></p>;
-  const changed = name.trim() !== '' && (name.trim() !== family.name || categoryId !== family.category_id);
+  if (!from) return <p><button type="button" onClick={() => { save.reset(); edit.open(family); }} data-tour="family-rename">Change the name or category</button></p>;
+  const changed = name.trim() !== '' && Object.keys(body).length > 0;
   return (
     <section className="rt-card" aria-label="Change the name or category">
+      <ChangedMeanwhile name={from.name ?? 'the item'} refused={edit.refused} />
       <label htmlFor="family-name">Name</label>
       <input id="family-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} autoComplete="off" />
-      <CategoryPicker id="family-category" categories={(categories.data ?? []).filter((c) => c.active !== false || c.id === family.category_id)} value={categoryId} onChange={setCategoryId} />
+      <CategoryPicker id="family-category" categories={(categories.data ?? []).filter((c) => c.active !== false || c.id === from.category_id || c.id === categoryId)} value={categoryId} onChange={setCategoryId} />
       <Hint full>Every size and colour takes the new name and category. Past sales stay as they were.</Hint>
-      <Problem error={save.error} />
+      <Problem error={isStale(save.error) ? null : save.error} />
       <BusyButton busy={save.isPending} type="button" className="rt-primary" disabled={!changed} onClick={() => save.mutate()}>Save</BusyButton>
-      <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
+      <button type="button" className="btn-ghost" onClick={edit.close}>Cancel</button>
     </section>
   );
 }

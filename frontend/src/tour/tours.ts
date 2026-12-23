@@ -53,7 +53,7 @@ const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On My stock on a phone it is in your menu at the top right. The installed app has no reload button.',
+  body: 'Tap the round arrow at the top, just before Search, to load the latest figures on this page. On a phone some pages, such as Home, have it in your menu at the top right. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -117,7 +117,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. On My stock on a phone it is in your menu at the top right.',
+  body: 'Tap Search at the top and type what you want to do, like sell, buy stock, expenses or owe. Tap the screen to open it. On a laptop, press / or Ctrl and K (Cmd and K on a Mac). On a phone it is also at the top of More. Phone pages such as Home have it in the menu at the top right.',
 };
 
 /**
@@ -727,30 +727,22 @@ export const salePage: Tour = {
   steps: retailSales.steps.filter((s) => s.route === '/staff/retail/sale'),
 };
 
-// The stock list and the restocks list grouped by a chain (issue #350): the switch to Grouped, which explains the Group by control.
-const groupedViewStep = (what: string, levels: string): TourStep => ({
-  id: 'grouped-view',
-  target: 'list-view',
-  module: 'retail',
-  title: 'See it in groups',
-  body: `Choose Grouped to see ${what}. Tap a line to open it. Tap the Group by icon over the list to choose the order: ${levels}. Move a line up or down, or take it out. We remember your choice. Choose Flat list to go back.`,
-});
-
 export const stockPage: Tour = {
   id: 'page-stock',
   // Version 2 adds the Correct step (issue #351); version 3 the grouped view (issue #350); version 4 the one item from a link (issue #336).
   // Version 5: Group by is a small icon that opens a sheet, no longer a card to open (issue #1159, review of #1162).
   // Version 6: categories first, with what was paid and what it can be sold for (issue #1397).
   // Version 7: on a phone the filters and Grouped are in the sheet of the Filter button in the search (issue #1395).
-  version: 7,
+  // Version 8: on a phone Item by item, By category and By shop are a menu of their own (issue #1444).
+  version: 8,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
-    { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. Grouped is there too. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
-    groupedViewStep('what you paid for each category and what you can sell it for', 'product category and shop'),
+    { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
+    { id: 'grouped-view', target: 'list-view', module: 'retail', title: 'See it by category', body: 'See what you paid for each category and what it sells for. On a phone, tap the menu at the end of the row and choose Item by item, By category or By shop. On a laptop, choose Grouped, then Group by for the order. Tap a line to open it. We remember your choice.' },
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
   ],
 };
@@ -763,7 +755,8 @@ export const restocksPage: Tour = {
   // Version 4: the day straight after the month (issue #1139).
   // Version 5: the compact header (issue #1159): Flat list or Grouped, Show and the Group by order in the sheet of the small
   // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
-  version: 5,
+  // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 6,
   title: 'This page: past purchases',
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
@@ -771,7 +764,7 @@ export const restocksPage: Tour = {
   steps: [
     { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Find the purchase', body: 'Tap Today, Week, Month or Custom to choose the days. Every purchase is kept, even a voided one.' },
     { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Correct this purchase', body: 'Tap a year, a month and a day to find the purchase. Tap Correct this purchase, give the reason, then enter it again with the right quantity or unit. If less than its quantity is left, use Correct on the Stock page instead.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. What you chose shows under the dates. Choose the order of shop, year, month, day, supplier, category and item. Move a line up or down, or take it out. We remember your choice.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', title: 'Show and group', body: 'Tap the Show and group icon at the right of the dates. Choose Flat list or Grouped, or show only the voided ones. What you chose shows under the dates. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
   ],
 };
 
@@ -804,7 +797,7 @@ const groupByStep: TourStep = {
   target: 'sales-group-by',
   module: 'retail',
   title: 'Group by',
-  body: 'Choose how the sales are grouped: shop, year, month, salesperson, day, category and item. Move a line up or down, or take it out. We remember your choice.',
+  body: 'Choose how the sales are grouped: shop, year, month, salesperson, day, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.',
 };
 
 export const salesPage: Tour = {
@@ -813,7 +806,8 @@ export const salesPage: Tour = {
   // Version 4 says the sales can be grouped by how they were paid (issue #970). Version 5 (issue #1060): the days, the
   // buyer, Paid by, the item and Group by sit behind one Filters button, so the first step points at it. Version 6: the way
   // you came is one line starting with All, which goes back to the top, with no Start again (issue #1159, review of #1162).
-  version: 6,
+  // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 7,
   title: 'This page: all sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
@@ -829,7 +823,8 @@ export const creditSalesPage: Tour = {
   // Version 2 adds the Group by step (issue #341); version 3 says a sale number elsewhere opens the sale here (issue #336).
   // Version 4: the list step says All goes on down the levels (issue #1060). Version 5: the way you came is one line starting
   // with All, which goes back to the top (issue #1159, review of #1162).
-  version: 5,
+  // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 6,
   title: 'This page: credit sales',
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
@@ -890,10 +885,10 @@ export const loansPage: Tour = {
 };
 
 // Version 2 adds the application steps (issue #280 slices 3 and 4): where it stands and the next step. Version 3 starts with what
-// is still to pay (issue #1405).
+// is still to pay (issue #1405). Version 4 says where the rarer actions are on a phone (issue #1432).
 export const loanPage: Tour = {
   id: 'page-loan',
-  version: 3,
+  version: 4,
   title: 'This page: one loan',
   audience: (me) => held(me, LOANS),
   autoStart: false,
@@ -911,7 +906,7 @@ export const loanPage: Tour = {
       target: 'loan-actions',
       optional: true,
       title: 'What you can do',
-      body: 'The buttons here change with the loan. You only see what your role allows.',
+      body: 'The first button is the one used most. If you do not see the one you need, tap More beside it. They change with the loan, and you only see what your role allows.',
     },
     {
       id: 'application',
@@ -2279,7 +2274,8 @@ export const landedCostsPage: Tour = {
 export const controlsPage: Tour = {
   id: 'page-controls',
   // Version 2: the periods read Today, Week, Month and Custom (issue #1159, review of #1162).
-  version: 2,
+  // Version 3: on a phone Group by is one tap, with More choices for the rest (issue #1444).
+  version: 3,
   title: 'This page: controls',
   audience: (me) => held(me, 'retail.controls.read'),
   autoStart: false,
@@ -2287,7 +2283,7 @@ export const controlsPage: Tour = {
   steps: [
     { id: 'period', target: 'controls-period', module: 'retail', title: 'Pick the days', body: 'Tap Today, Week, Month or Custom for your own days. Every count is set against the days just before.' },
     { id: 'cards', target: 'controls-cards', module: 'retail', title: 'The figures', body: 'Each card is one kind of thing to look at. Tap a card to see where and who. A rate is the number per 100 sales, so a busy person and a quiet one can be compared.' },
-    { id: 'group-by', target: 'controls-group-by', module: 'retail', title: 'Group by', body: 'Choose how the lines are grouped: shop, person, day and reason. Move a line up or down, or take it out. We remember your choice.' },
+    { id: 'group-by', target: 'controls-group-by', module: 'retail', title: 'Group by', body: 'Choose how the lines are grouped: shop, person, day and reason. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
     { id: 'tables', target: 'controls-tables', module: 'retail', title: 'Open a line', body: 'Tap a line to open it, down to the single sales. Tap Open sale to see one. Export CSV saves what you see.' },
     { id: 'patterns', target: 'controls-patterns', module: 'retail', title: 'Repeat patterns', body: "People or items whose rate is more than twice their shop's own. It is a reason to look, not a finding." },
   ],

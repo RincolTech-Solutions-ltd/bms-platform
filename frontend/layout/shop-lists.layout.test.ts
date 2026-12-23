@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
-import { LINES, checkScroll, measure, open, scrollTo } from './stock-list-checks';
+import { LINES, checkScroll, measure, open, scrollTo, scrollToEnd } from './stock-list-checks';
 
 // The shop lists on the header of My stock (issue #1402, ADR-216), at the sizes the issue sets, 412 by 915 and 360 by 760: at least 7
 // whole rows on the first screen, the first at most 260px down, at most 100px fixed after a scroll of 1,000px, an empty list said on
@@ -71,8 +71,7 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
           expect(Math.max(b.box.left - a.box.seen, a.box.left - b.box.seen, b.box.top - a.box.bottom, a.box.top - b.box.bottom), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
         }
       }
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await settle(page.locator('.lh-heads'));
+      await scrollToEnd(page);
       const last = await page.locator(LINES).last().boundingBox();
       const add = await page.locator('.add-fab, .action-bar').first().boundingBox({ timeout: 2000 }).catch(() => null);
       if (add) expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);
@@ -118,6 +117,17 @@ it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls,
   await page.close();
 });
 
+it.each(['documents', 'purchases', 'bills'])('stands the title clear of the bar where a page may not be opened, still at the top: %s', async (list) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+  await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText('You do not have access to this page'));
+  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+  const bar = await page.locator('.staff-bar').boundingBox();
+  const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  expect(gap).toBeGreaterThanOrEqual(8);
+  expect(gap).toBeLessThanOrEqual(24);
+  await page.close();
+});
+
 it.each([412, 360])('keeps New order in the bar at the foot of Orders, full width over the tabs, at %ipx', async (width) => {
   const page = await open(browser, { width, height: 760 }, 'page=orders', {}, 'shop-lists');
   const bar = await page.locator('.action-bar button').boundingBox();
@@ -127,8 +137,17 @@ it.each([412, 360])('keeps New order in the bar at the foot of Orders, full widt
   await page.close();
 });
 
-it('never cuts an amount or a day of a record, and stands each under its heading, at 360px', async () => {
-  const page = await open(browser, { width: 360, height: 760 }, 'page=payments', {}, 'shop-lists');
+it.each(['orders', 'payments', 'receipts', 'bills', 'purchases', 'quotations', 'documents'])('keeps every record to the same two lines at 360px, a long name, a large amount and a late one among them: %s', async (list) => {
+  const page = await open(browser, { width: 360, height: 760 }, `page=${list}`, {}, 'shop-lists');
+  const heights = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 7).map((l) => Math.round(l.getBoundingClientRect().height)));
+  expect(Math.max(...heights), heights.join(' ')).toBeLessThanOrEqual(56);
+  // A heading on two lines would make what stays fixed too tall.
+  for (const h of await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((s) => ({ text: s.textContent, height: s.getBoundingClientRect().height })))) expect(h.height, h.text ?? '').toBeLessThanOrEqual(20);
+  await page.close();
+});
+
+it.each(['payments', 'bills'])('never cuts an amount or a day of a record, nine digits among them, and stands each under its heading, at 360px: %s', async (list) => {
+  const page = await open(browser, { width: 360, height: 760 }, `page=${list}`, {}, 'shop-lists');
   const heads = await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((h) => h.getBoundingClientRect().toJSON() as DOMRect));
   const lines = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 6).map((l) => [...l.querySelectorAll('.ps-figure')].map((f) => ({ right: f.getBoundingClientRect().right, over: f.scrollWidth - f.clientWidth }))));
   for (const line of lines) {
@@ -137,5 +156,13 @@ it('never cuts an amount or a day of a record, and stands each under its heading
       expect(line[i]?.over ?? 1).toBeLessThanOrEqual(0);
     }
   }
+  // An amount in the first column is not cut either, nor does it reach the day beside it.
+  const owed = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 6).flatMap((l) => {
+    const amount = l.querySelector('.record-amount');
+    const box = amount?.closest('.ps-figure')?.getBoundingClientRect();
+    return amount && box ? [{ text: amount.textContent, over: amount.getBoundingClientRect().right - box.right }] : [];
+  }));
+  if (list === 'bills') expect(owed[0]?.text).toBe('999,999,999');
+  for (const o of owed) expect(o.over, o.text ?? '').toBeLessThanOrEqual(0.5);
   await page.close();
 });

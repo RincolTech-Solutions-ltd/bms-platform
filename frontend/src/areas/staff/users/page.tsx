@@ -147,17 +147,16 @@ export function UsersScreen() {
     }
   }
 
-  async function saveRoles(user: StaffUser, next: RoleAssignmentRequest[]): Promise<string | null> {
+  async function saveRoles(user: StaffUser, next: RoleAssignmentRequest[], version: number): Promise<StaffUser> {
     try {
-      await users.setRoles(user.id ?? '', next);
+      const saved = await users.setRoles(user.id ?? '', version, next);
       setMode(null);
       sayDone(user.full_name ? `Roles saved for ${user.full_name}` : 'Roles saved');
       // One's own roles decide what this page offers, and they come from /me: read them again.
       if (user.id === me.user_id) await queryClient.invalidateQueries({ queryKey: ['me'] });
+      return saved;
+    } finally {
       await queryClient.invalidateQueries({ queryKey: ['staff-users'] });
-      return null;
-    } catch (e) {
-      return messageOf(e);
     }
   }
 
@@ -269,7 +268,7 @@ export function UsersScreen() {
                       </p>
                     )}
                     {mode?.id === u.id && mode?.kind === 'roles' && (
-                      <RoleEditor user={u} self={u.id === me.user_id} roles={u.id === me.user_id ? allChoices : choices} branches={branchList} retail={!me.modules || me.modules.includes('retail')} onSave={(next) => saveRoles(u, next)} onCancel={() => setMode(null)} />
+                      <RoleEditor user={u} self={u.id === me.user_id} roles={u.id === me.user_id ? allChoices : choices} branches={branchList} retail={!me.modules || me.modules.includes('retail')} onSave={(next, version) => saveRoles(u, next, version)} onRead={() => users.get(u.id ?? '')} onCancel={() => setMode(null)} />
                     )}
                     {canManage && !canActOn(me, u, all) && u.status !== 'deactivated' && (
                       <p className="hint">{u.is_owner === true ? 'Only the owner can change the owner\'s email or phone, from My details.' : 'Only the owner can change an administrator\'s email or phone.'}</p>

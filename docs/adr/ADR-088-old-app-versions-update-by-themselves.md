@@ -129,6 +129,15 @@ commit time as well.
      operator's set-up), whose token is out of the address; every step after the password of a sign-in and of turning on
      two-step sign-in, whose code step, secret and recovery codes are on that page only; and an upload or feedback on its way,
      which is sent outside the API client and was not counted as a write before.
+   - A registration with no worker left in it (its first install failed) counts as none (#1433): the
+     server is asked as above. The browser drops such a registration, so the worker is registered again, at most once an hour in a
+     tab: a phone with no room for the app would fail each time. A worker removed while it is in charge of the open tab still
+     counts until the tab closes; the app never removes its own.
+6. **Load the page again works offline when another build is saved whole (added by #1433).** An old page kept open over later
+   updates can ask for a screen file that is gone, while the worker in charge holds a complete newer build. Offline, the button
+   then reloads and the worker answers with its own build (`otherBuildSaved` in `frontend/src/offline/readiness.ts`). It is a tap of the
+   person's, never by itself, and the kept drafts come back. When the phone holds no other build whole, nothing reloads and the
+   notice says the phone is offline.
 
 ## Consequences
 

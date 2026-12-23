@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { action, atLakeside, openLoan } from './lending-servicing.mjs';
+import { atLakeside, openLoan, tapMore } from './lending-servicing.mjs';
 
 export default {
   article: 'collect-a-repayment-by-mobile-money',
@@ -27,10 +27,10 @@ export default {
       },
     },
     {
-      caption: 'Tap Collect by mobile money or card',
-      say: 'Tap Collect by mobile money or card. The arrears are offered first; change the amount to what she will pay, 295,000.',
+      caption: 'Tap More, then Collect',
+      say: 'Tap More, then Collect by mobile money or card. What is late is offered first; change the amount to what she will pay, 295,000.',
       async run(d) {
-        await d.tap(action(d.page, 'Collect by mobile money or card'));
+        await tapMore(d, 'Collect by mobile money or card');
         await d.type(d.page.getByLabel(/^Amount \(UGX\)/), '295000');
       },
     },

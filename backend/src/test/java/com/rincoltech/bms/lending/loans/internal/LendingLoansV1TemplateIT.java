@@ -92,6 +92,8 @@ class LendingLoansV1TemplateIT extends IntegrationTest {
             "lending_loan_collateral",
             "lending_collection_actions");
 
+    static final String MARKS = "lending_snapshot_marks";
+
     @Autowired
     ImportRuns runs;
 
@@ -265,7 +267,22 @@ class LendingLoansV1TemplateIT extends IntegrationTest {
         assertThat(after.keySet().stream()
                         .filter(k -> k.startsWith("lending_") && after.get(k) > before.getOrDefault(k, 0L)))
                 .as("the lending tables the commit wrote")
-                .containsExactlyInAnyOrderElementsOf(WRITTEN_TABLES);
+                .containsExactlyInAnyOrderElementsOf(
+                        java.util.stream.Stream.concat(WRITTEN_TABLES.stream(), java.util.stream.Stream.of(MARKS))
+                                .toList());
+        // The marks are the database's own note of nights to work out again (ADR-223), taken away by its job, so they
+        // are in no
+        // import_refs: one for each of the 10 loans when its day is set and one for each of its 14 transactions, 10
+        // payouts and 4
+        // repayments, each from that loan's own day.
+        assertThat(after.get(MARKS)).isEqualTo(24);
+        assertThat(lines(
+                        t,
+                        "SELECT x.loan_id || '|' || x.day FROM (SELECT id AS loan_id, disbursed_on AS day, tenant_id FROM"
+                                + " lending_loans UNION ALL SELECT loan_id, value_date, tenant_id FROM"
+                                + " lending_loan_transactions) x WHERE x.tenant_id = ?"))
+                .containsExactlyInAnyOrderElementsOf(
+                        lines(t, "SELECT loan_id || '|' || from_date FROM lending_snapshot_marks WHERE tenant_id = ?"));
         for (String table : WRITTEN_TABLES) {
             assertThat(count(t, "SELECT count(*) FROM " + table + " WHERE tenant_id = ?"))
                     .as("the run wrote %s", table)

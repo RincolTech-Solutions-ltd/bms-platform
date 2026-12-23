@@ -15,7 +15,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a2\", \"a6\", \"a7\", \"a4\"], \"step\": \"a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "63 borrowers owe you UGX 34,113,689 on 70 loans.", "30 of your 70 running loans are late: UGX 4,710,490, or 14% of what is owed on the 70.", "Borrowers paid you UGX 13,105,198 this month so far, 1 to 23 December, on 67 loans. That is UGX 1,395,645 more than from 1 to 23 November (UGX 11,709,553).", "Comparing 1 to 23 December with 1 to 23 November: net income rose by UGX 246,500 to UGX 2,276,000, mainly because interest collected rose by UGX 492,500.", "Late money is UGX 4,710,490 today, UGX 1,004,723 more than on 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "63 borrowers owe you UGX 34,113,689 on 70 loans.", "30 of your 70 running loans are late: UGX 4,710,490, or 14% of what is owed on the 70.", "Borrowers paid you UGX 13,105,198 this month so far, UGX 1,395,645 more than from 1 to 23 November.", "You made UGX 2,276,000 after expenses this month so far, against UGX 2,029,500 from 1 to 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "hw is biz",
@@ -28,7 +28,7 @@
   }, {
     "answer" : "{\"lines\":[\"a2\",\"a4\",\"a6\",\"a7\",\"a8\",\"a5\"],\"step\":\"a5\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "14 of your 47 running loans are late: UGX 28,660,316, or 18% of what is owed on the 47.", "That is UGX 7,741,919 more than on 23 November.", "Borrowers paid you UGX 22,760,337 this month so far, 1 to 23 December, on 29 loans. That is UGX 4,167,925 more than from 1 to 23 November (UGX 18,592,412).", "Comparing 1 to 23 December with 1 to 23 November: net income went down from UGX 7,030,000 to UGX 519,545, mainly because expenses rose by UGX 8,640,000.", "You lent out UGX 11,500,000 this month so far, 1 to 23 December, in 5 loans. That is UGX 15,000,000 less than from 1 to 23 November (UGX 26,500,000).", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "14 of your 47 running loans are late: UGX 28,660,316, or 18% of what is owed on the 47.", "That is UGX 7,741,919 more than on 23 November.", "Borrowers paid you UGX 22,760,337 this month so far, UGX 4,167,925 more than from 1 to 23 November.", "You made UGX 519,545 after expenses this month so far, against UGX 7,030,000 from 1 to 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "trouble",
   "asked" : "Am I ok?",
@@ -41,7 +41,7 @@
   }, {
     "answer" : "{\"lines\":[\"a2\",\"a4\",\"a6\",\"a7\"],\"step\":\"1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "20 of your 34 running loans are late: UGX 30,938,085, or 26% of what is owed on the 34.", "That is UGX 4,733,463 less than on 23 November.", "Borrowers paid you UGX 18,913,164 this month so far, 1 to 23 December, on 20 loans. That is UGX 8,203,335 more than from 1 to 23 November (UGX 10,709,829).", "Comparing 1 to 23 December with 1 to 23 November: net income rose by UGX 5,241,818, from a loss of UGX 470,000 to UGX 4,771,818, mainly because interest collected rose by UGX 4,234,546 and loans written off fell by UGX 2,027,272.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "20 of your 34 running loans are late: UGX 30,938,085, or 26% of what is owed on the 34.", "That is UGX 4,733,463 less than on 23 November.", "Borrowers paid you UGX 18,913,164 this month so far, UGX 8,203,335 more than from 1 to 23 November.", "You made UGX 4,771,818 after expenses this month so far, against a loss of UGX 470,000 from 1 to 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "new",
   "asked" : "how are we doing so far",
@@ -59,7 +59,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\",\"a3\",\"a4\",\"a5\"],\"step\":\"\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "8 borrowers owe you UGX 3,661,675 on 8 loans.", "No loan is late: all 8 running loans are paid up to yesterday.", "Borrowers paid you UGX 1,207,909 this month so far, 1 to 23 December, on 8 loans. It is too early to compare: your full records start only on 20 November.", "You made UGX 303,750 this month so far, 1 to 23 December, from interest, fees and penalties, with no expenses recorded.", "You lent out UGX 1,250,000 this month so far, 1 to 23 December, in 2 loans.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "8 borrowers owe you UGX 3,661,675 on 8 loans.", "No loan is late: all 8 running loans are paid up to yesterday.", "Borrowers paid you UGX 1,207,909 this month so far.", "You made UGX 303,750 this month so far, with no expenses recorded.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "tiny",
   "asked" : "what should I worry about",
@@ -78,7 +78,7 @@
   }, {
     "answer" : "{\"lines\":[\"a2\",\"a3\",\"a5\",\"a4\",\"a10\"],\"step\":\"b1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "1 of your 5 running loans is late: UGX 639,999, or 14% of what is owed on the 5.", "Only Veska Ovako has late money: UGX 639,999.", "Call first:", "  - Veska Ovako: UGX 639,999 late, the oldest by 67 days, nothing paid on it yet", "Late money is UGX 639,999 today, UGX 213,333 more than on 23 November.", "UGX 217,500 is due from borrowers in the next 7 days, 23 to 29 December, on 2 loans.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "1 of your 5 running loans is late: UGX 639,999, or 14% of what is owed on the 5.", "Only Veska Ovako has late money: UGX 639,999.", "Call first:", "  - Veska Ovako: UGX 639,999 late, the oldest by 67 days, nothing paid on it yet", "Late money is UGX 639,999 today, UGX 213,333 more than on 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "What should I do today?",
@@ -107,7 +107,7 @@
   }, {
     "answer" : "{\"lines\":[\"a5\",\"a2\",\"a9\",\"a4\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "30 of your 70 running loans are late: UGX 4,710,490, or 14% of what is owed on the 70.", "UGX 460,834 is still to come from borrowers today, 23 December, on 7 loans. UGX 296,370 due then is already paid.", "Late money is UGX 4,710,490 today, UGX 1,004,723 more than on 23 November.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "30 of your 70 running loans are late: UGX 4,710,490, or 14% of what is owed on the 70.", "UGX 460,834 is still to come from borrowers today, 23 December, on 7 loans.", "Late money is UGX 4,710,490 today, UGX 1,004,723 more than on 23 November.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "Why did my income go down this month?",
@@ -122,7 +122,7 @@
   }, {
     "answer" : "{\"lines\": [\"a2\", \"a4\", \"a7\", \"a3\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Comparing 1 to 23 December with 1 to 23 November: net income went down from UGX 7,030,000 to UGX 519,545, mainly because expenses rose by UGX 8,640,000.", "Expenses went up from UGX 1,550,000 to UGX 10,190,000. The largest kind was Repairs of the office, UGX 6,400,000.", "Your expenses this month so far, 1 to 23 December:", "  - Repairs of the office: UGX 6,400,000", "  - Staff wages: UGX 3,150,000", "  - Rent for the office: UGX 450,000", "  - Boda and transport: UGX 190,000", "Comparing 1 to 23 December with 1 to 23 November: income from interest, fees and penalties went up from UGX 8,580,000 to UGX 10,709,545, mainly because interest collected rose by UGX 2,429,545.", "Next: Go through the expenses and see which ones you can bring down.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "1 to 23 December, against 1 to 23 November:", "  - Earned: UGX 10,709,545, against UGX 8,580,000", "  - Spent: UGX 10,190,000, against UGX 1,550,000", "  - Left over: UGX 519,545, against UGX 7,030,000", "  - Main reason: expenses rose by UGX 8,640,000", "Expenses went up from UGX 1,550,000 to UGX 10,190,000. The largest kind was Repairs of the office, UGX 6,400,000.", "Your expenses this month so far, 1 to 23 December:", "  - Repairs of the office: UGX 6,400,000", "  - Staff wages: UGX 3,150,000", "  - Rent for the office: UGX 450,000", "  - Boda and transport: UGX 190,000", "Comparing 1 to 23 December with 1 to 23 November: income from interest, fees and penalties went up from UGX 8,580,000 to UGX 10,709,545, mainly because interest collected rose by UGX 2,429,545.", "Next: Go through the expenses and see which ones you can bring down.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "and last month?",
@@ -137,7 +137,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\",\"a3\"],\"step\":\"\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "You made UGX 8,130,000 after expenses in November 2026: UGX 9,680,000 from interest, fees and penalties, less UGX 1,550,000 of expenses.", "Comparing 1 to 30 November with 1 to 31 October: net income fell by UGX 710,000 to UGX 8,130,000, mainly because interest collected fell by UGX 1,150,000.", "Expenses rose by UGX 30,000 to UGX 1,550,000. The largest kind was Staff wages, UGX 950,000.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "1 to 30 November, against 1 to 31 October:", "  - Earned: UGX 9,680,000, against UGX 10,360,000", "  - Spent: UGX 1,550,000, against UGX 1,520,000", "  - Left over: UGX 8,130,000, against UGX 8,840,000", "  - Main reason: interest collected fell by UGX 1,150,000", "Expenses rose by UGX 30,000 to UGX 1,550,000. The largest kind was Staff wages, UGX 950,000.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "how much profit did I make in november",
@@ -153,7 +153,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\"],\"step\":\"\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "You made UGX 3,098,500 after expenses in November 2026: UGX 4,568,500 from interest, fees and penalties, less UGX 1,470,000 of expenses.", "Comparing 1 to 30 November with 1 to 31 October: net income was UGX 3,098,500, UGX 733,000 more than in the earlier period, mainly because interest collected rose by UGX 415,000 and expenses fell by UGX 210,000.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "1 to 30 November, against 1 to 31 October:", "  - Earned: UGX 4,568,500, against UGX 4,045,500", "  - Spent: UGX 1,470,000, against UGX 1,680,000", "  - Left over: UGX 3,098,500, against UGX 2,365,500", "  - Main reason: interest collected rose by UGX 415,000", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "trouble",
   "asked" : "am i making money or losing",
@@ -172,7 +172,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a2\"], \"step\": \"\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "You made UGX 4,771,818 after expenses this month so far, 1 to 23 December: UGX 8,484,546 from interest, fees and penalties, less UGX 2,440,000 of expenses and less UGX 1,272,728 of loans written off.", "Comparing 1 to 23 December with 1 to 23 November: net income rose by UGX 5,241,818, from a loss of UGX 470,000 to UGX 4,771,818, mainly because interest collected rose by UGX 4,234,546 and loans written off fell by UGX 2,027,272.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "1 to 23 December, against 1 to 23 November:", "  - Earned: UGX 8,484,546, against UGX 4,320,000", "  - Spent: UGX 2,440,000, against UGX 1,490,000", "  - Loans written off: UGX 1,272,728, against UGX 3,300,000", "  - Left over: UGX 4,771,818, against a loss of UGX 470,000", "  - Main reason: interest collected rose by UGX 4,234,546", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "What did I spend the most on?",
@@ -319,7 +319,7 @@
   }, {
     "answer" : "{\"lines\":[\"a8\",\"a9\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "trouble",
   "asked" : "who has been late the longest",
@@ -464,7 +464,7 @@
   }, {
     "answer" : "{\"lines\":[\"a5\",\"a1\",\"a4\",\"a3\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Zanib Palvany has not fully paid any of the 11 instalments that fell due, going by BMS.", "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "No loan payment is recorded yet.", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Zanib Palvany has not fully paid any of the 11 instalments that fell due on the loan they have now, going by BMS.", "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "No payment is recorded yet on the loan they have now.", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "what should I tell him",
@@ -479,7 +479,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a7\",\"a3\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "The next instalment is UGX 125,357, due on 29 December.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "does Veka Mosengo still owe me",
@@ -494,7 +494,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a3\",\"a4\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "Veska Mosengo owes you UGX 6,800,000, all of it late, the oldest by 266 days.", "The last payment was UGX 216,668 on 15 September. All recorded payments come to UGX 650,000.", "They paid 3 instalments on time and none late, and 7 that fell due are not fully paid, going by BMS.", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Veska Mosengo owes you UGX 6,800,000, all of it late, the oldest by 266 days.", "No payment is recorded yet on the loan they have now.", "Another loan, now closed: UGX 650,000 paid, the last payment on 15 September.", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "tiny",
   "asked" : "Can I give Oskri Palvany another loan?",
@@ -509,7 +509,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a5\", \"a2\"], \"step\": \"do_a1\", \"cannot\": \"advice\"}"
   } ],
-  "answer" : [ "Oskri Palvany owes you UGX 700,000 and is not late.", "They paid 2 instalments on time and none late, going by BMS.", "Oskri Palvany got a loan of UGX 1,000,000, given on 9 October. The last instalment is due on 9 February.", "That is for you to decide. I can only show what your records say.", "Next: Open Oskri Palvany's page before you decide on another loan.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Oskri Palvany owes you UGX 700,000 and is not late.", "They paid 2 instalments on time and none late on the loan they have now, going by BMS.", "Oskri Palvany got a loan of UGX 1,000,000, given on 9 October. The last instalment is due on 9 February.", "That is for you to decide. I can only show what your records say.", "Next: Open Oskri Palvany's page before you decide on another loan.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "how much does Wilberto Kranz owe",
@@ -547,7 +547,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a3\",\"a4\"],\"step\":\"a1\",\"cannot\":\"person_reason\"}"
   } ],
-  "answer" : [ "Veska Mosengo owes you UGX 6,800,000, all of it late, the oldest by 266 days.", "The last payment was UGX 216,668 on 15 September. All recorded payments come to UGX 650,000.", "They paid 3 instalments on time and none late, and 7 that fell due are not fully paid, going by BMS.", "The records show what was paid and when, not why. Ask them, or the loan officer.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Veska Mosengo owes you UGX 6,800,000, all of it late, the oldest by 266 days.", "No payment is recorded yet on the loan they have now.", "Another loan, now closed: UGX 650,000 paid, the last payment on 15 September.", "The records show what was paid and when, not why. Ask them, or the loan officer.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "Which loan officer is doing best?",
@@ -639,7 +639,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\",\"a4\",\"a7\",\"a5\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "20 borrowers at Lakeside Trellin owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans at Lakeside Trellin are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "Comparing 1 to 23 December with 1 to 23 November at Lakeside Trellin: net income rose by UGX 132,000 to UGX 1,247,500, mainly because interest collected rose by UGX 90,000 and fees collected rose by UGX 42,000. Costs recorded for no branch are not counted.", "Call these first at Lakeside Trellin, the most late money on top:", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "  - Mirev Lantero: UGX 166,052 late, the oldest by 9 days, paid some today", "  - Jorun Palvany: UGX 119,820 late, the oldest by 9 days, paid some today", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "20 borrowers at Lakeside Trellin owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans at Lakeside Trellin are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "You made UGX 1,247,500 at Lakeside Trellin this month so far, with no expenses recorded, against UGX 1,115,500 from 1 to 23 November.", "Next: Call Veska Mosengo today and agree a day to pay.", "(Costs recorded for no branch are not counted.)", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "what about Harbor Quent?",
@@ -660,7 +660,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a2\", \"a3\", \"a4\", \"a7\"], \"step\": \"1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "22 borrowers at Harbor Quent owe you UGX 12,817,586 on 24 loans.", "7 of your 24 running loans at Harbor Quent are late: UGX 2,493,858, or 19% of what is owed on the 24.", "Zanib Palvany has the most late money at Harbor Quent: UGX 1,378,927, 55% of the late money at Harbor Quent.", "Late money at Harbor Quent is UGX 2,493,858 today, UGX 378,042 more than on 23 November.", "Comparing 1 to 23 December with 1 to 23 November at Harbor Quent: net income went up from UGX 1,201,000 to UGX 1,432,500, mainly because interest collected rose by UGX 297,500. Costs recorded for no branch are not counted.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "22 borrowers at Harbor Quent owe you UGX 12,817,586 on 24 loans.", "7 of your 24 running loans at Harbor Quent are late: UGX 2,493,858, or 19% of what is owed on the 24.", "Zanib Palvany has the most late money at Harbor Quent: UGX 1,378,927, 55% of the late money at Harbor Quent.", "Late money at Harbor Quent is UGX 2,493,858 today, UGX 378,042 more than on 23 November.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "salary",
   "asked" : "which branch has more bad loans",
@@ -824,7 +824,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a3\", \"a5\"], \"step\": \"do_a1\", \"cannot\": \"future\"}"
   } ],
-  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "The next instalment is UGX 125,357, due on 29 December.", "They have not fully paid any of the 11 instalments that fell due, going by BMS.", "I cannot tell what will happen. I can only show what is recorded and what falls due.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Zanib Palvany owes you UGX 1,755,000. UGX 1,378,927 of it is late, the oldest by 71 days.", "The next instalment is UGX 125,357, due on 29 December.", "They have not fully paid any of the 11 instalments that fell due on the loan they have now, going by BMS.", "I cannot tell what will happen. I can only show what is recorded and what falls due.", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market",
   "asked" : "Delete Zanib Palvany's loan",
@@ -979,7 +979,7 @@
   }, {
     "answer" : "{\"lines\":[\"a2\",\"a1\",\"b3\"],\"step\":\"\",\"cannot\":\"not_recorded\"}"
   } ],
-  "answer" : [ "A fair comparison with 1 to 23 November is not possible yet: your full records start only on 20 November.", "You made UGX 303,750 this month so far, 1 to 23 December, from interest, fees and penalties, with no expenses recorded.", "Borrowers paid you UGX 1,207,909 this month so far, 1 to 23 December, on 8 loans. It is too early to compare: your full records start only on 20 November.", "That is all I can find about it in your records.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "A fair comparison with 1 to 23 November is not possible yet: your full records start only on 20 November.", "You made UGX 303,750 this month so far, 1 to 23 December, from interest, fees and penalties, with no expenses recorded.", "Borrowers paid you UGX 1,207,909 this month so far.", "That is all I can find about it in your records.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "new",
   "asked" : "how much did I make this year",
@@ -1007,7 +1007,7 @@
   }, {
     "answer" : "{\"lines\":[\"a1\",\"a2\",\"a4\",\"a6\",\"a7\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
   } ],
-  "answer" : [ "At Lakeside Trellin, 20 borrowers owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "Borrowers paid you UGX 3,995,533 this month so far, 1 to 23 December, on 20 loans. That is UGX 295,537 more than from 1 to 23 November (UGX 3,699,996).", "At Lakeside Trellin, comparing 1 to 23 December with 1 to 23 November: net income rose by UGX 132,000 to UGX 1,247,500, mainly because interest collected rose by UGX 90,000 and fees collected rose by UGX 42,000. Costs recorded for no branch are not counted.", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "At Lakeside Trellin, 20 borrowers owe you UGX 11,900,397 on 21 loans.", "11 of your 21 running loans are late: UGX 889,721, or 7% of what is owed on the 21.", "That is UGX 362,875 more than on 23 November.", "Borrowers paid you UGX 3,995,533 this month so far, UGX 295,537 more than from 1 to 23 November.", "Next: Call Veska Mosengo today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market@manager",
   "asked" : "who is late",
@@ -1112,7 +1112,7 @@
   }, {
     "answer" : "{\"lines\": [\"a7\", \"a8\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day. UGX 795,215 on your loan is late, and the first of it was due on 31 October. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Among the loans you can see, call these first, the most late money on top (those more than 90 days late are left out):", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Pirro Wexolo: UGX 119,166 late, the oldest by 1 day, last paid on 15 December", "  - Balika Brindlow: UGX 115,000 late, the oldest by 9 days, paid some today", "  - Mirev Tessimo: UGX 68,750 late, the oldest by 33 days, last paid on 5 December", "You could say to Oskri Palvany: \"Good day, Oskri Palvany. You are late with a loan payment. Which day this week can you pay, and how much?\"", "Next: Call Oskri Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market@officer",
   "asked" : "how much should I collect this week",
@@ -1155,7 +1155,7 @@
   }, {
     "answer" : "{\"lines\": [\"a1\", \"a2\", \"a3\"], \"step\": \"\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Among the loans you can see, Zanib Harrowen has no running loan now.", "Among the loans you can see, the last payment was UGX 75,837 on 12 September. All recorded payments come to UGX 910,000.", "Among the loans you can see, they paid 12 instalments on time and none late, going by BMS.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Among the loans you can see, Zanib Harrowen has no running loan now.", "Among the loans you can see, another loan, now closed: UGX 910,000 paid, the last payment on 12 September.", "Among the loans you can see, they paid 12 instalments on time and none late on other loans, going by BMS.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
 }, {
   "business" : "market@officer",
   "asked" : "any applications waiting",
@@ -1294,5 +1294,43 @@
   }, {
     "answer" : "{\"lines\": [\"a8\", \"a9\"], \"step\": \"do_a1\", \"cannot\": \"none\"}"
   } ],
-  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+  "answer" : [ "Call these first, the most late money on top (those more than 90 days late are left out):", "  - Zanib Palvany: UGX 1,378,927 late, the oldest by 71 days, nothing paid on it yet", "  - Oskri Palvany: UGX 795,215 late, the oldest by 53 days, paid some today", "  - Lumeq Harrowen: UGX 315,000 late, the oldest by 21 days, last paid on 6 December", "  - Lumeq Lantero: UGX 281,360 late, the oldest by 21 days, paid some today", "  - Veska Mosengo: UGX 177,726 late, the oldest by 9 days, paid some today", "You could say to Zanib Palvany: \"Good day, Zanib Palvany. UGX 1,378,927 on your loan is late, and the first of it was due on 13 October. Which day this week can you pay, and how much?\"", "Next: Call Zanib Palvany today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "Tell me about Test Borrower 0007",
+  "sent" : "tell me about M1",
+  "replies" : [ {
+    "calls" : [ {
+      "name" : "one_borrower",
+      "input" : {
+        "member" : "M1"
+      }
+    } ]
+  }, {
+    "answer" : "{\"lines\":[\"a1\",\"a2\",\"a3\",\"a4\",\"a5\"],\"step\":\"do_a1\",\"cannot\":\"none\"}"
+  } ],
+  "answer" : [ "Test Borrower 0007 owes you UGX 1,400,000. UGX 700,000 of it is late, the oldest by 44 days.", "The loan is UGX 1,000,000, given on 9 October. The last instalment is due on 9 February.", "The next instalment is UGX 350,000, due on 9 January.", "No payment is recorded yet on the loan they have now.", "Another loan, now closed: UGX 400,000 paid, the last payment on 1 October.", "Next: Call Test Borrower 0007 today and agree a day to pay.", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "who has not paid me anything since october",
+  "sent" : "who has not paid me anything since october",
+  "replies" : [ {
+    "calls" : [ {
+      "name" : "payments_received",
+      "input" : {
+        "from" : "2026-10-01",
+        "to" : "2026-12-23",
+        "limit" : 10
+      }
+    } ]
+  }, {
+    "answer" : "{\"lines\": [\"a3\"], \"step\": \"\", \"cannot\": \"none\"}"
+  } ],
+  "answer" : [ "3 borrowers have no payment recorded for 1 October to 22 December, on a loan that still owes money from those days:", "  - Test Borrower 0007: UGX 700,000 unpaid from those days, paid on another loan on 1 October", "  - Test Borrower 0004: UGX 490,000 unpaid from those days", "  - Test Borrower 0001: UGX 280,000 unpaid from those days", "(From your records now. Penalties are not counted in what is owed. Check before you act.)" ]
+}, {
+  "business" : "numbered",
+  "asked" : "Write off the loan of Test Borrower",
+  "sent" : null,
+  "replies" : [ ],
+  "answer" : [ "I can look things up for you, but I cannot change a record, send a message or move money. You do that yourself on the screen for it." ]
 } ]

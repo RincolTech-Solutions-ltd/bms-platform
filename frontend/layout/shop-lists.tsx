@@ -41,7 +41,8 @@ onlineManager.setOnline(false);
 const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
 const me = {
   ...base,
-  module_capabilities: { retail: ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
+  // ?access=none: the business has none of these, so their pages say so.
+  module_capabilities: { retail: query.get('access') === 'none' ? [] : ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
   branches: (base.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: 'Another test shop with a rather long name on the main road', logo_url: null } : b)),
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;
@@ -66,7 +67,7 @@ const documents = rows((i) => ({ id: `d${i}`, number: no('INV', i), type: (['inv
 const quotations = rows((i) => ({ id: `q${i}`, number: no('QT', i), status: 'open', expired: i === 3, buyer_name: who(i).replace('Supplier', 'Buyer'), branch_id: shop, quote_date: day(i), valid_until: day(i), total_minor: total(i), lines: [] } as unknown as Quotation));
 const purchases = rows((i) => ({ id: `r${i}`, order_no: no('PO', i), status: (['draft', 'sent', 'partly_received'] as const)[i % 3], supplier_name: who(i), ordered_on: day(i), line_count: 2, total_minor: total(i) } as unknown as PurchaseOrder));
 const receipts = rows((i) => ({ id: `g${i}`, receipt_no: no('GR', i), status: 'posted', supplier_name: who(i), branch_id: shop, received_on: day(i), order_no: i % 2 ? no('PO', i) : undefined, total_minor: total(i) } as unknown as GoodsReceipt));
-const bills = rows((i) => ({ id: `l${i}`, bill_no: no('SB', i), supplier_ref: `T ${i + 1}`, status: 'posted', kind: 'goods', supplier_name: who(i), due_date: day(i), total_minor: total(i), open_minor: i % 2 ? 0 : total(i) } as unknown as SupplierBill));
+const bills = rows((i) => ({ id: `l${i}`, bill_no: no('SB', i), supplier_ref: `T ${i + 1}`, status: 'posted', kind: 'goods', supplier_name: who(i), due_date: day(i), total_minor: i === 0 ? 999_999_999 : total(i), open_minor: i === 0 ? 999_999_999 : i % 2 ? 0 : total(i) } as unknown as SupplierBill));
 
 const listed = (items: unknown[]) => () => Promise.resolve({ items }) as never;
 Object.assign(retailOrders, { list: listed(orders), board: () => Promise.resolve({ ordered: 12, packed: 7, out_for_delivery: 3, due_today: 4, overdue: 2, delivered_today: 5 }) });

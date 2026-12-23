@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { action, atLakeside, openLoan } from './lending-servicing.mjs';
+import { atLakeside, openLoan, tapMore } from './lending-servicing.mjs';
 
 export default {
   article: 'renew-a-loan',
@@ -27,10 +27,10 @@ export default {
       },
     },
     {
-      caption: 'Tap Renew',
-      say: 'Tap Renew. The interest due now is 72,000, and 1,200,000 of principal is still owed.',
+      caption: 'Tap More, then Renew',
+      say: 'Tap More, then Renew. The interest due now is 72,000, and 1,200,000 of principal is still owed.',
       async run(d) {
-        await d.tap(action(d.page, 'Renew'));
+        await tapMore(d, 'Renew');
         const due = d.page.getByText('UGX 72,000').first();
         await d.see(due, 'the interest due now is 72,000');
         await d.show(due);

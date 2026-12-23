@@ -224,7 +224,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       <h2>
         Sale {sale.sale_no} <span className={`badge badge-${state.tone}`}>{state.label}</span>
       </h2>
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           {facts.map(([k, v]) => <tr key={k}><td>{k}</td><td className="num">{v}</td></tr>)}
         </tbody>
@@ -235,7 +235,7 @@ export function SaleDetail({ sale, today, branchName }: { sale: Sale; today: str
       <ReceiptPhoto kind="sale" recordId={sale.id} has={sale.has_receipt_photo}
         canAdd={sale.status !== 'voided' && holdsAt(me, SALE_CREATE, sale.branch_id) && (sale.created_by === me.user_id || holdsAt(me, SALE_VOID, sale.branch_id))} />
       <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
-      <div className="table-wrap"><table>
+      <div className="table-wrap facts-table"><table>
         <tbody>
           <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
           {sale.payment_method === 'credit' && <tr><td>Paid</td><td className="num">{money(sale.paid_minor ?? 0)}</td></tr>}

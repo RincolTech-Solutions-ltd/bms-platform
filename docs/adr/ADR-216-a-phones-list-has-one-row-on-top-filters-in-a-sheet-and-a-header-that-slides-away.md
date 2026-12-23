@@ -36,7 +36,7 @@ rather than an icon that has to be learned.
 5. **The shop is always named.** The shop decides what every figure means. While the bar is away its name stands in a line over
    the headings, with Offline and the number waiting when there is something to say. A grouped list opened into a shop names it.
 6. **Reduced motion: nothing slides.** The bar and the chips scroll away with the page and are at its top, and the search, the
-   shop's name and the headings stay.
+   shop's name and the headings stay. On a page with no search (decisions 11 and 12) the bar itself stays.
 7. **A line per item, as on Prices and stock** (`item-lines.tsx`, shared by both). A tap opens what the card held: the category,
    each shop's quantity, Open the item and Correct. Where the item is when none is here stays on the line itself.
    With one shop's list on screen, choosing another shop never shows the last one's lines under the new name.
@@ -48,6 +48,10 @@ rather than an icon that has to be learned.
    and swipe-back take the same one step as before, and a grouped list keeps the arrow of its own trail.
 10. **My stock first.** The bar is a shared part, switched on per screen by `LIST_SCREENS`, so no other screen changes here. Items,
     Sales, Expenses, Loans and Members follow (issue #1399), each in its own pull request. A laptop keeps its layout.
+11. **The pages of one loan and one member have the same row** (issue #1432, `RECORD_SCREENS`): the loan, Appraise, Decision, Change
+    application and the member page start with the person's name right under it. They always have the back arrow, being no tab.
+12. **So do the start pages** (issue #1442, `START_SCREENS`): Home and the shop's own start page. Their title is only for a screen reader,
+    and what needs the person today starts right under the bar. A tour that points into the closed account menu lights its button.
 
 ## Consequences
 

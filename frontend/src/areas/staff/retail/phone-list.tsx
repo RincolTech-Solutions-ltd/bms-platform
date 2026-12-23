@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { RowChevron } from '../../../app/ui/ListRow';
@@ -7,7 +7,11 @@ import { SearchBox } from '../../../app/ui/SearchBox';
 import type { LiveSearch } from '../../../app/ui/useLiveSearch';
 import { waiting } from '../../../offline/outbox';
 import { useOnline, useOutbox } from '../../../offline/offline-context';
-import { Price } from './item-lines';
+import { useStaff } from '../context';
+import { allOf, placesWord } from '../covers-words';
+import { alwaysCovers } from '../page-scope';
+import { money } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
 
@@ -55,13 +59,16 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
   more: boolean;
   chips: ListChip[];
   filter?: { children: ReactNode; onClear: () => void };
-  /** The shops the list covers, for the line that stays while the top bar is away. */
-  where: string;
+  /** The chosen shop, for the line that stays while the top bar is away; none when every shop is chosen, or the page always counts them all. */
+  where?: string;
   heads: [string, string, string];
   tour?: string;
   holds?: string;
 }) {
   useTopOnSearch(search.term, true);
+  const { me } = useStaff();
+  // A page that never follows the chosen shop says so here in the words of the bar (issue #1401).
+  const always = alwaysCovers(me, useRouterState({ select: (state) => state.location.pathname }));
   const known = more || fetching ? undefined : count;
   const words = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
   return (
@@ -71,7 +78,7 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
         <SearchBox
           id={id} label={label} search={search} fetching={fetching} count={count} more={more} placeholder={known ? `Search ${words(known)}` : `Search ${many}`}
           trailing={filter && (
-            <ListFilter holds={holds} on={chips.filter((c) => c.on).length} done={known === undefined ? 'Show the list' : `Show ${words(known)}`} said={known === undefined || search.term !== '' ? undefined : words(known)} onClear={() => { filter.onClear(); toTop(); }}>
+            <ListFilter tour={holds} on={chips.filter((c) => c.on).length} done={known === undefined ? 'Show the list' : `Show ${words(known)}`} said={known === undefined || search.term !== '' ? undefined : words(known)} onClear={() => { filter.onClear(); toTop(); }}>
               {filter.children}
             </ListFilter>
           )}
@@ -79,12 +86,12 @@ export function RecordHeader({ id, label, nouns: [one, many], search, fetching, 
       }
       chips={<ListChips chips={chips} found={search.term !== '' && known !== undefined ? `${known} found` : undefined} />}
       tools={<ReportToolsSlot />}
-      where={<ShopNow name={where} />}
+      where={<ShopNow name={always ?? where ?? allOf(placesWord(me))} />}
       heads={(count ?? 0) > 0 && (
         <div className="ps-headings record-columns" aria-hidden="true">
           <span className="ps-first">{heads[0]}</span>
           <span>{heads[1]}</span>
-          <span>{heads[2]}</span>
+          <span>{heads[2]}, UGX</span>
         </div>
       )}
     />
@@ -95,16 +102,31 @@ export interface RecordLine {
   id: string;
   /** Who it is with: the supplier, the customer. */
   name: ReactNode;
-  /** Its number, and the shop when the list covers several. */
+  /** Its number, always whole. */
   note: string;
+  /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
+  more?: string;
   first: string;
+  /** An amount in the first column in place of `first`, never cut; its heading says UGX. */
+  firstMinor?: number;
   second: string;
   amount?: number;
-  /** What needs a look, in words. */
+  /** What needs a look, in a word or two beside the number, so the line stays as low as the others. */
   warning?: string;
 }
 
-/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount. The whole line opens the record. */
+const amount = (minor: number) => money(minor).split(' ')[1];
+
+/** Shuts a record's sheet once the list no longer holds it (cancelled from the sheet, another chip), so it never opens again by itself. */
+export function useShutWhenGone(opened: string, held: boolean, settled: boolean, shut: () => void): void {
+  const gone = opened !== '' && settled && !held;
+  useEffect(() => {
+    if (gone) shut();
+  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** Records on a phone, each the line of Prices and stock: who, then a word, a day and an amount, on two lines whatever they hold: a long name gives way to the number, and UGX is said once in the
+ * headings. The whole line opens the record. */
 export function RecordLines({ label, heads, lines, to, onOpen }: {
   label: string;
   heads: [string, string, string];
@@ -122,13 +144,22 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
           const page = to?.(l.id);
           const body = (
             <>
-              <span className="ps-name"><span className="ps-title"><span>{l.name} </span><span className="ps-note">{l.note} </span></span><RowChevron /></span>
-              <span className="ps-figures record-columns">
-                {figure(heads[0], <span className="ps-category">{l.first}</span>, true)}
-                {figure(heads[1], <span className="ps-word">{l.second}</span>)}
-                {figure(heads[2], l.amount === undefined ? <span /> : <Price minor={l.amount} />)}
+              <span className="ps-name">
+                <span className="ps-title record-title">
+                  <span className="record-name">{l.name} </span>
+                  <span className="ps-note record-note">
+                    {l.more && <span className="record-more">{l.more} </span>}
+                    <span>{l.note} </span>
+                    {l.warning && <span className="record-flag">{l.warning} </span>}
+                  </span>
+                </span>
+                <RowChevron />
               </span>
-              {l.warning && <span className="ps-warning">{l.warning}</span>}
+              <span className="ps-figures record-columns">
+                {figure(heads[0], l.firstMinor === undefined ? <span className="ps-category">{l.first}</span> : <span className="num record-amount"><Amounts>{amount(l.firstMinor)}</Amounts></span>, true)}
+                {figure(heads[1], <span className="ps-word">{l.second}</span>)}
+                {figure(`${heads[2]}, UGX`, l.amount === undefined ? <span /> : <span className="num"><Amounts>{amount(l.amount)}</Amounts></span>)}
+              </span>
             </>
           );
           return (
@@ -145,4 +176,11 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
 /** What a list says and links to besides its rows, after them on a phone: help in a sentence or two, and the pages beside it. */
 export function ListFoot({ children }: { children: ReactNode }) {
   return <div className="list-foot">{children}</div>;
+}
+
+const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+
+/** A list whose first answer has not come: loading, or offline (`paused`) with nothing kept, which never ends by itself. */
+export function ListPending({ paused, children = <p className="loading">Loading</p> }: { paused: boolean; children?: ReactNode }) {
+  return paused ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p> : <>{children}</>;
 }

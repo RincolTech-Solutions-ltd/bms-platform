@@ -16,7 +16,7 @@ import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui';
 import { PricesToCheckNote } from './prices-to-check';
 import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
-import { ListFoot, RecordHeader, RecordLines, chipsFor } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
@@ -59,10 +59,10 @@ export function GoodsReceivedPage() {
       <Gate screen="goodsReceived" title="Goods received" quietTitle>
         <RecordHeader
           id="search-receipts" label="Search by receipt, order, delivery note or supplier" nouns={['delivery', 'deliveries']} search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage}
-          chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} where="All your branches" heads={heads} tour="receipts-search"
+          chips={chipsFor([{ value: 'posted', label: 'Standing' }, { value: 'voided', label: 'Voided' }], status, '', setStatus)} heads={heads} tour="receipts-search"
         />
         {exporting}
-        {list.query.isPending && <p className="loading">Loading</p>}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
         {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="deliveries" /> : <p className="empty-state">{status ? 'No deliveries like that. Tap the chip to see every delivery.' : 'No goods have been received yet. Receive them against a purchase order, or tap + for goods without an order.'}</p>)}
         <div data-tour="receipts-list">
@@ -70,7 +70,7 @@ export function GoodsReceivedPage() {
             <RecordLines
               label="Goods received" heads={heads} to={(id) => ({ to: '/staff/retail/goods-received/$receiptId', params: { receiptId: id } })}
               lines={list.rows.map((g) => ({
-                id: g.id ?? '', name: g.supplier_name, note: [g.receipt_no, g.delivery_ref && `delivery note ${g.delivery_ref}`, nameOf(g.branch_id)].filter(Boolean).join(', '), first: g.order_no ?? 'No order', second: showDate(g.received_on), amount: g.total_minor ?? 0,
+                id: g.id ?? '', name: g.supplier_name, note: g.receipt_no ?? '', more: [g.delivery_ref && `delivery note ${g.delivery_ref}`, nameOf(g.branch_id)].filter(Boolean).join(', '), first: g.order_no ?? 'No order', second: showDate(g.received_on), amount: g.total_minor ?? 0,
                 warning: g.status === 'voided' ? 'Voided' : g.held_for_costing && g.status === 'posted' ? 'Held, not costed' : undefined,
               }))}
             />
@@ -170,7 +170,7 @@ export function GoodsReceiptView({ receipt, nameOf, payable }: { receipt: GoodsR
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong><Amounts>{money(receipt.total_minor ?? 0)}</Amounts></strong></td>{showLanded && <td />}</tr>
+            <tr className="row-total"><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong><Amounts>{money(receipt.total_minor ?? 0)}</Amounts></strong></td>{showLanded && <td />}</tr>
           </tfoot>
         </table>
       </div>

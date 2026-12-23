@@ -144,25 +144,33 @@ export function NoItem({ term, onClear, category, onSearchAll, filtered = false 
   );
 }
 
-/** The columns of Items on a phone: the stock only where one shop is chosen and this person may read it. */
-export function ItemHeadings({ stock }: { stock: boolean }) {
+/** The columns of Items on a phone beside the category: the stock where one shop is chosen and this person may read it, the price where it was sent. */
+export interface ItemColumns { stock: boolean; price: boolean }
+
+const columnCount = ({ stock, price }: ItemColumns) => 1 + Number(stock) + Number(price);
+
+export function ItemHeadings({ columns }: { columns: ItemColumns }) {
+  const { stock, price } = columns;
   return (
-    <div className="ps-headings" data-columns={stock ? 3 : 2} aria-hidden="true">
+    <div className="ps-headings" data-columns={columnCount(columns)} aria-hidden="true">
       <span className="ps-first">Category</span>
       {stock && <span>{IN_STOCK}</span>}
-      <span>{WORDS.sellingPrice}</span>
+      {price && <span>{WORDS.sellingPrice}</span>}
     </div>
   );
 }
 
 /** Items on a phone (issue #1402): each a line of My stock, with its category where My stock has the buying price. A tap opens the item. */
-export function ItemLines({ items, stock, onOpen }: { items: Product[]; stock: boolean; onOpen: (id: string) => void }) {
+export function ItemLines({ items, columns, onOpen }: { items: Product[]; columns: ItemColumns; onOpen: (id: string) => void }) {
+  const { stock, price } = columns;
   return (
     <div className="ps">
-      <ul className="ps-list" data-columns={stock ? 3 : 2} aria-label="Items">
+      <ul className="ps-list" data-columns={columnCount(columns)} aria-label="Items">
         {items.map((p) => {
           const line = { id: p.id ?? '', name: p.description ?? '', code: p.code ?? '', category: p.category ?? '', qty: p.qty ?? '0', unit: p.unit, pack: standardPack(p), kept: null };
-          const packs = stock ? inPacks(line) : null;
+          // An item just added has no stock until the list reads it: that is not the same as none.
+          const read = p.qty !== undefined;
+          const packs = stock && read ? inPacks(line) : null;
           return (
             <li key={p.id}>
               <button type="button" className="ps-line" onClick={() => onOpen(line.id)}>
@@ -172,8 +180,8 @@ export function ItemLines({ items, stock, onOpen }: { items: Product[]; stock: b
                 </span>
                 <span className="ps-figures">
                   <span className="ps-figure ps-first"><span className="ps-figure-name">Category </span><span className="ps-category">{line.category || 'No category'}</span></span>
-                  {stock && <Figure name={IN_STOCK}><Quantity line={line} /></Figure>}
-                  <Figure name={WORDS.sellingPrice}><Price minor={p.sell_minor} /></Figure>
+                  {stock && <Figure name={IN_STOCK}>{read ? <Quantity line={line} /> : <span className="ps-word">Not known yet</span>}</Figure>}
+                  {price && <Figure name={WORDS.sellingPrice}><Price minor={p.sell_minor} /></Figure>}
                 </span>
               </button>
             </li>

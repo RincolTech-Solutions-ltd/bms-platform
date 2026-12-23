@@ -20,6 +20,8 @@ Common rules for every report:
   those integers and shown to one decimal place, rounded half up.
 - **As-of dates.** For lending balances "as at today" the report reads the live loan
   tables. For a past date it reads `lending_loan_daily_snapshots` (FR-ARR-02) and says so.
+  When something is recorded with an earlier date, the nights since then are worked out again within
+  minutes (ADR-223), so a report of a past date may differ from a file made before; the file keeps its figures.
   Snapshots exist from the first nightly run; a past date before that returns
   `snapshot_unavailable`.
 - **Reversals.** A reversed transaction and its reversal are both excluded from
@@ -742,8 +744,8 @@ requester's scope decides whose loans are listed, and `group_by` is not offered 
   range, a later item and a penalty; an overpayment; a repayment reversed; a recovery; a reversed disbursement; promises kept and
   broken), the equation, the cross check against the insights page in every grouping, the officer and branch scope (including a
   branch-limited caller asking for another branch), names and phones by the branches of their own permissions, a download refused after
-  either is lost, golden snapshot cases for the arrears list and officer performance (a repayment reversed after the date still shows on
-  it), the catalogue, and the PDF and workbook figures.
+  either is lost, golden snapshot cases for the arrears list and officer performance (a repayment reversed after the date counts on no
+  night, ADR-223), the catalogue, and the PDF and workbook figures.
 
 **Built (extras slice D5, issue #229).** The monthly pack and the report centre. No migration (`report_runs.format` already allowed `pack`)
 and no permission.

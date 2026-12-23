@@ -61,6 +61,7 @@ class OfficerPerformanceReport extends RangeReport {
         out.note("Active loans, principal outstanding and PAR 30 are read from the "
                 + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + DATE.format(f.to()))
                 + ", at the end of the range.");
+        PastDate.note(out, f.source().equals("live"));
         out.note(
                 "Each loan counts for the officer responsible for it now; actions and promises count by that officer too.");
 

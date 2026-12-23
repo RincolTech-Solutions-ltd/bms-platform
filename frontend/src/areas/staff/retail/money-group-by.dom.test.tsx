@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Expense, Savings } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
@@ -58,6 +58,7 @@ const closeGroupBy = () => fireEvent.click(within(groupBy()).getByRole('button',
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   localStorage.clear();
   window.history.replaceState(null, '', '/');
 });
@@ -107,6 +108,29 @@ describe('Group by on the money lists (issue #1142)', () => {
     fireEvent.click(head(/^Test Fuel/));
     expect(head(/^October 2026/).textContent).toContain('UGX 5,000');
     expect(head(/^September 2026/).textContent).toContain('UGX 1,000');
+  });
+
+  it('on a phone groups with one tap and closes, and More choices has the whole order: moved, taken out, put back (issue #1444)', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    expenses('expensesReport', true);
+    const stored = () => readChainOf(user, 'expensesReport', EXPENSE_ORDER, EXPENSE_LEVELS);
+    expect(within(groupBy()).queryByRole('button', { name: /^Move/ })).toBeNull();
+    fireEvent.click(within(groupBy()).getByRole('button', { name: 'By month' }));
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    // Never a year under a month; the shop, chosen at the top, keeps its place.
+    expect(stored()).toEqual(['branch', 'month', 'category', 'day']);
+    expect(within(groupBy()).getByRole('button', { name: 'More choices Now by month, then category, then day' })).toBeTruthy();
+    // A new order draws this list again, which shuts the sheet, on a laptop too.
+    const full = (name: string) => {
+      fireEvent.click(within(groupBy()).getByRole('button', { name: /^More choices/ }));
+      fireEvent.click(within(groupBy()).getByRole('button', { name }));
+    };
+    full('Move Day up');
+    expect(stored()).toEqual(['branch', 'month', 'day', 'category']);
+    full('Remove Category');
+    full('Add Item');
+    expect(stored()).toContain('item');
+    expect(stored()).not.toContain('category');
   });
 
   it('reads a stored order back, adds the item, and offers the usual order again', () => {

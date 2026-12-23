@@ -19,7 +19,12 @@ import { STAFF_SECTIONS } from './menu';
 // each figure only for the permissions its endpoint requires; the shop's summary cards after the Shop card (issue #485), all read
 // from the one Home summary. Every figure and name is fabricated.
 
-const calls = { home: vi.fn(), board: vi.fn(), summary: vi.fn(), approvals: vi.fn(), brief: vi.fn() };
+const calls = { home: vi.fn(), board: vi.fn(), summary: vi.fn(), approvals: vi.fn(), brief: vi.fn(), ask: vi.fn() };
+
+vi.mock('../../api/ask-business', async (original) => {
+  const real = await original<typeof import('../../api/ask-business')>();
+  return { ...real, askBusiness: { ...real.askBusiness, status: (...a: unknown[]) => calls.ask(...a) } };
+});
 
 vi.mock('../../api/advisor', async (original) => {
   const real = await original<typeof import('../../api/advisor')>();
@@ -161,12 +166,26 @@ describe('the Home cards (issue #471)', () => {
     expect(calls.home).toHaveBeenCalledWith(both.branches?.[0]?.id, expect.anything());
   });
 
+  it('opens with one line to ask the business, over the brief, for a lender who is offered it (issue #1393)', async () => {
+    calls.ask.mockResolvedValue({ on: true, left: 40, examples: ['Who is late now?'], covers: 'Test Branch' });
+    calls.brief.mockResolvedValue({ label: 'Your morning brief', as_of: '2026-12-22T05:05:00Z', summary: 'No loan is running and no application is waiting.', points: [], note: 'Test note.' });
+    show({ ...lender, permissions: [...LENDING, 'lending.advisor.use', 'lending.insights.read'] } as unknown as Me);
+    const box = await screen.findByRole('textbox', { name: 'Ask your business' });
+    const brief = await screen.findByRole('region', { name: 'Your morning brief' });
+    expect(document.querySelector('.home-cards')?.firstElementChild?.contains(box)).toBe(true);
+    expect(box.compareDocumentPosition(brief) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It follows the branch chosen at the top.
+    expect(calls.ask).toHaveBeenCalledWith(lender.branches?.[0]?.id);
+  });
+
   it('opens with the morning brief for a lender whose role has it, and asks for none otherwise (issue #1377)', async () => {
+    calls.ask.mockResolvedValue({ on: false, reason: 'off', text: '', left: 0, examples: [] });
     calls.brief.mockResolvedValue({ label: 'Your morning brief', as_of: '2026-12-22T05:05:00Z', summary: 'No loan is running and no application is waiting.', points: [], note: 'Test note.' });
     show({ ...lender, permissions: [...LENDING, 'lending.advisor.use', 'lending.insights.read'] } as unknown as Me);
     await screen.findByText('No loan is running and no application is waiting.');
     const brief = screen.getByRole('region', { name: 'Your morning brief' });
-    expect(document.querySelector('.home-cards')?.firstElementChild?.contains(brief)).toBe(true);
+    // Where asking the business is not offered nothing of it is drawn, and the brief is the first card.
+    expect(document.querySelector('.home-cards > :not(:empty)')?.contains(brief)).toBe(true);
     cleanup();
     calls.brief.mockClear();
     show(lender);

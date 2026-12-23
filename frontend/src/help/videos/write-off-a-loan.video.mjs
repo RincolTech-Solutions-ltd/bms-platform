@@ -4,7 +4,7 @@
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
 
 import { LENDINGDEMO_SKIP, lendingRoutes } from './lending.mjs';
-import { action, atLakeside, fact, olderBy, openLoan } from './lending-servicing.mjs';
+import { atLakeside, fact, olderBy, openLoan, tapMore } from './lending-servicing.mjs';
 
 export default {
   article: 'write-off-a-loan',
@@ -25,16 +25,16 @@ export default {
       async run(d) {
         await d.pause(900);
         await openLoan(d, 'Kyomuhendo', 'LN000203');
-        const late = fact(d.page, 'Days past due');
+        const late = fact(d.page, 'Days late');
         await d.see(late.getByText('270'), 'the loan is 270 days past due');
         await d.show(late);
       },
     },
     {
-      caption: 'Tap Request write-off',
-      say: 'Writing off is the last step, after every visit and call. Tap Request write-off.',
+      caption: 'Tap More, then Request write-off',
+      say: 'Writing off is the last step, after every visit and call. Tap More, then Request write-off.',
       async run(d) {
-        await d.tap(action(d.page, 'Request write-off'));
+        await tapMore(d, 'Request write-off');
       },
     },
     {

@@ -29,8 +29,9 @@ final class AskPrompt {
         - "lines": 1 to 5 line numbers, for example ["a1", "a4"]. The first must answer the question directly. Then only what \
         helps the owner understand it or act on it. Leave out a line that tells again what another line tells, and a line about \
         something the owner did not ask. A question about one thing needs 1 to 3 lines; only a broad one, such as how the \
-        business is doing, needs 4 or 5.
-        - Put the lines of one lookup next to each other.
+        business is doing, needs 3 or 4.
+        - Put the lines of one lookup next to each other. To compare two periods, look up the income of each and choose the first \
+        line of both: they are shown side by side.
         - "step": the number of one thing to do that fits the question and these lines, or "". Leave it out when the owner asked \
         for a plain fact.
         - "cannot": "none" when the lines answer the question. When the records cannot answer it, or can answer only part, the \
@@ -189,7 +190,7 @@ final class AskPrompt {
                         + " \"to\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD\"}");
         f.put(
                 "branch",
-                "\"branch\": {\"type\": \"string\", \"description\": \"a branch code such as B1; leave out for all\"}");
+                "\"branch\": {\"type\": \"string\", \"description\": \"a branch code such as B1, or all; leave out for the branch on the owner's screen\"}");
         f.put("officer", "\"officer\": {\"type\": \"string\", \"description\": \"a loan officer's code such as O1\"}");
         f.put("member", "\"member\": {\"type\": \"string\", \"description\": \"a member's code such as M1\"}");
         f.put("limit", "\"limit\": {\"type\": \"integer\", \"description\": \"how many to list, 1 to 10, usually 5\"}");
@@ -380,6 +381,34 @@ final class AskPrompt {
                                 + " not_recorded.");
             }
         }
+    }
+
+    /** Every branch, where a branch may be named. */
+    static final String ALL = "all";
+
+    static boolean takes(String lookup, String input) {
+        return INPUTS.getOrDefault(lookup, java.util.Set.of()).contains(input);
+    }
+
+    static final String READING = "Reading your question";
+    /** After the lookups: true whether the answer comes next or another look. */
+    static final String WEIGHING = "Going through what was found";
+
+    /** What stays on the screen of a piece of work once it is done. */
+    static String done(String progress) {
+        for (String[] w : new String[][] {
+            {"Looking", "Looked"},
+            {"Working out", "Worked out"},
+            {"Comparing", "Compared"},
+            {"Adding up", "Added up"},
+            {"Reading", "Read"},
+            {"Setting", "Set"}
+        }) {
+            if (progress.startsWith(w[0])) {
+                return w[1] + progress.substring(w[0].length());
+            }
+        }
+        return progress;
     }
 
     /** What the person sees while a lookup runs. */

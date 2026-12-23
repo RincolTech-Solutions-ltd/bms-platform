@@ -11,13 +11,16 @@ import { BuyerPricing } from './buyer-pricing';
 import { AddPanel } from './catalogue';
 import { ContactLinks } from './contact-links';
 import { AddHere, ScreenLink } from './screen-link';
+import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { Gate, Money, Problem, changeFailureText, money, requireVersion, useIsPhone, useToast } from './ui';
 import { ListHeader } from '../../../app/ui/ListHeader';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Sheet } from '../../../app/ui/Sheet';
-import { ShopNow, useTopOnSearch } from './phone-list';
+import { ListPending, ShopNow, useTopOnSearch } from './phone-list';
 import { WORDS } from '../../../app/glossary';
+import { useStaff } from '../context';
+import { allPlaces } from '../page-scope';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 
@@ -29,19 +32,48 @@ type Person = Supplier | Customer;
 
 export interface PersonEdit { name?: string; contact?: string }
 
-export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: {
+export function PersonRow({ row, busy, extra, onSave, onRead, onToggle, bare = false, over = 'all your branches' }: {
   row: Person;
   busy?: boolean;
   /** More about the person, between the balance and the buttons (a buyer's price list). */
   extra?: ReactNode;
-  onSave: (edit: PersonEdit) => void;
+  /** Saves over this version of the person, and throws when it was not saved; the page says any other failure than a stale one. */
+  onSave: (edit: PersonEdit, version: number) => Promise<Person>;
+  /** The person as they are now, read after a save was refused. */
+  onRead?: (person: Person) => Promise<Person | undefined>;
   onToggle?: () => void;
   /** In a sheet headed by the name already: no card and no name of its own (issue #1402). */
   bare?: boolean;
+  /** The shops what is owed is counted over. */
+  over?: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(row.name ?? '');
-  const [contact, setContact] = useState(row.contact ?? '');
+  // Over the person as they were when the form opened (issue #1436): a newer change by someone else is never undone.
+  const form = useEditForm<Person>();
+  const { from } = form;
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [filled, setFilled] = useState(0);
+  if (from && filled !== form.round) {
+    setFilled(form.round);
+    setName(from.name ?? '');
+    setContact(from.contact ?? '');
+  }
+  const editing = from !== null;
+  const save = async () => {
+    if (!from) return;
+    const edit: PersonEdit = { ...(name.trim() !== from.name ? { name: name.trim() } : {}), ...(contact.trim() !== (from.contact ?? '') ? { contact: contact.trim() } : {}) };
+    if (Object.keys(edit).length === 0) {
+      if (!form.nothingToSave()) form.close();
+      return;
+    }
+    try {
+      await form.save({ send: (version) => onSave(edit, version), read: async () => onRead?.(from), fields: (p) => [p.name, p.contact ?? ''] },
+        inWords(edit.name !== undefined && `name ${edit.name}`, edit.contact !== undefined && (edit.contact ? `phone or other contact ${edit.contact}` : 'no contact')));
+      form.close();
+    } catch {
+      // A stale save is said over the form, any other failure by the page.
+    }
+  };
   const off = 'active' in row && row.active === false;
   const owed = 'balance_minor' in row ? row.balance_minor : undefined;
   const Box = bare ? 'div' : 'li';
@@ -55,11 +87,12 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
       <p className="hint">{row.contact ? row.contact : 'No contact saved.'}</p>
       {!editing && <ContactLinks contact={row.contact} name={row.name} />}
       {owed !== undefined && (
-        <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong> on credit sales, all your branches.</> : 'Owes nothing, all your branches.'}</p>
+        <p>{owed > 0 ? <>Owes <strong><Amounts>{money(owed)}</Amounts></strong> on credit sales, {over}.</> : `Owes nothing, ${over}.`}</p>
       )}
       {extra}
       {editing ? (
         <div className="stack">
+          <ChangedMeanwhile name={row.name ?? 'this record'} refused={form.refused} />
           <label htmlFor={`name-${row.id}`}>Name</label>
           <input id={`name-${row.id}`} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
           <label htmlFor={`contact-${row.id}`}>Phone or other contact</label>
@@ -69,19 +102,16 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
               busy={busy ?? false}
               type="button"
               disabled={name.trim() === ''}
-              onClick={() => {
-                onSave({ ...(name.trim() !== row.name ? { name: name.trim() } : {}), ...(contact.trim() !== (row.contact ?? '') ? { contact: contact.trim() } : {}) });
-                setEditing(false);
-              }}
+              onClick={() => void save()}
             >
               Save
             </BusyButton>
-            <button type="button" className="btn-ghost" onClick={() => { setName(row.name ?? ''); setContact(row.contact ?? ''); setEditing(false); }}>Cancel</button>
+            <button type="button" className="btn-ghost" onClick={form.close}>Cancel</button>
           </p>
         </div>
       ) : (
         <p className="cluster">
-          <button type="button" className="btn-sm" onClick={() => setEditing(true)} aria-label={`Edit ${row.name}`}>Edit</button>
+          <button type="button" className="btn-sm" onClick={() => form.open(row)} aria-label={`Edit ${row.name}`}>Edit</button>
           {onToggle && (
             <BusyButton busy={busy ?? false} type="button" className="btn-sm" onClick={onToggle} aria-label={`${off ? 'Switch on' : 'Switch off'} ${row.name}`}>
               {off ? 'Switch on' : 'Switch off'}
@@ -93,6 +123,27 @@ export function PersonRow({ row, busy, extra, onSave, onToggle, bare = false }: 
   );
 }
 
+/** What is owed is counted for the list only, so a saved row keeps what was last read. */
+function withOwed(row: Person, was: Person): Person {
+  return 'balance_minor' in was && !('balance_minor' in row) ? { ...row, balance_minor: was.balance_minor } : row;
+}
+
+type ListPeople = (q: { query: string; cursor?: string; signal?: AbortSignal }) => Promise<PersonPage>;
+
+async function findPerson(list: ListPeople, id: string, name: string): Promise<Person | undefined> {
+  const named = (await list({ query: name })).items?.find((r) => r.id === id);
+  if (named) return named;
+  // Someone else may have changed the name.
+  let cursor: string | undefined;
+  do {
+    const page = await list({ query: '', ...(cursor ? { cursor } : {}) });
+    const found = page.items?.find((r) => r.id === id);
+    if (found) return found;
+    cursor = page.next_cursor || undefined;
+  } while (cursor);
+  return undefined;
+}
+
 interface PersonPage { items?: Person[]; next_cursor?: string | null }
 
 function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canSwitch, note, searchable, exportKey }: {
@@ -102,7 +153,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   note?: string;
   plural: string;
   queryKey: string;
-  list: (q: { query: string; cursor?: string; signal?: AbortSignal }) => Promise<PersonPage>;
+  list: ListPeople;
   create: (b: { name: string; contact?: string }) => Promise<Person>;
   update: (id: string, version: number, b: PersonEdit & { active?: boolean }) => Promise<Person>;
   canAdd: boolean;
@@ -112,8 +163,23 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const queryClient = useQueryClient();
   const back = useComeBack();
   const phone = useIsPhone();
-  // Issue #1402: the customer whose sheet is open. One just added opens at once, before the list has read it again.
+  // Every shop the person may read, in the words of the bar (issue #1401): the page never follows the shop chosen at the top.
+  const { me } = useStaff();
+  const places = allPlaces(me, 'retail.sale.read');
+  const over = places.replace(/^(All|Your) /, (word) => word.toLowerCase());
+  // Issue #1402: the customer whose sheet is open, as last read or saved: the list may not hold them (one just added, or past its pages).
   const [opened, setOpened] = useState<Person | null>(null);
+  const keep = (row: Person) => setOpened((was) => (was && was.id === row.id ? withOwed(row, was) : was));
+  /** A save refused as stale: reads the customer again wherever they are, by name first, then through every page. */
+  const readAgain = async (person: Person): Promise<Person | undefined> => {
+    try {
+      const now = await findPerson(list, person.id ?? '', person.name ?? '');
+      if (now) keep(now);
+      return now;
+    } catch {
+      return undefined; // The form says it could not be read; its old version keeps the next save safe.
+    }
+  };
   const { show, toast } = useToast();
   const [failure, setFailure] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -147,9 +213,18 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
   const change = useMutation({
     mutationFn: (v: { id: string; version: number | undefined; body: PersonEdit & { active?: boolean }; text: (row: Person) => string }) => update(v.id, requireVersion(v.version), v.body).then((row) => ({ row, text: v.text })),
     onMutate: () => setFailure(null),
-    onSuccess: ({ row, text }) => done(text(row)),
+    onSuccess: ({ row, text }) => { keep(row); done(text(row)); },
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
   });
+  const saveEdit = (person: Person) => async (edit: PersonEdit, version: number): Promise<Person> => {
+    try {
+      return (await change.mutateAsync({ id: person.id ?? '', version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })).row;
+    } catch (error) {
+      // The form says it, beside what was typed.
+      if (isStale(error)) setFailure(null);
+      throw error;
+    }
+  };
   const closeAdd = () => { setAdding(false); setName(''); setContact(''); };
   const addForm = (
     <>
@@ -171,11 +246,13 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
       key={r.id}
       row={r}
       bare={bare}
+      over={bare ? over : undefined}
       busy={change.isPending}
       extra={'balance_minor' in r
-        ? <><BuyerPricing row={r} /><BuyerAccount row={r} /></>
+        ? <><BuyerPricing row={r} onSaved={keep} onRead={readAgain} /><BuyerAccount row={r} /></>
         : <p><ScreenLink screen="supplierPayments" to="/staff/retail/supplier-payments/new" search={{ supplier: r.id ?? '' }} label={`Open items of ${r.name}`}>Open items</ScreenLink></p>}
-      onSave={(edit) => change.mutate({ id: r.id ?? '', version: r.version, body: edit, text: (x) => `Saved the changes to "${x.name}".` })}
+      onSave={saveEdit(r)}
+      onRead={readAgain}
       {...(canSwitch
         ? {
             onToggle: () =>
@@ -191,8 +268,9 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
         : {})}
     />
   );
-  // As the list has it now: a change saved in the sheet shows there at once.
-  const shown = opened && (people.find((r) => r.id === opened.id) ?? opened);
+  // The newer of the list's row and the one kept here, so a change shows at once and the next save is never sent with an old version.
+  const listed = opened && people.find((r) => r.id === opened.id);
+  const shown = listed && (listed.version ?? 0) >= (opened?.version ?? 0) ? listed : opened;
   const exporting = exportKey && <ExportButton exportKey={exportKey} what={`the ${plural} on screen`} params={{ q: query || undefined }} />;
   return (
     <>
@@ -201,11 +279,11 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           <ListHeader
             tour="person-search"
             search={<SearchBox {...box} placeholder={counted ? `Search ${counted.toLocaleString('en')} ${counted === 1 ? noun : `${noun}s`}` : `Search ${noun}s`} trailing={<ReportToolsSlot />} />}
-            where={<ShopNow name="All your branches" />}
+            where={<ShopNow name={places} />}
             heads={people.length > 0 && (
               <div className="ps-headings people-heads" data-columns="2" aria-hidden="true">
                 <span className="ps-first">Customer</span>
-                <span>Owes, all your branches</span>
+                <span>{over === places ? 'Owes' : `Owes, ${over}`}</span>
               </div>
             )}
           />
@@ -225,7 +303,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           {problems}
         </>
       )}
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <ListPending paused={rows.fetchStatus === 'paused'} />}
       <Problem error={rows.error} />
       {!phone && searchable && <div data-tour="person-search"><SearchBox {...box} /></div>}
       {!phone && exporting}
