@@ -43,6 +43,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
@@ -257,7 +258,15 @@ class LoanService {
                         Cursor.encode(items.getLast().row().createdAt() + "|"
                                 + items.getLast().row().id()))
                 : null;
-        return new LoanPage(items.stream().map(Search.Ranked::row).toList(), next);
+        List<LoanListItem> listed = items.stream().map(Search.Ranked::row).toList();
+        if (memberId != null) {
+            Map<UUID, Integer> late =
+                    repo.daysLate(listed.stream().map(LoanListItem::id).toList(), today());
+            listed = listed.stream()
+                    .map(l -> l.withDaysLateNow(late.getOrDefault(l.id(), 0)))
+                    .toList();
+        }
+        return new LoanPage(listed, next);
     }
 
     /** Draft only; omitted fields are unchanged; the new terms are checked against the loan's product version. */
@@ -575,8 +584,7 @@ class LoanService {
 
     private LoanResponse respond(Loan l) {
         ProductTerms product = versionOf(l);
-        String memberNo =
-                members.find(l.memberId()).map(MemberSummary::memberNo).orElse(null);
+        Optional<MemberSummary> member = members.find(l.memberId());
         List<Guarantor> guarantors = repo.guarantors(l.id()).stream()
                 .map(g -> new Guarantor(
                         g.memberId(),
@@ -602,7 +610,8 @@ class LoanService {
                 l.loanNo(),
                 l.branchId(),
                 l.memberId(),
-                memberNo,
+                member.map(MemberSummary::memberNo).orElse(null),
+                member.map(MemberSummary::fullName).orElse(null),
                 product.productId(),
                 product.productCode(),
                 l.productVersionId(),

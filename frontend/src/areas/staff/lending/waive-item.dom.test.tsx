@@ -66,18 +66,19 @@ afterEach(() => {
 describe('Waive fee or interest', () => {
   it('shows only for someone who may ask, and only on a row with something still due', async () => {
     shell(MANAGER);
-    const buttons = await screen.findAllByRole('button', { name: /^Waive fee or interest on item/ });
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Waive fee or interest on item 2']);
+    // Once in the table of a laptop, once in the rows of a phone (issue #1405); a screen shows one of the two.
+    const buttons = await screen.findAllByRole('button', { name: /^Waive fee or interest on item/, hidden: true });
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Waive fee or interest on item 2', 'Waive fee or interest on item 2']);
     cleanup();
     shell(['lending.loans.read']);
-    await screen.findByText('2026-12-23');
+    await screen.findAllByText('23 Dec 2026');
     expect(screen.queryByRole('button', { name: /^Waive fee or interest/ })).toBeNull();
   });
 
   it('refuses more than is due, reviews who, how much and why, then sends it once', async () => {
     lend.waiveItem.mockResolvedValue({ executed: false, outcome: { executed: false, approval_request_id: 'a1' } });
     shell(MANAGER);
-    fireEvent.click(await screen.findByRole('button', { name: 'Waive fee or interest on item 2' }));
+    fireEvent.click(within(await screen.findByRole('table')).getByRole('button', { name: 'Waive fee or interest on item 2' }));
     const sheet = await screen.findByRole('dialog');
     fireEvent.click(within(sheet).getByRole('radio', { name: /Fees/ }));
     fireEvent.change(within(sheet).getByLabelText(/Amount to waive/), { target: { value: '12000' } });
@@ -111,7 +112,7 @@ describe('Waive fee or interest', () => {
   it('says it is waived when it took effect at once', async () => {
     lend.waiveItem.mockResolvedValue({ executed: true, outcome: { executed: true } });
     shell([...MANAGER, 'lending.charges.waive_fee_interest']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Waive fee or interest on item 2' }));
+    fireEvent.click(within(await screen.findByRole('table')).getByRole('button', { name: 'Waive fee or interest on item 2' }));
     const sheet = await screen.findByRole('dialog');
     fireEvent.change(within(sheet).getByLabelText(/Amount to waive/), { target: { value: '5000' } });
     fireEvent.change(within(sheet).getByLabelText(/Why/), { target: { value: 'Goodwill after a late disbursement' } });

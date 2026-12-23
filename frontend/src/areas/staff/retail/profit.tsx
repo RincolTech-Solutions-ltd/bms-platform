@@ -6,7 +6,6 @@ import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { ToItems, ToSales, ToStock } from './analytics-ui';
-import { WORDS } from '../../../app/glossary';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { BranchRequired, CategoryLabel, Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -167,7 +166,8 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
     <>
       <h2>By branch</h2>
       <SummaryRows label="Branch" withCost={withCost} rows={branches.map((b) => ({ key: b.branch_id ?? '', name: nameOf(b.branch_id), sums: sumsOf(b) }))} />
-      <h2>{WORDS.allShops} together</h2>
+      {/* The figure under it says which shops: the ones the answer counted, not the choice at the top (issue #1401). */}
+      <h2>Together</h2>
     </>
   );
 }
@@ -285,7 +285,7 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
         <>
           <h2>By branch</h2>
           <FiguresTable label="Branch" onPayment={onPayment} rows={[...byBranch.entries()].map(([id, f]) => ({ key: id, name: nameOf(id), f }))} />
-          <h2>By day, {WORDS.allShops.toLowerCase()}</h2>
+          <h2>By day</h2>
         </>
       )}
       <FiguresTable label="Day" onPayment={onPayment} rows={days} />

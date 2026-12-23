@@ -172,7 +172,8 @@ Every number links to the table of rows that make it up, with the page filter. A
 the page; the CSV export (`lending.insights.export`, audited as `lending.insights.exported`) returns up to 10,000.
 A member is identified by member number; a name appears only in the action lists (`arrears`, `forecast`,
 `dormant_members`) and is reduced to initials in an export for a caller without `lending.members.read`. No table
-carries a phone number or an ID number.
+carries an ID number. `arrears` read on the screen carries the borrower's phone number (`phone`, kind `phone`) only for a caller
+with `lending.members.contact` in the loan's branch; its export never does (issue #1405, ADR-218).
 
 Every table with a loan number carries `loan_id`, and every table with a member number `member_id`, as columns of
 kind `id` (issue #863; `revenue_lines` has a loan only, `staff_activity` neither). They come from the same rows under

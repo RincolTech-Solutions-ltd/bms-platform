@@ -44,6 +44,9 @@ const methodName = (m?: string) => METHODS[m ?? ''] ?? m ?? '';
  */
 export function CreditControlView({ data, nameOf, sort, accounts = false }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean }) {
   const phone = useIsPhone();
+  // The names of the session are of open shops; a closed one still owed money is named by the answer (issue #1401).
+  const closed = new Map((data.closed_shops ?? []).map((c) => [c.branch_id, `${c.name} (closed)`]));
+  const shopOf = (id: string | undefined) => nameOf(id) || (closed.get(id) ?? '');
   const totals = data.totals ?? { owed_minor: 0 };
   const buyers = data.buyers ?? [];
   const overdue = data.overdue ?? [];
@@ -102,7 +105,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
               <tbody>
                 {overdue.map((o) => (
                   <tr key={o.sale_id}>
-                    <td>{accounts && o.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: o.customer_id }} aria-label={`Open the account of ${o.buyer_name}`}>{o.buyer_name}</Link> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {nameOf(o.branch_id)}{phone ? `, due ${showDate(o.due_date)}` : ''}</span></td>
+                    <td>{accounts && o.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: o.customer_id }} aria-label={`Open the account of ${o.buyer_name}`}>{o.buyer_name}</Link> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {shopOf(o.branch_id)}{phone ? `, due ${showDate(o.due_date)}` : ''}</span></td>
                     {!phone && <td>{showDate(o.due_date)}</td>}
                     <td className="num">{o.days_overdue} days</td>
                     <td className="num">{money(o.outstanding_minor ?? 0)}</td>

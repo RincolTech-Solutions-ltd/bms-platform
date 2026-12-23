@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.lending.watch.LoanWatchFindings;
 import com.rincoltech.bms.lending.watch.internal.WatchApi.LoanWatch;
 import com.rincoltech.bms.lending.watch.internal.WatchApi.WatchFinding;
 import java.util.ArrayList;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * AI is asked (ADR-212).
  */
 @Service
-class WatchService {
+class WatchService implements LoanWatchFindings {
 
     /** Who may see Loans to watch: the owner and the administrators, and the readers of the lending reports. */
     static final String PERMISSION = "lending.reports.portfolio";
@@ -83,6 +84,17 @@ class WatchService {
             case 'p' -> "a product";
             default -> "a branch";
         };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Told> forCaller(int most) {
+        WatchScope s = scope(CurrentPrincipal.require().branchFilter(PERMISSION, null));
+        return findings(s).stream()
+                .limit(most)
+                .map(f -> new Told(
+                        f.kind(), Words.capital(f.template()), Words.nextStep(f.kind()), f.linkKind(), f.linkId()))
+                .toList();
     }
 
     @Transactional(readOnly = true)

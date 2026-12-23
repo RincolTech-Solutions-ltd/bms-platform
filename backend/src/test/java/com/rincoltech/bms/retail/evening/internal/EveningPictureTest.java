@@ -172,6 +172,7 @@ class EveningPictureTest {
                 .as("stored before the scope was")
                 .isEqualTo("Sales, 2 shops");
         assertThat(EveningPicture.salesOf(covering(two, 2))).isEqualTo("Sales, all shops");
+        assertThat(EveningPicture.salesOf(covering(two, 2, true))).isEqualTo("Sales, all open shops");
         Report some = covering(two, 3);
         assertThat(EveningPicture.salesOf(some)).isEqualTo("Sales, 2 of 3 shops");
         assertThat(String.join(" ", picture.texts(some)))
@@ -180,6 +181,10 @@ class EveningPictureTest {
     }
 
     static Report covering(Report r, int of) {
+        return covering(r, of, false);
+    }
+
+    static Report covering(Report r, int of, boolean closedLeftOut) {
         return new Report(
                 r.businessDate(),
                 r.businessName(),
@@ -196,6 +201,6 @@ class EveningPictureTest {
                 null,
                 null,
                 FiguresCover.named(
-                        r.shops().stream().map(EveningApi.ShopDay::name).toList(), of));
+                        r.shops().stream().map(EveningApi.ShopDay::name).toList(), of, closedLeftOut));
     }
 }

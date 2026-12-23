@@ -522,14 +522,14 @@ describe('what the cards of Home cover (issue #1401)', () => {
     expect(await screen.findByText(says('UGX 420,000 is late on 1 loan.'))).toBeTruthy();
     expect(calls.brief).toHaveBeenLastCalledWith(undefined);
     expect(calls.summary).toHaveBeenLastCalledWith(undefined);
-    await waitFor(() => expect(covers('Lending')).toEqual(['All branches, as of today']));
+    await waitFor(() => expect(covers('Lending')).toEqual(['All branches, as of today', 'Requests you made or may decide']));
   });
 
   it('tells a loan officer the loans on the card are their own', async () => {
     calls.summary.mockResolvedValue({ ...loans, covers: { ...every, people: 'own' } });
     calls.approvals.mockResolvedValue({ items: [] });
     show(lender, 'all');
-    await waitFor(() => expect(covers('Lending')).toEqual(['Your own loans, all branches, as of today']));
+    await waitFor(() => expect(covers('Lending')).toEqual(['Your own loans, all branches, as of today', 'Requests you made or may decide']));
   });
 
   it('gives a supervisor of one shop the money of that shop by name, and their stock count its own shops', async () => {

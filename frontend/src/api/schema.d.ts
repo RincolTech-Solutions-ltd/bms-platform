@@ -1242,6 +1242,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/advisor/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the business may be asked about now, how many questions are left today, and a few to begin with */
+        get: operations["getAskBusinessStatus"];
+        put?: never;
+        /** Ask about the lending business in plain words: events named progress (AskBusinessProgress), then one named answer; the model only chooses among sentences our code wrote from the records */
+        post: operations["askBusiness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/advisor/ask/{questionId}/wrong": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that an answer you got is wrong: kept as a mark with which lookups ran, never the question or the answer */
+        post: operations["markAskBusinessWrong"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/advisor/brief": {
         parameters: {
             query?: never;
@@ -10961,6 +10996,90 @@ export interface components {
             id?: string;
             title?: string;
         };
+        AskBusinessAnswer: {
+            /** @description A sentence under the lines, or null */
+            after?: string;
+            /** @description A sentence over the lines, or null */
+            before?: string;
+            choice?: components["schemas"]["AskBusinessChoice"];
+            /** Format: uuid */
+            conversation_id?: string;
+            /** @description answered; cannot (the records do not hold it, or only part); plain (our own choice of what was found); choose (a name fits several); language; not_allowed; refused (off, the day's questions are used, or no provider); failed */
+            kind?: string;
+            /** Format: int32 */
+            left?: number;
+            lines?: components["schemas"]["AskBusinessLine"][];
+            link?: components["schemas"]["AskBusinessLink"];
+            notes?: string[];
+            /**
+             * Format: uuid
+             * @description To mark this answer as wrong; null when nothing was asked
+             */
+            question_id?: string;
+            /** @description A closed word for refused, plain and failed; else null */
+            reason?: string;
+            step?: components["schemas"]["AskBusinessRow"];
+        };
+        /** @description A name in the question fits several: the person picks one and asks again */
+        AskBusinessChoice: {
+            options?: components["schemas"]["AskBusinessOption"][];
+            word?: string;
+        };
+        AskBusinessChosen: {
+            /** Format: uuid */
+            id?: string;
+            word: string;
+        };
+        AskBusinessLine: {
+            link?: components["schemas"]["AskBusinessLink"];
+            rows?: components["schemas"]["AskBusinessRow"][];
+            text?: string;
+        };
+        /** @description The screen that goes with before or after */
+        AskBusinessLink: {
+            /** Format: uuid */
+            id?: string;
+            /** @description loan, member, members, loans, late, insights, performance, investments, reports or help */
+            screen?: string;
+        };
+        AskBusinessOption: {
+            detail?: string;
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+        };
+        AskBusinessRequest: {
+            chosen?: components["schemas"]["AskBusinessChosen"];
+            /**
+             * Format: uuid
+             * @description The conversation this follows, from an earlier answer; null for a new one
+             */
+            conversation_id?: string;
+            question: string;
+        };
+        /** @description One thing to do next, or null */
+        AskBusinessRow: {
+            link?: components["schemas"]["AskBusinessLink"];
+            text?: string;
+        };
+        AskBusinessStatus: {
+            /** @description A few questions that fit this business now */
+            examples?: string[];
+            /**
+             * Format: int32
+             * @description Questions the business may still ask today
+             */
+            left?: number;
+            /** @description Whether a question may be asked now */
+            on?: boolean;
+            /** @description Why not: off, daily_limit, unavailable or not_allowed; null when it may */
+            reason?: string;
+            /** @description What to tell the person when it may not, else null */
+            text?: string;
+        };
+        AskBusinessWrong: {
+            noted?: boolean;
+        };
         AskFiguresStatus: {
             /** @description Questions about the business's own figures may be asked now (issue #1148, ADR-176); while false the box is not shown */
             enabled?: boolean;
@@ -12989,7 +13108,7 @@ export interface components {
         };
         InsightsColumn: {
             key?: string;
-            /** @description text, money, count, date, days, basis_points, or id: a record id (loan_id, member_id) for a link, not drawn as a column and left out of the CSV (issue #863) */
+            /** @description text, money, count, date, days, basis_points, or id: a record id (loan_id, member_id) for a link, not drawn as a column and left out of the CSV (issue #863), or phone: the borrower's number on the arrears table, only with lending.members.contact in the loan's branch and never in the CSV (issue #1405) */
             kind?: string;
             label?: string;
         };
@@ -13977,6 +14096,8 @@ export interface components {
             loan_no?: string;
             /** Format: uuid */
             member_id?: string;
+            /** @description Issue #1405: the borrower's name, as the loan list shows it to the same reader */
+            member_name?: string;
             member_no?: string;
             /** Format: uuid */
             officer_user_id?: string;
@@ -14242,6 +14363,11 @@ export interface components {
             /** Format: date-time */
             created_at?: string;
             currency?: string;
+            /**
+             * Format: int32
+             * @description Issue #1405: the days late worked out from the schedule as it is read, only in a list of one member's loans (member_id); absent otherwise. days_past_due is the stored figure
+             */
+            days_late_now?: number;
             /** Format: int32 */
             days_past_due?: number;
             /** Format: date */
@@ -29199,6 +29325,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentMethodMappingList"];
+                };
+            };
+        };
+    };
+    getAskBusinessStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskBusinessStatus"];
+                };
+            };
+        };
+    };
+    askBusiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskBusinessRequest"];
+            };
+        };
+        responses: {
+            /** @description The events; the data of the last one, answer, is this body */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AskBusinessAnswer"];
+                };
+            };
+        };
+    };
+    markAskBusinessWrong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                questionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskBusinessWrong"];
                 };
             };
         };

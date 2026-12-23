@@ -62,13 +62,13 @@ public record FiguresCover(
                 EVERYONE);
     }
 
-    /** The named shops out of {@code of} a report could hold. */
-    public static FiguresCover named(List<String> names, int of) {
+    /** The named shops out of {@code of} a report could hold; {@code closedLeftOut}: closed ones it could not. */
+    public static FiguresCover named(List<String> names, int of, boolean closedLeftOut) {
         return new FiguresCover(
                 names.size(),
                 of,
                 !names.isEmpty() && names.size() >= of,
-                false,
+                closedLeftOut,
                 names.size() == 1 ? names.getFirst() : null,
                 false,
                 EVERYONE);

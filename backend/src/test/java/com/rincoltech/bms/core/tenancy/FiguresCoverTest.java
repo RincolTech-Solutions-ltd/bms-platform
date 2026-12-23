@@ -45,10 +45,17 @@ class FiguresCoverTest {
 
     @Test
     void theShopsChosenForAReportAreCountedAgainstThoseItCouldHold() {
-        assertThat(FiguresCover.named(List.of("Town Shop", "Market Shop"), 3).shopWords())
+        assertThat(FiguresCover.named(List.of("Town Shop", "Market Shop"), 3, false)
+                        .shopWords())
                 .isEqualTo("2 of 3 shops");
-        assertThat(FiguresCover.named(List.of("Town Shop"), 3).shopWords()).isEqualTo("Town Shop");
-        assertThat(FiguresCover.named(List.of("Town Shop", "Market Shop"), 2).shopWords())
+        assertThat(FiguresCover.named(List.of("Town Shop"), 3, false).shopWords())
+                .isEqualTo("Town Shop");
+        assertThat(FiguresCover.named(List.of("Town Shop", "Market Shop"), 2, false)
+                        .shopWords())
                 .isEqualTo("All shops");
+        assertThat(FiguresCover.named(List.of("Town Shop", "Market Shop"), 2, true)
+                        .shopWords())
+                .as("a shop closed since is left out")
+                .isEqualTo("All open shops");
     }
 }

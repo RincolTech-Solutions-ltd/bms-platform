@@ -78,7 +78,7 @@ export const appraisePage: Tour = {
       target: 'appraise-loan',
       module: 'lending',
       title: 'The application',
-      body: 'What the member asked for, and the largest payment it would mean.',
+      body: 'Whose loan it is, what they asked for, and the largest payment it would mean. The rest of the application is under the form.',
     },
     {
       id: 'money',
@@ -99,7 +99,8 @@ export const appraisePage: Tour = {
 
 export const decidePage: Tour = {
   id: 'page-loan-decide',
-  version: 1,
+  // Version 2: what the member already owes comes before the decision, and the appraisal after it (issue #1405).
+  version: 2,
   title: 'This page: decide',
   audience: (me) => lendingTenant(me) && held(me, LOANS_APPROVE),
   autoStart: false,
@@ -110,7 +111,7 @@ export const decidePage: Tour = {
       target: 'decide-loan',
       module: 'lending',
       title: 'The application',
-      body: 'Read what was asked for and the appraisal under it. The score only advises.',
+      body: 'Whose loan it is, what they asked for, what they already owe and what is late. The score only advises. The whole appraisal is under the form.',
     },
     {
       id: 'choice',

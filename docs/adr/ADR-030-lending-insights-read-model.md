@@ -6,7 +6,8 @@ Proposed (issue #153, expectation 7 of the pilot brief: live insights on loan an
 performance, member activity and operational trends). Builds on ADR-002 (module boundaries),
 ADR-003 (row-level security), ADR-004 (integer money, the ledger), ADR-008 (jobs), ADR-024 (the
 outbox) and ADR-026 (loan servicing). Adds migration `V33` (the number is confirmed when the pull
-request is marked ready, as Flyway runs with `outOfOrder` off).
+request is marked ready, as Flyway runs with `outOfOrder` off). Amended by ADR-218 (issue #1405):
+the late loans read on the screen may carry the borrower's phone number for whoever may call them.
 
 ## Context
 

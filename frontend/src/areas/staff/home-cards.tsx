@@ -339,7 +339,7 @@ function LendingCard({ parts }: { parts: Parts }) {
           </Figure>
         )}
         {parts.approvals && (
-          <Figure label="Waiting for approval" query={approvals}>
+          <Figure label="Waiting for approval" query={approvals} covers={<span className="covers">Requests you made or may decide</span>}>
             {() => <Link to="/staff/approvals">{waiting}{approvals.data?.next_cursor ? '+' : ''}</Link>}
           </Figure>
         )}

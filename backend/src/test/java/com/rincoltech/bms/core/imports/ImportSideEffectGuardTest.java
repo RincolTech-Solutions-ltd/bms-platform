@@ -78,6 +78,9 @@ class ImportSideEffectGuardTest {
             Map.entry("MemberService.java", "a read-only check of the plan's member limit"),
             Map.entry("RunExecutor.java", "a read-only poll for a report run's cancel"),
             Map.entry("AiCallLog.java", "the AI gateway's call log, which refuses to run inside a transaction"),
+            Map.entry(
+                    "AssistantQuestionLog.java",
+                    "the assistant's questions and its daily allowance; a question refuses to open inside a transaction"),
             Map.entry("SmsOutboxChannel.java", "the SMS channel's mode; its delivery row is the outbox worker's"),
             Map.entry("SmsDeliveryReports.java", "a daily count of the provider's delivery reports"),
             Map.entry("PaymentsSettingsGroup.java", "a read-only read of the payment settings"),

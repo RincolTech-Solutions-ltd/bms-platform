@@ -17,6 +17,7 @@ import {
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
+import { AskedFor, borrowerOf } from './loan-top';
 import { LendingGate } from './loans';
 import { businessToday, businessZone } from '../../../api/retail';
 import { amountText, currencyOf, draftsFirst, money, tenantCurrency } from './loan-state';
@@ -197,6 +198,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           <button type="button" className="btn btn-block" onClick={() => setStartNew(draft.memberId)}>Start a new one</button>
         </section>
       )}
+      {loaded && <AskedFor loan={loaded} page="Change" />}
       <FieldsNeededNote />
       {tried && form.count(order) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
       <SaveGuardNotice guard={guard} what="application" found={(l) => <Link to="/staff/lending/loans/$loanId" params={{ loanId: l.id ?? '' }}>Open draft {l.loan_no}</Link>} />
@@ -205,7 +207,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           <p className="mf-field">
             <span className="ph-label">Member and product</span>
             <br />
-            Member {base?.member_no}, product {base?.product_code}
+            {base?.member_name ? `${base.member_name} (${base.member_no ?? ''})` : `Member ${base?.member_no ?? ''}`}, product {base?.product_code}
           </p>
         ) : (
           <>
@@ -349,7 +351,7 @@ export function EditApplicationBody({ loanId }: { loanId: string }) {
   const loan = useQuery({ queryKey: ['lending', 'loan', loanId], queryFn: () => api.get(loanId) });
   const l = loan.data;
   return (
-    <LendingGate title="Change the application">
+    <LendingGate title={borrowerOf(l, 'Change the application')}>
       {loan.isPending && <p className="loading">Loading the application</p>}
       <Problem error={loan.error} />
       {l && (applicationSteps(me, l).includes('edit') ? <ApplicationForm loan={l} /> : <NoAccess what="change this application" />)}

@@ -52,7 +52,7 @@ export default {
       caption: 'The weeks that were missed',
       say: 'Under Schedule, every instalment. The three weeks he missed are marked Overdue.',
       async run(d) {
-        const overdue = d.page.getByRole('region', { name: 'Schedule' }).getByText('Overdue');
+        const overdue = d.page.getByRole('list', { name: 'Payments' }).getByText('Late');
         await d.see(overdue.first(), 'the missed weeks are overdue');
         await d.scrollTo(overdue.first());
         await d.show(overdue.first());

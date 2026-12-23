@@ -886,15 +886,23 @@ export const loansPage: Tour = {
   ],
 };
 
-// Version 2 adds the application steps (issue #280 slices 3 and 4): where it stands and the next step.
+// Version 2 adds the application steps (issue #280 slices 3 and 4): where it stands and the next step. Version 3 starts with what
+// is still to pay (issue #1405).
 export const loanPage: Tour = {
   id: 'page-loan',
-  version: 2,
+  version: 3,
   title: 'This page: one loan',
   audience: (me) => held(me, LOANS),
   autoStart: false,
   page: '/staff/lending/loans/$loanId',
   steps: [
+    {
+      id: 'still-owed',
+      target: 'loan-still-owed',
+      optional: true,
+      title: 'What is still to pay',
+      body: 'The whole amount left, what is late and by how many days, and the next payment.',
+    },
     {
       id: 'actions',
       target: 'loan-actions',
@@ -937,14 +945,14 @@ export const loanPage: Tour = {
       id: 'balances',
       target: 'loan-balances',
       optional: true,
-      title: 'What is owed',
-      body: 'See what is still owed, what is late and when the next payment is due.',
+      title: 'The balances in full',
+      body: 'What is left of the loan itself, the interest, the fees and any penalties, and what has been paid.',
     },
     {
       id: 'schedule',
       target: 'loan-schedule',
       title: 'The schedule',
-      body: 'Each payment the member should make, and what has been paid so far.',
+      body: 'Each payment the member should make, and whether it is paid or late. On a phone, tap one to see what it is made of.',
     },
     {
       id: 'transactions',

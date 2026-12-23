@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  *   <li>a run of six or more digits (a phone, an ID or account number, a plain large amount: facts are
  *       sent in their grouped display form, {@code 1,250,000}, so they are not in this class);
  *   <li>an email address;
- *   <li>a Uganda mobile number in any spacing, with or without {@code +256}, and any {@code +} number of
+ *   <li>a Uganda number in any spacing, with or without {@code +256} or its first 0, and any {@code +} number of
  *       ten to fourteen digits, split by spaces, dots, dashes, slashes, underscores or brackets;
  *   <li>a national ID number shape ({@code CM} or {@code CF} and twelve letters or digits).
  * </ul>
@@ -49,6 +49,13 @@ final class PromptScreen {
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
     private static final Pattern UGANDA_MOBILE =
             Pattern.compile("(?<!\\d)(?:\\+?256|0)" + SEP + "*7(?:" + SEP + "*\\d){8}(?!\\d)");
+    /**
+     * Nine digits from 2 to 7 on, split by spaces, dots or dashes or not at all: a Uganda number without its first 0. Groups split by
+     * commas are money, as facts are sent.
+     */
+    private static final Pattern NINE_DIGITS =
+            Pattern.compile("(?<![\\d,.])[2-7](?:[ \\p{Z}./_\\-()]{0,2}\\d){8}(?![\\d]|[,.]\\d)");
+
     private static final Pattern INTERNATIONAL = Pattern.compile("(?<!\\d)\\+\\d(?:" + SEP + "*\\d){9,13}(?!\\d)");
     private static final Pattern NIN = Pattern.compile("(?<![A-Za-z0-9])[Cc][MFmf][A-Za-z0-9]{12}(?![A-Za-z0-9])");
 
@@ -81,7 +88,9 @@ final class PromptScreen {
             return Optional.of(Finding.EMAIL);
         }
         String rest = setAside(text);
-        if (UGANDA_MOBILE.matcher(rest).find() || INTERNATIONAL.matcher(rest).find()) {
+        if (UGANDA_MOBILE.matcher(rest).find()
+                || INTERNATIONAL.matcher(rest).find()
+                || NINE_DIGITS.matcher(rest).find()) {
             return Optional.of(Finding.PHONE);
         }
         if (NIN.matcher(rest).find()) {
