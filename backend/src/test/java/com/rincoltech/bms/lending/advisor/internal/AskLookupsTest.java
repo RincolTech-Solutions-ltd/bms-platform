@@ -759,7 +759,7 @@ class AskLookupsTest {
                 m -> mine(m.group(1)).isEmpty()
                         && everOf(m.group(1)).stream()
                                 .allMatch(l -> l.lent().paid().isEmpty()));
-        shape("Nothing is paid yet on the loan " + M + " has now\\.", m -> {
+        shape("No payment is recorded yet on the loan " + M + " has now\\.", m -> {
             List<Loan> l = mine(m.group(1));
             return l.size() == 1 && l.getFirst().lent().paid().isEmpty();
         });
@@ -771,7 +771,7 @@ class AskLookupsTest {
                     return l.size() == 1 && paidOn(l, m.group(2), m.group(3), m.group(4));
                 });
         shape(
-                M + "'s (earlier loans?, now closed|loans? that (?:was|were) written off): " + U
+                M + "'s (other loans?, now closed|loans? that (?:was|were) written off): " + U
                         + " paid, the last payment on " + DAY + "\\.",
                 m -> {
                     boolean lost = m.group(2).contains("written");
@@ -784,7 +784,7 @@ class AskLookupsTest {
                 });
         shape(
                 M
-                        + " (?:has not fully paid (?:any of )?the (\\d+) instalments? that fell due|paid (\\d+) instalments? on time and (none|\\d+) late) on (the loans? they have now|earlier loans)(?:, and (\\d+) that fell due (?:is|are) not fully paid)?, going by BMS\\.",
+                        + " (?:has not fully paid (?:any of )?the (\\d+) instalments? that fell due|paid (\\d+) instalments? on time and (none|\\d+) late) on (the loans? they have now|other loans)(?:, and (\\d+) that fell due (?:is|are) not fully paid)?, going by BMS\\.",
                 m -> {
                     List<Loan> runs = mine(m.group(1));
                     List<Loan> of = m.group(5).startsWith("the")
@@ -1402,8 +1402,8 @@ class AskLookupsTest {
     }
 
     private static final java.util.regex.Pattern EACH =
-            java.util.regex.Pattern.compile("^The loan of " + U + " given on " + DAY + ": (?:(nothing paid yet)|" + U
-                    + " paid(?:, the last payment " + U + ")?,? on " + DAY + ")$");
+            java.util.regex.Pattern.compile("^The loan of " + U + " given on " + DAY + ": (?:(no payment recorded yet)|"
+                    + U + " paid(?:, the last payment " + U + ")?,? on " + DAY + ")$");
 
     /** Several running loans: each has its own row, with what was paid on it and on no other. */
     private void eachLoan(String heading, List<Row> rows) {
@@ -1614,9 +1614,9 @@ class AskLookupsTest {
         table.put(
                 List.of(closed, closedToo, runs),
                 List.of(
-                        "Nothing is paid yet on the loan M has now.",
-                        "M's earlier loans, now closed: UGX 499,000 paid, the last payment on 1 October."));
-        table.put(List.of(runs), List.of("Nothing is paid yet on the loan M has now."));
+                        "No payment is recorded yet on the loan M has now.",
+                        "M's other loans, now closed: UGX 499,000 paid, the last payment on 1 October."));
+        table.put(List.of(runs), List.of("No payment is recorded yet on the loan M has now."));
         table.put(
                 List.of(runs.and(october.plusDays(30), 60_000)),
                 List.of("M has paid UGX 60,000 on the loan they have now, on 8 November."));
@@ -1624,17 +1624,17 @@ class AskLookupsTest {
                 List.of(closed, runs.and(october.plusDays(30), 60_000).and(october.plusDays(60), 40_000)),
                 List.of(
                         "M has paid UGX 100,000 on the loan they have now, the last payment UGX 40,000 on 8 December.",
-                        "M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+                        "M's other loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
         table.put(
                 List.of(closed, runs, second.and(october.plusDays(40), 75_000)),
                 List.of(
                         "What M has paid on each loan they have now:",
-                        "The loan of UGX 700,000 given on 9 October: nothing paid yet",
+                        "The loan of UGX 700,000 given on 9 October: no payment recorded yet",
                         "The loan of UGX 300,000 given on 12 October: UGX 75,000 paid, on 18 November",
-                        "M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+                        "M's other loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
         table.put(
                 List.of(closed),
-                List.of("M's earlier loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
+                List.of("M's other loan, now closed: UGX 400,000 paid, the last payment on 11 May 2026."));
         table.put(List.of(), List.of("No loan payment from M is recorded yet."));
         table.forEach((loans, said) -> {
             MadeUpLender b = new MadeUpLender("one person");
@@ -1655,7 +1655,7 @@ class AskLookupsTest {
             // Right after the loan, in the short form too, no amount of another loan stands without saying so.
             found.lines().stream()
                     .filter(l -> l.about().startsWith("person_paid_"))
-                    .forEach(l -> assertThat(l.brief()).matches("(?:Earlier loans|An earlier loan), now closed: .*"));
+                    .forEach(l -> assertThat(l.brief()).matches("(?:Other loans|Another loan), now closed: .*"));
             // Beside the large amount stands one fact.
             found.lines().stream()
                     .filter(l -> l.figure() != null)

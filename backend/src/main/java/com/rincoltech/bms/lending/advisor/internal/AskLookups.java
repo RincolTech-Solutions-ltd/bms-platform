@@ -1197,7 +1197,7 @@ final class AskLookups {
         paid(out, who, loans, s);
         String these = loans.size() == 1 ? " on the loan they have now" : " on the loans they have now";
         habit(out, "person_habit", who, s.now(), these);
-        habit(out, "person_habit_before", who, s.earlier(), " on earlier loans");
+        habit(out, "person_habit_before", who, s.earlier(), " on other loans");
         // A business that came to BMS lately has older loans on paper: here that is said each time.
         String since = reach.completeSince() == null || reach.completeSince().isBefore(today.minusYears(1))
                 ? "."
@@ -1260,10 +1260,10 @@ final class AskLookups {
             out.say(
                     "person_paid",
                     p == null
-                            ? "Nothing is paid yet on the loan " + who + " has now."
+                            ? "No payment is recorded yet on the loan " + who + " has now."
                             : who + " has paid " + money(p.minor()) + on + last(p) + ".",
                     p == null
-                            ? "Nothing is paid yet" + on + "."
+                            ? "No payment is recorded yet" + on + "."
                             : "They have paid " + money(p.minor()) + on + last(p) + ".",
                     Link.loan(loans.getFirst().loanId()));
         } else if (!loans.isEmpty()) {
@@ -1278,7 +1278,7 @@ final class AskLookups {
                                         "The loan of " + money(l.principalMinor())
                                                 + (l.lentOn() == null ? "" : " given on " + day(l.lentOn())) + ": "
                                                 + (p == null
-                                                        ? "nothing paid yet"
+                                                        ? "no payment recorded yet"
                                                         : money(p.minor()) + " paid" + last(p)),
                                         Link.loan(l.loanId()));
                             })
@@ -1291,8 +1291,8 @@ final class AskLookups {
                 s,
                 "closed",
                 s.finished(),
-                "earlier loan, now closed",
-                "earlier loans, now closed");
+                "other loan, now closed",
+                "other loans, now closed");
         earlier(
                 out,
                 "person_paid_lost",
@@ -1337,7 +1337,7 @@ final class AskLookups {
                 who + "'s " + name + paid,
                 (name.equals(many)
                                 ? Character.toUpperCase(name.charAt(0)) + name.substring(1)
-                                : (name.startsWith("e") ? "An " : "A ") + name)
+                                : (name.startsWith("other") ? "An" : "A ") + name)
                         + paid,
                 null);
     }

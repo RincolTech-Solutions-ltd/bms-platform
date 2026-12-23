@@ -674,10 +674,10 @@ class AskBusinessIT extends LendingBookFixtures {
         });
         assertThat(lines(ask("what should I say to Test Borrower 03")))
                 .containsExactly(
-                        "Nothing is paid yet on the loan Test Borrower 03 has now.",
-                        "An earlier loan, now closed: UGX 600,000 paid, the last payment on 21 November.",
+                        "No payment is recorded yet on the loan Test Borrower 03 has now.",
+                        "Another loan, now closed: UGX 600,000 paid, the last payment on 21 November.",
                         "They have not fully paid the 1 instalment that fell due on the loan they have now, going by BMS.",
-                        "They paid 2 instalments on time and none late on earlier loans, going by BMS.",
+                        "They paid 2 instalments on time and none late on other loans, going by BMS.",
                         "They have paid off 1 loan in BMS, UGX 500,000 lent in all.");
         JsonNode status = ok(send(HttpMethod.GET, "/api/v1/lending/advisor/ask", as(owner, OWNER, "*", null), null));
         assertThat(status.get("used").asInt()).isEqualTo(1);

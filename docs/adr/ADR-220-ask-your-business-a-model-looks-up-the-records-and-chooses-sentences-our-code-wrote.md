@@ -64,7 +64,7 @@ passed. The issue asked how strict the wording can be while an answer still read
      hold the whole book. The morning brief and Explain this use it too.
    - **A payment is told of its loan** (issue #1457). "All recorded payments come to ..." stood right after a running loan on which nothing
      was paid: the money was that of two closed ones. `LoanRecords.Story` gives payments and habits loan by loan, and `AskLookups` tells
-     the running loan first, each by itself where there are several, and earlier loans only as such.
+     the running loan first, each by itself where there are several, and other loans only as such.
 4. **Lookups are thin and run as the person.** `LoanRecords` (`lending.insights`), `LendingPerformance` and `LoanWatchFindings`
    resolve the caller's own scope on every call, as the screens do, in short read-only transactions under row-level security. An input
    is checked: a code must be one this conversation gave, a day a day. Savings and investments also need `lending.savings.read` and
