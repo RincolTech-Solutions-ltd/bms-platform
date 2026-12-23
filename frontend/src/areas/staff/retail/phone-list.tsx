@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { waiting } from '../../../offline/outbox';
 import { useOnline, useOutbox } from '../../../offline/offline-context';
 
@@ -25,5 +25,9 @@ export function useTopOnSearch(term: string, phone: boolean): void {
   }, [term, phone]);
 }
 
-/** Offline, on a list this phone never loaded. */
-export const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+
+/** A list whose first answer has not come: loading, or offline (`paused`) with nothing kept, which never ends by itself. */
+export function ListPending({ paused, children = <p className="loading">Loading</p> }: { paused: boolean; children?: ReactNode }) {
+  return paused ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p> : <>{children}</>;
+}

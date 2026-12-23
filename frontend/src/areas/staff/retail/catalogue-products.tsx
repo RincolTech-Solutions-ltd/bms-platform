@@ -44,7 +44,7 @@ import { Folded } from '../../../app/ui/Folded';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
-import { NOT_ON_PHONE, ShopNow, toTop, useTopOnSearch } from './phone-list';
+import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
 import { ScreenToast } from './toast';
 import { Gate, ItemPageLink, Problem, money, useBranchView, useIsPhone, useProfitAccess, useToast } from './ui';
 import { WORDS } from '../../../app/glossary';
@@ -911,9 +911,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
   return (
     <>
       {top}
-      {page.isPending && (page.fetchStatus === 'paused'
-        ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p>
-        : <p className="loading">Loading</p>)}
+      {page.isPending && <ListPending paused={page.fetchStatus === 'paused'} />}
       <Problem error={page.error} />
       {page.data && items.length === 0 && !looking && (search.term ? (
         <NoItem
