@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The nightly snapshot (FR-ARR-02), written here until the arrears job of increment 6 (#109)
  * takes the table over. Each run fills every business date after the last one written, up to
  * yesterday, starting from the first disbursement, at most {@link #MAX_DAYS_PER_RUN} days a run,
- * and always rewrites yesterday so a late repayment dated yesterday is reflected.
+ * and always rewrites yesterday. What is recorded later with an earlier date is put right by {@link SnapshotRewriter}.
  */
 @Service
 class SnapshotService implements InsightsSnapshots {
@@ -36,6 +36,7 @@ class SnapshotService implements InsightsSnapshots {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public long backfill(LocalDate from, LocalDate to) {
+        positions.lockNights(true);
         long rows = 0;
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
             rows += positions.writeSnapshot(d);
@@ -46,6 +47,7 @@ class SnapshotService implements InsightsSnapshots {
     /** The nightly run for the bound tenant; returns the number of dates written. */
     @Transactional(propagation = Propagation.MANDATORY)
     int nightly() {
+        positions.lockNights(true);
         LocalDate yesterday = clock.today(tenant.profile().timezone()).minusDays(1);
         Date last = jdbc.sql("SELECT max(business_date) FROM lending_loan_daily_snapshots")
                 .query(Date.class)

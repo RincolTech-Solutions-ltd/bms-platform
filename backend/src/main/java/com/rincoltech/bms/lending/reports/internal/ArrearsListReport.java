@@ -239,6 +239,7 @@ class ArrearsListReport extends PortfolioReport {
         total.add(null);
         total.add(null);
         table.total(total.toArray());
+        PastDate.note(out, !fromSnapshot[0]);
         if (fromSnapshot[0]) {
             out.note(
                     "Penalties outstanding are not shown: the nightly snapshot the figures were read from does not hold"
