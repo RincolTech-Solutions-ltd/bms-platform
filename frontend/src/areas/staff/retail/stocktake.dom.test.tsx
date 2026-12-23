@@ -800,4 +800,32 @@ describe('one item at a time on a phone', () => {
     expect(heading(/^Not counted yet \(3\)$/)).toBeTruthy();
     expect(document.activeElement?.id).toBe('count-row-A-1');
   });
+
+  it('counts what was typed when the phone\'s own Back is pressed', async () => {
+    phone();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Lamp Two/ }));
+    fireEvent.change(field('A-2'), { target: { value: '6' } });
+    await new Promise((r) => setTimeout(r, 150));
+    window.history.back();
+    await waitFor(() => expect(heading(/^Counted items \(1\)$/)).toBeTruthy());
+    expect(heading(/^Not counted yet \(2\)$/)).toBeTruthy();
+    expect(field('A-2').value).toBe('6');
+  });
+
+  it('shows a count kept with the cursor still in it as counted after a reload, and goes past it', async () => {
+    phone();
+    fireEvent.click(await screen.findByRole('button', { name: /^Test Lamp Two/ }));
+    fireEvent.change(field('A-2'), { target: { value: '6' } });
+    // A reload takes the page away with no blur: what is left is what the phone keeps.
+    const kept = Object.entries({ ...localStorage });
+    cleanup();
+    localStorage.clear();
+    for (const [k, v] of kept) localStorage.setItem(k, v as string);
+    open();
+    expect(await screen.findByRole('heading', { name: /^Counted items \(1\)$/ })).toBeTruthy();
+    expect(field('A-2').value).toBe('6');
+    fireEvent.click(screen.getByRole('button', { name: /^Test Lamp One/ }));
+    press('Save and next');
+    expect(field('A-3')).not.toBeNull();
+  });
 });

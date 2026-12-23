@@ -649,4 +649,6 @@ back to what opened it.
 
 61. On a phone, what is being changed or counted stands alone (issue #1476): no field of another item beside it. The Change sheet covers the
     screen (`Sheet full`), and Count stock lists its items as rows that open one at a time, with **Save and next** in the order of the list
-    and **Back to the list**, the phone's Back too. A scan opens the item it counted and keeps the Scan box. A laptop keeps the whole sheet.
+    and **Back to the list**, the phone's Back too. A scan opens the item it counted and keeps the Scan box.
+    A barcode a hand scanner types into an open count is a scan too (`scanner-typing.ts`): it opens that item, and the count stays as it was.
+    Every way out keeps the count as counted, and so does a reload. A laptop keeps the whole sheet.
