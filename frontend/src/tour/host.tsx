@@ -64,10 +64,12 @@ export function useTour(): TourApi {
 }
 
 // An element answers for its own data-tour id and for the ids in its data-tour-also list: on a phone the More tab stands for the
-// menu links it holds, since the drawer that drew them is gone (issue #539). The element's own id wins.
-function query(target: string): HTMLElement | null {
+// menu links it holds, since the drawer that drew them is gone (issue #539). The element's own id wins. What is in the closed account
+// menu (Refresh and Search on a phone's Home and lists, ADR-216) is answered for by the button that opens it.
+export function query(target: string): HTMLElement | null {
   const id = CSS.escape(target);
-  return document.querySelector<HTMLElement>(`[data-tour="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-tour-also~="${id}"]`);
+  const found = document.querySelector<HTMLElement>(`[data-tour="${id}"]`) ?? document.querySelector<HTMLElement>(`[data-tour-also~="${id}"]`);
+  return found?.closest('.top-menu-panel[hidden]') ? document.querySelector<HTMLElement>('[data-tour="top-menu"]') : found;
 }
 
 /**

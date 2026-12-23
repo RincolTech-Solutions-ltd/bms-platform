@@ -167,9 +167,10 @@ function bodyOf(item: OutboxItem) {
 }
 
 export function browserServices(): OfflineServices {
+  const connectivity = browserConnectivity(refreshFailedOffline);
   return {
     store: deviceStore(),
-    connectivity: browserConnectivity(refreshFailedOffline),
+    connectivity,
     host: window.location.host,
     now: () => new Date(),
     source: {
@@ -198,6 +199,7 @@ export function browserServices(): OfflineServices {
       signedInAs: signedInUser,
       refreshSession,
       refreshUnreachable: refreshFailedOffline,
+      serverUp: async () => !refreshFailedOffline() && (await connectivity.check()),
       // Two tabs of the app never send the same outbox at once.
       exclusive: browserTabLock(`bms-offline-sync:${scope}`),
       send: async (item) => {

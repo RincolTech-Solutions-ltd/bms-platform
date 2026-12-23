@@ -26,9 +26,9 @@
   flex: 1 1 0;
 }
 
-/* A page of one loan or one member (issue #1432) has no search under the bar: its name stands clear of it. */
-body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
-  margin-top: var(--space-3);
+/* A start page, or the page of one loan or one member (issue #1432), has no search joined to the bar: it stands clear of it. */
+.staff-bar-list.staff-bar-alone {
+  margin-bottom: var(--space-3);
 }
 
 /* The menu's own head names the business and shows the logo; the bar keeps the room for the shop. */
@@ -252,7 +252,8 @@ body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
 
 /* Nothing slides: the top bar and the chips leave with the page, and the search and the headings stay. */
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
-  .staff-bar-list,
+  /* Only where a search stays in its place: a bar that stands alone never leaves, or the menu and the shop would be out of reach. */
+  .staff-bar-list:not(.staff-bar-alone),
   .lh-chips {
     position: relative;
     top: auto;
