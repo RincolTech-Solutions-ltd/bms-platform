@@ -1033,6 +1033,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   page (`MoneyPage` in `areas/staff/tab-pages.tsx`) opens with Bank cash, Save, Expense and Advance as `Tile`s, from
   `moneyShortcuts` in `areas/staff/tabs.tsx`, each shown by its entry page's `canUse` (`recordBanking`, `recordSavings`,
   `recordExpense`, `recordAdvance`) and opening that page; tour `page-money` v4 (step `shortcuts`). Tests: `tabs.dom.test.tsx`.
+- **Built (Orders and the wholesale lists on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
+  change, no permission. Orders, Supplier payments, Documents, Quotations, Purchase orders, Goods received and Supplier invoices are in
+  `LIST_SCREENS` and draw `RecordHeader`, `RecordLines` and `ListFoot` (`retail/phone-list.tsx`) below 720px; `chipsFor` makes their
+  chips and `keepWithin` keeps the last answer across a filter but never across shops. `DocumentCard` and `QuotationCard` take `bare`
+  for the kit's Sheet. Tests: `trade-lists-phone.dom.test.tsx`, `layout/shop-lists.layout.test.ts`.
 - **Built (Items and Customers who owe on the phone header, issue #1402, ADR-216, FR-UXN-19):** PWA only, no migration, no API
   change, no permission. Both are in `LIST_SCREENS`; `ListBack` draws the arrow on every such list that is
   no tab of the session (`staffTabs`). `ItemLines` and

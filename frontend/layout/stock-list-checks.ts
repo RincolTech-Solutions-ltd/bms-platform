@@ -32,6 +32,21 @@ export async function scrollTo(page: Page, y: number, step = 60): Promise<void> 
   await settle(page.locator('.lh-heads'));
 }
 
+/** To the last line. A line not drawn yet has a height only guessed (content-visibility), so the page grows on the way: again until it stays. */
+export async function scrollToEnd(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    for (let still = 0, tries = 0; still < 5 && tries < 200; tries++) {
+      const end = document.documentElement.scrollHeight;
+      window.scrollTo(0, end);
+      await frame();
+      await frame();
+      still = document.documentElement.scrollHeight === end && window.scrollY + window.innerHeight >= end - 1 ? still + 1 : 0;
+    }
+  });
+  await settle(page.locator('.lh-heads'));
+}
+
 export interface Measured {
   /** Whole items on show, and the height of each. */
   items: number;
@@ -55,7 +70,9 @@ export const measure = (page: Page): Promise<Measured> =>
   page.evaluate(([width, rows]) => {
     const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
     const fixed = Math.max(...['.staff-bar', '.lh-search', '.lh-chips', '.lh-heads'].map((s) => box(s).bottom));
-    const tabs = box('.tab-bar').top;
+    // What stands over the list at the foot: the tabs, and the bar of a main action over them.
+    const foot = document.querySelector('main .action-bar')?.getBoundingClientRect();
+    const tabs = Math.min(box('.tab-bar').top, foot && foot.height > 0 ? foot.top : Infinity);
     const lines = [...document.querySelectorAll(rows)].map((l) => l.getBoundingClientRect()).filter((r) => r.height > 0 && r.top >= fixed - 1 && r.bottom <= tabs + 1);
     const where = document.querySelector<HTMLElement>('.lh-where');
     return {
