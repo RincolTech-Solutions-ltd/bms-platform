@@ -37,11 +37,11 @@ const PRIMARY = '.rt-primary, .btn-primary, .btn-brand, .btn-danger';
 
 /**
  * The screens, the selector of the main action of the ones that have one, of a secondary action under it, and of links drawn as
- * buttons that must be found and measured by name (`sized`): the stock card's Open the item, the Items ways to add sizes.
+ * buttons that must be found and measured by name (`sized`): an opened stock line's Open the item and Correct, the Items ways to add sizes.
  */
 const SCREENS: { screen: string; ready: string; main?: string; secondary?: string; sized?: string }[] = [
   { screen: 'sell', ready: '.sale-bar-action', main: '.sale-bar-action' },
-  { screen: 'stock', ready: '.stock-card, .cat-head', sized: '.stock-card .item-page-link' },
+  { screen: 'stock', ready: '.ps-line, .cat-head', sized: '.ps-detail > :is(a, button)' },
   { screen: 'buy', ready: 'main .rt-primary', main: 'main .rt-primary', secondary: 'main .action-bar + button' },
   { screen: 'money', ready: '.list-row' },
   { screen: 'expenses', ready: '.action-bar .rt-primary', main: '.action-bar .rt-primary' },
@@ -64,6 +64,8 @@ async function open(screen: string, ready: string, size: { width: number; height
   await openLayout(page, `layout/buttons.html?screen=${screen}`, page.locator(ready));
   // Set up your shop shows its Add these once a kind of shop is chosen; the PeriodPicker opens its sheet from Custom.
   if (screen === 'setup') await page.locator('main fieldset label').first().click();
+  // A line of My stock opens its item and Correct (issue #1395).
+  if (screen === 'stock' && phone) await page.locator('.ps-line').first().click();
   if (screen === 'period') {
     await page.locator('.period-picker .segmented > button', { hasText: 'Custom' }).click();
     await page.locator('.sheet-actions button').last().waitFor();
@@ -76,7 +78,7 @@ async function open(screen: string, ready: string, size: { width: number; height
  * Every target a person can tap, where it is drawn on the screen now: in the staff top bar, the page, an open sheet and the bottom
  * tabs, every button, link (bar a link inside running text, which WCAG 2.5.8 leaves out), summary, select, field and choice row.
  * What a sheet hides from a screen reader, or a closed details holds, cannot be tapped and is left out. `group` numbers the one
- * control a target is a part of, whose parts touch by design: the rows of one list, the parts of one Segmented or Stepper, the
+ * control a target is a part of, whose parts touch by design: the rows of one list (the lines of My stock too), the parts of one Segmented or Stepper, the
  * tabs; -1 for a target of its own. `cover` is the stuck or fixed bar a target is drawn in, null for one in the page.
  */
 async function targets(page: Page): Promise<Target[]> {
@@ -139,6 +141,7 @@ async function targets(page: Page): Promise<Target[]> {
         el.dataset.measured = String(index);
         const name = `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}"`;
         const control = el.matches('.row-list > li > .list-row, .row-list > .list-row') ? el.closest('.row-list')
+          : el.matches('.ps-list > li > .ps-line') ? el.closest('.ps-list')
           : el.matches('.segmented > button, .stepper > *') ? el.parentElement
             : el.closest('.tab-bar');
         if (control && !groups.has(control)) groups.set(control, groups.size);

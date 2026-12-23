@@ -19,43 +19,25 @@ afterAll(async () => {
 const WIDTH = 360;
 
 describe.each([1, 2])('Stock in cartons and pieces at 360px, font scale %i', (font) => {
-  // Since issue #680 one shop's stock on a phone is a card per item, the quantity large on its own line.
-  it('Stock fits the phone and the quantity wraps in its card', async () => {
+  // Since issue #1395 an item on a phone is one line, its packs beside or under the name and its pieces under In stock.
+  it.each(['stock', 'all'])('%s fits the phone, the packs, the pieces and each shop inside their line', async (screen) => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/stock-packs.html?screen=stock&font=${font}`, page.getByText('46 half cartons and 23 pieces'));
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDTH);
-    const quantities = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.stock-card-qty')].map((e) => {
-        const card = e.closest('.stock-card')?.getBoundingClientRect();
-        return { text: e.textContent ?? '', over: e.scrollWidth - e.clientWidth, right: e.getBoundingClientRect().right, card: card?.right ?? 0 };
-      }),
-    );
-    expect(quantities.some((q) => q.text.includes('(1127 pieces)'))).toBe(true);
-    for (const q of quantities) {
-      expect(q.over, q.text).toBeLessThanOrEqual(0);
-      expect(q.right, q.text).toBeLessThanOrEqual(q.card + 0.5);
-    }
-    await page.close();
-  });
-
-  it('All branches on a phone fits, the total and each branch in packs inside its card', async () => {
-    const page = await browser.newPage({ viewport: { width: WIDTH, height: 900 }, hasTouch: true, isMobile: true });
-    await openLayout(page, `layout/stock-packs.html?screen=all&font=${font}`, page.getByText('46 half cartons and 23 pieces'));
-    const show = page.getByRole('button', { name: 'Show branches' });
-    while ((await show.count()) > 0) await show.first().click();
+    await openLayout(page, `layout/stock-packs.html?screen=${screen}&font=${font}`, page.getByText('46 half cartons and 23 pieces'));
+    for (const line of await page.locator('.ps-line').all()) await line.click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     const parts = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('.rt-card')].flatMap((card) => {
-        const box = card.getBoundingClientRect();
-        return [...card.querySelectorAll<HTMLElement>('.rt-row, .rt-row > *, .qty-in-packs, .qty-total')].map((e) => ({
-          what: `${e.tagName.toLowerCase()}.${e.className} ${e.textContent ?? ''}`, right: e.getBoundingClientRect().right, card: box.right, over: e.scrollWidth - e.clientWidth,
+      [...document.querySelectorAll<HTMLElement>('.ps-list > li')].flatMap((item) => {
+        const box = item.getBoundingClientRect();
+        return [...item.querySelectorAll<HTMLElement>('.ps-note, .ps-figure > :not(.ps-figure-name), .ps-shops li')].map((e) => ({
+          what: `${e.className} ${e.textContent ?? ''}`, left: e.getBoundingClientRect().left, right: e.getBoundingClientRect().right, item: { left: box.left, right: box.right },
         }));
       }),
     );
-    expect(parts.some((p) => p.what.includes('(1127 pieces)'))).toBe(true);
+    expect(parts.some((p) => p.what.includes('1,127 pieces') || p.what.includes('1127 pieces'))).toBe(true);
+    if (screen === 'all') expect(parts.some((p) => p.what.includes('Test Store Kampala Road'))).toBe(true);
     for (const p of parts) {
-      expect(p.right, p.what).toBeLessThanOrEqual(p.card + 0.5);
-      expect(p.over, p.what).toBeLessThanOrEqual(0);
+      expect(p.right, p.what).toBeLessThanOrEqual(p.item.right + 0.5);
+      expect(p.left, p.what).toBeGreaterThanOrEqual(p.item.left - 0.5);
     }
     await page.close();
   });

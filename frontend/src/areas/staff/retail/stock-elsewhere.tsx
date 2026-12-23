@@ -62,11 +62,14 @@ export function useStockElsewhere(branchId: string | null, rows: StockRow[] | un
   return branchId === null ? undefined : stockElsewhere(read.data, branchId, shops);
 }
 
+/** "0 here. 456 at Test Store", the words alone, for a line that is one tap target (issue #1395). */
+export const elsewhereWords = (at: Elsewhere) => `0 here. ${showQty(at.qty)} at ${at.name}`;
+
 /** "0 here. 456 at Test Store". Issue #807: no Switch button, since seeing another shop's count must not move the person there. */
 export function ElsewhereNote({ at, id }: { at: Elsewhere; id: string }) {
   return (
     <div className="stock-elsewhere" data-testid={`elsewhere-${id}`}>
-      <p>{`0 here. ${showQty(at.qty)} at ${at.name}`}</p>
+      <p>{elsewhereWords(at)}</p>
     </div>
   );
 }

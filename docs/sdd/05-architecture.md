@@ -291,6 +291,12 @@ from the router's route table: each staff route declares a `crumb` label in its 
 second map to keep; a test fails when a staff route has no label. Category grouping of item lists (FR-UXN-02) is a pure
 function and a small hook in `areas/staff/retail/category-groups.tsx`; both are frontend only.
 
+**A list on a phone (FR-UXN-19, ADR-216, issue #1395).** `app/ui/ListHeader.tsx` is the header of a phone's list: the search with
+its Filter sheet, the chips and the column headings, sticky under the staff area's one-row top bar. It listens to the scroll once a
+frame, keeps no React state for it and sets `data-list-header` on the root, on which `list-header.css` moves the rows by
+`transform`. The screens that have it are listed in `areas/staff/page-menu.tsx` (`LIST_SCREENS`), My stock first; the item lines are
+shared with Prices and stock in `areas/staff/retail/item-lines.tsx`. Frontend only.
+
 Guided tours (FR-IAM-14, ADR-025) live in `frontend/src/tour/`: `model.ts` (the step type, who sees
 a step by permission, module and feature flag, when a tour starts, the focus trap and key rules),
 `tours.ts` (the tours as data), `spotlight.tsx` (the card and the dimmed layer) and `host.tsx` (the

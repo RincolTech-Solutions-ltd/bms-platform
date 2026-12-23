@@ -158,7 +158,7 @@ describe('Refresh in the top bar (issue #631)', () => {
 
   it.each([
     ['Sell', '/staff/retail/sale', 390],
-    ['My stock', '/staff/retail/stock', 390],
+    ['Prices and stock', '/staff/retail/prices-and-stock', 390],
     ['Loans', '/staff/lending', 390],
     ['Sell on a laptop', '/staff/retail/sale', 1280],
   ])('is a visible button named Refresh beside Search on %s, and not in the menu', (_screen, path, width) => {

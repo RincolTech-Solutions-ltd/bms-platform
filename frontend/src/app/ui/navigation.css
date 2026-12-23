@@ -97,6 +97,8 @@
   min-width: 0;
   min-height: var(--tap);
   border-radius: var(--radius);
+  /* Safari lets the chosen name inside the select laid over it widen the whole page (issue #1395). */
+  overflow: hidden;
 }
 
 .top-title:has(.top-title-select:focus-visible) {

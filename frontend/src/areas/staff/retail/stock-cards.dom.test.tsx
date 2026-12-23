@@ -6,10 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StockRow } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
-import { StockTable } from './stock';
+import { StockLines, StockTable } from './stock';
 
-// Issue #680: My stock on a phone is a card per item: the name, "In stock: 8 pieces" (a unit stored as "pc" too) large, the buying and selling price in small
-// words under it, and Correct as a secondary button. A wide screen keeps the table with the new headers. Every name is invented.
+// Issues #680 and #1395: My stock on a phone is a line per item, as on Prices and stock: the name, then "8 pieces" (a unit stored as
+// "pc" too) and the two prices in columns; a tap opens the category, the item and Correct. A wide screen keeps the table with the new headers. Every name is invented.
+
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<typeof import('@tanstack/react-router')>()),
+  Link: ({ children, 'aria-label': label }: { children: ReactNode; 'aria-label'?: string }) => <a href="/item" aria-label={label}>{children}</a>,
+}));
 
 const rows: StockRow[] = [
   { product_id: 'p1', code: 'TE-1', description: 'Test extension cable 4 way', category: 'Extensions', unit: 'piece', qty: '8.000', negative: false, sell_minor: 8000, cost_minor: 6000 },
@@ -34,34 +39,40 @@ afterEach(() => {
 });
 
 describe('My stock on a phone (issue #680)', () => {
-  it('shows each item as a card: the name, the quantity large, the two prices and Correct', () => {
+  it('shows each item as a line, its figures named, that opens its category, the item and Correct', () => {
     screenAt(true);
-    show(<StockTable rows={rows} showCost correctable={{ branchId: 'b1' }} />);
+    show(<StockLines data={rows} showCost correctable={{ branchId: 'b1' }} />);
     expect(screen.queryByRole('table')).toBeNull();
-    const card = screen.getByRole('listitem');
-    expect(within(card).getByText('Test extension cable 4 way')).toBeTruthy();
-    expect(card.querySelector('.stock-card-qty')?.textContent).toBe('In stock: 8 pieces');
-    expect(card.textContent).toContain('Buying price UGX 6,000 · Selling price UGX 8,000');
-    const correct = within(card).getByRole('button', { name: 'Correct Test extension cable 4 way' });
-    expect(correct.className).toBe('btn-sm');
+    const line = screen.getByRole('button', { name: /Test extension cable 4 way/ });
+    expect(line.textContent).toContain('In stock 8 pieces');
+    expect(line.textContent).toContain('Buying price UGX 6,000');
+    expect(line.textContent).toContain('Selling price UGX 8,000');
+    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
+    fireEvent.click(line);
+    expect(line.getAttribute('aria-expanded')).toBe('true');
+    const item = screen.getByRole('listitem');
+    expect(within(item).getByText('Extensions')).toBeTruthy();
+    expect(within(item).getByRole('link', { name: 'Open Test extension cable 4 way' })).toBeTruthy();
+    const correct = within(item).getByRole('button', { name: 'Correct Test extension cable 4 way' });
     fireEvent.click(correct);
     expect(correct.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('correct-item')).toBeTruthy();
   });
 
   it('says a short unit code in full words, and one of a unit in the singular', () => {
     screenAt(true);
-    show(<StockTable rows={[{ ...rows[0], unit: 'pc' }, { ...rows[0], product_id: 'p2', description: 'Test plug', qty: '1.000' }]} showCost={false} />);
-    expect([...document.querySelectorAll('.stock-card-qty')].map((q) => q.textContent)).toEqual(['In stock: 8 pieces', 'In stock: 1 piece']);
-    expect(screen.getByText('2 items, worth UGX 72,000 at selling price')).toBeTruthy();
+    show(<StockLines data={[{ ...rows[0], unit: 'pc' }, { ...rows[0], product_id: 'p2', description: 'Test plug', qty: '1.000' }]} showCost={false} />);
+    expect(screen.getAllByRole('button').map((l) => /In stock (\d+ pieces?)/.exec(l.textContent ?? '')?.[1])).toEqual(['8 pieces', '1 piece']);
   });
 
-  it('shows only the selling price to a seller who may not see buying prices', () => {
+  it('shows only the selling price to a seller who may not see buying prices, and no Correct', () => {
     screenAt(true);
-    show(<StockTable rows={[{ ...rows[0], cost_minor: undefined } as StockRow]} showCost={false} />);
-    const card = screen.getByRole('listitem');
-    expect(card.textContent).toContain('Selling price UGX 8,000');
-    expect(card.textContent).not.toContain('Buying');
-    expect(within(card).queryByRole('button', { name: /Correct/ })).toBeNull();
+    show(<StockLines data={[{ ...rows[0], cost_minor: undefined } as StockRow]} showCost={false} />);
+    const line = screen.getByRole('button', { name: /Test extension cable/ });
+    expect(line.textContent).toContain('Selling price UGX 8,000');
+    expect(line.textContent).not.toContain('Buying');
+    fireEvent.click(line);
+    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
   });
 
   it('keeps the table on a wide screen, with the new headers', () => {
