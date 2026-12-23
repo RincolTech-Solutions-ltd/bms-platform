@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.evening.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Report;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
 import java.awt.image.BufferedImage;
@@ -161,5 +162,45 @@ class EveningPictureTest {
     void aReportWithoutLinesShowsNoSection() {
         Report empty = EveningSamples.report().withLines(List.of());
         assertThat(String.join("\n", picture.texts(empty))).doesNotContain("What to look at");
+    }
+
+    /** Issue #1401: the picture and the PDF name the shops the owner chose, never All shops over some of them. */
+    @Test
+    void theHeroNamesTheShopsTheReportHolds() {
+        Report two = EveningSamples.report();
+        assertThat(EveningPicture.salesOf(two))
+                .as("stored before the scope was")
+                .isEqualTo("Sales, 2 shops");
+        assertThat(EveningPicture.salesOf(covering(two, 2))).isEqualTo("Sales, all shops");
+        assertThat(EveningPicture.salesOf(covering(two, 2, true))).isEqualTo("Sales, all open shops");
+        Report some = covering(two, 3);
+        assertThat(EveningPicture.salesOf(some)).isEqualTo("Sales, 2 of 3 shops");
+        assertThat(String.join(" ", picture.texts(some)))
+                .contains("Sales, 2 of 3 shops")
+                .doesNotContain("all shops");
+    }
+
+    static Report covering(Report r, int of) {
+        return covering(r, of, false);
+    }
+
+    static Report covering(Report r, int of, boolean closedLeftOut) {
+        return new Report(
+                r.businessDate(),
+                r.businessName(),
+                r.currency(),
+                r.timezone(),
+                r.total(),
+                r.shops(),
+                r.topItems(),
+                r.runningOut(),
+                r.owing(),
+                r.sellers(),
+                r.cancels(),
+                r.aiLines(),
+                null,
+                null,
+                FiguresCover.named(
+                        r.shops().stream().map(EveningApi.ShopDay::name).toList(), of, closedLeftOut));
     }
 }

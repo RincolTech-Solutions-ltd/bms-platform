@@ -10,12 +10,15 @@ import { icons } from '../../components/icons';
 import { useStaff } from './context';
 import { money as lendingMoney } from './lending/loan-state';
 import { mayDo, showLending, showPerformance } from './lending/permissions';
+import { Covers } from './covers';
+import { asOf, coversWords, placesWord, type FiguresCover } from './covers-words';
 import { HeldFeesCard } from './lending/held-fees-card';
 import { LoanWatchCard } from './lending/loan-watch-card';
 import { ALL_SELLERS, branchesWhere, canUse, holds, holdsAt, recordsSalesOffline, showRetail } from './retail/permissions';
 import { RetailAdvisorCard, canUseRetailAdvisor } from './retail/advisor-card';
 import { shortDate } from './retail/range-state';
 import { money as retailMoney } from './retail/ui';
+import { showRange } from '../../app/ui/PeriodPicker';
 import { RowChevron } from '../../app/ui/ListRow';
 import { KeyFigure, KeyFigureRow } from '../../app/ui/KeyFigure';
 import { HelpTip } from '../../app/ui/HelpTip';
@@ -77,10 +80,10 @@ function moneyBranches(me: Me, one: string | null): string[] {
   return branchesWhere(me, 'retail.sale.read').filter((b) => holdsAt(me, ALL_SELLERS, b.id)).map((b) => b.id ?? '');
 }
 
-function Figure({ label, query, children, tip }: { label: string; query: { isPending: boolean; isError: boolean }; children: () => ReactNode; tip?: HelpTipKey }) {
+function Figure({ label, query, children, tip, covers }: { label: string; query: { isPending: boolean; isError: boolean }; children: () => ReactNode; tip?: HelpTipKey; /** What this figure covers, where the card's figures differ. */ covers?: ReactNode }) {
   return (
     <div className="home-figure">
-      <dt>{label}{tip && <> <HelpTip tip={tip} /></>}</dt>
+      <dt>{label}{tip && <> <HelpTip tip={tip} /></>}{covers}</dt>
       <dd>{query.isError ? <span className="hint">Could not load</span> : query.isPending ? <span className="hint">Loading</span> : children()}</dd>
     </div>
   );
@@ -133,17 +136,29 @@ function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
   const open = parts.summary
     ? (home.data?.open_orders ?? 0)
     : (board.data?.ordered ?? 0) + (board.data?.packed ?? 0) + (board.data?.out_for_delivery ?? 0);
+  // Issue #1401: each figure has the scope it was read with (a supervisor's money is of their shop, their stock count of every shop). One
+  // line at the head where they are the same, else each its own.
+  const word = placesWord(me);
+  const scopes = [
+    parts.sales && home.data?.sales_today !== undefined ? home.data.covers : undefined,
+    parts.lowStock && home.data?.low_stock !== undefined ? home.data.stock_covers : undefined,
+    parts.orders && home.data?.open_orders !== undefined ? home.data.orders_covers : undefined,
+  ].filter((c) => c !== undefined);
+  const same = new Set(scopes.map((c) => coversWords(c, word))).size === 1;
+  const day = asOf(home.data?.date);
+  const own = (c: FiguresCover | undefined) => (same ? undefined : <Covers of={c} />);
   return (
     <article className="card home-card" aria-labelledby="home-shop">
       <h2 id="home-shop" className="card-title">{icons.shop}<span>Shop</span></h2>
+      <Covers of={same ? scopes[0] : undefined} days={day} />
       <dl className="home-figures">
         {parts.sales && answered(home, 'sales_today') && (
-          <Figure label="Sales today" query={home}>
+          <Figure label="Sales today" query={home} covers={own(home.data?.covers)}>
             {() => <>{retailMoney(today?.sales_minor ?? 0)} <span className="hint">{plural(today?.sale_count ?? 0, 'sale', 'sales')}</span></>}
           </Figure>
         )}
-        {parts.lowStock && answered(home, 'low_stock') && <Figure label="Low on stock" query={home}>{() => plural(home.data?.low_stock ?? 0, 'item', 'items')}</Figure>}
-        {parts.orders && (!parts.summary || answered(home, 'open_orders')) && <Figure label="Open customer orders" query={ordersFrom}>{() => open}</Figure>}
+        {parts.lowStock && answered(home, 'low_stock') && <Figure label="Low on stock" query={home} covers={own(home.data?.stock_covers)}>{() => plural(home.data?.low_stock ?? 0, 'item', 'items')}</Figure>}
+        {parts.orders && (!parts.summary || answered(home, 'open_orders')) && <Figure label="Open customer orders" query={ordersFrom} covers={own(home.data?.orders_covers)}>{() => open}</Figure>}
       </dl>
       {sells && <p className="hint">Sell works offline too: your sales send when you are back online.</p>}
       <Link className="link-row" to="/staff/retail">Open the shop<RowChevron /></Link>
@@ -152,10 +167,11 @@ function ShopCard({ parts, home }: { parts: Parts; home: Summary }) {
 }
 
 /** A shop summary card: a heading, its body once the summary has answered, and the link to its full page. */
-function SummaryCard({ id, title, home, tour, children, link }: { id: string; title: string; home: Summary; tour?: string; children: () => ReactNode; link: ReactNode }) {
+function SummaryCard({ id, title, covers, home, tour, children, link }: { id: string; title: string; /** What its figures cover; without it, the key figure inside says so. */ covers?: ReactNode; home: Summary; tour?: string; children: () => ReactNode; link: ReactNode }) {
   return (
     <article className="card home-card home-summary" aria-labelledby={id} data-tour={tour}>
       <h2 id={id} className="card-title"><span>{title}</span></h2>
+      {covers}
       <div className="home-summary-body">
         {home.isError ? <p className="hint">Could not load</p> : home.isPending ? <p className="hint">Loading</p> : children()}
       </div>
@@ -177,7 +193,7 @@ function TakingsCard({ home }: { home: Summary }) {
       {() => (
         <>
           {/* The total as the key figure, the cash, mobile money and bank behind it in rows (issue #526). */}
-          <KeyFigure label="Total" value={retailMoney(takings?.total_minor ?? 0)}>
+          <KeyFigure label="Total" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} value={retailMoney(takings?.total_minor ?? 0)}>
             {(takings?.methods ?? []).map((m) => (
               <KeyFigureRow key={m.method} label={METHODS[m.method ?? ''] ?? 'Other'} value={retailMoney(m.amount_minor ?? 0)} />
             ))}
@@ -194,7 +210,7 @@ function TakingsCard({ home }: { home: Summary }) {
 function CreditCard({ home }: { home: Summary }) {
   const owed = home.data?.credit_owed;
   return (
-    <SummaryCard id="home-credit" title="Credit owed" home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
+    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
       {() =>
         !owed?.owed_minor ? (
           <p className="hint">No customer owes you money.</p>
@@ -221,7 +237,7 @@ function TopItemsCard({ home }: { home: Summary }) {
   const [week, setWeek] = useState(false);
   const items: HomeTopItem[] = (week ? home.data?.top_items?.week : home.data?.top_items?.today) ?? [];
   return (
-    <SummaryCard id="home-top" title="Top items" home={home} link={<Link className="link-row" to="/staff/retail/sales-analysis">Open sales analysis<RowChevron /></Link>}>
+    <SummaryCard id="home-top" title="Top items" covers={<Covers of={home.data?.covers} days={week ? showRange(home.data?.week_from ?? '', home.data?.date ?? '') : asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/sales-analysis">Open sales analysis<RowChevron /></Link>}>
       {() => (
         <>
           <div className="cluster" role="group" aria-label="Top items of">
@@ -309,6 +325,7 @@ function LendingCard({ parts }: { parts: Parts }) {
   return (
     <article className="card home-card" aria-labelledby="home-lending">
       <h2 id="home-lending" className="card-title">{icons.lending}<span>Lending</span></h2>
+      <Covers of={s?.covers} days={asOf(s?.date)} records="loans" />
       <dl className="home-figures">
         {parts.loans && (
           <Figure label="Due today" query={summary}>
@@ -317,11 +334,11 @@ function LendingCard({ parts }: { parts: Parts }) {
         )}
         {parts.loans && (
           <Figure label="In arrears" tip="inArrears" query={summary}>
-            {() => <>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}</span></>}
+            {() => <>{lendingMoney(s?.in_arrears_minor ?? 0, s?.currency)} <span className="hint">{plural(s?.in_arrears_count ?? 0, 'loan', 'loans')}, penalties counted</span></>}
           </Figure>
         )}
         {parts.approvals && (
-          <Figure label="Waiting for approval" query={approvals}>
+          <Figure label="Waiting for approval" query={approvals} covers={<span className="covers">Requests you made or may decide</span>}>
             {() => <Link to="/staff/approvals">{waiting}{approvals.data?.next_cursor ? '+' : ''}</Link>}
           </Figure>
         )}
@@ -348,7 +365,7 @@ export function HomeCards() {
   if (!shop && !lendingCard && !brief && !watch && !morning) return null;
   return (
     <section className="home-cards" aria-label="Your business today">
-      {morning && <div className="home-advisor"><MorningBriefCard /></div>}
+      {morning && <div className="home-advisor"><MorningBriefCard branchIds={branchFilter(branch)} ready={branch !== null} /></div>}
       {brief && <RetailAdvisorCard />}
       {shop && <ShopCards parts={parts} />}
       {lendingCard && <LendingCard parts={parts} />}

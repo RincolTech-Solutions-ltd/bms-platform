@@ -123,6 +123,40 @@ class RetailCreditControlIT extends IntegrationTest {
         assertThat(report("?top=1").get("totals").get("owed_minor").asLong()).isEqualTo(11_000);
     }
 
+    /** Issue #1401: a closed shop still owed money is in the sum, is named, and is in Collect credit's sum as well. */
+    @Test
+    void aClosedShopsDebtsAreNamedAndBothPagesCountThem() {
+        TestDatabase.owner()
+                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                .param(t.secondBranch())
+                .update();
+
+        JsonNode all = report("");
+        assertThat(all.get("totals").get("owed_minor").asLong()).isEqualTo(11_000);
+        assertThat(all.get("covers").get("every").asBoolean()).isTrue();
+        assertThat(all.get("covers").get("count").asInt()).isEqualTo(2);
+        assertThat(all.get("covers").has("branch"))
+                .as("the open shop's name alone would be untrue")
+                .isFalse();
+        assertThat(all.get("closed_shops")).hasSize(1);
+        assertThat(all.get("closed_shops").get(0).get("owed_minor").asLong()).isEqualTo(1_500);
+
+        JsonNode collect =
+                api.get("/credit-collector", ADMIN + ",retail.credit.manage").getBody();
+        assertThat(collect.get("owed_minor").asLong()
+                        + collect.get("owed_without_record_minor").asLong())
+                .isEqualTo(11_000);
+        assertThat(collect.get("closed_shops").get(0).get("name").asString())
+                .isEqualTo(all.get("closed_shops").get(0).get("name").asString());
+        assertThat(collect.get("closed_shops").get(0).get("owed_minor").asLong())
+                .isEqualTo(1_500);
+
+        JsonNode open = report("?branch_id=" + t.headOffice());
+        assertThat(open.get("totals").get("owed_minor").asLong()).isEqualTo(9_500);
+        assertThat(open.get("covers").get("branch").asString()).isEqualTo("Head Office");
+        assertThat(open.get("closed_shops")).isEmpty();
+    }
+
     @Test
     void theOverdueListSortedByAmountOrByAge() {
         JsonNode byAmount = report("");

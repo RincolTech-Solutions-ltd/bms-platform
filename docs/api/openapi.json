@@ -380,6 +380,9 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "facts" : {
             "items" : {
               "type" : "string"
@@ -3864,6 +3867,42 @@
         },
         "required" : [ "question" ]
       },
+      "FiguresCover" : {
+        "description" : "What the figures of this answer cover, as counted (issue #1401). Print it beside a total",
+        "properties" : {
+          "branch" : {
+            "description" : "The branch's name when one was counted; absent otherwise",
+            "type" : "string"
+          },
+          "branch_closed" : {
+            "description" : "That one branch is closed",
+            "type" : "boolean"
+          },
+          "count" : {
+            "description" : "How many branches were counted",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "every" : {
+            "description" : "Every one of them was counted",
+            "type" : "boolean"
+          },
+          "of" : {
+            "description" : "Of how many: the open branches, or every branch when a closed one was counted",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "open_only" : {
+            "description" : "The business has closed branches and none of them was counted",
+            "type" : "boolean"
+          },
+          "people" : {
+            "description" : "Whose records: everyone's; only the caller's own; or some: everyone's in one branch and only the caller's own in another",
+            "enum" : [ "everyone", "own", "some" ],
+            "type" : "string"
+          }
+        }
+      },
       "FindSignInAccepted" : {
         "description" : "The same words whether or not the address matched",
         "properties" : {
@@ -3989,6 +4028,9 @@
           "balanced" : {
             "description" : "Every branch's ledger equals what its loans hold; false even when differences in two branches cancel out in difference_minor",
             "type" : "boolean"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "difference_minor" : {
             "description" : "The ledger less what the loans hold by their fee transactions; not 0 means the books and the loans disagree (FR-GL-10)",
@@ -7849,6 +7891,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -7871,6 +7916,9 @@
             "description" : "What is overdue on the active loans today, whatever the period",
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -8456,6 +8504,9 @@
       "LoanHomeSummary" : {
         "description" : "The Lending card on Home (issue #471, ADR-072): active loans in the caller's lending.loans.read scope and in the business's currency, read live from the schedule, not from the nightly arrears run",
         "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -9600,6 +9651,9 @@
             "format" : "date",
             "type" : "string"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -9660,6 +9714,11 @@
               "$ref" : "#/components/schemas/MeBranch"
             },
             "type" : "array"
+          },
+          "closed_branches" : {
+            "description" : "Closed branches the user may still read: their money is in every total read over every branch, though no picker lists them (issue #1401)",
+            "format" : "int32",
+            "type" : "integer"
           },
           "default_branch_id" : {
             "format" : "uuid",
@@ -13175,9 +13234,16 @@
       },
       "RetailAdvanceReport" : {
         "properties" : {
+          "as_of" : {
+            "format" : "date",
+            "type" : "string"
+          },
           "balance_minor" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -13260,6 +13326,9 @@
             "description" : "When the brief was made (a stored brief) or computed (the caller's own summary)",
             "format" : "date-time",
             "type" : "string"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "facts" : {
             "items" : {
@@ -13978,6 +14047,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -14156,6 +14228,9 @@
       },
       "RetailCashDailyReport" : {
         "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -14732,6 +14807,22 @@
           }
         }
       },
+      "RetailCollectorClosedShop" : {
+        "description" : "Owed on the sales of a shop that is closed",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailCollectorConsent" : {
         "properties" : {
           "changed_at" : {
@@ -14882,6 +14973,9 @@
           "cost_visible" : {
             "description" : "Present only with retail.profit.read in every branch the figures cover; the below_cost card is sent only then",
             "type" : "boolean"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -15320,6 +15414,22 @@
           }
         }
       },
+      "RetailCreditClosedShop" : {
+        "description" : "Owed on the sales of a shop that is closed",
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "RetailCreditCollector" : {
         "description" : "Who to chase for credit and how: the buyers with a record who owe, the amount owed times the days owing first, as of today in the business time zone",
         "properties" : {
@@ -15338,8 +15448,28 @@
             },
             "type" : "array"
           },
+          "closed_shops" : {
+            "description" : "Closed shops counted in the sums that are still owed money, by name",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCollectorClosedShop"
+            },
+            "type" : "array"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
+          },
+          "owed_minor" : {
+            "description" : "Owed in scope by every buyer with a record, whatever the row limit",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owed_without_record_minor" : {
+            "description" : "Owed in scope on sales to a typed name with no record, who are not listed here; with owed_minor it is the total of credit control for the same branches",
+            "format" : "int64",
+            "type" : "integer"
           },
           "promises_broken" : {
             "description" : "Live promises of the buyers listed whose day has passed unpaid",
@@ -15374,6 +15504,16 @@
               "$ref" : "#/components/schemas/RetailCreditBuyer"
             },
             "type" : "array"
+          },
+          "closed_shops" : {
+            "description" : "Closed shops counted in totals that are still owed money, by name",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCreditClosedShop"
+            },
+            "type" : "array"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -15501,6 +15641,11 @@
       },
       "RetailCustomerAccount" : {
         "properties" : {
+          "as_of" : {
+            "description" : "The business day the sums stand at",
+            "format" : "date",
+            "type" : "string"
+          },
           "available_minor" : {
             "description" : "The limit less the exposure, never below zero; present with a limit and exposure_minor",
             "format" : "int64",
@@ -15510,6 +15655,9 @@
             "description" : "Owed on credit sales in the caller's branch scope, historical imports included: what a payment on account can settle",
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "credit_limit_minor" : {
             "description" : "Absent means no limit",
@@ -15591,6 +15739,9 @@
           "as_of" : {
             "format" : "date",
             "type" : "string"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -15882,6 +16033,9 @@
             "format" : "int64",
             "type" : "integer"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "credit_recognition_starts_on" : {
             "description" : "The first business day of the rule on_payment, when it was chosen; it can lie in the future. credit_sale_recognition is on_payment once that day has come, whatever days the period spans",
             "format" : "date",
@@ -16112,6 +16266,9 @@
       },
       "RetailDashboard" : {
         "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "credit_recognition_starts_on" : {
             "description" : "The first business day of the rule on_payment, when it was chosen; it can lie in the future. credit_sale_recognition is on_payment once that day has come",
             "format" : "date",
@@ -16179,6 +16336,9 @@
           },
           "stock" : {
             "$ref" : "#/components/schemas/RetailDashboardStock"
+          },
+          "stock_covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "today" : {
             "$ref" : "#/components/schemas/RetailDashboardToday"
@@ -17302,6 +17462,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -17685,6 +17848,9 @@
           "count" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -18213,6 +18379,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "credit_owed" : {
             "$ref" : "#/components/schemas/RetailHomeCreditOwed"
           },
@@ -18234,8 +18403,14 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "orders_covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "sales_today" : {
             "$ref" : "#/components/schemas/RetailHomeSales"
+          },
+          "stock_covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "takings" : {
             "$ref" : "#/components/schemas/RetailHomeTakings"
@@ -19634,6 +19809,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -20516,6 +20694,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -20714,6 +20895,9 @@
       "RetailOrderFeesReport" : {
         "description" : "Delivered orders and the delivery fees taken, by day, source or rider",
         "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -23143,6 +23327,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "description" : "The tenant's currency; a retail tenant keeps its books in one currency",
             "type" : "string"
@@ -25421,6 +25608,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -25591,6 +25781,9 @@
               "type" : "string"
             },
             "type" : "array"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "description" : "The tenant's currency; a retail tenant keeps its books in one currency",
@@ -25843,6 +26036,9 @@
       },
       "RetailSavingsGroups" : {
         "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "shops" : {
             "items" : {
               "$ref" : "#/components/schemas/RetailSavingsShop"
@@ -25915,6 +26111,9 @@
             "description" : "What the savings hold at the end of the period, from the ledger's savings reserve, over the shops where the caller holds retail.profit.read; absent when there is none (issue #1134)",
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -28232,6 +28431,9 @@
             "format" : "date",
             "type" : "string"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "type" : "string"
           },
@@ -28527,6 +28729,9 @@
             "description" : "Opening plus the lines: owed at the end of to, in the caller's branch scope",
             "format" : "int64",
             "type" : "integer"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -29395,6 +29600,9 @@
             },
             "type" : "array"
           },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
           "currency" : {
             "description" : "The tenant's currency; a retail tenant keeps its books in one currency",
             "type" : "string"
@@ -29593,6 +29801,9 @@
               "$ref" : "#/components/schemas/RetailValuationCategory"
             },
             "type" : "array"
+          },
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
           },
           "currency" : {
             "type" : "string"
@@ -36275,6 +36486,18 @@
     "/api/v1/lending/advisor/brief" : {
       "get" : {
         "operationId" : "getAdvisorBrief",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
@@ -36287,7 +36510,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see; no AI is asked",
+        "summary" : "The morning brief: at most three things to do today, each with its screen, for the loans the caller may see in the branches asked for; no AI is asked",
         "tags" : [ "lending-advisor" ]
       }
     },

@@ -1,5 +1,7 @@
 package com.rincoltech.bms.lending.loans.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -229,7 +231,9 @@ final class LoanApi {
             int inArrearsCount,
 
             @Schema(description = "What is still owed on the instalments due before today")
-            long inArrearsMinor) {}
+            long inArrearsMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "LoanStatusChange")
     record StatusChange(String fromStatus, String toStatus, UUID changedBy, String reason, Instant at) {}

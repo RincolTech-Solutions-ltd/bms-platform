@@ -2297,6 +2297,14 @@ and delete it later: a commit is permanent.
   past its 8 seconds is never kept on the phone and says to sign in. `subjectOf(token)` in `auth/session.ts`. Tests:
   `api/refresh-retry.test.ts`, `areas/staff/retail/supplier-expired-token.dom.test.tsx`, `offline/offline-sale.dom.test.tsx`.
 
+- **Built (every total says which shops and days it covers, issue #1401, ADR-215 amendment, FR-UXN-21, ui-rules rule 54):** no migration, no
+  permission. **The server says it, the screen prints it:** an answer with a total carries `covers` (`core.tenancy.FiguresCover`, from
+  `Branches.cover(filter)` with the filter the figures were read with, `.people(...)` when they are only the caller's own), and `Covers`
+  (`frontend/src/areas/staff/covers.tsx`) draws it with the answer's own day (`asOf`). Never work a scope out from `/me`, and never write a
+  fixed "today". **A page that sends no branch goes in `ALL_SHOPS_PAGES`** (`page-scope.ts`) and calls `useSaysCovers`, so the picker
+  says the same; a new `KeyFigure` must pass `covers`; `covers-guard.test.ts` holds the rest. `GET /lending/advisor/brief` takes `branch_id`;
+  credit control and the credit collector name closed shops still owed money (`closed_shops`) and give one sum.
+
 ## Architecture decision records
 
 Accepted (this list is the ADR index):

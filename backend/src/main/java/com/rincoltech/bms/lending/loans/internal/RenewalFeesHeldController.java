@@ -1,5 +1,8 @@
 package com.rincoltech.bms.lending.loans.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.Branches;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -34,7 +37,10 @@ class RenewalFeesHeldController {
     private final JdbcClient jdbc;
     private final RenewalFeesControl control;
 
-    RenewalFeesHeldController(JdbcClient jdbc, RenewalFeesControl control) {
+    private final Branches places;
+
+    RenewalFeesHeldController(JdbcClient jdbc, RenewalFeesControl control, Branches places) {
+        this.places = places;
         this.jdbc = jdbc;
         this.control = control;
     }
@@ -72,7 +78,9 @@ class RenewalFeesHeldController {
             @Schema(
                     description = "Every branch's ledger equals what its loans hold; false even when differences in two"
                             + " branches cancel out in difference_minor")
-            boolean balanced) {}
+            boolean balanced,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @GetMapping("/held")
     @RequiresPermission("lending.repayments.create")
@@ -83,7 +91,7 @@ class RenewalFeesHeldController {
     HeldList held(@RequestParam(name = "branch_id", required = false) List<UUID> branchIds) {
         List<UUID> branches = CurrentPrincipal.require().branchFilter("lending.repayments.create", branchIds);
         if (branches != null && branches.isEmpty()) {
-            return new HeldList(List.of(), false, 0, 0, true);
+            return new HeldList(List.of(), false, 0, 0, true, places.cover(branches));
         }
         List<RenewalFeesControl.Line> control = this.control.lines(branches);
         Map<String, Object> p = new LinkedHashMap<>();
@@ -130,6 +138,7 @@ class RenewalFeesHeldController {
                 control.stream()
                         .mapToLong(RenewalFeesControl.Line::differenceMinor)
                         .sum(),
-                control.stream().allMatch(l -> l.differenceMinor() == 0));
+                control.stream().allMatch(l -> l.differenceMinor() == 0),
+                places.cover(branches));
     }
 }

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.rincoltech.bms.core.tenancy.FiguresCover;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
@@ -316,7 +317,9 @@ final class CustomerOrdersApi {
             long orders,
             long itemsMinor,
             long feesMinor,
-            List<ReportRow> rows) {}
+            List<ReportRow> rows,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
     @Schema(name = "RetailCancelledOrder")
     record CancelledOrder(
@@ -343,5 +346,7 @@ final class CustomerOrdersApi {
             List<ReportRow> bySource,
 
             @Schema(description = "At most 500, newest first")
-            List<CancelledOrder> items) {}
+            List<CancelledOrder> items,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 }

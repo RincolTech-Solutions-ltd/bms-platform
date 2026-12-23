@@ -20,6 +20,14 @@ public interface Branches {
     List<Branch> all();
 
     /**
+     * What figures read with {@code filter} cover (issue #1401): null for every branch, closed ones too, as
+     * {@code Principal.branchFilter} gives it.
+     */
+    default FiguresCover cover(List<UUID> filter) {
+        return FiguresCover.of(all(), filter);
+    }
+
+    /**
      * @param active false for a closed branch (status {@code inactive}, ADR-041)
      * @param stocksGoods false for a branch that keeps no goods, such as a head office that only keeps accounts: the
      *     retail module refuses sales, restocks, transfers and stock adjustments there

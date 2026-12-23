@@ -1,5 +1,6 @@
 package com.rincoltech.bms.lending.watch.internal;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -39,7 +40,10 @@ class WatchService implements LoanWatchFindings {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
-    WatchService(WatchQueries queries, CurrentTenant tenant, BusinessClock clock) {
+    private final Branches places;
+
+    WatchService(WatchQueries queries, CurrentTenant tenant, BusinessClock clock, Branches places) {
+        this.places = places;
         this.queries = queries;
         this.tenant = tenant;
         this.clock = clock;
@@ -115,6 +119,6 @@ class WatchService implements LoanWatchFindings {
                     f.linkKind(),
                     f.linkId()));
         }
-        return new LoanWatch(s.today(), s.currency(), out, ranked.size() - shown.size());
+        return new LoanWatch(s.today(), s.currency(), out, ranked.size() - shown.size(), places.cover(s.branchIds()));
     }
 }

@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.reports.internal;
 
 import com.rincoltech.bms.core.ledger.LedgerAccounts;
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -48,13 +49,17 @@ class ReportsService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
+    private final Branches places;
+
     ReportsService(
             ReportsRepository repo,
             ProfitFigures profitFigures,
             CreditRecognitionRepository credit,
             LedgerAccounts accounts,
             CurrentTenant tenant,
-            BusinessClock clock) {
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.profitFigures = profitFigures;
         this.credit = credit;
@@ -212,7 +217,8 @@ class ReportsService {
                 costTotal ? expectedTotal : null,
                 costTotal ? atCostTotal : null,
                 costTotal ? Math.subtractExact(expectedTotal, atCostTotal) : null,
-                costTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null);
+                costTotal ? basisPoints(Math.subtractExact(expectedTotal, atCostTotal), atCostTotal) : null,
+                places.cover(filter));
     }
 
     private static final class CategoryAcc {
@@ -375,7 +381,8 @@ class ReportsService {
                 startsOn,
                 onPayment ? receivedTotal : null,
                 onPayment ? atSaleTotal : null,
-                repo.soldWithoutCost(filter, start, end));
+                repo.soldWithoutCost(filter, start, end),
+                places.cover(filter));
     }
 
     /** One row of sales, cost of sales, usage, stock-take difference and bad debt per day then branch (hex order, as the database sorts uuids). */

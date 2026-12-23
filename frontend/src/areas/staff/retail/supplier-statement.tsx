@@ -7,6 +7,7 @@ import { FieldsNeededNote } from '../../../app/ui/Field';
 import { DateRangeFields } from '../../../app/ui/DateField';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
+import { Covers, useSaysCovers } from '../covers';
 import { useStaff } from '../context';
 import { defaultStatementRange } from './account-state';
 import { canUse } from './permissions';
@@ -24,7 +25,7 @@ export function SupplierStatementView({ statement }: { statement: SupplierStatem
   const lines = statement.lines ?? [];
   return (
     <section aria-label="The statement" className="supplier-statement" data-testid="supplier-statement" data-tour="supplier-statement-lines">
-      <p className="rt-total"><span>Owed at the end of <span className="nowrap">{showDate(statement.to)}</span>: </span><span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
+      <p className="rt-total"><Covers of={statement.covers} /><span>Owed at the end of <span className="nowrap">{showDate(statement.to)}</span>: </span><span data-testid="statement-closing"><Money minor={statement.closing_minor ?? 0} /></span></p>
       <p>Owed at the start of <span className="nowrap">{showDate(statement.from)}</span>: <strong data-testid="statement-opening"><Money minor={statement.opening_minor ?? 0} /></strong></p>
       {lines.length === 0 ? (
         <p className="empty-state">Nothing happened with this supplier between these dates.</p>
@@ -75,6 +76,7 @@ export function SupplierStatementPage() {
     enabled: canUse(me, 'supplierPayables') && ranged,
   });
   useCrumbLabel(statement.data?.supplier_name);
+  useSaysCovers(statement.data?.covers);
   const name = statement.data?.supplier_name ?? '';
   return (
     <Gate screen="supplierPayables" title={name ? `${WORDS.supplierStatement}: ${name}` : WORDS.supplierStatement}>

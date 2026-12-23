@@ -4,6 +4,8 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
+import { Covers, useSaysCovers } from '../covers';
+import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { Bars, Choice, DateRange, Empty, Section, ToSales, defaultRange, rangeProblem } from './analytics-ui';
 import { oldestLateWords } from './account-state';
@@ -11,7 +13,8 @@ import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './maths';
-import { KeyFigure } from '../../../app/ui/KeyFigure';
+import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
+import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { SaleLink } from './screen-link';
 
@@ -40,13 +43,19 @@ const methodName = (m?: string) => METHODS[m ?? ''] ?? m ?? '';
  */
 export function CreditControlView({ data, nameOf, sort, accounts = false }: { data: CreditControl; nameOf: (id: string | undefined) => string; sort: 'amount' | 'age'; accounts?: boolean }) {
   const phone = useIsPhone();
+  // The names of the session are of open shops; a closed one still owed money is named by the answer (issue #1401).
+  const closed = new Map((data.closed_shops ?? []).map((c) => [c.branch_id, `${c.name} (closed)`]));
+  const shopOf = (id: string | undefined) => nameOf(id) || (closed.get(id) ?? '');
   const totals = data.totals ?? { owed_minor: 0 };
   const buyers = data.buyers ?? [];
   const overdue = data.overdue ?? [];
   const payments = data.payments ?? [];
   return (
     <>
-      <KeyFigure label="Owed by customers" value={money(totals.owed_minor ?? 0)} />
+      <KeyFigure label="Owed by customers" covers={<Covers of={data.covers} days={asOf(data.as_of)} />} value={money(totals.owed_minor ?? 0)}>
+        {/* Issue #1401: a closed shop is in no picker, so its part of the sum is named here. */}
+        {(data.closed_shops ?? []).map((c) => <KeyFigureRow key={c.branch_id} label={`Of it, at ${c.name} (closed)`} value={money(c.owed_minor ?? 0)} />)}
+      </KeyFigure>
       <p><ToSales credit>See the credit sales</ToSales></p>
       <p className="hint">{data.buyer_count ?? 0} {data.buyer_count === 1 ? 'buyer owes' : 'buyers owe'} this, as of {data.as_of}. Days are counted from the due date; a sale with no due date counts as not yet due.</p>
       <Section title="Ageing">
@@ -95,7 +104,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
               <tbody>
                 {overdue.map((o) => (
                   <tr key={o.sale_id}>
-                    <td>{accounts && o.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: o.customer_id }} aria-label={`Open the account of ${o.buyer_name}`}>{o.buyer_name}</Link> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {nameOf(o.branch_id)}{phone ? `, due ${showDate(o.due_date)}` : ''}</span></td>
+                    <td>{accounts && o.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: o.customer_id }} aria-label={`Open the account of ${o.buyer_name}`}>{o.buyer_name}</Link> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {shopOf(o.branch_id)}{phone ? `, due ${showDate(o.due_date)}` : ''}</span></td>
                     {!phone && <td>{showDate(o.due_date)}</td>}
                     <td className="num">{o.days_overdue} days</td>
                     <td className="num">{money(o.outstanding_minor ?? 0)}</td>
@@ -111,7 +120,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
       <Section title="Payments received" hint={`Payments on credit sales from ${data.from} to ${data.to}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
-            <p className="rt-total">Received {money(data.payments_minor ?? 0)}</p>
+            <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received {money(data.payments_minor ?? 0)}</p>
             <div className="table-wrap"><table>
               <thead><tr><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>
@@ -149,7 +158,11 @@ export function ToCreditCollector() {
 
 export function CreditControlPage() {
   const { me } = useStaff();
-  const { all, branchId } = useBranchView();
+  const view = useBranchView();
+  // Issue #1401: with one open shop there is nothing to choose, so the page reads every shop the person may, closed ones too, as Collect
+  // credit does; the two give one sum.
+  const all = view.all || (me.branches ?? []).length === 1;
+  const branchId = view.branchId;
   const nameOf = useBranchName();
   const initial = defaultRange();
   const [from, setFrom] = useState(initial.from);
@@ -162,6 +175,7 @@ export function CreditControlPage() {
     queryFn: () => retailAnalytics.creditControl({ branchId: all ? undefined : (branchId ?? ''), from, to, top, sort }),
     enabled: !problem && (all || branchId !== null),
   });
+  useSaysCovers(report.data?.covers);
   return (
     <Gate screen="creditControl" title="Credit control" wide>
       <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>

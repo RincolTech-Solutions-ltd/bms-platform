@@ -546,3 +546,19 @@ back to what opened it.
     The full table stays from 720px and on paper, printed from a phone too. A page about a loan is headed by the borrower's name
     (ADR-218), and a page where money is decided never fills a gap with a guess: what could not be read is said.
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
+
+## A total says what it covers (issue #1401)
+
+54. Every total says which shops and which days it is of, within 48px of the figure: the shared `Covers` line
+    (`frontend/src/areas/staff/covers.tsx`), "Town Shop, as of today". **Neither half is worked out on the screen.** The shops, and
+    whether the records are only the person's own, are the `covers` of the answer the figure came in (`FiguresCover`, made by
+    `Branches.cover` from the same branch filter the figures were read with); the day is the answer's own date, so a copy saved on the
+    phone says its day and never "today". An answer that says nothing leaves the shops out. `KeyFigure` asks for `covers` by type, and
+    `covers-guard.test.ts` fails on another total, a table of an answer's totals or a drill of levels drawn without it. A group of
+    figures under one heading says it once, at its head; the amount of the one record or form on screen needs none, nor does a cash
+    book list that adds up its own rows (its shop and days are its levels).
+    A page that always counts every shop, whichever is chosen, is in `ALL_SHOPS_PAGES` (`areas/staff/page-scope.ts`) and has nothing to
+    choose at the top: the picker's place, in the bar and the menu too, says what the page's answer covers (`useSaysCovers`). A business
+    with a shop says shops everywhere, one that only lends says branches (`placesWord`). A closed shop is in no picker: its part of a sum
+    is named beside it. Two totals of the same thing on one page cover the same shops and days, or each says how it differs.
+    `layout/totals-scope.layout.test.ts` measures 412 and 360.

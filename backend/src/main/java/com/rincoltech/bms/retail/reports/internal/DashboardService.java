@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.reports.internal;
 
 import static com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.PROFIT_READ;
 
+import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -53,13 +54,17 @@ class DashboardService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
 
+    private final Branches places;
+
     DashboardService(
             DashboardRepository repo,
             SalesAnalysisRepository analysis,
             CreditRecognitionRepository credit,
             RetailCapabilities capabilities,
             CurrentTenant tenant,
-            BusinessClock clock) {
+            BusinessClock clock,
+            Branches places) {
+        this.places = places;
         this.repo = repo;
         this.analysis = analysis;
         this.credit = credit;
@@ -339,7 +344,9 @@ class DashboardService {
                 onPay ? received7 : null,
                 onPay ? received30 : null,
                 periods.from(),
-                range == null ? null : range(range, ranged, filter, principal, profit, onPay));
+                range == null ? null : range(range, ranged, filter, principal, profit, onPay),
+                places.cover(filter),
+                stockRead ? places.cover(stockFilter) : null);
     }
 
     /** The range part (issue #428): its figures against the period before, the chart, and who and what did best. */

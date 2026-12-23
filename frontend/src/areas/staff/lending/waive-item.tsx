@@ -88,7 +88,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
           </>
         }
       >
-        <KeyFigure label={`${WHAT[draft.component]} to waive`} value={money(step.amountMinor ?? 0, c)}>
+        <KeyFigure label={`${WHAT[draft.component]} to waive`} covers="one record" value={money(step.amountMinor ?? 0, c)}>
           <KeyFigureRow label="Still due now" value={money(step.dueMinor, c)} />
           <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />
         </KeyFigure>
