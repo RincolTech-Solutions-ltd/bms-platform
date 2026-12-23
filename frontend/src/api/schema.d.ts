@@ -11126,6 +11126,11 @@ export interface components {
             reason?: string;
             /** @description What to tell the person when it may not, else null */
             text?: string;
+            /**
+             * Format: int32
+             * @description Questions the business has asked today
+             */
+            used?: number;
         };
         AskBusinessWrong: {
             noted?: boolean;

@@ -156,7 +156,13 @@ class AskBusinessService {
         if (reason == null) {
             try {
                 return new StatusView(
-                        true, null, null, questions.left(), examples(), covers(records.reach(), branchId));
+                        true,
+                        null,
+                        null,
+                        questions.left(),
+                        questions.used(),
+                        examples(),
+                        covers(records.reach(), branchId));
             } catch (ApiException e) {
                 if (e.status() != HttpStatus.FORBIDDEN) {
                     throw e;
@@ -164,7 +170,8 @@ class AskBusinessService {
                 reason = "not_allowed";
             }
         }
-        return new StatusView(false, reason, refusal(reason), 0, List.of(), null);
+        return new StatusView(
+                false, reason, refusal(reason), 0, reason.equals("off") ? 0 : questions.used(), List.of(), null);
     }
 
     /** Questions that this business's own records can answer now, the most pressing first. */

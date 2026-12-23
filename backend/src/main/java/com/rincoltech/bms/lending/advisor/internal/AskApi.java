@@ -53,6 +53,9 @@ final class AskApi {
             @Schema(description = "Questions the business may still ask today")
             int left,
 
+            @Schema(description = "Questions the business has asked today")
+            int used,
+
             @Schema(description = "A few questions that fit this business now")
             List<String> examples,
 

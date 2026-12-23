@@ -25,7 +25,7 @@ const answer: AskAnswer = {
   kind: 'answered',
   question_id: LOAN,
   conversation_id: LOAN,
-  figure: 'UGX 1,234,567,890,000 owed, UGX 450,000,000 of it late',
+  figure: 'UGX 1,234,567,890,000 owed to you',
   covers: 'Zorvex Main Branch',
   next: ['Who has not paid this month?', 'How much should come in this week?'],
   lines: [
