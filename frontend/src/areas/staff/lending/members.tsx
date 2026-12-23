@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQueries } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Highlight, NoResults, SearchResults } from '../../../app/ui/SearchBox';
@@ -11,7 +11,7 @@ import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { words } from './loan-state';
 import { holds, mayCreateMember, showMembers } from './member-permissions';
-import { Amount, LenderList, RowBody, Rows } from './lender-list';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { LOANS_READ } from './permissions';
 import { lending, type MemberLoanPosition } from '../../../api/lending';
 import { kycWords } from './member-state';
@@ -32,8 +32,8 @@ const STATUS = [
 
 const HEADS = ['Details', 'Owes', 'Late'];
 
-/** What each member owes on running loans, by member; undefined while it is not known (still loading, or it failed). */
-export function useOwed(items: MemberListItem[], may: boolean): ReadonlyMap<string, MemberLoanPosition[]> | undefined {
+/** What each member owes on running loans, by member; `by` is undefined while it is not known, and `missing` says it could not be read. */
+export function useOwed(items: MemberListItem[], may: boolean): { by?: ReadonlyMap<string, MemberLoanPosition[]>; missing: boolean; again: () => void } {
   const ids = items.map((m) => m.id ?? '').filter((id) => id !== '');
   // Asked a page at a time, so a longer list asks only for the members it added.
   const pages = useQueries({
@@ -41,19 +41,28 @@ export function useOwed(items: MemberListItem[], may: boolean): ReadonlyMap<stri
       queryKey: ['lending', 'loans', 'positions', page], queryFn: () => lending.memberPositions(page),
     })),
   });
-  if (!may || pages.some((p) => p.data === undefined)) return undefined;
+  const missing = pages.some((p) => p.data === undefined && (p.isError || p.fetchStatus === 'paused'));
+  const again = () => pages.forEach((p) => { if (p.data === undefined) void p.refetch(); });
+  if (!may || pages.some((p) => p.data === undefined)) return { missing, again };
   const by = new Map<string, MemberLoanPosition[]>(ids.map((id) => [id, []]));
   for (const p of pages.flatMap((q) => q.data ?? [])) by.get(p.member_id ?? '')?.push(p);
-  return by;
+  return { by, missing, again };
 }
 const PAGE = 25;
 
 export function MemberRows({ items, term = '' }: { items: MemberListItem[]; term?: string }) {
   const { me } = useStaff();
   const may = holds(me, LOANS_READ);
-  const owed = useOwed(items, may);
+  const { by: owed, missing, again } = useOwed(items, may);
   const heads = may ? HEADS : HEADS.slice(0, 1);
   return (
+    <>
+    {missing && (
+      <div className="alert alert-warning" role="status">
+        <p>What members owe could not be read, so Owes and Late are empty.</p>
+        <button type="button" onClick={again}>Try again</button>
+      </div>
+    )}
     <Rows heads={heads} label="Members" tour="members-list">
       {items.map((m) => {
         const loans = owed?.get(m.id ?? '');
@@ -84,6 +93,7 @@ export function MemberRows({ items, term = '' }: { items: MemberListItem[]; term
         );
       })}
     </Rows>
+    </>
   );
 }
 
@@ -98,9 +108,9 @@ export function Members() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: branch !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: sameBranch(branch, 2),
   });
-  const items = (pages.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  const items = joined(pages.data?.pages);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
   const add = mayCreateMember(me);
   if (!showMembers(me)) return <MembersGate title="Members">{null}</MembersGate>;
@@ -123,7 +133,7 @@ export function Members() {
       add={add ? { to: '/staff/lending/members/new', label: 'Add a member', tour: 'member-add' } : undefined}
       exporter={<ExportButton exportKey="lending.export.members" what="the members on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status, q: search.term }} />}
     >
-      {pages.isPending && branch !== null && <p className="loading">Loading members</p>}
+      {branch !== null && <ListLoading read={pages} what="members" />}
       <Problem error={pages.error} />
       {pages.data && (
         <SearchResults fetching={fetching}>

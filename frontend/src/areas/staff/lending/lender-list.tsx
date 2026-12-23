@@ -25,6 +25,31 @@ export function useWhere(permission?: string): string {
   return at ? branchLabel(at) : '';
 }
 
+/**
+ * What a list may show while its next answer loads: the last answer, but only of the same branch (`at` is the branch's place in the
+ * query's key). Another branch never shows the last one's rows or total under its own name, as on My stock.
+ */
+export const sameBranch = (branch: string | null, at: number) =>
+  <T,>(last: T | undefined, asked: { queryKey: readonly unknown[] } | undefined): T | undefined => (asked?.queryKey[at] === branch ? last : undefined);
+
+/**
+ * The rows of every page read so far, each once. A record that moved while someone was paging (a loan just paid) comes again on a
+ * later page; that row is the newer, so it stands and the earlier goes.
+ */
+export function joined<T extends { id?: string }>(pages: readonly { items?: T[] }[] | undefined): T[] {
+  const all = (pages ?? []).flatMap((p) => p.items ?? []);
+  const last = new Map(all.map((row, i) => [row.id, i]));
+  return all.filter((row, i) => row.id === undefined || last.get(row.id) === i);
+}
+
+/** While a list has no answer of its own to show: loading, or, with no connection, that it is not on this phone. */
+export function ListLoading({ read, what }: { read: { isPending: boolean; fetchStatus: string }; what: string }) {
+  if (!read.isPending) return null;
+  return read.fetchStatus === 'paused'
+    ? <p className="empty-state" role="status">This list is not on this phone. It shows when you are online.</p>
+    : <p className="loading">Loading {what}</p>;
+}
+
 /** Read a changed list from its top. */
 const toTop = () => window.scrollTo?.(0, 0);
 

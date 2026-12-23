@@ -11,6 +11,7 @@ import { ShopHere } from './branch-picker';
 import { FeatureSearch } from './feature-search';
 import { HelpItems, HowDoILink, ScreenAsk } from './help/how-do-i';
 import { LAYOUT_HOME, currentLayout } from './layout-choice';
+import { staffTabs } from './tabs';
 import { mustSetUp } from './two-step/state';
 
 // The one-row top bar of a phone's list (issue #1395, ADR-216): the menu, the shop and the account, so the list starts high. The
@@ -28,12 +29,15 @@ export function useListBar(me: Me): boolean {
 }
 
 /**
- * Back on the one-row bar, only where a link opened the list for one item: the list is then a stop on the way, not a tab of its
- * own. Anywhere else on it the phone's own Back and swipe-back take the same one step (ADR-159).
+ * Back on the one-row bar, where a link opened the list for one item, and on a list that is no tab of this person's (Investments
+ * for most lenders, Loans in a business with a shop too): the list is then a stop on the way. Anywhere else on it the phone's own Back and swipe-back take the same one step (ADR-159).
  */
 export function ListBack({ me }: { me: Me }) {
   const item = useRouterState({ select: (state) => (state.location.search as { item?: unknown }).item });
-  return item === undefined ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
+  const pathname = useRouterState({ select: (state) => state.location.pathname.replace(/\/+$/, '') });
+  // A list that is not one of this person's tabs was opened from another page, so it has the way back every other page has.
+  const tab = staffTabs(me, { sells: false }).some((t) => t.to === pathname);
+  return item === undefined && tab ? null : <BackArrow home={LAYOUT_HOME[currentLayout(me)]} />;
 }
 
 /** The first part of the account menu on such a list. `openSync` opens the sheet of the sync sign, which shows only with news. */

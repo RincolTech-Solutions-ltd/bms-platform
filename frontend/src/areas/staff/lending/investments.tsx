@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -12,7 +12,7 @@ import { Problem } from '../retail/ui';
 import { INVESTMENTS_OPEN, PRODUCTS_MANAGE, may, showInvestments } from './investment-state';
 import { money, words } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
-import { Amount, LenderList, RowBody, Rows } from './lender-list';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
@@ -88,11 +88,11 @@ function useInvestmentPages(q: string, status: string, memberId?: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: branch !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: sameBranch(branch, 2),
   });
   return {
     pages,
-    items: (pages.data?.pages ?? []).flatMap((p) => p.items ?? []),
+    items: joined(pages.data?.pages),
     waiting: pages.isPending && branch !== null,
     fetching: pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage),
   };
@@ -132,7 +132,7 @@ export function Investments() {
       // Issue #1317 (ADR-196): every investment under the shop, status and search on screen; the search is kept masked.
       exporter={<ExportButton exportKey="lending.export.investments" what="the investments on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />}
     >
-      {waiting && <p className="loading">Loading investments</p>}
+      {waiting && <ListLoading read={pages} what="investments" />}
       <Problem error={pages.error} />
       {pages.data && (
         <SearchResults fetching={fetching}>

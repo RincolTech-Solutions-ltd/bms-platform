@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -10,7 +10,7 @@ import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import type { Me } from '../../../api/client';
 import { words } from './loan-state';
-import { Amount, LenderList, RowBody, Rows } from './lender-list';
+import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { mayManageProducts, showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 
@@ -96,9 +96,9 @@ export function Accounts() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: branch !== null,
-    placeholderData: keepPreviousData,
+    placeholderData: sameBranch(branch, 2),
   });
-  const items = (pages.data?.pages ?? []).flatMap((p) => p.items ?? []);
+  const items = joined(pages.data?.pages);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
   if (!showSavings(me)) return <SavingsGate title="Savings">{null}</SavingsGate>;
   return (
@@ -119,7 +119,7 @@ export function Accounts() {
       // Issue #1317 (ADR-196): every account under the shop, status and search on screen; the search is kept masked.
       exporter={<ExportButton exportKey="lending.export.savings" what="the savings accounts on screen, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), status: status || undefined, q: search.term || undefined }} />}
     >
-      {pages.isPending && branch !== null && <p className="loading">Loading savings accounts</p>}
+      {branch !== null && <ListLoading read={pages} what="savings accounts" />}
       <Problem error={pages.error} />
       {pages.data && (
         <SearchResults fetching={fetching}>

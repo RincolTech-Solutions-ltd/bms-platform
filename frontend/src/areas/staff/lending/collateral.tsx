@@ -12,7 +12,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { custodyWords, ownerWords, TYPES, typeWords } from './collateral-state';
 import { mayManageCollateral, showCollateral } from './member-permissions';
-import { Amount, LenderList, RowBody, Rows } from './lender-list';
+import { Amount, LenderList, ListLoading, RowBody, Rows } from './lender-list';
 import { CollateralGate, CustomerNav } from './member-ui';
 
 // The collateral register (FR-COL-01 to FR-COL-06): every item in the branch chosen at the top, filtered by kind and by who
@@ -102,7 +102,7 @@ export function CollateralList() {
       nav={<CustomerNav />}
       add={add ? { to: '/staff/lending/collateral/new', label: 'Register collateral', tour: 'collateral-add' } : undefined}
     >
-      {pages.isPending && branch !== null && <p className="loading">Loading collateral</p>}
+      {branch !== null && <ListLoading read={pages} what="collateral" />}
       <Problem error={pages.error} />
       {pages.data && all.length === 0 ? (
         <EmptyState title="No collateral registered." action={add ? <Link to="/staff/lending/collateral/new" className="btn">Register the first item</Link> : undefined}>

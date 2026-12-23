@@ -57,9 +57,9 @@ class LoansExport implements ScreenExport {
     static final String SHOW = "show";
 
     static final Map<String, List<String>> SHOWS = Map.of(
-            "live", List.of("active", "approved", "appraised", "submitted", "draft"),
+            "live", List.of("active", "approved", "appraised", "submitted", "draft", "brought_in"),
             "late", List.of("active"),
-            "applications", List.of("approved", "appraised", "submitted", "draft"),
+            "applications", List.of("approved", "appraised", "submitted", "draft", "brought_in"),
             "ended", List.of("closed", "written_off", "rejected", "cancelled", "restructured"));
 
     static final int PAGE = 500;

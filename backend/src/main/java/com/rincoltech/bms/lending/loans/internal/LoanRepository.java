@@ -561,12 +561,12 @@ class LoanRepository {
         }
     }
 
-    /** Loans not paid out yet and not turned down. */
-    private static final Set<String> APPLICATION = Set.of("approved", "appraised", "submitted", "draft");
+    /** Loans not paid out yet and not turned down, and those brought in from a register that wait for approval. */
+    private static final Set<String> APPLICATION = Set.of("approved", "appraised", "submitted", "draft", "brought_in");
 
     private static final String COLLECT_COLUMNS = """
             , CASE WHEN l.status = 'active' THEN 0
-                   WHEN l.status IN ('approved', 'appraised', 'submitted', 'draft') THEN 1 ELSE 2 END AS place_group,
+                   WHEN l.status IN ('approved', 'appraised', 'submitted', 'draft', 'brought_in') THEN 1 ELSE 2 END AS place_group,
               CASE WHEN l.status = 'active' THEN -l.days_past_due ELSE 0 END AS place_late,
               CASE WHEN l.status = 'active' THEN coalesce(l.next_due_date, DATE '9999-12-31')
                    ELSE DATE '9999-12-31' END AS place_due,
