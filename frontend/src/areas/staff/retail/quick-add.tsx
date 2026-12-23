@@ -34,6 +34,7 @@ import { useNoItemsYet } from './first-items';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { ScreenLink } from './screen-link';
 import { Gate, Problem, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
@@ -504,10 +505,10 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
         <p id="qa-done" role="status" className="alert alert-success" data-testid="qa-done">{addedLine(done.added, (id) => branchLabel((me.branches ?? []).find((b) => b.id === id)))}</p>
         {paidFrom && done.added.paid_minor !== undefined && (
           <p className="hint" data-testid="qa-paid">
-            <span className="num">{money(done.added.paid_minor)}</span>
+            <span className="num"><Amounts>{money(done.added.paid_minor)}</Amounts></span>
             {paidFrom === 'credit' ? ' owed to the supplier' : ` taken from ${ACCOUNT[paidFrom as 'cash' | 'mobile_money'] ?? 'Cash'}`}
             {shopsPaid.length > 0
-              ? <>{': '}{shopsPaid.map((s, i) => <span key={s.branch_id}>{i > 0 ? ', ' : ''}<span className="num">{money(s.paid_minor ?? 0)}</span> at {shopName(s.branch_id ?? '')}</span>)}</>
+              ? <>{': '}{shopsPaid.map((s, i) => <span key={s.branch_id}>{i > 0 ? ', ' : ''}<span className="num"><Amounts>{money(s.paid_minor ?? 0)}</Amounts></span> at {shopName(s.branch_id ?? '')}</span>)}</>
               : paidFrom === 'credit' ? null : ` at ${atName}`}
             {`, recorded as Buy stock ${done.added.purchase_no ?? ''}.`}
           </p>
@@ -672,8 +673,8 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
                 <Hint full>
                   {totalMinor !== null && totalMinor > 0
                     ? <span data-testid="qa-paid-total">{given.map((s, i) => (
-                        <span key={s.branchId}>{i > 0 ? '; ' : ''}<span className="num">{money(shareMinor(s.milli ?? 0, costMinor ?? 0, boughtIn))}</span>{paidWith === 'credit' ? ' owed for ' : ` out of ${ACCOUNT[paidWith as 'cash' | 'mobile_money']} at `}{shopName(s.branchId)}</span>
-                      ))}{given.length > 1 ? <>. Total <span className="num">{money(totalMinor)}</span>.</> : '.'}</span>
+                        <span key={s.branchId}>{i > 0 ? '; ' : ''}<span className="num"><Amounts>{money(shareMinor(s.milli ?? 0, costMinor ?? 0, boughtIn))}</Amounts></span>{paidWith === 'credit' ? ' owed for ' : ` out of ${ACCOUNT[paidWith as 'cash' | 'mobile_money']} at `}{shopName(s.branchId)}</span>
+                      ))}{given.length > 1 ? <>. Total <span className="num"><Amounts>{money(totalMinor)}</Amounts></span>.</> : '.'}</span>
                     : 'Type the cost and how many, to see what it comes to.'}
                 </Hint>
               ) : (

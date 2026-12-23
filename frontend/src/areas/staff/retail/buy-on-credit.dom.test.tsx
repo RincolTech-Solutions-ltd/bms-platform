@@ -219,18 +219,20 @@ describe('amounts on the screen', () => {
   it('Money draws an amount in tabular figures', () => {
     const { container } = render(<Money minor={1234500} />);
     const el = container.querySelector('span');
-    expect(el?.className).toBe('num');
+    expect(el?.className).toBe('num amount');
     expect(el?.textContent).toBe('UGX 1,234,500');
   });
 
   it('every amount on What I owe suppliers and Pay a supplier goes through it', () => {
     const report: SupplierPayables = { as_of: '2026-10-08', currency: 'UGX', totals: { owed_minor: 7000 }, suppliers: [{ supplier_id: 's2', supplier_name: 'Test Supplier 02', owed_minor: 7000, not_due_minor: 7000, unbilled_receipts_minor: 300 }] };
     const owed = render(<OwedList report={report} />);
-    expect([...owed.container.querySelectorAll('.num')].map((n) => n.textContent)).toEqual(['UGX 7,000', 'UGX 7,000']);
+    // The main figure takes its amount as text, so a long one gets the smaller size (issue #1409): its own class has the tabular figures.
+    const AMOUNTS = '.num, .key-figure-value';
+    expect([...owed.container.querySelectorAll(AMOUNTS)].map((n) => n.textContent)).toEqual(['UGX 7,000', 'UGX 7,000']);
     owed.unmount();
     const phone = render(<PayablesReport report={report} phone />);
     // What is owed in all, first (issue #1401); then owed in all, the five ages, received not invoiced; and the same for the totals card.
-    expect(phone.container.querySelectorAll('.num')).toHaveLength(15);
+    expect(phone.container.querySelectorAll(AMOUNTS)).toHaveLength(15);
   });
 });
 

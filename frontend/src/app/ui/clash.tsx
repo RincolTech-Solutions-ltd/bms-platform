@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Amounts } from '../../components/Amounts';
 import { BesideSave, keepMine } from './edit-form';
 
 // A form that decides money or permission, changed by two people at once (issue #1436, ADR-221). What was typed stays, nothing of the
@@ -27,13 +28,13 @@ export function ClashPanel({ id, intro, verb, taken, open, onChoose }: {
       {taken.length > 0 && (
         <>
           <p>The form now shows what they saved:</p>
-          <ul>{taken.map((t) => <li key={t.key}>{t.words}</li>)}</ul>
+          <ul>{taken.map((t) => <li key={t.key}><Amounts>{t.words}</Amounts></li>)}</ul>
         </>
       )}
       {open.map((c) => (
         <div key={c.key} id={partId(id, c.key)} tabIndex={-1} role="group" aria-label={`Choose what to ${verb}: ${c.label}`} className="stack">
           <p><strong>{c.label}</strong></p>
-          <p>{`You: ${c.yours}. Saved by someone else: ${c.theirs}.`}</p>
+          <p><Amounts>{`You: ${c.yours}. Saved by someone else: ${c.theirs}.`}</Amounts></p>
           <p className="cluster">
             <button type="button" className="btn-sm" onClick={() => onChoose(c.key, false)}>Keep mine</button>
             <button type="button" className="btn-sm" onClick={() => onChoose(c.key, true)}>Use theirs</button>

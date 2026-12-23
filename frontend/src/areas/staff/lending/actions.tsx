@@ -8,6 +8,7 @@ import { businessToday } from '../../../api/retail';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from '../../../app/ui/PeriodPicker';
+import { Amounts } from '../../../components/Amounts';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
 // the payoff quote. Each write keeps its draft and one Idempotency-Key in this tab until the
@@ -75,7 +76,7 @@ export function RepaymentReceipt({ result, currency, onNew }: { result: Repaymen
     <section aria-label="Repayment recorded" className="rt-card">
       <h2>{t.txn_type === 'recovery' ? 'Recovery recorded' : 'Repayment recorded'}</h2>
       <p>
-        Receipt <strong>{t.receipt_no}</strong>, {money(t.amount_minor, currency)} on {t.value_date}.
+        Receipt <strong>{t.receipt_no}</strong>, <Amounts>{money(t.amount_minor, currency)}</Amounts> on {t.value_date}.
       </p>
       <div className="table-wrap" tabIndex={0} role="region" aria-label="Where the payment went">
         <table>
@@ -96,7 +97,7 @@ export function RepaymentReceipt({ result, currency, onNew }: { result: Repaymen
         </table>
       </div>
       <p>
-        Still to pay: <strong>{money(result.balances?.total_outstanding_minor ?? 0, currency)}</strong>. Loan status:{' '}
+        Still to pay: <strong><Amounts>{money(result.balances?.total_outstanding_minor ?? 0, currency)}</Amounts></strong>. Loan status:{' '}
         {words(result.loan_status)}.
       </p>
       {onNew && (
@@ -148,7 +149,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Loan; onDone: (r: Repaym
       <input id="repay-amount" inputMode="decimal" value={draft.amount} onChange={(e) => update({ amount: e.target.value })}
         aria-invalid={draft.amount !== '' && amountMinor === null} aria-describedby="repay-amount-hint" />
       <p id="repay-amount-hint" className="field-hint">
-        {amountMinor !== null ? `Will record ${money(amountMinor, loan.currency)}` : 'Enter an amount above zero.'}
+        <Amounts>{amountMinor !== null ? `Will record ${money(amountMinor, loan.currency)}` : 'Enter an amount above zero.'}</Amounts>
       </p>
       <label htmlFor="repay-date">Date paid</label>
       <input id="repay-date" type="date" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(e) => { update({ valueDate: e.target.value }); unmend(); }} />
@@ -203,7 +204,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
     <form aria-label="Disburse the loan" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
       <SentBefore kind="disbursement" on={sentBefore} />
       <p>
-        Pays out {money(loan.approved_principal_minor, loan.currency)} to the member.
+        Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
       </p>
       <label htmlFor="disburse-date">Disbursement date</label>
       <input id="disburse-date" type="date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(e) => { update({ date: e.target.value }); unmend(); }} />
@@ -237,17 +238,17 @@ export function PayoffQuotePanel({ loan }: { loan: Loan }) {
       {q && (
         <dl className="ln-facts">
           <dt>Principal</dt>
-          <dd>{money(q.principal_minor, c)}</dd>
+          <dd><Amounts>{money(q.principal_minor, c)}</Amounts></dd>
           <dt>Interest</dt>
-          <dd>{money(q.interest_minor, c)}</dd>
+          <dd><Amounts>{money(q.interest_minor, c)}</Amounts></dd>
           <dt>Fees</dt>
-          <dd>{money(q.fees_minor, c)}</dd>
+          <dd><Amounts>{money(q.fees_minor, c)}</Amounts></dd>
           <dt>Penalties</dt>
-          <dd>{money(q.penalties_minor, c)}</dd>
+          <dd><Amounts>{money(q.penalties_minor, c)}</Amounts></dd>
           <dt>Rebate</dt>
-          <dd>{money(q.rebate_minor === undefined ? undefined : -q.rebate_minor, c)}</dd>
+          <dd><Amounts>{money(q.rebate_minor === undefined ? undefined : -q.rebate_minor, c)}</Amounts></dd>
           <dt className="ln-strong">Total to pay off</dt>
-          <dd className="ln-strong">{money(q.total_minor, c)}</dd>
+          <dd className="ln-strong"><Amounts>{money(q.total_minor, c)}</Amounts></dd>
         </dl>
       )}
     </section>

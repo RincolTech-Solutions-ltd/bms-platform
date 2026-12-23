@@ -24,6 +24,7 @@ import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne } from './barcode-state';
 import { hasOwnPrice, mayKeepSize, OWN_PRICE_KEEPS_SIZE, quantityIn, unitWord } from './units-state';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Goods received (the purchasing capability, ADR-033, issue #198): what arrived from a supplier, against an order or with none (a
 // "blind" receipt, which needs the supplier). Saving puts the goods into stock at the cost typed and, when a new selling price
@@ -106,7 +107,7 @@ function LineCard({ line, index, order, onChange, onRemove }: {
       )}
       {more && <p role="note" className="alert alert-warning">This is more than was ordered. It is allowed only up to the amount the business has set; if it is too much, the server will say so.</p>}
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
-      {isReceived(line) && problem === null && <p data-testid={`receive-line-total-${index}`}>Worth <strong>{money(receiveTotal([line]))}</strong></p>}
+      {isReceived(line) && problem === null && <p data-testid={`receive-line-total-${index}`}>Worth <strong><Amounts>{money(receiveTotal([line]))}</Amounts></strong></p>}
       {onRemove && <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.description}`}>Remove</button>}
     </li>
   );
@@ -164,7 +165,7 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
       </ul>
       {/* Issue #1048: goods with no order take the next item right here, from the picker above. */}
       {blind && picker && <AddItemBelow picker={RECEIVE_PICKER} lines={form.lines.map((l) => l.key)} focus={(i) => `rc-qty-${i}`} />}
-      <p className="rt-total" aria-live="polite" data-testid="receive-total">Worth {money(receiveTotal(form.lines))}</p>
+      <p className="rt-total" aria-live="polite" data-testid="receive-total">Worth <Amounts>{money(receiveTotal(form.lines))}</Amounts></p>
       {problem && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
       <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null} data-tour="receive-save">Save goods received</BusyButton>

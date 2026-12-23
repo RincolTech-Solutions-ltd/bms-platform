@@ -21,6 +21,7 @@ import { MembersGate } from './member-ui';
 import { LOANS_CREATE, mayApply } from './permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { Amounts } from '../../../components/Amounts';
 
 // A member's page (FR-MEM-05, FR-MEM-08, FR-MEM-09, FR-MEM-10): who they are, what is missing before their details can be
 // checked, the check itself for staff who may do it, next of kin, documents, the relationship panel, their loans, savings and
@@ -139,7 +140,7 @@ export function MemberCollateral({ memberId, currency, canAdd }: { memberId: str
           <li key={c.id}>
             <Link className="ln-item" to="/staff/lending/collateral/$collateralId" params={{ collateralId: c.id ?? '' }}>
               <strong>{c.description}</strong>
-              <span>{words(c.collateral_type)}, worth about {money(c.collateral_value_minor ?? c.estimated_value_minor, c.currency ?? currency)}</span>
+              <span>{words(c.collateral_type)}, worth about <Amounts>{money(c.collateral_value_minor ?? c.estimated_value_minor, c.currency ?? currency)}</Amounts></span>
             </Link>
           </li>
         ))}

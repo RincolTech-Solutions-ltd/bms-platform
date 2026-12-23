@@ -11,6 +11,7 @@ import { contactHrefs } from '../retail/contact-links';
 import { flagWords, purposeWords, recommendationWords, termWords } from './application-state';
 import { currencyOf, money } from './loan-state';
 import { showPhone } from './member-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The top of the four loan pages (issue #1405): whose loan it is, how much and for how long, before anything else. The name is
 // the loan's own `member_name`, which the server gives to whoever reads the loan, as the loan list already does; the phone number
@@ -36,7 +37,7 @@ export function CallButton({ phone, name, compact = false }: { phone: string | n
 export function AskedFor({ loan: l, page, children, tour }: { loan: Loan; /** What the page does with it ("Appraise"), where nothing under it says so. */ page?: string; children?: ReactNode; tour?: string }) {
   return (
     <section className="rt-card ln-asked" aria-label="The application" data-tour={tour}>
-      <p className="ln-asked-amount"><strong className="num">{money(l.requested_principal_minor, l.currency)}</strong> over {termWords(l.requested_term_count, l.term_unit)}</p>
+      <p className="ln-asked-amount"><strong className="num"><Amounts>{money(l.requested_principal_minor, l.currency)}</Amounts></strong> over {termWords(l.requested_term_count, l.term_unit)}</p>
       <p className="ln-muted ln-asked-for">{purposeWords(l.purpose_category)}{l.purpose_text ? `: ${l.purpose_text}` : ''}</p>
       {children}
       {page && <p className="ln-muted">{page} loan {l.loan_no}</p>}
@@ -178,16 +179,16 @@ export function StillOwed({ loan, schedule }: { loan: Loan; schedule: LoanSchedu
   return (
     <div className="key-figure ln-still" data-tour="loan-still-owed">
       <span className="key-figure-label">Still to pay</span>
-      <strong className="key-figure-value num">{money(b.total_outstanding_minor, c)}</strong>
+      <strong className="key-figure-value num"><Amounts>{money(b.total_outstanding_minor, c)}</Amounts></strong>
       <dl className="key-figure-rows">
         <div className="key-figure-row">
           <dt>Late</dt>
-          <dd>{late > 0 ? <span className="rt-flag">{money(b.arrears_minor, c)}, {daysLate(late)}</span> : 'Nothing is late'}</dd>
+          <dd>{late > 0 ? <span className="rt-flag"><Amounts>{money(b.arrears_minor, c)}</Amounts>, {daysLate(late)}</span> : 'Nothing is late'}</dd>
         </div>
         {next && (
           <div className="key-figure-row">
             <dt>Next payment</dt>
-            <dd>{money(next.minor, c)} on {showDate(next.on)}</dd>
+            <dd><Amounts>{money(next.minor, c)}</Amounts> on {showDate(next.on)}</dd>
           </div>
         )}
       </dl>

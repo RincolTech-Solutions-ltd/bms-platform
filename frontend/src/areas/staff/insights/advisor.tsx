@@ -1,5 +1,6 @@
 import type { AdvisorBrief } from '../../../api/advisor';
 import { businessZone } from '../../../api/retail';
+import { Amounts } from '../../../components/Amounts';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 
@@ -36,11 +37,11 @@ export function AdvisorBriefView({ brief, onChip }: { brief: AdvisorBrief; onChi
         {brief.as_of && <span className="ln-muted"> As of {asOfText(brief.as_of)}</span>}
       </p>
       <Covers of={brief.covers} days={asOf(brief.facts_as_of)} />
-      <p>{brief.summary}</p>
+      <p><Amounts>{brief.summary}</Amounts></p>
       {brief.points.length > 0 && (
         <ul>
           {brief.points.map((p, i) => (
-            <li key={i}>{p.text}</li>
+            <li key={i}><Amounts>{p.text}</Amounts></li>
           ))}
         </ul>
       )}

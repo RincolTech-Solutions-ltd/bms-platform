@@ -17,6 +17,7 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { SaleLink } from './screen-link';
+import { Amounts } from '../../../components/Amounts';
 
 // Credit control (issue #149, step 4): what credit buyers owe, how late it is, and what was paid in a
 // range. The owing and overdue tests are those of the credit sales list (a completed credit sale whose
@@ -120,7 +121,7 @@ export function CreditControlView({ data, nameOf, sort, accounts = false }: { da
       <Section title="Payments received" hint={`Payments on credit sales from ${data.from} to ${data.to}. A payment that was reversed stays on the day it was received; the reversal is a minus row on the day it was undone.`}>
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
-            <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received {money(data.payments_minor ?? 0)}</p>
+            <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received <Amounts>{money(data.payments_minor ?? 0)}</Amounts></p>
             <div className="table-wrap"><table>
               <thead><tr><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>

@@ -23,6 +23,7 @@ import { WORDS } from '../../../app/glossary';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Past restocks (issue #351, ADR-044): every restock, newest first, a voided one marked and never deleted. A restock entered with a
 // wrong quantity, price, unit or supplier is corrected here: "Correct this restock" voids it (the stock, the books and the prices go
@@ -102,7 +103,7 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
         <strong>{purchase.purchase_no}</strong> <span className={voided ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(purchase)}</span>
       </p>
       <p className="hint">
-        Bought {showDate(purchase.purchased_on)} from {supplier || 'no supplier'}, {PAYMENT[purchase.payment_method ?? ''] ?? purchase.payment_method}.{worth === undefined ? ` Total ${money(purchase.total_minor ?? 0)}.` : ''}
+        Bought {showDate(purchase.purchased_on)} from {supplier || 'no supplier'}, {PAYMENT[purchase.payment_method ?? ''] ?? purchase.payment_method}.<Amounts>{worth === undefined ? ` Total ${money(purchase.total_minor ?? 0)}.` : ''}</Amounts>
       </p>
       <ul>
         {(purchase.lines ?? []).map((l) => (

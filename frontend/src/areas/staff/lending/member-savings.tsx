@@ -12,6 +12,7 @@ import { showInvestments } from './investment-state';
 import { mayManageProducts, mayOpenAccounts } from './savings-permissions';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // A member's savings tab (FR-SAV-02): every account the member holds (a member may hold several),
 // the total, and opening another one on an active product. Opening moves no money: the first
@@ -51,7 +52,7 @@ function OpenAccount({ memberId }: { memberId: string }) {
         ))}
       </select>
       {chosen && (chosen.min_opening_balance_minor ?? 0) > 0 && (
-        <p className="field-hint">The first deposit must be at least {money(chosen.min_opening_balance_minor, chosen.currency)}.</p>
+        <p className="field-hint">The first deposit must be at least <Amounts>{money(chosen.min_opening_balance_minor, chosen.currency)}</Amounts>.</p>
       )}
       <Problem error={open.error} />
       <BusyButton busy={open.isPending} type="submit" className="rt-primary btn-block" notReady={!productId}>
@@ -88,7 +89,7 @@ export function MemberSavingsBody({ memberId }: { memberId: string }) {
             )}
           </p>
           <p>
-            {items.length} {items.length === 1 ? 'account' : 'accounts'}, total {money(total, first.currency)}
+            {items.length} {items.length === 1 ? 'account' : 'accounts'}, total <Amounts>{money(total, first.currency)}</Amounts>
           </p>
         </section>
       )}

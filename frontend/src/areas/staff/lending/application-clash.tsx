@@ -4,6 +4,7 @@ import { ClashPanel } from '../../../app/ui/clash';
 import { showDate } from '../../../app/ui/DateField';
 import { sentOf, termWords, purposeWords, type ApplicationDraft, type ApplicationField } from './application-state';
 import { money } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Two people changed the same loan application (issue #1455). What decides the loan is never chosen for the person: what they typed
 // stays in the form, both values stand beside Send, and Send waits until they have chosen. Sent by someone else meanwhile, it says so.
@@ -57,7 +58,7 @@ export function AlreadySent({ gone, unit }: { gone: Gone; unit: Unit }) {
       {lost.length > 0 && (
         <>
           <p>What you typed here was not saved:</p>
-          <ul>{lost.map((key) => <li key={key}>{`${LABELS[key]}: ${fieldWords(key, draft, unit)}`}</li>)}</ul>
+          <ul>{lost.map((key) => <li key={key}><Amounts>{`${LABELS[key]}: ${fieldWords(key, draft, unit)}`}</Amounts></li>)}</ul>
           <p>If it is still right, ask for the application to be sent back, then put it in again.</p>
         </>
       )}

@@ -39,6 +39,7 @@ import { useAddressText, useAddressValue, writeParams } from '../../../app/back'
 import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
+import { Amounts } from '../../../components/Amounts';
 
 // Credit sales and All sales (#145): the lists the pilot's app has, 'Credit sales' and the sales
 // history, read from the sales list API in the branch chosen at the top of the page (every branch the
@@ -125,11 +126,11 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
               <strong className={s.buyer_name && opens(s.customer_id) ? 'target-line' : undefined}>{s.buyer_name ? <BuyerLink customerId={s.customer_id}><Highlight text={s.buyer_name} term={term} /></BuyerLink> : isCredit ? 'No buyer name' : methodLabel(s.payment_method)}</strong>{' '}
               <span className={`badge badge-${state.tone}`}>{state.label}</span>
             </p>
-            <p>{showDate(s.sale_date)}, <strong>{money(s.total_minor ?? 0)}</strong></p>
+            <p>{showDate(s.sale_date)}, <strong><Amounts>{money(s.total_minor ?? 0)}</Amounts></strong></p>
             {isCredit && (
               <p className="hint">
                 {s.due_date ? `Due ${showDate(s.due_date)}` : 'No due date'}
-                {(s.balance_minor ?? 0) > 0 ? `, still owes ${money(s.balance_minor ?? 0)}` : ''}
+                <Amounts>{(s.balance_minor ?? 0) > 0 ? `, still owes ${money(s.balance_minor ?? 0)}` : ''}</Amounts>
               </p>
             )}
             {!credit && !isCredit && <p className="hint">{methodLabel(s.payment_method)}</p>}
@@ -178,8 +179,8 @@ export function SaleLinesTable({ rows, phone, extra }: {
           <tr key={`${sale.id}-${l.id ?? l.line_no}`}>
             <td>
               <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
-              {phone && <><br /><span className="hint">{enteredQty(l)} at {money(enteredPriceMinor(l))}</span></>}
-              {l.price && <><br /><span className="hint" data-testid="price-note">{receiptNote(l, money)}</span></>}
+              {phone && <><br /><span className="hint">{enteredQty(l)} at <Amounts>{money(enteredPriceMinor(l))}</Amounts></span></>}
+              {l.price && <><br /><span className="hint" data-testid="price-note"><Amounts>{receiptNote(l, money)}</Amounts></span></>}
               {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
               {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {showQty(l.left_after_qty)}</span></>}
               {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
@@ -291,7 +292,7 @@ export function OpenSale({ id, onClose, page = false }: { id: string; onClose: (
           <ul>
             {(returns.data ?? []).map((r) => (
               <li key={r.id}>
-                <Link to="/staff/retail/returns/$returnId" params={{ returnId: r.id ?? '' }}>{r.credit_note_no}</Link>: {money(r.total_minor ?? 0)}, {settledWords(r)}{r.status === 'voided' ? ' (voided)' : ''}
+                <Link to="/staff/retail/returns/$returnId" params={{ returnId: r.id ?? '' }}>{r.credit_note_no}</Link>: <Amounts>{money(r.total_minor ?? 0)}</Amounts>, {settledWords(r)}{r.status === 'voided' ? ' (voided)' : ''}
               </li>
             ))}
           </ul>
@@ -428,7 +429,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
       )}
       {query.data && !incomplete && (rows.length === 0 && !hasNextPage ? <p className="empty-state">No sales here.</p> : (
         <>
-          {total && <p className="rt-group-note">{total}</p>}
+          {total && <p className="rt-group-note"><Amounts>{total}</Amounts></p>}
           {!whole && hasNextPage && <p className="rt-group-note">The lines of the newest {salesCount(items.length)} so far. Show more for older ones.</p>}
           <SaleLinesTable
             phone={phone}

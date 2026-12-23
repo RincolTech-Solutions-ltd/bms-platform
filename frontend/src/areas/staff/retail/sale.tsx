@@ -59,6 +59,7 @@ import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { Amounts } from '../../../components/Amounts';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
@@ -112,7 +113,7 @@ export function Receipt({ sale, received }: { sale: Sale; /** Cash the customer 
             <tr key={l.product_id}>
               <td>
                 {l.description}
-                {l.price && <small className="hint" data-testid="price-note"><br />{receiptNote(l, money)}</small>}
+                {l.price && <small className="hint" data-testid="price-note"><br /><Amounts>{receiptNote(l, money)}</Amounts></small>}
               </td>
               <td className="num">{enteredQty(l)}</td>
               <td className="num">{money(enteredPriceMinor(l))}</td>
@@ -121,15 +122,15 @@ export function Receipt({ sale, received }: { sale: Sale; /** Cash the customer 
           ))}
         </tbody>
       </table></div>
-      <p className="rt-total">Total {money(sale.total_minor ?? 0)}</p>
+      <p className="rt-total">Total <Amounts>{money(sale.total_minor ?? 0)}</Amounts></p>
       <ReceiptChange sale={sale} received={received} />
       {(sale.balance_minor ?? 0) > 0 && (
         <p>
-          Still to pay: <strong>{money(sale.balance_minor ?? 0)}</strong>
+          Still to pay: <strong><Amounts>{money(sale.balance_minor ?? 0)}</Amounts></strong>
           {sale.due_date ? ` by ${showDate(sale.due_date)}` : ''}
         </p>
       )}
-      {canProfit && sale.profit_minor !== undefined && <p>Profit on this sale: {money(sale.profit_minor)}</p>}
+      {canProfit && sale.profit_minor !== undefined && <p>Profit on this sale: <Amounts>{money(sale.profit_minor)}</Amounts></p>}
     </section>
   );
 }
@@ -169,12 +170,12 @@ export function CreditLimitRefusal({ overBy, customer, confirm, reasonNeeded, ca
     <div role="alert" className="alert alert-danger alert-stack" data-testid="limit-refusal">
       {confirm ? (
         <>
-          <p>This sale is over {customer ? `${customer}'s` : "the customer's"} limit by {money(overBy)}. Sell anyway?</p>
+          <p>This sale is over {customer ? `${customer}'s` : "the customer's"} limit by <Amounts>{money(overBy)}</Amounts>. Sell anyway?</p>
           <p><BusyButton type="button" className="btn-danger" busy={busy} onClick={onSellAnyway}>Sell anyway</BusyButton></p>
         </>
       ) : (
         <p>
-          This sale takes {customer ?? 'the customer'} {money(overBy)} above their credit limit{reasonNeeded ? ', and a reason is needed' : ''}.
+          This sale takes {customer ?? 'the customer'} <Amounts>{money(overBy)}</Amounts> above their credit limit{reasonNeeded ? ', and a reason is needed' : ''}.
         </p>
       )}
       {confirm ? null : canOverride ? (
@@ -265,7 +266,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, unpric
       {price && price.resolved && (
         <p className="hint" data-tour="sale-price-source" data-testid={`price-source-${i}`}>
           {sourceNote(price.resolved, price.listName)}
-          {override && ` Changed from ${money(price.resolved.unit_price_minor ?? 0)}.`}
+          <Amounts>{override && ` Changed from ${money(price.resolved.unit_price_minor ?? 0)}.`}</Amounts>
         </p>
       )}
       {noPrice && <p role="alert" className="rt-flag">This item has no price in the list.</p>}
@@ -280,7 +281,7 @@ export function SaleLineCard({ line, index, unitsOn, price, offlinePrice, unpric
       {line.typed && onReset && <p><button type="button" className="btn-sm" onClick={onReset}>Use the list price</button></p>}
       {hint && <p role="alert" className="rt-flag">{hint}</p>}
       <p className="line-foot">
-        <span data-testid={`line-total-${i}`}>{unpriced ? "Priced from the customer's list when saved" : f ? `Line total ${money(f.totalMinor)}` : <span className="rt-flag">Check quantity and price</span>}</span>{' '}
+        <span data-testid={`line-total-${i}`}>{unpriced ? "Priced from the customer's list when saved" : f ? <Amounts>{`Line total ${money(f.totalMinor)}`}</Amounts> : <span className="rt-flag">Check quantity and price</span>}</span>{' '}
         <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.product.description}`}>
           Remove
         </button>
@@ -1053,7 +1054,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
                 ))}
               </select>
               {accountsOn && buyerRow && (
-                <p className="hint" data-testid="buyer-account-note">{limitWords({ credit_limit_minor: buyerRow.credit_limit_minor }, money)} {termsWords(buyerRow.terms_days)}</p>
+                <p className="hint" data-testid="buyer-account-note"><Amounts>{limitWords({ credit_limit_minor: buyerRow.credit_limit_minor }, money)}</Amounts> {termsWords(buyerRow.terms_days)}</p>
               )}
               <button type="button" onClick={() => { setAddingBuyer(true); update({ customerId: '' }); }}>
                 Add a new customer
@@ -1087,7 +1088,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
       </fieldset>
 
       <p className="rt-total rt-total-hero" aria-live="polite">
-        <span>Total</span> <span className="rt-total-amount">{money(total)}</span>
+        <span>Total</span> <span className={money(total).length > 13 ? 'rt-total-amount rt-total-amount-long' : 'rt-total-amount'}><Amounts>{money(total)}</Amounts></span>
       </p>
       <ChangePanel method={draft.method} total={total} text={received} onText={setReceived} showError={tried} />
       {formProblem && draft.lines.length > 0 && <Note>{formProblem}</Note>}
@@ -1144,7 +1145,7 @@ export function SaleForm({ branchId, branchName = '', onSaved, onQueued, startIt
           {offlineMode && mayKeepOnPhone(draft.sent) ? 'Save on this phone' : lost ? 'Try again' : (
             <>
               <span>Record sale</span>
-              {total > 0 && <> <span className="sale-bar-amount">{money(total)}</span></>}
+              {total > 0 && <> <span className="sale-bar-amount"><Amounts>{money(total)}</Amounts></span></>}
             </>
           )}
         </BusyButton>

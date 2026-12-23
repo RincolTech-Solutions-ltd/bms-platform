@@ -1,0 +1,179 @@
+/*
+ * An amount is one piece (issue #1409, docs/ui-rules.md rule 58): the currency and the digits never part over two lines. The words
+ * around it wrap; where a row is short of room the amount goes under its label or name.
+ */
+.amount,
+.key-figure-value,
+.key-figure-row dd,
+.rc-total,
+.rt-total-amount,
+.success-amount,
+.an-stat-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The main figure gives way in size, not in shape: UGX 999,999,999 fits a phone 360 wide, and a longer one still does. */
+.key-figure {
+  container-type: inline-size;
+}
+
+.key-figure-long .key-figure-value {
+  font-size: min(var(--text-display), 8cqi);
+}
+
+/* So do the other big figures: the total on Record a sale, the sales on Home and My sales. Ten digits and a minus fit the box,
+   whatever the size of the text. */
+.rc-headline,
+.rt-total-hero,
+.ev-card,
+.success-screen {
+  container-type: inline-size;
+}
+
+/* Figures in cards beside each other keep their size, which follows the person's own text size: a card whose figure does not fit
+   beside another takes the row. */
+.an-stats,
+div.iv-grid:not(.iv-grid-brief) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.an-stats > *,
+div.iv-grid:not(.iv-grid-brief) > * {
+  flex: 1 1 10rem;
+  min-width: min-content;
+  max-width: 100%;
+}
+
+.rc-total,
+.lp-card .key-figure-value,
+.ln-still .key-figure-value {
+  font-size: min(var(--text-3xl), 10cqi);
+}
+
+.ev-hero,
+.success-amount {
+  font-size: min(var(--text-display), 10cqi);
+}
+
+.rt-total-amount {
+  font-size: min(var(--text-display), 13cqi);
+}
+
+.rt-total-amount-long {
+  font-size: min(var(--text-display), 10cqi);
+}
+
+.key-figure-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.key-figure-row dd {
+  margin-left: auto;
+}
+
+/* A total that ends a sentence, a bar with its amount, and a row whose figures leave no room beside them: the amount goes under. */
+.rt-total:has(.amount),
+.bars-line,
+.list-row:has(.rt-cash-figs) {
+  flex-wrap: wrap;
+}
+
+.list-row-text:has(.rt-cash-figs) {
+  min-width: min-content;
+}
+
+/* A row of a card: the amount keeps its width and the name beside it wraps. */
+.rt-row > *:has(.amount) {
+  min-width: min-content;
+}
+
+/* Label and amount pairs (Figures.tsx). */
+.rt-figures > div {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.rt-figures dd {
+  margin-left: auto;
+}
+
+.figure-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0 0;
+}
+
+.figure-columns dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.figure-columns dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prices to check: the price now, the new price and the cost in columns, each under its own word, on a line of their own below the
+   name, so three amounts of nine digits still stand whole on a phone 360 wide. */
+.price-check-row {
+  flex-wrap: wrap;
+}
+
+.price-check-row > .list-row-text {
+  flex: 1 1 0;
+}
+
+.price-check-figures {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.price-check-label {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+
+.price-check-figures .num {
+  text-align: start;
+}
+
+/* The figure of an Insights card keeps its size; the large one of the brief, alone in its row on a phone, gives way to its card, and
+   is never smaller than the text beside it. */
+.iv-card-value {
+  white-space: nowrap;
+}
+
+.iv-card-hero {
+  container-type: inline-size;
+}
+
+.iv-card-hero .iv-card-value {
+  font-size: clamp(var(--text-base), 10cqi, var(--text-2xl));
+}
+
+/* On a laptop the last card of the figures does not run across the page. */
+@media (min-width: 720px) {
+  div.iv-grid:not(.iv-grid-brief) > * {
+    max-width: 20rem;
+  }
+}
+
+/* The packs of an item: a little less space between the two columns on a phone, so a price of eight digits is whole in a wide font too. */
+@media (max-width: 719px) {
+  .pack-table tr > :first-child {
+    padding-right: var(--space-1);
+  }
+
+  .pack-table tr > :last-child {
+    padding-left: var(--space-1);
+  }
+}

@@ -33,6 +33,7 @@ import {
   signOffRefusal,
   signing as signOffRunning,
 } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // Business set-up > Imports to sign off (issue #134, spec sections 3.9 and 3.10, FR-IMP-08). After Rincol Tech imports a
 // business's own sheets, the tenant admin reads the reconciliation: per check what their sheet says, what BMS now holds and
@@ -349,7 +350,7 @@ function SectionCard({ section, currency, ticked, canTick, onTick }: {
               return (
                 <li key={`${i.check}-${i.file}-${i.line}-${n}`}>
                   {reasonWords(i.reason)}: {itemPlace(i)}, {i.detail}
-                  {i.amount && i.amount !== '0' ? `, ${figure(i.amount, unit, currency)}` : ''}
+                  <Amounts>{i.amount && i.amount !== '0' ? `, ${figure(i.amount, unit, currency)}` : ''}</Amounts>
                 </li>
               );
             })}

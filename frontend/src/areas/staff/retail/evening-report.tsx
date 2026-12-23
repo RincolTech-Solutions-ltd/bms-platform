@@ -19,6 +19,7 @@ import { showDate } from './maths';
 import { canUse } from './permissions';
 import { Gate, Problem, money } from './ui';
 import { qtyWords } from './units-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The Evening report (issue #1144, ADR-170 decision 8): the close of one day for every shop, the same figures as the picture
 // that goes to the owner's WhatsApp. A report page only: the day picker, the figures, and the picture and its PDF to share.
@@ -30,14 +31,14 @@ function Compared({ now, then, label }: { now: number; then: { sales_minor?: num
   const before = then?.sales_minor ?? 0;
   const words = changeWords(now, before);
   if (words === null) return <p className="hint">No sales {label} to compare with.</p>;
-  return <p className="hint">{words === 'the same' ? 'The same as' : `${words} than`} {label}, {money(before)}</p>;
+  return <p className="hint">{words === 'the same' ? 'The same as' : `${words} than`} {label}, <Amounts>{money(before)}</Amounts></p>;
 }
 
 function Row({ label, minor, strong = false }: { label: string; minor: number | undefined; strong?: boolean }) {
   return (
     <p className="rt-row">
       <span>{label}</span>
-      {strong ? <strong className="num">{money(minor ?? 0)}</strong> : <span className="num">{money(minor ?? 0)}</span>}
+      {strong ? <strong className="num"><Amounts>{money(minor ?? 0)}</Amounts></strong> : <span className="num"><Amounts>{money(minor ?? 0)}</Amounts></span>}
     </p>
   );
 }
@@ -72,7 +73,7 @@ function CashLines({ day }: { day: EveningShopDay }) {
 function ShopCard({ day, several }: { day: EveningShopDay; several: boolean }) {
   return (
     <li className="rt-card">
-      <p className="rt-row"><strong>{several ? day.name : 'Cash'}</strong>{several && <strong className="num">{money(day.sales_minor ?? 0)}</strong>}</p>
+      <p className="rt-row"><strong>{several ? day.name : 'Cash'}</strong>{several && <strong className="num"><Amounts>{money(day.sales_minor ?? 0)}</Amounts></strong>}</p>
       {several && (
         <>
           <p className="hint">{salesWord(day.sale_count ?? 0)}</p>
@@ -102,7 +103,7 @@ function Lists({ r }: { r: EveningReport }) {
           {top.map((i) => (
             <div key={i.name} className="rt-row">
               <span>{i.name}<br /><span className="hint">Sold {qtyWords(i.quantity ?? '0', i.unit)}</span></span>
-              <span className="num">{money(i.sales_minor ?? 0)}</span>
+              <span className="num"><Amounts>{money(i.sales_minor ?? 0)}</Amounts></span>
             </div>
           ))}
         </section>
@@ -127,9 +128,9 @@ function Lists({ r }: { r: EveningReport }) {
             <div key={o.name} className="rt-row">
               <span>
                 {o.name}<br />
-                <span className="hint">{(o.overdue_minor ?? 0) > 0 ? `${money(o.overdue_minor ?? 0)} past due${o.oldest_days ? `, ${o.oldest_days} days late` : ''}` : 'Not due yet'}</span>
+                <span className="hint"><Amounts>{(o.overdue_minor ?? 0) > 0 ? `${money(o.overdue_minor ?? 0)} past due${o.oldest_days ? `, ${o.oldest_days} days late` : ''}` : 'Not due yet'}</Amounts></span>
               </span>
-              <strong className="num">{money(o.owed_minor ?? 0)}</strong>
+              <strong className="num"><Amounts>{money(o.owed_minor ?? 0)}</Amounts></strong>
             </div>
           ))}
         </section>
@@ -141,7 +142,7 @@ function Lists({ r }: { r: EveningReport }) {
         {sellers.map((s) => (
           <div key={s.name} className="rt-row">
             <span>{s.name}<br /><span className="hint">{salesWord(s.sale_count ?? 0)}</span></span>
-            <span className="num">{money(s.sales_minor ?? 0)}</span>
+            <span className="num"><Amounts>{money(s.sales_minor ?? 0)}</Amounts></span>
           </div>
         ))}
         <h3>Cancelled or taken back</h3>
@@ -152,7 +153,7 @@ function Lists({ r }: { r: EveningReport }) {
               {k.kind === 'cancelled' ? `Sale ${k.sale_no ?? ''} cancelled at ${at(k.at)}` : `Goods taken back, ${k.sale_no ?? ''} at ${at(k.at)}`}<br />
               <span className="hint">By {k.by ?? 'someone'}{k.seller ? `, sale by ${k.seller}` : ''}{k.shop ? `, ${k.shop}` : ''}{k.reason ? `. ${k.reason}` : ''}</span>
             </span>
-            <span className="num">{money(k.value_minor ?? 0)}</span>
+            <span className="num"><Amounts>{money(k.value_minor ?? 0)}</Amounts></span>
           </div>
         ))}
       </section>
@@ -204,7 +205,7 @@ export function EveningReportView({ r }: { r: EveningReport }) {
       {lines.length > 0 && (
         <section className="rt-card" aria-label="What to look at">
           <h2>What to look at</h2>
-          <ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          <ul>{lines.map((l) => <li key={l}><Amounts>{l}</Amounts></li>)}</ul>
         </section>
       )}
       <div data-tour="evening-shops">

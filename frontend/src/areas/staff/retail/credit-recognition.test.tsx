@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
-import { renderToString as render } from 'react-dom/server';
+import { renderToString as render } from '../../../components/amounts-test-kit';
 import { describe, expect, it } from 'vitest';
 import type { Dashboard } from '../../../api/retail-analytics';
 import type { DailyProfit } from '../../../api/retail';

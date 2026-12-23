@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { says } from '../../components/amounts-test-kit';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -133,7 +134,7 @@ describe('a buyer\'s credit limit and terms', () => {
     await settle();
     expect(kept.credit_limit_minor).toBe(100000);
     expect(await screen.findByText(KEPT)).toBeTruthy();
-    expect(screen.getByText(/^Credit limit: UGX\s100,000 \(it was: UGX\s500,000\)$/)).toBeTruthy();
+    expect(screen.getByText(says(/^Credit limit: UGX\s100,000 \(it was: UGX\s500,000\)$/))).toBeTruthy();
     expect((screen.getByLabelText(/^Payment terms in days/) as HTMLInputElement).value).toBe('14');
     press(/^Save$/);
     await waitFor(() => expect(kept.terms_days).toBe(14));
@@ -152,7 +153,7 @@ describe('a buyer\'s credit limit and terms', () => {
     await colleague({ credit_limit_minor: 100000 });
     press(/^Save$/);
     await settle();
-    expect(await screen.findByText(/^You: UGX\s900,000\. Saved by someone else: UGX\s100,000\.$/)).toBeTruthy();
+    expect(await screen.findByText(says(/^You: UGX\s900,000\. Saved by someone else: UGX\s100,000\.$/))).toBeTruthy();
     expect(button(/^Save$/).disabled).toBe(true);
     press(/^Show the choice/);
     expect(document.activeElement?.getAttribute('role')).toBe('alert');
@@ -224,7 +225,7 @@ describe('the approval rules', () => {
     press(/^Review and save/);
     type(/^Your own password/, 'Test-Password-1');
     press(/^Yes, save this/);
-    expect(await screen.findByText(/^You: no second person\. Saved by someone else: a second person from UGX\s200,000\.$/)).toBeTruthy();
+    expect(await screen.findByText(says(/^You: no second person\. Saved by someone else: a second person from UGX\s200,000\.$/))).toBeTruthy();
     expect(button(/^Review and save/).disabled).toBe(true);
     press(/^Use theirs/);
     expect(on('retail_sale_void')).toBe(true);

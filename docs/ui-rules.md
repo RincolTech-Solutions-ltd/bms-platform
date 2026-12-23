@@ -603,3 +603,17 @@ back to what opened it.
     shades; a chosen row and a heading keep theirs. Not on cards, forms, menus, choices, the facts of one
     record (`facts-table`) or the receipt on screen. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
     both shades, and that no other stylesheet shades rows.
+
+## An amount is one piece, beside its label (issue #1409)
+
+58. An amount never breaks over two lines: "UGX" and its digits stay together, and the words around them wrap. On a screen it is drawn by
+    `Money` or by `Amounts` (`frontend/src/components/Amounts.tsx`), which takes a sentence too and keeps every amount in it whole
+    (`.amount`, `app/ui/amounts.css`); `money()` and `formatMinor()` stay plain text for a message, a label or a file. Where a row is
+    short of room the amount goes under its name or label, and the main figure gets smaller, never cut. The figures under a row are label
+    and amount pairs, `Figures` (`app/ui/Figures.tsx`): label left and amount right, or `columns` with each label above its amount;
+    never a sentence in a narrow column. A big figure stands in a box that is its container and
+    takes its size from it (`cqi`), so ten digits and a minus fit with text 1.3 times larger, and never below the text beside it. Figures
+    in cards beside each other keep their size and follow the person's text size: a card whose figure does not fit takes the row. `components/amounts-guard.test.ts` reads the
+    screens, the offline ones too, and fails on an amount drawn bare, a helper's or a constant's words included, and
+    `layout/amounts-whole.layout.test.ts` opens every page of the shop with UGX 999,999,999 written over every amount, at 412 and 360,
+    then larger text at 360: none may break, leave its card or meet another.

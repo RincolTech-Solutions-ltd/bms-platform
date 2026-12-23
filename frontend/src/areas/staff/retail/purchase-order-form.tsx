@@ -19,6 +19,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { Hint } from '../../../app/ui/Hint';
 import { Field } from '../../../app/ui/Field';
+import { Amounts } from '../../../components/Amounts';
 
 // The purchase order form (the purchasing capability, ADR-033, issue #198): the supplier, the date it is expected, and the items
 // with how many and what one costs. Saving makes a DRAFT; nothing is ordered and no stock moves until the order is sent. The cost
@@ -55,7 +56,7 @@ export function OrderLineCard({ line, index, showErrors = false, onChange, onRem
         <Field id={`cost-${index}`} required label={`Cost of one ${line.unitLabel} of ${line.description}`} error={orderCost(line) === null ? ORDER_COST_PROBLEM : null} showError={showErrors}
           control={(props) => <MoneyAmountInput {...props} value={line.cost} onChange={(v) => onChange({ ...line, cost: v })} />} />
       </div>
-      <p data-testid={`order-line-total-${index}`}>Line total <strong>{money(orderLineTotal(line))}</strong></p>
+      <p data-testid={`order-line-total-${index}`}>Line total <strong><Amounts>{money(orderLineTotal(line))}</Amounts></strong></p>
       <button type="button" className="btn-ghost" onClick={onRemove} aria-label={`Remove ${line.description}`}>Remove</button>
     </li>
   );
@@ -104,7 +105,7 @@ export function OrderFormView({ form, suppliers, branches, picker, busy, error, 
       </ul>
       {/* Issue #1048: the next item is added right here, with the picker above (useItemPicker). */}
       <AddItemBelow picker={ITEM_PICKER} lines={form.lines.map((l) => l.productId)} focus={(i) => `qty-${i}`} />
-      <p className="rt-total" aria-live="polite" data-testid="order-total">Order total {money(orderTotal(form.lines))}</p>
+      <p className="rt-total" aria-live="polite" data-testid="order-total">Order total <Amounts>{money(orderTotal(form.lines))}</Amounts></p>
       {problem && tried && form.lines.length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="order-save">{submitLabel}</BusyButton>

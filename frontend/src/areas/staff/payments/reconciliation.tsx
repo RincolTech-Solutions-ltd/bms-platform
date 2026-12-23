@@ -10,6 +10,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { money } from '../lending/loan-state';
 import { useStaff } from '../context';
 import { FEE_WORDS, MATCH_WORDS, canManageStatements, fileProblem, findingGroups, findingWords, showReconciliation } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // "Payment reconciliation" (extras slice A5 part 2, issue #224, task #317; FR-PAY-05, FR-PAY-11): the differences between what the payment provider
 // says, what this system holds and what people entered by hand, and the upload of the provider's statement. Nothing here changes a loan or a
@@ -110,7 +111,7 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
       <h2 id="stmt-result">Statement {s?.file_name}</h2>
       <p>
         {s?.row_count} lines from {s?.period_from} to {s?.period_to}: {s?.matched_count} match, {s?.different_count} differ, {s?.unmatched_count} are not ours. Fees recorded now:{' '}
-        <strong>{money(s?.fees_posted_minor, s?.currency)}</strong>.
+        <strong><Amounts>{money(s?.fees_posted_minor, s?.currency)}</Amounts></strong>.
       </p>
       <table>
         <thead>
@@ -127,8 +128,8 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
             <tr key={r.row_no}>
               <td>{r.row_no}</td>
               <td>{r.confirmation_code ?? r.order_tracking_id}</td>
-              <td>{money(r.amount_minor, s?.currency)}</td>
-              <td>{money(r.fee_minor, s?.currency)} ({FEE_WORDS[r.fee_status ?? ''] ?? r.fee_status})</td>
+              <td><Amounts>{money(r.amount_minor, s?.currency)}</Amounts></td>
+              <td><Amounts>{money(r.fee_minor, s?.currency)}</Amounts> ({FEE_WORDS[r.fee_status ?? ''] ?? r.fee_status})</td>
               <td>
                 {MATCH_WORDS[r.match_status ?? ''] ?? r.match_status}
                 {r.reviewed_outside && <span className="badge"> Outside this system (confirmed)</span>}
@@ -224,8 +225,8 @@ export function FindingGroup({ kind, count, rows, truncated }: { kind: string; c
               <li key={f.id} className="rt-card stack" data-testid="finding">
                 <p>
                   {f.confirmation_code ?? f.order_tracking_id}
-                  {f.bms_amount_minor !== undefined && f.bms_amount_minor !== null && <> | here {money(f.bms_amount_minor, f.currency)}</>}
-                  {f.provider_amount_minor !== undefined && f.provider_amount_minor !== null && <> | provider {money(f.provider_amount_minor, f.currency)}</>}
+                  {f.bms_amount_minor !== undefined && f.bms_amount_minor !== null && <> | here <Amounts>{money(f.bms_amount_minor, f.currency)}</Amounts></>}
+                  {f.provider_amount_minor !== undefined && f.provider_amount_minor !== null && <> | provider <Amounts>{money(f.provider_amount_minor, f.currency)}</Amounts></>}
                 </p>
                 {f.other_transaction_id && <p className="hint">Receipt entered by hand: {f.other_transaction_id}</p>}
               </li>

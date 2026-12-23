@@ -11,6 +11,7 @@ import { qtyWords } from './units-state';
 import { CategoryLabel, Gate, Problem, money, useIsPhone, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Stock by store and shop (ADR-033, capability branch_roles): every product's balance in each branch
 // the user may read, the stores first and then the shops, a subtotal per role, the stock on its way
@@ -116,7 +117,7 @@ export function LocationList({ report }: { report: StockByLocation }) {
             {Number(r.in_transit_qty ?? '0') > 0 && (
               <div className="rt-row"><span>On the way</span><span className="num">{qtyWords(r.in_transit_qty ?? '0', r.unit)}</span></div>
             )}
-            {r.combined_value_minor !== undefined && <p className="hint">At buying price {money(r.combined_value_minor)}</p>}
+            {r.combined_value_minor !== undefined && <p className="hint">At buying price <Amounts>{money(r.combined_value_minor)}</Amounts></p>}
             <button type="button" className="btn-sm" aria-expanded={expanded} onClick={() => setOpen({ ...open, [id]: !expanded })}>
               {expanded ? 'Hide branches' : 'Show branches'}
             </button>
@@ -144,12 +145,12 @@ export function LocationTotals({ report }: { report: StockByLocation }) {
     <section aria-label="Totals">
       <h2>At buying price</h2>
       {(t.by_role ?? []).map((r) => (
-        <div key={r.role} className="rt-row"><span>{roleName(r.role)}</span><span className="num">{money(r.value_minor ?? 0)}</span></div>
+        <div key={r.role} className="rt-row"><span>{roleName(r.role)}</span><span className="num"><Amounts>{money(r.value_minor ?? 0)}</Amounts></span></div>
       ))}
       {t.in_transit_value_minor !== undefined && t.in_transit_value_minor > 0 && (
-        <div className="rt-row"><span>On the way</span><span className="num">{money(t.in_transit_value_minor)}</span></div>
+        <div className="rt-row"><span>On the way</span><span className="num"><Amounts>{money(t.in_transit_value_minor)}</Amounts></span></div>
       )}
-      <div className="rt-row"><strong>Combined</strong><span className="num"><strong>{money(t.combined_value_minor)}</strong></span></div>
+      <div className="rt-row"><strong>Combined</strong><span className="num"><strong><Amounts>{money(t.combined_value_minor)}</Amounts></strong></span></div>
     </section>
   );
 }

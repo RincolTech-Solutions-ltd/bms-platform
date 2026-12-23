@@ -10,6 +10,7 @@ import { businessToday } from '../../../api/retail';
 import { isIsoDate, money, onToday, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateReset, SentBefore, sentMax } from './actions';
+import { Amounts } from '../../../components/Amounts';
 
 // The forms of the investment page: funding, return payout, maturity payout, rollover, early
 // withdrawal (with its quote), the maturity instruction and a reversal. Each write keeps its draft
@@ -78,7 +79,7 @@ export function FundForm({ inv }: { inv: Investment }) {
     <form aria-label="Record funding" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
       <SentBefore kind="funding" on={sentBefore} />
       <p>
-        Receives {money(inv.principal_minor, inv.currency)} from the member. Above the business's approval limit a checker
+        Receives <Amounts>{money(inv.principal_minor, inv.currency)}</Amounts> from the member. Above the business's approval limit a checker
         approves it first.
       </p>
       <label htmlFor="fund-date">Date received</label>
@@ -124,14 +125,14 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
     const t = save.data.transaction ?? {};
     return (
       <p role="status" className="alert alert-success">
-        Paid {money(t.amount_minor, inv.currency)}, voucher {t.receipt_no}.
+        <span>Paid <Amounts>{money(t.amount_minor, inv.currency)}</Amounts>, voucher {t.receipt_no}.</span>
       </p>
     );
   }
   return (
     <form aria-label={kind === 'pay_return' ? 'Pay the return due' : 'Pay out at maturity'} onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
       <p>
-        Pays <strong>{money(amount, inv.currency)}</strong> to the member today.
+        Pays <strong><Amounts>{money(amount, inv.currency)}</Amounts></strong> to the member today.
       </p>
       <MethodChoice name={`${kind}-method`} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor={`${kind}-ref`}>Reference (optional)</label>
@@ -169,11 +170,11 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
         <legend>What rolls over</legend>
         <label>
           <input type="radio" name="rollover-mode" checked={draft === 'rollover_all'} onChange={() => setDraft('rollover_all')} />
-          Principal and return: {money((inv.principal_held_minor ?? 0) + unpaid, inv.currency)}
+          <span>Principal and return: <Amounts>{money((inv.principal_held_minor ?? 0) + unpaid, inv.currency)}</Amounts></span>
         </label>
         <label>
           <input type="radio" name="rollover-mode" checked={draft === 'rollover_principal'} onChange={() => setDraft('rollover_principal')} />
-          Principal only: {money(inv.principal_held_minor, inv.currency)}; the return {money(unpaid, inv.currency)} stays to be paid
+          <span>Principal only: <Amounts>{money(inv.principal_held_minor, inv.currency)}</Amounts>; the return <Amounts>{money(unpaid, inv.currency)}</Amounts> stays to be paid</span>
         </label>
       </fieldset>
       <Problem error={save.error} />
@@ -213,15 +214,15 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
           <dt>Rule</dt>
           <dd>{q.rule === 'reduced_rate' ? `Reduced rate ${percent(inv.early_withdrawal_rate_bp)}` : words(q.rule)}</dd>
           <dt>Principal</dt>
-          <dd>{money(q.principal_minor, c)}</dd>
+          <dd><Amounts>{money(q.principal_minor, c)}</Amounts></dd>
           <dt>Return earned</dt>
-          <dd>{money(q.earned_return_minor, c)}</dd>
+          <dd><Amounts>{money(q.earned_return_minor, c)}</Amounts></dd>
           <dt>Return already paid</dt>
-          <dd>{money(q.return_paid_minor === undefined ? undefined : -q.return_paid_minor, c)}</dd>
+          <dd><Amounts>{money(q.return_paid_minor === undefined ? undefined : -q.return_paid_minor, c)}</Amounts></dd>
           <dt>Penalty</dt>
-          <dd>{money(q.penalty_minor === undefined ? undefined : -q.penalty_minor, c)}</dd>
+          <dd><Amounts>{money(q.penalty_minor === undefined ? undefined : -q.penalty_minor, c)}</Amounts></dd>
           <dt className="ln-strong">Cash to the member</dt>
-          <dd className="ln-strong">{money(q.cash_minor, c)}</dd>
+          <dd className="ln-strong"><Amounts>{money(q.cash_minor, c)}</Amounts></dd>
         </dl>
       )}
       <p className="field-hint">A checker approves it; the amount is worked out again on the day they approve.</p>

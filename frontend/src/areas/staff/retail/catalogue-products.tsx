@@ -54,6 +54,7 @@ import { foldText } from '../../../app/ui/fold';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressOpen } from '../../../app/back';
+import { Amounts } from '../../../components/Amounts';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -91,7 +92,7 @@ export function ChangeLine({ change }: { change: PriceChange }) {
   return (
     <li className="rt-card">
       <p><strong>{showWhen(change.at)}</strong> <span className="badge badge-info">{SOURCES[change.source ?? ''] ?? change.source}</span></p>
-      <p>{sell}{cost}</p>
+      <p><Amounts>{sell}</Amounts><Amounts>{cost}</Amounts></p>
       {change.reason && <p className="hint">Reason: {change.reason}</p>}
     </li>
   );
@@ -120,8 +121,8 @@ export function ProductCard({ product, showCost, canPrice, onEdit, onPrice, extr
       <p className="hint">{product.code}, {product.category}, per {product.unit}</p>
       <VariantNote product={product} />
       <p>
-        Sells at <strong>{money(product.sell_minor ?? 0)}</strong>
-        {showCost && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}
+        Sells at <strong><Amounts>{money(product.sell_minor ?? 0)}</Amounts></strong>
+        {showCost && product.cost_minor !== undefined && <>, last paid <Amounts>{money(product.cost_minor)}</Amounts></>}
       </p>
       <p className="cluster">
         <button type="button" className="btn-sm" onClick={onEdit} aria-label={`Edit ${product.description}`}>Edit</button>
@@ -721,7 +722,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />
         <h2>Change the price of {product.description}</h2>
-        <p>Now sells at <strong>{money(product.sell_minor ?? 0)}</strong>{profit && product.cost_minor !== undefined && <>, last paid {money(product.cost_minor)}</>}.</p>
+        <p>Now sells at <strong><Amounts>{money(product.sell_minor ?? 0)}</Amounts></strong>{profit && product.cost_minor !== undefined && <>, last paid <Amounts>{money(product.cost_minor)}</Amounts></>}.</p>
         {profit && (
           <>
             <label htmlFor="price-cost">Last paid ({RETAIL_CURRENCY})</label>
@@ -731,7 +732,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         )}
         <label htmlFor="price-sell">New selling price ({RETAIL_CURRENCY})</label>
         <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
-        {hint && <p role="note" className="alert alert-warning">{hint}</p>}
+        {hint && <p role="note" className="alert alert-warning"><Amounts>{hint}</Amounts></p>}
         <ReasonField id="price-reason" label="Why is the price changing?" value={reason} onChange={setReason} asked={reasonsAsked} />
         <Problem error={isStale(save.error) ? null : save.error} />
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>Save the new price</BusyButton>

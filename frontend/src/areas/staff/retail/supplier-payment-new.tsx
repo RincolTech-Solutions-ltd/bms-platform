@@ -17,6 +17,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { WORDS } from '../../../app/glossary';
 import { businessToday } from '../../../api/retail';
+import { Amounts } from '../../../components/Amounts';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -104,16 +105,16 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
                   Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
                 </label>
                 <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={(v) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: v } })} aria-invalid={bad !== null} />
-                {bad && <p role="alert" className="rt-flag num">{bad}</p>}
+                {bad && <p role="alert" className="rt-flag num"><Amounts>{bad}</Amounts></p>}
               </div>
             );
           })}
           <p className="num" data-testid="pay-remaining" aria-live="polite">
-            Given out <Money minor={allocatedMinor(form.amounts)} /> of <Money minor={paymentAmount(form) ?? 0} />. {left === 0 ? 'Nothing is left to give out.' : left > 0 ? `${money(left)} is left to give out.` : `${money(-left)} too much is given out.`}
+            Given out <Money minor={allocatedMinor(form.amounts)} /> of <Money minor={paymentAmount(form) ?? 0} />. <Amounts>{left === 0 ? 'Nothing is left to give out.' : left > 0 ? `${money(left)} is left to give out.` : `${money(-left)} too much is given out.`}</Amounts>
           </p>
         </section>
       )}
-      {problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num">{problem}</p>}
+      {problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save">Save payment</BusyButton>
 

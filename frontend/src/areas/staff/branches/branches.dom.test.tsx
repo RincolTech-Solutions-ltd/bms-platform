@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -72,7 +73,7 @@ describe('the list', () => {
     expect(screen.getByText('Closed', { selector: '.badge' })).toBeTruthy();
     expect(screen.getByText('Closed on 14 Aug 2026')).toBeTruthy();
     expect(screen.getByText('Reason: Test shop shut for good')).toBeTruthy();
-    expect(screen.getByText(/Still holds 2 items worth UGX 45,000, kept on record/)).toBeTruthy();
+    expect(screen.getByText(says(/Still holds 2 items worth UGX 45,000, kept on record/))).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reopen this branch' })).toBeTruthy();
   });
 
@@ -116,7 +117,7 @@ describe('closing', () => {
     await screen.findByText('Test Shop Two (KLA)');
     fireEvent.click(screen.getByRole('button', { name: 'Close this branch' }));
     fireEvent.click(screen.getByRole('button', { name: 'Yes, close it' }));
-    expect(await screen.findByText(/still holds stock worth UGX 20,000/)).toBeTruthy();
+    expect(await screen.findByText(says(/still holds stock worth UGX 20,000/))).toBeTruthy();
     const anyway = screen.getByRole('button', { name: 'Close it anyway' }) as HTMLButtonElement;
     expect(anyway.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Why are you closing it?'), { target: { value: 'Test shop shut for good' } });
@@ -160,7 +161,7 @@ describe('reopening and the stocking switch', () => {
     expect(screen.getByText(/Nothing can be sold, bought in, received or counted there afterwards/)).toBeTruthy();
     expect(api.setStocking).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it' }));
-    expect(await screen.findByText(/still holds stock worth UGX 3,000/)).toBeTruthy();
+    expect(await screen.findByText(says(/still holds stock worth UGX 3,000/))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, mark it' }));
     await waitFor(() => expect(api.setStocking).toHaveBeenCalledTimes(2));
     expect(api.setStocking.mock.calls[1]?.[1]).toBe(false);

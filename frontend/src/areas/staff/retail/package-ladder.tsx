@@ -15,6 +15,7 @@ import { Problem } from './ui';
 import { UnitPicker } from './unit-picker';
 import { showQty } from './maths';
 import { factorMilli, hasOwnPrice, unitWord } from './units-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Issue #699 (ADR-107): the package ladder, the same on the item page and on Add an item. Since issue #709 (D99 = A, ADR-107
 // rule 8) it is built smallest first: the single unit, then each bigger package, one line per level,
@@ -504,7 +505,7 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
       )}
       {sold && !mayPrice && <Hint>Only someone who may change prices sets a pack&apos;s price; until then it sells at the piece price times the size.</Hint>}
       {!sold && <Hint>A pack only for buying is not offered when selling, so it has no selling price.</Hint>}
-      {low !== null && <p className="rt-flag">{low}</p>}
+      {low !== null && <p className="rt-flag"><Amounts>{low}</Amounts></p>}
       <Problem error={add.error} />
       <div className="ladder-actions">
         <BusyButton busy={add.isPending} type="button" className="rt-primary" onClick={() => { setTried(true); if (unitId !== '' && problem === null) add.mutate(); }}>Add it</BusyButton>

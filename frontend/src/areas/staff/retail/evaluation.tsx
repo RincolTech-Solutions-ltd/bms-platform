@@ -17,6 +17,7 @@ import { ProfitDrill, isBasis, type Basis } from './profit-drill';
 import { canUse, profitInEveryShop } from './permissions';
 import { ExplainProfit } from './explain-profit';
 import { ItemByShopReport } from './item-by-shop';
+import { Amounts } from '../../../components/Amounts';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
@@ -56,21 +57,21 @@ export function PlaceCard({ title, sub, figures, period, onDrill }: { title: Rea
       <div className="ev-block">
         <h3 className="ev-block-title">Made so far</h3>
         <p className="hint ev-period">{period}</p>
-        <p className="ev-hero num" aria-label={`Profit ${period}`}>{profitWords(figures.period?.profit_minor ?? 0)}</p>
+        <p className="ev-hero num" aria-label={`Profit ${period}`}><Amounts>{profitWords(figures.period?.profit_minor ?? 0)}</Amounts></p>
         <dl className="ev-rows">
-          <div className="ev-row"><dt>Today</dt><dd className="num">{profitWords(figures.today?.profit_minor ?? 0)}</dd></div>
-          <div className="ev-row"><dt>A day, last 30 days</dt><dd className="num">{profitWords(figures.run_rate?.avg_daily_profit_minor ?? 0)}</dd></div>
+          <div className="ev-row"><dt>Today</dt><dd className="num"><Amounts>{profitWords(figures.today?.profit_minor ?? 0)}</Amounts></dd></div>
+          <div className="ev-row"><dt>A day, last 30 days</dt><dd className="num"><Amounts>{profitWords(figures.run_rate?.avg_daily_profit_minor ?? 0)}</Amounts></dd></div>
         </dl>
         {onDrill && <button type="button" className="btn ev-drill" onClick={onDrill}>See it by year, month and day</button>}
       </div>
       <div className="ev-block">
         <h3 className="ev-block-title">If you sell today's stock</h3>
         <dl className="ev-figures">
-          <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num">{money(stock.at_cost_minor ?? 0)}</dd></div>
-          <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num">{money(stock.at_price_minor ?? 0)}</dd></div>
+          <div className="ev-figure"><dt>{WORDS.youPaid}</dt><dd className="num"><Amounts>{money(stock.at_cost_minor ?? 0)}</Amounts></dd></div>
+          <div className="ev-figure"><dt>{WORDS.youCanSellItFor}</dt><dd className="num"><Amounts>{money(stock.at_price_minor ?? 0)}</Amounts></dd></div>
           <div className="ev-figure">
             <dt>Expected profit</dt>
-            <dd className="num">{profitWords(stock.expected_profit_minor ?? 0)}</dd>
+            <dd className="num"><Amounts>{profitWords(stock.expected_profit_minor ?? 0)}</Amounts></dd>
             <dd className="hint">{over ? `${over} over cost` : 'No cost to compare'}</dd>
           </div>
         </dl>
@@ -121,12 +122,12 @@ export function CategoryDetail({ c }: { c: Category }) {
     <div className="ev-detail-sub">
       <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
         <span className="cat-name">{c.category}</span>
-        <span className="cat-meta num">{money(c.stock?.expected_profit_minor ?? 0)} expected profit</span>
+        <span className="cat-meta num"><Amounts>{money(c.stock?.expected_profit_minor ?? 0)}</Amounts> expected profit</span>
       </Opener>
       {open && (
         <div id={id}>
           <p className="hint">
-            <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period {money(c.period?.profit_minor ?? 0)}; you paid {money(c.stock?.at_cost_minor ?? 0)} for the stock and can sell it for {money(c.stock?.at_price_minor ?? 0)}; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
+            <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period <Amounts>{money(c.period?.profit_minor ?? 0)}</Amounts>; you paid <Amounts>{money(c.stock?.at_cost_minor ?? 0)}</Amounts> for the stock and can sell it for <Amounts>{money(c.stock?.at_price_minor ?? 0)}</Amounts>; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
           </p>
           <div className="table-wrap" tabIndex={0}><table>
             <thead>
@@ -143,7 +144,7 @@ export function CategoryDetail({ c }: { c: Category }) {
                 <tr key={p.product_id}>
                   <td>
                     <ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span>
-                    {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far {money(p.period?.profit_minor ?? 0)}</span></>}
+                    {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far <Amounts>{money(p.period?.profit_minor ?? 0)}</Amounts></span></>}
                   </td>
                   {!phone && <td className="num">{money(p.period?.profit_minor ?? 0)}</td>}
                   {!phone && <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>}
@@ -176,7 +177,7 @@ function ShopDetailBody({ branchId, from, to, top }: { branchId: string; from: s
       {branch && (
         <>
           <p className="hint">
-            Sales a day over the last 30 days {money(run?.avg_daily_sales_minor ?? 0)}; at that pace the stock lasts {run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.
+            Sales a day over the last 30 days <Amounts>{money(run?.avg_daily_sales_minor ?? 0)}</Amounts>; at that pace the stock lasts {run?.days_of_stock ? `${run.days_of_stock_capped ? 'over ' : ''}${run.days_of_stock} days` : 'n/a'}.
           </p>
           {(branch.categories ?? []).map((c) => <CategoryDetail key={c.category_id} c={c} />)}
         </>
@@ -193,7 +194,7 @@ export function ShopDetail({ branchId, name, from, to, top, atPrice }: { branchI
     <div className="ev-detail">
       <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
         <span className="cat-name">{name}</span>
-        <span className="cat-meta num">you can sell it for {money(atPrice)}</span>
+        <span className="cat-meta num">you can sell it for <Amounts>{money(atPrice)}</Amounts></span>
       </Opener>
       {open && <div id={id}><ShopDetailBody branchId={branchId} from={from} to={to} top={top} /></div>}
     </div>

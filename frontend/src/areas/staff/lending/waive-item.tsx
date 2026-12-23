@@ -13,6 +13,7 @@ import { Problem } from '../retail/ui';
 import { currencyOf, money } from './loan-state';
 import { waiveStep, type WaiveComponent, type WaiveDraft } from './waive-state';
 import { mayApproveFeeInterest } from './permissions';
+import { Amounts } from '../../../components/Amounts';
 
 // Waive fee or interest on one schedule item (FR-ARR-04, issue #265). The person picks fees or interest, types how much (at
 // most what is still due on it) and why, then reviews who asks, for whom, how much and why before anything is sent. The
@@ -59,7 +60,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       <Sheet open onClose={onClose} title={title} actions={<button type="button" className="rt-primary" onClick={onClose}>Done</button>}>
         {save.data.executed ? (
           <p role="status" className="alert alert-success">
-            Waived {money(sent.amount_minor, c)} of the {WHAT[sent.component].toLowerCase()} on item {row.no}.
+            <span>Waived <Amounts>{money(sent.amount_minor, c)}</Amounts> of the {WHAT[sent.component].toLowerCase()} on item {row.no}.</span>
           </p>
         ) : (
           <p role="status" className="alert alert-info">
@@ -83,7 +84,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
               Change it
             </button>
             <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" onClick={() => save.mutate({ component: draft.component, amount_minor: step.amountMinor ?? 0, reason: draft.reason.trim() })}>
-              Send waiver of {money(step.amountMinor ?? 0, c)}
+              <span>Send waiver of <Amounts>{money(step.amountMinor ?? 0, c)}</Amounts></span>
             </BusyButton>
           </>
         }

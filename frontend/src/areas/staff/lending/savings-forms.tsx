@@ -7,6 +7,7 @@ import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Amounts } from '../../../components/Amounts';
 
 // The money forms of a savings account: deposit, withdrawal, closure, reversal and the status
 // changes. Each money form has two steps: the details, then a confirmation that says exactly what
@@ -113,9 +114,9 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <section role="status" aria-label="Recorded" className="alert alert-success">
         <p>
           <strong>{kind === 'deposit' ? 'Deposit recorded.' : 'Withdrawal paid out.'}</strong> {kind === 'deposit' ? 'Receipt' : 'Voucher'}{' '}
-          <strong>{t?.receipt_no}</strong>, {money(t?.amount_minor, account.currency)}.
+          <strong>{t?.receipt_no}</strong>, <Amounts>{money(t?.amount_minor, account.currency)}</Amounts>.
         </p>
-        <p>New balance: {money(save.data.balance, account.currency)}.</p>
+        <p>New balance: <Amounts>{money(save.data.balance, account.currency)}</Amounts>.</p>
       </section>
     ) : (
       <p role="status" className="alert alert-info">
@@ -155,7 +156,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <input id={`${id}-amount`} inputMode="decimal" value={draft.amount} onChange={(e) => update({ amount: e.target.value })}
         aria-invalid={(draft.amount !== '' && amountMinor === null) || tooMuch} aria-describedby={`${id}-hint`} />
       <p id={`${id}-hint`} className="field-hint">
-        {kind === 'withdraw' ? `At most ${money(available, account.currency)} can be paid out now.` : 'Enter an amount above zero.'}
+        <Amounts>{kind === 'withdraw' ? `At most ${money(available, account.currency)} can be paid out now.` : 'Enter an amount above zero.'}</Amounts>
       </p>
       <MethodChoice name={`${id}-method`} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor={`${id}-ref`}>Reference (optional)</label>
@@ -190,8 +191,8 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   if (save.data) {
     return save.data.executed ? (
       <p role="status" className="alert alert-success">
-        Account closed. Paid out {money(save.data.outcome.transaction?.amount_minor ?? 0, account.currency)}, voucher{' '}
-        {save.data.outcome.transaction?.receipt_no ?? 'none'}.
+        <span>Account closed. Paid out <Amounts>{money(save.data.outcome.transaction?.amount_minor ?? 0, account.currency)}</Amounts>, voucher{' '}
+        {save.data.outcome.transaction?.receipt_no ?? 'none'}.</span>
       </p>
     ) : (
       <p role="status" className="alert alert-info">Sent for approval. The account closes when a checker approves it.</p>
@@ -204,7 +205,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
         <ul>
           <li>Interest to yesterday is added first.</li>
           <li>
-            Then the whole balance, now {money(account.balance_minor, account.currency)} plus that interest, is paid out by{' '}
+            Then the whole balance, now <Amounts>{money(account.balance_minor, account.currency)}</Amounts> plus that interest, is paid out by{' '}
             {methodWords(draft.method)}, with no fee.
           </li>
           <li>The account cannot be used again.</li>

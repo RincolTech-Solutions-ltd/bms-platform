@@ -21,6 +21,7 @@ import { InvestmentsGate } from './investments';
 import { methodWords, money, words } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
+import { Amounts } from '../../../components/Amounts';
 
 // One investment (FR-INV-03 to FR-INV-11): its terms and balances, the actions the session may
 // take on it in this status, the accrual and payout schedule, and the statement of every money
@@ -67,17 +68,17 @@ export function InvestmentBalances({ inv }: { inv: Investment }) {
       <h2 id="iv-balances">Balances</h2>
       <dl className="ln-facts">
         <dt>Amount invested</dt>
-        <dd>{money(inv.principal_minor, c)}</dd>
+        <dd><Amounts>{money(inv.principal_minor, c)}</Amounts></dd>
         <dt>Principal held now</dt>
-        <dd>{money(inv.principal_held_minor, c)}</dd>
+        <dd><Amounts>{money(inv.principal_held_minor, c)}</Amounts></dd>
         <dt>Agreed return</dt>
-        <dd>{money(inv.agreed_return_minor, c)}</dd>
+        <dd><Amounts>{money(inv.agreed_return_minor, c)}</Amounts></dd>
         <dt>Return earned so far</dt>
-        <dd>{money(inv.return_accrued_minor, c)}</dd>
+        <dd><Amounts>{money(inv.return_accrued_minor, c)}</Amounts></dd>
         <dt>Return paid</dt>
-        <dd>{money(inv.return_paid_minor, c)}</dd>
+        <dd><Amounts>{money(inv.return_paid_minor, c)}</Amounts></dd>
         <dt className="ln-strong">Return due now</dt>
-        <dd className="ln-strong">{money(inv.return_available_minor, c)}</dd>
+        <dd className="ln-strong"><Amounts>{money(inv.return_available_minor, c)}</Amounts></dd>
         <dt>Started</dt>
         <dd>{date(inv.start_date)}</dd>
         <dt>Matures</dt>
@@ -174,7 +175,7 @@ export function StatementList({ inv, lines }: { inv: Investment; lines: Investme
           <li key={t.id} className="rt-card">
             <p className="ln-item-head">
               <strong>{investmentTxnWords(t.txn_type)}</strong>
-              <span className="num">{money(t.amount_minor, inv.currency)}</span>
+              <span className="num"><Amounts>{money(t.amount_minor, inv.currency)}</Amounts></span>
             </p>
             <p className="ln-muted">
               {showDate(t.value_date)}
@@ -183,9 +184,9 @@ export function StatementList({ inv, lines }: { inv: Investment; lines: Investme
               {t.period_no && `, month ${t.period_no}`}
             </p>
             <p className="ln-muted">
-              After it: principal {money(l.principal_balance_minor, inv.currency)}, return payable {money(l.return_payable_minor, inv.currency)}
+              After it: principal <Amounts>{money(l.principal_balance_minor, inv.currency)}</Amounts>, return payable <Amounts>{money(l.return_payable_minor, inv.currency)}</Amounts>
             </p>
-            {(t.penalty_minor ?? 0) > 0 && <p className="ln-muted">Penalty {money(t.penalty_minor, inv.currency)}</p>}
+            {(t.penalty_minor ?? 0) > 0 && <p className="ln-muted">Penalty <Amounts>{money(t.penalty_minor, inv.currency)}</Amounts></p>}
             {t.reversed_by_txn_id && <p><span className="badge badge-danger">Reversed</span></p>}
             {t.reason && <p className="ln-muted">Reason: {t.reason}</p>}
             {canReverse(me, t) &&

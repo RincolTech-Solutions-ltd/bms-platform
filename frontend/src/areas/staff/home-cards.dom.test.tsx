@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { says } from '../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToStaticMarkup } from '../../components/amounts-test-kit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../api/client';
 import { businessToday } from '../../api/retail';
@@ -532,12 +533,12 @@ describe('what the cards of Home cover (issue #1401)', () => {
     calls.approvals.mockResolvedValue({ items: [] });
     const one = lendingOwner.branches?.[1]?.id ?? '';
     show(lendingOwner, one);
-    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(await screen.findByText(says('UGX 420,000 is late on 1 loan.'))).toBeTruthy();
     expect(calls.brief).toHaveBeenLastCalledWith([one]);
     expect(calls.summary).toHaveBeenLastCalledWith([one]);
     cleanup();
     show(lendingOwner, 'all');
-    expect(await screen.findByText('UGX 420,000 is late on 1 loan.')).toBeTruthy();
+    expect(await screen.findByText(says('UGX 420,000 is late on 1 loan.'))).toBeTruthy();
     expect(calls.brief).toHaveBeenLastCalledWith(undefined);
     expect(calls.summary).toHaveBeenLastCalledWith(undefined);
     await waitFor(() => expect(covers('Lending')).toEqual(['All branches, as of today', 'Requests you made or may decide']));

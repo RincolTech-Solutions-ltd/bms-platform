@@ -12,6 +12,7 @@ import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { sayDone } from '../retail/toast';
 import { useStaff } from '../context';
 import { type Draft, GENERIC_WAIT, MODULE_TITLES, WHILE_IT_WAITS, changesOf, draftOf, loosens, reviewLines, ruleWords, zeroWords } from './state';
+import { Amounts } from '../../../components/Amounts';
 
 // Approval rules (issue #343, ADR-091): which actions of the business need a second person before they happen, and from what amount.
 // Lending actions always ask (a licensed lender keeps the second person); retail ones are switches, off unless the business had them
@@ -204,7 +205,7 @@ export function ApprovalRulesScreen() {
           </p>
           <ul className="stack">
             {reviewLines(rules, draft, currency).map((line) => (
-              <li key={line}>{line}</li>
+              <li key={line}><Amounts>{line}</Amounts></li>
             ))}
           </ul>
           {loosens(rules, draft) && <p>The other administrators will be told, because fewer actions will need a second person.</p>}

@@ -15,6 +15,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { Amounts } from '../../../components/Amounts';
 
 // Stock value (FR-RET-09) is a stock read; its cost columns arrive only with retail.profit.read.
 // Daily profit (FR-RET-10) needs retail.profit.read (the Gate), and the server refuses it otherwise.
@@ -54,9 +55,9 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
         {rows.map(({ key, name, sums }) => (
           <li key={key} className="rt-card">
             <strong>{label === 'Branch' ? <ToStock branch={key}>{name}</ToStock> : name}</strong>
-            <div className="rt-row"><span>At selling price</span><span className="num">{money(sums.sales ?? 0)}</span></div>
-            {withCost && sums.cost !== undefined && <div className="rt-row"><span>At buying price</span><span className="num">{money(sums.cost)}</span></div>}
-            {withCost && sums.profit !== undefined && <div className="rt-row"><span>Expected profit</span><span className="num">{money(sums.profit)}</span></div>}
+            <div className="rt-row"><span>At selling price</span><span className="num"><Amounts>{money(sums.sales ?? 0)}</Amounts></span></div>
+            {withCost && sums.cost !== undefined && <div className="rt-row"><span>At buying price</span><span className="num"><Amounts>{money(sums.cost)}</Amounts></span></div>}
+            {withCost && sums.profit !== undefined && <div className="rt-row"><span>Expected profit</span><span className="num"><Amounts>{money(sums.profit)}</Amounts></span></div>}
             {withCost && sums.profit !== undefined && <div className="rt-row"><span>Profit % (over buying price)</span><span className="num">{showPercent(sums.bp)}</span></div>}
           </li>
         ))}
@@ -114,14 +115,14 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
         <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>
         {!g.active && <><br /><CategoryLabel category={r.category} /></>}
         {nameOf && <><br /><span className="hint"><ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span></>}
-        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock{withCost && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</span></>}
+        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock<Amounts>{withCost && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</Amounts></span></>}
       </td>
       {!phone && <td className="num">{showQty(r.qty ?? '0')}</td>}
       {withCost && !phone && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
       <td className="num">{money(r.expected_sales_minor ?? 0)}</td>
       {withCost && (
         <td className="num">
-          {r.expected_profit_minor !== undefined ? money(r.expected_profit_minor) : ''}
+          <Amounts>{r.expected_profit_minor !== undefined ? money(r.expected_profit_minor) : ''}</Amounts>
           {phone && r.expected_profit_minor !== undefined && <><br /><span className="hint">{showPercent(r.expected_profit_bp)}</span></>}
         </td>
       )}
@@ -233,7 +234,7 @@ function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: 
       <tbody>
         {rows.map(({ key, name, f }) => (
           <tr key={key}>
-            <td>{name}{phone && <><br /><span className="hint">{onPayment && <>Sold {money(f.sold)}<br /></>}Cost {money(f.cost)}<br />Usage {money(f.usage)}<br />{withBad && <>Debts written off {money(f.bad)}<br /></>}Stock count difference {money(f.difference)}</span></>}</td>
+            <td>{name}{phone && <><br /><span className="hint">{onPayment && <>Sold <Amounts>{money(f.sold)}</Amounts><br /></>}Cost <Amounts>{money(f.cost)}</Amounts><br />Usage <Amounts>{money(f.usage)}</Amounts><br />{withBad && <>Debts written off <Amounts>{money(f.bad)}</Amounts><br /></>}Stock count difference <Amounts>{money(f.difference)}</Amounts></span></>}</td>
             {onPayment && !phone && <td className="num">{money(f.sold)}</td>}
             {onPayment && <td className="num">{money(f.received)}</td>}
             <td className="num">{money(f.sales)}</td>
@@ -241,7 +242,7 @@ function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: 
             {!phone && <td className="num">{money(f.usage)}</td>}
             {withBad && !phone && <td className="num">{money(f.bad)}</td>}
             {!phone && <td className="num">{money(f.difference)}</td>}
-            <td className="num">{money(f.profit)}{f.profit < 0 ? ' (loss)' : ''}</td>
+            <td className="num"><Amounts>{money(f.profit)}</Amounts>{f.profit < 0 ? ' (loss)' : ''}</td>
           </tr>
         ))}
       </tbody>
@@ -274,10 +275,10 @@ export function ProfitTable({ report, nameOf }: { report: DailyProfit; nameOf?: 
       {onPayment && <Covers of={report.covers} days={showRange(report.from ?? '', report.to ?? '')} />}
       {onPayment && (
         <ul className="an-stats" data-testid="credit-recognition-summary">
-          <li className="an-stat"><span className="an-stat-label">Sold</span><strong className="an-stat-value num">{money(report.sold_minor ?? 0)}</strong><span className="hint">Everything sold, credit included</span></li>
-          <li className="an-stat"><span className="an-stat-label">Received</span><strong className="an-stat-value num">{money(report.received_minor ?? 0)}</strong><span className="hint">Money collected, including payments on earlier credit sales</span></li>
-          {atSale !== 0 && <li className="an-stat"><span className="an-stat-label">Net credit profit counted at the sale</span><strong className="an-stat-value num">{money(atSale)}</strong><span className="hint">From credit made before the rule started, after returns. In the profit, not taken off Received</span></li>}
-          <li className="an-stat"><span className="an-stat-label">Still on credit</span><strong className="an-stat-value num">{money(report.on_credit_minor ?? 0)}</strong><span className="hint">Not paid yet when these figures were read, whatever the days above; not counted as profit. Credit sales from before the rule started are not in it</span></li>
+          <li className="an-stat"><span className="an-stat-label">Sold</span><strong className="an-stat-value num"><Amounts>{money(report.sold_minor ?? 0)}</Amounts></strong><span className="hint">Everything sold, credit included</span></li>
+          <li className="an-stat"><span className="an-stat-label">Received</span><strong className="an-stat-value num"><Amounts>{money(report.received_minor ?? 0)}</Amounts></strong><span className="hint">Money collected, including payments on earlier credit sales</span></li>
+          {atSale !== 0 && <li className="an-stat"><span className="an-stat-label">Net credit profit counted at the sale</span><strong className="an-stat-value num"><Amounts>{money(atSale)}</Amounts></strong><span className="hint">From credit made before the rule started, after returns. In the profit, not taken off Received</span></li>}
+          <li className="an-stat"><span className="an-stat-label">Still on credit</span><strong className="an-stat-value num"><Amounts>{money(report.on_credit_minor ?? 0)}</Amounts></strong><span className="hint">Not paid yet when these figures were read, whatever the days above; not counted as profit. Credit sales from before the rule started are not in it</span></li>
         </ul>
       )}
       {nameOf && (
@@ -319,7 +320,7 @@ export function SoldWithoutCost({ report }: { report: DailyProfit }) {
       {items.length >= SOLD_WITHOUT_COST_LIMIT && <p className="hint" data-testid="profit-no-cost-more">{`The ${SOLD_WITHOUT_COST_LIMIT} sold for the most are listed.`}</p>}
       <ul>
         {items.map((i) => (
-          <li key={i.product_id}>{i.description} ({i.code}): <span className="num">{showQty(i.qty ?? '0')}</span> sold for <span className="num">{money(i.sales_minor ?? 0)}</span></li>
+          <li key={i.product_id}>{i.description} ({i.code}): <span className="num">{showQty(i.qty ?? '0')}</span> sold for <span className="num"><Amounts>{money(i.sales_minor ?? 0)}</Amounts></span></li>
         ))}
       </ul>
     </div>

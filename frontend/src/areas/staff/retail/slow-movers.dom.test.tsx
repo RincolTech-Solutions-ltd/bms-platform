@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter, defaultParseSearch } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -81,7 +82,7 @@ describe('slow movers section', () => {
     expect(screen.getAllByText('11 Oct 2026').length).toBeGreaterThan(0);
     expect(screen.getByText('Money tied up')).toBeTruthy();
     expect(screen.getByText('UGX 4,000')).toBeTruthy();
-    expect(screen.getByText(/Money tied up in slow stock: UGX 6,000/)).toBeTruthy();
+    expect(screen.getByText(says(/Money tied up in slow stock: UGX 6,000/))).toBeTruthy();
   });
 
   it('says a new item is paced over the days it has been in the branch', () => {

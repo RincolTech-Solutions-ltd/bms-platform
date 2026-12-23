@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -130,7 +131,7 @@ describe('the Buy stock form', () => {
     fireEvent.click(tick);
     expect(screen.getByTestId('pack-size-note-0').textContent).toBe('Every carton bought or sold after this one counts as 30.');
     // 24,000 for a carton of 30 is 800 a piece, which is what Last paid becomes.
-    expect(screen.getByText(/Last paid will change from UGX 750 to UGX 800\./)).toBeTruthy();
+    expect(screen.getByText(says(/Last paid will change from UGX 750 to UGX 800\./))).toBeTruthy();
   });
 
   it('records the size but never offers to change the usual one to someone who does not manage items', () => {

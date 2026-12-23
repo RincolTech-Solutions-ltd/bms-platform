@@ -22,6 +22,7 @@ import { CollateralGate } from './member-ui';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Amounts } from '../../../components/Amounts';
 
 // One collateral item (FR-COL-01 to FR-COL-04): the facts, the photos and scans, valuations over time, the custody history
 // with the changes that are allowed from where the item is now, and the request to give it back. Giving an item back is not
@@ -34,8 +35,8 @@ function Facts({ c, currency }: { c: CollateralItem; currency?: string }) {
       <dt>Kind</dt><dd>{typeWords(c.collateral_type)}</dd>
       {c.reference_no && (<><dt>Reference</dt><dd>{c.reference_no}</dd></>)}
       <dt>Owner</dt><dd>{c.owner_name ?? ownerWords(c.owner_relationship)}{c.owner_name ? ` (${ownerWords(c.owner_relationship).toLowerCase()})` : ''}</dd>
-      <dt>Your estimate</dt><dd>{c.estimated_value_minor != null ? money(c.estimated_value_minor, currency) : 'None'}</dd>
-      <dt>Value used for loan cover</dt><dd className="ln-strong">{c.collateral_value_minor != null ? money(c.collateral_value_minor, currency) : 'None yet'}</dd>
+      <dt>Your estimate</dt><dd><Amounts>{c.estimated_value_minor != null ? money(c.estimated_value_minor, currency) : 'None'}</Amounts></dd>
+      <dt>Value used for loan cover</dt><dd className="ln-strong"><Amounts>{c.collateral_value_minor != null ? money(c.collateral_value_minor, currency) : 'None yet'}</Amounts></dd>
       {c.storage_location && (<><dt>Kept at</dt><dd>{c.storage_location}</dd></>)}
     </dl>
   );
@@ -137,7 +138,7 @@ function Valuations({ id, currency, valuations, canAdd }: { id: string; currency
         {valuations.map((v) => (
           <li key={v.id} className="rt-card">
             <p><strong>{v.valued_on}</strong>{v.valuer_name ? `, ${v.valuer_name}` : ''}</p>
-            <p>Market value {money(v.market_value_minor, currency)}{v.forced_sale_value_minor != null ? `. Quick sale ${money(v.forced_sale_value_minor, currency)}` : ''}</p>
+            <p>Market value <Amounts>{money(v.market_value_minor, currency)}</Amounts><Amounts>{v.forced_sale_value_minor != null ? `. Quick sale ${money(v.forced_sale_value_minor, currency)}` : ''}</Amounts></p>
             {v.note && <p className="hint">{v.note}</p>}
           </li>
         ))}

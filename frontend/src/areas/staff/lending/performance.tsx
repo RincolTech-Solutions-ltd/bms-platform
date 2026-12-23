@@ -39,6 +39,7 @@ import {
   type Basis,
   type Level,
 } from './performance-state';
+import { Amounts } from '../../../components/Amounts';
 
 // How my lending is doing (issue #1256, ADR-199, FR-INS-12 to FR-INS-15): the lending counterpart of the shop's Business
 // evaluation (#1248). At the top one card per branch and the branches together (Your branch for a person of one branch), each
@@ -113,13 +114,13 @@ export function PortfolioCardView({ card, title, day, currency, chosen, onChoose
       <div className="key-figure">
         <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
         <Covers days={asOf(day)} />
-        <strong className="key-figure-value num">{money(card.principal_outstanding_minor)}</strong>
+        <strong className="key-figure-value num"><Amounts>{money(card.principal_outstanding_minor)}</Amounts></strong>
         <dl className="key-figure-rows">
-          <Figure label="Still to collect" tip="lendingToCollect">{money(card.to_collect_minor)}</Figure>
-          <Figure label="Interest expected" tip="lendingInterestExpected">{money(card.interest_expected_minor)}</Figure>
-          <Figure label="PAR30" tip="lendingPar30">{money(card.par30_minor)} <span className="hint">({percent(card.par30_bp)})</span></Figure>
+          <Figure label="Still to collect" tip="lendingToCollect"><Amounts>{money(card.to_collect_minor)}</Amounts></Figure>
+          <Figure label="Interest expected" tip="lendingInterestExpected"><Amounts>{money(card.interest_expected_minor)}</Amounts></Figure>
+          <Figure label="PAR30" tip="lendingPar30"><Amounts>{money(card.par30_minor)}</Amounts> <span className="hint">({percent(card.par30_bp)})</span></Figure>
           <Figure label="Active borrowers">{borrowers(card.active_borrowers)} <span className="hint">{loans(card.active_loans)}</span></Figure>
-          <Figure label="Collected this month">{money(card.collected_this_month_minor)}</Figure>
+          <Figure label="Collected this month"><Amounts>{money(card.collected_this_month_minor)}</Amounts></Figure>
         </dl>
       </div>
     </article>
@@ -156,7 +157,7 @@ function Cards({ me, focus, onFocus }: { me: Me; focus: string | null; onFocus: 
 
 /** A statement line: its words with a "?" and the amount; `less` writes it as taken off. */
 function Line({ tip, minor, money, less = false, strong = false, extra }: { tip: HelpTipKey; minor: number; money: (m: number) => string; less?: boolean; strong?: boolean; extra?: ReactNode }) {
-  const amount = less ? `less ${money(minor)}` : money(minor);
+  const amount = <Amounts>{less ? `less ${money(minor)}` : money(minor)}</Amounts>;
   return (
     <div className={`lp-line${strong ? ' lp-line-total' : ''}`}>
       <dt>{HELP_TIPS[tip].label} <HelpTip tip={tip} /></dt>
@@ -188,23 +189,23 @@ export function StatementView({ statement, title }: { statement: LendingStatemen
           less
           extra={statement.expense_kinds.length > 0 && (
             <ul className="lp-kinds">
-              {statement.expense_kinds.map((k) => <li key={k.name}>{k.name}: {money(k.amount_minor)}</li>)}
+              {statement.expense_kinds.map((k) => <li key={k.name}>{k.name}: <Amounts>{money(k.amount_minor)}</Amounts></li>)}
             </ul>
           )}
         />
         <div className="lp-line lp-line-total">
           <dt>{HELP_TIPS.lendingNetIncome.label} <HelpTip tip="lendingNetIncome" /></dt>
-          <dd className="num"><strong>{net}</strong></dd>
+          <dd className="num"><strong><Amounts>{net}</Amounts></strong></dd>
         </div>
       </dl>
       <dl className="lp-lines lp-context">
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingArrearsNow.label} <HelpTip tip="lendingArrearsNow" /></dt>
-          <dd className="num">{money(statement.arrears_now_minor)} across {loans(statement.arrears_now_loans)}</dd>
+          <dd className="num"><Amounts>{money(statement.arrears_now_minor)}</Amounts> across {loans(statement.arrears_now_loans)}</dd>
         </div>
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingDisbursed.label} <HelpTip tip="lendingDisbursed" /></dt>
-          <dd className="num">{money(f.disbursed_minor)} <span className="hint">{loans(f.disbursed_loans)}, not income</span></dd>
+          <dd className="num"><Amounts>{money(f.disbursed_minor)}</Amounts> <span className="hint">{loans(f.disbursed_loans)}, not income</span></dd>
         </div>
       </dl>
       <details className="lp-meaning">
@@ -241,14 +242,14 @@ export function LevelView({ level, rows, currency, basis, onOpen }: { level: Lev
           pickWords={pickWords(level)}
         />
       )}
-      {words && <p className="lp-best" data-testid="best-lowest">{words}</p>}
+      {words && <p className="lp-best" data-testid="best-lowest"><Amounts>{words}</Amounts></p>}
       <RowList label={`Each ${level}`}>
         {rows.map((r) => (
           <ListRow
             key={r.start}
             title={titleOf(level, r)}
             meta={`Interest ${money(r.interest_minor)}, fees ${money(r.fees_minor)}`}
-            amount={<span className="num">{amount(incomeOf(r, basis))}</span>}
+            amount={<span className="num"><Amounts>{amount(incomeOf(r, basis))}</Amounts></span>}
             onClick={() => onOpen(r)}
           />
         ))}

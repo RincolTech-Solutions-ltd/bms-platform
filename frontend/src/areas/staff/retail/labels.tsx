@@ -7,6 +7,7 @@ import { retail, type Barcode, type Product } from '../../../api/retail';
 import { BarcodeSvg } from './catalogue-barcodes';
 import { Gate, Problem, ProductPicker, money } from './ui';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { Amounts } from '../../../components/Amounts';
 
 // Barcode labels (ADR-070, issue #345; FR-RET-68): choose items and how many labels of each, make a shop code for an
 // item that has none (an EAN-13 from 210 since issue #524), and print an A4 sheet of 3 by 8 labels with the name, the
@@ -97,7 +98,7 @@ export function LabelsPage() {
           {sheet.map((l, i) => (
             <div key={`${l.product.id}-${i}`} className="label">
               <span className="label-name">{l.product.description}</span>
-              {l.product.sell_minor !== undefined && <strong>{money(l.product.sell_minor)}</strong>}
+              {l.product.sell_minor !== undefined && <strong><Amounts>{money(l.product.sell_minor)}</Amounts></strong>}
               <BarcodeSvg text={l.code} format={l.format} />
               {l.format !== 'ean13' && <span className="label-code">{l.code}</span>}
             </div>

@@ -4,6 +4,7 @@ import { Field, type FieldControlProps } from '../../../app/ui/Field';
 import { grouped as groupDigits, groupDigitRuns, nextCaret, nextCaretKept } from '../../../app/ui/MoneyInput';
 import { formatMinor } from '../../../components/money';
 import { NOTES, changeDue, readReceived, receivedProblem, takesCash } from './sale-change-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The amount received and the change to give (issue #346). Drawn by the sale form for a cash sale only;
 // it keeps nothing itself: the text lives in the form's own state, so it goes with the form after each sale.
@@ -64,7 +65,7 @@ export function ChangePanel({ method, total, text, onText, showError = false }: 
       {r.kind === 'ok' && problem === null && total > 0 && (
         <p className="rt-total" aria-live="polite" data-testid="change-due">
           <span>Change to give</span>
-          <span>{formatMinor(changeDue(total, r.amount), RETAIL_CURRENCY)}</span>
+          <span><Amounts>{formatMinor(changeDue(total, r.amount), RETAIL_CURRENCY)}</Amounts></span>
         </p>
       )}
     </fieldset>
@@ -84,7 +85,7 @@ export function ReceiptChange({ sale, received }: { sale: Sale; received?: numbe
   if (received === undefined || sale.payment_method !== 'cash') return null;
   return (
     <p data-testid="receipt-change">
-      Received {formatMinor(received, RETAIL_CURRENCY)}. Change given: <strong>{formatMinor(changeDue(sale.total_minor ?? 0, received), RETAIL_CURRENCY)}</strong>
+      Received <Amounts>{formatMinor(received, RETAIL_CURRENCY)}</Amounts>. Change given: <strong><Amounts>{formatMinor(changeDue(sale.total_minor ?? 0, received), RETAIL_CURRENCY)}</Amounts></strong>
     </p>
   );
 }

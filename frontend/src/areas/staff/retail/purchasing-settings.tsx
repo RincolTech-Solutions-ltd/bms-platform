@@ -7,6 +7,7 @@ import { PURCHASING, SETTINGS_MANAGE, capabilityOn, holds } from './permissions'
 import { bpToPercentText, percentTextToBp } from './purchasing-state';
 import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Amounts } from '../../../components/Amounts';
 
 // The purchasing settings block of the Retail settings screen (the purchasing capability, ADR-033, issue #198): the two tolerances,
 // in percent with two decimals and kept as basis points (100 is 1 per cent), saved under If-Match with the settings version. The
@@ -51,9 +52,9 @@ export function PurchasingSettingsForm({ settings, busy, error, onSave }: {
       {bad && <p role="alert" className="rt-flag">Enter each as a percent from 0 to 100, with at most two decimals, for example 1.5.</p>}
       {settings.order_approval_threshold_minor != null ? (
         <p data-testid="order-threshold">
-          {settings.order_approval_threshold_minor === 0
+          <Amounts>{settings.order_approval_threshold_minor === 0
             ? 'Every purchase order needs a second person to approve it before it is sent.'
-            : `A purchase order worth ${money(settings.order_approval_threshold_minor ?? 0)} or more needs a second person to approve it before it is sent.`}{' '}
+            : `A purchase order worth ${money(settings.order_approval_threshold_minor ?? 0)} or more needs a second person to approve it before it is sent.`}</Amounts>{' '}
           This limit is set in Approval rules.
         </p>
       ) : (

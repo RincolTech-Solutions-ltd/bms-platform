@@ -6,6 +6,7 @@ import { formatMinor } from '../../../components/money';
 import { formatDay } from '../../platform/operator-state';
 import { BillingContactCard } from './contact';
 import { METHOD_LABELS, priceSentence, STATE_LABELS, stateBadge, stateSentence } from './billing-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Business set-up > Plan and billing (issue #480, ADR-075, FR-SUB-12): the plan, its price, the subscription's state and dates, how
 // to pay and every payment with its receipt. Read only for the Owner and the administrators: payments are recorded by Rincol Tech.
@@ -39,7 +40,7 @@ export function BillingScreen() {
         <p>
           <strong>{v.plan_name}</strong> <span className={stateBadge(state)}>{STATE_LABELS[state] ?? state}</span>
         </p>
-        <p>{price ?? 'The price of your plan is not set yet; Rincol Tech will tell you.'}</p>
+        <p><Amounts>{price ?? 'The price of your plan is not set yet; Rincol Tech will tell you.'}</Amounts></p>
         <p role={state === 'in_grace' || state === 'overdue' ? 'alert' : undefined}>{stateSentence(v)}</p>
         {v.paid_until && state !== 'active' && <p className="hint">Last day paid for: {formatDay(v.paid_until)}.</p>}
       </section>
@@ -66,7 +67,7 @@ export function BillingScreen() {
             {payments.map((p) => (
               <li key={p.id} className="ln-item">
                 <p className="ln-item-head">
-                  <strong>{formatMinor(p.amount_minor ?? 0, p.currency ?? 'UGX')}</strong> on {formatDay(p.paid_on)}
+                  <strong><Amounts>{formatMinor(p.amount_minor ?? 0, p.currency ?? 'UGX')}</Amounts></strong> on {formatDay(p.paid_on)}
                 </p>
                 <p>
                   {METHOD_LABELS[p.method ?? ''] ?? p.method}, {p.months === 1 ? '1 month' : `${p.months} months`}: {formatDay(p.period_start)} to{' '}

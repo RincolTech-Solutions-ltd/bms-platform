@@ -16,6 +16,7 @@ import { periodTitle } from './sales-grouped-state';
 import { Gate, Money, Problem, money, useBranchName, useBranchView } from './ui';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { Amounts } from '../../../components/Amounts';
 
 // The daily cash summary (FR-RET-27). Issue #1164 (ADR-168 as amended): the same drill-down as the other reports, shop, year,
 // month, day, then the day's lines, one level at a time with the breadcrumb, `?drill=` in the address and Back one level up; the
@@ -37,7 +38,7 @@ export function Line({ label, minor, strong = false, to }: { label: string; mino
   return (
     <p className="rt-row">
       <span>{to ? <Link className="figure-link" to={to as never} aria-label={`${label}: see the rows`}>{label}</Link> : label}</span>
-      {strong ? <strong>{money(minor)}</strong> : <span>{money(minor)}</span>}
+      {strong ? <strong><Amounts>{money(minor)}</Amounts></strong> : <span><Amounts>{money(minor)}</Amounts></span>}
     </p>
   );
 }
@@ -81,7 +82,7 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
       <Line label="Closing cash" minor={dayClosing(row)} />
       <Line label="Cash expected" minor={row.cash_expected_minor} strong />
       <Line label="Expected to bank" minor={row.expected_to_bank_minor} strong />
-      {flag && <p className="rt-row"><strong>{flag}</strong></p>}
+      {flag && <p className="rt-row"><strong><Amounts>{flag}</Amounts></strong></p>}
       <Line label="Unbanked so far" minor={row.unbanked_running_minor} />
       <Line label="Profit for the day" minor={row.daily_profit_minor} />
       {children}
@@ -122,7 +123,7 @@ export function levelFigures(rows: CashDailyRow[], day: boolean): RowFigures {
   if (t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
   if (closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
   if (t.imported > 0) parts.push(<span key="imported">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
-  if (flag) parts.push(<strong key="flag" className="rt-cash-flag">{flag}</strong>);
+  if (flag) parts.push(<strong key="flag" className="rt-cash-flag"><Amounts>{flag}</Amounts></strong>);
   const end = closing !== undefined ? { word: 'Closing', minor: closing } : t.expectedMinor !== undefined ? { word: 'Expected', minor: t.expectedMinor } : undefined;
   return {
     meta: parts.length > 0 ? <span className="rt-cash-figs">{parts.flatMap((p, i) => (i === 0 ? [p] : [' ', p]))}</span> : undefined,

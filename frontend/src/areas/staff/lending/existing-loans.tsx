@@ -13,6 +13,7 @@ import { MemberPicker } from './member-picker';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // Record an existing loan (issue #466, FR-EXL-01 to FR-EXL-04, ADR-071), for a business moving off a paper register: the
 // member, the product, the amount lent, the real date it was given out, the term, the product's rate or the amount the
@@ -29,17 +30,17 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
       {p && (
         <dl className="facts">
           <dt>Still owed</dt>
-          <dd>{money(p.total_outstanding_minor, c)}</dd>
+          <dd><Amounts>{money(p.total_outstanding_minor, c)}</Amounts></dd>
           <dt>Principal still owed</dt>
-          <dd>{money(p.principal_outstanding_minor, c)}</dd>
+          <dd><Amounts>{money(p.principal_outstanding_minor, c)}</Amounts></dd>
           <dt>In arrears</dt>
-          <dd>{money(p.arrears_minor, c)}</dd>
+          <dd><Amounts>{money(p.arrears_minor, c)}</Amounts></dd>
           <dt>Days overdue</dt>
           <dd>{p.days_past_due ?? 0}</dd>
           <dt>Next due</dt>
           <dd>{p.next_due_date ?? 'Nothing more'}</dd>
           <dt>Repaid so far</dt>
-          <dd>{money(p.total_paid_minor, c)}</dd>
+          <dd><Amounts>{money(p.total_paid_minor, c)}</Amounts></dd>
         </dl>
       )}
       {p?.settled && <p>The register shows this loan repaid in full. It is closed when approved.</p>}

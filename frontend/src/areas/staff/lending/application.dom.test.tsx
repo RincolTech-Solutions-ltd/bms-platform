@@ -17,6 +17,7 @@ import type { MemberRecord } from '../../../api/members';
 import { router as appRouter } from '../../../app/router';
 import { exportsClient } from '../../../app/ui/ExportButton';
 import { hasUnsavedWork } from '../../../app/unsaved-work';
+import { says } from '../../../components/amounts-test-kit';
 import { StaffContext } from '../context';
 import type { FiguresCover } from '../covers-words';
 import { ApplicationForm, EditApplicationBody } from './application-form';
@@ -348,7 +349,7 @@ describe('changing a draft', () => {
   it('checks the draft against the product version it was made on, as the server does, not a newer one', async () => {
     // The product's current version (in the list and on the detail) now lends at most 500,000.
     const api = mount(<ApplicationForm loan={loan('draft', { product_version_id: 'v1' })} />, { loan: loan('draft', { product_version_id: 'v1' }), tightened: true });
-    expect(await screen.findByText('UGX 100,000 to UGX 5,000,000')).toBeTruthy();
+    expect(await screen.findByText(says('UGX 100,000 to UGX 5,000,000'))).toBeTruthy();
     type(/^Amount asked for/, '2,000,000');
     fireEvent.blur(screen.getByLabelText(/^Amount asked for/));
     expect(errorOf('af-requested-principal-minor')).toBe('');

@@ -55,7 +55,7 @@ describe.each([
       });
       expect(over, `${name}: nothing past the row`).toEqual([]);
     }
-    expect(await page.locator('.price-check-row .list-row-amount').first().evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain('tabular-nums');
+    expect(await page.locator('.price-check-figures .amount').first().evaluate((el) => getComputedStyle(el).fontVariantNumeric)).toContain('tabular-nums');
 
     const update = await page.getByRole('button', { name: 'Update 2 prices' }).boundingBox();
     expect(update && update.x >= 0 && update.x + update.width <= width, 'Update').toBe(true);

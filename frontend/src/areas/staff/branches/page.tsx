@@ -12,6 +12,7 @@ import { AddBranchForm } from './add-branch';
 import { addedWords, branchLine, canManageBranches, closedCount, closedOn, isClosed, keepsGoods, sellsGoods, showBranches, visibleBranches } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // Branches (issue #329; ADR-041): which branches are open, close one without losing its history, reopen it, and say that a branch
 // keeps no goods (a head office). Everyone who may read branches sees the list; an administrator also closes, reopens and switches.
@@ -226,7 +227,7 @@ export function BranchesScreen() {
                     {closed && b.closed_reason && <p className="hint">Reason: {b.closed_reason}</p>}
                     {closed && (b.stock_items ?? 0) > 0 && (
                       <p className="hint">
-                        Still holds {b.stock_items} {b.stock_items === 1 ? 'item' : 'items'} worth {money(b.stock_value_minor ?? 0)}, kept on record. It is left out of the
+                        Still holds {b.stock_items} {b.stock_items === 1 ? 'item' : 'items'} worth <Amounts>{money(b.stock_value_minor ?? 0)}</Amounts>, kept on record. It is left out of the
                         stock list unless you ask for closed branches there.
                       </p>
                     )}

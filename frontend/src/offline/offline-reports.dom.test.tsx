@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -211,7 +212,7 @@ describe('the reports with no internet (#976)', () => {
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, ui, false);
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
-    expect((await screen.findAllByText('still owes UGX 40,000', { exact: false })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(says(/still owes UGX 40,000/))).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
   });
@@ -336,7 +337,7 @@ describe('the reports with no internet (#976)', () => {
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <CreditSales />, true);
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
-    expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(says(/still owes UGX 50,000/))).length).toBeGreaterThan(0);
     await screen.findByText('Server error');
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
@@ -413,7 +414,7 @@ describe('the reports with no internet (#976)', () => {
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
     await waitFor(() => expect(calls).toBe(2));
     // The owing rows stay on screen while the overdue list loads, with nothing to change on them.
-    expect(screen.getAllByText('still owes UGX 30,000', { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(says(/still owes UGX 30,000/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
   });
 
@@ -437,11 +438,11 @@ describe('the reports with no internet (#976)', () => {
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <CreditSales />, false);
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'owing' } });
-    expect((await screen.findAllByText('still owes UGX 40,000', { exact: false })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(says(/still owes UGX 40,000/))).length).toBeGreaterThan(0);
     // Overdue was never opened online: the owing rows go, and the list says nothing is saved.
     fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'overdue' } });
     expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
-    expect(screen.queryByText('still owes UGX 40,000', { exact: false })).toBeNull();
+    expect(screen.queryByText(says(/still owes UGX 40,000/))).toBeNull();
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
@@ -505,7 +506,7 @@ describe('the reports with no internet (#976)', () => {
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false);
     await openGrouped(false);
-    expect((await screen.findAllByText('still owes UGX 50,000', { exact: false })).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(says(/still owes UGX 50,000/))).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
     writeChain(chainUser(me), 'all', []);

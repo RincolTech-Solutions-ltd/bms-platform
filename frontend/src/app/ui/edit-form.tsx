@@ -1,3 +1,4 @@
+import { Amounts } from '../../components/Amounts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 // Every form that changes a saved record goes through this (issue #1436). The app reads records again by itself, as when the person comes
@@ -144,7 +145,7 @@ export function ChangedMeanwhile({ name, refused }: { name: string; refused: Ref
     <div role="alert" className="alert alert-warning">
       <p>{`Someone else changed ${name} while this form was open, so nothing was saved.`}</p>
       {refused.fresh
-        ? <p>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</p>
+        ? <p><Amounts>{`The form now shows what they saved. You had chosen: ${refused.yours}. Put it in again if it is still right, then Save.`}</Amounts></p>
         : <p>What they saved could not be read. Check the internet, then tap Save again.</p>}
       {refused.unchanged && <p><strong>Nothing is saved yet.</strong> Put your change in again and Save, or tap Cancel.</p>}
     </div>
@@ -213,5 +214,5 @@ export function BesideSave({ id, children }: { id?: string; children: ReactNode 
 /** After "Use their changes and keep mine" was tapped: what they had put in a field both changed, which Save would replace. */
 export function TheirsReplaced({ theirs }: { theirs: string }) {
   if (theirs === '') return null;
-  return <BesideSave><p>{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</p></BesideSave>;
+  return <BesideSave><p><Amounts>{`They had put in ${theirs}. Yours is kept in the form, and Save puts it in place of theirs.`}</Amounts></p></BesideSave>;
 }

@@ -17,6 +17,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { DateField } from '../../../app/ui/DateField';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
 // that the invoice is for, then type what the invoice says: its number, dates, the supplier's price and the total as printed. The
@@ -47,15 +48,15 @@ export function MatchPanel({ match, checking }: { match: SupplierBillMatch; chec
           <tfoot>
             <tr>
               <td><strong>Total</strong></td>
-              <td className="num"><strong>{money(match.total_minor ?? 0)}</strong></td>
-              <td className="num"><strong>{money(match.cleared_minor ?? 0)}</strong></td>
-              <td className="num"><strong>{money(match.variance_minor ?? 0)}</strong></td>
+              <td className="num"><strong><Amounts>{money(match.total_minor ?? 0)}</Amounts></strong></td>
+              <td className="num"><strong><Amounts>{money(match.cleared_minor ?? 0)}</Amounts></strong></td>
+              <td className="num"><strong><Amounts>{money(match.variance_minor ?? 0)}</Amounts></strong></td>
             </tr>
           </tfoot>
         </table>
       </div>
-      <p data-testid="bill-variance">{invoiceSentence(match.variance_minor)}</p>
-      <p className="hint">The business allows a difference of up to {money(match.tolerance_minor ?? 0)} without a reason.</p>
+      <p data-testid="bill-variance"><Amounts>{invoiceSentence(match.variance_minor)}</Amounts></p>
+      <p className="hint">The business allows a difference of up to <Amounts>{money(match.tolerance_minor ?? 0)}</Amounts> without a reason.</p>
       {match.total_mismatch && (
         <p role="alert" className="alert alert-danger" data-testid="bill-total-mismatch">The total you typed is not the sum of the lines. Check both against the paper invoice before saving.</p>
       )}
@@ -74,7 +75,7 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
           <strong>Bill {line.description}</strong> from {line.receiptNo}
-          <span className="hint"> {showQty(line.unbilledQty)} {line.unit} not yet on an invoice, received at {money(line.receivedCostMinor)} each{line.orderNo ? `, order ${line.orderNo}` : ''}</span>
+          <span className="hint"> {showQty(line.unbilledQty)} {line.unit} not yet on an invoice, received at <Amounts>{money(line.receivedCostMinor)}</Amounts> each{line.orderNo ? `, order ${line.orderNo}` : ''}</span>
         </span>
       </label>
       {line.ticked && (
@@ -90,7 +91,7 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
         </div>
       )}
       {problem && <p role="alert" className="rt-flag">{problem}</p>}
-      {line.ticked && problem === null && <p>Invoice line <strong>{money(billLineTotal(line))}</strong></p>}
+      {line.ticked && problem === null && <p>Invoice line <strong><Amounts>{money(billLineTotal(line))}</Amounts></strong></p>}
     </li>
   );
 }
@@ -134,7 +135,7 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
         <label htmlFor="bill-total">Invoice total, as printed</label>
         <MoneyAmountInput id="bill-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       </div>
-      {ticked(form).length > 0 && <p className="hint" data-testid="bill-lines-total">The lines you ticked come to {money(billLinesTotal(form))}.</p>}
+      {ticked(form).length > 0 && <p className="hint" data-testid="bill-lines-total">The lines you ticked come to <Amounts>{money(billLinesTotal(form))}</Amounts>.</p>}
       {checking && <p className="hint" role="status">Checking against the goods received</p>}
       <Problem error={matchError} />
       {match && <MatchPanel match={match} checking={checking} />}

@@ -17,6 +17,7 @@ import { mayApply, showLending } from './permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch, type LenderRow } from './lender-list';
+import { Amounts } from '../../../components/Amounts';
 
 // Loans (FR-DIS, FR-REP): find a loan by its number, the member's number, name or phone, filter by
 // status, and open it. The search runs as you type (useLiveSearch, #241). The list follows the branch
@@ -72,7 +73,7 @@ function rowOf(l: LoanListItem, term: string): LenderRow {
       ],
     };
   }
-  return { name, no, words: <><span>{loanStatusWords(l.status)}</span><span className="num">{money(l.approved_principal_minor ?? l.requested_principal_minor, l.currency)}</span></> };
+  return { name, no, words: <><span>{loanStatusWords(l.status)}</span><span className="num"><Amounts>{money(l.approved_principal_minor ?? l.requested_principal_minor, l.currency)}</Amounts></span></> };
 }
 
 export function LoanRows({ items, term = '', headed }: { items: LoanListItem[]; term?: string; headed?: boolean }) {
@@ -95,8 +96,8 @@ export function StillToCollect({ totals, covers, day }: { totals: LoanTotals[]; 
     <div className="ll-total" data-testid="still-to-collect"><Covers of={covers} days={asOf(day)} />
       {totals.map((t) => (
         <p key={t.currency}>
-          <strong className="num">{money(t.owed_minor, t.currency)}</strong> still to pay on {loans(t.loans)}
-          {(t.late_loans ?? 0) > 0 && <>. <span className="rt-flag">{money(t.late_minor, t.currency)} is late on {t.late_loans}</span></>}
+          <strong className="num"><Amounts>{money(t.owed_minor, t.currency)}</Amounts></strong> still to pay on {loans(t.loans)}
+          {(t.late_loans ?? 0) > 0 && <>. <span className="rt-flag"><Amounts>{money(t.late_minor, t.currency)}</Amounts> is late on {t.late_loans}</span></>}
         </p>
       ))}
     </div>

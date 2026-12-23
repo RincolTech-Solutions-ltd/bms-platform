@@ -7,6 +7,7 @@ import { Problem } from '../retail/ui';
 import { bucketWords, instructionWords, investmentBadge, percent } from './investment-state';
 import { InvestmentsGate } from './investments';
 import { money, words } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The maturities list (FR-INV-12): what falls due in the next 7, 30 and 90 days, and what has
 // matured and still waits to be paid, so the owner can plan cash for payouts; then the month's
@@ -21,9 +22,9 @@ export function Ladder({ data }: { data: InvestmentMaturities }) {
         {(data.ladder ?? []).map((b) => (
           <li key={b.bucket} className={b.bucket === 'overdue' && (b.count ?? 0) > 0 ? 'iv-due' : undefined}>
             <span className="ln-muted">{bucketWords(b.bucket)}</span>
-            <strong className="num">{money(b.total_minor, c)}</strong>
+            <strong className="num"><Amounts>{money(b.total_minor, c)}</Amounts></strong>
             <span className="ln-muted">
-              {b.count === 1 ? '1 investment' : `${b.count} investments`}: principal {money(b.principal_minor, c)}, return {money(b.return_minor, c)}
+              {b.count === 1 ? '1 investment' : `${b.count} investments`}: principal <Amounts>{money(b.principal_minor, c)}</Amounts>, return <Amounts>{money(b.return_minor, c)}</Amounts>
             </span>
           </li>
         ))}
@@ -47,7 +48,7 @@ export function MaturityRows({ data }: { data: InvestmentMaturities }) {
             <span>{m.member_name}</span>
             <span className="ln-item-facts">
               <span>{(m.days_to_maturity ?? 0) < 0 ? `Matured ${m.maturity_date}` : `Matures ${m.maturity_date}, in ${m.days_to_maturity} days`}</span>
-              <span>Pay {money(m.total_minor, data.currency)}</span>
+              <span>Pay <Amounts>{money(m.total_minor, data.currency)}</Amounts></span>
               <span>{instructionWords(m.maturity_instruction)}</span>
             </span>
           </Link>
@@ -65,7 +66,7 @@ export function MetricsCard({ data }: { data: InvestmentMetrics }) {
         {(data.metrics ?? []).map((m) => (
           <div key={m.key} className="iv-metric">
             <dt title={m.definition}>{m.label}</dt>
-            <dd>{m.kind === 'money' ? money(m.value, m.currency) : m.kind === 'basis_points' ? percent(m.value) : m.value}</dd>
+            <dd>{m.kind === 'money' ? <Amounts>{money(m.value, m.currency)}</Amounts> : m.kind === 'basis_points' ? percent(m.value) : m.value}</dd>
           </div>
         ))}
       </dl>

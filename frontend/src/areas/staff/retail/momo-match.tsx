@@ -7,6 +7,7 @@ import { useStaff } from '../context';
 import { canUse } from './permissions';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // Issue #1147 (ADR-175, FR-RET-124): Check mobile money. The person pastes the shop's MTN MoMo or Airtel Money statement (the
 // CSV export as text, or the SMS lines) and the server says, for each payment into the line, whether a sale or payment of
@@ -79,7 +80,7 @@ function LineRow({ line }: { line: MomoLine }) {
   return (
     <li className={`momo-line momo-${line.status ?? 'unmatched'}`} data-testid="momo-line">
       <span className="stack">
-        <strong>{money(line.amount_minor ?? 0)} {who && `from ${who}`}</strong>
+        <strong><Amounts>{money(line.amount_minor ?? 0)}</Amounts> {who && `from ${who}`}</strong>
         {/* A line the statement gave a date only shows the day alone, never a made-up 00:00 (issue #1360). */}
         <span className="hint">{line.paid_at ? showDate(line.paid_at.slice(0, 10)) : ''} {line.paid_at && line.has_time !== false ? line.paid_at.slice(11, 16) : ''}</span>
         <span>{STATUS_WORDS[line.status ?? 'unmatched']}{rec ? `: ${KIND_WORDS[rec.kind ?? 'sale'] ?? ''} ${rec.ref ?? ''}` : ''}</span>
@@ -109,7 +110,7 @@ function Result({ data }: { data: MomoMatch }) {
       {notOn.length > 0 && (
         <>
           <h2>Saved as mobile money, not on the statement</h2>
-          <ul>{notOn.map((r) => <li key={r.id}>{KIND_WORDS[r.kind ?? 'sale']} {r.ref}, {money(r.amount_minor ?? 0)}, {r.business_date ? showDate(r.business_date) : ''}</li>)}</ul>
+          <ul>{notOn.map((r) => <li key={r.id}>{KIND_WORDS[r.kind ?? 'sale']} {r.ref}, <Amounts>{money(r.amount_minor ?? 0)}</Amounts>, {r.business_date ? showDate(r.business_date) : ''}</li>)}</ul>
         </>
       )}
       {skipped.length > 0 && <SkippedLines skipped={skipped} />}

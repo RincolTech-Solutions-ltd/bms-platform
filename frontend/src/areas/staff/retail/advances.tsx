@@ -26,6 +26,7 @@ import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import type { OutboxItem } from '../../../offline/outbox';
 import { useAddressRecord } from '../../../app/back';
+import { Amounts } from '../../../components/Amounts';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -262,8 +263,8 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId }: { branch
       </fieldset>
       <label htmlFor="repay-amount">Amount repaid</label>
       <MoneyAmountInput id="repay-amount" value={draft.amount} onChange={(v) => update({ amount: v })} aria-invalid={draft.amount.trim() !== '' && problem !== null} />
-      {advance && <p className="hint">Still owed on this advance: {money(advance.balance_minor ?? 0)}.</p>}
-      {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
+      {draft.amount.trim() !== '' && problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
@@ -320,7 +321,7 @@ export function RepaymentList({ onOpen, window, show }: { onOpen: (id: string) =
           totalWord="Repaid"
           renderRow={(r) => (
             <>
-              <strong>{showDate(r.paid_on)}</strong> <span className="muted">{money(r.amount_minor ?? 0)} by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
+              <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
               <br />
               {r.party_name}, {r.advance_no}
               <br />
@@ -405,7 +406,7 @@ export function AdvanceList({ onOpen, start = 'all' }: { onOpen: (id: string) =>
               <br />
               {a.party_name}{a.purpose ? `, ${a.purpose}` : ''}
               <br />
-              Advanced {money(a.principal_minor ?? 0)}, repaid {money(a.repaid_minor ?? 0)}, <strong>{(a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid'}</strong>
+              Advanced <Amounts>{money(a.principal_minor ?? 0)}</Amounts>, repaid <Amounts>{money(a.repaid_minor ?? 0)}</Amounts>, <strong><Amounts>{(a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid'}</Amounts></strong>
               <br />
               <button type="button" className="btn-sm" onClick={() => onOpen(a.id ?? '')} aria-label={`Open ${a.advance_no}`}>Open</button>
             </>
@@ -444,7 +445,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
           {advance.purpose && <tr><td>Purpose</td><td className="num">{advance.purpose}</td></tr>}
           <tr><td>Advanced</td><td className="num">{money(advance.principal_minor ?? 0)}</td></tr>
           <tr><td>Repaid</td><td className="num">{money(advance.repaid_minor ?? 0)}</td></tr>
-          <tr><td>Still owed</td><td className="num"><strong>{money(advance.balance_minor ?? 0)}</strong></td></tr>
+          <tr><td>Still owed</td><td className="num"><strong><Amounts>{money(advance.balance_minor ?? 0)}</Amounts></strong></td></tr>
         </tbody>
       </table></div>
       <ContactLinks contact={contact} name={advance.party_name} />
@@ -462,7 +463,7 @@ export function AdvanceDetailView({ advance, contact, onVoided }: { advance: Adv
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {repayments.map((r) => (
           <li key={r.id} className="rt-card">
-            <strong>{showDate(r.paid_on)}</strong> <span className="muted">{money(r.amount_minor ?? 0)} by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
+            <strong>{showDate(r.paid_on)}</strong> <span className="muted"><Amounts>{money(r.amount_minor ?? 0)}</Amounts> by {METHODS.find((m) => m.value === r.method)?.label ?? r.method}</span>
             <p className="hint">
               {enteredBy(r.by_name, r.at)}
               {r.historical && <> <ImportedBadge /></>}
@@ -499,15 +500,15 @@ export function OutstandingView({ report, contactOf }: { report: AdvanceReport; 
           <li key={p.party_id} className="rt-card">
             <strong>{p.party_name}</strong>
             {contact && <p className="hint">{contact}</p>}
-            <p className="rt-row"><span>Advanced</span><span>{money(p.principal_minor ?? 0)}</span></p>
-            <p className="rt-row"><span>Repaid</span><span>{money(p.repaid_minor ?? 0)}</span></p>
-            <p className="rt-row"><span>Owes</span><strong>{money(p.balance_minor ?? 0)}</strong></p>
+            <p className="rt-row"><span>Advanced</span><span><Amounts>{money(p.principal_minor ?? 0)}</Amounts></span></p>
+            <p className="rt-row"><span>Repaid</span><span><Amounts>{money(p.repaid_minor ?? 0)}</Amounts></span></p>
+            <p className="rt-row"><span>Owes</span><strong><Amounts>{money(p.balance_minor ?? 0)}</Amounts></strong></p>
             <p className="hint">{p.count} {p.count === 1 ? 'advance' : 'advances'}, the oldest from {showDate(p.oldest_advance_date)}</p>
             <ContactLinks contact={contact} name={p.party_name} />
           </li>
         ))}
       </ul>
-      <p className="rt-total"><Covers of={report.covers} days={asOf(report.as_of)} />Total owed {money(report.balance_minor ?? 0)}</p>
+      <p className="rt-total"><Covers of={report.covers} days={asOf(report.as_of)} />Total owed <Amounts>{money(report.balance_minor ?? 0)}</Amounts></p>
     </>
   );
 }
@@ -575,7 +576,7 @@ export function AddAdvanceScreen() {
       <div data-tour="advance-form">
       {branchId === null ? <BranchRequired permissions={[ADVANCE_CREATE]} /> : saved ? (
         <Saved title="Advance recorded" again="Record another advance" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
-          <p>{saved.advance_no}: <strong>{money(saved.principal_minor ?? 0)}</strong> for {saved.party_name}, from <BranchLink branchId={branchId}>{branchName}</BranchLink>'s till.</p>
+          <p>{saved.advance_no}: <strong><Amounts>{money(saved.principal_minor ?? 0)}</Amounts></strong> for {saved.party_name}, from <BranchLink branchId={branchId}>{branchName}</BranchLink>'s till.</p>
         </Saved>
       ) : (
         <AdvanceForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} />
@@ -601,8 +602,8 @@ export function RepayAdvanceScreen() {
       {branchId === null ? <BranchRequired permissions={[ADVANCE_REPAY]} /> : saved ? (
         <Saved title="Repayment recorded" again="Record another repayment" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}>
           <p>
-            {money(saved.repayment.amount_minor ?? 0)} repaid on {saved.advance.advance_no} ({saved.advance.party_name}).
-            {saved.repayment.balance_minor !== undefined && <> Still owed: <strong>{money(saved.repayment.balance_minor)}</strong>.</>}
+            <Amounts>{money(saved.repayment.amount_minor ?? 0)}</Amounts> repaid on {saved.advance.advance_no} ({saved.advance.party_name}).
+            {saved.repayment.balance_minor !== undefined && <> Still owed: <strong><Amounts>{money(saved.repayment.balance_minor)}</Amounts></strong>.</>}
           </p>
         </Saved>
       ) : (

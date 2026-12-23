@@ -11,7 +11,7 @@ import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { PRICES_TO_CHECK, canUse } from './permissions';
-import { Gate, Money, Problem, money } from './ui';
+import { Gate, Money, Problem } from './ui';
 
 // Prices to check (issue #1145, ADR-171, FR-RET-122). When stock comes in at a higher buying price, an item's selling price can
 // fall below its cost or under the owner's minimum profit (issue #1064). Buy stock's done screen and the goods received page show
@@ -29,12 +29,11 @@ export function checkWords(count: number): string {
   return count === 1 ? '1 item now sells below its cost or minimum profit.' : `${count} items now sell below their cost or minimum profit.`;
 }
 
-/** The muted line of a row: the price now, why it is listed and the cost. */
+/** The muted line of a row: why it is listed. The price now, the new one and the cost are figures of their own (issue #1409). */
 export function rowWords(row: PriceToCheck): string {
   const sell = row.sell_minor ?? 0;
   const cost = row.cost_minor ?? 0;
-  const why = sell === cost ? 'at its cost' : sell < cost ? 'below its cost' : 'under the minimum profit';
-  return `Now ${money(sell)}, ${why}. Cost ${money(cost)}.`;
+  return sell === cost ? 'Sold at its cost' : sell < cost ? 'Sold below its cost' : 'Under the minimum profit';
 }
 
 /** The items to check; only those whose cost the purchase or goods receipt `deliveryId` raised, when given. */
@@ -148,9 +147,10 @@ export function PricesToCheckList({ rows, busy, problem, onUpdate }: {
                   <span className="list-row-title">{r.description}</span>{' '}
                   <span className="list-row-meta">{rowWords(r)}</span>
                 </span>{' '}
-                <span className="list-row-amount">
-                  <span className="visually-hidden">New price </span>
-                  <Money minor={r.suggested_sell_minor ?? 0} />
+                <span className="price-check-figures">
+                  <span><span className="price-check-label">Now</span>{' '}<Money minor={r.sell_minor ?? 0} /></span>{' '}
+                  <span><span className="price-check-label">New price</span>{' '}<strong><Money minor={r.suggested_sell_minor ?? 0} /></strong></span>{' '}
+                  <span><span className="price-check-label">Buying price</span>{' '}<Money minor={r.cost_minor ?? 0} /></span>
                 </span>
               </label>
             </li>

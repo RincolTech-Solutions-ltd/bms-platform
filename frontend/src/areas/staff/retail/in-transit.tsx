@@ -16,6 +16,7 @@ import { Gate, Problem, money, useProfitAccess } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // Stock on its way (ADR-033, capability transfer_receipt): the transfers one branch has sent and the
 // other has not yet received, the longest wait first. The destination checks what arrived and marks
@@ -114,7 +115,7 @@ export function InTransitCard({ transfer, mayReceive, mayTakeBack, opened = null
       <strong className="target-line" style={{ display: 'block' }}>From <BranchLink branchId={transfer.from_branch_id}>{label(transfer.from_branch_id)}</BranchLink> to <BranchLink branchId={transfer.to_branch_id}>{label(transfer.to_branch_id)}</BranchLink></strong>
       <span className="muted" style={{ display: 'block' }}>{showDate(transfer.transfer_date)}, {waiting(transfer.age_days)}</span>
       <span style={{ display: 'block' }} data-testid="in-transit-items">{lines.length} {lines.length === 1 ? 'item' : 'items'}{': '}{lines.slice(0, 2).map((l, i) => <Fragment key={l.line_no ?? i}>{i > 0 && ', '}<ItemLink productId={l.product_id}>{l.description ?? l.code ?? ''}</ItemLink></Fragment>)}{more}</span>
-      {profit && transfer.cost_total_minor !== undefined && <p>Worth, at buying price: {money(transfer.cost_total_minor)}</p>}
+      {profit && transfer.cost_total_minor !== undefined && <p>Worth, at buying price: <Amounts>{money(transfer.cost_total_minor)}</Amounts></p>}
       {/* The note is part of the summary, so a reader with no button still sees it. */}
       {transfer.note && <p>Note: {transfer.note}</p>}
       {form === null ? (
@@ -151,7 +152,7 @@ export function InTransitList({ report }: { report: InFlightReport }) {
   if (items.length === 0) return <EmptyState title="Nothing is on the way.">Stock you send to another branch shows here until it is received.</EmptyState>;
   return (
     <>
-      {profit && report.in_transit_value_minor !== undefined && <p>Worth, at buying price: <strong>{money(report.in_transit_value_minor)}</strong></p>}
+      {profit && report.in_transit_value_minor !== undefined && <p>Worth, at buying price: <strong><Amounts>{money(report.in_transit_value_minor)}</Amounts></strong></p>}
       <Reconciled report={report} />
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {items.map((t) => (

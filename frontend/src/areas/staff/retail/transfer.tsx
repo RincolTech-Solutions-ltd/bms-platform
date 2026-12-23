@@ -32,6 +32,7 @@ import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../off
 import { useOutbox } from '../../../offline/offline-context';
 import { newItemsOf } from '../../../offline/catalogue';
 import { useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // Move stock to another branch (FR-RET-16). The branch chosen at the top of the page is the one the
 // stock leaves; it moves at cost, so nothing is gained or lost. One idempotency key per draft, kept
@@ -267,8 +268,8 @@ export function TransferSummary({ transfer, onNew }: { transfer: Transfer; onNew
         })}
       </ul>
       {transfer.note && <p>Note: {transfer.note}</p>}
-      {profit && transfer.cost_total_minor !== undefined && <p>Worth, at buying price: {money(transfer.cost_total_minor)}</p>}
-      {profit && transfer.shortage_cost_minor !== undefined && transfer.shortage_cost_minor > 0 && <p>Lost on the way, at buying price: {money(transfer.shortage_cost_minor)}</p>}
+      {profit && transfer.cost_total_minor !== undefined && <p>Worth, at buying price: <Amounts>{money(transfer.cost_total_minor)}</Amounts></p>}
+      {profit && transfer.shortage_cost_minor !== undefined && transfer.shortage_cost_minor > 0 && <p>Lost on the way, at buying price: <Amounts>{money(transfer.shortage_cost_minor)}</Amounts></p>}
       {transfer.status === 'voided' && <p>Undone: {transfer.void_reason}</p>}
       {transfer.status === 'cancelled' && <p>Taken back: {transfer.void_reason}</p>}
       {/* Issue #700: once the goods are there, the next job is to count them at the branch that took them in. */}

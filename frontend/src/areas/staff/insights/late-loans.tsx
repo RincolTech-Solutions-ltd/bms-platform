@@ -4,6 +4,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { CallButton, daysLate } from '../lending/loan-top';
 import { money } from '../lending/loan-state';
 import { MemberLink } from '../lending/member-ui';
+import { Amounts } from '../../../components/Amounts';
 
 // The late loans on a phone (issue #1405): the morning brief says to call the borrowers, largest amount first, so a row is the
 // name, how much is late and by how many days, with a Call button beside it, and quietly the loan, the member and the officer. The number is in the answer only for a person who
@@ -41,7 +42,7 @@ export function LateLoans({ rows, currency, opens }: { rows: LateLoan[]; currenc
         const body = (
           <>
             <span className="late-loan-name">{who}</span>{' '}
-            <span className="late-loan-facts"><strong className="num">{money(l.minor, currency)}</strong>, <span className="rt-flag">{daysLate(l.days)}</span></span>
+            <span className="late-loan-facts"><strong className="num"><Amounts>{money(l.minor, currency)}</Amounts></strong>, <span className="rt-flag">{daysLate(l.days)}</span></span>
           </>
         );
         return (

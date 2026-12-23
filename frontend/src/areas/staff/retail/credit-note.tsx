@@ -19,6 +19,7 @@ import { PhoneRows } from '../../../app/ui/PhoneRows';
 import { Hint } from '../../../app/ui/Hint';
 import { ItemLink, SaleLink } from './screen-link';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
+import { Amounts } from '../../../components/Amounts';
 
 // One credit note (returns capability, ADR-033, issue #201), on screen: the goods that came back, what each was credited,
 // where they went, and how the credit was settled. The printable credit note (a PDF under this number) shows while the documents capability is on. A
@@ -75,7 +76,7 @@ export function CreditNoteView({ note, nameOf, buyerOpens }: { note: SaleReturn;
       </div>
       <div className="table-wrap facts-table" data-tour="credit-note-totals"><table>
         <tbody>
-          <tr><td><strong>Credit note total</strong></td><td className="num"><strong>{money(note.total_minor ?? 0)}</strong></td></tr>
+          <tr><td><strong>Credit note total</strong></td><td className="num"><strong><Amounts>{money(note.total_minor ?? 0)}</Amounts></strong></td></tr>
           {(note.account_credit_minor ?? 0) > 0 && <tr><td>Taken off what the buyer owes</td><td className="num">{money(note.account_credit_minor ?? 0)}</td></tr>}
           {(note.refund_minor ?? 0) > 0 && <tr><td>Paid back</td><td className="num">{money(note.refund_minor ?? 0)}</td></tr>}
           {note.cost_minor !== undefined && <tr><td>Cost of the goods</td><td className="num">{money(note.cost_minor)}</td></tr>}

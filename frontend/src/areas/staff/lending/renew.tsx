@@ -12,6 +12,7 @@ import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money, onToday } from './loan-state';
 import { bpToPercent, rateWords, renewStep, termWords, type RenewDraft } from './renew-state';
+import { Amounts } from '../../../components/Amounts';
 
 // Renew a loan (issue #918, ADR-128). The borrower pays the interest due and borrows the rest again for a new period. The person
 // says what is collected now (the interest due is filled in), how it was paid, the new term and, if lower, the new rate; then a
@@ -91,9 +92,9 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
     return (
       <div role="status" className="ln-renew-done">
         <p className="alert alert-info">
-          Sent for approval.{' '}
-          {q && q.collect_minor ? `${money(q.collect_minor, c)} is recorded as a repayment now. ` : ''}
-          The rest of the loan moves to a new loan once a branch manager approves it on Approvals. You can see it, or cancel it, there.
+          <span>Sent for approval.{' '}
+          <Amounts>{q && q.collect_minor ? `${money(q.collect_minor, c)} is recorded as a repayment now. ` : ''}</Amounts>
+          The rest of the loan moves to a new loan once a branch manager approves it on Approvals. You can see it, or cancel it, there.</span>
         </p>
         <button type="button" className="rt-primary" onClick={onClose}>Done</button>
       </div>
@@ -118,23 +119,23 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
               <dt>Loan renewed</dt>
               <dd>{loan.loan_no}</dd>
               <dt>Collected now</dt>
-              <dd>{(q.collect_minor ?? 0) > 0 ? `${money(q.collect_minor, c)} by ${PAYMENT_METHODS.find((m) => m.value === draft.method)?.label ?? draft.method}` : 'Nothing, the interest is already paid'}</dd>
+              <dd><Amounts>{(q.collect_minor ?? 0) > 0 ? `${money(q.collect_minor, c)} by ${PAYMENT_METHODS.find((m) => m.value === draft.method)?.label ?? draft.method}` : 'Nothing, the interest is already paid'}</Amounts></dd>
               <dt>Principal moved</dt>
-              <dd>{money(q.principal_moved_minor, c)}, no cash paid out</dd>
+              <dd><Amounts>{money(q.principal_moved_minor, c)}</Amounts>, no cash paid out</dd>
               <dt>New term</dt>
               <dd>{termWords(q.term_count, q.term_unit)}</dd>
               <dt>Interest rate</dt>
               <dd>{rateWords(q.interest_rate_bp, q.rate_unit)}</dd>
               <dt>Renewal fee</dt>
-              <dd>{(q.renewal_fee_minor ?? 0) > 0 ? `${money(q.renewal_fee_minor, c)}, taken now with its own receipt and held for the borrower until the renewal is approved; given back if it is not` : 'None'}</dd>
+              <dd><Amounts>{(q.renewal_fee_minor ?? 0) > 0 ? `${money(q.renewal_fee_minor, c)}, taken now with its own receipt and held for the borrower until the renewal is approved; given back if it is not` : 'None'}</Amounts></dd>
               <dt>New due date</dt>
               <dd>{showDate(q.new_due_date)}</dd>
               <dt>The borrower then owes</dt>
-              <dd>{money(q.new_total_due_minor, c)}</dd>
+              <dd><Amounts>{money(q.new_total_due_minor, c)}</Amounts></dd>
               {(q.carried_minor ?? 0) > 0 && (
                 <>
                   <dt>Not collected</dt>
-                  <dd>{money(q.carried_minor, c)} of fees, penalties or interest, noted on the new loan, not added to what it lends</dd>
+                  <dd><Amounts>{money(q.carried_minor, c)}</Amounts> of fees, penalties or interest, noted on the new loan, not added to what it lends</dd>
                 </>
               )}
               <dt>Asked by</dt>
@@ -157,7 +158,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
             Change it
           </button>
           <BusyButton key="send" busy={save.isPending} type="button" className="rt-primary" notReady={!q} onClick={() => q && save.mutate()}>
-            {takes > 0 ? `Take ${money(takes, c)} and send the renewal` : 'Send the renewal'}
+            <Amounts>{takes > 0 ? `Take ${money(takes, c)} and send the renewal` : 'Send the renewal'}</Amounts>
           </BusyButton>
         </div>
       </div>
@@ -215,12 +216,12 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       />
       {b && (b.minimum_collect_minor ?? 0) > 0 && draft.collect.trim() === '' && (
         <button type="button" onClick={() => update({ collect: String(b.minimum_collect_minor ?? '') })}>
-          Use {money(b.minimum_collect_minor, c)}
+          <span>Use <Amounts>{money(b.minimum_collect_minor, c)}</Amounts></span>
         </button>
       )}
       {fee > 0 && (
         <p className="ln-muted">
-          {feeToTake > 0 ? `The renewal fee of ${money(fee, c)} is taken now too, with its own receipt.` : `The renewal fee of ${money(fee, c)} is already held on this loan.`}
+          <Amounts>{feeToTake > 0 ? `The renewal fee of ${money(fee, c)} is taken now too, with its own receipt.` : `The renewal fee of ${money(fee, c)} is already held on this loan.`}</Amounts>
         </p>
       )}
       {takes > 0 && (

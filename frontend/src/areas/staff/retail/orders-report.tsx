@@ -10,6 +10,8 @@ import { Covers } from '../covers';
 import { Gate, Problem, money, useBranchName, useBranchView } from './ui';
 import { PeriodPicker, showRange } from '../../../app/ui/PeriodPicker';
 import { RowChevron } from '../../../app/ui/ListRow';
+import { Figures } from '../../../app/ui/Figures';
+import { Amounts } from '../../../components/Amounts';
 
 // The reports of customer orders (issue #385, ADR-052): delivery fees taken on the orders delivered, by day, by where the orders
 // came from or by who delivered them, and the orders cancelled with their reasons. The sales themselves are in the sales reports.
@@ -56,13 +58,19 @@ export function OrdersReportPage() {
         <Problem error={fees.error} />
         {fees.data && (
           <>
-            <p className="rt-total"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />{fees.data.orders} delivered, items {money(fees.data.items_minor ?? 0)}, delivery fees {money(fees.data.fees_minor ?? 0)}</p>
+            <div className="rt-total rt-total-figures"><Covers of={fees.data.covers} days={showRange(fees.data.from ?? '', fees.data.to ?? '')} />
+              <Figures rows={[
+                { label: 'Orders delivered', value: String(fees.data.orders ?? 0) },
+                { label: 'Items', value: money(fees.data.items_minor ?? 0) },
+                { label: 'Delivery fees', value: money(fees.data.fees_minor ?? 0), strong: true },
+              ]} />
+            </div>
             {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th><th>Orders</th><th>Items</th><th>Delivery fees</th></tr></thead>
                 <tbody>
                   {(fees.data.rows ?? []).map((r) => (
-                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}</td><td>{r.orders}</td><td>{money(r.items_minor ?? 0)}</td><td>{money(r.fees_minor ?? 0)}</td></tr>
+                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}</td><td>{r.orders}</td><td><Amounts>{money(r.items_minor ?? 0)}</Amounts></td><td><Amounts>{money(r.fees_minor ?? 0)}</Amounts></td></tr>
                   ))}
                 </tbody>
               </table></div>
@@ -76,7 +84,9 @@ export function OrdersReportPage() {
         <Problem error={cancelled.error} />
         {cancelled.data && (
           <>
-            <p className="rt-total"><Covers of={cancelled.data.covers} days={showRange(cancelled.data.from ?? '', cancelled.data.to ?? '')} />{cancelled.data.orders} cancelled, worth {money(cancelled.data.items_minor ?? 0)}</p>
+            <div className="rt-total rt-total-figures"><Covers of={cancelled.data.covers} days={showRange(cancelled.data.from ?? '', cancelled.data.to ?? '')} />
+              <Figures rows={[{ label: 'Orders cancelled', value: String(cancelled.data.orders ?? 0) }, { label: 'Worth', value: money(cancelled.data.items_minor ?? 0), strong: true }]} />
+            </div>
             {(cancelled.data.by_source ?? []).length > 0 && (
               <p className="hint">{(cancelled.data.by_source ?? []).map((r) => `${r.label}: ${r.orders}`).join(', ')}</p>
             )}
@@ -96,7 +106,7 @@ export function OrdersReportPage() {
 export function CancelledRow({ c, branchName }: { c: CancelledOrder; branchName?: string }) {
   return (
     <li className="rt-card">
-      <Link to="/staff/retail/orders/$orderId" params={{ orderId: c.id ?? '' }}>{c.order_no}</Link>, {showDate(c.cancelled_on)}, <BuyerLink customerId={c.customer_id}>{c.customer_name}</BuyerLink>{', '}{money(c.items_total_minor ?? 0)}, from {sourceLabel(c.source)}{branchName ? `, ${branchName}` : ''}
+      <Link to="/staff/retail/orders/$orderId" params={{ orderId: c.id ?? '' }}>{c.order_no}</Link>, {showDate(c.cancelled_on)}, <BuyerLink customerId={c.customer_id}>{c.customer_name}</BuyerLink>{', '}<Amounts>{money(c.items_total_minor ?? 0)}</Amounts>, from {sourceLabel(c.source)}{branchName ? `, ${branchName}` : ''}
       <p className="hint">Why: {c.reason}</p>
     </li>
   );

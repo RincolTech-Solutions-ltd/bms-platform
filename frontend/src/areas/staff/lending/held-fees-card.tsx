@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { lending } from '../../../api/lending';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { money } from './loan-state';
+import { Amounts } from '../../../components/Amounts';
 
 // The review of #919: a renewal fee no renewal used must not sit in renewal fees held because nobody opens the loan. Home
 // shows the cashier the loans holding one, oldest first, each linking to its loan where "Hand back (amount) to the member"
@@ -37,16 +38,16 @@ export function HeldFeesCard({ branchIds }: { branchIds?: string[] }) {
                 {f.taken_on ? `, taken ${showDate(f.taken_on)}` : ''}
               </span>
             </span>
-            <span>Hand back {money(f.held_minor ?? 0, f.currency)}</span>
+            <span>Hand back <Amounts>{money(f.held_minor ?? 0, f.currency)}</Amounts></span>
           </li>
         ))}
       </ol>
       {held.data?.more && <p className="hint">More loans hold a fee; the oldest are shown.</p>}
       {off && (
         <p role="alert">
-          {difference !== 0
+          <Amounts>{difference !== 0
             ? `Renewal fees held in the books differ from what the loans hold by ${money(Math.abs(difference), items[0]?.currency)}.`
-            : 'Renewal fees held in the books differ from what the loans hold in some branches.'}{' '}
+            : 'Renewal fees held in the books differ from what the loans hold in some branches.'}</Amounts>{' '}
           Tell the accountant before handing anything back.
         </p>
       )}

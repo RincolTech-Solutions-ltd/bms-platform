@@ -12,6 +12,7 @@ import { useStaff } from '../context';
 import { MemberLink } from './member-ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { Amounts } from '../../../components/Amounts';
 
 // The subscribe form (FR-INV-02): choose the member, the product, the amount and the term, see the
 // return schedule the server works out for them (R-INV-1 to R-INV-4), record the member's maturity
@@ -116,8 +117,8 @@ export function SubscribeForm({ member, products }: { member: { id: string; labe
       <input id="iv-amount" data-tour="investment-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
         aria-invalid={amount !== '' && amountMinor === null} aria-describedby="iv-amount-hint" />
       <p id="iv-amount-hint" className="field-hint">
-        From {money(product?.min_amount_minor, product?.currency)}
-        {product?.max_amount_minor ? ` to ${money(product.max_amount_minor, product.currency)}` : ''}.
+        From <Amounts>{money(product?.min_amount_minor, product?.currency)}</Amounts>
+        <Amounts>{product?.max_amount_minor ? ` to ${money(product.max_amount_minor, product.currency)}` : ''}</Amounts>.
       </p>
       <fieldset data-tour="investment-term">
         <legend>Term</legend>
@@ -142,9 +143,9 @@ export function SubscribeForm({ member, products }: { member: { id: string; labe
           <dt>Matures</dt>
           <dd>{p.maturity_date}</dd>
           <dt>Agreed return</dt>
-          <dd>{money(p.agreed_return_minor, p.currency)}</dd>
+          <dd><Amounts>{money(p.agreed_return_minor, p.currency)}</Amounts></dd>
           <dt className="ln-strong">Value at maturity</dt>
-          <dd className="ln-strong">{money(p.maturity_value_minor, p.currency)}</dd>
+          <dd className="ln-strong"><Amounts>{money(p.maturity_value_minor, p.currency)}</Amounts></dd>
         </dl>
       )}
       <Problem error={save.error} />

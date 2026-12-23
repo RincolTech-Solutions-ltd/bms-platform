@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { says } from '../../../components/amounts-test-kit';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -201,7 +202,7 @@ describe('an item', () => {
     await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
     expect(kept.cost_minor).toBe(4200);
     expect(await screen.findByText(REFUSED)).toBeTruthy();
-    expect(screen.getByText(/You had chosen: selling price UGX 5,500\./)).toBeTruthy();
+    expect(screen.getByText(says(/You had chosen: selling price UGX 5,500\./))).toBeTruthy();
     type(/^New selling price/, '5500');
     type(/^Why is the price changing/, 'Test reason');
     press(/^Save the new price/);

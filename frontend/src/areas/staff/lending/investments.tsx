@@ -15,6 +15,7 @@ import { showDate } from '../../../app/ui/DateField';
 import { Amount, LenderList, ListLoading, RowBody, Rows, joined, sameBranch } from './lender-list';
 import { showSavings } from './savings-permissions';
 import { NoAccess } from '../../../app/ui/EmptyState';
+import { Amounts } from '../../../components/Amounts';
 
 // Investments (FR-INV-02, FR-INV-12): find an investment by its account number, the member's
 // number, name or phone, filter by status, and open it; the member tab lists one member's investments.
@@ -70,7 +71,7 @@ export function InvestmentRows({ items, term = '', headed }: { items: Investment
                 name: <Highlight text={i.member_name || `Member ${i.member_no ?? ''}`} term={term} />,
                 no: <Highlight text={i.account_no ?? ''} term={term} />,
                 figures: [i.status === 'active' ? 'Running' : words(i.status), <Amount key="a" minor={i.principal_minor} currency={i.currency} />, i.maturity_date ? showDate(i.maturity_date) : 'Not started'],
-                note: (i.return_available_minor ?? 0) > 0 ? <span className="rt-flag">Return due {money(i.return_available_minor, i.currency)}</span> : undefined,
+                note: (i.return_available_minor ?? 0) > 0 ? <span className="rt-flag">Return due <Amounts>{money(i.return_available_minor, i.currency)}</Amounts></span> : undefined,
               }}
             />
           </Link>
@@ -158,7 +159,7 @@ export function MemberInvestmentsBody({ memberId }: { memberId: string }) {
     <>
       {first && (
         <p className="ln-muted">
-          Member <MemberLink memberId={memberId}>{first.member_no}</MemberLink>. Held now: <strong>{money(held, first.currency)}</strong> in {items.filter((i) => ['active', 'matured'].includes(i.status ?? '')).length} open investments.
+          Member <MemberLink memberId={memberId}>{first.member_no}</MemberLink>. Held now: <strong><Amounts>{money(held, first.currency)}</Amounts></strong> in {items.filter((i) => ['active', 'matured'].includes(i.status ?? '')).length} open investments.
           {showSavings(me) && (
             <>
               {' '}

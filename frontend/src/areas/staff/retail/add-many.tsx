@@ -28,6 +28,7 @@ import { parseCount } from './maths';
 import { SupplierField, useSuppliers } from './purchasing-ui';
 import { Problem, money, useProfitAccess, useStockingBranch } from './ui';
 import { UnitPicker } from './unit-picker';
+import { Amounts } from '../../../components/Amounts';
 
 // Add many items on Import items (issue #870, folded into #146 on the Lead's review): a pilot shop owner stopped using the app
 // after adding about 20 items one at a time. Rows of the item's name, group, unit, how many now at the shop chosen at the top,
@@ -418,7 +419,7 @@ function AddManyFields() {
         <p className="hint am-count" data-tour="add-many-save" data-testid="am-count">
           <span className="num">{ready}</span> ready{filled > ready ? <>, <span className="num">{filled - ready}</span> {filled - ready === 1 ? 'needs' : 'need'} a look</> : ''}
           {bought && !cannotBuyHere && totalMinor > 0 && (
-            <span data-testid="am-paid-total">{'. '}<span className="num">{money(totalMinor)}</span>{paidWith === 'credit' ? ` owed for ${whereName}` : ` out of ${paidWith === 'cash' ? 'Cash' : 'Mobile money'} at ${whereName}`}</span>
+            <span data-testid="am-paid-total">{'. '}<span className="num"><Amounts>{money(totalMinor)}</Amounts></span>{paidWith === 'credit' ? ` owed for ${whereName}` : ` out of ${paidWith === 'cash' ? 'Cash' : 'Mobile money'} at ${whereName}`}</span>
           )}
         </p>
         <BusyButton busy={save.isPending || checking} type="submit" className="rt-primary">{SAVE}</BusyButton>

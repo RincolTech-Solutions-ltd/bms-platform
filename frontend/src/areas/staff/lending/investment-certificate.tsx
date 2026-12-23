@@ -7,6 +7,7 @@ import { InvestmentsGate } from './investments';
 import { money } from './loan-state';
 import { showDate } from '../../../app/ui/DateField';
 import { PhoneRows } from '../../../app/ui/PhoneRows';
+import { Amounts } from '../../../components/Amounts';
 
 // The investment certificate and statement (FR-INV-10), laid out to print from the phone's
 // browser: the certificate's terms and the statement of every money event with the balances after
@@ -25,7 +26,7 @@ export function CertificateCard({ c }: { c: InvestmentCertificate }) {
       </p>
       <dl className="ln-facts">
         <dt>Amount invested</dt>
-        <dd>{money(c.principal_minor, cur)}</dd>
+        <dd><Amounts>{money(c.principal_minor, cur)}</Amounts></dd>
         <dt>Return rate</dt>
         <dd>{percent(c.return_rate_bp)} a year, {c.return_method === 'compound' ? 'compounding monthly' : 'flat'}</dd>
         <dt>Return paid</dt>
@@ -37,9 +38,9 @@ export function CertificateCard({ c }: { c: InvestmentCertificate }) {
         <dt>Maturity date</dt>
         <dd>{showDate(c.maturity_date)}</dd>
         <dt>Agreed return</dt>
-        <dd>{money(c.agreed_return_minor, cur)}</dd>
+        <dd><Amounts>{money(c.agreed_return_minor, cur)}</Amounts></dd>
         <dt className="ln-strong">Value at maturity</dt>
-        <dd className="ln-strong">{money(c.maturity_value_minor, cur)}</dd>
+        <dd className="ln-strong"><Amounts>{money(c.maturity_value_minor, cur)}</Amounts></dd>
         <dt>At maturity</dt>
         <dd>{instructionWords(c.maturity_instruction)}</dd>
         <dt>Early withdrawal</dt>

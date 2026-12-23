@@ -15,6 +15,7 @@ import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Landed costs (the purchasing capability, issue #199): the freight, duty, clearing and insurance of a delivery, owed to someone
 // other than the supplier and spread over the goods received so each item's cost includes them. The list, found by our number, the
@@ -34,9 +35,9 @@ export function LandedCostRow({ row }: { row: LandedCost }) {
       <p>
         <strong>{row.landed_no}</strong> (invoice {row.supplier_ref}) <StatusBadge words={LANDED_STATUS[row.status ?? ''] ?? (row.status ?? '')} warn={row.status === 'voided'} />
         <br />
-        {row.supplier_name}, due {showDate(row.due_date)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, due {showDate(row.due_date)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
-      <p className="hint">{owedWords(row)}</p>
+      <p className="hint"><Amounts>{owedWords(row)}</Amounts></p>
       <p>
         <Link className="btn-sm" to="/staff/retail/landed-costs/$landedCostId" params={{ landedCostId: row.id ?? '' }} aria-label={`Open landed cost ${row.landed_no}`}>Open</Link>
       </p>
@@ -123,15 +124,15 @@ export function AllocationTable({ lines, total, received }: {
               {shares && <td className="num">{l.allocated_minor === undefined ? '' : money(l.allocated_minor)}</td>}
               {profit && <td className="num">{money(l.to_inventory_minor ?? 0)}</td>}
               {profit && <td className="num">{money(l.to_cogs_minor ?? 0)}</td>}
-              {profit && <td>{costEffectWords(l)}</td>}
+              {profit && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
             </tr>
           ))}
         </tbody>
         <tfoot>
           {shares ? (
-            <tr className="row-total"><td colSpan={3}><strong>Total of the charges</strong></td><td className="num"><strong>{money(sum)}</strong></td>{profit && <td colSpan={3} />}</tr>
+            <tr className="row-total"><td colSpan={3}><strong>Total of the charges</strong></td><td className="num"><strong><Amounts>{money(sum)}</Amounts></strong></td>{profit && <td colSpan={3} />}</tr>
           ) : (
-            <tr className="row-total"><td colSpan={3}><strong>Total of the charges: {money(sum)}</strong></td></tr>
+            <tr className="row-total"><td colSpan={3}><strong>Total of the charges: <Amounts>{money(sum)}</Amounts></strong></td></tr>
           )}
         </tfoot>
       </table>

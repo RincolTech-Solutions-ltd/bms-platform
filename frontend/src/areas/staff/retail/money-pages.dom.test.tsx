@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen as find, waitFor } from '@testing-library/react';
@@ -101,14 +102,14 @@ describe('a money list or report page draws no form (issue #1142)', () => {
   it('Advances on Who owes holds the balances by person and no form', async () => {
     const { container } = draw('/staff/retail/advances', <AdvancesScreen />);
     fireEvent.click(await find.findByRole('radio', { name: 'Who owes' }));
-    expect(await find.findByText('Total owed UGX 4,000')).toBeTruthy();
+    expect(await find.findByText(says('Total owed UGX 4,000'))).toBeTruthy();
     expect(container.querySelector('.rt-card')).not.toBeNull();
     noForm(container);
   });
 
   it('opens Who owes from an old ?tab=outstanding link', async () => {
     draw('/staff/retail/advances?tab=outstanding', <AdvancesScreen />);
-    expect(await find.findByText('Total owed UGX 4,000')).toBeTruthy();
+    expect(await find.findByText(says('Total owed UGX 4,000'))).toBeTruthy();
   });
 
   it.each([['new', '/staff/retail/advances/new'], ['repay', '/staff/retail/advances/repay']])('sends an old ?tab=%s link to %s', async (tab, to) => {

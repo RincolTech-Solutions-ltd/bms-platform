@@ -8,6 +8,7 @@ import { BranchLink, ItemLink } from './screen-link';
 import { money } from './ui';
 import { PeriodPicker } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Shared pieces of the analytics screens (issue #149): a date range with the server's 366 day limit,
 // bars and sparklines drawn as inline SVG (no chart library; the figures are always in the text
@@ -128,7 +129,7 @@ export function Bars({ rows, label }: { rows: { key: string; name: string; value
     <ol className="bars" aria-label={label}>
       {rows.map((r) => (
         <li key={r.key}>
-          <div className="bars-line"><span className="bars-name">{r.name}</span><span className="num">{r.text}</span></div>
+          <div className="bars-line"><span className="bars-name">{r.name}</span><span className="num"><Amounts>{r.text}</Amounts></span></div>
           <svg className="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true" focusable="false">
             <rect className="bar-track" x="0" y="0" width="100" height="4" rx="2" />
             <rect className="bar-fill" x="0" y="0" width={Math.max(r.value > 0 ? 1 : 0, (r.value / max) * 100)} height="4" rx="2" />

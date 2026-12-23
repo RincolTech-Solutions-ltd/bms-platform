@@ -32,6 +32,7 @@ import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { RECEIPT_KEPT, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
+import { Amounts } from '../../../components/Amounts';
 
 // Company expenses (FR-RET-24): shop, date, category, then an item of that category, an optional
 // beneficiary, the amount, and an explanation when the item needs one. An optional receipt photo (issue #819, ADR-124) is
@@ -346,7 +347,7 @@ function ExpenseTree({ window, scope, list, fromTop, onVoided }: { window: Retur
           actions={(row, mayVoid) => (mayVoid ? <ExpenseRowActions row={row} onDeleted={() => onVoided?.('Expense deleted.')} /> : null)}
           renderRow={(row) => (
             <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted">{money(row.amount_minor ?? 0)}{paidFromWords(row.paid_from) && ` ${paidFromWords(row.paid_from)}`}</span>
+              <strong>{showDate(row.business_date)}</strong> <span className="muted"><Amounts>{money(row.amount_minor ?? 0)}</Amounts>{paidFromWords(row.paid_from) && ` ${paidFromWords(row.paid_from)}`}</span>
               <br />
               {row.category_name} / {row.item_name}
               {row.party_name ? `, for ${row.party_name}` : ''}
@@ -461,7 +462,7 @@ function NewExpense() {
           notes={<p><ScreenLink screen="expensesReport" to="/staff/retail/expenses-report">Expenses report</ScreenLink></p>}
         >
           <p>
-            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong>{money(saved.amount_minor ?? 0)}</strong>{paidFromWords(saved.paid_from) && ` ${paidFromWords(saved.paid_from)}`}
+            <BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: {saved.category_name} / {saved.item_name}, <strong><Amounts>{money(saved.amount_minor ?? 0)}</Amounts></strong>{paidFromWords(saved.paid_from) && ` ${paidFromWords(saved.paid_from)}`}
             {saved.party_name ? `, for ${saved.party_name}` : ''}.
           </p>
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
@@ -497,13 +498,13 @@ export function ExpenseGroups({ groups, total, count, by, days, covers }: { grou
           <li key={g.key} className="rt-card">
             <p className="rt-row">
               <strong>{by === 'branch' ? shopName(g.branch_id ?? g.key) : g.label}</strong>
-              <strong>{money(g.total_minor ?? 0)}</strong>
+              <strong><Amounts>{money(g.total_minor ?? 0)}</Amounts></strong>
             </p>
             <p className="hint">{g.count ?? 0} {g.count === 1 ? 'expense' : 'expenses'}</p>
           </li>
         ))}
       </ul>
-      <p className="rt-total"><Covers of={covers} days={days} />Total {money(total)}<span className="hint">{count} {count === 1 ? 'expense' : 'expenses'}</span></p>
+      <p className="rt-total"><Covers of={covers} days={days} />Total <Amounts>{money(total)}</Amounts><span className="hint">{count} {count === 1 ? 'expense' : 'expenses'}</span></p>
     </>
   );
 }

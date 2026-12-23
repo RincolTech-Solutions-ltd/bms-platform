@@ -15,6 +15,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
+import { Amounts } from '../../../components/Amounts';
 
 // Cash withdrawn from the bank into a shop's till (FR-RET-25). A withdrawal above the bank balance on
 // record is saved and comes back with a warning, never a refusal.
@@ -101,7 +102,7 @@ export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) =
           onVoided={() => onVoided?.('Withdrawal voided.')}
           renderRow={(row) => (
             <>
-              <strong>{showDate(row.business_date)}</strong> <span className="muted">{money(row.amount_minor ?? 0)}</span>
+              <strong>{showDate(row.business_date)}</strong> <span className="muted"><Amounts>{money(row.amount_minor ?? 0)}</Amounts></span>
               {row.purpose && <><br />{row.purpose}</>}
             </>
           )}
@@ -145,7 +146,7 @@ export function AddWithdrawalScreen() {
           title="Withdrawal recorded" again="Record another withdrawal" onAgain={() => { setSaved(null); setRound((n) => n + 1); }} onDone={leave}
           notes={<><Warnings words={(saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null)} /></>}
         >
-          <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong>{money(saved.amount_minor ?? 0)}</strong> taken out of the bank.</p>
+          <p><BranchLink branchId={branchId}>{branchName}</BranchLink>, {showDate(saved.business_date)}: <strong><Amounts>{money(saved.amount_minor ?? 0)}</Amounts></strong> taken out of the bank.</p>
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash summary for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (

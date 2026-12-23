@@ -16,6 +16,7 @@ import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { Amounts } from '../../../components/Amounts';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -49,7 +50,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
         if (problem === null && !busy) onSubmit();
       }}
     >
-      <p className="hint">Still owes {money(owedMinor(sale))}.</p>
+      <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
       <label htmlFor={`${id}-amount`}>Amount received</label>
       <MoneyAmountInput id={`${id}-amount`} value={shown.amount} readOnly={full} onChange={(v) => onChange({ ...form, amount: v })} />
       <label htmlFor={`${id}-method`}>Paid by</label>
@@ -59,7 +60,7 @@ export function PayFormView({ sale, today, form, full, busy, error, todayOnly, o
       <label htmlFor={`${id}-date`}>Date received</label>
       <input id={`${id}-date`} type="date" min={todayOnly ? today : sale.sale_date} max={today} value={todayOnly ? today : form.paidOn} readOnly={todayOnly} onChange={(e) => onChange({ ...form, paidOn: e.target.value })} />
       {todayOnly && <p className="hint" data-testid="pay-today-only">A payment is dated today. If you took the money earlier, ask your administrator.</p>}
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <p className="cluster">
         <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null}>{full ? 'Mark as paid' : 'Save payment'}</BusyButton>
@@ -169,7 +170,7 @@ export function PaySaleAction({ sale: loaded, today, compact = false }: { sale: 
   return (
     <div data-testid="pay-sale">
       {note}
-      {kept > 0 && <p className="hint" data-testid="sale-payment-waiting">{money(kept)} paid on this sale is saved on this phone and not sent yet.</p>}
+      {kept > 0 && <p className="hint" data-testid="sale-payment-waiting"><Amounts>{money(kept)}</Amounts> paid on this sale is saved on this phone and not sent yet.</p>}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
           <button type="button" className="btn-sm" onClick={() => setMode('part')}>Record payment</button>
@@ -291,7 +292,7 @@ export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onW
     >
       <label htmlFor="write-off-reason">Why will this buyer not pay? (at least {MIN_REASON} characters)</label>
       <input id="write-off-reason" value={reason} maxLength={300} onChange={(e) => onReason(e.target.value)} />
-      <p className="hint" data-testid="write-off-warning">{writeOffWarning(owed, fee)}</p>
+      <p className="hint" data-testid="write-off-warning"><Amounts>{writeOffWarning(owed, fee)}</Amounts></p>
       <p className="hint" data-testid="write-off-checker">{WRITE_OFF_CHECKER}</p>
       <Problem error={error} />
       <p className="cluster">

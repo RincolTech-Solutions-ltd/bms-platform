@@ -18,6 +18,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 import { useAddressRecord } from '../../../app/back';
 import { useMedia } from '../../../components/side-menu';
+import { Amounts } from '../../../components/Amounts';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
 // unit (its base unit or a pack) from a quantity and for a date range. The retail price stays the item's own and is
@@ -96,7 +97,7 @@ export function ItemRow({ item, showCost, busy, ending, onEnd }: { item: PriceLi
       <td><ItemLink productId={item.product_id}>{item.description}</ItemLink> <span className="hint">({item.code})</span></td>
       <td>{item.unit}</td>
       <td>{fromQty(item.min_qty)}</td>
-      <td className="num">{money(item.price_minor ?? 0)}{flag && <> <span className="badge badge-warning">{flag}</span></>}</td>
+      <td className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts>{flag && <> <span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></>}</td>
       <td>{showDate(item.valid_from)}</td>
       <td>{item.valid_to ? showDate(item.valid_to) : 'No end'}</td>
       <td>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}</td>
@@ -119,11 +120,11 @@ export function PriceCard({ item, showCost, busy, ending, onEnd }: { item: Price
       <dl className="price-card-facts">
         <div><dt>Unit</dt><dd>{item.unit}</dd></div>
         <div><dt>Quantity</dt><dd>{fromQty(item.min_qty)}</dd></div>
-        <div><dt>Selling price</dt><dd className="num">{money(item.price_minor ?? 0)}</dd></div>
+        <div><dt>Selling price</dt><dd className="num"><Amounts>{money(item.price_minor ?? 0)}</Amounts></dd></div>
         {item.valid_from && <div><dt>First day</dt><dd>{showDate(item.valid_from)}</dd></div>}
         <div><dt>Status</dt><dd>{STATUS_LABEL[item.status ?? 'current'] ?? item.status}{item.valid_to ? `, last day ${showDate(item.valid_to)}` : ''}</dd></div>
       </dl>
-      {flag && <p><span className="badge badge-warning">{flag}</span></p>}
+      {flag && <p><span className="badge badge-warning"><span><Amounts>{flag}</Amounts></span></span></p>}
       {!item.valid_to && item.status !== 'ended' && (
         <BusyButton type="button" className="btn-sm" busy={ending === true} disabled={busy} onClick={() => onEnd(item)} aria-label={`End the price of ${item.description} in ${item.unit}`}>End</BusyButton>
       )}
@@ -161,7 +162,7 @@ export function AddPriceForm({ today, initial, busy, error, onSubmit, onCancel }
             if (!problem && !busy) onSubmit(form);
           }}
         >
-          <p><strong>{form.product.description}</strong> ({form.product.code}), retail price {money(form.product.sell_minor ?? 0)} per {form.product.unit}</p>
+          <p><strong>{form.product.description}</strong> ({form.product.code}), retail price <Amounts>{money(form.product.sell_minor ?? 0)}</Amounts> per {form.product.unit}</p>
           <label htmlFor="price-unit">Price for</label>
           {/* empty: the item's own unit is always the first choice. */}
           <select id="price-unit" value={form.unitId} onChange={(e) => setForm({ ...form, unitId: e.target.value })}>

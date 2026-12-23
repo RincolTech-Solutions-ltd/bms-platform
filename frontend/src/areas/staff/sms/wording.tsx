@@ -17,6 +17,7 @@ import { useStaff } from '../context';
 import { mayManageWording, mayReadNotifications } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // SMS wording (extras slice B3, issue #218; ADR-036 decision 9): the tenant's own words for each event, built from a short
 // list of placeholders and nothing else (no conditions, no code), with a preview made with fabricated data as you type, the
@@ -55,7 +56,7 @@ export function MeasureView({ measure }: { measure: SmsMeasure }) {
           <span className="hint"> (up to {measure.worst_case_segments} if a name is long or uses other letters)</span>
         )}
       </li>
-      <li>{estimateWords(measure)}</li>
+      <li><Amounts>{estimateWords(measure)}</Amounts></li>
     </ul>
   );
 }

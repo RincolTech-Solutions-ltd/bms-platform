@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -176,7 +177,7 @@ describe('recording a payment', () => {
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
     finish({ payment: { amount_minor: 4000 }, sale_paid_minor: 6000, sale_balance_minor: 6000 });
     await waitFor(() => expect(toastText()).toBe('Payment of UGX 4,000 recorded on sale S-000001'));
-    expect(screen.queryByText('Recorded UGX 4,000. Still owes UGX 6,000.')).toBeNull();
+    expect(screen.queryByText(says('Recorded UGX 4,000. Still owes UGX 6,000.'))).toBeNull();
     expect(screen.queryByLabelText('Amount received')).toBeNull();
   });
 
@@ -213,7 +214,7 @@ describe('recording a payment', () => {
     await waitFor(() => expect(paySale).toHaveBeenCalledTimes(1));
     expect(paySale.mock.calls[0]?.[1]).toEqual({ amount_minor: 12000, method: 'bank', paid_on: today });
     await waitFor(() => expect(toastText()).toBe('Sale S-000001 paid in full'));
-    expect(screen.queryByText('Recorded UGX 12,000. This sale is now paid in full.')).toBeNull();
+    expect(screen.queryByText(says('Recorded UGX 12,000. This sale is now paid in full.'))).toBeNull();
   });
 
   it('Mark as paid records the whole balance today, in cash unless another way is picked (issue #830)', async () => {
@@ -336,7 +337,7 @@ describe('recording a payment', () => {
   it('never submits a form the rules refuse', () => {
     const onSubmit = vi.fn();
     render(<PayFormView sale={credit} today={today} form={{ amount: '99999', method: 'cash', paidOn: today }} full={false} onChange={() => undefined} onSubmit={onSubmit} onCancel={() => undefined} />);
-    expect(screen.getByText('Still owes UGX 10,000.')).toBeTruthy();
+    expect(screen.getByText(says('Still owes UGX 10,000.'))).toBeTruthy();
     fireEvent.submit(screen.getByRole('form', { name: 'Record a payment' }));
     expect(onSubmit).not.toHaveBeenCalled();
   });

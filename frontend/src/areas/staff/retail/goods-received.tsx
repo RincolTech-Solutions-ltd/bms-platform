@@ -19,6 +19,7 @@ import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
 import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Goods received (the purchasing capability, ADR-033, issue #198): the list of deliveries and one delivery. A delivery can be voided
 // with a reason, which takes the goods out of stock again. It is refused once the delivery is on a supplier invoice (void the
@@ -31,7 +32,7 @@ export function ReceiptRow({ row, branchName }: { row: GoodsReceipt; branchName?
         <strong>{row.receipt_no}</strong> <StatusBadge words={RECEIPT_STATUS_WORDS[row.status ?? ''] ?? (row.status ?? '')} warn={row.status === 'voided'} />
         {row.held_for_costing && row.status === 'posted' && <> <StatusBadge words="Held, not costed" warn /></>}
         <br />
-        {row.supplier_name}, {showDate(row.received_on)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, {showDate(row.received_on)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
       <p className="hint">
         {row.order_no ? `Against order ${row.order_no}` : 'No order'}{row.delivery_ref ? `, delivery note ${row.delivery_ref}` : ''}{branchName ? <>, into <BranchLink branchId={row.branch_id}>{branchName}</BranchLink></> : ''}.
@@ -169,7 +170,7 @@ export function GoodsReceiptView({ receipt, nameOf, payable }: { receipt: GoodsR
             ))}
           </tbody>
           <tfoot>
-            <tr className="row-total"><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong>{money(receipt.total_minor ?? 0)}</strong></td>{showLanded && <td />}</tr>
+            <tr className="row-total"><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong><Amounts>{money(receipt.total_minor ?? 0)}</Amounts></strong></td>{showLanded && <td />}</tr>
           </tfoot>
         </table>
       </div>

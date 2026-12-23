@@ -11,6 +11,7 @@ import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { basisWords, bpToPercent, exampleSuggestion, percentToBp, percentWords, type SavingsBasis } from './savings-state';
 import { Problem } from './ui';
+import { Amounts } from '../../../components/Amounts';
 
 // JUSTIFICATION-A3: issue #1065 asks for an owner card on Retail settings; no existing settings form holds a percent and a basis.
 // The Owner's savings settings (issue #1065, ADR-080 decision 7): the share of the day's profit the Savings screen suggests
@@ -90,8 +91,8 @@ export function SavingsSettingsForm({ settings, busy, error, onSave }: {
         </p>
       </fieldset>
       <p data-testid="savings-example">
-        For example, on a day with profit {money(EXAMPLE.profit)} and expenses {money(EXAMPLE.expenses)}, the suggestion is{' '}
-        {bp === null ? percentWords(savedBp) : percentWords(bp)} of {basisWords(basis)}: <strong>{money(example)}</strong>.
+        For example, on a day with profit <Amounts>{money(EXAMPLE.profit)}</Amounts> and expenses <Amounts>{money(EXAMPLE.expenses)}</Amounts>, the suggestion is{' '}
+        {bp === null ? percentWords(savedBp) : percentWords(bp)} of {basisWords(basis)}: <strong><Amounts>{money(example)}</Amounts></strong>.
       </p>
       <Problem error={error} />
       {dirty && (

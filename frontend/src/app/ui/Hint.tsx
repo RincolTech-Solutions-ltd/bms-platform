@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Amounts } from '../../components/Amounts';
 import { icons } from '../../components/icons';
 
 // The one help line of a screen or a section (issue #526, docs/ui-rules.md rule 17): one line at most on screen. A longer text is
@@ -12,7 +13,7 @@ export function Hint({ children, tour, full = false }: { children: ReactNode; to
   if (full) {
     return (
       <p className="hint" data-tour={tour}>
-        {children}
+        <Amounts>{children}</Amounts>
       </p>
     );
   }
@@ -37,7 +38,7 @@ function CutHint({ children, tour }: { children: ReactNode; tour?: string }) {
   return (
     <div className={open ? 'hint-line hint-open' : 'hint-line'} data-tour={tour}>
       <p ref={text} className="hint">
-        {children}
+        <Amounts>{children}</Amounts>
       </p>
       {(cut || open) && (
         <button type="button" className="btn-ghost btn-icon hint-more" aria-expanded={open} aria-label={open ? 'Show less' : 'Show more'} onClick={() => setOpen(!open)}>

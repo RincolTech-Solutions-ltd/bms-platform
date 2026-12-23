@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,7 +84,7 @@ describe('Waive fee or interest', () => {
     fireEvent.change(within(sheet).getByLabelText(/Amount to waive/), { target: { value: '12000' } });
     fireEvent.change(within(sheet).getByLabelText(/Why/), { target: { value: 'The fee was charged twice' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Check the waiver' }));
-    expect(await within(sheet).findByText('At most UGX 10,000 of the fees are still due.')).toBeTruthy();
+    expect(await within(sheet).findByText(says('At most UGX 10,000 of the fees are still due.'))).toBeTruthy();
     expect(lend.waiveItem).not.toHaveBeenCalled();
 
     // A press holds its button for two ticks (BusyButton); a person corrects the amount well after that.
@@ -119,7 +120,7 @@ describe('Waive fee or interest', () => {
     const review = await screen.findByRole('dialog', { name: 'Check the waiver' });
     expect(within(review).getByText(/Below the business's approval amount it is waived at once/)).toBeTruthy();
     fireEvent.click(within(review).getByRole('button', { name: 'Send waiver of UGX 5,000' }));
-    expect(await screen.findByText('Waived UGX 5,000 of the interest on item 2.')).toBeTruthy();
+    expect(await screen.findByText(says('Waived UGX 5,000 of the interest on item 2.'))).toBeTruthy();
     expect((lend.waiveItem.mock.calls[0] as unknown[])[2]).toMatchObject({ component: 'interest', amount_minor: 5_000 });
   });
 });

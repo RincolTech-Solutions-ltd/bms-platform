@@ -38,6 +38,7 @@ import { useKeptRecords } from '../../../offline/offline-context';
 import { RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
+import { Amounts } from '../../../components/Amounts';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -615,8 +616,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
             </fieldset>
             {entry.notes(`${l.product.id}-${i}`)}
             <p>
-              {newSell !== null && newSell !== l.product.sell_minor ? `Sell price will change from ${money(l.product.sell_minor ?? 0)} to ${money(newSell)}.` : 'Sell price stays the same.'}
-              {canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}
+              <Amounts>{newSell !== null && newSell !== l.product.sell_minor ? `Sell price will change from ${money(l.product.sell_minor ?? 0)} to ${money(newSell)}.` : 'Sell price stays the same.'}</Amounts>
+              <Amounts>{canProfit && newCost !== null && l.product.cost_minor !== undefined && newCost !== l.product.cost_minor ? ` Last paid will change from ${money(l.product.cost_minor)} to ${money(newCost)}.` : ''}</Amounts>
             </p>
             {flagged && <p className="rt-flag" id={`line-problem-${i}`} data-testid={`line-problem-${i}`}>{problems[i]}</p>}
             <button type="button" className="btn-ghost" onClick={() => removeLine(i)} aria-label={`Remove ${l.product.description}`}>Remove</button>
@@ -715,7 +716,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       <ActionBar className="sale-bar">
         <BusyButton type="submit" className="rt-primary sale-bar-action" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
           <span>{replaces ? 'Save changes' : 'Save the purchase'}</span>
-          {restockTotal(lines) > 0 && <> <span className="sale-bar-amount">{money(restockTotal(lines))}</span></>}
+          {restockTotal(lines) > 0 && <> <span className="sale-bar-amount"><Amounts>{money(restockTotal(lines))}</Amounts></span></>}
         </BusyButton>
       </ActionBar>
 
@@ -763,7 +764,7 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
       <h2>Purchase saved{purchase.purchase_no ? ` (${purchase.purchase_no})` : ''}</h2>
       <p>
         From {context.supplierName || 'no supplier'}, bought on {showDate(purchase.purchased_on)}: {count} {count === 1 ? 'item' : 'items'}, total cost{' '}
-        {money(purchase.total_minor ?? 0)}.
+        <Amounts>{money(purchase.total_minor ?? 0)}</Amounts>.
       </p>
       {/* Issue #1145 (ADR-171): one tinted note with how many items now sell below cost or the minimum profit; the list is a tap away. */}
       {purchase.id && <PricesToCheckNote deliveryId={purchase.id} />}
@@ -773,7 +774,7 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
       {(purchase.lines ?? []).some((l) => l.unit) && (
         <ul>
           {(purchase.lines ?? []).filter((l) => l.unit).map((l) => (
-            <li key={l.id}>{l.description}: {showQty(l.unit_qty_total ?? '0')} {l.unit} at {money(l.unit_cost_minor ?? 0)} each</li>
+            <li key={l.id}>{l.description}: {showQty(l.unit_qty_total ?? '0')} {l.unit} at <Amounts>{money(l.unit_cost_minor ?? 0)}</Amounts> each</li>
           ))}
         </ul>
       )}

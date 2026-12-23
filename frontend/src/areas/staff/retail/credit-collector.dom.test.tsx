@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -73,7 +74,7 @@ describe('Collect credit (FR-RET-126)', () => {
     const names = screen.getAllByRole('button', { expanded: false }).map((b) => b.textContent);
     expect(names[0]).toContain('Test Buyer Old');
     expect(names[1]).toContain('Test Buyer New');
-    expect(screen.getByText('Owes UGX 200,000 for 60 days, 30 days late. Promised UGX 50,000 today.')).toBeTruthy();
+    expect(screen.getByText(says('Owes UGX 200,000 for 60 days, 30 days late. Promised UGX 50,000 today.'))).toBeTruthy();
   });
 
   it('starts with the sum Credit control gives for every shop, with typed names told apart (issue #1401)', async () => {

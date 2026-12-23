@@ -19,6 +19,7 @@ import { ScreenToast } from './toast';
 import { Gate, Problem, money, useProfitAccess, useToast, reloadIfStale } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // The page of an item with sizes and colours (issue #384, FR-RET-51, FR-RET-52): every size and colour with its code, price and
 // stock, the item's stock per shop and store and in all (every variant together, over the branches the person may see), more
@@ -92,8 +93,8 @@ export function FamilyScreen({ familyId }: { familyId: string }) {
                     </p>
                     <p className="hint">{v.code}</p>
                     <p>
-                      Sells at <strong>{money(v.sell_minor ?? 0)}</strong>
-                      {profit && v.cost_minor !== undefined && <>, bought at {money(v.cost_minor)}</>}
+                      Sells at <strong><Amounts>{money(v.sell_minor ?? 0)}</Amounts></strong>
+                      {profit && v.cost_minor !== undefined && <>, bought at <Amounts>{money(v.cost_minor)}</Amounts></>}
                       . In stock: <strong>{showQty(v.stock_on_hand ?? '0')}</strong>
                     </p>
                     <p className="cluster">

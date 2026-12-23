@@ -19,6 +19,7 @@ import { SuccessScreen } from '../../../app/ui/SuccessScreen';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { icons } from '../../../components/icons';
 import { UnitPicker } from './unit-picker';
+import { Amounts } from '../../../components/Amounts';
 
 // Items with sizes and colours (issue #384, ADR-051): the owner of a baby clothes shop chooses the sizes and the prints once and
 // every combination becomes a variant with its own code, price and stock. A variant is an item of its own everywhere else (sale,
@@ -312,7 +313,7 @@ export function MakeFamilyPanel({ product }: { product: Product }) {
       <label htmlFor="make-colour">Colour or print of the stock you hold now</label>
       <input id="make-colour" value={colour} maxLength={30} onChange={(e) => setColour(e.target.value)} autoComplete="off" placeholder="Blue" />
       <OptionBoxes prefix="make" sizes={sizes} colours={colours} onSizes={setSizes} onColours={setColours} />
-      <p>{plan.length === 0 ? 'Nothing else will be made yet.' : `Also made, at ${money(product.sell_minor ?? 0)}: ${plan.map((p) => `${variantLabel(p.size, p.colour)} (${p.code})`).join(', ')}.`}</p>
+      <p><Amounts>{plan.length === 0 ? 'Nothing else will be made yet.' : `Also made, at ${money(product.sell_minor ?? 0)}: ${plan.map((p) => `${variantLabel(p.size, p.colour)} (${p.code})`).join(', ')}.`}</Amounts></p>
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="button" className="rt-primary" notReady={!ready} onClick={() => save.mutate()}>Give it sizes and colours</BusyButton>
       <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>

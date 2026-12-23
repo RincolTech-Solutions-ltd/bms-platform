@@ -17,6 +17,7 @@ import { Gate, Problem, money, useBranchName, useToast } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
+import { Amounts } from '../../../components/Amounts';
 
 // Supplier credit notes (the purchasing capability, issue #199): goods sent back to a supplier, or money the supplier takes off an
 // invoice. The list, found by our number, the supplier's credit note number or the supplier, and one credit note with its lines. A
@@ -28,7 +29,7 @@ export function CreditRow({ row }: { row: SupplierCredit }) {
       <p>
         <strong>{row.credit_no}</strong> (credit note {row.supplier_ref}) <StatusBadge words={CREDIT_STATUS[row.status ?? ''] ?? (row.status ?? '')} warn={row.status === 'voided'} />
         <br />
-        {row.supplier_name}, {showDate(row.credit_date)}, <strong>{money(row.total_minor ?? 0)}</strong>
+        {row.supplier_name}, {showDate(row.credit_date)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
       <p className="hint">{creditKindWords(row.kind)}, against invoice {row.bill_no}.</p>
       <p>
@@ -119,12 +120,12 @@ export function SupplierCreditView({ credit, nameOf, payable }: { credit: Suppli
                 {goods && <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>}
                 {goods && <td className="num">{money(l.unit_credit_minor ?? 0)}</td>}
                 <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                {showCost && <td>{costEffectWords(l)}</td>}
+                {showCost && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="row-total"><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong>{money(credit.total_minor ?? 0)}</strong></td>{showCost && <td />}</tr>
+            <tr className="row-total"><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong><Amounts>{money(credit.total_minor ?? 0)}</Amounts></strong></td>{showCost && <td />}</tr>
           </tfoot>
         </table>
       </div>

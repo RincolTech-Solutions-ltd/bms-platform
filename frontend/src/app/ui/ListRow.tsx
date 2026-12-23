@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import { Amounts } from '../../components/Amounts';
 import { icons } from '../../components/icons';
 
 // One row style for every list of items, sales and people (#520, docs/ui-rules.md): the title, one muted line under it and
@@ -52,8 +53,8 @@ export function ListRow({ title, meta, amount, to, search, hash, onClick, chevro
   const body = (
     <>
       <span className="list-row-text">
-        <span className="list-row-title">{title}</span>
-        {meta && <>{' '}<span className="list-row-meta">{meta}</span></>}
+        <span className="list-row-title"><Amounts>{title}</Amounts></span>
+        {meta && <>{' '}<span className="list-row-meta"><Amounts>{meta}</Amounts></span></>}
       </span>
       {amount !== undefined && <>{' '}<span className="list-row-amount">{amount}</span></>}
       {chevron && <span className="list-row-chevron">{icons.chevron}</span>}

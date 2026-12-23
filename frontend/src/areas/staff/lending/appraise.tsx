@@ -18,6 +18,7 @@ import { LendingGate } from './loans';
 import { currencyOf, money } from './loan-state';
 import { holds, MEMBERS_READ } from './member-permissions';
 import { applicationSteps } from './permissions';
+import { Amounts } from '../../../components/Amounts';
 
 // Appraise an application (issue #280 slice 4, FR-ORG-04, FR-ORG-05): the member's income and what they already pay each month,
 // and notes from the visit. The server scores the loan with the business's weights, looks at the member's other loans, the loans
@@ -69,7 +70,7 @@ export function AppraiseForm({ loan }: { loan: Loan }) {
   return (
     <form className="mf" onSubmit={(e) => void submit(e)} noValidate aria-label="Appraise the application" data-tour="appraise-form">
       <AskedFor loan={loan} page="Appraise" tour="appraise-loan">
-        {largest > 0 && <p>The largest payment would be <strong className="num">{money(largest, currency)}</strong>.</p>}
+        {largest > 0 && <p>The largest payment would be <strong className="num"><Amounts>{money(largest, currency)}</Amounts></strong>.</p>}
       </AskedFor>
       <Group title="What the member earns and pays" tourId="appraise-money">
         <TextField name="declared_monthly_income_minor" label={`Income a month (${currency})`} form={form} inputMode={inputMode} value={draft.income} onChange={(v) => set('income', v)}
