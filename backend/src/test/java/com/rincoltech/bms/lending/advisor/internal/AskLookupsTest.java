@@ -1262,6 +1262,25 @@ class AskLookupsTest {
     private static final java.util.regex.Pattern PAIR = java.util.regex.Pattern.compile(
             "^(Earned|Spent|Loans written off|Left over): (a loss of )?" + U + ", against (a loss of )?" + U + "$");
 
+    /** The table on the screen holds the same amounts as the rows in words, and names each side once. */
+    private static void table(Line l) {
+        AskFound.Table t = l.table();
+        assertThat(t).as(l.text()).isNotNull();
+        String[] sides = l.bare().replaceAll(" at \\{B:.*", "").replace(":", "").split(", against ");
+        assertThat(t.heads()).containsExactly(AskLookups.head(sides[0]), AskLookups.head(sides[1]));
+        assertThat(t.title()).doesNotContain(sides[0]);
+        Map<String, String> names = Map.of("Loans written off", "Written off");
+        for (int i = 0; i < t.rows().size(); i++) {
+            Matcher m = PAIR.matcher(l.rows().get(i).text());
+            assertThat(m.matches()).isTrue();
+            assertThat(t.rows().get(i).label()).isEqualTo(names.getOrDefault(m.group(1), m.group(1)));
+            assertThat(t.rows().get(i).amounts())
+                    .containsExactly(
+                            (m.group(2) == null ? "" : "-") + m.group(3), (m.group(4) == null ? "" : "-") + m.group(5));
+        }
+        assertThat(l.rows().stream().skip(t.rows().size()).map(Row::text)).allMatch(r -> r.startsWith("Main reason: "));
+    }
+
     /** Two periods side by side: each row is the same figure of both, and nothing that moved the result is missing. */
     private void sideBySide(String heading, List<Row> rows) {
         Matcher h = java.util.regex.Pattern.compile("^(.+), against (.+?)" + AT + ":$")
@@ -1782,6 +1801,7 @@ class AskLookupsTest {
         }
         if (l.about().equals("change_net_income")) {
             sideBySide(said, l.rows());
+            table(l);
         }
     }
 

@@ -124,7 +124,7 @@ export function SupplierCreditView({ credit, nameOf, payable }: { credit: Suppli
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong>{money(credit.total_minor ?? 0)}</strong></td>{showCost && <td />}</tr>
+            <tr className="row-total"><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong>{money(credit.total_minor ?? 0)}</strong></td>{showCost && <td />}</tr>
           </tfoot>
         </table>
       </div>

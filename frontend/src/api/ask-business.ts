@@ -22,7 +22,16 @@ export interface AskRow {
   call?: { name: string; phone: string } | null;
 }
 
+/** Two or three periods or branches side by side; a loss has a minus before it. */
+export interface AskTable {
+  currency: string;
+  /** What each column is of, said once */
+  heads: string[];
+  rows: { label: string; amounts: string[] }[];
+}
+
 export interface AskLine extends Omit<AskRow, 'call'> {
+  table?: AskTable | null;
   rows: AskRow[];
   /** Words the person may copy and send */
   copy?: string | null;
@@ -167,9 +176,9 @@ export const askBusiness = {
     }
   },
 
-  /** True when the server kept the mark. */
+  /** True when the server kept the mark. Sent to its end also when the app is closed meanwhile. */
   async wrong(questionId: string): Promise<boolean> {
-    const result = await api.POST('/api/v1/lending/advisor/ask/{questionId}/wrong', { params: { path: { questionId } } });
+    const result = await api.POST('/api/v1/lending/advisor/ask/{questionId}/wrong', { params: { path: { questionId } }, keepalive: true });
     if (!result.response.ok) throw new Error('Could not send that. Try again in a moment.');
     return (result.data as { noted?: boolean } | undefined)?.noted === true;
   },

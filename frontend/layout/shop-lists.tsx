@@ -41,7 +41,8 @@ onlineManager.setOnline(false);
 const base = mockMe(query.get('role') === 'sales' ? 'sales' : 'admin');
 const me = {
   ...base,
-  module_capabilities: { retail: ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
+  // ?access=none: the business has none of these, so their pages say so.
+  module_capabilities: { retail: query.get('access') === 'none' ? [] : ['price_lists', 'customer_accounts', 'documents', 'purchasing', 'customer_orders'] },
   branches: (base.branches ?? []).map((b, i) => (i === 0 ? { ...b, name: 'Another test shop with a rather long name on the main road', logo_url: null } : b)),
   tours: { 'tours-off': { status: 'dismissed', version: 1 } },
 } as unknown as Me;

@@ -252,6 +252,11 @@ body {
   --color-info-tint: var(--rt-blue-tint);
   --color-scrim: rgba(16, 24, 40, 0.62); /* dims the page behind a guided tour step */
   /* Roles added for the theme selector (#429): each has a light and a dark value (docs/ui/design-system.md). */
+  --color-row-alt: #f8f8f9; /* every second row of a list of figures (ui/rows.css) */
+  --color-row-shade: rgba(16, 24, 40, 0.03); /* the same, seen through, for the cells of a table */
+  --color-row-hover: #eaedf2; /* such a row under the pointer or a finger, told from both shades */
+  --color-row-link: color-mix(in srgb, var(--color-link) 80%, var(--color-text)); /* a link in it */
+  --color-row-total: #f2f7fe; /* the total among those rows */
   --color-neutral-tint: var(--rt-grey-100); /* disabled and pressed controls, skeletons, hairlines inside tables */
   --color-danger-fill: var(--color-danger); /* the destructive button and the tab badge */
   --color-file-sheet: #1d7a45; /* the XLS file icon of Export, in both themes */
@@ -388,6 +393,10 @@ body {
   --color-warning: #fdb022;
   --color-warning-tint: #352509;
   --color-scrim: rgba(0, 0, 0, 0.72);
+  --color-row-alt: #202832;
+  --color-row-shade: rgba(255, 255, 255, 0.045);
+  --color-row-hover: #283342;
+  --color-row-total: #263140;
   --color-neutral-tint: #222c39;
   --color-inverse: #e8edf3;
   --color-on-inverse: #0e141b;

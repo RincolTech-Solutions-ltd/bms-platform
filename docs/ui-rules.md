@@ -592,3 +592,14 @@ back to what opened it.
     over the form, which starts again from the newest record: "Someone else changed X while this form was open, so nothing was
     saved.", with what the person had chosen. Save tapped with nothing put in again says "Nothing is saved yet." and never closes the form.
     `edit-form-guard.test.ts` fails a screen that takes a record's version by itself.
+
+## Rows of figures, each a shade apart (issue #1449)
+
+57. In a list or a table of figures each row is a shade apart from the one before, white and then a light tint, with no line between
+    them (`frontend/src/app/ui/rows.css`, tokens `--color-row-alt`, `--color-row-shade` and `--color-row-total` for light and dark). It comes with the
+    shared styles (`.ps-list`, `.phone-rows`, a `.row-list` whose rows end in an amount, a table), so a screen adds nothing. What a table
+    row opens under itself is a `tr` with the class `row-detail`, and a total among the rows one with `row-total`, which has a background
+    of its own. A row under the pointer or a finger takes `--color-row-hover`, seen on both
+    shades; a chosen row and a heading keep theirs. Not on cards, forms, menus, choices, the facts of one
+    record (`facts-table`) or the receipt on screen. Paper keeps the lines: a tint that light does not print. `rows-guard.test.ts` holds the contrast of every text colour on
+    both shades, and that no other stylesheet shades rows.
