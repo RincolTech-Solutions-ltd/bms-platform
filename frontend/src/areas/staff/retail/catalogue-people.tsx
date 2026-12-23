@@ -16,7 +16,7 @@ import { ListHeader } from '../../../app/ui/ListHeader';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Sheet } from '../../../app/ui/Sheet';
-import { ShopNow, useTopOnSearch } from './phone-list';
+import { ListPending, ShopNow, useTopOnSearch } from './phone-list';
 import { WORDS } from '../../../app/glossary';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
 
@@ -258,7 +258,7 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
           {problems}
         </>
       )}
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <ListPending paused={rows.fetchStatus === 'paused'} />}
       <Problem error={rows.error} />
       {!phone && searchable && <div data-tour="person-search"><SearchBox {...box} /></div>}
       {!phone && exporting}

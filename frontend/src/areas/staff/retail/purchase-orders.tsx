@@ -11,7 +11,7 @@ import { Gate, Problem, money, useIsPhone } from './ui';
 import { WORDS } from '../../../app/glossary';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { AddButton, ScreenLink } from './screen-link';
-import { ListFoot, RecordHeader, RecordLines, chipsFor } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 
 // Purchase orders (the purchasing capability, ADR-033, issue #198): the orders to suppliers, newest first, found by their number
 // or the supplier's name. Restock is still there for buying without an order. The search is the shared live search: the term is
@@ -72,7 +72,7 @@ export function PurchaseOrdersPage() {
           chips={chipsFor(STATUSES.filter((o) => o.value !== ''), status, '', setStatus)} where="All your branches" heads={heads}
         />
         {exporting}
-        {list.query.isPending && <p className="loading">Loading</p>}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
         {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="orders" /> : <p className="empty-state">{status ? 'No orders like that. Tap the chip to see every order.' : 'No purchase orders yet. Tap + to make one.'}</p>)}
         <div data-tour="purchase-orders-list">
@@ -80,7 +80,7 @@ export function PurchaseOrdersPage() {
             <RecordLines
               label="Purchase orders" heads={heads} to={(id) => ({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId: id } })}
               lines={list.rows.map((o) => ({
-                id: o.id ?? '', name: o.supplier_name, note: [o.order_no, `${o.line_count ?? 0} ${o.line_count === 1 ? 'item' : 'items'}`, o.expected_on && `expected ${showDate(o.expected_on)}`].filter(Boolean).join(', '),
+                id: o.id ?? '', name: o.supplier_name, note: o.order_no ?? '', more: [`${o.line_count ?? 0} ${o.line_count === 1 ? 'item' : 'items'}`, o.expected_on && `expected ${showDate(o.expected_on)}`].filter(Boolean).join(', '),
                 first: orderStatusWords(o.status), second: showDate(o.ordered_on), amount: o.total_minor ?? 0,
               }))}
             />

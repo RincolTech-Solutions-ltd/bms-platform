@@ -95,12 +95,14 @@ export interface RecordLine {
   id: string;
   /** Who it is with: the supplier, the customer. */
   name: ReactNode;
-  /** Its number, and the shop when the list covers several. */
+  /** Its number, always whole. */
   note: string;
+  /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
+  more?: string;
   first: string;
   second: string;
   amount?: number;
-  /** What needs a look, in words. */
+  /** What needs a look, in a word or two beside the number, so the line stays as low as the others. */
   warning?: string;
 }
 
@@ -122,13 +124,22 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
           const page = to?.(l.id);
           const body = (
             <>
-              <span className="ps-name"><span className="ps-title"><span>{l.name} </span><span className="ps-note">{l.note} </span></span><RowChevron /></span>
+              <span className="ps-name">
+                <span className="ps-title">
+                  <span>{l.name} </span>
+                  <span className="ps-note record-note">
+                    {l.more && <span className="record-more">{l.more} </span>}
+                    <span>{l.note} </span>
+                    {l.warning && <span className="record-flag">{l.warning} </span>}
+                  </span>
+                </span>
+                <RowChevron />
+              </span>
               <span className="ps-figures record-columns">
                 {figure(heads[0], <span className="ps-category">{l.first}</span>, true)}
                 {figure(heads[1], <span className="ps-word">{l.second}</span>)}
                 {figure(heads[2], l.amount === undefined ? <span /> : <Price minor={l.amount} />)}
               </span>
-              {l.warning && <span className="ps-warning">{l.warning}</span>}
             </>
           );
           return (
@@ -147,5 +158,9 @@ export function ListFoot({ children }: { children: ReactNode }) {
   return <div className="list-foot">{children}</div>;
 }
 
-/** Offline, on a list this phone never loaded. */
-export const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are online.';
+
+/** A list whose first answer has not come: loading, or offline (`paused`) with nothing kept, which never ends by itself. */
+export function ListPending({ paused, children = <p className="loading">Loading</p> }: { paused: boolean; children?: ReactNode }) {
+  return paused ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p> : <>{children}</>;
+}

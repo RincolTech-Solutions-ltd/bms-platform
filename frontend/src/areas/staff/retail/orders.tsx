@@ -25,7 +25,7 @@ import { Gate, Note, Problem, ProductPicker, money, useBranchName, useBranchView
 import { Hint } from '../../../app/ui/Hint';
 import { ContactLinks } from './contact-links';
 import { ActionBar } from '../../../app/ui/ActionBar';
-import { ListFoot, RecordHeader, RecordLines, chipsFor, keepWithin, toTop } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor, keepWithin, toTop } from './phone-list';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useAddressText, useBackCloses } from '../../../app/back';
 
@@ -460,7 +460,7 @@ export function OrdersPage() {
               chips={chips} where={all ? 'All branches' : single.branchName} heads={heads} tour="orders-board" holds="orders-help"
               filter={{ onClear: () => { pickSource(''); pickView('open'); }, children: <div>{showing}{b && <p className="hint">Delivered today: {b.delivered_today}</p>}</div> }}
             />
-            {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+            {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error ?? board.error} />
             {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="orders" /> : <p className="empty-state">{atStore ? 'No orders here.' : 'No orders here. Take one with New order.'}</p>)}
             <div data-tour="orders-list">
@@ -468,8 +468,8 @@ export function OrdersPage() {
                 <RecordLines
                   label="Orders" heads={heads} to={(id) => ({ to: '/staff/retail/orders/$orderId', params: { orderId: id } })}
                   lines={items.map((o) => ({
-                    id: o.id ?? '', name: o.customer_name, note: [o.order_no, all && nameOf(o.branch_id)].filter(Boolean).join(', '), first: stepOf(o.status).label,
-                    second: o.delivery_date ? showDate(o.delivery_date) : 'No day set', amount: o.total_minor ?? 0, warning: isOpen(o) && o.delivery_date && o.delivery_date < today ? 'Late' : undefined,
+                    id: o.id ?? '', name: o.customer_name, note: o.order_no ?? '', more: all ? nameOf(o.branch_id) : undefined, first: stepOf(o.status).label,
+                    second: o.delivery_date ? showDate(o.delivery_date) : 'No day', amount: o.total_minor ?? 0, warning: isOpen(o) && o.delivery_date && o.delivery_date < today ? 'Late' : undefined,
                   }))}
                 />
               </SearchResults>

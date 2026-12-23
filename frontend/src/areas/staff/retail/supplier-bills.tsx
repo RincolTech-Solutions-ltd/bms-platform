@@ -16,7 +16,7 @@ import { Facts, MoreButton, ReasonPanel, StatusBadge, SupplierOwed, useActionKey
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName, useIsPhone, useToast } from './ui';
 import { AddButton, BranchLink, ItemLink, ScreenLink } from './screen-link';
-import { ListFoot, RecordHeader, RecordLines, chipsFor } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -60,7 +60,7 @@ export function SupplierBillsPage() {
           chips={chipsFor([{ value: 'open', label: 'Still owed' }], openOnly ? 'open' : '', '', (v) => setOpenOnly(v === 'open'))} where="All your branches" heads={heads} tour="bills-search"
         />
         {exporting}
-        {list.query.isPending && <p className="loading">Loading</p>}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
         {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="invoices" /> : <p className="empty-state">{openOnly ? 'Nothing is owed on any invoice.' : 'No supplier invoices yet. Tap + to add one.'}</p>)}
         <div data-tour="bills-list">
@@ -68,7 +68,7 @@ export function SupplierBillsPage() {
             <RecordLines
               label="Supplier invoices" heads={heads} to={(id) => ({ to: '/staff/retail/supplier-bills/$billId', params: { billId: id } })}
               lines={list.rows.map((b) => ({
-                id: b.id ?? '', name: b.supplier_name, note: [b.bill_no, b.supplier_ref && `invoice ${b.supplier_ref}`, b.kind === 'landed_cost' && 'landed cost'].filter(Boolean).join(', '),
+                id: b.id ?? '', name: b.supplier_name, note: b.bill_no ?? '', more: [b.kind === 'landed_cost' && 'landed cost', b.supplier_ref && `invoice ${b.supplier_ref}`].filter(Boolean).join(', '),
                 first: b.status === 'voided' ? 'Voided' : (b.open_minor ?? 0) > 0 ? money(b.open_minor ?? 0) : 'Paid in full', second: showDate(b.due_date), amount: b.total_minor ?? 0,
               }))}
             />

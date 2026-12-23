@@ -24,7 +24,7 @@ import { BranchLink, BuyerLink, ItemLink, SaleLink, useBuyerOpens } from './scre
 import { AddHere } from './screen-link';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useBackCloses } from '../../../app/back';
-import { RecordHeader, RecordLines, ListFoot, chipsFor, keepWithin } from './phone-list';
+import { RecordHeader, RecordLines, ListFoot, ListPending, chipsFor, keepWithin } from './phone-list';
 import { ContactLinks } from './contact-links';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
@@ -390,14 +390,14 @@ export function QuotationsPage() {
               chips={chipsFor<Status>([{ value: 'open', label: 'Open' }, { value: 'converted', label: 'Made into a sale' }, { value: 'cancelled', label: 'Cancelled' }], status, 'all', setStatus)}
               where={all ? 'All branches' : single.branchName} heads={heads} tour="quotations-list"
             />
-            {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+            {list.isPending && list.fetchStatus !== 'idle' && <ListPending paused={list.fetchStatus === 'paused'} />}
             <Problem error={list.error} />
             {list.data && items.length === 0 && (search.term ? <NoResults term={search.term} onClear={search.clear} noun="quotations" /> : <p className="empty-state">{atStore ? 'No quotations here.' : 'No quotations here. Tap + to make one.'}</p>)}
             <SearchResults fetching={fetching}>
               <RecordLines
                 label="Quotations" heads={heads} onOpen={setOpened}
                 lines={items.map((q) => ({
-                  id: q.id ?? '', name: q.buyer_name || 'No buyer named', note: [q.number, all && nameOf(q.branch_id)].filter(Boolean).join(', '),
+                  id: q.id ?? '', name: q.buyer_name || 'No buyer named', note: q.number ?? '', more: all ? nameOf(q.branch_id) : undefined,
                   first: quotationState(madeOf(q.id) ? { status: 'converted', expired: false } : q).label, second: showDate(q.valid_until), amount: q.total_minor ?? 0,
                 }))}
               />

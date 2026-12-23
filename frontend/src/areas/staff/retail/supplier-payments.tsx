@@ -15,7 +15,7 @@ import { showDate } from './transfers';
 import { WORDS } from '../../../app/glossary';
 import { Gate, Problem, Money, useBranchName, useIsPhone, useToast } from './ui';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
-import { ListFoot, RecordHeader, RecordLines, chipsFor } from './phone-list';
+import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './phone-list';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
 
@@ -61,7 +61,7 @@ export function SupplierPaymentsPage() {
           chips={chipsFor([{ value: 'posted', label: 'Paid' }, { value: 'reversed', label: 'Reversed' }], status, '', setStatus)} where="All your branches" heads={heads} tour="payments-search"
         />
         {exporting}
-        {list.query.isPending && <p className="loading">Loading</p>}
+        {list.query.isPending && <ListPending paused={list.query.fetchStatus === 'paused'} />}
         <Problem error={list.query.error} />
         {list.query.data && list.rows.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="payments" /> : <p className="empty-state">{status ? 'No payments like that. Tap the chip to see every payment.' : 'No payments to suppliers yet. Tap + to pay a supplier.'}</p>)}
         <div data-tour="payments-list">
@@ -69,8 +69,8 @@ export function SupplierPaymentsPage() {
             <RecordLines
               label="Supplier payments" heads={heads} to={(id) => ({ to: '/staff/retail/supplier-payments/$paymentId', params: { paymentId: id } })}
               lines={list.rows.map((p) => ({
-                id: p.id ?? '', name: p.supplier_name, note: [p.payment_no, p.reference && `reference ${p.reference}`, nameOf(p.branch_id)].filter(Boolean).join(', '), first: methodWords(p.method), second: showDate(p.paid_on), amount: p.amount_minor ?? 0,
-                warning: p.status === 'reversed' ? 'Reversed, so it is owed again' : undefined,
+                id: p.id ?? '', name: p.supplier_name, note: p.payment_no ?? '', more: [p.reference && `reference ${p.reference}`, nameOf(p.branch_id)].filter(Boolean).join(', '), first: methodWords(p.method), second: showDate(p.paid_on), amount: p.amount_minor ?? 0,
+                warning: p.status === 'reversed' ? 'Reversed' : undefined,
               }))}
             />
           </SearchResults>

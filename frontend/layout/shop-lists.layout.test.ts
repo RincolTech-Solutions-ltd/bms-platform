@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
-import { LINES, checkScroll, measure, open, scrollTo } from './stock-list-checks';
+import { LINES, checkScroll, measure, open, scrollTo, scrollToEnd } from './stock-list-checks';
 
 // The shop lists on the header of My stock (issue #1402, ADR-216), at the sizes the issue sets, 412 by 915 and 360 by 760: at least 7
 // whole rows on the first screen, the first at most 260px down, at most 100px fixed after a scroll of 1,000px, an empty list said on
@@ -71,8 +71,7 @@ describe.each(LISTS)('$name', ({ name, params, empty }) => {
           expect(Math.max(b.box.left - a.box.seen, a.box.left - b.box.seen, b.box.top - a.box.bottom, a.box.top - b.box.bottom), `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
         }
       }
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await settle(page.locator('.lh-heads'));
+      await scrollToEnd(page);
       const last = await page.locator(LINES).last().boundingBox();
       const add = await page.locator('.add-fab, .action-bar').first().boundingBox({ timeout: 2000 }).catch(() => null);
       if (add) expect((last?.y ?? 0) + (last?.height ?? 0), 'the last row is clear of the +').toBeLessThanOrEqual((add?.y ?? 0) + 0.5);

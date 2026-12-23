@@ -32,6 +32,21 @@ export async function scrollTo(page: Page, y: number, step = 60): Promise<void> 
   await settle(page.locator('.lh-heads'));
 }
 
+/** To the last line. A line not drawn yet has a height only guessed (content-visibility), so the page grows on the way: again until it stays. */
+export async function scrollToEnd(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    for (let still = 0, tries = 0; still < 5 && tries < 200; tries++) {
+      const end = document.documentElement.scrollHeight;
+      window.scrollTo(0, end);
+      await frame();
+      await frame();
+      still = document.documentElement.scrollHeight === end && window.scrollY + window.innerHeight >= end - 1 ? still + 1 : 0;
+    }
+  });
+  await settle(page.locator('.lh-heads'));
+}
+
 export interface Measured {
   /** Whole items on show, and the height of each. */
   items: number;
