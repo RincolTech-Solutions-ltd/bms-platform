@@ -7,6 +7,9 @@ import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
 
 const card = (page, name) => page.locator('main li, main article, main .rt-card').filter({ has: page.getByText(name, { exact: true }) }).first();
 
+// On a phone the list is a line a customer, and a tap opens the customer's sheet (issue #1402).
+const sheet = (page, name) => page.getByRole('dialog', { name });
+
 export default {
   article: 'put-customers-in-a-group',
   title: 'How to give a group of customers a price list',
@@ -51,7 +54,8 @@ export default {
       caption: 'Find the customer',
       say: 'Now put a customer in it. On Customers who owe, find the customer. Here, Greenhill Primary School. It pays the retail price.',
       async run(d) {
-        const school = card(d.page, 'Greenhill Primary School');
+        await d.tap(d.page.locator('main').getByText('Greenhill Primary School', { exact: true }).first());
+        const school = sheet(d.page, 'Greenhill Primary School');
         await d.show(school.getByText('No group. Pays the retail price.'));
       },
     },
@@ -61,14 +65,14 @@ export default {
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Change the prices of Greenhill Primary School' }));
         await d.choose(d.page.getByLabel('Customer group', { exact: true }), d.unique('Schools'));
-        await d.tap(card(d.page, 'Greenhill Primary School').getByRole('button', { name: 'Save', exact: true }));
+        await d.tap(sheet(d.page, 'Greenhill Primary School').getByRole('button', { name: 'Save', exact: true }));
       },
     },
     {
       caption: 'The school pays the group prices',
       say: 'The school is in the group, and every sale to it now takes the wholesale prices.',
       async run(d) {
-        const line = card(d.page, 'Greenhill Primary School').getByText(/Priced from the group's list Wholesale/);
+        const line = sheet(d.page, 'Greenhill Primary School').getByText(/Priced from the group's list Wholesale/);
         await d.see(line, 'the school is priced from the group\'s list');
         await d.show(line);
       },

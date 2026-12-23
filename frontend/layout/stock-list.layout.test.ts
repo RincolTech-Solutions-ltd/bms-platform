@@ -184,6 +184,21 @@ it.each([360, 412])('says it over the groups too, in the line of their heading, 
   expect(m.onTop, 'nothing over it').toBe(true);
   expect(m.right).toBeLessThanOrEqual(width);
   expect(m.fixed).toBeLessThanOrEqual(100);
+  // At the top the bar says it, once.
+  await scrollTo(page, 0);
+  expect(await page.locator('.sw-now').isVisible()).toBe(false);
+  expect(await page.locator('.sync-button').getAttribute('aria-label')).toBe('Offline, 1 waiting to sync');
+  await page.close();
+});
+
+it('keeps that line inside a phone 360 wide at twice the text size', async () => {
+  const page = await open(browser, { width: 360, height: 760 }, 'view=grouped&offline=1&font=2');
+  await scrollTo(page, 3000);
+  const m = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, now: document.querySelector('.sw-now')?.getBoundingClientRect().toJSON() as DOMRect, shop: document.querySelector('.sw-shop')?.getBoundingClientRect().width ?? 0 }));
+  expect(m.page).toBeLessThanOrEqual(360);
+  expect(m.now.width).toBeGreaterThan(0);
+  expect(m.now.right).toBeLessThanOrEqual(360);
+  expect(m.shop, 'the shop is still named').toBeGreaterThan(30);
   await page.close();
 });
 

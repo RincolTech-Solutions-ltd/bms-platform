@@ -273,18 +273,16 @@ describe('Items', () => {
     expect(lastQuery(listCatalogue).branchId).toBe('');
   });
 
-  it('on a phone shows each item as one row with its category, stock in packs and selling price, and the row opens it', async () => {
+  it('on a phone shows each item as a line with its category, its stock in packs and its selling price, and the line opens it', async () => {
     phoneWidth(true);
     getProduct.mockReturnValue(new Promise(() => undefined));
     show(<ProductsPage />);
     const row = await screen.findByRole('button', { name: /Test cable 2\.5mm/ });
-    expect(row.textContent).toContain('Test Cables · 2 cartons and 3 pieces (27 pieces)');
-    expect(row.textContent).toContain('Selling price');
-    expect(row.textContent).toContain('UGX 4,500');
+    expect(row.textContent).toContain('2 cartons and 3 pieces');
+    expect(row.textContent).toContain('Category Test Cables');
+    expect(row.textContent).toContain('In stock 27 pieces');
+    expect(row.textContent).toContain('Selling price UGX 4,500');
     expect(screen.queryByRole('button', { name: 'Edit Test cable 2.5mm' })).toBeNull();
-    // The list comes before the sizes and colours ways to add.
-    const sizes = screen.getByRole('link', { name: 'Add an item with sizes and colours' });
-    expect(row.compareDocumentPosition(sizes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(row);
     await waitFor(() => expect(getProduct).toHaveBeenCalledWith('p1'));
   });

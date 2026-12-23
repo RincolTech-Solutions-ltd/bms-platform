@@ -1,5 +1,4 @@
-import type { Category, Product } from '../../../api/retail';
-import { packsAndPieces, standardPack } from './units-state';
+import type { Category } from '../../../api/retail';
 
 // Finding items on a phone (issue #690): the category chips under the search box of Items and My stock, the chip each page
 // remembers, and the words of an item's row and of a search that finds nothing.
@@ -75,10 +74,4 @@ export function noItemText(term: string, why: NoItemCase = { kind: 'add' }): str
   if (why.kind === 'category') return `No item ${what} in ${why.category}.`;
   if (why.kind === 'filtered') return `No item ${what} with these filters.`;
   return `No item ${what}.`;
-}
-
-/** An item's stock in the branch in use, in its standard pack and pieces; empty when no branch was asked for. */
-export function itemStock(product: Product): string {
-  if (product.qty === undefined) return '';
-  return packsAndPieces(product.qty, product.unit, standardPack(product));
 }

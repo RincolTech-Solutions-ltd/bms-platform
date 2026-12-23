@@ -123,20 +123,20 @@ describe('a credit sale', () => {
 describe('a credit buyer and a supplier', () => {
   it('offers the links on a credit buyer who owes', () => {
     const buyer: Customer = { id: 'c1', name: 'Test Buyer 01', contact: NUMBER, balance_minor: 5000, version: 1 };
-    screenOf(<ul><PersonRow row={buyer} onSave={() => undefined} /></ul>);
+    screenOf(<ul><PersonRow row={buyer} onSave={async () => ({ as: 'saved' })} /></ul>);
     expectLinks('Test Buyer 01');
   });
 
   it('offers the links on a supplier, none without a number, and text only for one it cannot read', () => {
     const supplier: Supplier = { id: 'v1', name: 'Test Supplier 01', contact: NUMBER, active: true, version: 1 };
-    screenOf(<ul><PersonRow row={supplier} onSave={() => undefined} /></ul>);
+    screenOf(<ul><PersonRow row={supplier} onSave={async () => ({ as: 'saved' })} /></ul>);
     expectLinks('Test Supplier 01');
     cleanup();
-    screenOf(<ul><PersonRow row={{ ...supplier, contact: undefined }} onSave={() => undefined} /></ul>);
+    screenOf(<ul><PersonRow row={{ ...supplier, contact: undefined }} onSave={async () => ({ as: 'saved' })} /></ul>);
     expect(screen.getByText('No contact saved.')).toBeTruthy();
     noLinks();
     cleanup();
-    screenOf(<ul><PersonRow row={{ ...supplier, contact: UNREADABLE }} onSave={() => undefined} /></ul>);
+    screenOf(<ul><PersonRow row={{ ...supplier, contact: UNREADABLE }} onSave={async () => ({ as: 'saved' })} /></ul>);
     expect(screen.getByText(UNREADABLE)).toBeTruthy();
     noLinks();
   });

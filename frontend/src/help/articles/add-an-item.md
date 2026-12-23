@@ -16,7 +16,7 @@ Add an item inside its category. The app gives it the next code of the category,
 3. Tap **Add item**. The item is in the category's list with its code. The code never changes, even if you move the item to another category.
    ![The new item in its category](add-an-item-3.webp)
 
-> You can also tap **Add an item** on the Items page. Pick the category first.
+> You can also tap **Add an item** on the Items page (on a phone, the round **+**, then **Add an item with more details**). Pick the category first.
 
 > Bought or sold in boxes or cartons too? Answer **Yes** to **Do you buy or sell it in boxes, cartons or other packages?** and give each package and how many it holds. They are saved with the item.
 

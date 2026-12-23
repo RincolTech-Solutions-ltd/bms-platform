@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,6 +93,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
+  localStorage.clear();
   vi.unstubAllGlobals();
   for (const f of [listStock, listStockAllBranches, waitingStocktakes, stockSummary]) f.mockReset();
 });
@@ -110,6 +112,13 @@ describe('the header of My stock on a phone', () => {
     expect(screen.queryByRole('radio')).toBeNull();
     // The title is for a screen reader; the tab names the screen for everyone else.
     expect(screen.getByRole('heading', { level: 1, name: 'Stock' }).className).toBe('visually-hidden');
+  });
+
+  it('says offline that a shop never loaded is not on this phone, also with a category remembered', async () => {
+    localStorage.setItem('bms.findChip.stock', 'c1');
+    onlineManager.setOnline(false);
+    show();
+    expect(await screen.findByText('This list is not on this phone yet. It shows when you are online.')).toBeTruthy();
   });
 
   it('turns Low stock on and off by its chip, and says on Filter that one is on', async () => {

@@ -13,7 +13,7 @@ Customers that pay the same prices go in a group, and the group gets a price lis
 1. Tap **Retail** at the bottom, then **Customer groups**.
 2. Tap **Add a customer group** and type its name, for example Schools.
 3. Choose the price list the group buys at, and tap **Add group**.
-4. Open **Customers who owe** and find the customer. Tap **Change prices**.
+4. Open **Customers who owe** and find the customer. On a phone, tap their name first. Tap **Change prices**.
 5. Choose the **Customer group** and tap **Save**. Every sale to the customer now takes the group's prices.
 
 A customer's own price list wins over its group's.

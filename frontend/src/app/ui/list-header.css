@@ -189,20 +189,30 @@ body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
   }
 
   .sw-now {
-    flex: none;
+    /* Only while the top bar that says it is away; at a large font it is cut before it runs off the screen. */
+    display: none;
+    flex: 0 0 auto;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin-left: auto;
     color: var(--color-text-muted);
     font-size: var(--text-xs);
     line-height: inherit;
   }
 
-  .sw-now:empty {
-    display: none;
+  [data-list-header='small'] .sw-now:not(:empty) {
+    display: block;
   }
 
   /* Over the items of a group the header's own columns and shop stay, and this title leaves with the page. */
   .lh-heads:has(> .ps-headings) ~ * .sw-head {
     position: static;
+  }
+
+  /* The first row stands right under the headings, as an item's line does. */
+  .lh-end ~ * .row-list.row-list {
+    margin-top: 0;
   }
 
   /* A row or a button the keyboard moves to stops clear of the header and of the bottom tabs. */
@@ -255,6 +265,12 @@ body:has(.staff-bar-list) main.ln:not(.ll) > h1 {
   .lh-heads {
     top: calc(var(--lh-search, 54px) + var(--lh-where, 18px));
   }
+}
+
+/* Over the rows of a card: the words start where the names do, and the amounts end before the chevron. */
+.lh-heads .people-heads {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding-inline: var(--space-4) calc(var(--space-7));
 }
 
 /* The search as one field: the glass, the words, Clear while there are some, and Filter at its end. */
