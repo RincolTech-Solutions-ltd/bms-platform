@@ -187,10 +187,10 @@ describe('Items on a phone', () => {
     expect(screen.queryByText('Loading')).toBeNull();
   });
 
-  it('opens an item on its form, with Change price and its stock in each shop', async () => {
+  it('opens an item on its form, with the quantity, name and price one tap away, and its stock in each shop', async () => {
     showItems();
     fireEvent.click(await screen.findByRole('button', { name: /Test cable 2\.5mm/ }));
-    expect(await screen.findByRole('button', { name: 'Change price' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Change quantity, name or price/ })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open the item' }).getAttribute('href')).toBe('/staff/retail/items/p1');
   });
 

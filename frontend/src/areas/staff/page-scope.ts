@@ -35,7 +35,6 @@ export const ALL_SHOPS_PAGES: readonly AllShopsPage[] = [
   retail('landed-costs', 'retail.payable.manage'),
   retail('stock-by-location', 'retail.stock.read'),
   retail('in-transit', 'retail.stock.read'),
-  retail(`items/${one}`, 'retail.stock.read'),
   retail('reorder', 'retail.purchase.create'),
   { path: /^\/staff\/lending\/performance\/?$/, reads: 'lending.reports.portfolio' },
   { path: /^\/staff\/lending\/existing-loans\/?$/, reads: 'lending.loans.read' },

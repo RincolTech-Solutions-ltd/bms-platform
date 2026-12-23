@@ -51,7 +51,7 @@ describe('Running out', () => {
     show(<ReorderView plan={PLAN} onMake={onMake} busy={null} error={null} />);
     expect(document.querySelector('form')).toBeNull();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
-    expect(screen.getByText(/Out now\. Test Shop 01: 0 piece left, none sold in 8 weeks while out\./)).toBeTruthy();
+    expect(screen.getByText(/Out now\. Test Shop 01: 0 pieces left, none sold in 8 weeks while out\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Make 1 draft order' }));
     expect(onMake).toHaveBeenCalledTimes(1);
     expect(onMake).toHaveBeenCalledWith([{ supplier_id: SUPPLIER, branch_id: 'b1', product_id: 'p1', unit_id: undefined, qty: '1', cost_minor: 2_000 }], 'all');

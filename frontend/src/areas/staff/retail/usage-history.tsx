@@ -1,3 +1,4 @@
+import { qtyWords } from './units-state';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -27,7 +28,7 @@ import { ToStock } from './analytics-ui';
 /** "2.5 litre", the quantity taken out, without its minus sign. */
 export function takenOut(m: StockMovement): string {
   const qty = showQty((m.qty ?? '0').replace(/^-/, ''));
-  return m.unit ? `${qty} ${m.unit}` : qty;
+  return qtyWords(qty, m.unit);
 }
 
 /** The business day of a movement, yyyy-mm-dd on the business's clock, the day the server's from and to filter by. */
@@ -129,7 +130,7 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
     amount: g.cost_minor !== undefined ? <Money minor={g.cost_minor} /> : undefined,
     meta: (
       <>
-        {g.quantity !== undefined && <><span className="num">{showQty(g.quantity)}</span> {g.unit} taken out, </>}
+        {g.quantity !== undefined && <><span className="num">{qtyWords(g.quantity, g.unit)}</span> taken out, </>}
         {g.records_count === 1 ? '1 record' : `${g.records_count ?? 0} records`}: {kindsWord(g)}
         {g.cost_minor !== undefined && ', at buying price'}
       </>

@@ -1,3 +1,4 @@
+import { qtyWords } from './units-state';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
@@ -5,7 +6,6 @@ import { businessToday, retail, type SupplierBillMatch } from '../../../api/reta
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
 import { MIN_REASON } from './account-state';
-import { showQty } from './maths';
 import {
   billLineProblem, billLinesFrom, billLineTotal, billLinesTotal, billProblem, blankBill, buildBillRequest, invoiceSentence, matchKey, matchReady, ticked,
   type BillForm, type BillLineForm,
@@ -75,7 +75,7 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
           <strong>Bill {line.description}</strong> from {line.receiptNo}
-          <span className="hint"> {showQty(line.unbilledQty)} {line.unit} not yet on an invoice, received at <Amounts>{money(line.receivedCostMinor)}</Amounts> each{line.orderNo ? `, order ${line.orderNo}` : ''}</span>
+          <span className="hint"> {qtyWords(line.unbilledQty, line.unit)} not yet on an invoice, received at <Amounts>{money(line.receivedCostMinor)}</Amounts> each{line.orderNo ? `, order ${line.orderNo}` : ''}</span>
         </span>
       </label>
       {line.ticked && (

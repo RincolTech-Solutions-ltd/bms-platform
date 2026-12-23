@@ -246,7 +246,7 @@ describe('Found missing on Stock health opens the count lines behind it (#863)',
     expect((await screen.findByTestId('one-kind')).textContent).toContain('Showing what stock counts found missing only.');
     await waitFor(() => expect(history).toHaveBeenCalledWith(expect.objectContaining({ kind: 'missing', from: '2026-10-01', to: '2026-10-31' })));
     const row = await screen.findByTestId('missing-row');
-    expect(row.textContent).toContain('2 piece missing at the stock count on');
+    expect(row.textContent).toContain('2 pieces missing at the stock count on');
     expect(row.textContent).not.toContain('Worth');
     expect(screen.getByRole('link', { name: 'Test Bulb Short' }).getAttribute('href')).toBe(`/staff/retail/items/${ITEM_3}?branch=${BRANCH_B}`);
     fireEvent.click(screen.getByRole('button', { name: 'Show used and damaged' }));

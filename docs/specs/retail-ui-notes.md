@@ -975,7 +975,7 @@ shows an action only to someone who may take it; the server decides again.
   `restocks-filters`, `restocks-list`.
 - **Mock.** `api/retail-mock.ts` implements `similarProducts`, the duplicate refusal (`sameNameCheck`), `listPurchases`, `getPurchase`,
   `voidPurchase`, `correctStock` and `stockHistory` in memory, with the server's codes and words.
-- **Tests.** `catalogue-names.dom.test.tsx`, `restocks.dom.test.tsx`, `stock-correct.dom.test.tsx`, `tour/*`.
+- **Tests.** `catalogue-names.dom.test.tsx`, `restocks.dom.test.tsx`, `change-item.dom.test.tsx`, `tour/*`.
 
 ## Inactive items (#342, ADR-045)
 
@@ -1195,7 +1195,7 @@ restock opened for correction and closed finds the same groups open. Nothing is 
   the level and opens everything. The heading over them sticks under the top bar and the search, and names the shop, or All shops
   (Your shops for a person kept to some), and the category once one is opened; closed shops and inactive items with stock are named as not
   counted (FR-RET-143). It sticks at `--under-the-bars`, set in one place (`under-the-bars.ts`). The items of the last opened group are the screen's own stock table (flat, no
-  category sections) for that shop and category, so **Correct** on a stock row works inside the groups; with no shop in the
+  category sections) for that shop and category, so **Change** on a stock row works inside the groups; with no shop in the
   chain the all-branches table or cards for the category. With one shop chosen at the top of the page the shop level is left out.
   The search, category, negative and stock-level filters apply to the groups and to the items. A "Include closed shops that still
   hold stock" box replaces the closed-shops hint while grouped.

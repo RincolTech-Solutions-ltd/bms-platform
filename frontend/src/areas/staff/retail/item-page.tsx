@@ -1,3 +1,4 @@
+import { qtyWords } from './units-state';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -10,11 +11,12 @@ import { Hint } from '../../../app/ui/Hint';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
+import { ChangeItem } from './change-item';
 import { canUse } from './permissions';
 import { BranchLink } from './screen-link';
-import { showDate, showQty } from './maths';
+import { showDate } from './maths';
 import { dayOf } from './usage-history';
-import { Gate, Money, Problem } from './ui';
+import { Gate, Money, Problem, useBranchView } from './ui';
 
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
@@ -50,31 +52,33 @@ export function movementsKey(productId: string, branchId: string, from: string, 
   return ['retail', 'item-movements', productId, branchId || 'all', from, until] as const;
 }
 
-/** "In 5 pc" or "Out 2.5 pc": the quantity of a movement without a sign, and which way it went. */
+/** "In 5 pieces" or "Out 2.5 pieces": the quantity of a movement without a sign, and which way it went. */
 export function inOrOut(m: Pick<StockMovement, 'qty' | 'unit'>): string {
   const qty = m.qty ?? '0';
   const out = qty.startsWith('-');
-  const amount = showQty(out ? qty.slice(1) : qty);
-  return `${out ? 'Out' : 'In'} ${amount}${m.unit ? ` ${m.unit}` : ''}`;
+  return `${out ? 'Out' : 'In'} ${qtyWords(out ? qty.slice(1) : qty, m.unit)}`;
 }
 
-function withUnit(qty: string | undefined, unit: string | undefined): string {
-  const q = showQty(qty ?? '0');
-  return unit ? `${q} ${unit}` : q;
-}
+const withUnit = (qty: string | undefined, unit: string | undefined): string => qtyWords(qty ?? '0', unit);
 
-function ShopCard({ shop, unit }: { shop: ItemShop; unit?: string }) {
+/** The shop in use, first and large: what it holds, and what a piece cost it. */
+function ShopHere({ shop, unit }: { shop: ItemShop; unit?: string }) {
   return (
-    <li className="rt-card item-shop" data-testid="item-shop">
-      <p>
-        <strong className="target-line"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink></strong>
-        {shop.closed && <span className="hint"> (closed)</span>}
-      </p>
-      <p>
-        In stock <strong className={shop.negative ? 'num rt-flag' : 'num'}>{withUnit(shop.qty, unit)}</strong>
-        {shop.negative && <span className="hint"> Below zero: count it.</span>}
-      </p>
+    <div className="rt-card item-here" data-testid="item-here">
+      <p className="hint">In stock at <span className="target-line"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink></span>{shop.closed && ' (closed)'}</p>
+      <p className={shop.negative ? 'item-here-qty rt-flag' : 'item-here-qty'}>{withUnit(shop.qty, unit)}</p>
+      {shop.negative && <p className="hint">Below zero: count it.</p>}
       {shop.avg_cost_minor != null && <p className="hint">Average buying price <Money minor={shop.avg_cost_minor} /> each</p>}
+    </div>
+  );
+}
+
+/** Another shop on one line. */
+function ShopLine({ shop, unit }: { shop: ItemShop; unit?: string }) {
+  return (
+    <li className="item-shop" data-testid="item-shop">
+      <span className="item-shop-name"><BranchLink branchId={shop.branch_id}>{shop.name}</BranchLink>{shop.closed && <span className="hint"> (closed)</span>}</span>
+      <strong className={shop.negative ? 'num rt-flag' : 'num'}>{withUnit(shop.qty, unit)}{shop.negative && ', below zero'}</strong>
     </li>
   );
 }
@@ -95,9 +99,10 @@ function MoveCard({ m, shop }: { m: StockMovement; shop: string }) {
   );
 }
 
-export function ItemPageView({ item, productId, branch }: { item: ItemStock; productId: string; /** `?branch=` (issue #336): start on that shop's movements. */ branch?: string }) {
+export function ItemPageView({ item, productId, branch }: { item: ItemStock; productId: string; /** The shop the person came from: `?branch=` (issue #336), else the one chosen at the top. It is first and large, and its movements show. */ branch?: string }) {
   const { me } = useStaff();
   const shops = item.shops ?? [];
+  const here = shops.find((s) => s.branch_id === branch);
   const [branchId, setBranchId] = useState(shops.some((s) => s.branch_id === branch) ? (branch ?? '') : '');
   // Every day to start with (an empty first day), as All sales does; the balances are those of the whole history anyway.
   const today = businessToday();
@@ -122,14 +127,18 @@ export function ItemPageView({ item, productId, branch }: { item: ItemStock; pro
         {item.category && <span className="hint">. {item.category}</span>}
         {item.active === false && <span className="hint">. No longer sold</span>}
       </p>
+      <p><ChangeItem main productId={productId} name={item.description ?? ''} branchId={here?.branch_id ?? null} /></p>
       <section aria-label="In stock in each shop" data-tour="item-page-shops">
         <h2>In stock</h2>
         {shops.length === 0 ? (
           <p className="hint">You see no shop of this item.</p>
         ) : (
-          <ul className="item-shops">
-            {shops.map((s) => <ShopCard key={s.branch_id} shop={s} unit={item.unit} />)}
-          </ul>
+          <>
+            {here && <ShopHere shop={here} unit={item.unit} />}
+            <ul className="item-shops">
+              {shops.filter((s) => s !== here).map((s) => <ShopLine key={s.branch_id} shop={s} unit={item.unit} />)}
+            </ul>
+          </>
         )}
         {shops.length > 1 && <p className="rt-total" data-testid="item-total">All shops {withUnit(item.total_qty, item.unit)}</p>}
       </section>
@@ -174,7 +183,8 @@ const route = getRouteApi('/staff/retail/items/$productId');
 export function ItemPage() {
   const { me } = useStaff();
   const { productId } = route.useParams();
-  const { branch } = route.useSearch();
+  const { branchId } = useBranchView();
+  const branch = route.useSearch().branch ?? branchId ?? undefined;
   const item = useQuery({
     queryKey: ['retail', 'item-stock', productId],
     queryFn: ({ signal }) => itemPageApi.item(productId, signal),
@@ -185,7 +195,7 @@ export function ItemPage() {
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
       {item.isPending && <SkeletonList label="Loading the item" />}
       <Problem error={item.error} />
-      {/* Keyed on the shop: the router keeps this page mounted when only `?branch=` changes, and the shop is chosen on mount. */}
+      {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
       {item.data && <ItemPageView key={branch ?? ''} item={item.data} productId={productId} branch={branch} />}
     </Gate>
   );

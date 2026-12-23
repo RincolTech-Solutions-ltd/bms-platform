@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout } from './open';
 
 // The lines of My stock on a phone 412 wide (issues #680 and #1395), at the default and a large font size: what a line opens, with
-// Correct and the shop label of the other pages full 48px targets, and no sideways scroll. The whole screen with its header is
+// Change and the shop label of the other pages full 48px targets, and no sideways scroll. The whole screen with its header is
 // measured in stock-list.layout.test.ts. Switching shop from the label shows the dark toast inside the screen. With LAYOUT_SHOTS=1 it saves the pictures
 // of the pull request in docs/ui/shop-owner-clarity-680.
 
@@ -29,20 +29,20 @@ async function open(font: number, theme = 'light'): Promise<Page> {
 }
 
 describe.each([1, 2])('My stock at 412px, font scale %i', (font) => {
-  it('opens a line onto its category, its item and Correct, each a full target inside the phone', async () => {
+  it('opens a line onto its category, its item and Change, each a full target inside the phone', async () => {
     const page = await open(font);
     if (SHOTS && font === 1) await page.screenshot({ path: `${SHOTS}/01-my-stock-lines-412.png`, fullPage: true });
     expect(await page.locator('table, .rt-card').count()).toBe(0);
     await page.locator('.ps-line').first().click();
     const detail = page.locator('.ps-detail');
     expect(await detail.getByText('Extensions').isVisible()).toBe(true);
-    for (const target of [detail.getByRole('link', { name: 'Open Test extension cable 4 way' }), detail.getByRole('button', { name: 'Correct Test extension cable 4 way' })]) {
+    for (const target of [detail.getByRole('link', { name: 'Open Test extension cable 4 way' }), detail.getByRole('button', { name: 'Change: Test extension cable 4 way' })]) {
       const box = await target.boundingBox();
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
       expect((box?.x ?? 0) + (box?.width ?? Infinity)).toBeLessThanOrEqual(WIDTH);
     }
-    await detail.getByRole('button', { name: /^Correct/ }).click();
-    await page.getByTestId('correct-item').waitFor();
+    await detail.getByRole('button', { name: /^Change: / }).click();
+    await page.getByRole('dialog', { name: /^Change / }).waitFor();
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(WIDTH);
     await page.close();
   });

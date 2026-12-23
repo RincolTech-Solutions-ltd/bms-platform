@@ -17,6 +17,7 @@ import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { useOptionalStaff, useStaff } from '../context';
 import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
+import { ChangeItem } from './change-item';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { NameHintsPanel, useNameHints } from './name-hints';
 import { NamingHints } from './naming-hints';
@@ -555,7 +556,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
               (ADR-184): up to 8 photos in order, the first the main photo; each opens full screen. */}
           {canManage && <PhotoGallery owner="product" id={product.id ?? ''} label={product.description ?? ''} canManage />}
           {canManage && <DeleteItem product={live ?? product} onDone={onSaved} />}
-          <p className="hint">To change the price, use Change price on the list.</p>
+          <p className="hint">To change the price, tap Change quantity, name or price above.</p>
           <PacksTurnOn />
           <PackEditor product={live ?? product} />
           <BarcodeEditor product={live ?? product} />
@@ -645,6 +646,36 @@ function takeFixedPrice(name: string): PriceDraft | null {
   }
 }
 
+/** True while a price change or a delivery of this item is on the phone and not sent: it moves the item's version when it goes. */
+export const priceWaits = (items: ReturnType<typeof useOutbox>['items'], productId: string): boolean => items.some((i) => i.state !== 'sent' && i.state !== 'discarded' && (
+  (i.entry?.kind === 'price' && i.entry.path === `/api/v1/retail/products/${productId}/prices`)
+  || (i.entry?.kind === 'purchase' && JSON.stringify(i.entry.body).includes(`"${productId}"`))));
+
+/** How a price change is sent, or kept on the phone offline with the version it was made against; for useEditForm or saveOver. */
+export function priceOver({ product, body, key, entries, userId, branchId, draft }: {
+  product: Product; body: { sell_minor?: number; cost_minor?: number; reason: string }; key: string; entries: ReturnType<typeof useEntrySave>; userId: string;
+  /** A price is the item's, not a shop's: the shop in use, else the person's first, so the entry shows under a shop. */
+  branchId: string;
+  draft: PriceDraft;
+}) {
+  const id = product.id ?? '';
+  // Kept offline only with the version the phone read (review of #1057).
+  const keepable = typeof product.version === 'number';
+  return {
+    read: () => retail.getProduct(id),
+    send: (version: number) => !keepable ? retail.editPrices(id, version, body, key) : entries.save(
+      {
+        kind: 'price', path: `/api/v1/retail/products/${id}/prices`, body, key, branchId,
+        // What changed, as the bar shows it (third review of #1057): the new selling price, else the new buying price.
+        detail: `${product.description ?? 'item'}, ${body.sell_minor !== undefined ? money(body.sell_minor) : `bought at ${money(body.cost_minor ?? 0)}`}`,
+        headers: { 'If-Match': `"${version}"` },
+        fix: { to: '/staff/retail/catalogue/products', search: { price: id }, draftName: priceFixName(userId, id), draft },
+      },
+      () => retail.editPrices(id, version, body, key),
+    ),
+  };
+}
+
 interface PriceFormProps { product: Product; onSaved: (text: string) => void; onCancel: () => void }
 
 /** Change an item's prices, over the item as it was when the form opened (issue #1436). */
@@ -675,9 +706,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   // moves the item's version when it is sent, so a change made now on the version read would be refused as stale. It is said
   // before anything is typed, and nothing is saved until that entry is sent or put right in the bar.
   const outbox = useOutbox();
-  const ahead = outbox.items.some((i) => i.state !== 'sent' && i.state !== 'discarded' && (
-    (i.entry?.kind === 'price' && i.entry.path === `/api/v1/retail/products/${product.id ?? ''}/prices`)
-    || (i.entry?.kind === 'purchase' && JSON.stringify(i.entry.body).includes(`"${product.id ?? ''}"`))));
+  const ahead = priceWaits(outbox.items, product.id ?? '');
   const valid = !ahead && sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
   const body = {
@@ -685,28 +714,15 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
     ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}),
     reason: reason.trim(),
   };
-  // Kept offline only with the version the phone read (review of #1057).
-  const keepable = typeof product.version === 'number';
   const yours = inWords(sellChanged && `selling price ${money(sellMinor ?? 0)}`, costChanged && `last paid ${money(costMinor ?? 0)}`);
   const save = useMutation({
     // Offline, or when the network drops, the change is kept on the phone and sent with the version it was made against: a
     // price changed by someone else since is refused, and Fix opens this form on the item again (issue #1055, ADR-152).
-    mutationFn: () => edit.save({ read: () => retail.getProduct(product.id ?? ''), fields: (p) => [p.sell_minor, p.cost_minor], send: (version) => !keepable ? retail.editPrices(product.id ?? '', version, body, key) : entries.save(
-      {
-        kind: 'price',
-        path: `/api/v1/retail/products/${product.id ?? ''}/prices`,
-        body,
-        key,
-        // A price is the item's, not a shop's: the shop in use, else the person's first, so the entry shows under a shop.
-        branchId: staff?.branch ?? staff?.me.branches?.[0]?.id ?? '',
-        // What changed, as the bar shows it (third review of #1057): the new selling price, else the new buying price.
-        detail: `${product.description ?? 'item'}, ${sellChanged ? money(sellMinor ?? 0) : `bought at ${money(costMinor ?? 0)}`}`,
-        headers: { 'If-Match': `"${version}"` },
-        // Only what was changed goes back into the form (issue #1436): an untouched price of that day would undo a newer one.
-        fix: { to: '/staff/retail/catalogue/products', search: { price: product.id ?? '' }, draftName: fixName, draft: { ...(sellChanged ? { sell } : {}), ...(costChanged ? { cost } : {}), reason } satisfies PriceDraft },
-      },
-      () => retail.editPrices(product.id ?? '', version, body, key),
-    ) }, yours),
+    mutationFn: () => edit.save({
+      fields: (p) => [p.sell_minor, p.cost_minor],
+      // Only what was changed goes back into the form (issue #1436): an untouched price of that day would undo a newer one.
+      ...priceOver({ product, body, key, entries, userId: staff?.me.user_id ?? '', branchId: staff?.branch ?? staff?.me.branches?.[0]?.id ?? '', draft: { ...(sellChanged ? { sell } : {}), ...(costChanged ? { cost } : {}), reason } }),
+    }, yours),
     onError: (error) => reloadIfStale(error, queryClient),
     onSuccess: (saved) => {
       if (isKept(saved)) return;
@@ -764,6 +780,7 @@ export function useItemView(): [View, (next: View, options?: { push?: boolean })
 }
 
 export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; mode: 'edit' | 'price'; onSaved: (text: string) => void; onCancel: () => void; onOpen: (id: string) => void }) {
+  const { branchId } = useBranchView();
   const product = useQuery({ queryKey: ['retail', 'product', id], queryFn: () => retail.getProduct(id), gcTime: 0 });
   // Issue #1055 (ADR-152): offline the price is changed on the item as the phone's copy has it (its prices and version).
   const online = useOnline();
@@ -772,10 +789,14 @@ export function Editing({ id, mode, onSaved, onCancel, onOpen }: { id: string; m
   const copy = !online && mode === 'price' ? Object.values(kept?.products ?? {}).flat().find((p) => p.id === id && typeof p.version === 'number') : undefined;
   const shown = product.data ?? copy;
   useCrumbTail(shown?.description, onCancel);
-  if (!shown && product.isPending && online) return <p className="loading">Loading</p>;
+  // Issue #1472: the quantity, the name and the price are one tap from here; the form under it is the rest of the item, and starts again
+  // from the item as the sheet left it.
+  const [round, setRound] = useState(0);
+  const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /></p>;
+  if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
   if (!shown) return <Problem error={product.error} />;
-  return mode === 'edit' ? <ProductForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /> : <PriceForm product={shown} onSaved={onSaved} onCancel={onCancel} />;
+  return mode === 'edit' ? <>{change}<ProductForm key={`${shown.id}:${round}`} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /></> : <PriceForm product={shown} onSaved={onSaved} onCancel={onCancel} />;
 }
 
 /** Which items the list shows, in the old app's words (issue #830). */
@@ -1022,10 +1043,6 @@ export function ProductsPage() {
       {view.mode === 'list' && added && <ItemAddedNext item={added} onAnother={() => setView({ mode: 'new' })} />}
       {view.mode === 'list' && fromPacks && <div data-testid="packs-hint"><Hint full>{PACKS_HINT}</Hint></div>}
       {view.mode === 'list' && <ProductList added={added} onAdd={() => setView({ mode: 'new' })} onEdit={open} onPrice={(id) => setView({ mode: 'price', id })} />}
-      {/* Issue #690: a phone row opens the item, so its price is changed from here as well as from the list. */}
-      {view.mode === 'edit' && (me.permissions ?? []).includes(PRICE) && (
-        <p className="cluster"><button type="button" className="btn-sm" onClick={() => setView({ mode: 'price', id: view.id })}>Change price</button></p>
-      )}
       {/* What the item's card on a laptop also opens: its stock in each shop and every movement. */}
       {phone && view.mode === 'edit' && <p className="cluster"><ItemPageLink productId={view.id} /></p>}
       <ScreenToast.Provider value={show}>

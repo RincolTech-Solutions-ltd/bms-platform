@@ -617,3 +617,11 @@ back to what opened it.
     screens, the offline ones too, and fails on an amount drawn bare, a helper's or a constant's words included, and
     `layout/amounts-whole.layout.test.ts` opens every page of the shop with UGX 999,999,999 written over every amount, at 412 and 360,
     then larger text at 360: none may break, leave its card or meet another.
+
+## What is changed often is changed in one place (issue #1472)
+
+59. What a person changes daily of a record stands in one sheet behind one button, **Change**, wherever the record is shown, filled in with
+    what is there now (`ChangeItem`, `frontend/src/areas/staff/retail/change-item.tsx`: the quantity, the name and the selling price of an
+    item). It may be several saves underneath, each with its own right, version, key and approval. Only what was changed is sent, and what
+    it says afterwards names each part: saved, kept on this phone, waiting, or not saved and why. It never says Saved for all when a part
+    is not. A figure the app works out, such as the buying price, is shown with where it comes from and the way to change it, never as a field.

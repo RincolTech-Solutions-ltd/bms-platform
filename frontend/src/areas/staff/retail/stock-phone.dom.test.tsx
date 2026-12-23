@@ -300,7 +300,7 @@ describe('the header of My stock on a phone', () => {
 });
 
 describe('the lines of My stock on a phone', () => {
-  it('opens a line onto its category, its item and Correct, for someone who may correct', async () => {
+  it('opens a line onto its category, its item and Change, for someone who may change it', async () => {
     show();
     const line = await screen.findByRole('button', { name: /Test bulb 9W/ });
     expect(line.textContent).toContain('Stock is below zero');
@@ -309,17 +309,17 @@ describe('the lines of My stock on a phone', () => {
     const item = line.closest('li') as HTMLElement;
     expect(within(item).getByText('Test Lighting')).toBeTruthy();
     expect(within(item).getByRole('link', { name: 'Open Test bulb 9W' }).getAttribute('href')).toBe('/staff/retail/items/p2');
-    expect(within(item).getByRole('button', { name: 'Correct Test bulb 9W' })).toBeTruthy();
+    expect(within(item).getByRole('button', { name: 'Change: Test bulb 9W' })).toBeTruthy();
   });
 
-  it('shows a seller no buying price, no Correct, no value and no counts to approve', async () => {
+  it('shows a seller no buying price, no Change, no value and no counts to approve', async () => {
     listStock.mockResolvedValue(rows.map(({ cost_minor: _cost, ...r }) => r));
     show(sales);
     const line = await screen.findByRole('button', { name: /Test cable/ });
     fireEvent.click(line);
     expect(document.querySelector('.lh-heads')?.textContent).not.toContain('Buying price');
     expect(document.querySelector('.ps-list')?.textContent).not.toContain('Buying price');
-    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
     openFilter();
     expect(within(sheet()).queryByRole('checkbox', { name: 'Show value' })).toBeNull();
     expect(within(sheet()).queryByRole('button', { name: /Average buying price/ })).toBeNull();

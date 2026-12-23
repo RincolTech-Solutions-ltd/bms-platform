@@ -981,7 +981,7 @@ class PurchasingService implements QuickAddPurchase {
                             "purchase_stock_moved",
                             p.description() + ": this purchase added " + plain(product.getValue()) + " " + p.unit()
                                     + " but only " + plain(onHand) + " are in stock there now, because some were sold,"
-                                    + " used or moved. It cannot be voided. Use Correct the quantity on the stock list,"
+                                    + " used or moved. It cannot be voided. Use Change on the item in My stock,"
                                     + " or count the stock.");
                 }
             }

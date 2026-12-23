@@ -25,8 +25,8 @@ const LIST_SCREENS = new Set([
   '/staff/lending', '/staff/lending/members', '/staff/lending/savings', '/staff/lending/investments', '/staff/lending/collateral',
 ]);
 
-/** The pages of one loan and one member (issue #1432): headed by the person's name, right under the same bar. */
-const RECORD_SCREENS = /^\/staff\/lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+)$/;
+/** The pages of one loan and one member (issue #1432) and of one item (issue #1472): headed by the name, right under the same bar. */
+const RECORD_SCREENS = /^\/staff\/(?:retail\/items\/[^/]+|lending\/(?:loans\/[^/]+(?:\/(?:edit|appraise|decide))?|members\/(?!new$)[^/]+))$/;
 
 /** Where a person starts: Home, and the shop's own start page. What needs them today comes right under the same bar. */
 const START_SCREENS = new Set(['/staff', '/staff/retail']);

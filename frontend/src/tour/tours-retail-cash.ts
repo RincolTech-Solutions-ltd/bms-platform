@@ -40,7 +40,8 @@ export const productsPage: Tour = {
   // Version 9: the item's unit is its single unit (issue #709, ADR-110).
   // Version 10: the filter says Deleted only and Show deleted too, the old app's words (issue #830).
   // Version 11: on a phone the categories and Show are chips and a sheet, and the + adds (issue #1402).
-  version: 11,
+  // Version 12: the quantity, the name and the price change in one sheet (issue #1472).
+  version: 12,
   title: 'This page: items',
   audience: (me) => held(me, CATALOGUE) && held(me, STOCK_READ),
   autoStart: false,
@@ -54,7 +55,7 @@ export const productsPage: Tour = {
     step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Edit on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap Stock to see how much of it you hold.' }),
     // Issue #412: the low-stock level is on the item's page, under Edit.
     step({ id: 'minimum', target: 'product-list', title: 'Warn me when stock is below', body: 'Open an item to set when you are told it is running low. On a phone tap the item; on a laptop tap Edit. Set one level for every shop and store, or a different one for a shop. With no level, you are told when it would run out within 14 days.' }),
-    step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change price, or tap Change price on it in the list on a laptop. The old price stays in its history, so earlier sales keep the price they were made at.' }),
+    step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change quantity, name or price. On a laptop, tap Change price on it in the list on a laptop. The old price stays in its history, so earlier sales keep the price they were made at.' }),
   ],
 };
 

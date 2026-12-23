@@ -38,15 +38,15 @@ function moves(cost: boolean): StockMovement[] {
   ];
 }
 
-function show(role: 'admin' | 'sales', cost: boolean) {
+function show(role: 'admin' | 'sales', cost: boolean, branch?: string) {
   const me = mockMe(role);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   // The key the screen builds for every day up to today: no date in it, so a copy kept on an earlier day is found (ADR-116).
-  client.setQueryData(movementsKey('p1', '', '', ''), { pages: [{ items: moves(cost) }], pageParams: [''] });
+  client.setQueryData(movementsKey('p1', branch ?? '', '', ''), { pages: [{ items: moves(cost) }], pageParams: [''] });
   render(
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? '' }}>
-        <ItemPageView item={item(cost)} productId="p1" />
+        <ItemPageView item={item(cost)} productId="p1" branch={branch} />
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -59,20 +59,24 @@ describe('the item page (issue #813)', () => {
     show('admin', true);
     const shops = screen.getAllByTestId('item-shop');
     expect(shops.map((s) => within(s).getByText(/Test Shop/).textContent)).toEqual(['Test Shop One', 'Test Shop Two']);
-    expect(screen.getByTestId('item-total').textContent).toBe('All shops 16 pc');
+    expect(screen.getByTestId('item-total').textContent).toBe('All shops 16 pieces');
     const rows = screen.getAllByTestId('item-move');
-    expect(rows.map((r) => within(r).getByTestId('item-after').textContent)).toEqual(['10 pc', '6 pc', '8 pc', '20 pc']);
+    expect(rows.map((r) => within(r).getByTestId('item-after').textContent)).toEqual(['10 pieces', '6 pieces', '8 pieces', '20 pieces']);
     const text = rows.map((r) => r.textContent ?? '');
     expect(text[0]).toContain('Count');
-    expect(text[0]).toContain('Out 3 pc');
+    expect(text[0]).toContain('Out 3 pieces');
     expect(text[3]).toContain('Delivery');
-    expect(text[3]).toContain('In 20 pc');
+    expect(text[3]).toContain('In 20 pieces');
     expect(text[1]).toContain('Test Shop Two');
   });
 
   it('shows buying figures and profit to the owner, as the server sent them', () => {
-    show('admin', true);
-    expect(screen.getAllByText(/Average buying price/)).toHaveLength(2);
+    show('admin', true, item(true).shops?.[0]?.branch_id);
+    // Of the shop in use, which is first and large; the others are a line each (issue #1472).
+    expect(within(screen.getByTestId('item-here')).getByText(/Average buying price/)).toBeTruthy();
+    expect(screen.getByTestId('item-here').textContent).toContain('In stock at Test Shop One');
+    expect(screen.getAllByTestId('item-shop').map((s) => within(s).getByText(/Test Shop/).textContent)).toEqual(['Test Shop Two']);
+    expect(screen.getByRole('button', { name: /^Change: / })).toBeTruthy();
     expect(screen.getAllByText(/At buying price/)).toHaveLength(4);
     expect(screen.getAllByText(/Profit on the sale/)).toHaveLength(1);
   });
@@ -103,7 +107,7 @@ describe('the item page (issue #813)', () => {
     expect(movementWords({ kind: 'usage' })).toBe('Used in the shop');
     expect(movementWords({ kind: 'adjustment', correction: { reason_code: 'typo', old_qty: '1.000', new_qty: '2.000' } })).toBe('Correction');
     expect(movementWords({ kind: 'return', source_type: 'retail.sale_void', reverses_movement_id: 'm0' })).toBe('Sale cancelled');
-    expect(inOrOut({ qty: '-2.500', unit: 'litre' })).toBe('Out 2.5 litre');
+    expect(inOrOut({ qty: '-2.500', unit: 'litre' })).toBe('Out 2.5 litres');
   });
 
   it('is opened by a full size link for whoever may read stock, and by no link for anyone else', () => {

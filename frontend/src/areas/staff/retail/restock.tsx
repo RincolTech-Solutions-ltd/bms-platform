@@ -17,7 +17,7 @@ import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
 import { usualBuyingPack } from './ladder-state';
-import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
+import { OWN_PRICE_KEEPS_SIZE, baseCostMinor, baseQtyMilli, buyingPacks, chosenPack, deliveredFactor, mayKeepSize, packPriceMinor, qtyWords, quantityIn, sameFactor, unitWord, unitWords } from './units-state';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -774,7 +774,7 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
       {(purchase.lines ?? []).some((l) => l.unit) && (
         <ul>
           {(purchase.lines ?? []).filter((l) => l.unit).map((l) => (
-            <li key={l.id}>{l.description}: {showQty(l.unit_qty_total ?? '0')} {l.unit} at <Amounts>{money(l.unit_cost_minor ?? 0)}</Amounts> each</li>
+            <li key={l.id}>{l.description}: {qtyWords(l.unit_qty_total ?? '0', l.unit)} at <Amounts>{money(l.unit_cost_minor ?? 0)}</Amounts> each</li>
           ))}
         </ul>
       )}

@@ -1,3 +1,4 @@
+import { qtyWords } from '../areas/staff/retail/units-state';
 import { useMemo } from 'react';
 import type { Product } from '../api/retail';
 import { useIsPhone } from '../components/side-menu';
@@ -67,7 +68,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
             <AlsoCalled product={p} term={search.term} />
             <span className="cb-meta">
               <Amounts>{p.sell_minor !== undefined && `${money(p.sell_minor)} each, `}</Amounts>
-              in stock when saved: {showQty(p.qty ?? '0')} {p.unit}
+              in stock when saved: {qtyWords(p.qty ?? '0', p.unit)}
             </span>
             <StockWarning product={p} />
           </span>

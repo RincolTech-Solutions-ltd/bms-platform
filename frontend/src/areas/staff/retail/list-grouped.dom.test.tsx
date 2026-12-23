@@ -315,7 +315,7 @@ describe('the stock list, grouped', () => {
     // The items of the opened category are the stock table of that shop, with its Correct button.
     expect(await screen.findByText('Test Product Cable 2.5mm')).toBeTruthy();
     expect(listStock).toHaveBeenCalledWith(expect.objectContaining({ branchId: hq, categoryId: 'c1' }));
-    expect(screen.getByRole('button', { name: 'Correct Test Product Cable 2.5mm' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change: Test Product Cable 2.5mm' })).toBeTruthy();
     const trail = screen.getByRole('navigation', { name: 'Where you are' });
     expect(within(trail).getByText('Test Category Cables')).toBeTruthy();
   });

@@ -71,7 +71,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
     <form className="stack" aria-label="Correct this purchase" onSubmit={(e) => { e.preventDefault(); press(true); }}>
       <p className="hint" data-testid="void-warning">
         Voiding takes the stock this purchase added back out, reverses what it posted and puts the prices back if nothing has changed them since.
-        The purchase stays in this list, marked Voided. If fewer than its quantity are left at a branch it cannot be voided: use Correct the quantity on the Stock page instead.
+        The purchase stays in this list, marked Voided. If fewer than its quantity are left at a branch it cannot be voided: use Change on the item in My stock instead.
       </p>
       <label htmlFor={`void-${id}`}>Why is it being corrected? (at least {MIN_VOID_REASON} characters)</label>
       <input id={`void-${id}`} value={draft.reason} maxLength={300} onChange={(e) => setDraft({ reason: e.target.value })} autoComplete="off" />

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ExpenseCategory, Product, SavingsSuggestion, StockRow } from '../../../api/retail';
+import type { ExpenseCategory, Product, SavingsSuggestion } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { pickChoice, pickData } from '../../../test-utils/item-picker';
@@ -55,7 +55,6 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { businessToday } = await import('../../../api/retail');
-const { CorrectItem } = await import('./stock-correct');
 const { RestockForm } = await import('./restock');
 const { TransferForm } = await import('./transfer');
 const { UsageForm } = await import('./usage');
@@ -111,17 +110,6 @@ async function toastSays(words: string | RegExp) {
 }
 
 describe('a toast after every save on the daily shop screens (#824)', () => {
-  it('Correct stock says the new quantity', async () => {
-    const row: StockRow = { product_id: 'p1', code: 'TS-1', description: 'Test Soap', category: 'Soap', unit: 'piece', qty: '10.000', negative: false, sell_minor: 1500 };
-    api.correctStock.mockResolvedValue({ id: 'c1', old_qty: '10.000', new_qty: '4.000', reason_code: 'entry_mistake' });
-    screenOf(<CorrectItem row={row} branchId={branch} onClose={() => undefined} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'The quantity is wrong' }));
-    fireEvent.change(screen.getByLabelText(/Right quantity/), { target: { value: '4' } });
-    fireEvent.change(screen.getByLabelText('Why is it being corrected?'), { target: { value: 'entry_mistake' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save the right quantity/ }));
-    await toastSays('Stock of Test Soap corrected to 4 pieces');
-  });
-
   it('Buy stock says the purchase is saved, beside the purchase saved screen', async () => {
     api.createPurchase.mockResolvedValue({ id: 'r1', purchase_no: 'RP00000042', lines: [] });
     const saved = vi.fn();

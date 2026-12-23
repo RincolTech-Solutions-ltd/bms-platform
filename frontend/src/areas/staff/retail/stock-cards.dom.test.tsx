@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe('My stock on a phone (issue #680)', () => {
-  it('shows each item as a line, its figures named, that opens its category, the item and Correct', () => {
+  it('shows each item as a line, its figures named, that opens its category, the item and Change', () => {
     screenAt(true);
     show(<StockLines data={rows} showCost correctable={{ branchId: 'b1' }} />);
     expect(screen.queryByRole('table')).toBeNull();
@@ -47,16 +47,15 @@ describe('My stock on a phone (issue #680)', () => {
     expect(line.textContent).toContain('In stock 8 pieces');
     expect(line.textContent).toContain('Buying price UGX 6,000');
     expect(line.textContent).toContain('Selling price UGX 8,000');
-    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
     fireEvent.click(line);
     expect(line.getAttribute('aria-expanded')).toBe('true');
     const item = screen.getByRole('listitem');
     expect(within(item).getByText('Extensions')).toBeTruthy();
     expect(within(item).getByRole('link', { name: 'Open Test extension cable 4 way' })).toBeTruthy();
-    const correct = within(item).getByRole('button', { name: 'Correct Test extension cable 4 way' });
-    fireEvent.click(correct);
-    expect(correct.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByTestId('correct-item')).toBeTruthy();
+    const change = within(item).getByRole('button', { name: 'Change: Test extension cable 4 way' });
+    fireEvent.click(change);
+    expect(screen.getByRole('dialog', { name: 'Change Test extension cable 4 way' })).toBeTruthy();
   });
 
   it('says a short unit code in full words, and one of a unit in the singular', () => {
@@ -65,14 +64,14 @@ describe('My stock on a phone (issue #680)', () => {
     expect(screen.getAllByRole('button').map((l) => /In stock (\d+ pieces?)/.exec(l.textContent ?? '')?.[1])).toEqual(['8 pieces', '1 piece']);
   });
 
-  it('shows only the selling price to a seller who may not see buying prices, and no Correct', () => {
+  it('shows only the selling price to a seller who may not see buying prices, and no Change', () => {
     screenAt(true);
     show(<StockLines data={[{ ...rows[0], cost_minor: undefined } as StockRow]} showCost={false} />);
     const line = screen.getByRole('button', { name: /Test extension cable/ });
     expect(line.textContent).toContain('Selling price UGX 8,000');
     expect(line.textContent).not.toContain('Buying');
     fireEvent.click(line);
-    expect(screen.queryByRole('button', { name: /^Correct/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
   });
 
   it('keeps the table on a wide screen, with the new headers', () => {

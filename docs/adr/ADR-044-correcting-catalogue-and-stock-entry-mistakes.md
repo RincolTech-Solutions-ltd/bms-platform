@@ -70,6 +70,12 @@ The owner of a hardware business fixes mistakes today by editing his master spre
      the reason and the sale replaced) and the original's `retail.sale.voided` row. The sale reads Replaced by on the original and Replaces on the
      replacement (`edit` on the sale). A replacement can itself be edited; the chain keeps every step.
 
+**Amended on 23 December 2026 (issue #1472).** The screen of decision 3 is no longer a Correct panel with four choices. One sheet, Change, holds
+the quantity at the shop, the item's name and its selling price, on My stock, on the item's page and on Change this item. The three routes, their
+permissions, reasons, approvals and histories stay as they are; nothing here is one transaction, so the sheet says which part is saved and which is
+not. The buying price is not a field: it is the average of the purchases (ADR-079), and a change by hand would have to rewrite the value of the stock.
+What was paid last can still be changed under More, where it always was, and moves no average.
+
 ## Consequences
 
 - A sale edited on a later day shows its money in that day's cash book as the difference, not in the day it was sold; the sale reports show it on the day it

@@ -205,7 +205,8 @@ export const adminWelcome: Tour = {
   // Version 33 says Retail instead of Buy on the bottom tabs step (issue #1026).
   // Version 34 names the data step Download all my data, the Your data section's one button Get my data in Excel (issue #1241).
   // Version 35 says to pick a period first on the Download all my data step (issue #1272).
-  version: 35,
+  // Version 36: Change holds the quantity, the name and the price (issue #1472).
+  version: 36,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -393,8 +394,8 @@ export const adminWelcome: Tour = {
       module: 'retail',
       needs: STOCKTAKE,
       optional: true,
-      title: 'Fix a wrong quantity',
-      body: 'On Stock, tap Correct on an item. On a phone, tap the item first. Give the right quantity and the reason: an entry mistake or a miscount. The old figure stays in its history and does not count as lost or damaged stock. If you may change items, you can fix the category there too.',
+      title: 'Change an item',
+      body: 'Tap Change on an item to change its quantity, its name or its selling price in one place. On a phone, tap the item first. A new quantity asks why with one tap. The old figure stays in its history and does not count as lost or damaged stock.',
     },
     {
       id: 'void-restock',
@@ -481,7 +482,8 @@ export const retailSales: Tour = {
   // Version 26 says Mark as paid, the old app's words (issue #830).
   // Version 27 words the Save step for Open WhatsApp chat and Save PDF (issue #993).
   // Version 28 says Retail instead of Buy on the menu step and the bottom tabs step (issue #1026).
-  version: 28,
+  // Version 29: Change holds the quantity, the name and the price (issue #1472).
+  version: 29,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -601,8 +603,8 @@ export const retailSales: Tour = {
       module: 'retail',
       needs: STOCKTAKE,
       optional: true,
-      title: 'Fix a mistake',
-      body: 'Typed a wrong quantity? Tap Correct on the item. On a phone, tap the item first. Give the right quantity and the reason. The old figure stays in its history.',
+      title: 'Change an item',
+      body: 'A wrong quantity? Tap Change on the item. On a phone, tap the item first. Type the right quantity and tap why. The old figure stays in its history.',
     },
     {
       id: 'restock',
@@ -734,7 +736,8 @@ export const stockPage: Tour = {
   // Version 6: categories first, with what was paid and what it can be sold for (issue #1397).
   // Version 7: on a phone the filters and Grouped are in the sheet of the Filter button in the search (issue #1395).
   // Version 8: on a phone Item by item, By category and By shop are a menu of their own (issue #1444).
-  version: 8,
+  // Version 9: Change holds the quantity, the name and the price (issue #1472).
+  version: 9,
   title: 'This page: stock',
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,

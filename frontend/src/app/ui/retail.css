@@ -164,7 +164,70 @@
   overflow-wrap: anywhere;
 }
 
-.item-shop p,
+/* The shop in use, large; the others one line each (issue #1472). */
+.item-here-qty {
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+li.item-shop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.item-shop-name {
+  min-width: 0;
+}
+
+.item-shop > strong {
+  flex: none;
+  max-width: 60%;
+  text-align: right;
+}
+
+/* Change an item (issue #1472): four things and Save on one phone screen, so the fields stand close. */
+.change-item {
+  gap: var(--space-2);
+}
+
+.change-item p {
+  margin-block: 0;
+}
+
+.change-item input,
+.change-item select {
+  margin-bottom: 0;
+}
+
+.change-shown {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.change-why {
+  display: grid;
+  gap: var(--tap-gap);
+  margin-top: var(--space-1);
+}
+
+/* Save stays in sight over what is longer than the sheet. */
+.change-save {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: var(--space-1);
+  background: var(--color-surface);
+}
+
+.item-here p,
 .item-move p {
   margin: var(--space-1) 0;
 }

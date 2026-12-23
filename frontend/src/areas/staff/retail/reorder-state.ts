@@ -1,3 +1,4 @@
+import { qtyWords } from './units-state';
 import type { Reorder, ReorderBuildLine, ReorderLine } from '../../../api/reorder';
 
 // The words and the order lines of the Running out page (issue #1150, ADR-177), pure so they are tested on their own.
@@ -23,7 +24,7 @@ export function runsOutWords(daysLeft: number | undefined): string {
 /** The muted line of a row: the shop, what is left, what is on order and the pace. */
 export function lineFacts(l: ReorderLine): string {
   const unit = l.unit ?? '';
-  const parts = [`${plainQty(l.left)} ${unit} left`.replace(/\s+/g, ' ').trim()];
+  const parts = [`${qtyWords(plainQty(l.left), unit)} left`.replace(/\s+/g, ' ').trim()];
   if (Number(l.on_order ?? 0) > 0) parts.push(`${plainQty(l.on_order)} on order`);
   // An item out for the whole 8 weeks sold nothing because there was none (issue #1150): it stays listed as out now.
   parts.push(Number(l.sold_per_week ?? 0) > 0 ? `sells about ${plainQty(l.sold_per_week)} a week` : 'none sold in 8 weeks while out');
