@@ -2,9 +2,10 @@
 import { says } from '../../../components/amounts-test-kit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { evening, type EveningSettings } from '../../../api/evening';
+import { businessToday } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -35,14 +36,17 @@ afterEach(() => cleanup());
 const base0 = mockMe('admin');
 const admin = { ...base0, module_capabilities: { ...base0.module_capabilities, retail: [...(base0.module_capabilities?.retail ?? []), 'evening_report'] } };
 
+let lastClient: QueryClient | null = null;
 let lastRouter: { state: { location: { pathname: string } } } | null = null;
 
 function openPage(me = admin) {
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/evening-report'] }) });
   lastRouter = router;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  lastClient = client;
   return render(
     <RouterContextProvider router={router}>
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <StaffContext.Provider value={{ me, branch: me.branches?.[0]?.id ?? null }}>
           <EveningReportPage />
         </StaffContext.Provider>
@@ -52,6 +56,18 @@ function openPage(me = admin) {
 }
 
 describe('the Evening report page', () => {
+  it('says No sales yet today for an answer just read, and Not known yet once a newer read failed (issue #1410)', async () => {
+    const none = { ...LIVE, business_date: businessToday(), total: { ...LIVE.total, sales_minor: 0, sale_count: 0 }, sent_copy_at: undefined };
+    report.mockResolvedValueOnce(none as never);
+    openPage();
+    expect(await screen.findByText('No sales yet today')).toBeTruthy();
+    report.mockRejectedValueOnce(new Error('Test failure of the read'));
+    await act(async () => { await lastClient?.refetchQueries(); });
+    expect(await screen.findByText('Not known yet')).toBeTruthy();
+    expect(screen.getByText(/^No sales when this was read, at /)).toBeTruthy();
+    expect(screen.queryByText('No sales yet today')).toBeNull();
+  });
+
   it('shows the live figures as the picture does: sales first, the changes in words, every shop', async () => {
     const { container } = openPage();
     expect(await screen.findByText('UGX 1,730,000')).toBeTruthy();

@@ -2,18 +2,19 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { businessToday, retail, type CashDailyRow } from '../../../api/retail';
-import { showRange } from '../../../app/ui/PeriodPicker';
+import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { ImportedBadge, WindowFields, startOpen, useReadScope, useWindow } from './cash-ui';
-import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, rowsIn, type CashGroup } from './cash-state';
+import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
 import { ListChain, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
 import { periodTitle } from './sales-grouped-state';
-import { Gate, Money, Problem, money, useBranchName, useBranchView } from './ui';
+import { Gate, Money, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
+import { PeriodButton } from '../../../app/ui/ReportHead';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
@@ -52,6 +53,9 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
   const imported = row.ledger_basis === false || row.historical === true;
   const voided = (label: string, minor: number | undefined) => (minor === undefined || minor === 0 ? null : <Line label={label} minor={minor} />);
   const flag = dayFlagWords(row, money);
+  // On a phone the row of the day does not say them (issue #1410), so its card does.
+  const phone = useIsPhone();
+  const flows = phone ? dayInOut(row) : undefined;
   return (
     <li className="rt-card">
       {/* Issue #1146: one small Why? beside the day's name, only when the server found something wrong with it. */}
@@ -79,6 +83,8 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
       <Line label="Withdrawals from the bank" minor={row.withdrawals_in_minor} to={links.withdrawals} />
       <Line label="Banked" minor={row.banked_minor} to={links.banked} />
       <Line label="Other changes" minor={row.other_movements_minor} />
+      <Line label="Cash in" minor={flows?.inMinor} />
+      <Line label="Cash out" minor={flows?.outMinor} />
       <Line label="Closing cash" minor={dayClosing(row)} />
       <Line label="Cash expected" minor={row.cash_expected_minor} strong />
       <Line label="Expected to bank" minor={row.expected_to_bank_minor} strong />
@@ -109,19 +115,22 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * word over it (the cash expected there when the reader is not sent the closing), and under the name the days, cash in, cash
  * out, any other changes the ledger made and the cash expected, each with its word. Days and imported days are both business
  * days, a day of two shops counted once. A single day adds its shortfall or surplus in words, never by colour alone.
+ * Issue #1410: on a phone a day is one line, its name and its closing cash, with what needs a look under it (not banked yet, a
+ * shortfall); cash in, cash out and the cash expected of the day are in its card, one tap away.
  */
-export function levelFigures(rows: CashDailyRow[], day: boolean): RowFigures {
+export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false): RowFigures {
   const t = cashPeriodTotals(rows);
   const only = rows.length === 1 ? rows[0] : undefined;
   const flag = day && only ? dayFlagWords(only, money) : '';
   const closing = t.closingMinor;
   const parts: ReactNode[] = [];
+  const brief = day && phone;
   if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
-  if (t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
-  if (t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
+  if (!brief && t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
+  if (!brief && t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
   // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.
-  if (t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
-  if (closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
+  if (!brief && t.otherMinor !== undefined && t.otherMinor !== 0) parts.push(<span key="other">Other changes <Money minor={t.otherMinor} /></span>);
+  if (!brief && closing !== undefined && t.expectedMinor !== undefined) parts.push(<span key="expected">Expected <Money minor={t.expectedMinor} /></span>);
   if (t.imported > 0) parts.push(<span key="imported">{day ? 'Imported from the old app' : `${daysWord(t.imported)} imported from the old app`}</span>);
   if (flag) parts.push(<strong key="flag" className="rt-cash-flag"><Amounts>{flag}</Amounts></strong>);
   const end = closing !== undefined ? { word: 'Closing', minor: closing } : t.expectedMinor !== undefined ? { word: 'Expected', minor: t.expectedMinor } : undefined;
@@ -131,7 +140,15 @@ export function levelFigures(rows: CashDailyRow[], day: boolean): RowFigures {
   };
 }
 
-const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
+/** "Wed 23 Dec" for a day on a phone, with its year only where the days beside it are of several (issue #1410). */
+export function shortDay(key: string, sel: ListSelection): string {
+  const oneYear = sel.from !== undefined && sel.from.slice(0, 4) === sel.to?.slice(0, 4);
+  const [weekday = '', day = '', month = '', year = ''] = periodTitle('day', key).split(' ');
+  return `${weekday.slice(0, 3)} ${day} ${month.slice(0, 3)}${oneYear ? '' : ` ${year}`}`;
+}
+
+const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection, phone: boolean) =>
+  level === 'day' && phone ? shortDay(g.key, sel) : level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label;
 
 /**
  * The days of the period as the drill-down of the other reports (issue #1164): shop, year, month and day, the shop left out with
@@ -151,6 +168,7 @@ export function CashDays({ rows, links, range = {} }: { rows: CashDailyRow[]; li
 
 function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links?: DayLinks; levels: CashLevel[]; within: ListSelection }) {
   const { me } = useStaff();
+  const phone = useIsPhone();
   const shopName = useBranchName();
   const scope = useReadScope();
   // A path in the address (a reload, Back from a sale opened from a line) opens again only while it still names groups of these days.
@@ -175,8 +193,8 @@ function CashTree({ rows, links, levels, within }: { rows: CashDailyRow[]; links
     plurals: CASH_PLURALS,
     fetch: () => Promise.resolve({ items: [] }),
     local: (level, sel) => cashGroups(rows, level, sel, {}, shopName),
-    title: cashTitle,
-    figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), level === 'day'),
+    title: (level, g, sel) => cashTitle(level, g, sel, phone),
+    figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), level === 'day', phone),
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
     allFigures: (_items, sel) => levelFigures(rowsIn(rows, sel), false),
@@ -221,10 +239,17 @@ export function CashSummary() {
     banked: reach('bankingReport', '/staff/retail/banking-report'),
     savings: reach('savings', '/staff/retail/savings'),
   };
+  const phone = useIsPhone();
+  const head = phone && (
+    <>
+      <PeriodButton from={window.from} to={window.to} tour="cash-window" onChange={(range) => { window.setFrom(range.from); window.setTo(range.to); }} />
+      <ReportToolsSlot />
+    </>
+  );
   return (
-    <Gate screen="cashSummary" title="Cash summary">
+    <Gate screen="cashSummary" title="Cash summary" head={head}>
       <SavedReportNotice report="cash" />
-      <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>
+      {!phone && <div data-tour="cash-window"><WindowFields id="cash-summary" window={window} /></div>}
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
           {report.isError && <Problem error={shownError(report)} />}

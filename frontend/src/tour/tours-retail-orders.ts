@@ -53,7 +53,7 @@ export const ordersReportPage: Tour = {
   steps: [
     retail({ id: 'range', target: 'orders-report-range', title: 'Pick the days', body: 'Choose the first and the last day. Use at most 366 days.' }),
     retail({ id: 'fees', target: 'orders-report-fees', title: 'Delivery fees', body: 'The fees taken on the orders delivered. Group them by day, by where the orders came from, or by who delivered them.' }),
-    retail({ id: 'cancelled', target: 'orders-report-cancelled', title: 'Cancelled orders', body: 'Each cancelled order with the reason. Tap a number to open the order.' }),
+    retail({ id: 'cancelled', target: 'orders-report-cancelled', optional: true, title: 'Cancelled orders', body: 'Each cancelled order with the reason. Tap a number to open the order.' }),
     retail({ id: 'links', target: 'orders-report-links', title: 'The orders and the sales', body: 'Tap Orders for the open orders, or All sales for the sales the delivered orders became.' }),
   ],
 };

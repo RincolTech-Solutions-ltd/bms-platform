@@ -4,7 +4,7 @@ import { openLayout, settle } from './open';
 
 // All sales as a bare AppSheet list (issue #1060) in a real browser, on a small phone 360 wide and 640 high: the list is
 // the first thing on the screen, so its first row (All) and the first shop are visible without scrolling, the filters
-// stay behind the closed Filters button, and each row is the catalogue's ListRow (issue #1062): the name on the left, the
+// stay behind the closed Filter sheet, and each row is the catalogue's ListRow (issue #1062): the name on the left, the
 // count in small grey text under it and ONE amount on the right, at least 56px, the page never scrolling sideways. Down at
 // the items of a day, an item with a 60 character name shows the whole name and its amount without overlap, with the All
 // row visible without scrolling. The page is layout/sales-bare-list.html.
@@ -36,8 +36,9 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
   it('shows the first row without scrolling, with the filters closed', async () => {
     const page = await open(width, height);
     expect(await page.evaluate(() => window.scrollY), 'nothing scrolled').toBe(0);
-    expect(await page.locator('details.rt-filters').evaluate((d) => (d as HTMLDetailsElement).open), 'the Filters are closed').toBe(false);
-    expect(await page.locator('#sales-buyer').isVisible(), 'the buyer search waits behind Filters').toBe(false);
+    // On a phone the filters are in the sheet of the Filter button (issue #1410).
+    expect(await page.getByRole('button', { name: 'Filter', exact: true }).isVisible(), 'the Filter button').toBe(true);
+    expect(await page.locator('#sales-buyer').count(), 'the buyer search waits behind Filter').toBe(0);
     const rows = page.locator('.rt-drill-list .list-row');
     const first = await rows.first().boundingBox();
     const second = await rows.nth(1).boundingBox();

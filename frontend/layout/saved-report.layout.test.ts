@@ -48,13 +48,12 @@ describe.each([360, 390, 412])('the saved report line at %ipx (#976)', (width) =
     await settle(line);
     expect(await line.textContent()).toMatch(/^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./);
     const box = await checkLine(line, width);
-    for (const name of ['Today', 'This week', 'This month', 'Custom']) {
-      const button = (await page.getByRole('radio', { name }).or(page.getByRole('button', { name })).first().boundingBox())!;
-      expect(button.height, name).toBeGreaterThanOrEqual(48);
-      expect(button.x + button.width, name).toBeLessThanOrEqual(width);
-      // docs/ui-rules.md rule 12: 8px between the line and the first target under it.
-      expect(button.y - (box.y + box.height), `${name} gap`).toBeGreaterThanOrEqual(8);
-    }
+    // The days are one button in the report's head, over the line (issue #1410).
+    const days = (await page.getByRole('button', { name: /^Days: / }).boundingBox())!;
+    expect(days.height, 'the days').toBeGreaterThanOrEqual(48);
+    expect(days.x + days.width, 'the days').toBeLessThanOrEqual(width);
+    // docs/ui-rules.md rule 12: 8px between the line and the target beside it.
+    expect(box.y - (days.y + days.height), 'the gap').toBeGreaterThanOrEqual(8);
     expect(await page.getByText('Profit for the period').count()).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
     await page.close();

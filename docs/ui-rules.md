@@ -617,3 +617,20 @@ back to what opened it.
     screens, the offline ones too, and fails on an amount drawn bare, a helper's or a constant's words included, and
     `layout/amounts-whole.layout.test.ts` opens every page of the shop with UGX 999,999,999 written over every amount, at 412 and 360,
     then larger text at 360: none may break, leave its card or meet another.
+
+## A report opens on its figures (issue #1410)
+
+59. On a phone a report starts with its figure, under the one-row bar of rule 52 (`REPORT_SCREENS` in `areas/staff/page-menu.tsx`). Its
+    head is one row, `Gate`'s `head` (`app/ui/ReportHead.tsx`): the title, the days as one button that says them in words
+    (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
+    The days open as the one-tap choices of rule 52, with More choices for any other days. Then the main figure with what it covers
+    (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one icon however
+    many lists the page can export: it asks which. On All sales Filter, Cash or Profit and Group
+    by share the one row under the title, and a drill-down keeps its path (rule 50). Days that choose only one
+    part of the report stand at that part, never over a figure they do not change.
+    **Nothing is said about nothing:** a part with no rows is a name in one line at the end (`NothingIn`), a line of UGX 0 under a day is
+    left out, Controls shows the checks that found something and
+    names those that did not run, and a day with no sale says No sales yet today, but only from an answer just read with nothing waiting on the phone:
+    otherwise Not known yet, and when it was read. A list of years with one
+    year in it has no All row. The choices a person takes are kept for them, by the name tapped, on that phone (`retail/remembered.ts`); days picked by hand
+    are not. `layout/report-pages.layout.test.ts` measures every report at 412 by 915 and 360 by 760.

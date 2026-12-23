@@ -121,12 +121,12 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     // headers checked where they are actually drawn, not all stacked on one screen as the old grouped view once kept.
     // The cables category (not paint) is picked by name, so the walk always reaches the extension cable the later
     // assertions are about; its one year, month, day and item need no such choice.
-    // nth(1) is the first real row after the screen's own All (issue #1062: every row a ListRow in the level's list).
+    // The first row that is not All (issue #1062: every row a ListRow in the level's list); a single year has no All (issue #1410).
     // Issue #1139: year, month, day, then category and item; one shop is chosen at the top of the page, so the shop level is
     // left out, and the one year, month and day need no choice.
     const rowAt = (level: number) =>
       level === 3 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
-        : page.locator('.rt-drill-list > li > .list-row').nth(1);
+        : page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first();
     for (let level = 0; level < 5; level++) {
       expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
       heads = heads.concat(await readHeads());

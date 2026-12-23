@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { retailAnalytics, type CoverRow, type StockHealth } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
-import { Choice, DateRange, Empty, Section, ToStock, ToUsage, defaultRange, moneyOrNone, plural, rangeProblem } from './analytics-ui';
+import { Choice, DateRange, Empty, MAX_RANGE_DAYS, Section, ToStock, ToUsage, moneyOrNone, plural, rangeProblem } from './analytics-ui';
 import { showQty } from './maths';
 import { qtyWords } from './units-state';
 import { StockMinimumEditor } from './stock-minimum';
@@ -11,6 +11,9 @@ import { SlowMoversSection } from './slow-movers';
 import { DamageShareSection } from './damage-share';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { Hint } from '../../../app/ui/Hint';
+import { ListFilter } from '../../../app/ui/ListHeader';
+import { NothingIn, PeriodButton } from '../../../app/ui/ReportHead';
+import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
 
@@ -30,6 +33,14 @@ export function lowWords(row: CoverRow): string | null {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) + '.' : null;
 }
 
+/** How long the stock lasts, in words: none left, less than a day, or the days. */
+export function lastsWords(row: CoverRow): string {
+  if (Number(row.qty_on_hand ?? 0) <= 0) return 'Finished';
+  const days = Number(row.days_of_cover ?? 0);
+  if (days < 1) return 'Under a day';
+  return `${row.capped ? 'over ' : ''}${row.days_of_cover} ${days === 1 ? 'day' : 'days'}`;
+}
+
 /** Warn me when stock is below, opened on a tap from a reorder row, so the list itself loads nothing more (issue #412). */
 function LevelToggle({ row }: { row: CoverRow }) {
   const [open, setOpen] = useState(false);
@@ -46,6 +57,8 @@ function LevelToggle({ row }: { row: CoverRow }) {
 
 function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameOf; reorder: boolean }) {
   const phone = useIsPhone();
+  // On a phone with one shop on screen the bar names it, so no row repeats it (issue #1410).
+  const several = !phone || new Set(rows.map((r) => r.branch_id)).size > 1;
   if (rows.length === 0) return <Empty>{reorder ? 'Nothing needs buying at this pace.' : 'No item sold in the last 30 days.'}</Empty>;
   return (
     <div className="table-wrap" tabIndex={0}><table>
@@ -53,7 +66,7 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
         <tr>
           <th>Item</th>
           {!phone && <th className="num">In stock</th>}
-          <th className="num">Cover</th>
+          <th className="num">Lasts</th>
           {reorder && <th className="num">Buy</th>}
         </tr>
       </thead>
@@ -62,13 +75,13 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
           <tr key={`${r.branch_id}-${r.product_id}`}>
             <td>
               <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock><br />
-              <span className="hint">{r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span>
+              <span className="hint">{r.code}{several && <>, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></>}</span>
               {reorder && lowWords(r) && <><br /><span className="badge badge-warning">{lowWords(r)}</span></>}
               {reorder && <LevelToggle row={r} />}
               {phone && <><br /><span className="hint">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, {showQty(r.sold_last30 ?? '0')} sold in 30 days</span></>}
             </td>
             {!phone && <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>}
-            <td className="num">{r.capped ? 'over ' : ''}{r.days_of_cover} days</td>
+            <td className="num">{lastsWords(r)}</td>
             {reorder && <td className="num">{qtyWords(r.suggested_qty ?? '0', r.unit)}</td>}
           </tr>
         ))}
@@ -78,7 +91,7 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
 }
 
 /** `range` is the page's days: a used or damaged count opens Past usage and damage on them, for that branch (issue #798). */
-export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string } }) {
+export function StockHealthView({ data, nameOf, range = {}, days }: { data: StockHealth; nameOf: NameOf; range?: { from?: string; to?: string }; /** On a phone, the button of the days, beside the one part they are for. */ days?: ReactNode }) {
   const phone = useIsPhone();
   const dead = data.dead_stock;
   const withCost = data.profit_visible === true || (dead?.branches ?? []).some((b) => b.value_at_cost_minor !== undefined);
@@ -86,20 +99,23 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
   const cover = data.cover ?? { items: [], total: 0 };
   const shrink = data.shrinkage ?? [];
   const shrinkCost = shrink.some((s) => s.net_cost_minor !== undefined);
+  const buy = reorder.total ?? (reorder.items ?? []).length;
+  // On a phone a part with nothing in it is a name in one line at the end, never a heading and an empty box (issue #1410).
+  const shown = (rows: readonly unknown[] | undefined) => !phone || (rows ?? []).length > 0;
   return (
     <>
       <Section
-        title={`Reorder: under ${data.lead_days} days of cover, or below your level`}
-        hint={`Below the level you set for the item, or running out within ${data.lead_days} days at the pace of the last ${data.velocity_days} days, whichever comes first. Buy enough to reach ${data.cover_days} days of cover and at least the level.`}
+        title={`To buy now: ${buy === 1 ? '1 item' : `${buy} items`}`}
+        hint={`Below the level you set for the item, or finished within ${data.lead_days} days at the pace of the last ${data.velocity_days} days, whichever comes first. Buy enough to last ${data.cover_days} days and at least the level.`}
       >
         <CoverTable rows={reorder.items ?? []} nameOf={nameOf} reorder />
         {(reorder.total ?? 0) > (reorder.items ?? []).length && <p className="hint">Showing {(reorder.items ?? []).length} of {reorder.total}. Raise the Top number to see more.</p>}
       </Section>
-      <Section title="Days of cover" hint="How long the stock lasts if sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
+      {shown(cover.items) && <Section title="How long the stock lasts" hint="If sales go on at the pace of the last 30 days. The lowest first. Items with no sale in 30 days are not listed.">
         <CoverTable rows={cover.items ?? []} nameOf={nameOf} reorder={false} />
-      </Section>
+      </Section>}
       <SlowMoversSection data={data.slow_movers} nameOf={nameOf} />
-      <Section title={`Dead stock: no sale in ${dead?.days ?? 90} days`} hint="Stock on hand that did not sell in the branch.">
+      {shown(dead?.branches) && <Section title={`Dead stock: no sale in ${dead?.days ?? 90} days`} hint="Stock on hand that did not sell in the branch.">
         {(dead?.branches ?? []).length === 0 ? <Empty>Everything in stock has sold lately.</Empty> : (
           <>
             <div className="table-wrap" tabIndex={0}><table>
@@ -149,8 +165,9 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
             </table></div>
           </>
         )}
-      </Section>
-      <Section title="Used, damaged and found missing" hint="In the date range. Usage and damage reports, and the differences stock counts found.">
+      </Section>}
+      <Section title="Used, damaged and found missing" hint="In the days chosen. Usage and damage reports, and the differences stock counts found.">
+        {days}
         {shrink.length === 0 ? <Empty /> : phone ? (
           <ul className="an-cards">
             {shrink.map((x) => (
@@ -189,6 +206,7 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
         )}
         {shrinkCost && <Hint>Cost is used and damaged stock plus what counts found missing, less what they found extra, at buying price.</Hint>}
       </Section>
+      <NothingIn parts={[!shown(cover.items) && 'how long the stock lasts, as nothing sold in 30 days', !shown(dead?.branches) && `items with no sale in ${dead?.days ?? 90} days`]} />
     </>
   );
 }
@@ -196,31 +214,36 @@ export function StockHealthView({ data, nameOf, range = {} }: { data: StockHealt
 export function StockHealthPage() {
   const { all, branchId } = useBranchView();
   const nameOf = useBranchName();
-  const initial = defaultRange();
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [top, setTop] = useState(10);
-  const [lead, setLead] = useState(14);
-  const [cover, setCover] = useState(30);
+  const phone = useIsPhone();
+  const days = useReportDays('health', 'Last 30 days');
+  const { from, to } = days;
+  const [top, setTop] = useRemembered('health.top', 10, TOPS);
+  const [lead, setLead] = useRemembered('health.lead', 14, LEADS);
+  const [cover, setCover] = useRemembered('health.cover', 30, COVERS);
   const problem = rangeProblem(from, to);
   const report = useQuery({
     queryKey: ['retail', 'stock-health', all ? 'all' : branchId, from, to, top, lead, cover],
     queryFn: () => retailAnalytics.stockHealth({ branchId: all ? undefined : (branchId ?? ''), from, to, top, leadDays: lead, coverDays: Math.max(cover, lead) }),
     enabled: !problem && (all || branchId !== null),
   });
+  const choices = (
+    <>
+      <Choice id="sh-lead" label="Buy when the stock lasts under" value={lead} options={LEADS} onChange={setLead} />
+      <Choice id="sh-cover" label="Buy enough for" value={cover} options={COVERS} onChange={setCover} />
+      <Choice id="sh-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
+    </>
+  );
+  // The days choose only what was used, damaged and found missing, so on a phone their button stands there, not over the list.
+  const head = phone && <ListFilter tour="health-buy" on={Number(lead !== 14) + Number(cover !== 30) + Number(top !== 10)} done="Show the stock" onClear={() => { setLead(14); setCover(30); setTop(10); }}>{choices}</ListFilter>;
   return (
-    <Gate screen="stockHealth" title="Stock health" wide>
-      <div data-tour="health-range"><DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} /></div>
-      <div className="rt-row" data-tour="health-buy">
-        <Choice id="sh-lead" label="Buy when cover is under" value={lead} options={LEADS} onChange={setLead} />
-        <Choice id="sh-cover" label="Buy enough for" value={cover} options={COVERS} onChange={setCover} />
-        <Choice id="sh-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
-      </div>
+    <Gate screen="stockHealth" title="Stock health" wide head={head}>
+      {!phone && <div data-tour="health-range"><DateRange from={from} to={to} onChange={days.set} named={days.name} /></div>}
+      {!phone && <div className="rt-row" data-tour="health-buy">{choices}</div>}
       {!problem && <ExportButton exportKey="retail.export.stock_health" what="the stock health on screen, every row" params={{ branch_id: !all && branchId ? [branchId] : undefined, from, to, lead_days: lead, cover_days: Math.max(cover, lead) }} />}
       <div data-tour="health-results">
       {report.isPending && !problem && <SkeletonList label="Loading stock health" />}
       <Problem error={report.error} />
-      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} />}
+      {report.data && <StockHealthView data={report.data} nameOf={nameOf} range={{ from, to }} days={phone ? <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="health-range" /> : undefined} />}
       </div>
       <DamageShareSection nameOf={nameOf} />
     </Gate>

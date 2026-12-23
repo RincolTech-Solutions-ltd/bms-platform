@@ -964,8 +964,8 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     for (const [row, level] of steps) {
       const target = await head(row);
       const list = target.closest('ul') as HTMLElement;
-      // All first, then the rows of this level only, each with exactly one amount.
-      expect(list.querySelector('.list-row-title')?.textContent).toBe('All');
+      // All first (not over the only year there is, issue #1410), then the rows of this level only, each with exactly one amount.
+      expect(list.querySelector('.list-row-title')?.textContent).toBe(level === 'year' ? '2026' : 'All');
       expect(document.querySelectorAll('.rt-drill-list')).toHaveLength(1);
       for (const r of list.querySelectorAll('.list-row')) expect(r.querySelectorAll('.list-row-amount').length).toBeLessThanOrEqual(1);
       expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level, chain: [...DEFAULT_CHAIN] }));
@@ -1004,7 +1004,8 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
       ? { items: [sale('two', 'Test Buyer Two', { payment_method: 'cash', lines: [line('l2', 'p1', 'Test Product Cable 2m', 2000)] })] }
       : { items: [sale('one', 'Test Buyer One', { payment_method: 'cash', lines: [line('l1', 'p1', 'Test Product Cable 2m', 6000)] })], next_cursor: 'page2' }));
     show(<AllSales />);
-    fireEvent.click(await head(/^All /));
+    // The only year there is stands for every year (issue #1410).
+    fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^All /));
     expect(await screen.findByText('The lines of the newest 1 sale so far. Show more for older ones.')).toBeTruthy();
     await new Promise((r) => setTimeout(r, 100));

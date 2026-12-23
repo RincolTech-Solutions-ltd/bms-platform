@@ -75,14 +75,14 @@ describe('the Cash summary at 412px (issue #1164)', () => {
     // Down through the shop, its year and its month to the days.
     await open(page, page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await level(page);
-    await open(page, page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page, page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await level(page);
-    await open(page, page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page, page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await level(page);
     expect(await page.locator('.rt-drill-list .list-row', { hasText: 'Shortfall' }).count(), 'a shortfall said in words on a day').toBeGreaterThan(0);
 
     // A day opens onto its card, inside the phone.
-    await open(page, page.locator('.rt-drill-list > li > .list-row').nth(1));
+    await open(page, page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     const card = page.locator('.rt-card').first();
     expect((await card.boundingBox())?.x ?? -1, 'the card inside the phone').toBeGreaterThanOrEqual(0);
     expect(((await card.boundingBox())?.x ?? 0) + ((await card.boundingBox())?.width ?? WIDTH + 1), 'the card inside the phone').toBeLessThanOrEqual(WIDTH);

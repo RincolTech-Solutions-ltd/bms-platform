@@ -813,7 +813,7 @@ export const salesPage: Tour = {
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filters', body: 'Tap Filters to pick the days, a buyer, how it was paid, an item, or how the list is grouped. The line under Filters says which filter is on.' },
+    { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filters', body: 'Tap Filters (Filter on a phone) to pick a buyer, how it was paid, an item, or how the list is grouped. The days are there too; on a phone they are beside the title.' },
     salesGroupsStep,
   ],
 };
@@ -2281,11 +2281,11 @@ export const controlsPage: Tour = {
   autoStart: false,
   page: '/staff/retail/controls',
   steps: [
-    { id: 'period', target: 'controls-period', module: 'retail', title: 'Pick the days', body: 'Tap Today, Week, Month or Custom for your own days. Every count is set against the days just before.' },
-    { id: 'cards', target: 'controls-cards', module: 'retail', title: 'The figures', body: 'Each card is one kind of thing to look at. Tap a card to see where and who. A rate is the number per 100 sales, so a busy person and a quiet one can be compared.' },
-    { id: 'group-by', target: 'controls-group-by', module: 'retail', title: 'Group by', body: 'Choose how the lines are grouped: shop, person, day and reason. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
-    { id: 'tables', target: 'controls-tables', module: 'retail', title: 'Open a line', body: 'Tap a line to open it, down to the single sales. Tap Open sale to see one. Export CSV saves what you see.' },
-    { id: 'patterns', target: 'controls-patterns', module: 'retail', title: 'Repeat patterns', body: "People or items whose rate is more than twice their shop's own. It is a reason to look, not a finding." },
+    { id: 'period', target: 'controls-period', module: 'retail', title: 'Pick the days', body: 'Choose the days, such as Today or This week, or your own days. Every count is set against the days just before.' },
+    { id: 'cards', target: 'controls-cards', module: 'retail', title: 'The figures', body: 'Each card is one kind of thing to look at. Checks that found nothing are behind Show all checks. Tap a card to see where and who. A rate is the number per 100 sales, so a busy person and a quiet one can be compared.' },
+    { id: 'group-by', target: 'controls-group-by', module: 'retail', optional: true, title: 'Group by', body: 'Choose how the lines are grouped: shop, person, day and reason. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
+    { id: 'tables', target: 'controls-tables', module: 'retail', optional: true, title: 'Open a line', body: 'Tap a line to open it, down to the single sales. Tap Open sale to see one. Export CSV saves what you see.' },
+    { id: 'patterns', target: 'controls-patterns', module: 'retail', optional: true, title: 'Repeat patterns', body: "People or items whose rate is more than twice their shop's own. It is a reason to look, not a finding." },
   ],
 };
 
