@@ -79,7 +79,9 @@ const appraisal: LoanAppraisal = {
 };
 
 /** An in-memory application client that records each call, the server's version rule included. */
-function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = [], others: LoanListItem[] | (() => Promise<LoanListItem[]>) = [], appraisals: LoanAppraisal[] = [appraisal], covers?: FiguresCover) {
+const EVERY: FiguresCover = { count: 3, of: 3, every: true, open_only: false, branch_closed: false, people: 'everyone' };
+
+function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanListItem[] | Promise<LoanListItem[]> = [], others: LoanListItem[] | (() => Promise<LoanListItem[]>) = [], appraisals: LoanAppraisal[] = [appraisal], covers: FiguresCover | null = EVERY) {
   let current: Loan | undefined = start;
   const calls: { name: string; version?: number; body?: unknown }[] = [];
   let failOnce: { name: string; error: FormError } | null = null;
@@ -110,7 +112,7 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
     },
     async get() { if (!current) throw new FormError('Not found.', 404, 'not_found'); return { ...current }; },
     async drafts() { return drafts; },
-    async owing() { return { items: await (typeof others === 'function' ? others() : others), covers }; },
+    async owing() { return { items: await (typeof others === 'function' ? others() : others), covers: covers ?? undefined }; },
     async history() { return []; },
     async create(body) {
       calls.push({ name: 'create', body });
@@ -131,7 +133,7 @@ function createApplicationsMock(start?: Loan, tightened = false, drafts: LoanLis
   return { api, calls, failNext: (name: string, error: FormError) => { failOnce = { name, error }; }, loseNext: (name: string) => { loseOnce = name; } };
 }
 
-function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]>; others?: LoanListItem[] | (() => Promise<LoanListItem[]>); appraisals?: LoanAppraisal[]; covers?: FiguresCover } = {}) {
+function mount(node: ReactElement, opts: { me?: Me; loan?: Loan; items?: CollateralItem[]; tightened?: boolean; drafts?: LoanListItem[] | Promise<LoanListItem[]>; others?: LoanListItem[] | (() => Promise<LoanListItem[]>); appraisals?: LoanAppraisal[]; covers?: FiguresCover | null } = {}) {
   const applications = createApplicationsMock(opts.loan, opts.tightened, opts.drafts, opts.others, opts.appraisals, opts.covers);
   const members = createMembersMock([borrower, guarantor]);
   const collateral = createCollateralMock(opts.items ?? [plot, unvalued]);
@@ -552,6 +554,10 @@ describe('deciding', () => {
     // The person's rights reach every branch; the answer counted two of three.
     mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), covers: { ...covers, count: 2, branch: undefined } });
     expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in 2 of 3 branches.');
+    cleanup();
+    // An answer that does not say what it covers never reads as every branch (review of #1437).
+    mount(<DecideBody loanId="l1" />, { me: MANAGER, loan: loan('appraised'), covers: null });
+    expect((await screen.findByTestId('already-owes')).textContent).toBe('No other loan running in the branches you may read.');
   });
 
   it('holds Approve until it is known what they owe, offline too, and never holds Decline (review of #1417)', async () => {

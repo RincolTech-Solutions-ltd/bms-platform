@@ -146,6 +146,8 @@ describe('Renew', () => {
       fireEvent.click(within(sheet).getByRole('button', { name: 'Renew' }));
       await screen.findByText('Interest due now');
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More for this loan' })).toBeNull());
+      // The focus goes on to the form that opened, so a screen reader says it.
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Renew' })));
       // The form's own button is the main one while it is open, and Close puts the form away.
       expect(within(actions).getByRole('button', { name: 'Record repayment' }).className).toBe('');
       fireEvent.click(within(screen.getByRole('region', { name: 'Renew' })).getByRole('button', { name: 'Close' }));

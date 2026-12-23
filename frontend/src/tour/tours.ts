@@ -911,7 +911,7 @@ export const loanPage: Tour = {
       target: 'loan-actions',
       optional: true,
       title: 'What you can do',
-      body: 'The first button is the one used most. On a phone the others are under More. They change with the loan, and you only see what your role allows.',
+      body: 'The first button is the one used most. If you do not see the one you need, tap More beside it. They change with the loan, and you only see what your role allows.',
     },
     {
       id: 'application',

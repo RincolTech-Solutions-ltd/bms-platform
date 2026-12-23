@@ -114,7 +114,8 @@ export function AlreadyOwes({ loan, owing }: { loan: Loan; owing: Owing }) {
   const o = owedOf(owing.loans, loan.id);
   // As the answer says it (ui-rules rule 54); every branch needs no words.
   const c = owing.covers;
-  const where = c && !(c.every && !c.open_only) ? ` in ${coversWords(c, 'branches').replace(/^(All|No) /, (w) => w.toLowerCase())}` : '';
+  // An answer that does not say (an older server) is limited all the same, so it never reads as every branch.
+  const where = !c ? ' in the branches you may read' : c.every && !c.open_only ? '' : ` in ${coversWords(c, 'branches').replace(/^(All|No) /, (w) => w.toLowerCase())}`;
   return (
     <div className="ln-owes" data-testid="already-owes">
       <p>{o.loans > 0 ? <>Owes <strong className="num">{o.owed}</strong> on {o.loans === 1 ? '1 other loan' : `${o.loans} other loans`}{where}.</> : `No other loan running${where}.`}</p>

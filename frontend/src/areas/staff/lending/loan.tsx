@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lending, type Loan, type LoanSchedule, type LoanScheduleRow, type LoanTransaction, type RepaymentResult } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
@@ -288,9 +288,23 @@ export function LoanView({ loan, memberName, phone }: { loan: Loan; memberName?:
  * What can be done with the loan. The first is the one main action, Record repayment on a running loan. On a phone the rarer ones are
  * under one More button (issue #1432); a laptop has room for them all in the row. A single other one needs no menu.
  */
-function LoanActions({ actions, open, onChoose }: { actions: LoanAction[]; open: LoanAction | null; onChoose: (a: LoanAction) => void }) {
+function LoanActions({ actions, open, onChoose, toForm }: { actions: LoanAction[]; open: LoanAction | null; onChoose: (a: LoanAction) => void; /** Moves the focus to the form that opened. */ toForm: () => void }) {
   const phone = useIsPhone();
   const [more, setMore] = useState(false);
+  const chosen = useRef(false);
+  // The sheet gives the focus back to More once it has closed; the form it opened is further down, so the focus goes on to its
+  // heading, which a screen reader says.
+  const goOn = useCallback(() => {
+    if (!chosen.current) return;
+    chosen.current = false;
+    toForm();
+  }, [toForm]);
+  // An iPhone gives a tapped button no focus, so there is none to give back.
+  useEffect(() => {
+    if (more) return;
+    const late = setTimeout(goOn, 500);
+    return () => clearTimeout(late);
+  }, [more, goOn]);
   const [main, ...others] = actions;
   if (!main) return null;
   const button = (a: LoanAction, className?: string, then?: () => void): ReactNode => (
@@ -305,9 +319,9 @@ function LoanActions({ actions, open, onChoose }: { actions: LoanAction[]; open:
       {button(main, open ? undefined : 'rt-primary')}
       {menu ? (
         <>
-          <button type="button" aria-haspopup="dialog" onClick={() => setMore(true)}>More</button>
+          <button type="button" aria-haspopup="dialog" onFocus={goOn} onClick={() => setMore(true)}>More</button>
           <Sheet open={more} onClose={() => setMore(false)} title="More for this loan">
-            <div className="stack">{others.map((a) => button(a, 'btn-block', () => setMore(false)))}</div>
+            <div className="stack">{others.map((a) => button(a, 'btn-block', () => { chosen.current = true; setMore(false); }))}</div>
           </Sheet>
         </>
       ) : others.map((a) => button(a))}
@@ -316,9 +330,12 @@ function LoanActions({ actions, open, onChoose }: { actions: LoanAction[]; open:
 }
 
 /** A loan approved or paid out: its actions, balances, schedule and transactions. */
-function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: string; phone?: string }) {
+function ServicingView({ loan, memberName, phone: number }: { loan: Loan; memberName?: string; phone?: string }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
+  const phone = useIsPhone();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const toForm = useCallback(() => heading.current?.focus(), []);
   const [open, setOpen] = useState<LoanAction | null>(null);
   const [receipt, setReceipt] = useState<RepaymentResult | null>(null);
   const [round, setRound] = useState(0);
@@ -334,11 +351,11 @@ function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: s
 
   return (
     <>
-      <LoanHeader loan={loan} memberName={memberName} phone={phone} schedule={schedule.data} />
-      <LoanActions actions={actions} open={open} onChoose={choose} />
+      <LoanHeader loan={loan} memberName={memberName} phone={number} schedule={schedule.data} />
+      <LoanActions actions={actions} open={open} onChoose={choose} toForm={toForm} />
       {open && (
         <section aria-label={ACTION_LABELS[open]} className="rt-card">
-          <h2>{ACTION_LABELS[open]}</h2>
+          <h2 ref={heading} tabIndex={-1}>{ACTION_LABELS[open]}</h2>
           {open === 'repay' &&
             (receipt ? (
               <RepaymentReceipt result={receipt} currency={loan.currency} onNew={() => { setReceipt(null); setRound((n) => n + 1); }} />
@@ -351,7 +368,7 @@ function ServicingView({ loan, memberName, phone }: { loan: Loan; memberName?: s
           {open === 'write_off' && <WriteOffForm loan={loan} />}
           {open === 'renew' && <RenewPanel loan={loan} memberName={memberName} held={heldFee(loan)} onClose={() => setOpen(null)} />}
           {/* On a phone the button that opened it may be under More, so the way to put it away is here. */}
-          {open !== actions[0] && <button type="button" className="btn-ghost btn-block phone-only" onClick={() => setOpen(null)}>Close</button>}
+          {phone && open !== actions[0] && <button type="button" className="btn-ghost btn-block" onClick={() => setOpen(null)}>Close</button>}
         </section>
       )}
       {!open && receipt && <RepaymentReceipt result={receipt} currency={loan.currency} />}

@@ -173,6 +173,6 @@ describe('repayment', () => {
     expect(html).toContain('RC-BR1-000003');
     expect(html).toContain('Penalties');
     expect(html).toContain('UGX 40,000');
-    expect(html).toContain('Still outstanding: <strong>UGX 460,000</strong>');
+    expect(html).toContain('Still to pay: <strong>UGX 460,000</strong>');
   });
 });
