@@ -66,7 +66,7 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={showBilled ? 5 : 4}><strong>Order total</strong></td><td className="num"><strong>{money(order.total_minor ?? 0)}</strong></td></tr>
+            <tr className="row-total"><td colSpan={showBilled ? 5 : 4}><strong>Order total</strong></td><td className="num"><strong>{money(order.total_minor ?? 0)}</strong></td></tr>
           </tfoot>
         </table>
       </div>

@@ -49,7 +49,7 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
               {columns.cost && <td className="num"><Price minor={l.cost} /></td>}
               {columns.sell && <td className="num"><Price minor={l.sell} /></td>}
             </tr>
-            {l.shops && open.has(l.id) && <tr><td colSpan={2 + Number(columns.cost) + Number(columns.sell)}><EachShop line={l} id={`${base}-${l.id}`} /></td></tr>}
+            {l.shops && open.has(l.id) && <tr className="row-detail"><td colSpan={2 + Number(columns.cost) + Number(columns.sell)}><EachShop line={l} id={`${base}-${l.id}`} /></td></tr>}
           </Fragment>
         ))}
       </tbody>

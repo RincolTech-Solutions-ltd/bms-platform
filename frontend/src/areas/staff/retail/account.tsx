@@ -257,7 +257,7 @@ export function StatementView({ statement }: { statement: Statement }) {
             <tr><th>Date</th><th>What</th><th className="num">Owed</th><th className="num">Paid</th><th className="num">Balance</th></tr>
           </thead>
           <tbody>
-            <tr><td colSpan={4}><strong>Opening balance</strong></td><td className="num">{money(statement.opening_minor ?? 0)}</td></tr>
+            <tr className="row-total"><td colSpan={4}><strong>Opening balance</strong></td><td className="num">{money(statement.opening_minor ?? 0)}</td></tr>
             {lines.map((l, i) => (
               <tr key={`${l.kind}-${l.reference}-${i}`}>
                 <td>{l.date}</td>
@@ -267,7 +267,7 @@ export function StatementView({ statement }: { statement: Statement }) {
                 <td className="num">{money(l.balance_minor ?? 0)}</td>
               </tr>
             ))}
-            <tr><td colSpan={4}><strong>Closing balance</strong></td><td className="num"><strong>{money(statement.closing_minor ?? 0)}</strong></td></tr>
+            <tr className="row-total"><td colSpan={4}><strong>Closing balance</strong></td><td className="num"><strong>{money(statement.closing_minor ?? 0)}</strong></td></tr>
           </tbody>
         </table>
       </div>

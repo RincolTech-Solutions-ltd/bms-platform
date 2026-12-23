@@ -188,7 +188,7 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
         <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
       </tr>
       {correctable && corrected === r.product_id && (
-        <tr><td colSpan={columns}><CorrectItem row={r} branchId={correctable.branchId} onClose={() => setCorrected(null)} /></td></tr>
+        <tr className="row-detail"><td colSpan={columns}><CorrectItem row={r} branchId={correctable.branchId} onClose={() => setCorrected(null)} /></td></tr>
       )}
     </Fragment>
   );

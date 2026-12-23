@@ -117,6 +117,17 @@ it.each([412, 360])('opens a customer in a sheet that fits %ipx, with the calls,
   await page.close();
 });
 
+it.each(['documents', 'purchases', 'bills'])('stands the title clear of the bar where a page may not be opened, still at the top: %s', async (list) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+  await openLayout(page, `layout/shop-lists.html?page=${list}&access=none`, page.getByText('You do not have access to this page'));
+  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+  const bar = await page.locator('.staff-bar').boundingBox();
+  const gap = (title?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0));
+  expect(gap).toBeGreaterThanOrEqual(8);
+  expect(gap).toBeLessThanOrEqual(24);
+  await page.close();
+});
+
 it.each([412, 360])('keeps New order in the bar at the foot of Orders, full width over the tabs, at %ipx', async (width) => {
   const page = await open(browser, { width, height: 760 }, 'page=orders', {}, 'shop-lists');
   const bar = await page.locator('.action-bar button').boundingBox();

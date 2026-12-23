@@ -129,9 +129,9 @@ export function AllocationTable({ lines, total, received }: {
         </tbody>
         <tfoot>
           {shares ? (
-            <tr><td colSpan={3}><strong>Total of the charges</strong></td><td className="num"><strong>{money(sum)}</strong></td>{profit && <td colSpan={3} />}</tr>
+            <tr className="row-total"><td colSpan={3}><strong>Total of the charges</strong></td><td className="num"><strong>{money(sum)}</strong></td>{profit && <td colSpan={3} />}</tr>
           ) : (
-            <tr><td colSpan={3}><strong>Total of the charges: {money(sum)}</strong></td></tr>
+            <tr className="row-total"><td colSpan={3}><strong>Total of the charges: {money(sum)}</strong></td></tr>
           )}
         </tfoot>
       </table>

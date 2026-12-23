@@ -169,7 +169,7 @@ export function GoodsReceiptView({ receipt, nameOf, payable }: { receipt: GoodsR
             ))}
           </tbody>
           <tfoot>
-            <tr><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong>{money(receipt.total_minor ?? 0)}</strong></td>{showLanded && <td />}</tr>
+            <tr className="row-total"><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong>{money(receipt.total_minor ?? 0)}</strong></td>{showLanded && <td />}</tr>
           </tfoot>
         </table>
       </div>
