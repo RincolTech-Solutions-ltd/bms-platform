@@ -100,4 +100,46 @@ class AiNoticeTest {
                         "assistant-2-shop+d5ade71dc69b",
                         "assistant-2-both+1644fd17c259");
     }
+
+    // ---- The next edition, proposed (issue #1393)
+    // --------------------------------------------------------------------
+
+    @Test
+    void frAia22_theNextEditionIsNotInForceUntilTheProductOwnerApprovesIt() {
+        assertThat(AiNotice.ASK_IN_FORCE).isFalse();
+        assertThat(LENDING.version()).isEqualTo("assistant-2-lending");
+        assertThat(LENDING.text()).doesNotContain("Ask your business");
+    }
+
+    @Test
+    void frAia22_theNextEditionTellsOfSinglePeopleAndOfWhatIsKept() {
+        AiNotice lending = AiNoticeNext.forModules(true, false);
+        AiNotice shop = AiNoticeNext.forModules(false, true);
+        AiNotice both = AiNoticeNext.forModules(true, true);
+        for (AiNotice n : List.of(lending, both)) {
+            assertThat(n.shortText())
+                    .contains("single borrowers")
+                    .contains("outside Uganda")
+                    .contains("May or Sunday")
+                    .contains("switch it off");
+            assertThat(n.text())
+                    .contains("about one borrower or one loan officer")
+                    .contains("keeps them for 30 minutes")
+                    .contains("last four questions")
+                    .contains("savings held, saved and withdrawn")
+                    .contains("whether you said");
+        }
+        assertThat(lending.text()).doesNotContain("shop").doesNotContain("item");
+        assertThat(shop.text()).doesNotContain("borrower").doesNotContain("Ask your business");
+        for (AiNotice n : List.of(lending, shop, both)) {
+            // Uses that ask no AI any more are not named.
+            assertThat(n.text() + n.shortText())
+                    .doesNotContain("Weekly note")
+                    .doesNotContain("leaking")
+                    .doesNotContain("Evening report")
+                    .doesNotContain("%");
+            assertThat(n.acceptedAs()).startsWith(n.version() + "+").hasSizeLessThanOrEqualTo(40);
+            assertThat(n.shortText().length()).isLessThan(n.text().length() * 3 / 5);
+        }
+    }
 }

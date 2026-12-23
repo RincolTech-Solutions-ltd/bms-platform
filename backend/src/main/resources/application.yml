@@ -301,6 +301,18 @@ bms:
     enabled-tenants: ${BMS_AI_ENABLED_TENANTS:}
     # Output tokens added to each call for a model that thinks first (ADR-209); empty: 2000 on Anthropic's endpoint, else 0.
     thinking-tokens: ${BMS_AI_THINKING_TOKENS:}
+  # Ask your business (issue #1393, ADR-220, docs/runbooks/ai-assistant.md section 16): the assistant that looks the records up, with
+  # a daily allowance of its own. Nobody may use it until BMS_ASK_TENANTS names a business id; endpoint, key and prices are those of
+  # `ai` above, and it runs only on Anthropic's endpoint.
+  ask:
+    tenants: ${BMS_ASK_TENANTS:}
+    model: ${BMS_ASK_MODEL:}
+    effort: ${BMS_ASK_EFFORT:}
+    questions-per-day: ${BMS_ASK_QUESTIONS_PER_DAY:}
+    tenant-daily-tokens: ${BMS_ASK_TENANT_DAILY_TOKENS:}
+    tenant-daily-cost-micro: ${BMS_ASK_TENANT_DAILY_COST_MICRO:}
+    platform-daily-tokens: ${BMS_ASK_PLATFORM_DAILY_TOKENS:}
+    platform-daily-cost-micro: ${BMS_ASK_PLATFORM_DAILY_COST_MICRO:}
   # The demo business (issue #1106, ADR-163, docs/runbooks/demo-tenant.md): its one shared sign-in. The email is fabricated;
   # the password comes from the host environment only, never the repository, and is at least 12 characters. The demo
   # business's sign-in page shows both; unset, the hint is hidden and reset-demo refuses.

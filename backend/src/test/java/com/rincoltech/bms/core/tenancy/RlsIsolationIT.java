@@ -1020,6 +1020,12 @@ public class RlsIsolationIT {
                                               cost_counted_micro, latency_ms, attempts)
                         VALUES (?, ?, now(), 'brief', ?, 'test-model', repeat('a', 64), 'ok', 10, 20, 30, 5, 5, 120, 1)
                         """).params(UUID.randomUUID(), t.tenantId(), user).update();
+        // A question of Ask your business (migration V195, #1393): counts and closed words, no text.
+        owner.sql("""
+                        INSERT INTO ai_questions (id, tenant_id, user_id, asked_at, finished_at, model, outcome, tokens,
+                                                  cost_micro, cost_currency)
+                        VALUES (?, ?, ?, now(), now(), 'test-model', 'answered', 30, 5, 'USD')
+                        """).params(UUID.randomUUID(), t.tenantId(), user).update();
         // The stored daily AI brief (migration V55, #226): the rendered text and the facts-only fallback, never model
         // text.
         // JUSTIFICATION-A3: a fixture row for the new table; the isolation test needs one row per tenant table.
