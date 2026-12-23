@@ -139,6 +139,11 @@ class AssistantQuestionsService implements AssistantQuestions {
         return room ? Math.max(0, ask.questionsPerDay() - used.asked()) : 0;
     }
 
+    @Override
+    public int used() {
+        return questions.usedToday(windows(clock.now())).asked();
+    }
+
     private long mostCost() {
         // The dearest way to use it up: everything read is written to the prompt cache, and as much as may be is
         // written.

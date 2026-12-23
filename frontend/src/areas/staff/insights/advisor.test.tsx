@@ -147,4 +147,11 @@ describe('the AI assistant settings', () => {
     expect(html).toContain('Used today: 1,200 tokens');
     expect(html).toContain('0 stops every call');
   });
+
+  it('tells a lender the questions used and left, and never 0 tokens after a morning of questions', () => {
+    const html = renderToString(<AssistantCaps saved={{ ...settings, tokens_used_today: 0 }} asked={{ used: 12, left: 28 }} busy={false} error={null} onSave={() => {}} />);
+    expect(html).toContain('Questions to Ask your business today: 12 used, 28 left.');
+    expect(html).not.toContain('Used today');
+    expect(html).toContain('This limit is for Explain this only; 0 stops it.');
+  });
 });

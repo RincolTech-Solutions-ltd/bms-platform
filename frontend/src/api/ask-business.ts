@@ -66,6 +66,8 @@ export interface AskStatus {
   reason?: string | null;
   text?: string | null;
   left: number;
+  /** Questions the business has asked today; absent on an answer kept from before */
+  used?: number;
   examples: string[];
   covers?: string | null;
 }

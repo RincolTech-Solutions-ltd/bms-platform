@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, notifyManager } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readEvents, type AskAnswer, type AskQuestion, type AskStatus, type AskWork } from '../../../api/ask-business';
@@ -142,6 +142,22 @@ describe('Ask your business', () => {
     expect(shown.getByRole('link', { name: /^Call Test Borrower 01/ }).getAttribute('href')).toBe(`/staff/lending/loans/${LOAN}`);
     expect(screen.queryByText('Looked at late loans')).toBeNull();
     await waitFor(() => expect(document.activeElement?.className).toBe('ask-question'));
+  });
+
+  it('goes to the newest answer once it is drawn, however late that is', async () => {
+    // A slow phone: what the memory holds reaches the screen a while after the answer came.
+    notifyManager.setScheduler((run) => setTimeout(run, 40));
+    try {
+      show();
+      for (const question of ['who is late', 'who owes the most']) {
+        await type(question);
+        await screen.findByRole('article', { name: `Answer to: ${question}` });
+        await waitFor(() => expect(document.activeElement?.textContent).toContain(question.slice(1)));
+        expect(document.activeElement?.className).toBe('ask-question');
+      }
+    } finally {
+      notifyManager.setScheduler((run) => setTimeout(run, 0));
+    }
   });
 
   it('keeps the answers and the conversation while a loan is open', async () => {
