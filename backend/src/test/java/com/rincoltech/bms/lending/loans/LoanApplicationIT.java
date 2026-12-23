@@ -719,7 +719,7 @@ class LoanApplicationIT extends LoanFixtures {
         assertThat(ids(LOANS + "?order=collect&late=true")).containsExactly(latest, tie, late);
         assertThat(ids(LOANS + "?order=collect&status=closed&status=written_off"))
                 .containsExactly(off, closed);
-        assertThat(ids(LOANS + "?order=collect&q=Borrower%2041")).containsExactly(latest, onTime, draft, closed);
+        assertThat(ids(LOANS + "?order=collect&q=Borrower 41")).containsExactly(latest, onTime, draft, closed);
         assertThat(asOfficer(HttpMethod.GET, LOANS + "?order=sideways", null, null)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
