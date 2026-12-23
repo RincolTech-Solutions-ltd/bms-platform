@@ -242,6 +242,17 @@ then the points our code found true of the period, each with its sentence, its p
 answer's schema holds only lists of our codes: `{"points": [{"point", "reasons", "step"}]}`. `ExplainMenu` refuses a point that was not
 offered and writes the sentences itself, so no word of the model is shown.
 
+Ask your business (issue #1393, ADR-220, FR-AIA-18 to FR-AIA-22) does not use `LlmClient`: a model that looks things up needs calls and
+results, so it has its own port, `AssistantModel`, with one adapter over Anthropic's Messages API (`MessagesClient`: `POST
+<base>/messages`, `anthropic-version` 2023-06-01, the key as `x-api-key`), used only when `BMS_AI_BASE_URL` is on that host. A request
+holds the fixed instructions with a cache breakpoint, 18 lookups as client tools, the JSON Schema of the final answer
+(`output_config.format`) and `effort`; everything that varies is in the messages after them, so the prompt cache serves the first
+part on every call of every business. The provider's reply is handed back unchanged, thinking blocks included, as it requires. A 429
+or 5xx is tried once more. Callers use `AssistantQuestions`: the switches of `AiGateway` and `BMS_ASK_TENANTS`, one reservation a
+question in `ai_questions`, the input screen on everything sent, at most 60,000 tokens, 45 seconds and 25 a turn, and a circuit
+breaker of its own. The answer reaches the browser as server-sent events on the request, so a proxy must not hold
+`text/event-stream` back.
+
 Loans to watch, Where money is leaking and the profit's Explain this called it until ADR-212 (issue #1375), with purposes
 `loan_watch`, `leakage` and `profit_explain`. They ask no AI now; old rows of `ai_calls` keep those purposes for 90 days.
 

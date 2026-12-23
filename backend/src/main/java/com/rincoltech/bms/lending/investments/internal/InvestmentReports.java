@@ -308,6 +308,14 @@ class InvestmentReports implements InvestmentMetrics {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public long owedBy(LocalDate asOf, LocalDate until, List<UUID> branchIds) {
+        return repo.maturities(branchIds, until).stream()
+                .mapToLong(i -> i.principalHeldMinor() + owedReturn(i))
+                .sum();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Concentration concentration(List<UUID> branchIds, int top) {
         if (branchIds != null && branchIds.isEmpty()) {
             return new Concentration(0, List.of(), List.of());

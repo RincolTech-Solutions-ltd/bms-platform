@@ -426,7 +426,7 @@ class AiGatewayService implements AiGateway {
         return Math.max(0, end.toEpochMilli() - start.toEpochMilli());
     }
 
-    private static Reason reasonOf(LlmException e) {
+    static Reason reasonOf(LlmException e) {
         return switch (e.kind()) {
             case TIMEOUT -> Reason.TIMEOUT;
             case NETWORK -> Reason.NETWORK;

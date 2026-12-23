@@ -19,8 +19,11 @@ class AiJobs {
      * duty that does not stop with the subscription, so this job does not go through the active-tenant loop.
      */
     @Bean
-    RecurringTask<Void> aiCallsHousekeeping(AiCallLog callLog) {
+    RecurringTask<Void> aiCallsHousekeeping(AiCallLog callLog, AssistantQuestionLog questions) {
         return Tasks.recurring(HOUSEKEEPING, Schedules.daily(BusinessClock.DEFAULT_ZONE, LocalTime.of(3, 20)))
-                .execute((instance, context) -> callLog.housekeeping());
+                .execute((instance, context) -> {
+                    callLog.housekeeping();
+                    questions.housekeeping();
+                });
     }
 }
