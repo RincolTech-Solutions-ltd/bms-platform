@@ -40,7 +40,8 @@ their phone changes, so a form that only refuses would refuse ordinary saves all
 **Worse:**
 
 - After a real clash the person puts their change in again.
-- An app from before this release cannot change roles until it has updated: its request has no version and is refused.
+- An app from before this release cannot change roles until it has updated: its request has no version and is
+  refused, with the words "Reload the app and try again."
 
 **Watch for:**
 

@@ -769,7 +769,8 @@ class TenantOwnerIT extends IntegrationTest {
 
     /**
      * Issue #1436: the roles are taken only over the version they were read with. Two administrators open the same
-     * person; the first takes a role away, and the second, whose form still shows it, saves: refused, and it stays away.
+     * person; the first takes a role away, and the second, whose form still shows it, saves: refused, and the role
+     * stays away.
      */
     @Test
     void aRoleTakenAwayIsNotGivenBackByAnOlderForm() {
@@ -793,14 +794,14 @@ class TenantOwnerIT extends IntegrationTest {
         assertThat(now.get(0).get("role_key").asString()).isEqualTo("cashier");
 
         // A change with no version, as an app from before this sends, is refused too.
-        assertRefused(
-                api.call(
-                        HttpMethod.PUT,
-                        "/api/v1/users/" + cashier + "/roles",
-                        List.of(role("accountant", null)),
-                        ownerSession.accessToken()),
-                HttpStatus.PRECONDITION_REQUIRED,
-                "precondition_required");
+        ResponseEntity<JsonNode> old = api.call(
+                HttpMethod.PUT,
+                "/api/v1/users/" + cashier + "/roles",
+                List.of(role("accountant", null)),
+                ownerSession.accessToken());
+        assertRefused(old, HttpStatus.PRECONDITION_REQUIRED, "precondition_required");
+        // That app shows the detail as it is, so it is a plain sentence.
+        assertThat(old.getBody().get("detail").asString()).isEqualTo("Reload the app and try again.");
     }
 
     @Test

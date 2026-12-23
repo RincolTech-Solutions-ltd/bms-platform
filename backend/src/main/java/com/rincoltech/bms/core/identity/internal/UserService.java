@@ -500,7 +500,7 @@ class UserService implements TenantAdmins {
      */
     @Transactional
     UserResponse setRoles(UUID userId, String ifMatch, List<RoleAssignmentRequest> requested) {
-        int expected = Versions.fromIfMatch(ifMatch);
+        int expected = Versions.fromIfMatch(ifMatch, "Reload the app and try again.");
         owners.lockShared();
         Principal admin = CurrentPrincipal.require();
         UserResponse before = lockUser(userId);
