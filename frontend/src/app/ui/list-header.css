@@ -206,7 +206,8 @@
 
 /* Nothing slides: the top bar and the chips leave with the page, and the search and the headings stay. */
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
-  .staff-bar-list,
+  /* Only where a search stays in its place: a bar that stands alone never leaves, or the menu and the shop would be out of reach. */
+  .staff-bar-list:not(.staff-bar-alone),
   .lh-chips {
     position: relative;
     top: auto;

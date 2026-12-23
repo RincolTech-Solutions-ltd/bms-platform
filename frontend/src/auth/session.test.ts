@@ -12,7 +12,7 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-const answer = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+const answer = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Bms-Build': 'test' } }));
 
 describe('session restore on reload', () => {
   it('restores the signed-in user from a valid refresh cookie with one call', async () => {

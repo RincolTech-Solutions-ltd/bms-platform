@@ -331,6 +331,8 @@ export type SendOutcome =
 export function classify(status: number, body: unknown): SendOutcome {
   const b = (body ?? {}) as { id?: string; sale_no?: string; code?: string; detail?: string; errors?: { field?: string; message?: string }[] };
   if (status >= 200 && status < 300 && b.id) return { kind: 'sent', sale: { id: b.id, saleNo: b.sale_no ?? '' } };
+  // Our server never saw it (ADR-222): waits for as long as the server is down, and is never given up on.
+  if (b.code === 'app_updating') return { kind: 'retry', message: 'No connection to the server.', answered: false };
   if (status === 401) return { kind: 'auth' };
   if (status === 422 && b.code === OTHER_USER_CODE) return { kind: 'held' };
   if (status === 409 && IN_PROGRESS_CODES.includes(b.code ?? '')) {

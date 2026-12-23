@@ -556,3 +556,31 @@ describe('an item kept at save, in flight from its form (issue #844)', () => {
     expect(next.snapshot().items[0]).toMatchObject({ id: 'a', key: 'key-a', state: 'sent' });
   });
 });
+
+describe('something else answers in our server\'s place (ADR-222)', () => {
+  const page = { status: 503, body: { code: 'app_updating' } };
+
+  it('one record stopped on its way while our server is up is given up on and told, and what is behind it goes', async () => {
+    const { engine, sent, deps, tick } = setup(async (i) => (i.id === 'a' ? page : ok(i)), { serverUp: async () => true });
+    await engine.queue(item('a', 0));
+    await engine.queue(item('b', 1));
+    for (let n = 0; n < 10; n += 1) {
+      tick(900_000);
+      await engine.sync();
+    }
+    const items = engine.snapshot().items;
+    expect(items.find((i) => i.id === 'a')?.state).toBe('failed');
+    expect(deps.report).toHaveBeenCalledTimes(1);
+    expect(sent.some((s) => s.startsWith('b:'))).toBe(true);
+  });
+
+  it('nothing is given up on while the server does not answer the ping', async () => {
+    const { engine, tick } = setup(async () => page, { serverUp: async () => false });
+    await engine.queue(item('a', 0));
+    for (let n = 0; n < 30; n += 1) {
+      tick(3_600_000);
+      await engine.sync();
+    }
+    expect(engine.snapshot().items[0]?.state).toBe('queued');
+  });
+});

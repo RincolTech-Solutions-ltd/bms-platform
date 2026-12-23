@@ -754,7 +754,9 @@ Notes:
   the signed-in person's whenever a token is held) and never while an offline sign-out is still ending its session
   (`logoutPending`, ADR-067 decision 9). The check is made on every render, since an abandoned, late session refresh can land
   under a different person's cookie at any time; it adds no permission and grants nothing the saved profile did not already
-  hold. Tests: `route.dom.test.tsx`.
+  hold. Tests: `route.dom.test.tsx`. An answer that is not from our API (the server is off and Cloudflare answers for it) counts
+  as no answer (ADR-222); only the API's own refusal of the refresh cookie ends the session. Tests: `reach.test.ts`,
+  `server-down.dom.test.tsx`.
 - Retail cash book (ADR-022, FR-RET-32, migration V34): the ten `retail.cashbook.*`,
   `retail.savings.*`, `retail.banking.record`, `retail.expense.*`, `retail.withdrawal.record` and
   `retail.advance.*` permissions are rows of the matrix above, seeded by the cash book migration.

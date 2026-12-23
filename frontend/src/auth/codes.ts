@@ -1,3 +1,5 @@
+import { UNREACHABLE_WORDS } from '../offline/reach';
+
 // Pure helpers for the sign-in screens; unit tested in codes.test.ts.
 
 /** The second factor as typed: a 6 digit TOTP code or a recovery code (FR-IAM-06, FR-IAM-11). */
@@ -53,6 +55,7 @@ const PLAIN: Record<string, string> = {
   reset_link_expired: 'This reset link has expired (it works for one hour). Ask for a new one from the sign-in page.',
   // Per address as well as per connection since ADR-059, so the words do not say "from here".
   rate_limited: 'Too many tries. Wait a few minutes and try again.',
+  app_updating: UNREACHABLE_WORDS,
   sign_in_busy: 'Sign-in is busy right now. Wait a moment and try again.',
 };
 
