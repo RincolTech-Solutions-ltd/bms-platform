@@ -12,10 +12,13 @@ export interface WorthHeads { columns: string }
 
 const amountOf = (minor: number | undefined) => money(minor ?? 0).split(' ')[1] ?? '';
 
-/** The width of an amount in the row's own text, a digit a little over its real width. */
+/** Ten digits or more take the next size down, so the name keeps its room on a phone 360 wide. */
+const long = (amount: string) => amount.replace(/\D/g, '').length > 9;
+
+/** The width of an amount in rem, a digit and a comma each a little over their real width in Open Sans. */
 const wide = (amount: string) => {
   const digits = amount.replace(/\D/g, '').length;
-  return digits * 0.6 + (amount.length - digits) * 0.3 + 0.1;
+  return (digits * 0.578 + (amount.length - digits) * 0.28 + 0.06) * (long(amount) ? 0.875 : 1);
 };
 
 const columnFor = (amounts: string[]) => `${Math.max(4.75, ...amounts.map(wide)).toFixed(2)}rem`;
@@ -31,14 +34,15 @@ export function WorthHeadings({ columns }: WorthHeads) {
 }
 
 function WorthRow({ name, group, warnings, columns, total = false, onOpen }: { name: string; group: StockSummaryGroup; warnings: string[]; columns: string; total?: boolean; onOpen: () => void }) {
-  const figure = (word: string, minor: number | undefined) => <span className="ps-figure"><span className="ps-figure-name">{word}, UGX </span><span className="sw-amount">{amountOf(minor)} </span></span>;
+  const figure = (word: string, minor: number | undefined) => <span className="ps-figure"><span className="ps-figure-name">{word}, UGX </span><span className={long(amountOf(minor)) ? 'sw-amount sw-long' : 'sw-amount'}>{amountOf(minor)} </span></span>;
   return (
     <li className={total ? 'sw-total' : undefined}>
       <button type="button" className="ps-line sw-line sw-row" onClick={onOpen}>
         <span className="sw-name">
           <span className="sw-words">{name} </span>
-          {!total && group.items_count !== undefined && <span className="ps-note"><span className="num">{group.items_count.toLocaleString('en')}</span><span className="visually-hidden"> {group.items_count === 1 ? 'item' : 'items'}. </span></span>}
+          {/* The sign before the count: where the line is short the count gives way, never the sign or the name. */}
           {!total && warnings.length > 0 && <span className="sw-flag"><span aria-hidden="true">{icons.warning}</span><span className="visually-hidden">{warnings.join('. ')}. </span></span>}
+          {!total && group.items_count !== undefined && <span className="ps-note"><span className="num">{group.items_count.toLocaleString('en')}</span><span className="visually-hidden"> {group.items_count === 1 ? 'item' : 'items'}. </span></span>}
         </span>
         {columns !== '' && (
           <span className="ps-figures" style={{ gridTemplateColumns: columns }}>

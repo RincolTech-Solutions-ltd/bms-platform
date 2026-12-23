@@ -166,6 +166,16 @@ it('keeps the full table on a laptop and on paper, and the rows off both', async
   await phone.close();
 });
 
+it.each(['no-preference', 'reduce'] as const)('keeps the bar in reach far down a loan, motion: %s (issue #1442)', async (reducedMotion) => {
+  const p = await open('loan', 360, 760);
+  await p.emulateMedia({ reducedMotion });
+  await p.evaluate(() => window.scrollTo(0, 600));
+  await p.waitForTimeout(300);
+  expect(await p.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+  expect((await p.locator('.staff-bar').boundingBox())?.y).toBe(0);
+  await p.close();
+});
+
 it('opens a payment to its parts by keyboard', async () => {
   const p = await open('loan', 412, 915);
   const summary = p.getByRole('list', { name: 'Payments' }).locator('summary').first();

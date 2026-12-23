@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const FIRST = '0000000000000001';
 const WITHDRAWN = '0000000000000002';
+const CONFIG = '/app-config.json';
 const page = (build: string) => `<meta name="bms-build" content="${build}" />`;
 
 function phone() {
@@ -25,12 +26,15 @@ function phone() {
     match: async (r: string) => [...kept.values()].map((files) => files.get(pathOf(r))).find(Boolean)?.clone(),
   };
   let served = FIRST;
+  let off = false;
   const basic = (x: Response): Response => {
     const clone = x.clone.bind(x);
     return Object.defineProperties(x, { type: { value: 'basic' }, clone: { value: () => basic(clone()) } });
   };
   const fetch = async (r: string | { url: string }) => {
     const path = pathOf(r);
+    if (off) return basic(new Response('<title>Error 1033</title>', { status: 530, headers: { 'Content-Type': 'text/html' } }));
+    if (path === CONFIG) return basic(new Response('{"platformHost":"shop"}', { headers: { 'Content-Type': 'application/json' } }));
     if (path === '/index.html') return basic(new Response(page(served), { headers: { 'Content-Type': 'text/html' } }));
     if (path === '/offline-files.json') return basic(new Response(JSON.stringify({ build: served, shell: [`assets/a-${served}.js`], required: [], optional: [] }), { headers: { 'Content-Type': 'application/json' } }));
     return basic(path.includes(served) ? new Response('file', { headers: { 'Content-Type': 'text/javascript' } }) : new Response('', { status: 404 }));
@@ -52,13 +56,13 @@ function phone() {
     active = true;
     on.get('message')?.({ data: { type: 'BMS_SAVE_FOR_OFFLINE' }, waitUntil });
     await Promise.all(waits);
-    return async (url: string) => {
+    return async (url: string, mode = 'navigate') => {
       let answer: Promise<Response> | undefined;
-      on.get('fetch')?.({ request: { method: 'GET', mode: 'navigate', url }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
+      on.get('fetch')?.({ request: { method: 'GET', mode, url }, respondWith: (r: Promise<Response>) => (answer = r), stopImmediatePropagation: () => undefined, waitUntil });
       return (await (await answer)?.text()) ?? '';
     };
   };
-  return { update, kept };
+  return { update, kept, serverOff: () => (off = true) };
 }
 
 describe('a release that is taken back (issue #1433)', () => {
@@ -70,5 +74,20 @@ describe('a release that is taken back (issue #1433)', () => {
     for (const path of ['/staff', '/staff/retail/sale', '/']) expect(await open(`http://shop${path}`)).toContain(FIRST);
     expect([...(kept.get(`bms-assets-${FIRST}`)?.keys() ?? [])]).toContain(`/assets/a-${FIRST}.js`);
     expect(await kept.get('bms-offline-status')?.get('/__bms-offline-ready')?.clone().json()).toMatchObject({ build: FIRST });
+  });
+});
+
+describe('the server is off and Cloudflare answers for it (ADR-222)', () => {
+  it('opens the saved app with its kept host configuration, and says so plainly once the files are gone', async () => {
+    const { update, kept, serverOff } = phone();
+    const open = await update(FIRST);
+    expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
+    serverOff();
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
+    kept.delete(`bms-assets-${FIRST}`);
+    const gone = await open('http://shop/staff');
+    expect(gone).toContain('BMS cannot be reached right now');
+    expect(gone).not.toContain('Error 1033');
   });
 });

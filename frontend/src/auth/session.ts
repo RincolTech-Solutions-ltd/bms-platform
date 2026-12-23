@@ -1,4 +1,5 @@
 import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+import { notOurServer, ourRefusal } from '../offline/reach';
 import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
 import { forgetReturn, rememberReturn, takeReturn, type ReturnTo } from './return-to';
 
@@ -133,7 +134,7 @@ export function subscribe(listener: Listener): () => void {
 let inFlight: Promise<boolean> | null = null;
 let unreachable = false;
 
-/** True when the last refresh got no answer at all (no network), rather than a refusal (ADR-067 decision 9). */
+/** True when the last refresh got no answer of our API (no network, or the server down), rather than a refusal (ADR-067 decision 9, ADR-222). */
 export function refreshFailedOffline(): boolean {
   return unreachable;
 }
@@ -184,8 +185,10 @@ export const REFRESH_LOCK_HOLD_MS = 15_000;
  * (`refreshFailedOffline`), as a dropped one always has. A rotation the server still took after it ended leaves this tab with
  * the old cookie, and the next rotation reads as reuse and ends the session: accepted as rare (ADR-014, issue #1348).
  */
+let rotating: AbortController | null = null;
 function rotation(): Promise<Response> {
   const stop = new AbortController();
+  rotating = stop;
   const timer = setTimeout(() => stop.abort(new DOMException('The refresh took too long.', 'TimeoutError')), REFRESH_LOCK_HOLD_MS);
   return fetch(refreshPath, { method: 'POST', credentials: 'same-origin', headers: tenantHeaders(), signal: stop.signal }).finally(() => clearTimeout(timer));
 }
@@ -221,8 +224,14 @@ export function refreshSession(startup = false): Promise<boolean> {
     return Promise.resolve(false);
   }
   if (!inFlight) {
+    const generation = signInGeneration;
     inFlight = acrossTabs(() => rotation())
       .then(async (response) => {
+        // Somebody signs in meanwhile: this answer is for whoever was here before, and is ignored. Theirs is the session, once it is there.
+        if (generation !== signInGeneration) return accessToken !== null;
+        // Only our API's own refusal of the cookie ends a session (ADR-222). Any other failure (whoever answers in its place, a failure
+        // of the server, "too many tries") says nothing about the session, so it reads as no answer.
+        if (response.ok ? notOurServer(response) : !ourRefusal(response)) throw new TypeError('The server could not be reached.');
         unreachable = false;
         if (!response.ok) {
           setAccessToken(null);
@@ -233,6 +242,7 @@ export function refreshSession(startup = false): Promise<boolean> {
         return Boolean(body.access_token);
       })
       .catch(() => {
+        if (generation !== signInGeneration) return accessToken !== null;
         unreachable = true;
         return false;
       })
@@ -306,9 +316,11 @@ function deadline(ms: number): { controller: AbortController; clear: () => void 
 let signInGeneration = 0;
 let pendingLogoutCall: AbortController | null = null;
 
-/** A sign-in is starting: abort any pending-logout call first, so its answer cannot replace the new person's cookie. */
+/** A sign-in is starting: abort any pending-logout call and any refresh first, so its answer cannot replace the new person's cookie or token. */
 export function cancelPendingLogout(): void {
   signInGeneration += 1;
+  rotating?.abort(new DOMException('A sign-in started.', 'AbortError'));
+  rotating = null;
   pendingLogoutCall?.abort(new DOMException('A sign-in started.', 'AbortError'));
   pendingLogoutCall = null;
 }
@@ -333,7 +345,7 @@ export async function endPendingLogout(): Promise<boolean> {
       signal: limit.controller.signal,
     });
     // 401: the server already refuses the cookie, so the session is gone; any other refusal may be passing.
-    if (!refreshed.ok && refreshed.status !== 401) return false;
+    if (refreshed.ok ? notOurServer(refreshed) : refreshed.status !== 401 || !ourRefusal(refreshed)) return false;
     const token = refreshed.ok ? ((await refreshed.json()) as { access_token?: string | null }).access_token : null;
     if (token) {
       const out = await fetch('/api/v1/auth/logout', {
@@ -342,7 +354,7 @@ export async function endPendingLogout(): Promise<boolean> {
         headers: { ...tenantHeaders(), Authorization: `Bearer ${token}` },
         signal: limit.controller.signal,
       });
-      if (!out.ok) return false;
+      if (!out.ok || notOurServer(out)) return false;
     }
     if (generation !== signInGeneration) return false;
     clearLogoutPending();

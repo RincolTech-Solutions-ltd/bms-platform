@@ -288,3 +288,10 @@ describe('the installed app theme colour', () => {
     expect(html).toContain(`<meta name="theme-color" content="${THEME_COLOURS.light}" />`);
   });
 });
+
+it('a logo that cannot be read is the name in words, never a broken picture (ADR-222)', () => {
+  render(<BrandBar brand={{ ...PLATFORM_BRAND, name: 'Test Shop 01', logoSrc: '/api/v1/branding/logo' }} />);
+  fireEvent.error(screen.getByRole('img', { name: 'Test Shop 01' }));
+  expect(screen.queryByRole('img', { name: 'Test Shop 01' })).toBeNull();
+  expect(screen.getByText('Test Shop 01')).toBeTruthy();
+});

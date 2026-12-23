@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => {
   const state = { refreshOk: true, refreshes: 0, supplierPosts: 0 };
-  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'Bms-Build': 'test' } });
   const Base = globalThis.Request;
   globalThis.Request = class extends Base {
     constructor(input: RequestInfo | URL, init?: RequestInit) {

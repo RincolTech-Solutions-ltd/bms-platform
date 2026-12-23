@@ -145,7 +145,7 @@ describe('single flight', () => {
 
 describe('when the session really has ended', () => {
   it('a refused refresh still shows the sign-in message, and the write is not sent again', async () => {
-    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ code: 'unauthenticated' }), { status: 401 }));
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ code: 'unauthenticated' }), { status: 401, headers: { 'Bms-Build': 'test' } }));
     const failure = await retail.createSupplier(supplier).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(RetailError);
     expect((failure as RetailError).message).toBe(SESSION_ENDED);

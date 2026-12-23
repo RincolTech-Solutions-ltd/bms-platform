@@ -6,6 +6,7 @@ import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/re
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subscribe } from '../../auth/session';
+import { PING_EVERY_MS } from '../../offline/connectivity';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -231,16 +232,25 @@ function StaffLayout() {
   useEffect(() => {
     // Back online after opening offline: restore the session, or ask for a sign-in.
     if (!offline || !offlineMe || token !== null) return;
-    return offline.connectivity.subscribe(() => {
+    let live = true;
+    let again: number | undefined;
+    const ask = () => {
+      window.clearTimeout(again);
       if (!offline.connectivity.online()) return;
       void refreshSession(true).then((ok) => {
         if (ok) setOfflineMe(null);
         else if (!refreshFailedOffline()) {
           sentToSignIn(here());
           void navigate({ to: '/sign-in' });
-        }
+        } else if (live) again = window.setTimeout(ask, PING_EVERY_MS); // The server is there but could not say (ADR-222).
       });
-    });
+    };
+    const stop = offline.connectivity.subscribe(ask);
+    return () => {
+      live = false;
+      stop();
+      window.clearTimeout(again);
+    };
   }, [offline, offlineMe, token, navigate, here]);
   useEffect(() => {
     if (signedIn && !mock) void push.sync();
