@@ -1,11 +1,11 @@
 package com.rincoltech.bms.core.help.internal;
 
 import com.rincoltech.bms.core.ai.LlmClient;
-import com.rincoltech.bms.core.ai.TypedNumbers;
 import com.rincoltech.bms.core.help.FigureNotes;
 import com.rincoltech.bms.core.help.FigureQuestions;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.TypedNumbers;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;

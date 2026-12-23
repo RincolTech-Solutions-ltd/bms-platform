@@ -1,4 +1,4 @@
-package com.rincoltech.bms.core.ai;
+package com.rincoltech.bms.kernel;
 
 import java.util.ArrayList;
 import java.util.Arrays;

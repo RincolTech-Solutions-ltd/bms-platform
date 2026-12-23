@@ -278,7 +278,9 @@ class AskBusinessService {
                             default ->
                                 (owed.containsKey(f.id())
                                                 ? "Owes " + Money.display(owed.get(f.id()), reach.currency())
-                                                : "No running loan")
+                                                : reach.everything()
+                                                        ? "No running loan"
+                                                        : "No running loan you can see")
                                         + (reach.branches().size() > 1
                                                         && reach.branches().containsKey(f.branchId())
                                                 ? ", " + reach.branches().get(f.branchId())

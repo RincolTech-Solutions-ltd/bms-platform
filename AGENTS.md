@@ -682,7 +682,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   sentence. `AskRealQuestionsTest` asks the 85 questions of `OwnerQuestions` of a real model, by hand, never in CI; `AskReplayTest`
   plays the model's choices again from `ask/owner-answers.json`. Nobody may use it until `BMS_ASK_TENANTS` names a business, and
   while `AiNotice.ASK_IN_FORCE` is false only one that is marked `tenants.made_up` (the proposed notice is `AiNoticeNext`). A phone,
-  ID or account number in a typed question is found by `core.ai` `TypedNumbers`, for this and for Ask BMS on figures. The screen comes next; until then lending keeps the question box of ADR-176.
+  ID or account number in a typed question is found by `kernel` `TypedNumbers`, for this and for Ask BMS on figures. The screen comes next; until then lending keeps the question box of ADR-176.
 - **Built (the lending morning brief is three plain things to do, issue #1377, ADR-215):** migration `V194` (deletes the ended job's
   row), no permission or notice change; `GET /lending/advisor/brief` has a new body. `lending.advisor.internal.MorningBrief` ranks and
   writes at most three points (what is happening, why today, one thing to do, the screen) over the new port

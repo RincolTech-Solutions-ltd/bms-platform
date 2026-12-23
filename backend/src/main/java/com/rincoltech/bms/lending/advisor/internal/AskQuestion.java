@@ -1,6 +1,6 @@
 package com.rincoltech.bms.lending.advisor.internal;
 
-import com.rincoltech.bms.core.ai.TypedNumbers;
+import com.rincoltech.bms.kernel.TypedNumbers;
 import com.rincoltech.bms.lending.insights.LoanRecords.Directory;
 import com.rincoltech.bms.lending.insights.LoanRecords.Named;
 import java.io.IOException;
@@ -119,9 +119,9 @@ final class AskQuestion {
     private static final Pattern NINE =
             Pattern.compile("(?<!\\d|\\d,)[2-7](?:[^\\p{L}\\d]{0,3}\\d){8}(?![^\\p{L}\\d]{0,3}\\d)");
 
-    /** A number standing alone that may be a sum of money, {@code 5,000,000} or {@code 5000000}. */
+    /** A number standing alone that may be a sum of money, {@code 5,000,000} or {@code 5000000}, or a small one such as {@code 02}. */
     private static final Pattern SUM =
-            Pattern.compile("(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{4,12})"
+            Pattern.compile("(?<![\\d,.]|\\d[^\\p{L}\\d]{1,3})(\\d{1,3}(?:,\\d{3})+|\\d{4,12}|0\\d)"
                     + "(?![\\d]|,\\d|[^\\p{L}\\d]{1,3}\\d)");
 
     private static final Pattern TOKEN = Pattern.compile(
@@ -187,6 +187,11 @@ final class AskQuestion {
         // A private character, which is neither a word nor a digit to what reads the rest.
         String t = SUM.matcher(ID_NUMBER.matcher(text).replaceAll(" " + TAKEN_OUT + " "))
                 .replaceAll(m -> {
+                    if (m.group(1).length() == 2) {
+                        // Part of a name, "Borrower 02", not the beginning of a phone number: nothing stands beside it.
+                        sums.add(m.group(1));
+                        return "\uE000";
+                    }
                     if (!money(m.group(1))) {
                         return Matcher.quoteReplacement(m.group());
                     }

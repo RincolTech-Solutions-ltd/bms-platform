@@ -46,6 +46,21 @@ class AskQuestionTest {
         assertThat(clean("show me LN000123").sent()).isEqualTo("show me M1's loan");
     }
 
+    /** A name with a small number in it is matched whole; the number is not taken for the beginning of a phone number. */
+    @Test
+    void frAia18_aNumberInANameIsPartOfTheName() {
+        Directory numbered = new Directory(
+                List.of(new Named(TALO, "Test Borrower 02", MAIN), new Named(VESKA, "Test Borrower 03", MAIN)),
+                List.of(),
+                List.of(),
+                Map.of());
+        for (String text : List.of("How is Test Borrower 03 paying?", "is Test Borrower 03 late, or 0700000003?")) {
+            Cleaned c = AskQuestion.clean(text, numbered, new AskCodes(), Map.of());
+            assertThat(c.choice()).as(text).isNull();
+            assertThat(c.sent()).as(text).contains("is M1 ").doesNotContainPattern("\\d{2}");
+        }
+    }
+
     @Test
     void frAia18_aNameALittleMisspeltIsStillThatPerson() {
         assertThat(clean("does Veka Mosengo still owe").sent()).isEqualTo("does M1 still owe");
