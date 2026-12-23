@@ -80,7 +80,7 @@ describe('repayment form', () => {
 describe('advance list, detail and outstanding report', () => {
   it('shows the balance of each advance and the filter', () => {
     const client = new QueryClient();
-    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing, settled]);
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing, settled]);
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
     // Issue #1139: the days at the top, above Show, as on the other cash book lists.
     expect(out.indexOf('period-picker')).toBeGreaterThan(-1);
@@ -102,7 +102,7 @@ describe('advance list, detail and outstanding report', () => {
     const old1: Advance = { ...owing, id: 'a3', advance_no: 'ADV-000003', business_date: daysBefore(today, 90), balance_minor: 70000 };
     const old2: Advance = { ...owing, id: 'a4', advance_no: 'ADV-000004', business_date: daysBefore(today, 60), balance_minor: 30000 };
     const voidedOld: Advance = { ...old2, id: 'a5', voided: true };
-    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing]);
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing]);
     client.setQueryData(['retail', 'advances', undefined, true, undefined, undefined], [owing, old1, old2, voidedOld]);
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
     expect(out).toContain('2 advances from other days still owe');
@@ -113,7 +113,7 @@ describe('advance list, detail and outstanding report', () => {
   it('says plainly when older advances could not be checked, with a way to Still owing', () => {
     // A failed check stays failed on this render (no retry when the screen mounts), as after a real failure.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
-    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 30), today], [owing]);
+    client.setQueryData(['retail', 'advances', undefined, false, daysBefore(today, 29), today], [owing]);
     client.getQueryCache().build(client, { queryKey: ['retail', 'advances', undefined, true, undefined, undefined] }).setState({ status: 'error', error: new Error('offline'), fetchStatus: 'idle' });
     const out = page('admin', <AdvanceList onOpen={() => undefined} />, client, null);
     expect(out).toContain('Could not check older advances.<');

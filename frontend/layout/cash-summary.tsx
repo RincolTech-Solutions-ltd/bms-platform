@@ -35,7 +35,7 @@ const rows: CashDailyRow[] = [
   day(b, daysBefore(today, 2), { banking_flag: 'surplus', banked_minor: 990000000, banking_difference_minor: 15691300 }),
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-client.setQueryData(['retail', 'cash-daily', undefined, daysBefore(today, 7), today], { currency: 'UGX', from: daysBefore(today, 7), to: today, items: rows });
+client.setQueryData(['retail', 'cash-daily', undefined, daysBefore(today, 6), today], { currency: 'UGX', from: daysBefore(today, 6), to: today, items: rows });
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/cash-summary')}>

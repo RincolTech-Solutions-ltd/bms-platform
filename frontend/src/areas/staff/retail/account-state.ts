@@ -1,4 +1,4 @@
-import { RETAIL_CURRENCY, RetailError, businessToday, daysBefore, type AccountEdit, type AccountPaymentRequest, type CustomerAccount, type OpenSale } from '../../../api/retail';
+import { RETAIL_CURRENCY, RetailError, businessToday, lastDays, type AccountEdit, type AccountPaymentRequest, type CustomerAccount, type OpenSale } from '../../../api/retail';
 import { formatMinor, parseMinor } from '../../../components/money';
 
 const fmt = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
@@ -30,7 +30,7 @@ export const methodWords = (method: string | undefined): string => METHOD_WORDS[
 /** A statement shows the last 90 days unless asked otherwise, ending today in the business's time zone. */
 export function defaultStatementRange(now: Date = new Date()): { from: string; to: string } {
   const to = businessToday(now);
-  return { from: daysBefore(to, 89), to };
+  return lastDays(90, to);
 }
 
 // ---- Allocation ---------------------------------------------------------------------------------

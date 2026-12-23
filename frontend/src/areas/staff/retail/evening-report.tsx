@@ -20,7 +20,7 @@ import { showDate } from './maths';
 import { canUse } from './permissions';
 import { Gate, Problem, money, useIsPhone } from './ui';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
-import { waiting } from '../../../offline/outbox';
+import { type OutboxItem, waiting } from '../../../offline/outbox';
 import { nothingSaved, savedTime, useReportOffline } from '../../../offline/saved-report';
 import { qtyWords } from './units-state';
 import { Amounts } from '../../../components/Amounts';
@@ -207,19 +207,28 @@ export interface EveningKnown {
   /** When the answer was read, or the copy sent, in words. */
   at: string;
   sent: boolean;
-  /** Sales kept on this phone and not sent yet. */
+  /** Sales of this day kept on this phone and not sent yet. */
   waiting: number;
   /** What another person put in on this phone and is not sent yet. */
   others: number;
 }
 
+const waitsOf = (known: EveningKnown): string[] => [
+  known.waiting > 0 && `${known.waiting} ${known.waiting === 1 ? 'sale' : 'sales'} on this phone not sent yet.`,
+  known.others > 0 && 'Another person\'s work on this phone is not sent yet.',
+].filter((w): w is string => w !== false);
+
+/** What is said beside a total that may not hold everything: what waits on this phone, and when an older answer was read. */
+export function besideTotalWords(known: EveningKnown): string[] {
+  if (known.sent) return [];
+  const waits = waitsOf(known);
+  return [...waits.map((w) => `${w.replace(/\.$/, '')}, so not in this total.`), ...(known.fresh ? [] : [`This total was read at ${known.at}.`])];
+}
+
 /** What is said in place of a total when the answer has no sale. Only a fresh answer, with nothing waiting, says there was none. */
 export function noSalesWords(known: EveningKnown, today: boolean): { head: string; more: string[] } {
   if (known.sent) return { head: `No sales when this was sent, at ${known.at}`, more: [] };
-  const waits = [
-    known.waiting > 0 && `${known.waiting} ${known.waiting === 1 ? 'sale' : 'sales'} on this phone not sent yet.`,
-    known.others > 0 && 'Another person\'s work on this phone is not sent yet.',
-  ].filter((w): w is string => w !== false);
+  const waits = waitsOf(known);
   if (known.fresh && waits.length === 0) return { head: today ? 'No sales yet today' : 'No sales on this day', more: [] };
   return { head: 'Not known yet', more: [...waits, `No sales when this was read, at ${known.at}.`] };
 }
@@ -255,6 +264,7 @@ export function EveningReportView({ r, known = JUST_READ }: { r: EveningReport; 
               <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
               <Paid day={total} />
             </KeyFigure>
+            {besideTotalWords(known).map((w) => <p key={w} className="hint">{w}</p>)}
             <p>{salesWord(total.sale_count ?? 0)}</p>
             <Compared now={total.sales_minor ?? 0} then={total.yesterday} label={yesterday} />
             <Compared now={total.sales_minor ?? 0} then={total.last_week} label={lastWeek} />
@@ -284,8 +294,15 @@ function errorStatus(error: unknown): unknown {
   return typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : undefined;
 }
 
-/** How long an answer counts as just read: a little over two looks of the page by itself. */
+/** How long an answer about today counts as just read (a day that is over keeps its words): a little over two looks of the page by itself. */
 const FRESH_MS = 5 * 60_000;
+
+/** Whether an answer still holds: read once its day was over, or just now. */
+export const stillTrue = (day: string, readAt: number, now: number): boolean => businessToday(new Date(readAt)) > day || now - readAt < FRESH_MS;
+
+/** The sales among what waits on this phone that are of `day`. */
+export const salesOfDay = (items: OutboxItem[], day: string): number =>
+  items.filter((i) => i.request !== undefined && (i.request.sale_date ?? businessToday(new Date(i.occurredAt))) === day).length;
 
 export function EveningReportPage() {
   const { me } = useStaff();
@@ -328,8 +345,11 @@ export function EveningReportPage() {
   });
   const offline = useReportOffline();
   const outbox = useOutbox();
-  const waitingSales = waiting(outbox.items, outbox.formHeld).filter((i) => i.request !== undefined).length;
-  const others = useOffline()?.othersWaiting ?? 0;
+  // Of the day on screen: a sale made today says nothing about last Sunday.
+  const waitingSales = salesOfDay(waiting(outbox.items, outbox.formHeld), chosen);
+  // Their days are not known here, so they count for today alone.
+  const othersNow = useOffline()?.othersWaiting ?? 0;
+  const others = chosen === today ? othersNow : 0;
   // Looked at every half minute, so an answer that could not be read again grows old on the page.
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
@@ -352,7 +372,7 @@ export function EveningReportPage() {
   useSaysCovers(r?.covers);
   const known: EveningKnown = asSent
     ? { fresh: false, at: savedTime(Date.parse(sentAt ?? '')), sent: true, waiting: 0, others: 0 }
-    : { fresh: !offline && !live.isError && live.failureCount === 0 && clock - live.dataUpdatedAt < FRESH_MS, at: savedTime(live.dataUpdatedAt), sent: false, waiting: waitingSales, others };
+    : { fresh: !offline && !live.isError && live.failureCount === 0 && stillTrue(chosen, live.dataUpdatedAt, clock), at: savedTime(live.dataUpdatedAt), sent: false, waiting: waitingSales, others };
   const at = sentAt ? new Date(sentAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: live.data?.timezone ?? undefined }) : '';
   const phone = useIsPhone();
   return (

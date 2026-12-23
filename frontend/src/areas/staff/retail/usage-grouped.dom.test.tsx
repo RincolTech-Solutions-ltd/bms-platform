@@ -85,7 +85,7 @@ const head = async (title: RegExp) => {
 };
 
 beforeAll(() => {
-  // Only the date: the last 30 days then reach back to 20 September, so both months are in the list.
+  // Only the date: the last 30 days then reach back to 21 September, so both months are in the list.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-20T09:00:00Z'));
 });
@@ -110,7 +110,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(shopA.textContent).toContain('UGX 5,250');
     expect(shopA.textContent).toContain('3 records: 2 used, 1 damaged, at buying price');
     expect((await head(/^Test Branch B/)).textContent).toContain('UGX 9,000');
-    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'], from: '2026-09-20', to: '2026-10-20' });
+    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'], from: '2026-09-21', to: '2026-10-20' });
 
     fireEvent.click(shopA);
     const year = await head(/^2026/);

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { daysBefore } from '../../api/retail';
+import { daysBefore, lastDays } from '../../api/retail';
 import { DateRangeFields } from './DateField';
 import { Sheet } from './Sheet';
 
@@ -24,7 +24,7 @@ export function quickChoices(today: string): QuickChoice[] {
   return [
     { label: 'Today', from: today, to: today },
     { label: 'Yesterday', from: yesterday, to: yesterday },
-    { label: 'Last 7 days', from: daysBefore(today, 6), to: today },
+    { label: 'Last 7 days', ...lastDays(7, today) },
     { label: 'This month', from: `${today.slice(0, 8)}01`, to: today },
     { label: 'Last month', from: `${lastOfLastMonth.slice(0, 8)}01`, to: lastOfLastMonth },
     { label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },

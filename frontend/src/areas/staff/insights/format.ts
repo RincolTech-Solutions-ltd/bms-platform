@@ -1,4 +1,4 @@
-import { daysBefore } from '../../../api/retail';
+import { lastDays } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
 
 // Formatting of insights values. Money comes as integer minor units and is formatted only by
@@ -50,13 +50,13 @@ export function presetRange(preset: string, today: string): { from: string; to: 
     case 'today':
       return { from: to, to };
     case '7d':
-      return { from: daysBefore(to, 6), to };
+      return lastDays(7, to);
     case '30d':
-      return { from: daysBefore(to, 29), to };
+      return lastDays(30, to);
     case 'quarter':
-      return { from: daysBefore(to, 89), to };
+      return lastDays(90, to);
     case 'year':
-      return { from: daysBefore(to, 364), to };
+      return lastDays(365, to);
     default:
       // This month to date.
       return { from: `${to.slice(0, 8)}01`, to };
