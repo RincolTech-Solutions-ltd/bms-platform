@@ -130,6 +130,8 @@ it.each(['orders', 'payments', 'receipts', 'bills', 'purchases', 'quotations', '
   const page = await open(browser, { width: 360, height: 760 }, `page=${list}`, {}, 'shop-lists');
   const heights = await page.locator('.ps-line').evaluateAll((all) => all.slice(0, 7).map((l) => Math.round(l.getBoundingClientRect().height)));
   expect(Math.max(...heights), heights.join(' ')).toBeLessThanOrEqual(56);
+  // A heading on two lines would make what stays fixed too tall.
+  for (const h of await page.locator('.lh-heads .ps-headings > span').evaluateAll((all) => all.map((s) => ({ text: s.textContent, height: s.getBoundingClientRect().height })))) expect(h.height, h.text ?? '').toBeLessThanOrEqual(20);
   await page.close();
 });
 

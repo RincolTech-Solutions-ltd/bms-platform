@@ -52,7 +52,7 @@ export function SupplierBillsPage() {
   const help = 'A supplier invoice says what a supplier wants to be paid for goods you received. Record it against the goods, and the page checks it against what you ordered and received.';
   const exporting = <ExportButton exportKey="retail.export.supplier_bills" what="the invoices on screen" params={{ q: query || undefined, open_only: openOnly ? 'true' : undefined }} />;
   if (phone) {
-    const heads: [string, string, string] = ['Still owed, UGX', 'Due on', 'Invoice total'];
+    const heads: [string, string, string] = ['Owed, UGX', 'Due on', 'Total'];
     return (
       <Gate screen="supplierBills" title="Supplier invoices" quietTitle>
         <RecordHeader
