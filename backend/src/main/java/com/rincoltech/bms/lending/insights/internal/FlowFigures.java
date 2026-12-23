@@ -112,7 +112,7 @@ class FlowFigures {
         p = range(s);
         String allocations = "SELECT " + g + " AS g," + """
                  coalesce(sum(a.amount_minor) FILTER (WHERE a.component IN ('principal', 'interest', 'fee')
-                     AND si.due_date BETWEEN :from AND :to AND l.disbursed_on IS NOT NULL
+                     AND si.due_date BETWEEN :from AND :to AND l.disbursed_on IS NOT NULL AND l.status <> 'cancelled'
                      AND (l.written_off_on IS NULL OR l.written_off_on >= :from)
                      AND (l.restructured_on IS NULL OR si.due_date <= l.restructured_on)
                      AND (l.closed_on IS NULL OR l.closed_on >= :from)), 0) AS on_due,

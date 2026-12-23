@@ -7,6 +7,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.lending.insights.GoldenModel.Loan;
 import com.rincoltech.bms.lending.insights.GoldenModel.Pos;
+import com.rincoltech.bms.lending.insights.internal.StoredNights;
 import com.rincoltech.bms.lending.seed.internal.LendingSeeder;
 import java.time.Clock;
 import java.time.Instant;
@@ -77,6 +78,9 @@ class InsightsGoldenIT extends IntegrationTest {
     @Autowired
     BusinessClock clock;
 
+    @Autowired
+    org.springframework.context.ApplicationContext context;
+
     @BeforeEach
     void once() {
         if (a != null) {
@@ -88,6 +92,9 @@ class InsightsGoldenIT extends IntegrationTest {
         seeder.seed(a.slug(), new LendingSeeder.Options(true, 1));
         seeder.seed(b.slug());
         reversedTxn = reverseARepaymentWithALaterOne(a);
+        // The reversal takes the payment back from the day it was made on: the nights since then are put right
+        // (ADR-222).
+        assertThat(StoredNights.work(context, a.tenantId())).isPositive();
         ma = GoldenModel.load(a.tenantId());
         mb = GoldenModel.load(b.tenantId());
     }

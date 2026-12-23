@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * a mistake in the insights queries cannot hide in both places. The formulas are those of
  * {@code docs/specs/lending-insights-metrics.md}.
  */
-final class GoldenModel {
+public final class GoldenModel {
 
     record Loan(
             UUID id,
@@ -31,7 +31,8 @@ final class GoldenModel {
             LocalDate disbursedOn,
             LocalDate writtenOffOn,
             LocalDate closedOn,
-            LocalDate maturity) {}
+            LocalDate maturity,
+            LocalDate restructuredOn) {}
 
     record Item(
             UUID id,
@@ -50,23 +51,26 @@ final class GoldenModel {
 
     record Alloc(UUID txn, UUID appliesTo, UUID item, String component, long amount) {}
 
+    record Waiver(UUID item, String component, long amount, LocalDate on) {}
+
     record Line(LocalDate date, UUID sourceTxn, String key, long debit, long credit) {}
 
-    record Pos(UUID loan, long po, long io, long arrears, int dpd) {}
+    public record Pos(UUID loan, long po, long io, long arrears, int dpd) {}
 
     final Map<UUID, Loan> loans = new HashMap<>();
     final List<Item> items = new ArrayList<>();
     final Map<UUID, Txn> txns = new HashMap<>();
     final List<Alloc> allocs = new ArrayList<>();
+    final List<Waiver> waivers = new ArrayList<>();
     final List<Line> lines = new ArrayList<>();
     final Set<UUID> reversed = new HashSet<>();
 
-    static GoldenModel load(UUID tenant) {
+    public static GoldenModel load(UUID tenant) {
         JdbcClient db = TestDatabase.owner();
         GoldenModel m = new GoldenModel();
         db.sql("""
                         SELECT l.id, l.branch_id, l.officer_user_id, v.product_id, l.member_id, l.status, l.disbursed_on,
-                               l.written_off_on, l.closed_on, l.maturity_date
+                               l.written_off_on, l.closed_on, l.maturity_date, l.restructured_on
                           FROM lending_loans l JOIN lending_loan_product_versions v ON v.id = l.product_version_id
                          WHERE l.tenant_id = ?
                         """)
@@ -83,7 +87,8 @@ final class GoldenModel {
                                 date(rs.getDate(7)),
                                 date(rs.getDate(8)),
                                 date(rs.getDate(9)),
-                                date(rs.getDate(10)))))
+                                date(rs.getDate(10)),
+                                date(rs.getDate(11)))))
                 .list();
         db.sql("""
                         SELECT id, loan_id, due_date, principal_due_minor, interest_due_minor, fees_due_minor,
@@ -132,6 +137,17 @@ final class GoldenModel {
                         rs.getObject(3, UUID.class),
                         rs.getString(4),
                         rs.getLong(5))))
+                .list();
+        db.sql("""
+                        SELECT schedule_item_id, component, amount_minor, business_date
+                          FROM lending_item_waivers WHERE tenant_id = ?
+                        """)
+                .param(tenant)
+                .query((rs, n) -> m.waivers.add(new Waiver(
+                        rs.getObject(1, UUID.class),
+                        rs.getString(2),
+                        rs.getLong(3),
+                        rs.getDate(4).toLocalDate())))
                 .list();
         db.sql("""
                         SELECT e.entry_date, e.source_id, a.system_key, l.debit, l.credit
@@ -192,60 +208,74 @@ final class GoldenModel {
         return out;
     }
 
-    /** Loans active at the end of {@code d}, replaying the allocations dated on or before it. */
-    Map<UUID, Pos> asOf(LocalDate d) {
-        Map<UUID, long[]> byItem = new HashMap<>();
-        for (Alloc a : allocs) {
-            if (a.item() == null) {
-                continue;
-            }
-            long[] v = byItem.computeIfAbsent(a.item(), k -> new long[5]);
-            boolean dated = !txns.get(a.txn()).valueDate().isAfter(d);
-            switch (a.component()) {
-                case "principal" -> v[0] += dated ? a.amount() : 0;
-                case "interest" -> v[1] += dated ? a.amount() : 0;
-                case "interest_rebate" -> {
-                    v[2] += dated ? a.amount() : 0;
-                    v[3] += a.amount();
-                }
-                case "fee" -> v[4] += dated ? a.amount() : 0;
-                default -> {}
-            }
-        }
+    /**
+     * Loans active at the end of {@code d}, by the dates of the money (ADR-222): a payment counts from its value date with the split
+     * it has now, so a reversed one never counts, and what was waived or rebated later was owed then. What was paid is walked over
+     * the instalments, the oldest first.
+     */
+    public Map<UUID, Pos> asOf(LocalDate d) {
         Map<UUID, Pos> out = new HashMap<>();
         for (Loan l : loans.values()) {
             if (l.disbursedOn() == null
+                    || l.status().equals("cancelled")
                     || l.disbursedOn().isAfter(d)
-                    || (l.writtenOffOn() != null && !l.writtenOffOn().isAfter(d))) {
+                    || (l.writtenOffOn() != null && !l.writtenOffOn().isAfter(d))
+                    || (l.restructuredOn() != null && !l.restructuredOn().isAfter(d))) {
                 continue;
             }
-            long po = 0, io = 0, fees = 0, arrears = 0;
-            LocalDate oldest = null;
-            for (Item i : items) {
-                if (!i.loan().equals(l.id())) {
+            Map<UUID, long[]> eased = new HashMap<>();
+            long paidP = 0, paidI = 0, paidF = 0;
+            for (Alloc a : allocs) {
+                Txn t = txns.get(a.appliesTo());
+                if (a.item() == null || !t.loan().equals(l.id())) {
                     continue;
                 }
-                long[] v = byItem.getOrDefault(i.id(), new long[5]);
-                long p = i.pDue() - v[0];
-                long in = i.iDue() - (i.iWaived() - v[3] + v[2]) - v[1];
-                long f = i.fDue() - i.fWaived() - v[4];
-                po += p;
-                io += in;
-                fees += f;
-                if (i.due().isBefore(d) && p + in + f > 0) {
-                    arrears += p + in + f;
-                    if (oldest == null || i.due().isBefore(oldest)) {
-                        oldest = i.due();
-                    }
+                boolean by = !t.valueDate().isAfter(d);
+                switch (a.component()) {
+                    case "principal" -> paidP += by ? a.amount() : 0;
+                    case "interest" -> paidI += by ? a.amount() : 0;
+                    case "fee" -> paidF += by ? a.amount() : 0;
+                    case "interest_rebate" ->
+                        eased.computeIfAbsent(a.item(), k -> new long[2])[0] += by ? 0 : a.amount();
+                    default -> {}
                 }
             }
-            if (po + io + fees > 0) {
+            for (Waiver w : waivers) {
+                if (w.on().isAfter(d)) {
+                    eased.computeIfAbsent(w.item(), k -> new long[2])[
+                                    w.component().equals("interest") ? 0 : 1] +=
+                            w.amount();
+                }
+            }
+            long po = 0, io = 0, fees = 0, arrears = 0;
+            long money = paidP + paidI + paidF;
+            LocalDate oldest = null;
+            for (Item i : items.stream()
+                    .filter(x -> x.loan().equals(l.id()))
+                    .sorted(java.util.Comparator.comparing(Item::due))
+                    .toList()) {
+                long[] later = eased.getOrDefault(i.id(), new long[2]);
+                long interest = i.iDue() - i.iWaived() + later[0];
+                long fee = i.fDue() - i.fWaived() + later[1];
+                po += i.pDue();
+                io += interest;
+                fees += fee;
+                long unpaid = i.pDue() + interest + fee;
+                long settled = Math.min(unpaid, money);
+                money -= settled;
+                unpaid -= settled;
+                if (i.due().isBefore(d) && unpaid > 0) {
+                    arrears += unpaid;
+                    oldest = oldest == null ? i.due() : oldest;
+                }
+            }
+            if (po + io + fees > paidP + paidI + paidF) {
                 out.put(
                         l.id(),
                         new Pos(
                                 l.id(),
-                                po,
-                                io,
+                                Math.max(0, po - paidP),
+                                Math.max(0, io - paidI),
                                 arrears,
                                 oldest == null ? 0 : (int) ChronoUnit.DAYS.between(oldest, d)));
             }
@@ -285,6 +315,7 @@ final class GoldenModel {
 
     private boolean activeInRange(Loan l, LocalDate from) {
         return l.disbursedOn() != null
+                && !l.status().equals("cancelled")
                 && (l.writtenOffOn() == null || !l.writtenOffOn().isBefore(from))
                 && (l.closedOn() == null || !l.closedOn().isBefore(from));
     }
